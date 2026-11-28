@@ -49,7 +49,7 @@ public sealed partial class HirBuilder
     /// A struct copied from one stack object to another: both are that struct. Known before translation, from
     /// the addresses alone, so the type of a temporary follows the chain of copies it is part of.
     /// </summary>
-    private void SpreadFrameTypes()
+    private void SpreadFrameTypes(bool refine = false)
     {
         List<(int To, int From, int Size)>? copies = null;
         // Copies made piece by piece (a struct moved eight bytes at a time): source offset and size of each
@@ -118,8 +118,12 @@ public sealed partial class HirBuilder
             {
                 // A full typed copy proves the destination owner, even when an earlier
                 // byref call saw only its first field. Retain every matching nested view.
-                if (StructAt(from, size) is { } sourceType && PromoteCopiedFrameOwner(to, from, size, sourceType)) changed = true;
-                if (StructAt(to, size) is { } targetType && PromoteCopiedFrameOwner(from, to, size, targetType)) changed = true;
+                if (StructAt(from, size) is { } sourceType && PromoteCopiedFrameOwner(to, from, size, sourceType, refine)) changed = true;
+                if (StructAt(to, size) is { } targetType && PromoteCopiedFrameOwner(from, to, size, targetType, refine)) changed = true;
+                // Late refinement only persists strictly compatible whole owners.
+                // Partial field propagation and the initial untyped-slot inference below
+                // do not establish a whole owner and remain in the original planning pass.
+                if (refine) continue;
                 // A memcpy can cover only a prefix of a larger job struct. Propagate
                 // the complete copied fields, never the uninitialised rest of that owner.
                 if (SpreadCopiedFrameFields(to, from, size) || SpreadCopiedFrameFields(from, to, size)) changed = true;

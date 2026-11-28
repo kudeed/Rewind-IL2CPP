@@ -473,6 +473,11 @@ public sealed partial class HirBuilder
             RefinedFrameTypes[start] = copied;
             FrameTypesRefined = true;
         }
+        // A shared native call may acquire its exact closed return-buffer type only
+        // while translating its method descriptor. Propagate that newly proven owner
+        // through complete frame copies before the next build; otherwise an earlier
+        // byref to an inner field leaves simultaneous integer spills as separate locals.
+        SpreadFrameTypes(refine: true);
         if (DropInnerTypes(RefinedFrameTypes) && RefinedFrameTypes.Count == 0) FrameTypesRefined = false;
     }
 

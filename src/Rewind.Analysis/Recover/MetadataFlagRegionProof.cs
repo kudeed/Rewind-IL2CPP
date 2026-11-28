@@ -62,11 +62,18 @@ public static class MetadataFlagRegionProof
         var cold=guard.Succs[initializedTrue?1:0];var warm=guard.Succs[initializedTrue?0:1];
         if(cold==warm || warm.Scope!=guard.Scope)return false;
         var chain=new List<Block>();Block previous=guard,current=cold;
+        var sharedReads=new HashSet<Node>();
         while(current!=warm)
         {
             if(chain.Count>=8 || current==fn.Entry || current==guard || chain.Contains(current) ||
-                current.Scope!=guard.Scope || current.Preds.Count!=1 || current.Preds[0]!=previous ||
-                current.Phis.Any(n=>!n.Dead) || current.Succs.Count!=1 || current.Terminator?.Op!=Op.Jump)return false;
+                current.Scope!=guard.Scope || current.Succs.Count!=1 || current.Terminator?.Op!=Op.Jump)return false;
+            if(current.Preds.Count!=1)
+            {
+                if(!current.Preds.Contains(previous) ||
+                    !SharedEntryGuards(fn,current,warm,va,out Node[] entryReads))return false;
+                foreach(Node sharedRead in entryReads)sharedReads.Add(sharedRead);
+            }
+            else if(current.Preds[0]!=previous || current.Phis.Any(n=>!n.Dead))return false;
             chain.Add(current);previous=current;current=current.Succs[0];
         }
         var nodes=chain.SelectMany(b=>b.Nodes).Where(n=>!n.Dead).ToArray();
@@ -139,6 +146,50 @@ public static class MetadataFlagRegionProof
         }
         if(!image.IsMapped(read.Addr,4) || !image.IsMapped(mark.Addr,4) ||
             (image.U32(read.Addr)&0xffc00000u)!=0x39400000u || (image.U32(mark.Addr)&0xffc00000u)!=0x39000000u)return false;
+        if(sharedReads.Any(n=>!image.IsMapped(n.Addr,4) || (image.U32(n.Addr)&0xffc00000u)!=0x39400000u))return false;
         flag=read;store=mark;address=va;return true;
+    }
+
+    // Sharing a compiler-generated metadata arm does not make its other
+    // incoming edges optional. Every entry must test the same private byte,
+    // lead directly (or through empty jumps) to this arm on the unset edge,
+    // and join the same continuation on the set edge. Phi inputs remain in
+    // their original predecessor order; this proof does not rewrite them.
+    internal static bool SharedEntryGuards(Function fn, Block cold, Block warm,
+        ulong address, out Node[] reads)
+    {
+        reads=[];
+        if(cold.Preds.Count<2 || cold.Preds.Count>16 || cold.Scope!=warm.Scope ||
+            cold.Phis.Any(p=>!p.Dead && (p.In.Length!=cold.Preds.Count || p.Block!=cold)))return false;
+        var found=new HashSet<Node>();
+        foreach(Block incoming in cold.Preds)
+        {
+            Block at=incoming,edge=cold;
+            var seen=new HashSet<Block>{cold};
+            while(at.Terminator?.Op==Op.Jump)
+            {
+                if(seen.Count>=9 || !seen.Add(at) || !EmptyJump(at,edge) || at.Preds.Count!=1)return false;
+                edge=at;at=at.Preds[0];
+            }
+            if(!seen.Add(at) || at.Scope!=cold.Scope ||
+                at.Terminator is not {Op:Op.Branch,In.Length:1} branch || at.Succs.Count!=2 ||
+                !GuardFlag(fn,branch.In[0],out Node flag,out bool initializedTrue) ||
+                !StableMetadataPagePhiProof.TryAddress(fn,flag.In[0],out ulong same) || same!=address ||
+                at.Succs[initializedTrue?1:0]!=edge)return false;
+            Block bypass=at.Succs[initializedTrue?0:1];
+            while(bypass!=warm)
+            {
+                if(seen.Count>=17 || !seen.Add(bypass) || bypass.Succs.Count!=1 ||
+                    !EmptyJump(bypass,bypass.Succs[0]))return false;
+                bypass=bypass.Succs[0];
+            }
+            found.Add(flag);
+        }
+        reads=found.ToArray();
+        return reads.Length!=0;
+
+        bool EmptyJump(Block block,Block next)=>block.Scope==cold.Scope &&
+            block.Terminator?.Op==Op.Jump && block.Succs.Count==1 && block.Succs[0]==next &&
+            !block.Phis.Any(p=>!p.Dead) && !block.Nodes.Any(n=>!n.Dead && n.Op!=Op.Jump);
     }
 }

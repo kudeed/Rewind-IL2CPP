@@ -410,6 +410,20 @@ public sealed partial class HirBuilder
     /// <summary>The bits of a wide integer expression that belong to one part.</summary>
     private HExpr ExtractPart(HExpr wide, int offset, int size, TypeSig type)
     {
+        // A whole nullable can be copied through a GP register into a different
+        // closed nullable type. Its occupied bytes are fields, not a CLI integer.
+        // Reuse the exact original layout and closed accessor-body certificates
+        // also used for register masks; padding and unsupported layouts fail.
+        if (wide.Type is GenericInstSig { Definition.ReflectionName: "System.Nullable`1" })
+        {
+            if (offset == 0 && size == 1 && NullableFlagValue(wide) is { } flag)
+                return ValueFromBits(flag, type, size);
+            if (offset == 4 && size == 4 && NullableEnumPayload(wide) is { } payload)
+                return ValueFromBits(payload, type, size);
+            string problem = $"unproven nullable byte extraction [{offset}, {offset + size}) from {wide.Type.DisplayName}";
+            Problem(problem);
+            return Site(new HOpaque("nullable_part", wide) { Type = type }, problem);
+        }
         if (wide is HConst { Value: int or long } c)
         {
             long v = Convert.ToInt64(c.Value);

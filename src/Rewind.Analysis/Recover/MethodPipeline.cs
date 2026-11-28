@@ -706,6 +706,7 @@ public sealed class MethodPipeline
         TypeTestReceiverCasts.Run(result);
         ConstructorFolding.MarkRawConstructors(result);
         InitializerOrder.Run(result);
+        NoReturnCallInlining.Run(result, lifted.Function, CoreBody);
         ConstructorArgumentElision.Run(result, CoreBody);
         UnsetLocals.Run(result);
         FlagMarkers(result);
@@ -1218,11 +1219,27 @@ public sealed class MethodPipeline
         }
         var builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
         HMethod result = builder.Build(deferFrameValidation: true);
-        // Types of merged values and of stack objects are discovered while building; when any was, build
-        // again knowing them.
-        for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined); round++)
+        // The exact ABI of an indirect MethodInfo code-pointer call is known only after typed building.
+        // Trim only slots that this independently identified original signature does not take. Every retained
+        // target/argument/hidden MethodInfo slot keeps its original node. Real dead-code cleanup then removes
+        // only unused ABI clobbers before retrying the unchanged metadata-initialization proofs.
+        int typedCallInputBudget = lifted.Function.Blocks.Sum(b => b.Nodes.Where(n => n.Op is Op.Call or Op.TailCall).Sum(n => n.In.Length));
+        while (true)
         {
-            builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis) { MergedAddresses = mergedAddresses };
+            for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined); round++)
+            {
+                builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis) { MergedAddresses = mergedAddresses };
+                result = builder.Build(deferFrameValidation: true);
+            }
+            int removed = _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64
+                ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs) : 0;
+            if (removed == 0) break;
+            if ((typedCallInputBudget -= removed) < 0)
+                throw new InvalidDataException("Original MethodInfo call-input pruning recreated captured inputs instead of reaching a decreasing fixed point");
+            lifted.Normalization.ReceiverNotes.Add($"exact original MethodInfo code-pointer ABI removed {removed} captured non-argument slots");
+            DeadCode.Run(lifted.Function);
+            _normalizer.Cleanup(lifted.Function);
+            builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
             result = builder.Build(deferFrameValidation: true);
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this

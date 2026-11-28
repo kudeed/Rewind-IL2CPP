@@ -12,12 +12,12 @@ public sealed partial class HirBuilder
     // A whole native memcpy reveals a composite local which earlier uses only saw
     // through one of its fields. Promote only compatible, contained storage views;
     // an unrelated or crossing lifetime still goes through conflict splitting.
-    private bool PromoteCopiedFrameOwner(int destination, int source, int size, TypeSig owner)
+    private bool PromoteCopiedFrameOwner(int destination, int source, int size, TypeSig owner, bool refine = false)
     {
         if (size <= 0 || !CopiesWhole(owner, size) ||
             (long)destination < (long)source + size && (long)source < (long)destination + size)
             return false;
-        return PromoteCompatibleFrameOwner(destination, size, owner, refine: false);
+        return PromoteCompatibleFrameOwner(destination, size, owner, refine);
     }
 
     private bool FrameOwnerContains(TypeSig owner, TypeSig view) =>

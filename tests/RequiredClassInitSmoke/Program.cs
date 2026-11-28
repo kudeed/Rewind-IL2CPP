@@ -43,6 +43,30 @@ phi.In[1] = C(99); Check(!Match(), "Cold path distinct output must survive"); ph
 var entry = new Block { Id = 3 }; Edge(entry, cold); Check(!Match(), "Shared cold block cannot be deleted"); cold.Preds.Remove(entry);
 Check(Match(), "All restored original proofs accept");
 
+// The first normalization sees ABI-clobber phis that TrimCallArguments and
+// real dead-code cleanup later remove. Preserve evidence without folding.
+var delayedProof = typeof(Normalizer).GetMethod("ClassInitDiamondProof", BindingFlags.NonPublic | BindingFlags.Static)!;
+bool Preserve()
+{
+    object?[] arguments = [head, 0x135, resolve, slow, arg, false, null];
+    bool proved = delayedProof.Invoke(null, arguments) is Node;
+    return proved && ReferenceEquals(arguments[6], call);
+}
+var delayedOutput = N(hot, Op.Phi, VT.I64, C(11), C(22));
+Check(!Match() && Preserve(), "Live unequal ABI outputs must retain the original helper evidence without folding the guard");
+hot.Phis.Remove(delayedOutput);
+Check(Match(), "After actual dead-output cleanup the original full output proof can succeed");
+var retainedRead = new Node { Op = Op.Load, Type = VT.I64, In = [C(123)], Block = cold };
+cold.Nodes.Insert(cold.Nodes.Count - 1, retainedRead);
+Check(!Match() && Preserve(), "Unproven reloads may keep evidence but can never authorize folding");
+cold.Nodes.Remove(retainedRead);
+cold.Nodes.Insert(cold.Nodes.Count - 1, effect);
+Check(!Preserve(), "A cold game write cannot qualify as the metadata-only shape"); cold.Nodes.Remove(effect);
+cold.Nodes.Insert(cold.Nodes.Count - 1, otherCall);
+Check(!Preserve(), "An extra game call cannot qualify as the metadata-only shape"); cold.Nodes.Remove(otherCall);
+Check(Match() && Preserve(), "Restored exact single-cold helper supports delayed proof");
+Console.WriteLine("DELAYED_CLASS_INIT_PASS preserve-before-trim prove-after-dead-phi no-early-fold reload writes calls");
+
 // Original 29637: heap length is reloaded after the metadata-only helper,
 // and both incoming phi values are zero-extended halfwords.
 Node BeforeTerm(Block block, Op op, VT type, params Node[] inputs)

@@ -2478,6 +2478,8 @@ public sealed partial class HirBuilder
         {
             // The code pointer of a method's own record, called with the method's arguments and the record itself.
             BuildCall(call, code.Method, code.Inst?.ClassArguments ?? [], code.Inst?.MethodArguments ?? [], isVirtual: false, tail, null, skipFirst: false);
+            if (ChosenCalls.TryGetValue(call, out var originalCodeChoice) && originalCodeChoice.Shift == 0 &&
+                ReferenceEquals(originalCodeChoice.Method, code.Method)) RecordOriginalMethodCodeInputProof(call, code.Method, originalCodeChoice.Abi);
             return;
         }
         if (target is SPInvoke pinvoke)

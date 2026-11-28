@@ -327,6 +327,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             changed |= CaughtExceptionFacts.Run(_fn);
             changed |= FoldKnownRgctxInitialization();
             ApplyReplacements();
+            // ABI trimming and dead-phi removal happen after Run. Revisit
+            // retained original class-init guards at that same cleanup stage.
+            FoldKnownClassInitFlags();
+            ApplyReplacements();
             changed |= Structure();
         }
     }

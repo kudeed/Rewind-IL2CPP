@@ -41,7 +41,11 @@ public sealed partial class Normalizer
             if (block.Terminator is not { Op: Op.Branch } branch ||
                 !image.TrySpan(branch.Addr, 4, out _) ||
                 !TryClassInitBranch(image.U32(branch.Addr), branch.Addr, out _)) continue;
-            Node? condition = ClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall, n => IntArg(n, 0));
+            Node? condition = ClassInitDiamondProof(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), true, out Node? plainCall);
+            if (condition == null && ClassInitDiamondProof(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), false, out plainCall) != null && plainCall != null)
+                _pendingKnownClassInitProof.Add(plainCall);
             if (condition == null)
             {
                 condition = JoinedClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
@@ -67,7 +71,15 @@ public sealed partial class Normalizer
 
     internal static Node? ClassInitDiamond(Block head, int bitflags, Func<Node, Node> resolve,
         Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument)
+        => ClassInitDiamondProof(head, bitflags, resolve, isOriginalSlowCall, argument, true, out _);
+
+    // Before argument trimming, ABI clobbers can still feed live phis. Retain
+    // the exact original helper while cleanup resolves them; this structural
+    // proof never folds a guard or equates different output values.
+    internal static Node? ClassInitDiamondProof(Block head, int bitflags, Func<Node, Node> resolve,
+        Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall)
     {
+        slowCall = null;
         if (head.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || head.Succs.Count != 2) return null;
         Node condition = resolve(branch.In[0]);
         if (condition.Op is not (Op.CmpEq or Op.CmpNe) || condition.In.Length != 2 ||
@@ -91,6 +103,15 @@ public sealed partial class Normalizer
             calls[0].Aux is not CallInfo { NoReturn: false } || !isOriginalSlowCall(calls[0]) ||
             argument(calls[0]) is not { } arg || !ReferenceEquals(resolve(arg), klass)) return null;
         Node call = calls[0];
+        if (nodes.Any(n => n.Op switch
+        {
+            Op.Call => !ReferenceEquals(n, call),
+            Op.Proj => n.In.Length != 1 || !ReferenceEquals(n.In[0], call) || n.Imm != CallResult.IntReturn,
+            Op.Load or Op.Add or Op.Const or Op.Param or Op.Jump or Op.ZExt or Op.SExt or Op.Trunc => false,
+            _ => true
+        })) return null;
+        slowCall = call;
+        if (!checkOutputs) return condition; // Evidence retention only; no replacement.
         int hi = hot.Preds.IndexOf(head), ci = hot.Preds.IndexOf(cold);
         if (hi < 0 || ci < 0) return null;
         var matchedLoads = new HashSet<Node>();
@@ -116,6 +137,12 @@ public sealed partial class Normalizer
             if (right.Op == Op.Proj && right.Imm == CallResult.IntReturn && right.In.Length == 1 &&
                 ReferenceEquals(right.In[0], call)) return ReferenceEquals(left, klass);
             if (left.IsConst && right.IsConst) return left.UImm == right.UImm;
+            if (left.Op == Op.Phi && MergedMetadataReloadUnchanged(left, right, resolve,
+                (a, b) => Same(a, b, depth + 1), n => ReferenceEquals(n, call), out Node? mergedRead))
+            {
+                matchedLoads.Add(mergedRead!);
+                return true;
+            }
             if (left.Op != right.Op || left.In.Length != right.In.Length || left.Op is not (Op.Add or Op.Load or Op.ZExt or Op.SExt or Op.Trunc)) return false;
             for (int i = 0; i < left.In.Length; i++) if (!Same(left.In[i], right.In[i], depth + 1)) return false;
             if (right.Op == Op.Load)
