@@ -1478,6 +1478,11 @@ public sealed partial class HirBuilder
                 return new PLocation(new HField { Object = current, Field = exact.Field, DeclaringType = type, Type = exact.Type }, exact.Type);
             var field = new HField { Object = current, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             int inner = remaining - slot.Offset;
+            if (inner == 0 && size > 0 && size < slot.Size && slot.Type is PrimitiveSig)
+            {
+                if (PrimitiveFieldBytePlace(field, slot.Type, size) is { } nativeBytes) return nativeBytes;
+                return new PUnknown($"narrow access of {size} bytes to primitive field {slot.Field.Name} has no exact bounded byte reference");
+            }
             bool isStruct = slot.Type.Definition is { IsValueType: true, IsEnum: false } && slot.Type is not PrimitiveSig;
             if (inner == 0 && (size < 0 || size == slot.Size || !isStruct))
             {
@@ -1910,7 +1915,7 @@ public sealed partial class HirBuilder
 
     private Place ResolvePlace(Node address, int size)
     {
-        AddressParts a = RebaseArrayAddressPhi(Decompose(address));
+        AddressParts a = RebaseTypedFramePhi(RebaseArrayAddressPhi(Decompose(address)));
         if (a.Scale < 0) return new PUnknown("address with several index terms");
         Place place = ResolveParts(a, size);
         // A field that the common type of a merged object does not have: the code for two classes was merged
@@ -2099,7 +2104,7 @@ public sealed partial class HirBuilder
                     HExpr pointer = new HConv(HConvKind.U, raw) { Type = _m.Sigs.Pointer(type) };
                     return new PLocation(new HDeref(pointer) { Type = type }, type);
                 }
-                if (a.Index != null && !NoFixedBuffers && FixedListFrameElement(a, size) is { } fixedElement) return fixedElement;
+                if (!NoFixedBuffers && FixedListFrameElement(a, size) is { } fixedElement) return fixedElement;
                 if (a.Index != null) return new PUnknown("indexed stack access");
                 return FramePlace(f.Offset + (int)a.Offset, size);
             default:
@@ -2526,6 +2531,8 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
+        if (TypedWordPhiLoad(n) is { } typedWord) return typedWord;
+        if (CrossingBitFragments(n) is { } fragments) return fragments;
         Place place = ResolvePlace(n.In[0], n.Type.Bytes());
         if (place is PUnknown && SelectedNumericWordLoad(n) is { } selectedWord) return selectedWord;
         switch (place)
@@ -2734,6 +2741,8 @@ public sealed partial class HirBuilder
         if (_spillStores.Contains(n)) return; // a parked stack address (see PlanAddressSpills)
         if (_caughtStores.Contains(n)) return; // the catch object (see PlanCaughtSlots)
         Node valueNode = n.In[1];
+        if (TryEmitFragmentedFrameStore(n)) return;
+        if (Eval(valueNode) is SBitFragments fragments && EmitBitFragmentStore(n, fragments)) return;
         int size = valueNode.Type.Bytes();
         // A class written to stack memory is the header of a value boxed in place. Where that memory is a typed
         // struct, the struct is another lifetime of the same bytes.

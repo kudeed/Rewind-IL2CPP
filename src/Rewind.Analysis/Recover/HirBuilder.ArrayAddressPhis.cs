@@ -26,13 +26,13 @@ public sealed partial class HirBuilder
         for (int i = 0; i < inputs.Length; i++)
         {
             Node incoming = phi.In[i];
-            if (!_uses.TryGetValue(incoming, out List<Node>? readers) ||
-                readers.Any(n => !n.Dead && !ReferenceEquals(n, phi)) ||
+            if (!_uses.ContainsKey(incoming) ||
                 incoming.Block is not { } at || at.Scope != join.Scope ||
                 join.Preds[i].Scope != join.Scope || !_cfg.Dominates(at, join.Preds[i]) ||
                 !TryArrayAddressInput(incoming, out ArrayAddressInput input, out TypeSig type) ||
                 element != null && element.Key != type.Key ||
-                !ArrayAddressBoundsHold(input, at, join.Preds[i], join.Scope)) return false;
+                !ArrayAddressBoundsHold(input, at, join.Preds[i], join.Scope) ||
+                !ArrayAddressConsumersWithinElement(incoming, bias, input.Stride, phi)) return false;
             inputs[i] = input;
             element = type;
         }
@@ -130,12 +130,12 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private bool ArrayAddressConsumersWithinElement(Node phi, int bias, int stride)
+    private bool ArrayAddressConsumersWithinElement(Node phi, int bias, int stride, Node? permittedPhi = null)
     {
         var pending = new Stack<(Node Node, long Offset)>();
         var offsets = new Dictionary<Node, long>();
         pending.Push((phi, 0));
-        bool memory = false;
+        bool memory = false, passedToPhi = false;
         while (pending.TryPop(out var item))
         {
             if (offsets.TryGetValue(item.Node, out long previous))
@@ -150,6 +150,15 @@ public sealed partial class HirBuilder
             {
                 if (user.Dead) continue;
                 if (user.Block == null || user.Block.Scope != phi.Block!.Scope) return false;
+                // An incoming pre-header address can have original element reads
+                // before the merge as well. Only the unmodified origin may flow
+                // to this exact planned phi; every other use is proved below.
+                if (ReferenceEquals(user, permittedPhi))
+                {
+                    if (!ReferenceEquals(item.Node, phi) || item.Offset != 0) return false;
+                    passedToPhi = true;
+                    continue;
+                }
                 if (user.Op is Op.Load or Op.Store && user.In.Length == (user.Op == Op.Load ? 1 : 2) &&
                     ReferenceEquals(user.In[0], item.Node) &&
                     (user.Op != Op.Store || !ReferenceEquals(user.In[1], item.Node)))
@@ -169,7 +178,7 @@ public sealed partial class HirBuilder
                 pending.Push((user, offset));
             }
         }
-        return memory;
+        return permittedPhi == null ? memory : passedToPhi;
     }
 
     private bool TryArrayAddressPhiCopy(Node phi, int edge, HVar variable, List<HAssign> copies)

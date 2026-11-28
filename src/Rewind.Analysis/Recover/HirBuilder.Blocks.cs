@@ -279,6 +279,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitFill(Node toAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitTiledFrameZeroFill(toAddress, size, address)) return true;
         Place? target = BlockPlace(toAddress, size, null);
         if (target == null)
         {

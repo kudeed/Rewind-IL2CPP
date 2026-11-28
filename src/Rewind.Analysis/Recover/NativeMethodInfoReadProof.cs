@@ -68,7 +68,7 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                 program.RangeOf(address) is not { } range || range.Start != address) return false;
             bool returnSafe = abis.All(a => ReturnExcludesRegister(a, register));
             result = Scan(program.Model.Image, range.Start, range.End, register, t => RuntimeDoesNotReadRegister(t, register),
-                t => program.Helpers.At(t) is { NoReturn: true, IntArgs: 0 }, t => Prove(t, register), nonGeneralReturn: returnSafe);
+                t => RuntimeNonReturningDoesNotReadRegister(program.Helpers.At(t), register), t => Prove(t, register), nonGeneralReturn: returnSafe);
             _proved[key] = result;
             return result;
         }
@@ -88,7 +88,16 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
     private bool RuntimeDoesNotReadRegister(ulong address, byte register)
     {
         // Exact original registered runtime services only. This does not remove their calls/effects.
-        var helper = program.Helpers.At(address);
+        return RuntimeHelperDoesNotReadRegister(program.Helpers.At(address), register);
+    }
+
+    internal static bool RuntimeHelperDoesNotReadRegister(HelperInfo? helper, byte register)
+    {
+        if (register > 7) return false;
+        // These exact original libc services take only x0/x1/x2 and return x0.
+        // Their calls and all memory effects remain. No GP overwrite is inferred.
+        if (helper is { Kind: HelperKind.Memcpy or HelperKind.Memset,
+            IntArgs: 3, NoReturn: false, ReturnsValue: true }) return register >= 3;
         // The registered slow metadata services take only klass/method in x0
         // and return a pointer in x0. Preserve their calls and effects; the
         // original higher GP input remains live until an explicit overwrite.
@@ -97,6 +106,16 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
         return helper is { IntArgs: >= 0 } && helper.IntArgs <= register && helper.Kind is
             HelperKind.MetadataInit or HelperKind.MetadataInitInline or HelperKind.ClassInit or
             HelperKind.ObjectNew or HelperKind.WriteBarrier;
+    }
+
+    internal static bool RuntimeNonReturningDoesNotReadRegister(HelperInfo? helper, byte register)
+    {
+        if (register > 7) return false;
+        // The existing zero-input terminal service contract remains valid.
+        if (helper is { NoReturn: true, IntArgs: 0 }) return true;
+        // The original raise_exception service consumes only exception x0 and
+        // MethodInfo x1. Preserve the throw; a higher input is not observed.
+        return helper is { Kind: HelperKind.Throw, IntArgs: 2, NoReturn: true, ReturnsValue: false } && register >= 2;
     }
 
     // Explicit canonical arithmetic/rearrangement kinds only. Structure
@@ -156,6 +175,17 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     break;
                 // Canonical INS copies SIMD elements; INS-GP is a distinct op.
                 // Explicitly reviewed VecOp arithmetic/rearrangement uses only SIMD operands.
+                // Canonical DUP(element) reads only a SIMD source lane and
+                // writes a SIMD destination. Its numeric Rn/Rd never reads or
+                // kills an equally numbered incoming GP MethodInfo register.
+                // DUP(GP), reserved lanes, and the unallocated 1D form remain
+                // outside this exact instruction certificate.
+                case A64Op.VMov when (i.Word & 0xbfe0fc00u) == 0x0ea01c00u && i.Rn == i.Rm:
+                    break;
+                case A64Op.Dup when (i.Word & 0xbfe0fc00u) == 0x0e000400u &&
+                    i.ElemSize is 1 or 2 or 4 or 8 && i.Imm >= 0 && i.Imm < 16 / i.ElemSize &&
+                    (i.ElemSize != 8 || (i.Word & 0x40000000u) != 0):
+                    break;
                 case A64Op.DupScalar when i.ElemSize is 1 or 2 or 4 or 8:
                 case A64Op.Ins when i.ElemSize is 1 or 2 or 4 or 8:
                 case A64Op.VecOp when i.Imm is > 0 and <= byte.MaxValue &&
@@ -230,6 +260,12 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     if (unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
                     break;
                 case A64Op.B:
+                    if ((i.Target < start || i.Target >= end) && arglessThrow != null && arglessThrow(i.Target)) continue;
+                    // A registered runtime tail service also consumes only its
+                    // declared inputs. Unlike BL there is no caller continuation:
+                    // retain the root's independently verified return-slot gate.
+                    if ((i.Target < start || i.Target >= end) && nonGeneralReturn &&
+                        unaryMetadataCall != null && unaryMetadataCall(i.Target)) continue;
                     if((i.Target<start||i.Target>=end)&&independentCall!=null&&independentCall(i.Target))continue;
                     if (i.Target < start || i.Target >= end) return false;
                     pending.Push(i.Target);

@@ -1162,6 +1162,7 @@ public sealed class MethodPipeline
         // A temporary used only by a copy that has since become a typed struct
         // assignment is no surviving frame view. Validate all remaining views;
         // never carry a diagnostic about a removed local into the final body.
+        EntryConstantGuards.Run(result);
         HirCleanup.Run(result);
         builder.ValidateFinalFrameViews();
         return result;

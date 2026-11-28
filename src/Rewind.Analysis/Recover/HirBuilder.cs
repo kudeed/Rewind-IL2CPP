@@ -1200,6 +1200,14 @@ public sealed partial class HirBuilder
                 _uses.TryGetValue(n, out List<Node>? uses);
                 int useCount = uses?.Count ?? 0;
                 if (useCount == 0) continue;
+                // A wide field-fragment load must retain its original evaluation
+                // point, including the single immediate store case.
+                if (n.Op == Op.Load && n.Type == VT.I64 && uses!.All(u => u.Op == Op.Store &&
+                    u.In.Length == 2 && ReferenceEquals(u.In[1], n)))
+                {
+                    _materialize.Add(n);
+                    continue;
+                }
                 if (useCount > 1)
                 {
                     _materialize.Add(n);
@@ -1394,6 +1402,9 @@ public sealed partial class HirBuilder
                 };
             case SPair p:
                 return CombineParts([new Part(0, 4, p.Low), new Part(4, 4, p.High)], 8);
+            case SBitFragments:
+                Problem("partial-bit value used as a complete integer or escaped");
+                return new HOpaque("unavailable_partial_bits") { Type = TypeForBits(n.Type) };
             case SParts ps:
                 return CombineParts(ps.Parts, ps.Size);
             case SHalf h when h.Part != null:
@@ -1481,6 +1492,9 @@ public sealed partial class HirBuilder
                 continue;
             }
             if (TryDeclareArrayAddressPhi(phi)) continue;
+            if (TryDeclareScalarFramePhi(phi)) continue;
+            if (TryDeclareTypedWordPhi(phi)) continue;
+            if (TryDeclareRebasedFramePhi(phi)) continue;
             if (ScalarMemoryPhiPointee(phi) is { } scalarPointee)
             {
                 TypeSig reference = _m.Sigs.ByRef(scalarPointee);
@@ -1573,6 +1587,9 @@ public sealed partial class HirBuilder
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
             if (TryArrayAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryScalarFramePhiCopy(phi, index, variable, copies)) continue;
+            if (TryTypedWordPhiCopy(phi, index, variable, copies)) continue;
+            if (TryRebasedFramePhiCopy(phi, index, variable, copies)) continue;
             TryBindLateScalarMemoryPhi(phi, variable, copies);
             if (_scalarMemoryPhis.TryGetValue(phi, out TypeSig? scalar))
             {
@@ -1976,6 +1993,15 @@ public sealed partial class HirBuilder
                 Emit(assign, n.Addr);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
                 _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
+                break;
+            }
+            case SBitFragments fragments when n.Op == Op.Load:
+                _sem[n] = CaptureBitFragments(fragments, n.Addr);
+                break;
+            case SParts parts when n.Op == Op.Load:
+            {
+                var captured = CaptureBitFragments(new SBitFragments(parts.Parts, parts.Size, false), n.Addr);
+                _sem[n] = new SParts(captured.Parts, captured.Size);
                 break;
             }
             case SPair p when n.Op == Op.Load:

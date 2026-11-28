@@ -11,8 +11,9 @@ public sealed partial class Normalizer
         bool changed = false;
         foreach (Block head in _fn.Blocks)
         {
-            if (!RgctxInitializationRegion(head, offset, Resolve,
-                n => HelperOf(n) == HelperKind.RgctxInitSlow, n => IntArg(n, 0), out Node? condition, out bool hotTrue)) continue;
+            if (!RgctxInitializationRegionCore(head, offset, Resolve,
+                n => HelperOf(n) == HelperKind.RgctxInitSlow, n => IntArg(n, 0), out Node? condition, out bool hotTrue,
+                n => HelperOf(n) == HelperKind.MetadataInit)) continue;
             _replace[condition!] = _b.Const(VT.I1, hotTrue ? 1 : 0);
             _result.ReceiverNotes.Add("original MethodInfo generic-context initialization region removed");
             changed = true;
@@ -25,6 +26,12 @@ public sealed partial class Normalizer
     // no arbitrary SRgctx comparison or cold game operation is discarded.
     internal static bool RgctxInitializationRegion(Block head, int offset, Func<Node, Node> resolve,
         Func<Node, bool> isInitializer, Func<Node, Node?> argument, out Node? condition, out bool hotTrue)
+        => RgctxInitializationRegionCore(head, offset, resolve, isInitializer, argument,
+            out condition, out hotTrue, null);
+
+    private static bool RgctxInitializationRegionCore(Block head, int offset, Func<Node, Node> resolve,
+        Func<Node, bool> isInitializer, Func<Node, Node?> argument, out Node? condition, out bool hotTrue,
+        Func<Node, bool>? isMetadataInitializer)
     {
         condition = null; hotTrue = false;
         if (head.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || head.Succs.Count != 2 ||
@@ -105,8 +112,19 @@ public sealed partial class Normalizer
                 {
                     case Op.Call:
                         if (node.Aux is not CallInfo { NoReturn: false, Indirect: false, Intrinsic: null } ||
-                            !isInitializer(node) || argument(node) is not { } arg || !ReferenceEquals(resolve(arg), method)) return false;
-                        calls.Add(node); break;
+                            argument(node) is not { } arg) return false;
+                        if (isInitializer(node))
+                        {
+                            if (!ReferenceEquals(resolve(arg), method)) return false;
+                            calls.Add(node);
+                        }
+                        // Metadata slot setup is already lowered by RemoveNoOpHelpers.
+                        // Admit that exact known service here, before an inner context
+                        // proof removes its sole initializer and strands the outer guard.
+                        // A genuine same-MethodInfo initializer remains mandatory above;
+                        // metadata calls never certify a context or a returned value.
+                        else if (isMetadataInitializer?.Invoke(node) != true || !resolve(arg).IsConst) return false;
+                        break;
                     case Op.Load: if (!Context(node)) return false; break;
                     case Op.Add: if (!Address(node)) return false; break;
                     case Op.Proj:

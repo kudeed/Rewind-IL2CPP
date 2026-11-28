@@ -25,7 +25,7 @@ public sealed partial class HirBuilder
             independent = Arm64ReceiverProof.IsUnused(_m.Image, range.Start, range.End,
                 // RuntimeHelpers records both exact helpers as zero-argument,
                 // nonreturning services. Preserve their original exceptional path.
-                arglessThrow: target => _p.Helpers.At(target) is { Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange, IntArgs: 0, NoReturn: true },
+                arglessThrow: target => Arm64ReceiverProof.IsArgumentlessThrow(_p.Helpers, target),
                 nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_p.Abi.For(method, [], [])));
             _receiverCompanionProofs.Add(method, independent);
         }

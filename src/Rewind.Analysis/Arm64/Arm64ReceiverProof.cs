@@ -1,4 +1,5 @@
 using Rewind.Binary;
+using Rewind.Analysis.Runtime;
 
 namespace Rewind.Analysis.Arm64;
 
@@ -10,6 +11,10 @@ namespace Rewind.Analysis.Arm64;
 /// </summary>
 public static class Arm64ReceiverProof
 {
+    /// <summary>The exact registered zero-argument nonreturning services usable while the receiver is live.</summary>
+    public static bool IsArgumentlessThrow(RuntimeHelpers helpers, ulong target) =>
+        helpers.At(target) is { Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange, IntArgs: 0, NoReturn: true };
+
     // Exact repeated direct call with a bit-zero test on its boolean return.
     // The second call's incoming x0 is the first call's result, not this.
     public static bool RepeatedBooleanCall(NativeImage image, ulong pc, ulong target)

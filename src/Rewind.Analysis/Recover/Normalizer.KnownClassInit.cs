@@ -38,11 +38,20 @@ public sealed partial class Normalizer
         var image = program.Model.Image;
         _fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stackPointer);
         int frameSize = image.TrySpan(_fn.Address, 4, out _) ? ClassInitPrologueFrameSize(image.U32(_fn.Address)) : 0;
+        // Collect facts before replacements can hide an earlier original
+        // guard. Facts are local to this unchanged CFG and metadata identity.
+        var completedMetadata = KnownDominatingClassInitCompletions();
         foreach (Block block in _fn.Blocks)
         {
             if (block.Terminator is not { Op: Op.Branch } branch ||
                 !image.TrySpan(branch.Addr, 4, out _) ||
                 !TryClassInitBranch(image.U32(branch.Addr), branch.Addr, out _)) continue;
+            if (completedMetadata.TryGetValue(block, out Node? completedCondition))
+            {
+                _replace[completedCondition] = _b.Const(VT.I1, completedCondition.Op == Op.CmpNe ? 1 : 0);
+                _result.ReceiverNotes.Add($"dominating original completion of same metadata class at 0x{branch.Addr:X}; original hot values retained");
+                continue;
+            }
             if (ClassInitTryGateProof(_fn, block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
                 n => IntArg(n, 0), stackPointer, frameSize, true, out Node? tryCondition, out Node? tryCall, out Node? tryKlass))
             {

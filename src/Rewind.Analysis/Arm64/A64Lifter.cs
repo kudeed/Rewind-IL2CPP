@@ -719,11 +719,12 @@ public sealed partial class A64Lifter : IMachineLifter
             return p;
         }
         bool any = returns == CallReturn.Unknown;
-        // An unresolved call may return an HFA in up to four FP registers.
-        // Keep those projections until its actual return type is resolved.
+        // An unresolved call may return a composite in x0/x1 or an HFA in up to
+        // four FP registers. Keep those original result projections until its
+        // actual return type is resolved; never invent an undefined second word.
         int ints = shape?.IntResults ?? 1, floats = any ? 4 : shape?.FloatResults ?? 1;
         SetVar(0, any || returns == CallReturn.Integer ? Proj(CallResult.IntReturn, VT.I64) : _b.Undef(VT.I64));
-        SetVar(1, ints >= 2 && returns == CallReturn.Integer ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
+        SetVar(1, any || (ints >= 2 && returns == CallReturn.Integer) ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
         for (int r = 2; r <= 18; r++) SetVar(r, _b.Undef(VT.I64));
         SetVar(30, _b.Undef(VT.I64));
         bool floating = any || returns is CallReturn.Float or CallReturn.Double;

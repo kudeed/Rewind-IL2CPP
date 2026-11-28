@@ -42,6 +42,8 @@ public sealed partial class BodyEmitter
             ? _originalArgumentAnalysis is { } analysis &&
                 Arm64DirectReceiverProof.IsUnused(analysis, ranges[0].Start, ranges[0].End, allowArglessThrow: true)
             : Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
+                arglessThrow: target => _originalArgumentAnalysis is { } originalAnalysis &&
+                    Arm64ReceiverProof.IsArgumentlessThrow(originalAnalysis.Helpers, target),
                 nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], [])));
         if (!receiverUnused)
             throw new CannotEmit("original receiver independence proof failed: " + method.FullName);

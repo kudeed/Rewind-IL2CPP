@@ -60,8 +60,11 @@ public sealed partial class HirBuilder
     // checks; only replace the unresolved stack base by its declared data field.
     private Place? FixedListFrameElement(AddressParts address, int size)
     {
-        if (address.BaseSem is not SFrame frame || address.Index == null || address.Scale != size || size <= 0) return null;
-        long at = (long)frame.Offset + address.Offset;
+        if (address.BaseSem is not SFrame frame || size <= 0 ||
+            address.Index != null && address.Scale != size) return null;
+        long at;
+        try { at = checked((long)frame.Offset + address.Offset); }
+        catch (OverflowException) { return null; }
         var candidates = _frameTypes.Where(pair =>
             _p.Layouts.SizeOf(pair.Value) is { Known: true, Size: > 0 } layout &&
             at >= pair.Key && at < (long)pair.Key + layout.Size).ToArray();
@@ -70,16 +73,21 @@ public sealed partial class HirBuilder
         if (!FixedListStorage(type, size, out FieldSlot data, out TypeSig element)) return null;
         long inside = at - start - data.Offset;
         if (inside < 0 || inside + size > data.Size || inside % size != 0) return null;
-        HExpr index = Value(address.Index);
-        if (index.Type is not PrimitiveSig || IsFloat(index.Type)) return null;
+        HExpr? index = address.Index == null ? null : Value(address.Index);
+        if (index != null && (index.Type is not PrimitiveSig || IsFloat(index.Type))) return null;
         HExpr owner = new HLocal(FrameVar(start, type)) { Type = type };
         HExpr storage = new HField { Object = owner, Field = data.Field, DeclaringType = type, Type = data.Type };
         TypeSig pointerType = _m.Sigs.Pointer(element);
         HExpr pointer = new HConv(HConvKind.U, new HAddressOf(storage) { Type = _m.Sigs.ByRef(data.Type) }) { Type = pointerType };
-        HExpr displacement = new HConv(HConvKind.I, index) { Type = _nint };
-        if (size != 1) displacement = new HBinary(HBinaryOp.Mul, displacement, new HConst(size, _int)) { Type = _nint };
-        if (inside != 0) displacement = new HBinary(HBinaryOp.Add, displacement, new HConst(checked((int)inside), _int)) { Type = _nint };
-        pointer = new HBinary(HBinaryOp.Add, pointer, displacement) { Type = pointerType };
+        if (index != null)
+        {
+            HExpr displacement = new HConv(HConvKind.I, index) { Type = _nint };
+            if (size != 1) displacement = new HBinary(HBinaryOp.Mul, displacement, new HConst(size, _int)) { Type = _nint };
+            if (inside != 0) displacement = new HBinary(HBinaryOp.Add, displacement, new HConst(checked((int)inside), _int)) { Type = _nint };
+            pointer = new HBinary(HBinaryOp.Add, pointer, displacement) { Type = pointerType };
+        }
+        else if (inside != 0)
+            pointer = new HBinary(HBinaryOp.Add, pointer, new HConst(checked((int)inside), _int)) { Type = pointerType };
         return new PLocation(new HDeref(pointer) { Type = element }, element);
     }
 }
