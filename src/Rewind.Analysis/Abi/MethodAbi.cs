@@ -61,6 +61,30 @@ public sealed class MethodAbi
 public abstract class CallingConvention
 {
     public abstract RegisterModel Regs { get; }
+    /// <summary>Own parameters represented by original IL2CPP fully-shared metadata placeholders, not object-sharing.</summary>
+    public HashSet<GenericParam>? RuntimeSizedParameters;
+    protected bool IsRuntimeSized(TypeSig type) => type switch
+    {
+        GenericParamSig parameter => RuntimeSizedParameters?.Contains(parameter.Parameter) == true,
+        TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } marker } =>
+            marker.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType",
+        // Unity's original il2cpp-object-internals.h defines a fully-shared
+        // generic struct as void*. A container such as NativeArray<T> can have
+        // fixed fields yet still use this compiler-level parameter/return ABI.
+        GenericInstSig { Definition.IsValueType: true } instance => instance.Arguments.Any(ContainsRuntimeParameter),
+        _ => false,
+    };
+    private bool ContainsRuntimeParameter(TypeSig type) => type switch
+    {
+        GenericInstSig instance => instance.Arguments.Any(ContainsRuntimeParameter),
+        SzArraySig array => ContainsRuntimeParameter(array.ElementType),
+        ArraySig array => ContainsRuntimeParameter(array.ElementType),
+        PointerSig pointer => ContainsRuntimeParameter(pointer.ElementType),
+        ByRefSig reference => ContainsRuntimeParameter(reference.ElementType),
+        _ => IsRuntimeSized(type),
+    };
+    protected string SharingKey => RuntimeSizedParameters is { Count: > 0 } parameters
+        ? "|runtime-sized:" + string.Join(",", parameters.Select(p => p.Index).Order()) : "";
 
     /// <summary>
     /// Calling convention of a method, optionally with generic arguments substituted (pass empty arrays for the
@@ -121,6 +145,7 @@ public sealed class Win64Abi(Il2CppModel model, LayoutCalculator layouts) : Call
         string key = classArgs.Length == 0 && methodArgs.Length == 0
             ? ""
             : string.Join(",", classArgs.Select(a => a.Key)) + "|" + string.Join(",", methodArgs.Select(a => a.Key));
+        key += SharingKey;
         if (_cache.TryGetValue((method, key), out MethodAbi? cached)) return cached;
 
         var abi = new MethodAbi();
@@ -187,6 +212,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
 
     private (Class Class, bool IsDouble, int Size, int Count, bool Known) Classify(TypeSig type)
     {
+        if (IsRuntimeSized(type)) return (Class.Indirect, false, 0, 1, true);
         switch (type)
         {
             case PrimitiveSig p:
@@ -245,12 +271,14 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
         string key = classArgs.Length == 0 && methodArgs.Length == 0
             ? ""
             : string.Join(",", classArgs.Select(a => a.Key)) + "|" + string.Join(",", methodArgs.Select(a => a.Key));
+        key += SharingKey;
         if (_cache.TryGetValue((method, key), out MethodAbi? cached)) return cached;
 
         var abi = new MethodAbi();
         TypeSig ret = model.Sigs.Substitute(method.ReturnType, classArgs, methodArgs);
         abi.ReturnType = ret;
         int ngrn = 0, nsrn = 0, nsaa = 0;
+        bool sharedReturn = IsRuntimeSized(ret);
 
         if (ret.IsVoid) abi.Return = ReturnKind.Void;
         else
@@ -274,7 +302,8 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
                     break;
                 case Class.Indirect:
                     abi.Return = ReturnKind.Buffer;
-                    abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, ReturnBufferPosition, false, 8));
+                    if (!sharedReturn)
+                        abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, ReturnBufferPosition, false, 8));
                     break;
                 default:
                     abi.Return = isStruct ? ReturnKind.StructInRegister : ReturnKind.Integer;
@@ -342,6 +371,11 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
             }
         }
 
+        // The IL2CPP fully-shared C++ signature returns an unknown-sized T
+        // through an explicit trailing value pointer before MethodInfo. This
+        // is distinct from AAPCS's x8 return pointer for a fixed large struct.
+        if (sharedReturn)
+            abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, IntegerPosition(1), false, 8));
         abi.Params.Add(new AbiParam(ParamRole.MethodInfo, -1, null, PassKind.Integer, IntegerPosition(1), false, 8));
         _cache[(method, key)] = abi;
         return abi;

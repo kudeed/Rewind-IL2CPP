@@ -437,7 +437,8 @@ public sealed partial class HirBuilder
             if (votes.Count != 1 || _fakeBoxes.ContainsKey(offset - _header)) continue;
             TypeSig voted = votes.First();
             if (!Nameable(voted)) continue;
-            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && ReferenceEquals(current, voted)) continue;
+            if (RefinedFrameTypes.TryGetValue(offset, out TypeSig? refined) && FrameOwnerContains(refined, voted)) continue;
+            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && FrameOwnerContains(current, voted)) continue;
             if (current == null && ReferenceEquals(voted, _long)) continue; // what an untyped slot already is
             RefinedFrameTypes[offset] = voted;
             FrameTypesRefined = true;
@@ -941,6 +942,7 @@ public sealed partial class HirBuilder
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
+        PlanIndexedStackBuffers();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -952,6 +954,7 @@ public sealed partial class HirBuilder
         FindPieceCopies();
         FindPieceFills();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
+        PlanOriginalInvokers();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
@@ -966,6 +969,7 @@ public sealed partial class HirBuilder
         CheckStructAssignments();
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
         HirCleanup.Run(_h);
+        CheckRuntimeValueInitialization();
         CheckFrameVariables(reportProblems: !deferFrameValidation);
         if (HirCleanup.CheckTryRegions(_h) is { } broken) Problem("exception handling not reconstructed: " + broken);
         return _h;
@@ -1232,6 +1236,7 @@ public sealed partial class HirBuilder
     /// thread: each thread recovers its own methods.)
     /// </summary>
     [ThreadStatic] internal static HashSet<GenericParam>? OwnParameters;
+    [ThreadStatic] internal static HashSet<GenericParam>? RuntimeSizedParameters;
 
     /// <summary>
     /// Whether nothing can be known of a type because it names a type parameter - other than the own ones of the
@@ -1268,7 +1273,7 @@ public sealed partial class HirBuilder
     private static bool IsReference(TypeSig? t) => t switch
     {
         null => false,
-        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter),
+        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter) && RuntimeSizedParameters?.Contains(own.Parameter) != true,
         PrimitiveSig p => p.Element is Il2CppTypeEnum.String or Il2CppTypeEnum.Object,
         SzArraySig or ArraySig => true,
         TypeDefSig or GenericInstSig => !t.IsValueType,
@@ -1278,7 +1283,7 @@ public sealed partial class HirBuilder
     private static bool IsPointerLike(Sem s) => s switch
     {
         SRef or SKlass or SObjKlass or SStatics or SArrayBounds or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
-        SMethod or SRgctx => true,
+        SMethod or SRgctx or SSelectedVirtualEntry { Loaded: false } => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
     };
@@ -1434,6 +1439,13 @@ public sealed partial class HirBuilder
             if (!NoMergedStatics && MergedStatics(phi) is { } statics)
             {
                 _sem[phi] = statics;
+                continue;
+            }
+            // Metadata is not runtime data. A merged RGCTX pointer with identical
+            // descriptors on every edge keeps its exact generic context.
+            if (MergedMetadata(phi, new HashSet<Node>()) is { } metadata)
+            {
+                _sem[phi] = metadata;
                 continue;
             }
             // The address of one stack object or another, by the way in: a reference variable.

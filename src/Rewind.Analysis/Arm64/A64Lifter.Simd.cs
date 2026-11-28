@@ -88,6 +88,37 @@ public sealed partial class A64Lifter
 
         switch (kind)
         {
+            case VecKind.OrNot:
+            {
+                var values = new Node?[q ? 2 : 1];
+                for (int k = 0; k < values.Length; k++) values[k] = _b.Or(Qword(i.Rn, k), _b.Not(Qword(i.Rm, k)));
+                SetElems(i.Rd, 8, values);
+                return;
+            }
+            case VecKind.LoadStructure or VecKind.StoreStructure:
+            {
+                // Snapshot every operand before writing; register lists wrap at V31.
+                int registers = i.Amount;
+                Node address = X(i.Rn);
+                var values = new Node?[registers][];
+                for (int register = 0; register < registers; register++)
+                {
+                    values[register] = new Node?[count];
+                    for (int lane = 0; lane < count; lane++)
+                        values[register][lane] = kind == VecKind.StoreStructure
+                            ? Elem((i.Rd + register) & 31, bytes, lane)
+                            : LoadAt(At(address, (lane * registers + register) * bytes), t);
+                }
+                if (kind == VecKind.StoreStructure)
+                {
+                    for (int lane = 0; lane < count; lane++)
+                        for (int register = 0; register < registers; register++)
+                            _b.Store(At(address, (lane * registers + register) * bytes), values[register][lane]!);
+                }
+                else for (int register = 0; register < registers; register++) SetElems((i.Rd + register) & 31, bytes, values[register]);
+                if (i.Mode == A64Mode.PostIndex) SetR(i.Rn, true, _b.Add(address, C(VT.I64, i.Size)));
+                return;
+            }
             // ---- integer, element-wise
             case VecKind.Add or VecKind.Sub or VecKind.Mul or VecKind.CmEq or VecKind.CmTst or VecKind.CmGt or VecKind.CmGe or VecKind.CmHi or
                 VecKind.CmHs or VecKind.SMax or VecKind.SMin or VecKind.UMax or VecKind.UMin:
@@ -164,6 +195,13 @@ public sealed partial class A64Lifter
                         VecKind.FCmGe => AllOnes(_b.Raw(Op.FCmpLe, VT.I1, b, a), t),
                         _ => AllOnes(_b.Raw(Op.FCmpLt, VT.I1, b, a), t),
                     };
+                }
+                break;
+            case VecKind.FACmGe or VecKind.FACmGt:
+                for (int k = 0; k < count; k++)
+                {
+                    Node left = _b.Raw(Op.FAbs, ft, F(A(k))), right = _b.Raw(Op.FAbs, ft, F(B(k)));
+                    result[k] = AllOnes(_b.Raw(kind == VecKind.FACmGe ? Op.FCmpLe : Op.FCmpLt, VT.I1, right, left), t);
                 }
                 break;
             case VecKind.FNeg or VecKind.FAbs or VecKind.FSqrt:
@@ -249,9 +287,20 @@ public sealed partial class A64Lifter
                 for (int k = 0; k < count; k++)
                     result[k] = A((k / perHalf) * perHalf + perHalf - 1 - k % perHalf);
                 break;
-            case VecKind.FCmLtZero:
+            case VecKind.FCmLtZero or VecKind.FCmEqZero or VecKind.FCmGtZero or VecKind.FCmGeZero or VecKind.FCmLeZero:
                 for (int k = 0; k < count; k++)
-                    result[k] = AllOnes(_b.Raw(Op.FCmpLt, VT.I1, F(A(k)), C(ft, 0)), t);
+                {
+                    Node value = F(A(k)), zero = C(ft, 0);
+                    Node condition = kind switch
+                    {
+                        VecKind.FCmEqZero => _b.Raw(Op.FCmpEq, VT.I1, value, zero),
+                        VecKind.FCmGtZero => _b.Raw(Op.FCmpLt, VT.I1, zero, value),
+                        VecKind.FCmGeZero => _b.Raw(Op.FCmpLe, VT.I1, zero, value),
+                        VecKind.FCmLeZero => _b.Raw(Op.FCmpLe, VT.I1, value, zero),
+                        _ => _b.Raw(Op.FCmpLt, VT.I1, value, zero),
+                    };
+                    result[k] = AllOnes(condition, t);
+                }
                 break;
             case VecKind.Ushl:
                 for (int k = 0; k < count; k++)
@@ -267,6 +316,14 @@ public sealed partial class A64Lifter
                     result[k] = _b.Select(outside, C(t, 0), shifted);
                 }
                 break;
+            case VecKind.FCvtL:
+            {
+                var widened = new Node?[2];
+                int first = q ? 2 : 0;
+                for (int k = 0; k < 2; k++) widened[k] = Bits(_b.Raw(Op.FExt, VT.F64, AsF(Elem(i.Rn, 4, first + k))));
+                SetElems(i.Rd, 8, widened);
+                return;
+            }
             case VecKind.FCvtN:
             {
                 // Snapshot both source doubles before any destination write:

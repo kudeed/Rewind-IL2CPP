@@ -17,7 +17,7 @@ namespace Rewind.Output;
 /// Whatever the recovery could not express stays visible: it becomes a call to a marker method whose string
 /// argument describes the missing piece, instead of being dropped or guessed.
 /// </summary>
-public sealed class BodyEmitter
+public sealed partial class BodyEmitter
 {
     private readonly AssemblyEmitter _emitter;
     private readonly Il2CppModel _model;
@@ -497,6 +497,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Stobj, Ref(d.Type));
                     return;
                 case HArg a when a.Index < 0 && a.Type is { IsValueType: true }:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body writes this");
                     // "this = value" in a struct method.
                     _il.Emit(OpCodes.Ldarg_0);
                     ValueAs(value, a.Type);
@@ -707,6 +708,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Ldloca, _locals[l.Variable]);
                     return;
                 case HArg a when a.Index < 0:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body takes the address of this");
                     _il.Emit(OpCodes.Ldarg_0); // "this" of a struct method is already its address
                     return;
                 case HArg a:
@@ -814,6 +816,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Ldloc, _locals[l.Variable]);
                     return;
                 case HArg a when a.Index < 0:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body reads this");
                     _il.Emit(OpCodes.Ldarg_0);
                     if (_method.DeclaringType.IsValueType) _il.Emit(OpCodes.Ldobj, Ref(_method.DeclaringType.Sig));
                     return;
@@ -1087,6 +1090,33 @@ public sealed class BodyEmitter
         private void Call(HCall call)
         {
             MethodDef m = call.Method;
+            if (call.ElidedNativeReceiver)
+            {
+                if (call.This != null || call.NativeIndirectCdecl || call.ReceiverIndependent || call.Virtual ||
+                    call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                    call.Alternatives.Count != 0 || call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid receiver-elided native call contract");
+                MethodReference companion = _owner.ReceiverCompanion(m, _module);
+                Arguments(m, null, call.Arguments);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
+            if (call.NativeIndirectCdecl)
+            {
+                if (!m.IsStatic || m.IsConstructor || m.IsGenericDefinition || m.DeclaringType.IsGenericDefinition ||
+                    call.This == null || call.Virtual || call.Constrained != null || call.ReceiverIndependent ||
+                    call.DeclaringType != null || call.MethodArguments.Length != 0 || call.Alternatives.Count != 0 ||
+                    call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key)
+                    throw new CannotEmit("invalid original unmanaged Cdecl call signature");
+                var signature = new CallSite(Ref(m.ReturnType)) { CallingConvention = MethodCallingConvention.C, HasThis = false };
+                foreach (var parameter in m.Parameters) signature.Parameters.Add(new ParameterDefinition(Ref(parameter.Type)));
+                Arguments(m, null, call.Arguments);
+                Value(call.This);
+                _il.Emit(OpCodes.Conv_I);
+                _il.Emit(OpCodes.Calli, signature);
+                return;
+            }
             if(call.ReceiverIndependent&&(call.This is not HArg {Index:-1}||m.IsStatic||m.IsVirtual||
                 m.IsConstructor||m.IsGenericDefinition||m.DeclaringType.IsValueType||m.DeclaringType.IsGenericDefinition||
                 _method.IsStatic||_method.IsConstructor||_method.IsGenericDefinition||

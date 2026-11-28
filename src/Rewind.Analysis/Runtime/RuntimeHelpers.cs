@@ -103,6 +103,10 @@ public enum HelperKind
     /// calls. Later versions read it out of the method's record in place (virtualMethodPointer).
     /// </summary>
     MethodVirtualCallPointer,
+    /// <summary>ldexpf/scalbnf: a single and an integer power of two.</summary>
+    ScaleSingleByPowerOfTwo,
+    /// <summary>LLVM _Unwind_Resume: finish native cleanup and continue the current exception.</summary>
+    NativeUnwindResume,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -164,6 +168,7 @@ public sealed class RuntimeHelpers
         ("class_is_assignable_from", HelperKind.IsAssignableFrom, 2, false, true),
         ("_CxxThrowException", HelperKind.CxxThrow, 2, true, false),
         ("__cxa_throw", HelperKind.CxxThrow, 3, true, false),
+        ("_Unwind_Resume", HelperKind.NativeUnwindResume, 1, true, false),
         ("il2cpp_codegen_marshal_store_last_error", HelperKind.StoreLastError, 0, false, false),
         ("RethrowException", HelperKind.Rethrow, 1, true, false),
         ("il2cpp_codegen_get_array_type_mismatch_exception", HelperKind.GetArrayTypeMismatchException, 0, false, true),
@@ -245,6 +250,8 @@ public sealed class RuntimeHelpers
     /// <summary>The helper a runtime function is, from its symbol name; null when the name is not one the decompiler translates.</summary>
     public static HelperInfo? Classify(string name)
     {
+        // _Unwind_Resume_or_Rethrow is not the cleanup-only, nonreturning Resume.
+        if (name.Contains("_Unwind_Resume_or_Rethrow", StringComparison.Ordinal)) return null;
         // Strip C++ decoration so fragments match whole identifiers rather than parameter type names.
         string core = name;
         if (core.StartsWith('?'))
@@ -275,6 +282,7 @@ public sealed class RuntimeHelpers
         if (core.StartsWith("GetAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArrayGetAt, 2, false, true, name);
         if (core.StartsWith("SetAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArraySetAt, 3, false, false, name);
         if (core.StartsWith("GetAddressAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArrayGetAddressAt, 2, false, true, name);
+        if (core is "ldexpf" or "scalbnf") return new HelperInfo(HelperKind.ScaleSingleByPowerOfTwo, 1, false, true, name) { FloatArgs = 1 };
         if (MathFunctions.TryGetValue(core, out var math))
             return new HelperInfo(HelperKind.MathFunction, 0, false, true, name) { FloatArgs = math.Args, IsDouble = math.IsDouble, MathName = math.Managed };
         if (core is "modf" or "modff") return new HelperInfo(HelperKind.Modf, 2, false, true, name) { FloatArgs = 1, IsDouble = core == "modf" };

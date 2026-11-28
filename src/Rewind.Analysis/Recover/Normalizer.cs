@@ -51,6 +51,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
+        ApplyReplacements();
+        // KnownClassForInit needs canonical method/type descriptors, including
+        // MethodInfo::klass. Its original native slow-call proof stays required.
+        FoldKnownClassInitFlags();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();
@@ -64,6 +68,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             // never treat an unresolved class or an arbitrary field as initialized.
             changed = AssumeClassesInitialized();
             ApplyReplacements();
+            FoldKnownClassInitFlags();
             changed |= RemoveGuards();
             changed |= RemoveInlineBarriers();
             changed |= Structure();

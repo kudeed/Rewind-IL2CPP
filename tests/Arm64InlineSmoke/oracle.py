@@ -13,6 +13,9 @@ helpers={
  'loop':[0xb4000080,0x91000442,0xf1000400,0x54ffffc1,0xaa0203e0,RET],
  'foreign':[0xa9bf7bfd,bl(0x2004,0x3000),0xa8c17bfd,RET],
  'closure':[0xf9400002,0xf9400043,0x91001c63,0xf9000043,0xaa0303e0,RET],
+ 'tail-foreign':[0x14000400],
+ 'nested':[0xa9bf7bfd,bl(0x2004,0x4000),0xa8c17bfd,RET],
+ 'nested-tail':[0x14000800],
 }
 cases=[]
 for kind,helper in helpers.items():
@@ -21,7 +24,8 @@ for kind,helper in helpers.items():
   for value in ([0,1,3,9] if kind=='loop' else [0,1,0xffffffffffffffff,0x7fffffffffffffff]):
    uc=Uc(UC_ARCH_ARM64,UC_MODE_ARM);uc.mem_map(0x1000,0x10000)
    funcs={'4096':caller(repeat),'8192':helper}
-   if kind=='foreign':funcs['12288']=[0x91001c00,RET]
+   if kind in ('foreign','tail-foreign'):funcs['12288']=[0x91001c00,RET]
+   if kind in ('nested','nested-tail'):funcs['16384']=[0x91001c00,RET]
    for address,words in funcs.items():uc.mem_write(int(address),b''.join(struct.pack('<I',w) for w in words))
    initial={'36864':0,'36872':0,'36880':0,'36888':0,'37120':0x9200,'37376':value}
    for address,bits in initial.items():uc.mem_write(int(address),struct.pack('<Q',bits))

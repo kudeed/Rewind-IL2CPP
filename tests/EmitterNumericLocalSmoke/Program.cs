@@ -145,7 +145,7 @@ HMethod CheckOverlappingFrame(bool live)
         new HAssign(Read(second), new HConst(17L, i8)),
         new HReturn(live ? new HBinary(HBinaryOp.Add, Read(first), Read(second)) { Type = i8 } : new HConst(0L, i8))] });
     Rewind.Analysis.Recover.HirCleanup.Run(method);
-    builderType.GetMethod("CheckFrameVariables", access)!.Invoke(builder, []);
+    builderType.GetMethod("CheckFrameVariables", access)!.Invoke(builder, [true]);
     return method;
 }
 var deadFrame = CheckOverlappingFrame(false);

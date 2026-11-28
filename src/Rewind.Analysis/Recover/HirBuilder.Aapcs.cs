@@ -106,7 +106,11 @@ public sealed partial class HirBuilder
     private List<Part>? StructLeaves(HExpr owner, TypeSig structType, int offset, int size)
     {
         var leaves = new List<Part>();
-        return Leaves(owner, structType, offset, size, 0, leaves) && leaves.Count != 0 ? leaves : null;
+        if (Leaves(owner, structType, offset, size, 0, leaves) && leaves.Count != 0) return leaves;
+        // Explicit SIMD unions expose many names for the same bytes. Register
+        // transport needs one complete non-overlapping scalar cover, rather
+        // than trying to bind every alias as an independent ABI field.
+        return RegisterUnionLeaves(owner, structType, offset, size);
     }
 
     /// <summary>Whether the leaves fit the way the struct is carried (no field split between two values).</summary>

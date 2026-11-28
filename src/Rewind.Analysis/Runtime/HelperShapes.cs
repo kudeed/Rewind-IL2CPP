@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Runtime;
 /// Finds runtime support functions whose own few instructions say what they are, where no signature library
 /// recognized them.
 /// </summary>
-public static class HelperShapes
+public static partial class HelperShapes
 {
     private static readonly bool NoWidened = Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_HELPERS") != null;
 
@@ -22,6 +22,8 @@ public static class HelperShapes
         var found = new List<string>();
         if (model.Image.Arch == CpuArch.Arm64)
         {
+            if (AddArm64NativeUnwind(model, context, helpers) is > 0 and var unwind)
+                found.Add($"{unwind} native unwind-resume functions");
             if (!NoArm64Thunks && AddArm64Thunks(model, context, helpers) is > 0 and var thunks)
                 found.Add($"{thunks} thunks of support functions");
             if (Environment.GetEnvironmentVariable("REWIND_NO_ARM64_COMPARE_EXCHANGE") == null)

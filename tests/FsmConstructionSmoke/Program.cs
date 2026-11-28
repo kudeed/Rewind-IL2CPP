@@ -596,13 +596,22 @@ var neg23=new Action<(Function Fn,Block Gate,Block Body,Node Call,Node Park,List
  x=>x.Park.Addr=0x100c,
  x=>x.Park.In[1]=new Node{Op=Op.Const,Type=VT.I64},
  x=>x.Body.Preds.Add(new Block()),
- x=>x.Fn.TryRegions.Add(new TryRegionInfo{Index=1}),
+ x=>x.Fn.TryRegions[0].Outer=0,
  x=>x.Gate.Scope=1,
  x=>x.Body.Phis.Add(new Node{Op=Op.Phi,Type=VT.I64}),
- x=>x.Body.Nodes.Insert(1,new Node{Op=Op.Store,Type=VT.None,Addr=0x1004,In=[new Node{Op=Op.Param,Type=VT.I64},new Node{Op=Op.Const,Type=VT.I64}]})
+ x=>x.Body.Nodes.Insert(1,new Node{Op=Op.Store,Type=VT.None,Addr=0x100c,In=[new Node{Op=Op.Param,Type=VT.I64},new Node{Op=Op.Const,Type=VT.I64}]})
 };
 foreach(var mutate23 in neg23){var fixture23=TryPrefix23();mutate23(fixture23);var before23=fixture23.Body.Nodes.ToArray();Check(Rewind.Analysis.Passes.NativeTryPrefix.Run(fixture23.Fn,fixture23.Sites)==0&&fixture23.Body.Nodes.SequenceEqual(before23),"unsafe prefix accepted");}
-Console.WriteLine("NATIVE_TRY_PREFIX_SMOKE_PASS positive=1 negative="+neg23.Length);
+// Additional unrelated regions do not revoke explicit no-pad evidence.
+var moreRegions23=TryPrefix23();moreRegions23.Fn.TryRegions.Add(new TryRegionInfo{Index=1,Outer=-1});
+Check(Rewind.Analysis.Passes.NativeTryPrefix.Run(moreRegions23.Fn,moreRegions23.Sites)==6,"explicit unprotected prefix with another region");
+Check(moreRegions23.Gate.Nodes.IndexOf(moreRegions23.Call)<moreRegions23.Gate.Nodes.FindIndex(n=>n.Op==Op.Idiom && n.Imm==(long)IdiomKind.TryEntry),"prefix must precede artificial exceptional fork");
+// A real memory effect carrying explicit no-pad evidence keeps its native order.
+var memoryPrefix23=TryPrefix23();
+var memoryStore23=new Node{Op=Op.Store,Type=VT.None,Addr=0x1004,Block=memoryPrefix23.Body,In=[new Node{Op=Op.Param,Type=VT.I64},new Node{Op=Op.Const,Type=VT.I64}]};
+memoryPrefix23.Body.Nodes.Insert(1,memoryStore23);
+Check(Rewind.Analysis.Passes.NativeTryPrefix.Run(memoryPrefix23.Fn,memoryPrefix23.Sites)==7 && memoryPrefix23.Gate.Nodes.IndexOf(memoryStore23)==1 && memoryStore23.Block==memoryPrefix23.Gate,"explicit unprotected native memory effect ordering");
+Console.WriteLine("NATIVE_TRY_PREFIX_SMOKE_PASS positive=3 negative="+neg23.Length);
 
 Check(HirBuilder.NullableFlagGetterCode(new VectorImage(0x39400000,0xd65f03c0),0x1000),"nullable getter");
 Check(!HirBuilder.NullableFlagGetterCode(new VectorImage(0x39400400,0xd65f03c0),0x1000),"wrong flag offset");

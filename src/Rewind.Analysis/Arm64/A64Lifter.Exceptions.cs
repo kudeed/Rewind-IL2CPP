@@ -530,9 +530,10 @@ public sealed partial class A64Lifter
         {
             // Callee-saved registers the protected code writes: the unwinder gives the handler their values as
             // they were at the call that raised the exception, which one path into the handler cannot say.
+            var prefix = EntryRegisterCopies(entry, body, rawOf);
             var lost = new SortedSet<int>(padLost[t]);
             foreach (Block b in body)
-                foreach (A64Instruction ins in rawOf[b].Instructions)
+                foreach (A64Instruction ins in ReferenceEquals(b, entry) ? rawOf[b].Instructions.Skip(prefix.Count) : rawOf[b].Instructions)
                 {
                     for (byte r = 19; r <= 29; r++)
                         if (A64Cfg.Writes(ins, r)) lost.Add(r);
@@ -568,6 +569,7 @@ public sealed partial class A64Lifter
             landing.Succs.Add(pad);
             pad.Preds.Add(landing);
             _gates[gate] = t;
+            if (prefix.Count != 0) _entryRegisterCopies.Add(gate, prefix);
             _landings[landing] = (t, selector[t], lost.ToList());
         }
         foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
@@ -602,6 +604,8 @@ public sealed partial class A64Lifter
     private void LiftGate(Block block, int region)
     {
         _b.CurrentAddr = block.Start;
+        if (_entryRegisterCopies.TryGetValue(block, out var copies))
+            foreach (A64Instruction copy in copies) LiftInstruction(copy);
         Node raised = _b.Raw(Op.Idiom, VT.I1);
         raised.Imm = (long)IdiomKind.TryEntry;
         raised.Aux = region;

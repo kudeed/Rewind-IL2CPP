@@ -116,6 +116,10 @@ public sealed partial class HirBuilder
             changed = false;
             foreach (var (to, from, size) in copies)
             {
+                // A full typed copy proves the destination owner, even when an earlier
+                // byref call saw only its first field. Retain every matching nested view.
+                if (StructAt(from, size) is { } sourceType && PromoteCopiedFrameOwner(to, from, size, sourceType)) changed = true;
+                if (StructAt(to, size) is { } targetType && PromoteCopiedFrameOwner(from, to, size, targetType)) changed = true;
                 // A memcpy can cover only a prefix of a larger job struct. Propagate
                 // the complete copied fields, never the uninitialised rest of that owner.
                 if (SpreadCopiedFrameFields(to, from, size) || SpreadCopiedFrameFields(from, to, size)) changed = true;
@@ -186,6 +190,8 @@ public sealed partial class HirBuilder
             if (expected == null) return null;
             LocationOf(address, expected);
         }
+        if (expected != null && CopiesWhole(expected, size) && TypedNativeBlockPlace(address, expected) is { } native)
+            return native;
         return ResolvePlace(address, size);
     }
 
@@ -235,8 +241,12 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitBlockOp(Node call)
     {
-        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op || op.Bytes < 0) return false;
-        if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
+        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
+        if (TryEmitRuntimeSizedBlock(call, op)) return true;
+        if (op.Bytes < 0) return false;
+        // Every native fill remains at its original program point, including a
+        // buffer re-zeroed inside a loop. Allocation-time zeroing cannot replace it.
+        if (TryEmitNativeBlock(call, op)) return true;
         int size = op.Bytes;
         if (!op.IsCopy)
         {
@@ -289,8 +299,18 @@ public sealed partial class HirBuilder
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;
         Place? to = BlockPlace(toAddress, size, null), from = BlockPlace(fromAddress, size, null);
+        if (from is PLocation { Type: var sourceOwner } && CopiesWhole(sourceOwner, size) &&
+            RefineWholeFrameCopy(toAddress, fromAddress, size, sourceOwner))
+            to = BlockPlace(toAddress, size, sourceOwner);
+        if (to is PLocation { Type: var targetOwner } && CopiesWhole(targetOwner, size) &&
+            RefineWholeFrameCopy(fromAddress, toAddress, size, targetOwner))
+            from = BlockPlace(fromAddress, size, targetOwner);
         if (to == null && from is PLocation { Type: var known } && CopiesWhole(known, size)) to = BlockPlace(toAddress, size, known);
         else if (from == null && to is PLocation { Type: var known2 } && CopiesWhole(known2, size)) from = BlockPlace(fromAddress, size, known2);
+        // A raw void pointer resolves as a scalar-sized view, not null. The whole
+        // typed value on its opposite side proves the native block's actual type.
+        if (to is PLocation copyTarget && CopiesWhole(copyTarget.Type, size) && TypedNativeBlockPlace(fromAddress, copyTarget.Type) is { } nativeSource) from = nativeSource;
+        if (from is PLocation copySource && CopiesWhole(copySource.Type, size) && TypedNativeBlockPlace(toAddress, copySource.Type) is { } nativeTarget) to = nativeTarget;
         if (to == null || from == null)
         {
             if (!quiet) _h.Notes.Add($"copy of {size} bytes of stack memory of unknown type ({Describe(to)} from {Describe(from)})");

@@ -125,11 +125,6 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    /// <summary>Whether a block operation is the zeroing of a whole stack buffer (which stackalloc did already).</summary>
-    private bool ZeroesStackBuffer(BlockOp op) =>
-        !op.IsCopy && op.Operand.IsConstValue(0) && IsFrameAddress(op.Destination, out int at) &&
-        _stackBuffers.TryGetValue(at, out var buffer) && buffer.Size == op.Bytes;
-
     /// <summary>Each buffer's "stackalloc byte[n]", first thing in the method.</summary>
     private void DeclareStackBuffers()
     {

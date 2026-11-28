@@ -746,6 +746,15 @@ public sealed class ProgramAnalysis
                 shape.IsDouble[i] = helper.IsDouble;
             }
         }
+        else if (helper is { Kind: HelperKind.ScaleSingleByPowerOfTwo })
+        {
+            // C float ldexpf(float x, int n): separate FP/GPR arguments on AAPCS64.
+            shape = new CallShape
+            {
+                Count = 2, IsFloat = [true, false, false, false], IsDouble = new bool[4],
+                Returns = CallReturn.Float,
+            };
+        }
         else if (helper is { Kind: HelperKind.SinCos })
         {
             // sincos(x, &sine, &cosine)

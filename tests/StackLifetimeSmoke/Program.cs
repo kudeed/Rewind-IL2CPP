@@ -46,7 +46,7 @@ static (Function Fn,Block Gate,Block Body,Block Handler,Node Store,Node Call) Pr
 foreach(int scope in new[]{-1,0,2})
 {
     var x=PrologueFixture(scope);Check(TryPrologues.Run(x.Fn),"Valid nonthrowing stack prefix did not move");
-    Check(x.Gate.Nodes[^2]==x.Store && x.Store.Block==x.Gate && x.Body.Nodes[0]==x.Call,"Prologue ordering or first throwing call changed");
+    Check(x.Gate.Nodes.IndexOf(x.Store)+1==x.Gate.Nodes.FindIndex(n=>n.Op==Op.Idiom && n.Imm==(long)IdiomKind.TryEntry) && x.Store.Block==x.Gate && x.Body.Nodes[0]==x.Call,"Prologue ordering or first throwing call changed");
     Check(!TryPrologues.Run(x.Fn),"Prologue pass was not idempotent");
 }
 var mutations=new Action<(Function Fn,Block Gate,Block Body,Block Handler,Node Store,Node Call)>[]{

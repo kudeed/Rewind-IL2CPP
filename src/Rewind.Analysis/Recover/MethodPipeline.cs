@@ -149,6 +149,34 @@ public sealed class MethodPipeline
         }
     }
 
+    private HashSet<GenericParam>? OriginalRuntimeSizedParameters(MethodDef method, TypeSig[] classArguments, TypeSig[] methodArguments, ulong address)
+    {
+        TypeSig[] requested = classArguments.Concat(methodArguments).ToArray();
+        if (!requested.Any(t => t is GenericParamSig)) return null;
+        static bool ObjectShared(TypeSig type) => type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object };
+        static bool RuntimeShared(TypeSig type) => type is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } definition } &&
+            definition.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType";
+        var candidates = _program.InstsOf(method).Where(i => i.Address == address &&
+            i.ClassArguments.Length == classArguments.Length && i.MethodArguments.Length == methodArguments.Length)
+            .Select(i => i.ClassArguments.Concat(i.MethodArguments).ToArray())
+            .Where(args => args.Select((arg, at) => requested[at] is GenericParamSig
+                ? ObjectShared(arg) || RuntimeShared(arg) : arg.Key == requested[at].Key).All(valid => valid)).ToArray();
+        if (candidates.Length == 0)
+            throw new InvalidDataException("Original generic sharing representation is absent for native body " + method.FullName + $" at 0x{address:X}");
+        var reference = candidates.Where(args => args.Select((arg, at) => requested[at] is not GenericParamSig || ObjectShared(arg)).All(valid => valid)).ToArray();
+        if (reference.Length != 0) candidates = reference;
+        var result = new HashSet<GenericParam>();
+        for (int at = 0; at < requested.Length; at++)
+        {
+            if (requested[at] is not GenericParamSig own) continue;
+            bool[] modes = candidates.Select(args => RuntimeShared(args[at])).Distinct().ToArray();
+            if (modes.Length != 1)
+                throw new InvalidDataException("Ambiguous original generic sharing ABI for " + method.FullName + " parameter " + own.Parameter.Name);
+            if (modes[0]) result.Add(own.Parameter);
+        }
+        return result;
+    }
+
     /// <summary>Lifts and builds the method from the code at <paramref name="address"/>.</summary>
     private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address)
     {
@@ -158,9 +186,16 @@ public sealed class MethodPipeline
         foreach (TypeSig argument in (classArgs ?? []).Concat(methodArgs ?? []))
             if (argument is GenericParamSig parameter)
                 (own ??= []).Add(parameter.Parameter);
-        // (None of its own: none at all - also where this recovery was started from within such a one.)
+        HashSet<GenericParam>? runtimeSized = OriginalRuntimeSizedParameters(method, classArgs ?? [], methodArgs ?? [], address != 0 ? address : method.Address);
+        HashSet<GenericParam>? references = own == null ? null : own.Where(p => runtimeSized?.Contains(p) != true).ToHashSet();
+        // Scope both the symbolic identities and their original native sharing
+        // representation. A fully-shared value must never acquire pointer-sized
+        // reference layout just because its definition is generic.
         (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts) = (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters);
-        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (own, own);
+        var priorRuntimeBuilder = HirBuilder.RuntimeSizedParameters;
+        var priorRuntimeAbi = _program.Abi.RuntimeSizedParameters;
+        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (own, references);
+        (HirBuilder.RuntimeSizedParameters, _program.Abi.RuntimeSizedParameters) = (runtimeSized, runtimeSized);
         ForgetOpen();
         long started = RecoveryStats.Begin();
         try
@@ -179,6 +214,7 @@ public sealed class MethodPipeline
         {
             RecoveryStats.End(RecoveryStats.Kind.Method, started);
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (builder, layouts);
+            (HirBuilder.RuntimeSizedParameters, _program.Abi.RuntimeSizedParameters) = (priorRuntimeBuilder, priorRuntimeAbi);
             ForgetOpen();
         }
     }
@@ -1040,7 +1076,9 @@ public sealed class MethodPipeline
         var assumed = new List<(Node Call, int Input, int Reach)>();
         bool NeedsStackRecovery() => builder.FrameConflicts.Count != 0 || result.Problems.Any(problem =>
             problem.StartsWith("Frame value used as data", StringComparison.Ordinal) ||
-            problem.Contains("address without a typed base", StringComparison.Ordinal));
+            problem.Contains("address without a typed base", StringComparison.Ordinal) ||
+            problem.Contains("indexed stack access", StringComparison.Ordinal) ||
+            problem == "runtime helper StackCheckFail not translated");
         for (int round = 0; round < 3 && NeedsStackRecovery(); round++)
         {
             ParkedAddresses.Canonicalize(fn);
@@ -1161,6 +1199,16 @@ public sealed class MethodPipeline
 
     private (HirBuilder Builder, HMethod Result) BuildRounds(LiftedMethod lifted, bool mergedAddresses = true)
     {
+        // Typed call choices can expose private parked-pointer slots only after
+        // Lift has finished. Late StackPromotion can then reveal another exact
+        // TPIDR_EL0 + 0x28 load. Reuse the existing guard fact after that change;
+        // never delete a reachable guard failure or fold a guessed TLS address.
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            Rewind.Analysis.Arm64.A64Lifter.FoldResolvedStackGuardReads(lifted.Function) > 0)
+        {
+            lifted.Normalization.ReceiverNotes.Add("late stack alias exposed exact existing TLS guard read");
+            _normalizer.Cleanup(lifted.Function);
+        }
         var builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
         HMethod result = builder.Build(deferFrameValidation: true);
         // Types of merged values and of stack objects are discovered while building; when any was, build

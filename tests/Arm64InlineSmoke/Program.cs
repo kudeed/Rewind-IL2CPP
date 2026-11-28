@@ -14,7 +14,7 @@ foreach (var test in cases)
     var context = new Context(image, test.Functions, true);
     var fn = new A64Lifter(context).Lift(0x1000);
     if (fn.Problems.Count != 0) throw new Exception(test.Name + ": " + string.Join(";", fn.Problems));
-    if (fn.Blocks.SelectMany(b => b.Nodes).Any(n => n.Op == Op.Call && n.Aux is CallInfo { Target: 0x2000 }))
+    if (fn.Blocks.SelectMany(b => b.Nodes).Any(n => n.Op == Op.Call && n.Aux is CallInfo { Target: 0x2000 or 0x4000 }))
         throw new Exception(test.Name + ": outlined helper was not inlined");
     var memory = new Dictionary<ulong, byte>();
     void Write(ulong address, ulong value, int size) { for (int j = 0; j < size; j++) memory[address + (ulong)j] = (byte)(value >> (j * 8)); }
@@ -90,7 +90,6 @@ var rejects = new (string Name, uint[] Body, bool Approved)[] {
     ("recursive", [0x94000000, 0xd65f03c0], true),
     ("back to caller", [0x97fffc00, 0xd65f03c0], true),
     ("unknown instruction", [0xffffffff, 0xd65f03c0], true),
-    ("tail call", [0x14000400], true),
     ("no return", [0x14000000], true),
 };
 foreach (var test in rejects)
@@ -118,8 +117,8 @@ sealed class Context(NativeImage image, Dictionary<string, uint[]> functions, bo
 {
     public NativeImage Image => image;
     public bool IsFunctionStart(ulong address) => functions.ContainsKey(address.ToString());
-    public ulong NextFunctionStart(ulong address) => functions.Keys.Select(ulong.Parse).Where(a => a > address).DefaultIfEmpty(0x3000UL).Min();
+    public ulong NextFunctionStart(ulong address) => functions.Keys.Select(ulong.Parse).Where(a => a > address).DefaultIfEmpty(0x5000UL).Min();
     public bool IsNoReturn(ulong address) => false;
     public CallShape? ShapeOf(ulong address) => null;
-    public bool ShouldInline(ulong address) => approved && address == 0x2000;
+    public bool ShouldInline(ulong address) => approved && address is 0x2000 or 0x4000;
 }

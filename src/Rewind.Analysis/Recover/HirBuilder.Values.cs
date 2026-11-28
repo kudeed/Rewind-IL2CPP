@@ -55,6 +55,7 @@ public sealed partial class HirBuilder
 
     private Sem Compute(Node n)
     {
+        if (RuntimeSizedSem(n) is { } runtimeValue) return runtimeValue;
         if (n.Op == Op.Or && StackOffsetOf(n, 0) is int frameOffset) return new SFrame(frameOffset);
         switch (n.Op)
         {
@@ -149,6 +150,7 @@ public sealed partial class HirBuilder
             case Op.Concat: return ConcatSem(n);
             case Op.Select:
             {
+                if (SelectedVirtualEntry(n) is { } virtualEntry) return virtualEntry;
                 if (TypeTestSelect(n) is { } typeTest) return typeTest;
                 if (FlaggedTypeTestSelect(n) is { } flaggedTest) return flaggedTest;
                 HExpr a = Value(n.In[1]), b = Value(n.In[2]);
@@ -1023,6 +1025,7 @@ public sealed partial class HirBuilder
     private sealed record PKlassOf(TypeSig Type) : Place;
     /// <summary>The code pointer kept in a method's runtime record.</summary>
     private sealed record PMethodCode(SMethod Method) : Place;
+    private sealed record POriginalInvoker(SMethod Method) : Place;
     /// <summary>The pointer to a runtime generic context (of a class or a method), and one entry of such a context.</summary>
     private sealed record PRgctx(SRgctx Context) : Place;
     private sealed record PRgctxItem(SRgctx Context, int Index) : Place;
@@ -1201,7 +1204,7 @@ public sealed partial class HirBuilder
                 offset += past;
             }
             else s = Eval(node);
-            if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
+            if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && (IsReferenceWrapper(wrapper) || IsNativePointerWrapper(wrapper)))) continue;
             baseNode = node;
             baseSem = s;
             break;
@@ -1800,8 +1803,11 @@ public sealed partial class HirBuilder
             return new PUnknown("address without a typed base");
         }
 
+        if (SelectedVirtualOffset(a, size) is { } selectedOffset) return selectedOffset;
         switch (a.BaseSem)
         {
+            case SSelectedVirtualEntry { Loaded: false } selected when a.Index == null && a.Offset == 0:
+                return new PSelectedVirtualEntry(selected);
             case SVal v:
                 return ValuePlace(a, v, size);
             case SNewObject o:
@@ -1809,8 +1815,16 @@ public sealed partial class HirBuilder
             case SRef r:
             {
                 if (a.Index != null)
-                    return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
-                        : new PUnknown("indexed access through a reference");
+                {
+                    if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
+                    if (_p.Layouts.SizeOf(r.Type) is { Known: true, Size: > 0 } stride &&
+                        (size < 0 || size == stride.Size) && a.Scale == stride.Size && a.Offset % stride.Size == 0)
+                    {
+                        HExpr reference = new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) };
+                        return ValuePlace(a, new SVal(reference), size);
+                    }
+                    return new PUnknown("indexed access through a reference");
+                }
                 var (refSize, _, _) = _p.Layouts.SizeOf(r.Type);
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
                 if (a.Offset == 0 && (!isStruct || size < 0 || size == refSize)) return new PLocation(r.Location, r.Type);
@@ -1831,6 +1845,7 @@ public sealed partial class HirBuilder
                 int klassAt = (twoPointers ? 4 : 3) * _ptr;
                 TypeSig[] classArguments = method.Inst?.ClassArguments ?? [];
                 if (size == _ptr && (a.Offset == 0 || (twoPointers && a.Offset == _ptr))) return new PMethodCode(method);
+                if (size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr) return new POriginalInvoker(method);
                 if (a.Offset == klassAt)
                     return new PKlassOf(classArguments.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classArguments) : method.Method.DeclaringType.Sig);
                 if (a.Offset == klassAt + 3 * _ptr && method.Inst is { MethodArguments.Length: > 0 } inst)
@@ -1882,6 +1897,12 @@ public sealed partial class HirBuilder
             case SUnboxed u:
                 return new PUnboxed(u.Object, (int)a.Offset);
             case SFrame f:
+                if (FixedStackBufferPointer(a) is { } raw)
+                {
+                    TypeSig type = size is 1 or 2 or 4 or 8 ? TypeForBits(VTExtensions.IntOfBytes(size)) : _byte;
+                    HExpr pointer = new HConv(HConvKind.U, raw) { Type = _m.Sigs.Pointer(type) };
+                    return new PLocation(new HDeref(pointer) { Type = type }, type);
+                }
                 if (a.Index != null) return new PUnknown("indexed stack access");
                 return FramePlace(f.Offset + (int)a.Offset, size);
             default:
@@ -1923,7 +1944,7 @@ public sealed partial class HirBuilder
 
         // A struct that is nothing but one object reference travels in a register as that reference: used as an
         // address, it is the reference (a builder struct wrapping the object it configures, say).
-        for (int depth = 0; depth < 4 && IsReferenceWrapper(type) && _p.Layouts.FieldAt(type, 0) is { } only; depth++)
+        for (int depth = 0; depth < 4 && (IsReferenceWrapper(type) || IsNativePointerWrapper(type)) && _p.Layouts.FieldAt(type, 0) is { } only; depth++)
         {
             e = new HField { Object = e, Field = only.Field, DeclaringType = type, Type = only.Type };
             type = only.Type;
@@ -2015,7 +2036,7 @@ public sealed partial class HirBuilder
                 if (a.Index == null && isStruct) return FieldPlace(target, byRef.ElementType, (int)a.Offset, size);
                 // A spilled array-element address remains a managed reference. Full
                 // element strides can be applied without converting it to a long.
-                if (!isStruct && _p.Layouts.SizeOf(byRef.ElementType) is { Known: true, Size: > 0 } element &&
+                if (_p.Layouts.SizeOf(byRef.ElementType) is { Known: true, Size: > 0 } element &&
                     (size < 0 || size == element.Size) && a.Offset % element.Size == 0 && (a.Index == null || a.Scale == element.Size))
                 {
                     HExpr displacement = a.Index == null ? new HConst(a.Offset, _long) : Value(a.Index);
@@ -2326,6 +2347,8 @@ public sealed partial class HirBuilder
                 return new SObjKlass(ok.Object);
             case PStatics st:
                 return new SStatics(st.Type);
+            case PSelectedVirtualEntry chosen:
+                return new SSelectedVirtualEntry(chosen.Entry.Condition, chosen.Entry.WhenTrue, chosen.Entry.WhenFalse, true);
             case PVTable vt:
                 return new SVTable(vt.Object, vt.Slot, vt.MethodInfo);
             case PInternal:
@@ -2334,6 +2357,8 @@ public sealed partial class HirBuilder
                 return new SKlass(of.Type);
             case PMethodCode code:
                 return new SMethodCode(code.Method.Method, code.Method.Inst);
+            case POriginalInvoker invoker:
+                return new SOriginalInvoker(invoker.Method);
             case PRgctx table:
                 return table.Context;
             case PRgctxItem entry:
@@ -2744,7 +2769,7 @@ public sealed partial class HirBuilder
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
                     return new SUnboxed(u.Object);
-                case PArrayLength or PArrayBounds or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
+                case PArrayLength or PArrayBounds or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or POriginalInvoker or PRgctx or PRgctxItem:
                     return SJunk.Instance;
             }
             if (a.BaseSem is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } }) return BinarySem(n);

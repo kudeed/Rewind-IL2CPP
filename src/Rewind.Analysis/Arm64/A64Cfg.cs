@@ -8,13 +8,14 @@ public sealed class A64Block
     public ulong Start;
     public List<A64Instruction> Instructions = [];
     public BlockEnd End;
+    public ulong SwitchIndexLoad;
     /// <summary>Successor addresses. For Branch: [taken, fall-through]. For Switch: one per table entry.</summary>
     public List<ulong> Successors = [];
     public ulong EndAddress => Instructions.Count == 0 ? Start : Instructions[^1].NextAddress;
 }
 
 /// <summary>Decodes one A64 function by following control flow and splits it into basic blocks.</summary>
-public sealed class A64Cfg
+public sealed partial class A64Cfg
 {
     public ulong Start;
     public ulong Limit;
@@ -46,6 +47,7 @@ public sealed class A64Cfg
         var instructions = new SortedDictionary<ulong, A64Instruction>();
         var leaders = new HashSet<ulong> { start };
         var branchIslands = new HashSet<ulong>();
+        var switchLoads = new Dictionary<ulong, ulong>();
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
         var work = new Stack<ulong>();
         if (extraRoots != null)
@@ -158,11 +160,12 @@ public sealed class A64Cfg
                     }
                     case A64Op.Br:
                     {
-                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit);
+                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit, out ulong indexLoad);
                         if (table == null) ends[ip] = (BlockEnd.IndirectTailCall, []);
                         else
                         {
                             ends[ip] = (BlockEnd.Switch, table);
+                            switchLoads[ip] = indexLoad;
                             foreach (ulong t in table)
                             {
                                 leaders.Add(t);
@@ -222,6 +225,7 @@ public sealed class A64Cfg
             {
                 current.End = end.End;
                 current.Successors = end.Successors;
+                current.SwitchIndexLoad = switchLoads.GetValueOrDefault(address);
                 cfg.Blocks.Add(current);
                 current = null;
             }
@@ -255,8 +259,9 @@ public sealed class A64Cfg
     ///   br   xD
     /// </code>
     /// </summary>
-    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit)
+    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit, out ulong indexLoad)
     {
+        indexLoad = 0;
         // The straight-line code before the jump, nearest first.
         var before = new List<A64Instruction>();
         ulong expect = jumpAddress - 4;
@@ -334,6 +339,8 @@ public sealed class A64Cfg
             }
             if (Writes(c, indexReg)) break;
         }
+        if (bound < 0 && image.SectionAt(table.Value) is { IsWritable: false, IsExecutable: false })
+            bound = ProvenLoopTableBound(image, before, loadAt, start, limit, jumpAddress);
         if (bound <= 0 || bound > 4096) return null;
 
         var targets = new List<ulong>(bound);
@@ -352,6 +359,7 @@ public sealed class A64Cfg
             if (target < start || target >= limit || (target & 3) != 0) return null;
             targets.Add(target);
         }
+        indexLoad = load.Address;
         return targets;
     }
 

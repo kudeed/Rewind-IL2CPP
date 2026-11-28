@@ -676,6 +676,7 @@ internal static class FinallyFolding
                 {
                     var y = (HCall)b;
                     return ReferenceEquals(x.Method, y.Method) && ReferenceEquals(x.DeclaringType, y.DeclaringType) && x.Virtual == y.Virtual &&
+                           x.NativeIndirectCdecl == y.NativeIndirectCdecl && x.ReceiverIndependent == y.ReceiverIndependent && x.ElidedNativeReceiver == y.ElidedNativeReceiver &&
                            ReferenceEquals(x.Constrained, y.Constrained) && Same(x.MethodArguments, y.MethodArguments) &&
                            Expression(x.This, y.This) && All(x.Arguments, y.Arguments);
                 }

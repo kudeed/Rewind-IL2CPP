@@ -296,14 +296,16 @@ public sealed partial class HirBuilder
                     {
                         // (One call takes a struct there, another a different struct: the memory holds one object,
                         // then another - a Vector3 for one call, a Quaternion for the next. Each its own lifetime.)
-                        if (!_frameTypes.TryAdd(offset, type) && _frameTypes[offset].Key != type.Key) FrameConflicts.Add(offset);
+                        if (!_frameTypes.TryAdd(offset, type) && _frameTypes[offset].Key != type.Key &&
+                            !FrameOwnerContains(_frameTypes[offset], type)) FrameConflicts.Add(offset);
                     }
                     else
                     {
                         foreach (int at in merged)
                         {
                             // (Known as something else already: the memory is used for two things, one after the other.)
-                            if (!_frameTypes.TryAdd(at, type) && _frameTypes[at].Key != type.Key) FrameConflicts.Add(at);
+                            if (!_frameTypes.TryAdd(at, type) && _frameTypes[at].Key != type.Key &&
+                                !FrameOwnerContains(_frameTypes[at], type)) FrameConflicts.Add(at);
                         }
                         if (mixed) continue;
                         Node phi = call.In[i];
@@ -535,6 +537,12 @@ public sealed partial class HirBuilder
     {
         // (What the code cannot name says nothing about its stack.)
         if (!Nameable(expected)) expected = null;
+        if (expected != null && !Open(expected) && IsUnmanagedBlockType(expected) &&
+            FixedStackBufferPointer(Decompose(pointer)) is { } nativeStack)
+        {
+            HExpr typed = new HConv(HConvKind.U, nativeStack) { Type = _m.Sigs.Pointer(expected) };
+            return new HDeref(typed) { Type = expected };
+        }
         Sem s = Eval(pointer);
         switch (s)
         {
@@ -543,6 +551,12 @@ public sealed partial class HirBuilder
             case SFrame f when BufferAddress(f.Offset) is { } buffer:
             {
                 // In a stackalloc'd buffer: what the pointer points at.
+                if (expected != null && _indexedStackBuffers.Any(range => f.Offset >= range.Start && f.Offset < range.Start + range.Size) &&
+                    !IsUnmanagedBlockType(expected))
+                {
+                    Problem("native stack buffer cannot hold a managed or open byref argument");
+                    return null;
+                }
                 TypeSig at = expected != null && !Open(expected) ? expected : _byte;
                 HExpr into = ReferenceEquals(at, _byte) ? buffer : new HConv(HConvKind.U, buffer) { Type = _m.Sigs.Pointer(at) };
                 return new HDeref(into) { Type = at };
@@ -705,7 +719,12 @@ public sealed partial class HirBuilder
                     Emit(new HEval(expr), call.Addr);
                     break;
                 }
-                if (_materialize.Contains(result) || expr is HOpaque)
+                // A single native pointer consumer can become several
+                // managed reads (unboxing a struct's fields, for example).
+                // Snapshot effects at the original call even when native SSA
+                // reports only that one pointer consumer. Managed cleanup can
+                // still inline the snapshot if it truly has just one safe use.
+                if (_materialize.Contains(result) || expr is HOpaque || !IsPure(expr))
                 {
                     HVar t = Temp(returnType, result.Type);
                     Emit(new HAssign(new HLocal(t) { Type = t.Type }, expr), call.Addr);
@@ -1740,7 +1759,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private void BuildCall(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, bool isVirtual, bool tail,
         List<MethodDef>? alternatives, bool skipFirst, Node? receiverOverride = null, int shift = 0, bool listed = false, bool bufferFirst = false,
-        IReadOnlyDictionary<int, long>? fixedArguments = null)
+        IReadOnlyDictionary<int, long>? fixedArguments = null, HExpr? nativePointer = null)
     {
         MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
         bool classTold = false, methodTold = false;
@@ -1802,6 +1821,9 @@ public sealed partial class HirBuilder
 
         HExpr? thisExpr = null;
         bool restoredUnusedReceiver=false;
+        bool elidedNativeReceiver = nativePointer == null && !isVirtual && alternatives is not { Count: > 0 } &&
+            receiverOverride == null && shift == 0 && classArgs.Length == 0 && methodArgs.Length == 0 &&
+            CanUseReceiverCompanion(call, method);
         var args = new HExpr[method.Parameters.Length];
         MethodDef? stringConstructor = null;
         HExpr? returnLocation = null;
@@ -1823,6 +1845,7 @@ public sealed partial class HirBuilder
                 }
                 case ParamRole.This:
                 {
+                    if (elidedNativeReceiver) break;
                     Node? node = receiverOverride ?? IntAt(call, position);
                     if (node == null) { thisExpr = Missing(p.Type!); break; }
                     if (p.Type!.Definition is { IsValueType: true })
@@ -2147,7 +2170,9 @@ public sealed partial class HirBuilder
             Method = method,
             DeclaringType = declaring,
             MethodArguments = methodArgs,
-            This = thisExpr,
+            This = nativePointer ?? thisExpr,
+            NativeIndirectCdecl = nativePointer != null,
+            ElidedNativeReceiver = elidedNativeReceiver,
             ReceiverIndependent = restoredUnusedReceiver && !method.IsVirtual,
             Arguments = args,
             Virtual = virtualCall,
@@ -2357,6 +2382,9 @@ public sealed partial class HirBuilder
             }
         }
         Sem target = Eval(targetNode);
+        if (TryEmitOriginalInvoker(call, target, tail)) return;
+        if (TryEmitBurstDirectCall(call, target, tail)) return;
+        if (target is SSelectedVirtualEntry selected && TryEmitSelectedVirtualCall(call, selected, tail)) return;
 
         if (target is SNativeCode native)
         {
@@ -2390,6 +2418,9 @@ public sealed partial class HirBuilder
             HExpr receiver = Value(vt.Object);
             TypeSig? receiverType = receiver.Type;
             if (_castTypes.TryGetValue(vt.Object, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+            // The receiver can still be declared object after an isinst test.
+            // Prefer only a cast proven on this exact control-flow path.
+            if (CheckedClassHere(vt.Object) is { } checkedReceiver) receiverType = checkedReceiver;
             if (receiverType != null) receiverType = Declared(receiverType);
             MethodDef? method = FindVirtual(receiverType, vt.Slot);
             if (method != null)
@@ -2721,6 +2752,19 @@ public sealed partial class HirBuilder
 
         switch (helper.Kind)
         {
+            case HelperKind.ScaleSingleByPowerOfTwo:
+            {
+                Node? exponent = IntAt(call, IntArgPosition(0, 1));
+                if (exponent == null)
+                {
+                    Problem("ldexpf/scalbnf integer exponent argument is absent");
+                    break;
+                }
+                HExpr? value = ScaleSingleByPowerOfTwo(call, exponent);
+                if (value == null) break;
+                FinishCall(call, value, ReturnKind.Float, _float, tail);
+                return;
+            }
             case HelperKind.MathFunction:
             {
                 var operands = new HExpr[helper.FloatArgs];
@@ -2951,7 +2995,7 @@ public sealed partial class HirBuilder
                 // returned is the buffer.
                 bool buffer = _abi.Return == ReturnKind.Buffer && _returnBuffer != null;
                 if (tail && _abi.Return != ReturnKind.Void && !buffer) break;
-                if (!TryEmitBlockOp(call)) break;
+                if (!TryEmitNativeBlock(call, helper) && !TryEmitBlockOp(call)) break;
                 if (result != null && a0 != null) _sem[result] = Eval(a0); // both return the destination
                 if (tail) Emit(new HReturn(buffer ? new HLocal(_returnBuffer!) { Type = _returnBuffer!.Type } : null), call.Addr);
                 return;
@@ -3014,6 +3058,19 @@ public sealed partial class HirBuilder
                 return;
             case HelperKind.StoreLastError:
                 return; // part of calling a declaration with SetLastError, which the call itself does
+            case HelperKind.NativeUnwindResume:
+                // LLVM's cleanup continuation resumes the exception already
+                // active in this exact handler. Its native unwind object is not
+                // a managed Exception and must never be cast or thrown as one.
+                if (call.Block is { Scope: >= 0 } cleanup && (cleanup.Scope & 1) != 0 &&
+                    _h.TryRegions.ContainsKey(cleanup.Scope >> 1))
+                {
+                    Emit(new HThrow(null), call.Addr);
+                    return;
+                }
+                Problem("native unwind resume outside a reconstructed exception handler");
+                Emit(new HThrow(new HOpaque("native_unwind_resume_without_handler")), call.Addr);
+                return;
             case HelperKind.Rethrow:
                 // Outside a catch clause (the code after a try/finally's handler) this throws the stored exception again.
                 Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null), call.Addr);

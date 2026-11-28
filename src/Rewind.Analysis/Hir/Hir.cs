@@ -136,8 +136,19 @@ public sealed class HCall : HExpr
     public HExpr? This;
     public HExpr[] Arguments = [];
     public bool Virtual;
+    /// <summary>
+    /// An unmanaged Cdecl calli. Method supplies the original static signature only;
+    /// This is the native code pointer, visited/copied like every other operand.
+    /// It is never a managed receiver or a call to Method itself.
+    /// </summary>
+    public bool NativeIndirectCdecl;
     /// <summary>Exact native proof allows a direct call on incoming this without an added managed null check.</summary>
     public bool ReceiverIndependent;
+    /// <summary>
+    /// Native incoming this is never read. Invoke a static copy of the independently
+    /// recovered original body, with the original explicit arguments and no dummy receiver.
+    /// </summary>
+    public bool ElidedNativeReceiver;
     /// <summary>
     /// Set for an interface method called on a struct where it is ("constrained."): the struct's type, by which
     /// the implementation is found. Method is then the interface's method and This the struct's location.
@@ -517,6 +528,10 @@ public static class HirPrinter
             case HConv c: return $"conv.{c.Kind.ToString().ToLowerInvariant()}({Print(c.Operand, m)})";
             case HCall call:
             {
+                if (call.ElidedNativeReceiver)
+                    return $"native.receiver.elided<{call.Method.FullName}>({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
+                if (call.NativeIndirectCdecl)
+                    return $"calli.cdecl<{call.Method.FullName}>({Print(call.This!, m)})({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
                 string target = call.This != null ? Print(call.This, m) : (call.DeclaringType ?? call.Method.DeclaringType.Sig).ShortName;
                 // A virtual method called as it is in a base class, not as the object's class has it.
                 if (call.This is HArg { Index: -1 } && !call.Virtual && call.Method.IsVirtual && !call.Method.DeclaringType.IsValueType) target = "base";
