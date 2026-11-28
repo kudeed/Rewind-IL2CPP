@@ -1910,7 +1910,7 @@ public sealed partial class HirBuilder
 
     private Place ResolvePlace(Node address, int size)
     {
-        AddressParts a = Decompose(address);
+        AddressParts a = RebaseArrayAddressPhi(Decompose(address));
         if (a.Scale < 0) return new PUnknown("address with several index terms");
         Place place = ResolveParts(a, size);
         // A field that the common type of a merged object does not have: the code for two classes was merged
@@ -2527,6 +2527,7 @@ public sealed partial class HirBuilder
         }
         if (ClassDataLoad(n) is { } classData) return classData;
         Place place = ResolvePlace(n.In[0], n.Type.Bytes());
+        if (place is PUnknown && SelectedNumericWordLoad(n) is { } selectedWord) return selectedWord;
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:

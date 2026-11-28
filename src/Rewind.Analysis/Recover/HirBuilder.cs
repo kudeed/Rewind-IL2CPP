@@ -1480,6 +1480,7 @@ public sealed partial class HirBuilder
                 _sem[phi] = metadata;
                 continue;
             }
+            if (TryDeclareArrayAddressPhi(phi)) continue;
             if (ScalarMemoryPhiPointee(phi) is { } scalarPointee)
             {
                 TypeSig reference = _m.Sigs.ByRef(scalarPointee);
@@ -1571,6 +1572,7 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            if (TryArrayAddressPhiCopy(phi, index, variable, copies)) continue;
             TryBindLateScalarMemoryPhi(phi, variable, copies);
             if (_scalarMemoryPhis.TryGetValue(phi, out TypeSig? scalar))
             {

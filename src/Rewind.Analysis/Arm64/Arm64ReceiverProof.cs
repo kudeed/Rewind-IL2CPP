@@ -5,8 +5,8 @@ namespace Rewind.Analysis.Arm64;
 /// <summary>
 /// Proves that every entry path kills the incoming x0 before reading it,
 /// calling another function, or leaving the body. Deliberately limited to
-/// a small allowlist of ordinary prologue instructions and forward branches.
-/// Unknown operations and cycles before the kill are rejected.
+/// a small allowlist of ordinary instructions and a bounded complete CFG.
+/// Unknown operations, out-of-body edges and excess graph size are rejected.
 /// </summary>
 public static class Arm64ReceiverProof
 {
@@ -58,11 +58,21 @@ public static class Arm64ReceiverProof
     public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, Func<ulong,bool>? independentCall = null,
         bool nonGeneralReturn = false)
     {
+        CallSite[] protectedSites = image is ElfImage elf && elf.ExceptionTableOf(start) is { } table
+            ? table.CallSites.Where(c => c.LandingPad != 0).ToArray() : [];
+        return IsUnusedBeforeProtectedEntries(image, start, end, register, unaryMetadataCall,
+            arglessThrow, independentCall, nonGeneralReturn, protectedSites);
+    }
+
+    private static bool IsUnusedBeforeProtectedEntries(NativeImage image, ulong start, ulong end, byte register,
+        Func<ulong,bool>? unaryMetadataCall, Func<ulong,bool>? arglessThrow, Func<ulong,bool>? independentCall,
+        bool nonGeneralReturn, CallSite[] protectedSites)
+    {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
-        // Do not try to reason about exceptional entries for this narrow proof.
-        if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
-            table.CallSites.Any(c => c.Catches)) return false;
+        if (protectedSites.Any(c => c.Start < start || c.End > end || c.Start >= c.End ||
+            (c.Start & 3) != 0 || (c.End & 3) != 0 || c.LandingPad < start || c.LandingPad >= end ||
+            (c.LandingPad & 3) != 0)) return false;
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
         pending.Push(start);
@@ -70,6 +80,14 @@ public static class Arm64ReceiverProof
         {
             ulong pc = pending.Pop();
             if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            // Do not inspect or bypass any protected instruction while the original
+            // input is live. All catch, cleanup and terminate pads stay untouched.
+            // A proven kill ends a path before its later exceptional entries matter.
+            if (protectedSites.Any(c => pc >= c.Start && pc < c.End || pc == c.LandingPad)) return false;
+            // The only propagated state is "original input still live". A kill
+            // terminates its path, so revisiting an address adds no new state.
+            // Backward physical edges can be acyclic (cold block to shared tail);
+            // real cycles are also safe only after every reachable read is checked.
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
@@ -95,6 +113,16 @@ public static class Arm64ReceiverProof
                     A64Op.FNMAdd or A64Op.FNMSub or A64Op.FCmp or A64Op.FCmpe or A64Op.FCcmp or
                     A64Op.FCcmpe or A64Op.FCsel:
                     break;
+                // The canonical SIMD decoder gives FABD only FP/SIMD operands;
+                // unlike DUP/INS/GP transfers, numeric register zero is not x0.
+                case A64Op.VecOp when (VecKind)i.Imm == VecKind.FAbd && i.ElemSize is 4 or 8:
+                    break;
+                case A64Op.Csel or A64Op.Csinc or A64Op.Csinv or A64Op.Csneg:
+                    if (i.Rn == register || i.Rm == register) return false;
+                    kill = i.Rd == register; break;
+                case A64Op.Madd or A64Op.Msub or A64Op.Smaddl or A64Op.Smsubl or A64Op.Umaddl or A64Op.Umsubl:
+                    if (i.Rn == register || i.Rm == register || i.Ra == register) return false;
+                    kill = i.Rd == register; break;
                 case A64Op.FMovFromGp or A64Op.FMovFromGpHigh or A64Op.Scvtf or A64Op.Ucvtf:
                     if (i.Rn == register) return false;
                     break;
@@ -137,14 +165,14 @@ public static class Arm64ReceiverProof
                     if (register < 2 || unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
                     break;
                 case A64Op.B:
-                    if (i.Target <= pc || i.Target >= end) return false;
+                    if (i.Target < start || i.Target >= end || (i.Target & 3) != 0) return false;
                     pending.Push(i.Target);
                     continue;
                 case A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz:
                     if (i.Rd == register) return false;
                     goto case A64Op.BCond;
                 case A64Op.BCond:
-                    if (i.Target <= pc || i.Target >= end) return false;
+                    if (i.Target < start || i.Target >= end || (i.Target & 3) != 0) return false;
                     pending.Push(i.Target);
                     break;
                 // In particular, calls consume x0 and an unknown instruction

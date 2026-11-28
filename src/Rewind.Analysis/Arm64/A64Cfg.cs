@@ -321,11 +321,13 @@ public sealed partial class A64Cfg
 
         // The bound: "cmp wI, #n" followed by a branch away when above.
         int bound = -1;
+        bool requiresLow32Bound = false;
         for (int k = loadAt + 1; k < before.Count; k++)
         {
             A64Instruction c = before[k];
             if (c.Op == A64Op.SubImm && c.SetFlags && c.Rd == A64Instruction.Zr && c.Rn == indexReg)
             {
+                if (requiresLow32Bound && c.Is64) break;
                 bound = (int)c.Imm + 1;
                 break;
             }
@@ -335,6 +337,16 @@ public sealed partial class A64Cfg
                 c.Rn == A64Instruction.Zr && c.Rm < 31 && c.Shift == A64Shift.Lsl && c.Amount == 0)
             {
                 indexReg = c.Rm;
+                continue;
+            }
+            // clang also zero-extends a W index with AND Xscratch, Xindex,
+            // #0xffffffff. Follow its original source to the existing bound;
+            // accepting other masks or a 64-bit comparison would change it.
+            if (Writes(c, indexReg) && c.Op == A64Op.AndImm && c.Is64 && !c.SetFlags &&
+                c.Imm == uint.MaxValue && c.Rn < 31)
+            {
+                indexReg = c.Rn;
+                requiresLow32Bound = true;
                 continue;
             }
             if (Writes(c, indexReg)) break;

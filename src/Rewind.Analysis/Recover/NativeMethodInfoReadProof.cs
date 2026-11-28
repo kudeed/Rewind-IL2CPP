@@ -15,11 +15,11 @@ public sealed class UnusedMethodInfoInput
     internal UnusedMethodInfoInput(MethodAbi abi, ArgSlot slot) { Abi = abi; Slot = slot; }
 }
 
-/// <summary>Bounded whole-CFG proof that an exact ARM64 method and its direct callees never consume incoming x2.</summary>
+/// <summary>Bounded whole-CFG proof that an exact ARM64 method and its direct callees never consume its original hidden GP input.</summary>
 public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
 {
-    private readonly Dictionary<ulong, bool> _proved = [];
-    private readonly HashSet<ulong> _active = [];
+    private readonly Dictionary<(ulong Address, byte Register), bool> _proved = [];
+    private readonly HashSet<(ulong Address, byte Register)> _active = [];
 
     public UnusedMethodInfoInput? TryProve(MethodDef method, MethodAbi abi)
     {
@@ -27,58 +27,101 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
             method.IsGenericDefinition || method.DeclaringType.IsGenericDefinition || method.IsAbstract || method.IsVirtual)
             return null;
         var hidden = abi.Params.Where(p => p.Role == ParamRole.MethodInfo).ToArray();
-        if (hidden.Length != 1 || hidden[0] is not { Position: 2, Pass: PassKind.Integer, Count: 1, Size: 8 }) return null;
+        if (hidden.Length != 1 || hidden[0] is not { Position: >= 0 and <= 7, Pass: PassKind.Integer, Count: 1, Size: 8 }) return null;
+        byte register = checked((byte)hidden[0].Position);
         var original = program.Abi.For(method, [], []);
         if (!original.Known || !original.Params.SequenceEqual(abi.Params) || original.Return != abi.Return ||
             original.ReturnSize != abi.ReturnSize || original.ReturnCount != abi.ReturnCount) return null;
-        if (abi.Params.Any(p => p.Role != ParamRole.MethodInfo && !IsFloat(p.Pass) && p.Position <= 2 && p.Position + p.Count > 2)) return null;
-        return Prove(method.Address) ? new UnusedMethodInfoInput(abi, new(ArgSlotKind.IntReg, 2)) : null;
+        if (abi.Params.Any(p => p.Role != ParamRole.MethodInfo && !IsFloat(p.Pass) && p.Position <= register && p.Position + p.Count > register)) return null;
+        return Prove(method.Address, register) ? new UnusedMethodInfoInput(abi, new(ArgSlotKind.IntReg, register)) : null;
     }
 
     private static bool IsFloat(PassKind pass) => pass is PassKind.Float or PassKind.FloatAggregate;
 
-    private bool Prove(ulong address)
+    private bool Prove(ulong address, byte register)
     {
-        if (_proved.TryGetValue(address, out bool result)) return result;
-        if (_active.Count >= 16 || !_active.Add(address)) return false;
+        var key = (address, register);
+        if (_proved.TryGetValue(key, out bool result)) return result;
+        if (_active.Count >= 16 || !_active.Add(key)) return false;
         try
         {
             var target = program.Resolve(address);
             if (target.Forwarded) return false;
-            var abis = target.Methods.Where(m => m.Address == address && !m.IsGenericDefinition && !m.DeclaringType.IsGenericDefinition)
+            ulong abiAddress = address;
+            if (!target.Methods.Any(m => m.Address == address) && !target.Insts.Any(i => i.Address == address))
+            {
+                // Program.Resolve exposes instruction-for-instruction CopyMatcher
+                // identities at their original listed addresses. Near/inline/forwarded
+                // matches are not an ABI certificate for this proof.
+                if (program.NearCopies.ContainsKey(address) ||
+                    !program.ExactCopies.Copies.TryGetValue(address, out ulong[]? copies) || copies.Length != 1 ||
+                    copies[0] == 0 || copies[0] == address || program.RangeOf(copies[0]) is not { } originalRange ||
+                    originalRange.Start != copies[0] ||
+                    !program.Model.MethodsByAddress.ContainsKey(copies[0]) && !program.Model.InstsByAddress.ContainsKey(copies[0])) return false;
+                abiAddress = copies[0];
+                if (target.Methods.Any(m => m.Address != abiAddress) || target.Insts.Any(i => i.Address != abiAddress)) return false;
+            }
+            var abis = target.Methods.Where(m => m.Address == abiAddress && !m.IsGenericDefinition && !m.DeclaringType.IsGenericDefinition)
                 .Select(m => program.Abi.For(m, [], []))
-                .Concat(target.Insts.Where(i => i.Address == address).Select(i => program.Abi.For(i))).ToArray();
-            if (abis.Length == 0 || abis.Any(a => !ReturnExcludesX2(a)) ||
+                .Concat(target.Insts.Where(i => i.Address == abiAddress).Select(i => program.Abi.For(i))).ToArray();
+            if (abis.Length == 0 || abis.Any(a => !a.Known || !Enum.IsDefined(a.Return)) ||
                 program.RangeOf(address) is not { } range || range.Start != address) return false;
-            result = Scan(program.Model.Image, range.Start, range.End, 2, RuntimeDoesNotReadX2,
-                t => program.Helpers.At(t) is { NoReturn: true, IntArgs: 0 }, Prove, nonGeneralReturn: true);
-            _proved[address] = result;
+            bool returnSafe = abis.All(a => ReturnExcludesRegister(a, register));
+            result = Scan(program.Model.Image, range.Start, range.End, register, t => RuntimeDoesNotReadRegister(t, register),
+                t => program.Helpers.At(t) is { NoReturn: true, IntArgs: 0 }, t => Prove(t, register), nonGeneralReturn: returnSafe);
+            _proved[key] = result;
             return result;
         }
-        finally { _active.Remove(address); }
+        finally { _active.Remove(key); }
     }
 
-    internal static bool ReturnExcludesX2(MethodAbi abi) => abi.Known && (abi.Return switch
+    internal static bool ReturnExcludesX2(MethodAbi abi) => ReturnExcludesRegister(abi, 2);
+
+    internal static bool ReturnExcludesRegister(MethodAbi abi, byte register) => register <= 7 && abi.Known && (abi.Return switch
     {
         ReturnKind.Void or ReturnKind.Float or ReturnKind.Double or ReturnKind.FloatAggregate or ReturnKind.Buffer => true,
-        ReturnKind.Integer or ReturnKind.StructInRegister => abi.ReturnSize is > 0 and <= 8,
-        ReturnKind.StructInRegisterPair => abi.ReturnSize is > 8 and <= 16,
+        ReturnKind.Integer or ReturnKind.StructInRegister => register >= 1 && abi.ReturnSize is > 0 and <= 8,
+        ReturnKind.StructInRegisterPair => register >= 2 && abi.ReturnSize is > 8 and <= 16,
         _ => false
     });
 
-    private bool RuntimeDoesNotReadX2(ulong address)
+    private bool RuntimeDoesNotReadRegister(ulong address, byte register)
     {
         // Exact original registered runtime services only. This does not remove their calls/effects.
         var helper = program.Helpers.At(address);
-        return helper is { IntArgs: >= 0 and <= 2 } && helper.Kind is
+        // The registered slow metadata services take only klass/method in x0
+        // and return a pointer in x0. Preserve their calls and effects; the
+        // original higher GP input remains live until an explicit overwrite.
+        if (helper is { Kind: HelperKind.ClassInitSlow or HelperKind.RgctxInitSlow,
+            IntArgs: 1, NoReturn: false, ReturnsValue: true }) return register is >= 1 and <= 7;
+        return helper is { IntArgs: >= 0 } && helper.IntArgs <= register && helper.Kind is
             HelperKind.MetadataInit or HelperKind.MetadataInitInline or HelperKind.ClassInit or
             HelperKind.ObjectNew or HelperKind.WriteBarrier;
     }
 
+    // Explicit canonical arithmetic/rearrangement kinds only. Structure
+    // loads/stores use GP addresses; future enum additions must be reviewed.
+    private static bool SimdOnly(VecKind kind) => kind is
+        VecKind.Add or VecKind.Sub or VecKind.Mul or VecKind.CmEq or VecKind.CmTst or VecKind.CmGt or
+        VecKind.CmGe or VecKind.CmHi or VecKind.CmHs or VecKind.SMax or VecKind.SMin or VecKind.UMax or
+        VecKind.UMin or VecKind.Bsl or VecKind.Bit or VecKind.Bif or VecKind.Neg or VecKind.Abs or
+        VecKind.Not or VecKind.CmEqZero or VecKind.CmGtZero or VecKind.CmGeZero or VecKind.CmLeZero or VecKind.CmLtZero or
+        VecKind.FAdd or VecKind.FSub or VecKind.FMul or VecKind.FDiv or VecKind.FMla or VecKind.FMls or
+        VecKind.FMax or VecKind.FMin or VecKind.FMaxNm or VecKind.FMinNm or VecKind.FAbd or VecKind.FCmEq or
+        VecKind.FCmGe or VecKind.FCmGt or VecKind.FNeg or VecKind.FAbs or VecKind.FSqrt or VecKind.Scvtf or
+        VecKind.Ucvtf or VecKind.FCvtzs or VecKind.FCvtzu or VecKind.FRint or VecKind.MulElem or VecKind.MlaElem or
+        VecKind.MlsElem or VecKind.FMulElem or VecKind.FMlaElem or VecKind.FMlsElem or VecKind.Shl or VecKind.Ushr or
+        VecKind.Sshr or VecKind.Ushl or VecKind.Rev64 or VecKind.FCmLtZero or VecKind.Ushll or VecKind.Sshll or
+        VecKind.Xtn or VecKind.Zip1 or VecKind.Zip2 or VecKind.Uzp1 or VecKind.Uzp2 or VecKind.Trn1 or
+        VecKind.Trn2 or VecKind.Ext or VecKind.FAddPair or VecKind.AddPair or VecKind.AddV or VecKind.SMaxV or
+        VecKind.SMinV or VecKind.UMaxV or VecKind.UMinV or VecKind.FMaxV or VecKind.FMinV or VecKind.FMaxNmV or
+        VecKind.FMinNmV or VecKind.FCvtN or VecKind.FCmEqZero or VecKind.FCmGtZero or VecKind.FCmGeZero or VecKind.FCmLeZero or
+        VecKind.FACmGe or VecKind.FACmGt or VecKind.FCvtL or VecKind.OrNot;
+
     internal static bool Scan(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, Func<ulong,bool>? independentCall = null,
         bool nonGeneralReturn = false)
     {
-        if (register != 2 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
+        if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
         // Do not try to reason about exceptional entries for this narrow proof.
         if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
@@ -91,22 +134,38 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
             ulong pc = pending.Pop();
             if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
             if (!seen.Add(pc)) continue;
-            if (seen.Count > 256) return false;
+            if (seen.Count > 4096) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
             bool kill = false;
             switch (i.Op)
             {
                 case A64Op.Nop or A64Op.Barrier: break;
-                // Only a caller with the exact original void/FP return ABI may
-                // accept a normal return without killing x0. No address, branch,
+                // The original TPIDR_EL0 system read has no GP source operand.
+                // Preserve the read; only its destination ends this input's lifetime.
+                case A64Op.Mrs when i.Imm == 0xde82 && (i.Word & 0xffffffe0u) == 0xd53bd040u:
+                    kill = i.Rd == register; break;
+                // Only the exact original ABI can exclude this register from
+                // normal return values. No address, branch,
                 // store, GP/FP transfer or call may have observed it on the way.
-                case A64Op.Ret when register >= 2 && nonGeneralReturn && i.Rn == 30:
+                case A64Op.Ret when nonGeneralReturn && i.Rn == 30:
                     continue;
                 // Scalar S/D FMOV uses only the FP register file, even when its numeric
                 // register indices equal the tracked general register. Preserve the move.
-                // GP/FP transfers, half precision and all other SIMD operations remain unproved.
+                // GP/FP transfers are checked separately against their actual GP operands.
                 case A64Op.FMov when i.FpSize is 4 or 8 && (i.Word & 0xff3ffc00u) == 0x1e204000u:
                     break;
+                // Canonical INS copies SIMD elements; INS-GP is a distinct op.
+                // Explicitly reviewed VecOp arithmetic/rearrangement uses only SIMD operands.
+                case A64Op.DupScalar when i.ElemSize is 1 or 2 or 4 or 8:
+                case A64Op.Ins when i.ElemSize is 1 or 2 or 4 or 8:
+                case A64Op.VecOp when i.Imm is > 0 and <= byte.MaxValue &&
+                    SimdOnly((VecKind)i.Imm) && i.ElemSize is 1 or 2 or 4 or 8:
+                    break;
+                case A64Op.InsGp or A64Op.DupGp:
+                    if (i.Rn == register) return false;
+                    break;
+                case A64Op.Umov or A64Op.Smov:
+                    kill = i.Rd == register; break;
                 // These operations exclusively read/write scalar FP registers
                 // (and possibly NZCV), never the incoming general register.
                 case A64Op.Movi or A64Op.FMovImm or A64Op.FAbs or A64Op.FNeg or A64Op.FSqrt or A64Op.FCvt or A64Op.FRint or
@@ -139,8 +198,12 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     if (i.Rn == register) return false;
                     kill = i.Rd == register; break;
                 case A64Op.AddReg or A64Op.SubReg or A64Op.AddExt or A64Op.SubExt or
-                    A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon:
+                    A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon or
+                    A64Op.Lslv or A64Op.Lsrv or A64Op.Asrv or A64Op.Rorv or A64Op.Extr:
                     if (i.Rn == register || i.Rm == register) return false;
+                    kill = i.Rd == register; break;
+                case A64Op.Madd or A64Op.Msub or A64Op.Smaddl or A64Op.Smsubl or A64Op.Umaddl or A64Op.Umsubl:
+                    if (i.Rn == register || i.Rm == register || i.Ra == register) return false;
                     kill = i.Rd == register; break;
                 case A64Op.Ldr or A64Op.Ldp or A64Op.Str or A64Op.Stp:
                     if (i.Rn == register || i.Mode == A64Mode.RegOffset && i.Rm == register) return false;
@@ -160,10 +223,11 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     // The exact direct callee is proved not to consume the original register.
                     // Keep tracking it afterwards: no physical call clobber is assumed.
                     if(independentCall!=null&&independentCall(i.Target)){break;}
-                    // For a separately proven unary metadata service only, continue
+                    // For a separately proven metadata service whose actual
+                    // argument list excludes this exact register, continue
                     // until the incoming argument register is explicitly overwritten.
                     // Do not rely on caller-saved registers being clobbered.
-                    if (register < 2 || unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
+                    if (unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
                     break;
                 case A64Op.B:
                     if((i.Target<start||i.Target>=end)&&independentCall!=null&&independentCall(i.Target))continue;
@@ -177,7 +241,7 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     if (i.Target < start || i.Target >= end) return false;
                     pending.Push(i.Target);
                     break;
-                // In particular, calls consume x0 and an unknown instruction
+                // In particular, unproved calls and unknown instructions
                 // can read it. Neither is evidence of independence.
                 default: return false;
             }

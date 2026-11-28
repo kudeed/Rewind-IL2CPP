@@ -679,7 +679,10 @@ internal static class StructFolding
             HExpr root = place;
             while (root is HField { Object: { } inner } part && !part.Field.IsStatic && IsStruct(inner.Type)) root = inner;
             HVar? inLocal = !NoPartsAcross && root is HLocal { Variable: var variable, Type: not (ByRefSig or PointerSig) } ? variable : null;
-            HVar? own = block.Scope < 0 ? inLocal : null;
+            // Delaying field stores is safe across unrelated work only while no
+            // explicit managed alias can observe this local (native AddressTaken
+            // alone may just be a constructor/return-buffer implementation).
+            HVar? own = block.Scope < 0 && inLocal != null && !AddressNamed(method, inLocal) ? inLocal : null;
 
             // The run: stores into fields of this one place, with nothing between them but values on their way.
             var stores = new List<Store>();
@@ -694,7 +697,10 @@ internal static class StructFolding
                     stores.Add(new Store { Index = j, Statement = a, Field = g.Field, Value = a.Value });
                     continue;
                 }
-                if (s[j] is HAssign { Target: HLocal t } load && usage.IsTemp(t.Variable) && HirBuilder.IsPure(load.Value)) continue;
+                // Pure temporary loads still observe memory. A read of a field already
+                // stored here must see that store before a later whole-copy fold.
+                if (s[j] is HAssign { Target: HLocal t } load && usage.IsTemp(t.Variable) && HirBuilder.IsPure(load.Value) &&
+                    IsBystander(s[j], place, pipeline)) continue;
                 // Something else being filled at the same time (the compiler clears a struct in whatever
                 // order suits it): it can stay where it is as long as it has nothing to do with this place.
                 if (IsBystander(s[j], place, pipeline)) continue;
