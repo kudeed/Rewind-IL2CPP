@@ -51,6 +51,9 @@ foreach (var test in cases)
             Op.FCmpLe => F(n.In[0]) <= F(n.In[1]) ? 1UL : 0UL,
             Op.FAbs => A(0) & (n.Type == VT.F32 ? 0x7fffffffUL : 0x7fffffffffffffffUL),
             Op.FExt => Bits(F(n.In[0])), Op.Load => Read(A(0), n.Type.Bytes()),
+            Op.FMul => Bits(F(n.In[0]) * F(n.In[1])),
+            Op.FToSInt => n.Type == VT.I32 ? unchecked((uint)(int)F(n.In[0])) : unchecked((ulong)(long)F(n.In[0])),
+            Op.FToUInt => n.Type == VT.I32 ? unchecked((uint)F(n.In[0])) : unchecked((ulong)F(n.In[0])),
             _ => throw new Exception("Unmodeled SSA operation: " + n.Op)
         };
         value &= n.Type.Mask(); cache[n] = value; return value;
@@ -68,6 +71,12 @@ foreach (var test in cases)
     passed++;
 }
 Console.WriteLine("REQUIRED_SIMD_FULL_STATE_PASS cases=" + passed + " all32Q-registers memory post-index aliasing wraparound FPCR0");
+foreach (uint reserved in new uint[] { 0x1e180009, 0x1e190009, 0x1e98f809, 0x1ed8f809 })
+{
+    var rejected = new A64Lifter(new Context(new CodeImage(reserved))).Lift(0x1000);
+    if (rejected.Problems.Count == 0) throw new Exception("Reserved or unsupported fixed conversion accepted: " + reserved.ToString("x8"));
+}
+Console.WriteLine("FIXED_POINT_CONVERSION_REFUSAL_PASS reserved-scale reserved-precision unsupported-half");
 sealed record Case(string Name, uint Word, ulong[] Gp, ulong[] Vectors, byte[] Memory, ulong[] ExpectedVectors, byte[] ExpectedMemory, ulong ExpectedBase, uint Fpcr);
 sealed class CodeImage : NativeImage
 {

@@ -297,7 +297,8 @@ public sealed partial class HirBuilder
                         // (One call takes a struct there, another a different struct: the memory holds one object,
                         // then another - a Vector3 for one call, a Quaternion for the next. Each its own lifetime.)
                         if (!_frameTypes.TryAdd(offset, type) && _frameTypes[offset].Key != type.Key &&
-                            !FrameOwnerContains(_frameTypes[offset], type)) FrameConflicts.Add(offset);
+                            !FrameOwnerContains(_frameTypes[offset], type) &&
+                            !PromoteDeclaredFrameOwner(offset, type)) FrameConflicts.Add(offset);
                     }
                     else
                     {
@@ -305,7 +306,8 @@ public sealed partial class HirBuilder
                         {
                             // (Known as something else already: the memory is used for two things, one after the other.)
                             if (!_frameTypes.TryAdd(at, type) && _frameTypes[at].Key != type.Key &&
-                                !FrameOwnerContains(_frameTypes[at], type)) FrameConflicts.Add(at);
+                                !FrameOwnerContains(_frameTypes[at], type) &&
+                                !PromoteDeclaredFrameOwner(at, type)) FrameConflicts.Add(at);
                         }
                         if (mixed) continue;
                         Node phi = call.In[i];
@@ -379,16 +381,71 @@ public sealed partial class HirBuilder
     // pointers to struct locals before copying their fields, or four scalar
     // destinations before one shared store. Infer only from exact recorded
     // frame locations, or from uniform direct floating-point memory accesses.
+    private TypeSig? WholeMergedFrameOwner(Node phi, IReadOnlyList<int> offsets)
+    {
+        var owners = offsets.Where(_frameTypes.ContainsKey).Select(at => _frameTypes[at])
+            .Where(IsStructType).DistinctBy(t => t.Key)
+            .Select(t => (Type: t, Layout: _p.Layouts.SizeOf(t)))
+            .Where(x => x.Layout.Known && x.Layout.Size > 0).OrderByDescending(x => x.Layout.Size).ToArray();
+        if (owners.Length == 0 || owners.Length > 1 && owners[0].Layout.Size == owners[1].Layout.Size) return null;
+        var owner = owners[0].Type;
+        int size = owners[0].Layout.Size;
+        // The merged address must be read as the complete original object.
+        // Unknown calls, escaping pointers, stores, partial coverage and cycles
+        // do not establish a new frame owner.
+        if (size > 65536) return null;
+        var covered = new bool[size];
+        var visited = new HashSet<Node>();
+        bool Observe(Node pointer, long displacement)
+        {
+            if (!visited.Add(pointer) || !_uses.TryGetValue(pointer, out var users) || users.Count == 0) return false;
+            foreach (Node user in users.Where(u => !u.Dead))
+            {
+                if (user.Op == Op.Add && user.In.Length == 2)
+                {
+                    Node other = ReferenceEquals(user.In[0], pointer) ? user.In[1] : user.In[0];
+                    if (!other.IsConst || !Observe(user, checked(displacement + IrBuilder.SImm(other)))) return false;
+                }
+                else if (user.Op == Op.Load && user.In.Length == 1 && ReferenceEquals(user.In[0], pointer))
+                {
+                    int width = user.Type.Bytes();
+                    if (displacement < 0 || width <= 0 || displacement > size - width) return false;
+                    for (int i = 0; i < width; i++) covered[(int)displacement + i] = true;
+                }
+                else return false;
+            }
+            return true;
+        }
+        if (!Observe(phi, 0) || covered.Any(b => !b)) return null;
+        // Check every incoming region before mutating any of them.
+        foreach (int start in offsets)
+            foreach (var (at, type) in _frameTypes.Concat(RefinedFrameTypes))
+            {
+                var layout = _p.Layouts.SizeOf(type);
+                if (!layout.Known || layout.Size <= 0) return null;
+                if (at >= (long)start + size || start >= (long)at + layout.Size) continue;
+                if (at < start || (long)at + layout.Size > (long)start + size ||
+                    !(at == start && type.Key == owner.Key ||
+                      CompatibleCopiedFrameView(owner, at - start, type, layout.Size))) return null;
+            }
+        foreach (int start in offsets.Distinct())
+            PromoteCompatibleFrameOwner(start, size, owner, refine: true);
+        return owner;
+    }
+
     private void InferMergedMemoryPointees()
     {
         foreach (Block block in _fn.Blocks)
             foreach (Node phi in block.Phis)
             {
-                if (phi.Dead || phi.Type != VT.I64 || _addressPhis.ContainsKey(phi) || phi.In.Length is < 2 or > 32) continue;
+                if (phi.Dead || phi.Type != VT.I64 || phi.In.Length is < 2 or > 32) continue;
                 var offsets = new List<int>();
                 foreach (Node input in phi.In)
                     if (IsFrameAddress(input, out int at)) offsets.Add(at); else break;
                 if (offsets.Count != phi.In.Length) continue;
+                if (WholeMergedFrameOwner(phi, offsets) is { } whole)
+                { _addressPhis[phi] = whole; continue; }
+                if (_addressPhis.ContainsKey(phi)) continue;
                 TypeSig? proven = null;
                 bool same = true;
                 foreach (int at in offsets)
@@ -590,7 +647,7 @@ public sealed partial class HirBuilder
                 }
                 // (Nothing says what is there: as wide as the code itself reads or writes it, not a guess.)
                 int width = expected == null && !NoWiderPointees && !_frameTypes.ContainsKey(f.Offset) ? DirectAccessSize(f.Offset) : -1;
-                return FramePlace(f.Offset, width) is PLocation loc ? loc.Location : null;
+                return FramePlace(f.Offset, width) is PLocation loc ? FrameArgumentLocation(loc.Location, loc.Type, expected) : null;
             }
             case SStatics statics:
             {
@@ -1824,6 +1881,9 @@ public sealed partial class HirBuilder
         bool elidedNativeReceiver = nativePointer == null && !isVirtual && alternatives is not { Count: > 0 } &&
             receiverOverride == null && shift == 0 && classArgs.Length == 0 && methodArgs.Length == 0 &&
             CanUseReceiverCompanion(call, method);
+        bool elidedFirstNativeArgument = nativePointer == null && !isVirtual && alternatives is not { Count: > 0 } &&
+            receiverOverride == null && shift == 0 && classArgs.Length == 0 && methodArgs.Length == 0 && fixedArguments == null &&
+            CanUseArgumentCompanion(call, method);
         var args = new HExpr[method.Parameters.Length];
         MethodDef? stringConstructor = null;
         HExpr? returnLocation = null;
@@ -1899,6 +1959,16 @@ public sealed partial class HirBuilder
                         }
                         else Problem(UnkeptReceiver);
                         thisExpr = new HConst(null, p.Type);
+                    }
+                    else if (Peek(node) is SFrame &&
+                             CanRestoreUnusedReceiver(call, method, classArgs, methodArgs, isVirtual, alternatives, receiverOverride, shift, allowArglessThrow: true))
+                    {
+                        // An inlined native cleanup helper can leave its capture
+                        // frame address in x0. The exact callee proves that x0
+                        // is never read; all actual cleanup arguments remain.
+                        thisExpr = new HArg(-1) { Type = _method.DeclaringType.Sig };
+                        restoredUnusedReceiver = true;
+                        _h.Notes.Add($"receiver-independent stack address at 0x{call.Addr:X} to 0x{method.Address:X}");
                     }
                     else if (Environment.GetEnvironmentVariable("REWIND_NO_SCALAR_UNUSED_RECEIVER") == null &&
                              node.Op == Op.Phi &&
@@ -2015,13 +2085,17 @@ public sealed partial class HirBuilder
                         // A struct wrapping the object (see IsReferenceWrapper): the receiver is the object.
                         if (thisExpr.Type is { } held && IsReferenceWrapper(held)) thisExpr = Coerce(thisExpr, p.Type);
                         if (Peek(node) is SNewObject) { }
-                        else if (CheckedClassHere(node) is { } checkedAs && !IsAssignable(thisExpr.Type, p.Type))
+                        else if ((CheckedReceiverClassHere(node, p.Type) ?? CheckedClassHere(node)) is { } checkedAs &&
+                                 !IsAssignable(thisExpr.Type, p.Type) && IsAssignable(checkedAs, p.Type))
                             thisExpr = new HTypeExpr(HTypeOp.CastClass, checkedAs, thisExpr) { Type = checkedAs };
                     }
                     break;
                 }
                 case ParamRole.Argument:
                 {
+                    // No expression is evaluated or invented for the omitted formal.
+                    // The staging array is compacted together with an explicit original-index map.
+                    if (elidedFirstNativeArgument && p.ArgumentIndex == 0) break;
                     TypeSig type = p.Type!;
                     HExpr arg;
                     // A value the code called through writes in itself (the same at every call).
@@ -2061,7 +2135,7 @@ public sealed partial class HirBuilder
                                 arg = new HConst(null, type);
                                 _h.Notes.Add($"unused native argument x{position} at 0x{call.Addr:X} to 0x{method.Address:X}, metadata pointer discarded");
                             }
-                            if (IsReference(type) && CheckedClassHere(node) is { } checkedAs &&
+                            if (IsReference(type) && (CheckedReceiverClassHere(node, type) ?? CheckedClassHere(node)) is { } checkedAs &&
                                 !IsAssignable(arg.Type, type) && IsAssignable(checkedAs, type))
                                 arg = new HTypeExpr(HTypeOp.CastClass, checkedAs, arg) { Type = checkedAs };
                         }
@@ -2173,11 +2247,13 @@ public sealed partial class HirBuilder
             This = nativePointer ?? thisExpr,
             NativeIndirectCdecl = nativePointer != null,
             ElidedNativeReceiver = elidedNativeReceiver,
+            NativeArgumentMap = elidedFirstNativeArgument ? Enumerable.Range(1, method.Parameters.Length - 1).ToArray() : null,
             ReceiverIndependent = restoredUnusedReceiver && !method.IsVirtual,
-            Arguments = args,
+            Arguments = elidedFirstNativeArgument ? args.Skip(1).ToArray() : args,
             Virtual = virtualCall,
             Type = abi.ReturnType,
         };
+        RecordNativeUnreadReceiver(call, expr.ReceiverIndependent);
         if (alternatives != null) expr.Alternatives.AddRange(alternatives);
         if (method.Name == ".ctor" && _method.Name == ".ctor" && thisExpr is HArg { Index: -1 }) _baseConstructorCalled = true;
 
@@ -2368,8 +2444,12 @@ public sealed partial class HirBuilder
                     BuildCall(call, ways[0], [], [], isVirtual: true, tail, null, skipFirst: false);
                     return;
                 }
-                // (The calls return nothing that is used: one result made of several calls' is not built yet.)
-                if (!Projections(call).Values.Any(IsUsed))
+                // A proven void signature has no managed result to merge.
+                // Raw native call projections also include register leftovers;
+                // their presence must not disable dispatch of a void method.
+                // Non-void calls still require an unused result, since merging
+                // branch-specific managed return values is not implemented here.
+                if (ways[0].ReturnType.IsVoid || !Projections(call).Values.Any(IsUsed))
                 {
                     DispatchPhis[targetNode] = ways;
                     DispatchRefined = true;

@@ -1320,6 +1320,11 @@ public sealed partial class A64Lifter : IMachineLifter
             {
                 if (i.FpSize == 2) Unknown(i, "FCvtToInt (half)");
                 Node a = Fp(i.Rn, i.FpSize);
+                if (i.Amount != 0)
+                {
+                    SetR(i.Rd, i.Is64, FixedPointInteger(a, i.Is64, i.Signed, i.Amount));
+                    return;
+                }
                 // Converting with a rounding of its own: rounding to an integral value first, then the conversion.
                 if ((A64Rounding)i.Imm != A64Rounding.Zero)
                 {

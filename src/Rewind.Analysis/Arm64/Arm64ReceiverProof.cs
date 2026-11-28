@@ -55,7 +55,8 @@ public static class Arm64ReceiverProof
             IsUnused(image,start,end,arglessThrow:arglessThrow);
     }
 
-    public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, Func<ulong,bool>? independentCall = null)
+    public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, Func<ulong,bool>? independentCall = null,
+        bool nonGeneralReturn = false)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -76,6 +77,11 @@ public static class Arm64ReceiverProof
             switch (i.Op)
             {
                 case A64Op.Nop or A64Op.Barrier: break;
+                // Only a caller with the exact original void/FP return ABI may
+                // accept a normal return without killing x0. No address, branch,
+                // store, GP/FP transfer or call may have observed it on the way.
+                case A64Op.Ret when register == 0 && nonGeneralReturn && i.Rn == 30:
+                    continue;
                 // Scalar S/D FMOV uses only the FP register file, even when its numeric
                 // register indices equal the tracked general register. Preserve the move.
                 // GP/FP transfers, half precision and all other SIMD operations remain unproved.

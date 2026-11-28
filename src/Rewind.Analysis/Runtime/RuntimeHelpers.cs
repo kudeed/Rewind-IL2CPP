@@ -136,6 +136,44 @@ public sealed class RuntimeHelpers
 
     public IEnumerable<ulong> AddressesOf(HelperKind kind) => _byAddress.Where(kv => kv.Value.Kind == kind).Select(kv => kv.Key);
 
+    /// <summary>
+    /// A tail alias of the callee inside an identified metadata-initialization
+    /// wrapper has the same argument and returns the initialized slot content.
+    /// Recognize it before native outlining can expand the runtime itself.
+    /// </summary>
+    public int AddArm64MetadataAliases(Rewind.Binary.NativeImage image,
+        IEnumerable<ulong> functionStarts, Func<ulong, bool> isManaged)
+    {
+        if (image.Arch != Rewind.Binary.CpuArch.Arm64) return 0;
+        var targets = new HashSet<ulong>();
+        foreach (var (address, helper) in _byAddress)
+        {
+            if (helper.Kind is not (HelperKind.MetadataInit or HelperKind.MetadataInitInline) ||
+                image.SectionAt(address) is not { IsExecutable: true } || !image.IsMapped(address, 20)) continue;
+            // STR LR,[SP,#-16]!; BL callee; DMB ISH; LDR LR,[SP],#16; RET.
+            // Only LR and SP are changed around the identified unary service;
+            // x0's returned value is preserved by the complete wrapper.
+            if (image.U32(address) != 0xF81F0FFE || image.U32(address + 8) != 0xD5033BBF ||
+                image.U32(address + 12) != 0xF84107FE || image.U32(address + 16) != 0xD65F03C0) continue;
+            var call = Arm64.A64Decoder.Decode(image.U32(address + 4), address + 4);
+            if (call.Op == Arm64.A64Op.Bl && image.IsMapped(call.Target, 4) &&
+                image.SectionAt(call.Target) is { IsExecutable: true }) targets.Add(call.Target);
+        }
+        if (targets.Count == 0) return 0;
+        int added = 0;
+        foreach (ulong address in functionStarts)
+        {
+            if (_byAddress.ContainsKey(address) || isManaged(address) ||
+                image.SectionAt(address) is not { IsExecutable: true } || !image.IsMapped(address, 4)) continue;
+            var branch = Arm64.A64Decoder.Decode(image.U32(address), address);
+            if (branch.Op != Arm64.A64Op.B || !targets.Contains(branch.Target)) continue;
+            _byAddress.Add(address, new HelperInfo(HelperKind.MetadataInitInline, 1, false, true,
+                "identified metadata initializer branch alias"));
+            added++;
+        }
+        return added;
+    }
+
     // name fragment -> (kind, integer argument count, noreturn, returns a value)
     private static readonly (string Fragment, HelperKind Kind, int Args, bool NoReturn, bool Returns)[] SymbolRules =
     [

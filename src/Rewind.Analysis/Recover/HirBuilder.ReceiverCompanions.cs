@@ -21,7 +21,8 @@ public sealed partial class HirBuilder
             !ReferenceEquals(targets[0], method) || _m.InstsByAddress.ContainsKey(method.Address)) return false;
         if (!_receiverCompanionProofs.TryGetValue(method, out bool independent))
         {
-            independent = Arm64ReceiverProof.IsUnused(_m.Image, range.Start, range.End);
+            independent = Arm64ReceiverProof.IsUnused(_m.Image, range.Start, range.End,
+                nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_p.Abi.For(method, [], [])));
             _receiverCompanionProofs.Add(method, independent);
         }
         return independent;

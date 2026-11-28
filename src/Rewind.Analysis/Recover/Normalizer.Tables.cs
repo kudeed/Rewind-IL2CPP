@@ -93,8 +93,14 @@ public sealed partial class Normalizer
         index = null!;
         if (address.Op != Op.Add || address.Type != VT.I64) return false;
         Node scaled;
-        if (address.In[1].IsConst) (scaled, table) = (address.In[0], address.In[1].UImm);
-        else if (address.In[0].IsConst) (scaled, table) = (address.In[1], address.In[0].UImm);
+        // A read-only table base may be carried unchanged around a loop.
+        // Every external phi leaf must name the same literal address; closed
+        // cycles, mixed bases and arithmetic recurrences prove nothing.
+        Node? ConstantBase(Node value) => UniformPhiDescriptor.Resolve(value,
+            leaf => leaf.IsConst ? leaf : null,
+            (left, right) => left.Type == right.Type && left.UImm == right.UImm);
+        if (ConstantBase(address.In[1]) is { } right) (scaled, table) = (address.In[0], right.UImm);
+        else if (ConstantBase(address.In[0]) is { } left) (scaled, table) = (address.In[1], left.UImm);
         else return false;
         int shift = size switch { 1 => 0, 2 => 1, 4 => 2, 8 => 3, _ => -1 };
         if (shift < 0) return false;

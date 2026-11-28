@@ -57,6 +57,21 @@ public sealed partial class HirBuilder
     {
         if (depth > 8) return null;
         if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0) && ReferenceEquals(n, sp0)) return 0;
+        // Inlined native paths can retain distinct SSA expressions for the
+        // same entry-SP displacement. Resolve only unanimous, same-width
+        // inputs; a changed stack pointer or a cyclic cursor stays unknown.
+        if (n.Op == Op.Phi && n.Type == VT.I64 && n.In.Length > 0)
+        {
+            int? common = null;
+            foreach (Node input in n.In)
+            {
+                if (input.Type != VT.I64 || ReferenceEquals(input, n) ||
+                    StackOffsetOf(input, depth + 1) is not int offset ||
+                    common is int previous && previous != offset) return null;
+                common = offset;
+            }
+            return common;
+        }
         if (n.Op == Op.Add && n.In.Length == 2)
         {
             if (n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int a) return a + (int)IrBuilder.SImm(n.In[1]);
@@ -437,8 +452,8 @@ public sealed partial class HirBuilder
             if (votes.Count != 1 || _fakeBoxes.ContainsKey(offset - _header)) continue;
             TypeSig voted = votes.First();
             if (!Nameable(voted)) continue;
-            if (RefinedFrameTypes.TryGetValue(offset, out TypeSig? refined) && FrameOwnerContains(refined, voted)) continue;
-            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && FrameOwnerContains(current, voted)) continue;
+            if (RefinedFrameTypes.TryGetValue(offset, out TypeSig? refined) && FrameOwnerContainsStorageView(refined, voted)) continue;
+            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && FrameOwnerContainsStorageView(current, voted)) continue;
             if (current == null && ReferenceEquals(voted, _long)) continue; // what an untyped slot already is
             RefinedFrameTypes[offset] = voted;
             FrameTypesRefined = true;
@@ -446,8 +461,12 @@ public sealed partial class HirBuilder
         // Stack memory copied out as one struct type, and only one: that struct, in the next build.
         foreach (var (start, votes) in _copyVotes)
         {
-            if (votes.Count != 1 || _frameTypes.ContainsKey(start) || RefinedFrameTypes.ContainsKey(start)) continue;
+            if (votes.Count != 1) continue;
             TypeSig copied = votes.First();
+            // Existing integer spill views must not veto a unique complete copy
+            // owner. Reuse the strict whole-layout compatibility proof.
+            if (PromoteCompatibleFrameOwner(start, _p.Layouts.SizeOf(copied).Size, copied, refine: true)) continue;
+            if (_frameTypes.ContainsKey(start) || RefinedFrameTypes.ContainsKey(start)) continue;
             int end = start + _p.Layouts.SizeOf(copied).Size;
             // (Not where a struct already known covers some of those bytes from elsewhere.)
             if (_frameTypes.Any(kv => kv.Key < end && start < kv.Key + Math.Max(1, _p.Layouts.SizeOf(kv.Value).Size) && IsStructType(kv.Value))) continue;
@@ -657,7 +676,7 @@ public sealed partial class HirBuilder
         for (Block? b = _block; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
             if (_typeFacts.TryGetValue(b, out List<(Node Object, TypeSig Type)>? facts))
                 foreach (var (o, t) in facts)
-                    if (ReferenceEquals(o, obj))
+                    if (SameTypeTestObject(o, obj))
                         return t;
         return null;
     }
@@ -665,6 +684,7 @@ public sealed partial class HirBuilder
     /// <summary>When a branch condition is a type test: the object, the type, and which way means "is an instance".</summary>
     private (Node Object, TypeSig Type, bool WhenTrue)? InstanceTestOf(Node condition)
     {
+        if (AssignableClassTest(condition) is { } assignable) return assignable;
         if (condition.Op is not (Op.CmpEq or Op.CmpNe)) return null;
         bool equal = condition.Op == Op.CmpEq;
         Node x = condition.In[0], y = condition.In[1];
@@ -943,6 +963,8 @@ public sealed partial class HirBuilder
         PlanRawCells();
         PlanStackBuffers();
         PlanIndexedStackBuffers();
+        PlanCopyScratchBuffers();
+        PlanPartialScratchBuffers();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -1436,13 +1458,18 @@ public sealed partial class HirBuilder
             }
             // One class's static data whichever way in: the compiler merged the paths after each read the
             // pointer (tail merging), and the field reads after the merge are of that class's statics.
-            if (!NoMergedStatics && MergedStatics(phi) is { } statics)
+            if (!NoMergedStatics && MergedStaticDescriptor(phi) is { } statics)
             {
                 _sem[phi] = statics;
                 continue;
             }
             // Metadata is not runtime data. A merged RGCTX pointer with identical
             // descriptors on every edge keeps its exact generic context.
+            if (MergedRuntimeRepresentation(phi) is { } representation)
+            {
+                _sem[phi] = representation;
+                continue;
+            }
             if (MergedMetadata(phi, new HashSet<Node>()) is { } metadata)
             {
                 _sem[phi] = metadata;
@@ -1847,6 +1874,7 @@ public sealed partial class HirBuilder
             switch (n.Op)
             {
                 case Op.Store:
+                    if (_referenceSnapshotStores.Contains(n)) break;
                     // A piece of a struct copy: the copy stands where its last piece is stored.
                     if (_pieceMembers.Contains(n))
                     {

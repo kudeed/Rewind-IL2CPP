@@ -13,18 +13,35 @@ public sealed partial class HirBuilder
 
     // InvokerMethod(code, MethodInfo*, receiver, void** args, result) has a
     // different signature from the method it invokes. Never feed it to BuildCall.
-    private bool OriginalInvokerInputs(Node call, Sem target, out SMethod method, out Node[] stores)
+    private bool OriginalInvokerInputs(Node call, Sem target, out SMethod method, out Node[] stores, out HExpr? receiver)
     {
         method = null!;
         stores = [];
-        if (target is not SOriginalInvoker invoker || !invoker.Method.Method.IsStatic ||
+        receiver = null;
+        if (target is not SOriginalInvoker invoker ||
             IntAt(call, 0) is not { } codeNode || Eval(codeNode) is not SMethodCode code ||
             !SameMetadata(new SMethod(code.Method, code.Inst), invoker.Method) ||
             IntAt(call, 1) is not { } record || Eval(record) is not SMethod descriptor ||
             !SameMetadata(descriptor, invoker.Method) ||
-            IntAt(call, 2) is not { IsConst: true, Imm: 0 } ||
+            IntAt(call, 2) is not { } instance ||
             IntAt(call, 3) is not { } array || !IsFrameAddress(array, out int start) ||
             invoker.Method.Method.Parameters.Length is > 16) return false;
+        if (invoker.Method.Method.IsStatic)
+        {
+            if (!instance.IsConstValue(0)) return false;
+        }
+        else
+        {
+            // The original invoker's third argument is its object receiver.
+            // A value-type receiver has a different boxed/unboxed contract;
+            // require the exact instantiated reference owner here.
+            TypeSig[] ownerArguments = invoker.Method.Inst?.ClassArguments ?? [];
+            TypeSig owner = ownerArguments.Length == 0 ? invoker.Method.Method.DeclaringType.Sig :
+                _m.Sigs.GenericInst(invoker.Method.Method.DeclaringType, ownerArguments);
+            if (!IsReference(owner) || Eval(instance) is not SVal { Expr: { } value } ||
+                value.Type?.Key != owner.Key) return false;
+            receiver = value;
+        }
         method = invoker.Method;
         stores = new Node[method.Method.Parameters.Length];
         for (int index = 0; index < stores.Length; index++)
@@ -59,7 +76,7 @@ public sealed partial class HirBuilder
             {
                 if (call.Dead || call.Op != Op.Call || call.Aux is not CallInfo { Indirect: true } ||
                     MetadataInput(call.In[0], new HashSet<Node>()) is not SOriginalInvoker invoker ||
-                    !OriginalInvokerInputs(call, invoker, out SMethod method, out Node[] stores)) continue;
+                    !OriginalInvokerInputs(call, invoker, out SMethod method, out Node[] stores, out _)) continue;
                 TypeSig[] classes = method.Inst?.ClassArguments ?? [], arguments = method.Inst?.MethodArguments ?? [];
                 for (int i = 0; i < stores.Length; i++)
                 {
@@ -75,7 +92,7 @@ public sealed partial class HirBuilder
 
     private bool TryEmitOriginalInvoker(Node call, Sem target, bool tail)
     {
-        if (tail || !OriginalInvokerInputs(call, target, out SMethod method, out Node[] stores)) return false;
+        if (tail || !OriginalInvokerInputs(call, target, out SMethod method, out Node[] stores, out HExpr? receiver)) return false;
         TypeSig[] classes = method.Inst?.ClassArguments ?? [], arguments = method.Inst?.MethodArguments ?? [];
         TypeSig result = _m.Sigs.Substitute(method.Method.ReturnType, classes, arguments);
         if (result is ByRefSig || method.Method.Parameters.Any(p => p.Type is ByRefSig)) return false;
@@ -95,6 +112,7 @@ public sealed partial class HirBuilder
         var invocation = new HCall
         {
             Method = method.Method,
+            This = receiver,
             DeclaringType = classes.Length == 0 ? null : _m.Sigs.GenericInst(method.Method.DeclaringType, classes),
             MethodArguments = arguments,
             Arguments = values,

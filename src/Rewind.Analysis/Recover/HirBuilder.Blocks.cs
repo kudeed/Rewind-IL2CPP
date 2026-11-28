@@ -155,7 +155,7 @@ public sealed partial class HirBuilder
                 // An existing pointer/int may be an exact member of NativeArray<T>.
                 // Preserve contradictory or crossing views for lifetime splitting.
                 if (existingAt < at || (long)existingAt + existingSize.Size > begin + field.Size ||
-                    !SameFrameFieldView(field.Type, existingAt - at, existingType, existingSize.Size)) return false;
+                    !CompatibleCopiedFrameView(field.Type, existingAt - at, existingType, existingSize.Size)) return false;
                 replaced.Add(existingAt);
             }
             planned.Add((at, field.Type));
@@ -192,7 +192,19 @@ public sealed partial class HirBuilder
         }
         if (expected != null && CopiesWhole(expected, size) && TypedNativeBlockPlace(address, expected) is { } native)
             return native;
-        return ResolvePlace(address, size);
+        return WholeBlockPlace(ResolvePlace(address, size), size);
+    }
+
+    // Scalar address recovery can retain a byte-range view even when a block
+    // operation names its complete declared owner. Normalize only that exact
+    // range, so typed assignment handles padding and managed fields correctly.
+    private Place WholeBlockPlace(Place place, int size)
+    {
+        int extent = place switch { PParts p => p.Size, PChunk c => c.Size, _ => -1 };
+        if (extent == size && RunOf(place) is { Offset: 0 } run && CopiesWhole(run.Type, size) &&
+            run.Owner.Type?.Key == run.Type.Key)
+            return new PLocation(run.Owner, run.Type);
+        return place;
     }
 
     /// <summary>The struct a run of bytes lies in, when the place is such a run.</summary>
@@ -296,9 +308,12 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitCopy(Node toAddress, Node fromAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;
-        Place? to = BlockPlace(toAddress, size, null), from = BlockPlace(fromAddress, size, null);
+        Place? to = NativeArrayElementBlockPlace(toAddress, size) ?? BlockPlace(toAddress, size, null),
+            from = NativeArrayElementBlockPlace(fromAddress, size) ?? BlockPlace(fromAddress, size, null);
         if (from is PLocation { Type: var sourceOwner } && CopiesWhole(sourceOwner, size) &&
             RefineWholeFrameCopy(toAddress, fromAddress, size, sourceOwner))
             to = BlockPlace(toAddress, size, sourceOwner);

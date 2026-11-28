@@ -217,7 +217,7 @@ internal sealed class GuardedAccessorFolding(MethodPipeline pipeline)
                     return site is HTypeExpr st && t.Op == st.Op && t.Op != HTypeOp.Allocate && ReferenceEquals(t.Target, st.Target) && Unify(t.Operand, st.Operand);
                 case HCall call:
                     return site is HCall sc4 && ReferenceEquals(call.Method, sc4.Method) && call.Virtual == sc4.Virtual && call.Arguments.Length == sc4.Arguments.Length &&
-                           Unify(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
+                           NativeArgumentMapping.Same(call, sc4) && Unify(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n:
                     return site is HNewObject sn && ReferenceEquals(n.Constructor, sn.Constructor) && n.Arguments.Length == sn.Arguments.Length && All(n.Arguments, sn.Arguments);
                 default: return false;

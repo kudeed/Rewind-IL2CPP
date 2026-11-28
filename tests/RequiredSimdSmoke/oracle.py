@@ -1,6 +1,7 @@
 """Independent CPU oracle; synthetic instruction bytes and full state only."""
 import base64
 import json
+import math
 import random
 import struct
 import sys
@@ -44,16 +45,43 @@ for q in (0, 1):
                             word |= (1 << 23) | (31 << 16)
                         add(('ld' if load else 'st') + str(registers), word)
 
+# FCVTZS/FCVTZU fixed-point to GPRs: all legal fractional-bit counts,
+# both FP precisions, both GPR widths and signedness. Capstone independently
+# checks the encoding; Unicorn supplies every expected result and full FP state.
+for wide in (0, 1):
+    for double in (0, 1):
+        for unsigned in (0, 1):
+            for fraction in range(1, 65 if wide else 33):
+                word = 0x1e180000 | (wide << 31) | (double << 22) | (unsigned << 16) | ((64 - fraction) << 10) | 9
+                add('fcvtzu' if unsigned else 'fcvtzs', word)
+
 pool32 = [0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x807fffff, 0x3f800000, 0xbf800000, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000, 0x7fc01234, 0xffc01234, 0x7f801234]
 pool64 = [0, 1 << 63, 1, (1 << 63) | 1, 0x3ff0000000000000, 0xbff0000000000000, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000001234, 0x7ff0000000001234]
 rows = []
 for kind, word in encodings:
-    for iteration in range(16):
+    fixed = kind in ('fcvtzs', 'fcvtzu')
+    fixed_pool = None
+    if fixed:
+        bits = 64 if (word >> 22) & 1 else 32
+        integer_bits = 64 if (word >> 31) & 1 else 32
+        unsigned = (word >> 16) & 1
+        fraction = 64 - ((word >> 10) & 63)
+        upper = math.ldexp(1.0, integer_bits - (0 if unsigned else 1) - fraction)
+        encode = lambda number: int.from_bytes(struct.pack('<d' if bits == 64 else '<f', number), 'little')
+        boundary = encode(upper)
+        sign = 1 << (bits - 1)
+        fixed_pool = list(pool64 if bits == 64 else pool32)
+        fixed_pool += [boundary - 1, boundary, boundary + 1,
+                       (boundary - 1) | sign, boundary | sign, (boundary + 1) | sign]
+        fixed_pool += [rng.getrandbits(bits) for _ in range(8)]
+    for iteration in range(len(fixed_pool) if fixed_pool is not None else 16):
         gp = [rng.getrandbits(64) for _ in range(34)]
         gp[9] = 0x6000
         gp[27] = 0x3000
         vectors = [rng.getrandbits(128) for _ in range(32)]
-        if kind.startswith('f'):
+        if fixed:
+            vectors[0] = (vectors[0] & ~((1 << bits) - 1)) | fixed_pool[iteration]
+        elif kind.startswith('f'):
             bits = 32 if kind.startswith('fcvtl') or not (word >> 22) & 1 else 64
             pool = pool32 if bits == 32 else pool64
             for source in [(word >> 5) & 31] + ([(word >> 16) & 31] if kind.startswith('fac') else []):

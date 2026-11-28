@@ -167,6 +167,9 @@ public static class StackPromotion
             return false;
         }
 
+        // Build bounded address-use analysis once, sharing native guard proofs.
+        var boundedStackExtent = BoundedStackEscapes.Analyze(fn);
+
         // 1. Collect direct accesses and escapes.
         var accesses = new List<Access>();
         var escapes = new List<(int Offset, int Extent)>();
@@ -227,6 +230,8 @@ public static class StackPromotion
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
                         if (extent != NotTaken) escapes.Add((offset, extent));
                     }
+                    else if (n.Op == Op.Add && boundedStackExtent(n, i) is int bounded)
+                        escapes.Add((offset, bounded));
                     else if (n.Op == Op.Return) { } // returning the frame pointer value itself is meaningless
                     else if (!KeepTopHalves && StackSplitting.TopHalfEndsNowhere(n, i, fn, escapeExtent, lowHalfOnly, ref uses)) { }
                     else escapes.Add((offset, -1));

@@ -35,7 +35,8 @@ internal static partial class ConstructorFolding
                 if (block.Statements[i] is not HAssign { Target: HLocal target, Value: HTypeExpr { Op: HTypeOp.Allocate } allocation }) continue;
                 string problem = $"the constructor of {allocation.Target.ShortName} was inlined and could not be folded back";
                 string note = $"the constructor of {allocation.Target.ShortName} was inlined here; the object is allocated raw and its statements follow";
-                if (BranchConstructorFolding.TryFold(method, block, i, program.Model.Sigs) ||
+                if (TryFoldZeroInitialized(block, i, target, allocation.Target, pipeline) ||
+                    BranchConstructorFolding.TryFold(method, block, i, program.Model.Sigs) ||
                     TryFold(block, i, target, allocation.Target, program, pipeline) || TryFoldChain(method, block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldScheduledReads(method, block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldAround(block, i, target, allocation.Target, program, pipeline))
@@ -276,7 +277,7 @@ internal static partial class ConstructorFolding
     private static bool TryFoldScheduledReads(HMethod method, HBlock block, int at, HLocal target, TypeSig type, ProgramAnalysis program, MethodPipeline pipeline)
     {
         if (Environment.GetEnvironmentVariable("REWIND_NO_SCHEDULED_CTOR_READS") != null ||
-            method.Method.Name != ".ctor" || method.Method.IsStatic || method.Method.DeclaringType.IsValueType ||
+            method.Method.IsStatic || method.Method.DeclaringType.IsValueType ||
             type is not TypeDefSig { Definition: { IsValueType: false } definition } ||
             definition.GenericParameters.Length != 0) return false;
         var site = block.Statements;
@@ -603,7 +604,7 @@ internal static partial class ConstructorFolding
                 var copy = new HCall
                 {
                     Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments, This = self,
-                    Arguments = arguments, Virtual = call.Virtual, Constrained = call.Constrained, ReceiverIndependent = call.ReceiverIndependent, Type = call.Type,
+                    Arguments = arguments, NativeArgumentMap = call.NativeArgumentMap?.ToArray(), Virtual = call.Virtual, Constrained = call.Constrained, ReceiverIndependent = call.ReceiverIndependent, ElidedNativeReceiver = call.ElidedNativeReceiver, NativeIndirectCdecl = call.NativeIndirectCdecl, Type = call.Type,
                 };
                 copy.Alternatives.AddRange(call.Alternatives);
                 return copy;
@@ -1105,7 +1106,7 @@ internal static partial class ConstructorFolding
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
                            call.Virtual == sc4.Virtual &&
-                           SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
+                           SameTypes(call.MethodArguments, sc4.MethodArguments) && NativeArgumentMapping.Same(call, sc4) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n:
                     return site is HNewObject sn && ReferenceEquals(n.Constructor, sn.Constructor) && All(n.Arguments, sn.Arguments);
                 case HNewArray na:

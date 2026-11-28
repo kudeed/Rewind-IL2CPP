@@ -31,10 +31,11 @@ public sealed partial class HirBuilder
     private Sem? RuntimeSizedSem(Node node)
     {
         if (RuntimeSizedParameters is not { Count: > 0 }) return null;
+        if (RuntimeRepresentationSem(node) is { } representation) return representation;
         if (node.Op == Op.Load && node.Type == VT.I32 && node.In.Length == 1)
         {
             AddressParts address = Decompose(node.In[0]);
-            if (address.Index == null && address.Offset == _p.Klass.ElementSize && address.Base != null &&
+            if (address.Index == null && _p.Klass.StackSlotSize >= 0 && address.Offset == _p.Klass.StackSlotSize && address.Base != null &&
                 MetadataInput(address.Base, new HashSet<Node>()) is SKlass klass &&
                 HasRuntimeValueParameter(klass.Type) &&
                 (klass.Type is GenericParamSig || klass.Type.IsValueType))

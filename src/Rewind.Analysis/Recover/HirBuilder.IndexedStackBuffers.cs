@@ -21,6 +21,18 @@ public sealed partial class HirBuilder
                 if (!node.Dead && BlockCopies.Of(node, _p.Helpers, tail: true) is { IsCopy: false, Bytes: >= 8 and <= 65536 } fill &&
                     fill.Operand.IsConstValue(0) && IsFrameAddress(fill.Destination, out int start))
                     candidates.Add((start, fill.Bytes));
+        // Compilers also expand a stackalloc clear into scalar stores. Derive
+        // only their exact contiguous byte coverage, within the same block.
+        // Keep the original stores and loop; allocation adds no initialization.
+        foreach (Block block in _fn.Blocks)
+        {
+            var zeros = new List<(int Start, int Size)>();
+            foreach (Node node in block.Nodes)
+                if (!node.Dead && node.Op == Op.Store && node.In[1].IsConstValue(0) &&
+                    IsFrameAddress(node.In[0], out int at) && node.In[1].Type.Bytes() is > 0 and <= 16)
+                    zeros.Add((at, node.In[1].Type.Bytes()));
+            candidates.AddRange(ContiguousStackClears(zeros));
+        }
         foreach (var (start, size) in candidates.Distinct().OrderByDescending(x => x.Size))
         {
             long end = (long)start + size;
@@ -74,10 +86,66 @@ public sealed partial class HirBuilder
         }
     }
 
+    internal static List<(int Start, int Size)> ContiguousStackClears(IEnumerable<(int Start, int Size)> stores)
+    {
+        var ranges = new List<(int Start, int Size)>();
+        long begin = 0, end = 0;
+        bool active = false;
+        foreach (var (start, size) in stores.OrderBy(x => x.Start))
+        {
+            if (size <= 0 || (long)start + size > int.MaxValue) continue;
+            if (!active || start > end)
+            {
+                if (active && end - begin is >= 8 and <= 65536) ranges.Add(((int)begin, (int)(end - begin)));
+                begin = start; end = (long)start + size; active = true;
+            }
+            else end = Math.Max(end, (long)start + size);
+        }
+        if (active && end - begin is >= 8 and <= 65536) ranges.Add(((int)begin, (int)(end - begin)));
+        return ranges;
+    }
+
     private (long Offset, bool Indexed)? RawStackAnchor(Node node, int depth)
     {
         if (depth > 24) return null;
         if (StackOffsetOf(node, 0) is int fixedOffset) return (fixedOffset, false);
+        if (node.Op == Op.Phi && node.Type == VT.I64)
+        {
+            // Identity-only phi cycles keep their original pointer. Traverse
+            // the complete phi component and require every external input to
+            // have the same independently established stack anchor. A closed
+            // cycle with no external seed establishes nothing.
+            var pending = new Stack<Node>();
+            var seen = new HashSet<Node>();
+            pending.Push(node);
+            (long Offset, bool Indexed)? common = null;
+            bool induction = false;
+            while (pending.Count > 0)
+            {
+                Node incoming = pending.Pop();
+                if (!seen.Add(incoming)) continue;
+                if (incoming.Op == Op.Phi && incoming.Type == VT.I64)
+                {
+                    if (incoming.In.Length == 0) return null;
+                    foreach (Node input in incoming.In) pending.Push(input);
+                    continue;
+                }
+                // A pointer phi advanced by a constant retains the external
+                // seed's frame anchor; the original phi is still the index.
+                // Do not accept different bases, truncations or arbitrary cycles.
+                if (incoming.Type == VT.I64 && incoming.Op == Op.Add && incoming.In.Length == 2 &&
+                    ((ReferenceEquals(incoming.In[0], node) && incoming.In[1].IsConst) ||
+                     (ReferenceEquals(incoming.In[1], node) && incoming.In[0].IsConst)))
+                {
+                    induction = true;
+                    continue;
+                }
+                var anchor = RawStackAnchor(incoming, depth + 1);
+                if (anchor == null || common != null && common.Value != anchor.Value) return null;
+                common = anchor;
+            }
+            return common is { } seed ? (seed.Offset, seed.Indexed || induction) : null;
+        }
         if (node.Type != VT.I64 || node.In.Length != 2 || node.Op is not (Op.Add or Op.Sub)) return null;
         var left = RawStackAnchor(node.In[0], depth + 1);
         var right = RawStackAnchor(node.In[1], depth + 1);

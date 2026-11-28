@@ -44,6 +44,16 @@ public sealed partial class Normalizer
         var a=cond.In[0];var b=cond.In[1];
         if(a.IsConstValue(0))(a,b)=(b,a);
         if(!b.IsConstValue(0))return false;
+        // TBZ/TBNZ bit zero is lifted as (zero-extended byte & 1).
+        // The cold-arm proof still requires the exact private-byte store of 1
+        // after identified metadata initialization; other masks stay unknown.
+        if(a.Op==Op.And&&a.In.Length==2)
+        {
+            var left=a.In[0];var right=a.In[1];
+            if(left.IsConstValue(1))(left,right)=(right,left);
+            if(!right.IsConstValue(1))return false;
+            a=left;
+        }
         if(a.Op==Op.ZExt&&a.In.Length==1)a=a.In[0];
         if(a is not{Op:Op.Load,Type:VT.I8,In.Length:1})return false;
         load=a;initializedTrue=cond.Op==Op.CmpNe;return true;

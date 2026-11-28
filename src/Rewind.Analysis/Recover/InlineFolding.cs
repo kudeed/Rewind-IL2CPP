@@ -555,6 +555,17 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         return false;
     }
 
+    internal static bool ReceiverRepresentationMatches(TypeDef owner, TypeSig? receiver)
+    {
+        if (receiver == null) return false;
+        if (owner.IsValueType)
+        {
+            if (receiver is ByRefSig or PointerSig) receiver = receiver.ElementType;
+            return receiver is { IsValueType: true };
+        }
+        return receiver is not (ByRefSig or PointerSig) && !receiver.IsValueType;
+    }
+
     /// <summary>Whether <paramref name="from"/> could have named the method in source.</summary>
     internal static bool IsAccessible(MethodDef callee, MethodDef from)
     {
@@ -884,6 +895,11 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HArg { Index: < 0 }:
                     // A struct's method is handed the address of the struct: the receiver is the place itself.
                     if (_method.DeclaringType.IsValueType && site is HAddressOf { Target: var self }) site = self;
+                    // A matching expression is not enough to make it an instance
+                    // call: e.g. an integer length comparison is not String.Equals.
+                    // Keep the original expression when its receiver representation
+                    // contradicts the template's managed owner.
+                    if (!ReceiverRepresentationMatches(_method.DeclaringType, site.Type ?? (site as HLocal)?.Variable.Type)) return false;
                     if (This != null) return HirCleanup.Same(This, site);
                     // Something that does work (a call that hands over the object) only for a method that reads
                     // its object once, before it does anything else: then it is worked out first either way.
@@ -976,7 +992,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
                            call.Virtual == sc4.Virtual && Types(call.DeclaringType, sc4.DeclaringType) && Types(call.Constrained, sc4.Constrained) &&
-                           SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
+                           SameTypes(call.MethodArguments, sc4.MethodArguments) && NativeArgumentMapping.Same(call, sc4) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n when !NoZeroMade && site is HTypeExpr { Op: HTypeOp.Default, Target: var cleared } && n.Constructor.DeclaringType.IsValueType &&
                                        Types(n.Type, cleared) && _owner.ZeroMade(n.Constructor, n.Type):
                 {
@@ -1375,6 +1391,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         MethodDef m = template.Method;
         if (!m.IsStatic && unifier.This == null) return null;
+        if (!m.IsStatic && !ReceiverRepresentationMatches(m.DeclaringType,
+                unifier.This?.Type ?? (unifier.This as HLocal)?.Variable.Type)) return null;
         // (A struct worked out on the spot is a copy the method runs on: right for one that only reads it.)
         if (!m.IsStatic && m.DeclaringType.IsValueType && unifier.This is not (HLocal or HArg or HField or HElement or HDeref) && !ThisFirst(template)) return null;
         TypeSig? declaring = template.Declaring;
@@ -2852,7 +2870,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             {
                 if (!ReferenceEquals(c.Method, d.Method) || c.Virtual != d.Virtual || !ReferenceEquals(c.DeclaringType, d.DeclaringType) ||
                     !ReferenceEquals(c.Constrained, d.Constrained) || c.MethodArguments.Length != d.MethodArguments.Length ||
-                    c.Arguments.Length != d.Arguments.Length || !Alike(c.This, d.This))
+                    c.Arguments.Length != d.Arguments.Length || !NativeArgumentMapping.Same(c, d) || !Alike(c.This, d.This))
                     return false;
                 for (int k = 0; k < c.MethodArguments.Length; k++)
                     if (!ReferenceEquals(c.MethodArguments[k], d.MethodArguments[k]))

@@ -33,7 +33,7 @@ internal static class HirCopy
             HCall call => new HCall
             {
                 Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments,
-                This = call.This == null ? null : Sub(call.This), Arguments = All(call.Arguments), Virtual = call.Virtual,
+                This = call.This == null ? null : Sub(call.This), Arguments = All(call.Arguments), NativeArgumentMap = call.NativeArgumentMap?.ToArray(), Virtual = call.Virtual,
                 Constrained = call.Constrained, ReceiverIndependent = call.ReceiverIndependent, ElidedNativeReceiver = call.ElidedNativeReceiver, NativeIndirectCdecl = call.NativeIndirectCdecl, Alternatives = [.. call.Alternatives],
             },
             HNewObject n => new HNewObject { Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = All(n.Arguments) },

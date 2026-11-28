@@ -44,10 +44,56 @@ public sealed partial class HirBuilder
         finally { parents.Remove(type); }
     }
 
+    private bool StablePartialCopyOwner(HExpr owner, bool bothFrames, int depth = 0)
+    {
+        if (depth > 8) return false;
+        return owner switch
+        {
+            HArg => true,
+            HLocal local => bothFrames || !_frameVars.Values.Contains(local.Variable),
+            HElement { Array: HArg or HLocal, Index: var index } => IsPure(index),
+            HField { Object: { } receiver, Type: TypeDefSig { Definition.IsValueType: true } } =>
+                StablePartialCopyOwner(receiver, bothFrames, depth + 1),
+            _ => false
+        };
+    }
+
+    private bool PlanPartialCopySource(int frame, int rangeOffset, FieldSlot[] fields)
+    {
+        var planned = new List<(int Offset, TypeSig Type)>();
+        foreach (FieldSlot field in fields)
+        {
+            if (!ExactNumericalValue(field.Type, [])) return false;
+            long start = (long)frame + field.Offset - rangeOffset;
+            if (start < int.MinValue || start + field.Size > int.MaxValue || field.Size <= 0) return false;
+            foreach (var views in new[] { _frameTypes, RefinedFrameTypes })
+                foreach (var (offset, type) in views)
+                {
+                    var extent = _p.Layouts.SizeOf(type);
+                    if (!extent.Known || extent.Size <= 0) return false;
+                    if (offset >= start + field.Size || start >= (long)offset + extent.Size) continue;
+                    if (offset != start || type.Key != field.Type.Key || extent.Size != field.Size) return false;
+                }
+            planned.Add(((int)start, field.Type));
+        }
+        // Validate the complete range before recording even its first field.
+        bool changed = false;
+        foreach (var (offset, type) in planned)
+        {
+            if (_frameTypes.TryGetValue(offset, out TypeSig? held) && held.Key == type.Key) continue;
+            if (RefinedFrameTypes.TryGetValue(offset, out TypeSig? refined) && refined.Key == type.Key) continue;
+            RefinedFrameTypes[offset] = type;
+            changed = true;
+        }
+        if (changed) FrameTypesRefined = true;
+        return changed;
+    }
+
     // A compiler can keep only the tail fields of a struct in a stack temporary.
     // Keep each recorded whole field in its own typed local; never invent a larger owner spanning neighboring stack data.
     private bool TryEmitPartialFrameCopy(Node toAddress, Node fromAddress, int size, ulong address)
     {
+        if (TryEmitZeroPrefixFrameCopy(toAddress, fromAddress, size, address)) return true;
         bool toFrame = IsFrameAddress(toAddress, out int to), fromFrame = IsFrameAddress(fromAddress, out int from);
         bool trace = _h.Method.Index == 26696 && Environment.GetEnvironmentVariable("REWIND_PARTIAL_FRAME_TRACE") != null;
         if (trace) Console.Error.WriteLine($"partial-copy address toFrame={toFrame} to={to} fromFrame={fromFrame} from={from} bytes={size}");
@@ -85,14 +131,17 @@ public sealed partial class HirBuilder
         else if (recorded == null) recorded = RunOf(BlockPlace(typedAddress, size, null));
         if (trace) Console.Error.WriteLine(recorded is {} observed ? $"partial-copy parent={observed.Type.DisplayName} offset={observed.Offset} owner={observed.Owner.GetType().Name}" : "partial-copy no recorded parent");
         if (recorded is not { } run || run.Type is not TypeDefSig { Definition.IsValueType: true } || Open(run.Type)) return false;
-        bool stable = run.Owner is HElement { Array: HArg or HLocal, Index: var index } && IsPure(index) ||
-            run.Owner is HLocal local && (bothFrames || !_frameVars.Values.Contains(local.Variable));
+        bool stable = StablePartialCopyOwner(run.Owner, bothFrames);
         if (trace) Console.Error.WriteLine($"partial-copy stable={stable} fields=" + string.Join(",", _p.Layouts.Of(run.Type).Fields.Select(f => $"{f.Field.Name}@{f.Offset}:{f.Size}:{f.Field.Attrs}")));
         if (!stable || WholePublicFieldRange(_p.Layouts.Of(run.Type), run.Offset, size) is not { } fields) return false;
         // Copying a complete, already typed frame value preserves private members
         // without reading them individually. An untyped/non-frame end still needs
         // the existing exact numerical layout proof.
         if (!bothFrames && fields.Any(f => !ExactNumericalValue(f.Type, []))) return false;
+        // Learn the existing destination fields for the next full HIR build.
+        // Do not emit reads of freshly invented locals in this build: preceding
+        // stores/fills must first be rebuilt with exactly these field types.
+        if (!toFrame && !bothFrames && PlanPartialCopySource(frame, run.Offset, fields)) return false;
         foreach (var field in fields)
         {
             long start = (long)frame + field.Offset - run.Offset;

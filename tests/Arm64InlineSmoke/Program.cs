@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
 using Rewind.Analysis.X64;
 using Rewind.Binary;
 
@@ -99,7 +100,44 @@ foreach (var test in rejects)
     if (!fn.Blocks.SelectMany(b => b.Nodes).Any(n => n.Op == Op.Call && n.Aux is CallInfo { Target: 0x2000 }))
         throw new Exception("Unsafe helper accepted: " + test.Name + "; decoded=" + A64Decoder.Decode(test.Body[0],0x2000).Op + "\n" + fn.Dump());
 }
-Console.WriteLine($"ARM64_INLINE_DIFFERENTIAL_PASS native-cases={passed} refusal-cases={rejects.Length}");
+// An identified service boundary must survive outline eligibility. The alias
+// jumps to exactly the callee of a complete, independently identified wrapper;
+// neither a similar native body nor an arbitrary address is sufficient.
+uint[] metadataWrapper = [0xf81f0ffe, 0x940007ff, 0xd5033bbf, 0xf84107fe, 0xd65f03c0];
+var metadataFunctions = new Dictionary<string, uint[]> {
+    ["4096"] = metadataWrapper, ["8192"] = [0x14000400],
+    ["12288"] = [0xd65f03c0], ["16384"] = [0x17fffc00]
+};
+RuntimeHelpers MetadataHelpers()
+{
+    var helpers = new RuntimeHelpers();
+    helpers.Add(0x1000, new HelperInfo(HelperKind.MetadataInit, 1, false, false, "identified unary service"));
+    return helpers;
+}
+var metadata = MetadataHelpers();
+var starts = metadataFunctions.Keys.Select(ulong.Parse).ToArray();
+if (metadata.AddArm64MetadataAliases(new CodeImage(metadataFunctions), starts, address => address == 0x4000) != 1 ||
+    metadata.At(0x2000) is not { Kind: HelperKind.MetadataInitInline, IntArgs: 1, NoReturn: false, ReturnsValue: true } ||
+    metadata.At(0x3000) != null || metadata.At(0x4000) != null)
+    throw new Exception("Identified metadata alias or managed-target exclusion differs");
+if (metadata.AddArm64MetadataAliases(new CodeImage(metadataFunctions), starts, address => address == 0x4000) != 0)
+    throw new Exception("Metadata alias discovery is not stable for an existing helper table");
+for (int word = 0; word < metadataWrapper.Length; word++)
+{
+    uint[] changed = metadataWrapper.ToArray();
+    changed[word] = word == 1 ? 0x94000800U : 0xd503201fU;
+    var functions = new Dictionary<string, uint[]>(metadataFunctions) { ["4096"] = changed };
+    if (MetadataHelpers().AddArm64MetadataAliases(new CodeImage(functions), starts, _ => false) != 0)
+        throw new Exception("Incomplete or different metadata wrapper accepted at word " + word);
+}
+if (new RuntimeHelpers().AddArm64MetadataAliases(new CodeImage(metadataFunctions), starts, _ => false) != 0)
+    throw new Exception("An unidentified wrapper established a metadata service");
+var occupied = MetadataHelpers();
+var existing = new HelperInfo(HelperKind.ClassInit, 1, false, false, "independently identified helper");
+occupied.Add(0x2000, existing);
+occupied.AddArm64MetadataAliases(new CodeImage(metadataFunctions), starts, address => address == 0x4000);
+if (!ReferenceEquals(occupied.At(0x2000), existing)) throw new Exception("Metadata alias overwrote an identified helper");
+Console.WriteLine($"ARM64_INLINE_DIFFERENTIAL_PASS native-cases={passed} refusal-cases={rejects.Length} metadata-alias-boundary-cases=9");
 
 sealed record Case(string Name, Dictionary<string, uint[]> Functions, ulong[] Args, Dictionary<string, ulong> Memory, ulong Expected, Dictionary<string, ulong> ExpectedMemory);
 sealed class CodeImage : NativeImage

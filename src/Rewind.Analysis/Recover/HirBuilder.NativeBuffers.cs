@@ -8,6 +8,61 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    // Native loads use byte displacements even when the recovered source names
+    // a struct pointer. Dereferencing that pointer at +8 as the entire struct
+    // loses the field's type (for example UnsafeList<T>.Length). Resolve the
+    // original member, and express whole-element strides with managed sizeof
+    // so additional target-runtime safety fields cannot change the indexing.
+    private Place NativeStructPointerPlace(AddressParts parts, HExpr pointer, TypeSig owner, int size)
+    {
+        if (_p.Layouts.SizeOf(owner) is not { Known: true, Size: > 0 } layout)
+            return new PUnknown("native struct pointer element layout is unknown");
+        if (!IsFixedNativeStorage(owner))
+            return new PUnknown("native struct pointer element contains managed references or an unknown field layout");
+        if (parts.Index != null && (parts.Scale < 0 || parts.Scale % layout.Size != 0))
+            return new PUnknown("native struct pointer index does not name whole elements");
+        long element = Math.DivRem(parts.Offset, layout.Size, out long inside);
+        if (inside < 0) { inside += layout.Size; element--; }
+        if (size > 0 && inside + size > layout.Size)
+            return new PUnknown("native struct pointer access crosses an element boundary");
+        HExpr? index = null;
+        if (parts.Index != null)
+        {
+            HExpr originalIndex = Value(parts.Index);
+            if (originalIndex.Type is not PrimitiveSig || IsFloat(originalIndex.Type))
+                return new PUnknown("native struct pointer index is not an integer");
+            index = new HConv(HConvKind.I8, originalIndex) { Type = _long };
+            long stride = parts.Scale / layout.Size;
+            if (stride != 1) index = new HBinary(HBinaryOp.Mul, index, new HConst(stride, _long)) { Type = _long };
+        }
+        if (element != 0)
+            index = index == null ? new HConst(element, _long)
+                : new HBinary(HBinaryOp.Add, index, new HConst(element, _long)) { Type = _long };
+        if (index != null)
+        {
+            HExpr width = new HConv(HConvKind.I8, new HTypeExpr(HTypeOp.SizeOf, owner, null) { Type = _int }) { Type = _long };
+            HExpr displacement = new HBinary(HBinaryOp.Mul, index, width) { Type = _long };
+            pointer = new HBinary(HBinaryOp.Add, pointer, new HConv(HConvKind.I, displacement) { Type = _nint })
+                { Type = pointer.Type is ByRefSig ? _m.Sigs.ByRef(owner) : _m.Sigs.Pointer(owner) };
+        }
+        var value = new HDeref(pointer) { Type = owner };
+        if (inside == 0 && (size < 0 || size == layout.Size)) return new PLocation(value, owner);
+        return FieldPlace(value, owner, checked((int)inside), size);
+    }
+
+    // An open T* has a known pointer width even when T itself is runtime-sized.
+    // Native container headers can therefore expose their fixed fields without
+    // assigning a size or managed-reference interpretation to their element T.
+    private bool IsFixedNativeStorage(TypeSig type, int depth = 0)
+    {
+        if (depth > 16 || type.IsVoid || type is ByRefSig || IsReference(type)) return false;
+        if (type is PointerSig || type is PrimitiveSig || type.Definition is { IsEnum: true }) return true;
+        if (!IsStructType(type)) return false;
+        TypeLayout layout = _p.Layouts.Of(type);
+        return layout.Known && layout.Size > 0 && layout.Fields.All(field =>
+            field.Size > 0 && IsFixedNativeStorage(field.Type, depth + 1));
+    }
+
     // NativeList and similar one-word values carry a native pointer in a GPR.
     // Do not reinterpret arbitrary integer wrappers or managed references.
     private bool IsNativePointerWrapper(TypeSig type)

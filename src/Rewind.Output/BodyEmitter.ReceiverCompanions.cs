@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using Rewind.Analysis.Arm64;
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Binary;
 using Rewind.Model;
@@ -11,6 +12,7 @@ public sealed partial class BodyEmitter
     private readonly Dictionary<MethodDef, HMethod> _recoveredReceiverBodies = [];
     private readonly Dictionary<MethodDef, MethodDefinition> _receiverCompanions = [];
     private readonly Dictionary<TypeDefinition, TypeDefinition> _receiverCompanionTypes = [];
+    private CallingConvention? _receiverCompanionAbi;
 
     /// <summary>Register the batch's recovered original bodies before emission; this performs no recovery.</summary>
     public void RegisterRecoveredBody(MethodDef method, HMethod body)
@@ -30,8 +32,10 @@ public sealed partial class BodyEmitter
             !ReferenceEquals(body.Method, method))
             throw new CannotEmit("receiver-elided call requires the clean independently recovered original nonvirtual body: " + method.FullName);
         var ranges = image.FunctionTable.Where(r => r.Start == method.Address).ToArray();
+        _receiverCompanionAbi ??= CallingConvention.Of(_model, new LayoutCalculator(_model));
         if (ranges.Length != 1 || ranges[0].Chained ||
-            !Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End))
+            !Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
+                nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], []))))
             throw new CannotEmit("original receiver independence proof failed: " + method.FullName);
         MethodDefinition original = _emitter[method];
         TypeDefinition owner = original.DeclaringType;

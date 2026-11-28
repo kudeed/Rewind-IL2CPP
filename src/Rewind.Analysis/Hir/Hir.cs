@@ -135,6 +135,9 @@ public sealed class HCall : HExpr
     public TypeSig[] MethodArguments = []; // generic method arguments
     public HExpr? This;
     public HExpr[] Arguments = [];
+    /// <summary>For a proved native-argument companion only: actual argument index to original formal index.
+    /// Null is the original signature. No dummy expression represents an omitted argument.</summary>
+    public int[]? NativeArgumentMap;
     public bool Virtual;
     /// <summary>
     /// An unmanaged Cdecl calli. Method supplies the original static signature only;
@@ -528,6 +531,8 @@ public static class HirPrinter
             case HConv c: return $"conv.{c.Kind.ToString().ToLowerInvariant()}({Print(c.Operand, m)})";
             case HCall call:
             {
+                if (call.NativeArgumentMap is { } map)
+                    return $"native.arguments.mapped<{call.Method.FullName};{string.Join(",", map)}>({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
                 if (call.ElidedNativeReceiver)
                     return $"native.receiver.elided<{call.Method.FullName}>({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
                 if (call.NativeIndirectCdecl)

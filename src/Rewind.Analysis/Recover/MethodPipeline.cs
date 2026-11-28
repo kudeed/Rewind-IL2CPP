@@ -415,7 +415,7 @@ public sealed class MethodPipeline
         if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null && ExceptionStacks.Run(fn, _program.Helpers)) _normalizer.Cleanup(fn);
         CheckShape(fn, "exception stacks");
         Dictionary<int, int> boxes = InPlaceBoxes(fn);
-        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes)))
+        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), WritesOnly))
         {
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
@@ -476,7 +476,7 @@ public sealed class MethodPipeline
             normalization.ReceiverNotes.Add("late try prologue: stack-only prefix before first throwing operation");
             _normalizer.Cleanup(fn);
             if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
-                ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes)))
+                ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), WritesOnly))
             {
                 DeadCode.Run(fn);
                 _normalizer.Cleanup(fn);
@@ -930,6 +930,12 @@ public sealed class MethodPipeline
             {
                 // The instantiation's own code - or, for reference types among the type arguments, the code
                 // they share (every class runs what was made for "object").
+                // Preserve symbolic caller arguments with the unique original
+                // reference-sharing constructor body proven for those arguments.
+                if (!NoSharedConstructors &&
+                    ConstructorSharedTemplate.Select(_program.InstsOf(constructor), classArguments) is { } original)
+                    lifted = Lift(constructor, classArguments, [], original.Address);
+
                 for (int form = 0; form < (NoSharedConstructors ? 1 : 2) && lifted == null; form++)
                 {
                     TypeSig[] wanted = form == 0 ? classArguments : classArguments.Select(Shared).ToArray();
@@ -1099,7 +1105,7 @@ public sealed class MethodPipeline
             // pass. Reuse the actual typed signatures now: unused captured
             // registers no longer make a private pointer slot appear escaped.
             // Rewrite proven parks before splitting the pointed-to lifetimes.
-            bool parksChanged = Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, Extent);
+            bool parksChanged = Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, Extent, (call, input) => WritesOnly(call, input, current));
             int split = StackSplitting.Run(fn, current.FrameConflicts, Extent,
                     (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, current.ReachThrough,
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts);
@@ -1143,7 +1149,7 @@ public sealed class MethodPipeline
         // A constructor that hands a lambda to its base class reads as one run of statements only now, and
         // so does the place it was pasted into.
         if (LambdaCacheFolding.Run(result)) ConstructorFolding.Run(result, _program, this, again: true);
-        DeadStores.Run(result);
+        DeadStores.Run(result, this);
         EnumeratorLoops.Run(result, _program);
         if (LateMoves.Run(result)) StructConstruction.Run(result);
         SwitchRanges.Run(result);
@@ -1662,6 +1668,7 @@ public sealed class MethodPipeline
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
+        if (!NoUntakenInputs && built.NativeReceiverInputIsUnused(call, inputIndex)) return StackPromotion.NotTaken;
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
         {
             // A call that was not resolved but has the shape of a delegate's invocation takes nothing after

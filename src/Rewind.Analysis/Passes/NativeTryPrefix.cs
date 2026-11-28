@@ -63,7 +63,9 @@ internal static class NativeTryPrefix
                 }
                 else if (n.Op is not (Op.Add or Op.Sub or Op.Proj or Op.Const or Op.Trunc or Op.ZExt or Op.SExt or Op.Concat or
                     Op.CmpEq or Op.CmpNe or Op.And or Op.Or or Op.Xor or Op.Shl or Op.ShrU or Op.ShrS or
-                    Op.BitsToF or Op.FToBits)) break;
+                    Op.BitsToF or Op.FToBits or Op.Mul or Op.MulHiS or Op.MulHiU or Op.Neg or Op.Not or
+                    Op.Rol or Op.Ror or Op.Bswap or Op.Popcnt or Op.Lzcnt or Op.Tzcnt or
+                    Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU or Op.Select or Op.Flags or Op.FlagCond)) break;
                 moved.Add(n); available.Add(n);
             }
             // Only this compiler shape is accepted: at least one definitely

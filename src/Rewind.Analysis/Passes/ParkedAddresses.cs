@@ -33,6 +33,31 @@ public static class ParkedAddresses
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
         bool any = false;
+        // Inline epilogues can return the same fixed SP through distinct SSA
+        // expressions. Prove every incoming displacement before exposing it to
+        // parking and frame analyses; never choose one arm or infer a cycle.
+        var replace = new Dictionary<Node, Node>();
+        foreach (Block block in fn.Blocks)
+            foreach (Node phi in block.Phis)
+            {
+                if (phi.Dead || FixedStackOffset(phi, sp0, []) is not int offset) continue;
+                Node constant = fn.NewNode(Op.Const, VT.I64, null); constant.Imm = offset;
+                Node address = fn.NewNode(Op.Add, VT.I64, block, sp0, constant);
+                block.Nodes.Insert(0, address);
+                replace.Add(phi, address);
+                phi.Dead = true;
+            }
+        if (replace.Count != 0)
+        {
+            foreach (Block block in fn.Blocks)
+            {
+                block.Phis.RemoveAll(n => n.Dead);
+                foreach (Node node in block.Phis.Concat(block.Nodes))
+                    for (int i = 0; i < node.In.Length; i++)
+                        if (replace.TryGetValue(node.In[i], out Node? address)) node.In[i] = address;
+            }
+            any = true;
+        }
         for (int round = 0; round < 6; round++)
         {
             bool changed = false;
@@ -53,8 +78,47 @@ public static class ParkedAddresses
         return any;
     }
 
+    private static int? FixedStackOffset(Node node, Node sp, HashSet<Node> visiting)
+    {
+        if (node.Type != VT.I64 || visiting.Count >= 32) return null;
+        if (ReferenceEquals(node, sp)) return 0;
+        if (!visiting.Add(node)) return null;
+        try
+        {
+            if (node.Op is Op.Add or Op.Sub && node.In.Length == 2 && node.In[1].IsConst &&
+                FixedStackOffset(node.In[0], sp, visiting) is int basis)
+            {
+                long delta = IrBuilder.SImm(node.In[1]);
+                if (delta is <= -0x4000000 or >= 0x4000000) return null;
+                long result = basis + (node.Op == Op.Add ? delta : -delta);
+                return result is > -0x4000000 and < 0x4000000 ? (int)result : null;
+            }
+            if (node.Op != Op.Phi || node.In.Length == 0) return null;
+            int? common = null;
+            foreach (Node input in node.In)
+            {
+                int? offset = FixedStackOffset(input, sp, visiting);
+                if (offset == null || common != null && common != offset) return null;
+                common = offset;
+            }
+            return common;
+        }
+        finally { visiting.Remove(node); }
+    }
+
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
-    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null)
+    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? writesOnly = null)
+    {
+        bool changed = Canonicalize(fn);
+        // A resolved reload can itself be the value parked in another slot.
+        // Slot discovery precedes resolution, so nested saves require another
+        // pass. Every successful pass removes a load or a parking store;
+        // no pass creates either, making this fixed point finite.
+        while (RunOnce(fn, escapeExtent, writesOnly)) changed = true;
+        return changed;
+    }
+
+    private static bool RunOnce(Function fn, Func<Node, int, int>? escapeExtent, Func<Node, int, bool>? writesOnly)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -83,13 +147,13 @@ public static class ParkedAddresses
         foreach (var (gate, region) in fn.TryGates()) handlerOf[gate.Succs[0]] = region;
         var cfg = new Cfg(fn);
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg);
+        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, writesOnly, handlerOf, cfg);
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
     }
 
-    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent,
+    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent, Func<Node, int, bool>? writesOnly,
         Dictionary<Block, int> handlerOf, Cfg cfg)
     {
         int end = slot + 8;
@@ -97,7 +161,8 @@ public static class ParkedAddresses
 
         // Writes and reads of the slot, in block order.
         var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, int Target)>>();
-        bool reachable = false; // some call may touch the slot through an address it is given
+        var observers = new HashSet<Node>();
+        bool opaque = false; // Unknown callees may retain the slot address; keep all parks.
         foreach (Block b in fn.Blocks)
         {
             List<(Node, bool, Kind, int)>? list = null;
@@ -113,17 +178,26 @@ public static class ParkedAddresses
                     (list ??= []).Add((n, false, Kind.Other, 0));
                 else if (n.Op is Op.Call or Op.TailCall)
                 {
-                    // A call handed a stack address may read and write the object there: as much of it as is known,
-                    // else anything at and after the address.
+                    bool touches = false, reads = false, overwrites = false;
                     for (int i = 0; i < n.In.Length; i++)
                     {
-                        if (stack(n.In[i]) is not int arg || arg > slot) continue;
+                        if (stack(n.In[i]) is not int arg || arg >= end) continue;
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
                         if (extent == StackPromotion.NotTaken) continue;
-                        if (slot >= arg + (extent > 0 ? extent : 256)) continue;
-                        (list ??= []).Add((n, true, Kind.Partial, 0));
-                        reachable = true;
-                        break;
+                        if (extent > 0 && (long)arg + extent <= slot) continue;
+                        touches = true;
+                        bool writeOnly = writesOnly?.Invoke(n, i) == true && extent > 0;
+                        reads |= !writeOnly;
+                        overwrites |= writeOnly && arg <= slot && (long)arg + extent >= end;
+                        opaque |= extent <= 0;
+                    }
+                    if (touches)
+                    {
+                        // Inspect every aliasing argument before deciding a call
+                        // cannot read the old pointer. An exact output covering
+                        // the full slot starts a new lifetime after those reads.
+                        (list ??= []).Add((n, true, overwrites ? Kind.Other : Kind.Partial, 0));
+                        if (reads) observers.Add(n);
                     }
                 }
             }
@@ -182,12 +256,16 @@ public static class ParkedAddresses
         if (parked.Count == 0) return false;
 
         var resolved = new Dictionary<Node, int>();
-        bool ambiguous = false;
+        var observedParks = new HashSet<Node>();
+        if (opaque) observedParks.UnionWith(parked.Keys);
         foreach (var (b, list) in events)
         {
             HashSet<Node?> reaching = In(b);
             foreach (var e in list)
             {
+                if (observers.Contains(e.Node))
+                    foreach (Node? definition in reaching)
+                        if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
                 if (e.IsDef)
                 {
                     if (e.Kind == Kind.Partial) reaching.Add(e.Node);
@@ -210,13 +288,15 @@ public static class ParkedAddresses
                     // Ambiguous: this read stays a read (and the slot keeps its writes); the others are still known.
                     Trace($"slot {slot}: read at 0x{e.Node.Addr:X} sees {string.Join(", ", reaching.Select(d => d == null ? "entry" : d.Op + "@0x" + d.Addr.ToString("X")))}");
                     if (NoPartialParks) return false;
-                    ambiguous = true;
+                    foreach (Node? definition in reaching)
+                        if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
                     continue;
                 }
                 resolved[e.Node] = target.Value;
             }
         }
-        if (resolved.Count == 0 && (reachable || ambiguous)) return false;
+        Node[] removableParks = parked.Keys.Where(store => !observedParks.Contains(store)).ToArray();
+        if (resolved.Count == 0 && removableParks.Length == 0) return false;
 
         // The reads become the address itself.
         var replace = new Dictionary<Node, Node>();
@@ -243,8 +323,7 @@ public static class ParkedAddresses
                         if (replace.TryGetValue(n.In[i], out Node? r)) n.In[i] = r;
             }
         // With nothing left that could read them, the parking writes do nothing.
-        if (!reachable && !ambiguous)
-            foreach (Node store in parked.Keys) store.Dead = true;
-        return replace.Count != 0 || (!reachable && !ambiguous);
+        foreach (Node store in removableParks) store.Dead = true;
+        return replace.Count != 0 || removableParks.Length != 0;
     }
 }

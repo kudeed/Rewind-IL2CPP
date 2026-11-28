@@ -338,7 +338,7 @@ internal static class BaseConstructorCalls
                 return y is HSelect s2 && Same(s.Condition, s2.Condition, b) && Same(s.WhenTrue, s2.WhenTrue, b) && Same(s.WhenFalse, s2.WhenFalse, b);
             case HCall call:
                 return y is HCall call2 && ReferenceEquals(call.Method, call2.Method) && SameType(call.DeclaringType, call2.DeclaringType) &&
-                       Same(call.This, call2.This, b) && All(call.Arguments, call2.Arguments, b);
+                       NativeArgumentMapping.Same(call, call2) && Same(call.This, call2.This, b) && All(call.Arguments, call2.Arguments, b);
             case HNewObject n:
                 return y is HNewObject n2 && ReferenceEquals(n.Constructor, n2.Constructor) && SameType(n.DeclaringType, n2.DeclaringType) && All(n.Arguments, n2.Arguments, b);
             case HNewArray na:

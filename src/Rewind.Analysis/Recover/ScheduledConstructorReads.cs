@@ -4,7 +4,7 @@ using Rewind.Model;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>Small, fail-closed scheduling proof for a fresh object inside
-/// an instance constructor. The caller's non-null this and the new object
+/// an instance method. The caller's this and the fresh object
 /// are distinct; a field read from the former can pass plain stores to
 /// the latter. Never move a read across calls or another local assignment.</summary>
 internal static class ScheduledConstructorReads
@@ -13,7 +13,7 @@ internal static class ScheduledConstructorReads
         int length, out List<int> picked)
     {
         picked = [];
-        if (caller.Name != ".ctor" || caller.IsStatic || caller.DeclaringType.IsValueType ||
+        if (caller.IsStatic || caller.DeclaringType.IsValueType ||
             created.AddressTaken || length is < 2 or > 32 ||
             allocation < 0 || allocation >= site.Count) return false;
         bool IsCreated(HExpr? e) => e is HLocal l && ReferenceEquals(l.Variable,created);

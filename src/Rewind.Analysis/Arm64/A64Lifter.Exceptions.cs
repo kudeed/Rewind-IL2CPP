@@ -28,6 +28,7 @@ public sealed partial class A64Lifter
     private string? _ehFailure;
     private readonly Dictionary<Block, int> _gates = [];
     private readonly Dictionary<Block, (int Region, long Selector, List<int> Lost)> _landings = [];
+    private readonly Dictionary<Block, Dictionary<int, long>> _landingConstants = [];
     private ulong _beginCatch, _endCatch, _allocateException;
     private bool _importsKnown;
 
@@ -107,6 +108,7 @@ public sealed partial class A64Lifter
     /// </summary>
     private bool PlanRegions(ItaniumExceptionTable table, List<ulong> pads, Dictionary<Block, A64Block> rawOf, Dictionary<ulong, Block> blockAt)
     {
+        _landingConstants.Clear();
         foreach (ulong pad in pads)
             if (!blockAt.ContainsKey(pad)) return Fail("landing pad not decoded");
         // A pad that ends a catch before beginning one passes the exception out of a handler it was raised in: it
@@ -233,6 +235,45 @@ public sealed partial class A64Lifter
             var filters = Enumerable.Range(0, pads.Count).Where(i => regionOfPad[i] == t).Select(i => padSelector[i]).Distinct().ToList();
             if (filters.Count != 1) return Fail("the landing pads of one try region enter different catch clauses");
             selector[t] = filters[0];
+        }
+
+        // Prove saved-register constants across every original normal AND
+        // exceptional path, before the alternate prefixes below are removed.
+        var nativeConstants = LandingConstants(table, rawOf, blockAt);
+        var restoredConstants = new Dictionary<int, long>[count];
+        for (int t = 0; t < count; t++)
+        {
+            restoredConstants[t] = [];
+            var common = new HashSet<Block>(reach[primary[t]]);
+            foreach (int pad in Enumerable.Range(0, pads.Count).Where(i => regionOfPad[i] == t))
+                common.IntersectWith(reach[pad]);
+            Block cursor = blockAt[pads[primary[t]]];
+            var seen = new HashSet<Block>();
+            var written = new HashSet<int>();
+            bool safe = true;
+            while (!common.Contains(cursor))
+            {
+                if (!seen.Add(cursor) || !rawOf.TryGetValue(cursor, out var raw) ||
+                    cursor.Succs.Count != 1 || raw.End is not (BlockEnd.Jump or BlockEnd.FallThrough))
+                { safe = false; break; }
+                foreach (var ins in raw.Instructions)
+                {
+                    // Restoring a constant before a prefix is valid only if that
+                    // prefix cannot observe it: permit exception/selector copies.
+                    if (ins.Op is A64Op.Nop or A64Op.B) continue;
+                    if (ins.Op != A64Op.Orr || !ins.Is64 || ins.SetFlags ||
+                        ins.Rn != A64Instruction.Zr || ins.Rm > 1 ||
+                        ins.Amount != 0 || ins.Shift != A64Shift.Lsl)
+                    { safe = false; break; }
+                    written.Add(ins.Rd);
+                }
+                if (!safe) break;
+                cursor = cursor.Succs[0];
+            }
+            if (safe && nativeConstants.TryGetValue(cursor, out var values))
+                for (int r = 19; r <= 29; r++)
+                    if (!written.Contains(r) && values[r] is long value)
+                        restoredConstants[t].Add(r, value);
         }
 
         // The other pads of a region: their own code is dropped (the region is entered through its main pad), and
@@ -571,6 +612,7 @@ public sealed partial class A64Lifter
             _gates[gate] = t;
             if (prefix.Count != 0) _entryRegisterCopies.Add(gate, prefix);
             _landings[landing] = (t, selector[t], lost.ToList());
+            if (restoredConstants[t].Count != 0) _landingConstants.Add(landing, restoredConstants[t]);
         }
         foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
         return true;
@@ -627,6 +669,8 @@ public sealed partial class A64Lifter
             lost.Aux = variable;
             SetVar(variable, lost);
         }
+        if (_landingConstants.TryGetValue(block, out var constants))
+            foreach (var (register, value) in constants) SetVar(register, C(VT.I64, value));
         // The exception table proves the clause selector at this canonical entry.
         // A discarded alternate prefix may write x1 while restoring a saved selector;
         // such a write cannot erase the unwinder's known selector for this entry.

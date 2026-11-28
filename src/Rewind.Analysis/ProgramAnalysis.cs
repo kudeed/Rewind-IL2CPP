@@ -471,6 +471,7 @@ public sealed class ProgramAnalysis
         Helpers = helpers;
         _pinvoke = new(ScanPInvoke, LazyThreadSafetyMode.ExecutionAndPublication);
         Context = context ?? new ModelCodeContext(model);
+        Helpers.AddArm64MetadataAliases(model.Image, Context.FunctionStarts, Context.IsManaged);
         Context.ShapeProvider = ShapeOf;
         Context.ExceptionProvider = ExceptionInfo;
         Context.InlineProvider = ShouldInline;

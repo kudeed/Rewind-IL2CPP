@@ -63,26 +63,36 @@ public abstract class CallingConvention
     public abstract RegisterModel Regs { get; }
     /// <summary>Own parameters represented by original IL2CPP fully-shared metadata placeholders, not object-sharing.</summary>
     public HashSet<GenericParam>? RuntimeSizedParameters;
-    protected bool IsRuntimeSized(TypeSig type) => type switch
+    protected bool IsRuntimeSized(TypeSig type, Il2CppModel model)
     {
-        GenericParamSig parameter => RuntimeSizedParameters?.Contains(parameter.Parameter) == true,
-        TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } marker } =>
-            marker.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType",
-        // Unity's original il2cpp-object-internals.h defines a fully-shared
-        // generic struct as void*. A container such as NativeArray<T> can have
-        // fixed fields yet still use this compiler-level parameter/return ABI.
-        GenericInstSig { Definition.IsValueType: true } instance => instance.Arguments.Any(ContainsRuntimeParameter),
-        _ => false,
-    };
-    private bool ContainsRuntimeParameter(TypeSig type) => type switch
-    {
-        GenericInstSig instance => instance.Arguments.Any(ContainsRuntimeParameter),
-        SzArraySig array => ContainsRuntimeParameter(array.ElementType),
-        ArraySig array => ContainsRuntimeParameter(array.ElementType),
-        PointerSig pointer => ContainsRuntimeParameter(pointer.ElementType),
-        ByRefSig reference => ContainsRuntimeParameter(reference.ElementType),
-        _ => IsRuntimeSized(type),
-    };
+        var active = new HashSet<string>();
+        return Visit(type);
+
+        bool Visit(TypeSig current)
+        {
+            if (current is GenericParamSig parameter)
+                return RuntimeSizedParameters?.Contains(parameter.Parameter) == true;
+            if (current is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } marker } &&
+                marker.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType")
+                return true;
+            // Pointees and array elements do not occupy inline container storage.
+            // NativeArray<T>'s pointer/int header therefore retains its fixed ABI.
+            if (current is PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig ||
+                current.Definition is not { IsValueType: true, IsEnum: false } definition)
+                return false;
+            if (active.Count >= 128 || !active.Add(current.Key))
+                throw new InvalidDataException("Recursive inline value storage in ABI classification: " + current.Key);
+            try
+            {
+                TypeSig[] arguments = current is GenericInstSig instance ? instance.Arguments : [];
+                foreach (var field in definition.Fields)
+                    if (!field.IsStatic && Visit(model.Sigs.Substitute(field.Type, arguments, [])))
+                        return true;
+                return false;
+            }
+            finally { active.Remove(current.Key); }
+        }
+    }
     protected string SharingKey => RuntimeSizedParameters is { Count: > 0 } parameters
         ? "|runtime-sized:" + string.Join(",", parameters.Select(p => p.Index).Order()) : "";
 
@@ -212,7 +222,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
 
     private (Class Class, bool IsDouble, int Size, int Count, bool Known) Classify(TypeSig type)
     {
-        if (IsRuntimeSized(type)) return (Class.Indirect, false, 0, 1, true);
+        if (IsRuntimeSized(type, model)) return (Class.Indirect, false, 0, 1, true);
         switch (type)
         {
             case PrimitiveSig p:
@@ -278,7 +288,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
         TypeSig ret = model.Sigs.Substitute(method.ReturnType, classArgs, methodArgs);
         abi.ReturnType = ret;
         int ngrn = 0, nsrn = 0, nsaa = 0;
-        bool sharedReturn = IsRuntimeSized(ret);
+        bool sharedReturn = IsRuntimeSized(ret, model);
 
         if (ret.IsVoid) abi.Return = ReturnKind.Void;
         else

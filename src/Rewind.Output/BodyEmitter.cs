@@ -1074,13 +1074,16 @@ public sealed partial class BodyEmitter
             return instance;
         }
 
-        private void Arguments(MethodDef method, TypeSig? declaringType, HExpr[] arguments)
+        private void Arguments(MethodDef method, TypeSig? declaringType, HExpr[] arguments, int[]? nativeMap = null)
         {
+            if (nativeMap != null && !NativeArgumentMapping.OmitsFirst(nativeMap, arguments.Length, method.Parameters.Length))
+                throw new CannotEmit("invalid native companion original-parameter map");
             for (int i = 0; i < arguments.Length; i++)
             {
                 HExpr? a = arguments[i];
                 if (a == null) throw new CannotEmit("missing call argument");
-                TypeSig parameter = i < method.Parameters.Length ? method.Parameters[i].Type : _model.Sigs.Primitive(Il2CppTypeEnum.Object);
+                int formal = nativeMap == null ? i : nativeMap[i];
+                TypeSig parameter = formal < method.Parameters.Length ? method.Parameters[formal].Type : _model.Sigs.Primitive(Il2CppTypeEnum.Object);
                 if (declaringType is GenericInstSig g) parameter = _model.Sigs.Substitute(parameter, g.Arguments, []);
                 if (parameter is ByRefSig && a is not HAddressOf && a.Type is not ByRefSig && IsAddressable(a)) Address(a);
                 else ValueAs(a, parameter);
@@ -1090,6 +1093,20 @@ public sealed partial class BodyEmitter
         private void Call(HCall call)
         {
             MethodDef m = call.Method;
+            if (call.NativeArgumentMap is { } nativeMap)
+            {
+                if (!m.IsStatic || !m.ReturnType.IsVoid || m.IsConstructor || m.IsGenericDefinition || m.DeclaringType.IsGenericDefinition ||
+                    call.This != null || call.NativeIndirectCdecl || call.ReceiverIndependent || call.ElidedNativeReceiver || call.Virtual ||
+                    call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                    call.Alternatives.Count != 0 || call.Type?.Key != m.ReturnType.Key ||
+                    !NativeArgumentMapping.OmitsFirst(nativeMap, call.Arguments.Length, m.Parameters.Length) ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid native argument companion call contract");
+                MethodReference companion = _owner.ArgumentCompanion(m, _module);
+                Arguments(m, null, call.Arguments, nativeMap);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
             if (call.ElidedNativeReceiver)
             {
                 if (call.This != null || call.NativeIndirectCdecl || call.ReceiverIndependent || call.Virtual ||
@@ -1124,6 +1141,20 @@ public sealed partial class BodyEmitter
                 !ReferenceEquals(call.This.Type?.Definition,_method.DeclaringType)||
                 call.Virtual||call.Constrained!=null||call.MethodArguments.Length!=0||call.DeclaringType!=null||call.Alternatives.Count!=0))
                 throw new CannotEmit("invalid proven receiver-independent direct call");
+            if (call.ReceiverIndependent && !_body.Method.HasThis)
+            {
+                // The containing native body was itself receiver independent.
+                // Its old HIR receiver denotes that proven unused parameter,
+                // not an object which a static companion can load. Preserve the
+                // same proof recursively by calling the callee's exact body.
+                if (call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid nested receiver-independent companion contract");
+                MethodReference companion = _owner.ReceiverCompanion(m, _module);
+                Arguments(m, null, call.Arguments);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
             MethodReference target = Instantiate(_e.ImportMethod(_module, m, call.DeclaringType), call.MethodArguments);
             if (call.Constrained != null)
             {

@@ -22,6 +22,12 @@ public sealed partial class HirBuilder
             {
                 (SObjKlass actual, SKlass expected) when ReferenceEquals(actual.Object, obj) => expected.Type,
                 (SKlass expected, SObjKlass actual) when ReferenceEquals(actual.Object, obj) => expected.Type,
+                // Native isinst for a non-sealed class compares the entry at
+                // that class's depth, rather than the object's exact class.
+                (SHierarchyEntry actual, SKlass expected) when ReferenceEquals(actual.Object, obj) &&
+                    ReferenceEquals(actual.Type, expected.Type) => expected.Type,
+                (SKlass expected, SHierarchyEntry actual) when ReferenceEquals(actual.Object, obj) &&
+                    ReferenceEquals(actual.Type, expected.Type) => expected.Type,
                 _ => null,
             };
             if (type is TypeDefSig { Definition: { IsValueType: false, IsInterface: false, IsGenericDefinition: false } }) return type;

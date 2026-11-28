@@ -96,6 +96,22 @@ Region("non-STRB still rejected",false,f=>f.Image.Word(0x1040,0xd503201f));
 Region("ambiguous metadata slot still rejected",false,f=>f.Call.In[0].In[1]=f.Const(VT.I64,0x2088));
 Region("nonmatching mark address still rejected",false,f=>f.Mark.In[0]=f.Const(VT.I64,0x2028));
 Console.WriteLine("EXACT_PHI_AND_ORIGINAL_REGION_FIXTURE_PASS checks="+checks);
+void MaskedFlag(Fixture f,long mask,bool swap=false)
+{
+    Node test=f.Guard.Terminator!.In[0];
+    var widened=f.Fn.NewNode(Op.ZExt,VT.I32,f.Guard,f.Flag);
+    var literal=f.Const(VT.I32,mask);
+    var masked=f.Fn.NewNode(Op.And,VT.I32,f.Guard,swap?literal:widened,swap?widened:literal);
+    f.Guard.Nodes.InsertRange(f.Guard.Nodes.IndexOf(test),[widened,masked]);
+    test.In=[masked,f.Const(VT.I32,0)];
+}
+Region("native low-bit initialization flag",true,f=>MaskedFlag(f,1));
+Region("commuted native low-bit initialization flag",true,f=>MaskedFlag(f,1,true));
+Region("zero mask is not an initialization test",false,f=>MaskedFlag(f,0));
+Region("different flag bit remains unproven",false,f=>MaskedFlag(f,2));
+Region("multi-bit mask remains unproven",false,f=>MaskedFlag(f,3));
+Region("low-bit test still requires metadata service",false,f=>{MaskedFlag(f,1);((CallInfo)f.Call.Aux!).Target=0x3004;});
+Region("low-bit test still requires private store of one",false,f=>{MaskedFlag(f,1);f.Mark.In[1]=f.Const(VT.I8,2);});
 void UnrelatedTryRegion(Fixture f,bool observable=false)
 {
     var gate=new Block{Id=3};var protectedBlock=new Block{Id=4,Scope=0};var handler=new Block{Id=5,Scope=1};
