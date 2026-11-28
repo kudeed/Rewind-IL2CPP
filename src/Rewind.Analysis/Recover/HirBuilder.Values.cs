@@ -1448,6 +1448,12 @@ public sealed partial class HirBuilder
 
     private Place FieldPlace(HExpr owner, TypeSig ownerType, int offset, int size)
     {
+        // A value owner has a finite extent. Enumerating only its intersecting
+        // fields cannot represent an access that also observes adjacent storage.
+        if (size > 0 && IsStructType(ownerType) &&
+            _p.Layouts.SizeOf(ownerType) is { Known: true, Size: var extent } &&
+            (offset < 0 || (long)offset + size > extent))
+            return new PUnknown($"access of {size} bytes at {offset} exceeds value owner {ownerType.DisplayName} ({extent} bytes)");
         HExpr current = owner;
         TypeSig type = Declared(ownerType);
         int remaining = offset;
@@ -2223,9 +2229,12 @@ public sealed partial class HirBuilder
             }
             case ByRefSig byRef:
             {
+                if (PrimitiveByRefBytePlace(a, e, byRef, size) is { } numericBytes) return numericBytes;
                 var target = new HDeref(e) { Type = byRef.ElementType };
                 bool isStruct = byRef.ElementType.Definition is { IsValueType: true, IsEnum: false } && byRef.ElementType is not PrimitiveSig;
-                if (a.Index == null && a.Offset == 0 && !isStruct) return new PLocation(target, byRef.ElementType);
+                if (a.Index == null && a.Offset == 0 && !isStruct &&
+                    (size < 0 || _p.Layouts.SizeOf(byRef.ElementType) is { Known: true, Size: var ownSize } && size == ownSize))
+                    return new PLocation(target, byRef.ElementType);
                 // Span<T> preserves a managed element reference. Apply complete
                 // native element strides, then resolve the field within it;
                 // the resulting address remains a byref for GC tracking.
@@ -2526,6 +2535,7 @@ public sealed partial class HirBuilder
             case PLocation loc:
             {
                 HExpr read = loc.Location is { Type: null } ? WithType(loc.Location, loc.Type) : loc.Location;
+                if (n.Type == VT.I64 && SpanDataReference(read) is { } managedReference) return new SVal(managedReference);
                 // The low half of a 64-bit integer ("(int)l" read as the first four bytes of a long field): the
                 // field cut to what was read, as the register holds it (32 bits, compared or extended as the code says).
                 if (!NoNarrowReads && n.Type == VT.I32 && loc.Type is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
@@ -3110,6 +3120,7 @@ public sealed partial class HirBuilder
 
     private Place FramePlace(int offset, int size)
     {
+        if (CrossingFrameWordPlace(offset, size) is { } crossing) return crossing;
         // Prefer a typed object that covers this offset.
         foreach (var (start, type) in _frameTypes.OrderByDescending(kv => kv.Key))
         {

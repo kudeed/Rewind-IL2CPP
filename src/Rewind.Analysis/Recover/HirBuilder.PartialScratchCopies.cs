@@ -38,6 +38,7 @@ public sealed partial class HirBuilder
         var padding = Enumerable.Range(offset, size).Where(i => IsPadding(owner, i, 1))
             .Select(i => (long)ownerStart + i).ToList();
         if (padding.Count == 0) return true;
+        if (!PartialPaddingNotCopied(ownerStart, owner, offset, size)) return false;
         bool TypedOwnerCall(Node call, int input, int at)
         {
             if (at != ownerStart || call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info || input >= info.Slots.Count) return false;

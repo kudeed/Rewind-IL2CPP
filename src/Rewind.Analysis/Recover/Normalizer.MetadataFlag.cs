@@ -137,6 +137,11 @@ public sealed partial class Normalizer
             bool Repeated(Node before, Node after, int depth)
             {
                 if (ReferenceEquals(before, after)) return true;
+                if (MetadataGuardStoredReload.TryProve(before, after, guard, cold, call))
+                {
+                    repeatedLoads.Add(after);
+                    return true;
+                }
                 if (depth >= 16 || before.Type != after.Type) return false;
                 if (before.IsConst && after.IsConst) return before.UImm == after.UImm;
                 if (before.Op != after.Op || before.In.Length != after.In.Length ||

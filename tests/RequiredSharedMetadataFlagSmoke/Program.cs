@@ -47,4 +47,9 @@ jump.Preds[0]=jump;Check(Match().Length==0,"An incoming jump cycle must reject")
 var unguarded=new Block{Id=7};Edge(unguarded,cold);carried.In=[C(41),C(42),C(43)];
 Check(Match().Length==0,"Every cold predecessor must have a proven flag guard");cold.Preds.Remove(unguarded);unguarded.Succs.Remove(cold);carried.In=[C(41),C(42)];
 Check(Match().Contains(firstRead)&&Match().Contains(secondRead),"Restored original guards must return both exact native read sites");
+var secondTerm=second.Terminator!;var originalCondition=secondTerm.In[0];
+secondTerm.In[0]=C(1);
+Check(Match().Length==1&&Match().Contains(firstRead),"Literal selected warm edge makes the other structural cold edge impossible");
+secondTerm.In[0]=C(0);Check(Match().Length==0,"Literal selected cold edge still requires a real metadata flag guard");
+secondTerm.In[0]=originalCondition;
 Console.WriteLine("SHARED_METADATA_FLAG_PASS all-entry-guards byte-address polarity warm-join phi-order trampoline scope effects cycle no-mutation");

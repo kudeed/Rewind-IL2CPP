@@ -36,15 +36,38 @@ public sealed partial class Normalizer
     {
         if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Version != Rewind.Metadata.MetaVersion.V39) return;
         var image = program.Model.Image;
+        _fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stackPointer);
+        int frameSize = image.TrySpan(_fn.Address, 4, out _) ? ClassInitPrologueFrameSize(image.U32(_fn.Address)) : 0;
         foreach (Block block in _fn.Blocks)
         {
             if (block.Terminator is not { Op: Op.Branch } branch ||
                 !image.TrySpan(branch.Addr, 4, out _) ||
                 !TryClassInitBranch(image.U32(branch.Addr), branch.Addr, out _)) continue;
-            Node? condition = ClassInitDiamondProof(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
-                n => IntArg(n, 0), true, out Node? plainCall);
-            if (condition == null && ClassInitDiamondProof(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
-                n => IntArg(n, 0), false, out plainCall) != null && plainCall != null)
+            if (ClassInitTryGateProof(_fn, block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), stackPointer, frameSize, true, out Node? tryCondition, out Node? tryCall, out Node? tryKlass))
+            {
+                // Keep the original gate, handler and all cold reloads. Only
+                // the native metadata service itself has no managed effect.
+                Node metadataCall = tryCall!;
+                _replace[tryCondition!] = _b.Const(VT.I1, tryCondition!.Op == Op.CmpNe ? 0 : 1);
+                foreach (Node node in ClassInitReferencedNodes(_fn))
+                    if (node.Op == Op.Proj && node.Type == VT.I64 && node.Imm == CallResult.IntReturn &&
+                        node.In.Length == 1 && ReferenceEquals(node.In[0], metadataCall))
+                        _replace[node] = tryKlass!;
+                metadataCall.Block!.Nodes.Remove(metadataCall);
+                metadataCall.Dead = true;
+                _pendingKnownClassInitProof.Remove(metadataCall);
+                _result.HelpersRemoved++;
+                _result.ReceiverNotes.Add($"metadata-only class initialization at 0x{branch.Addr:X}; original try/handler retained");
+                continue;
+            }
+            if (ClassInitTryGateProof(_fn, block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), stackPointer, frameSize, false, out _, out tryCall, out _) && tryCall != null)
+                _pendingKnownClassInitProof.Add(tryCall);
+            Node? condition = ClassInitDiamondProofWithFrame(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), true, out Node? plainCall, stackPointer, frameSize);
+            if (condition == null && ClassInitDiamondProofWithFrame(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), false, out plainCall, stackPointer, frameSize) != null && plainCall != null)
                 _pendingKnownClassInitProof.Add(plainCall);
             if (condition == null)
             {
@@ -78,6 +101,11 @@ public sealed partial class Normalizer
     // proof never folds a guard or equates different output values.
     internal static Node? ClassInitDiamondProof(Block head, int bitflags, Func<Node, Node> resolve,
         Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall)
+        => ClassInitDiamondProofWithFrame(head, bitflags, resolve, isOriginalSlowCall, argument, checkOutputs, out slowCall, null);
+
+    internal static Node? ClassInitDiamondProofWithFrame(Block head, int bitflags, Func<Node, Node> resolve,
+        Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall,
+        Node? stackPointer, int frameSize = 0)
     {
         slowCall = null;
         if (head.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || head.Succs.Count != 2) return null;
@@ -137,6 +165,11 @@ public sealed partial class Normalizer
             if (right.Op == Op.Proj && right.Imm == CallResult.IntReturn && right.In.Length == 1 &&
                 ReferenceEquals(right.In[0], call)) return ReferenceEquals(left, klass);
             if (left.IsConst && right.IsConst) return left.UImm == right.UImm;
+            if (ClassInitSpillReload(left, right, stackPointer, resolve, n => ReferenceEquals(n, call)))
+            {
+                matchedLoads.Add(right);
+                return true;
+            }
             if (left.Op == Op.Phi && MergedMetadataReloadUnchanged(left, right, resolve,
                 (a, b) => Same(a, b, depth + 1), n => ReferenceEquals(n, call), out Node? mergedRead))
             {
@@ -147,7 +180,8 @@ public sealed partial class Normalizer
             for (int i = 0; i < left.In.Length; i++) if (!Same(left.In[i], right.In[i], depth + 1)) return false;
             if (right.Op == Op.Load)
             {
-                if (!MetadataReloadUnchanged(left, right, n => ReferenceEquals(n, call))) return false;
+                if (!MetadataReloadUnchanged(left, right, n => ReferenceEquals(n, call),
+                    n => ClassInitMetadataStackDisjoint(left, n, stackPointer, resolve, frameSize))) return false;
                 matchedLoads.Add(right);
             }
             return true;
@@ -234,7 +268,8 @@ public sealed partial class Normalizer
     // Same-address reloads may bridge a runtime-only helper, but never a game
     // write/call. Every predecessor path must reach the original successful
     // read; cycles, scope transitions and an unproven entry path reject.
-    internal static bool MetadataReloadUnchanged(Node original, Node reload, Func<Node, bool> runtimeOnly)
+    internal static bool MetadataReloadUnchanged(Node original, Node reload, Func<Node, bool> runtimeOnly,
+        Func<Node, bool>? nonAliasingStore = null, Func<Block, bool>? transparentTryBody = null)
     {
         if (original.Op != Op.Load || reload.Op != Op.Load || original.Type != reload.Type ||
             original.Block is not { } origin || reload.Block is not { } target || origin.Scope != target.Scope)
@@ -248,13 +283,14 @@ public sealed partial class Normalizer
 
         bool Visit(Block block, int end)
         {
-            if (--budget < 0 || block.Scope != origin.Scope || !active.Add(block)) return false;
+            if (--budget < 0 || block.Scope != origin.Scope && transparentTryBody?.Invoke(block) != true || !active.Add(block)) return false;
             int start = ReferenceEquals(block, origin) ? originalIndex + 1 : 0;
             if (start > end) return false;
             for (int i = start; i < end; i++)
             {
                 Node n = block.Nodes[i];
-                if (!n.Dead && n.IsEffect && n.Op is not (Op.Load or Op.Jump or Op.Branch) && !runtimeOnly(n))
+                if (!n.Dead && n.IsEffect && n.Op is not (Op.Load or Op.Jump or Op.Branch) && !runtimeOnly(n) &&
+                    !(n.Op == Op.Store && nonAliasingStore?.Invoke(n) == true))
                     return false;
             }
             if (!ReferenceEquals(block, origin))

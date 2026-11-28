@@ -44,6 +44,10 @@ public sealed partial class HirBuilder
     private bool Leaves(HExpr owner, TypeSig type, int offset, int size, int baseOffset, List<Part> output, int depth = 0)
     {
         if (depth > 8) return false;
+        // Intersecting leaves do not prove bytes outside a finite value owner.
+        // A crossing frame word must explicitly resolve its adjacent storage.
+        if (IsStructType(type) && _p.Layouts.SizeOf(type) is { Known: true, Size: var extent } &&
+            (offset < 0 || size <= 0 || (long)offset + size > extent)) return false;
         foreach (FieldSlot slot in InstanceFields(type))
         {
             int start = Math.Max(offset, slot.Offset), end = Math.Min(offset + size, slot.Offset + slot.Size);

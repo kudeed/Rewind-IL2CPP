@@ -1232,11 +1232,12 @@ public sealed class MethodPipeline
                 result = builder.Build(deferFrameValidation: true);
             }
             int removed = _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64
-                ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs) : 0;
+                ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs)
+                  + DirectMethodInfoInputs.Trim(_program, lifted.Function) : 0;
             if (removed == 0) break;
             if ((typedCallInputBudget -= removed) < 0)
                 throw new InvalidDataException("Original MethodInfo call-input pruning recreated captured inputs instead of reaching a decreasing fixed point");
-            lifted.Normalization.ReceiverNotes.Add($"exact original MethodInfo code-pointer ABI removed {removed} captured non-argument slots");
+            lifted.Normalization.ReceiverNotes.Add($"exact original call ABI/native proof removed {removed} captured non-argument or unused MethodInfo slots");
             DeadCode.Run(lifted.Function);
             _normalizer.Cleanup(lifted.Function);
             builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
@@ -1245,6 +1246,7 @@ public sealed class MethodPipeline
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
         if (builder.FrameTypesRefined && result.Problems.Count < 64) result.Problems.Add("types of stack objects did not settle");
+        RecoveryInspection201.Observer?.Invoke(lifted, builder, result);
         return (builder, result);
     }
 

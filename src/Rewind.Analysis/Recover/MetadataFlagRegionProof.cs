@@ -121,6 +121,16 @@ public static class MetadataFlagRegionProof
         bool Class(Node n)=>n is {Op:Op.Load,Type:VT.I64,In.Length:1} && Slot(n.In[0],out ulong slot) && initializedSlots.Contains(slot);
         bool StaticAddress(Node n)=>n is {Op:Op.Add,Type:VT.I64,In.Length:2} && Class(n.In[0]) &&
             Normalizer.FlagConstant(n.In[1],out ulong offset) && offset==(ulong)staticFieldsOffset;
+        var storedReloads=new HashSet<Node>();
+        var storedReloadAddresses=new HashSet<Node>();
+        if(chain.Count==1 && calls.Length==1)
+            foreach(Node reload in nodes.Where(n=>n.Op==Op.Load))
+                if(guard.Nodes.Any(n=>!n.Dead && n is {Op:Op.Store,In.Length:2} &&
+                    MetadataGuardStoredReload.TryProve(n.In[1],reload,guard,cold,calls[0])))
+                {
+                    storedReloads.Add(reload);
+                    for(Node at=reload.In[0];at.Op==Op.Add&&at.In.Length==2;at=at.In[0])storedReloadAddresses.Add(at);
+                }
         foreach(var n in nodes)
         {
             switch(n.Op)
@@ -131,12 +141,13 @@ public static class MetadataFlagRegionProof
                     if(n.In.Length!=2 || !n.In[1].IsConstValue(32))return false;
                     break;
                 case Op.Add:
-                    if(!StableMetadataPagePhiProof.TryAddress(fn,n,out _) && !Stack(n) && !StaticAddress(n))return false;
+                    if(!StableMetadataPagePhiProof.TryAddress(fn,n,out _) && !Stack(n) && !StaticAddress(n) && !storedReloadAddresses.Contains(n))return false;
                     break;
                 case Op.Store:
                     if(!ReferenceEquals(n,mark) && (n.In.Length!=2 || !Stack(n.In[0])))return false;
                     break;
                 case Op.Load:
+                    if(storedReloads.Contains(n))break;
                     if(calls.Any(call=>n.Addr==call.Addr))break; // Speculative ABI reads attached to the identified unary service.
                     if(n.In.Length!=1 || !(Stack(n.In[0]) || Class(n) || n.Type==VT.I64 && StaticAddress(n.In[0]) ||
                         n.Type==VT.I64 && Slot(n,out _)))return false;
@@ -172,8 +183,11 @@ public static class MetadataFlagRegionProof
                 edge=at;at=at.Preds[0];
             }
             if(!seen.Add(at) || at.Scope!=cold.Scope ||
-                at.Terminator is not {Op:Op.Branch,In.Length:1} branch || at.Succs.Count!=2 ||
-                !GuardFlag(fn,branch.In[0],out Node flag,out bool initializedTrue) ||
+                at.Terminator is not {Op:Op.Branch,In.Length:1} branch || at.Succs.Count!=2)return false;
+            // A literal branch may retain its dead edge until CFG cleanup. It is
+            // not an entry into the shared arm; do not invent a flag for that edge.
+            if(branch.In[0].IsConst && at.Succs[branch.In[0].Imm!=0?0:1]!=edge)continue;
+            if(!GuardFlag(fn,branch.In[0],out Node flag,out bool initializedTrue) ||
                 !StableMetadataPagePhiProof.TryAddress(fn,flag.In[0],out ulong same) || same!=address ||
                 at.Succs[initializedTrue?1:0]!=edge)return false;
             Block bypass=at.Succs[initializedTrue?0:1];
