@@ -640,3 +640,31 @@ Console.WriteLine("PARTIAL_SCRATCH_PASS original-tail80 bool-padding nonzero-ini
     Check(!Read94(phi94), "Moving table pointer was treated as constant");
 }
 Console.WriteLine("TABLE_BASE_PHI_PASS same-base external-seed-required mixed-moving-rejected");
+
+// Use the actual Eval -> AddSem entry, not a duplicate arithmetic model.
+HExpr EvaluateAddWidth(VT width, long left, long right)
+{
+    var sum = new Node { Op = Op.Add, Type = width, In = [
+        new Node { Op = Op.Const, Type = width, Imm = left },
+        new Node { Op = Op.Const, Type = width, Imm = right }] };
+    return (HExpr)typeof(HirBuilder).GetMethod("IntValue", access)!.Invoke(Builder(), [sum])!;
+}
+Check(EvaluateAddWidth(VT.I32, int.MaxValue, 1) is HConst { Value: int.MinValue },
+    "Narrow Add must terminate through numeric evaluation and retain signed wraparound");
+Check(EvaluateAddWidth(VT.I32, -1, 1) is HConst { Value: 0 },
+    "Narrow Add must preserve the 32-bit unsigned wraparound bit pattern");
+Check(EvaluateAddWidth(VT.I32, 7, 9) is HConst { Value: 16 },
+    "Ordinary narrow Add must not recursively decompose itself");
+Check(EvaluateAddWidth(VT.I64, int.MaxValue, 1) is HConst { Value: 2147483648L },
+    "The narrow Add rule must not narrow a genuine 64-bit sum");
+Console.WriteLine("NARROW_ADD_EVAL_PASS signed-wrap unsigned-wrap ordinary-add wide-negative");
+
+Check(EvaluateAddWidth(VT.I8, 255, 1) is HConv { Kind: HConvKind.U1, Operand: HBinary { Op: HBinaryOp.Add } },
+    "Byte-lane Add must truncate its promoted CLI result before later widening");
+Check(EvaluateAddWidth(VT.I16, 65535, 1) is HConv { Kind: HConvKind.U2, Operand: HBinary { Op: HBinaryOp.Add } },
+    "Halfword Add must truncate its promoted CLI result before later widening");
+Check(EvaluateAddWidth(VT.I8, 127, 1) is HConv { Kind: HConvKind.U1 },
+    "Byte sign-boundary Add preserves bits for a subsequent signed interpretation");
+Check(EvaluateAddWidth(VT.I16, 32767, 1) is HConv { Kind: HConvKind.U2 },
+    "Halfword sign-boundary Add preserves bits for a subsequent signed interpretation");
+Console.WriteLine("SMALL_ADD_EVAL_PASS byte-halfword-wrapping signed-boundary no-address-recursion");

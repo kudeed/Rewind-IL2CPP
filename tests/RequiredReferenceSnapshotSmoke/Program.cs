@@ -28,7 +28,7 @@ Node C(long n) => new() { Op = Op.Const, Type = VT.I64, Imm = n };
 (HirBuilder Builder, Function Fn, Block Block, Node Seed, Node Output, Node Tail, Node Load, Node Scratch) Example()
 {
     var fn = new Function { Regs = RegisterModel.Arm64 }; var block = new Block(); fn.Blocks = [block];
-    var sp = fn.NewNode(Op.Param, VT.I64, null); fn.Params[fn.Regs.StackPointer] = sp;
+    var sp = fn.NewNode(Op.Param, VT.I64, null); sp.Imm = fn.Regs.StackPointer; fn.Params[fn.Regs.StackPointer] = sp;
     Node Address(int at) { var n = fn.NewNode(Op.Add, VT.I64, block, sp, C(at)); block.Nodes.Add(n); return n; }
     var scratch = Address(-512); var source = Address(-384); var destination = Address(-1024);
     var seed = fn.NewNode(Op.Call, VT.None, block, scratch, source, C(104)); seed.Aux = new CallInfo { Intrinsic = "memcpy" }; block.Nodes.Add(seed);

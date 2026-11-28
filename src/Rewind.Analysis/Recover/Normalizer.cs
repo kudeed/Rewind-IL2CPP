@@ -46,6 +46,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _result = new NormalizeResult();
         _replace.Clear();
 
+        _pendingKnownClassInitProof.Clear();
         _slotValues.Clear();
         _lazyTargets.Clear();
         if (ExpandLookupTables()) ApplyReplacements();
@@ -71,6 +72,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             changed = AssumeClassesInitialized();
             ApplyReplacements();
             changed |= CaughtExceptionFacts.Run(_fn);
+            changed |= FoldKnownRgctxInitialization();
+            ApplyReplacements();
             FoldKnownClassInitFlags();
             changed |= RemoveGuards();
             changed |= RemoveInlineBarriers();
@@ -322,6 +325,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             changed = AssumeClassesInitialized();
             ApplyReplacements();
             changed |= CaughtExceptionFacts.Run(_fn);
+            changed |= FoldKnownRgctxInitialization();
+            ApplyReplacements();
             changed |= Structure();
         }
     }
@@ -497,6 +502,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Node call = b.Nodes[i];
                 HelperKind kind = HelperOf(call);
                 if (kind == HelperKind.None) continue;
+                // The context-null guard is proved after ABI clobber cleanup.
+                // Retain the actual initializer as evidence until that proof
+                // removes its cold region; an unproved region stays explicit.
+                if (kind == HelperKind.RgctxInitSlow ||
+                    kind == HelperKind.ClassInitSlow && _pendingKnownClassInitProof.Contains(call)) continue;
 
                 Node? result = null;
                 bool remove = true;

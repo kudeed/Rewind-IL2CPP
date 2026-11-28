@@ -23,7 +23,7 @@ public sealed partial class BodyEmitter
         _recoveredReceiverBodies[method] = body;
     }
 
-    private MethodReference ReceiverCompanion(MethodDef method, ModuleDefinition from)
+    private MethodReference ReceiverCompanion(MethodDef method, ModuleDefinition from, bool transitiveOriginalReceiverProof = false)
     {
         if (_receiverCompanions.TryGetValue(method, out MethodDefinition? known)) return from.ImportReference(known);
         if (method.IsStatic || method.IsConstructor || method.IsVirtual || method.IsAbstract || method.IsGenericDefinition ||
@@ -33,9 +33,17 @@ public sealed partial class BodyEmitter
             throw new CannotEmit("receiver-elided call requires the clean independently recovered original nonvirtual body: " + method.FullName);
         var ranges = image.FunctionTable.Where(r => r.Start == method.Address).ToArray();
         _receiverCompanionAbi ??= CallingConvention.Of(_model, new LayoutCalculator(_model));
-        if (ranges.Length != 1 || ranges[0].Chained ||
-            !Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
-                nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], []))))
+        if (ranges.Length != 1 || ranges[0].Chained)
+            throw new CannotEmit("original receiver function range is not unique and unchained: " + method.FullName);
+        // The static copy of a ReceiverIndependent HIR call must use the same
+        // bounded direct-callee proof that created that exact original flag.
+        // Ordinary ElidedNativeReceiver calls retain their narrower entry proof.
+        bool receiverUnused = transitiveOriginalReceiverProof
+            ? _originalArgumentAnalysis is { } analysis &&
+                Arm64DirectReceiverProof.IsUnused(analysis, ranges[0].Start, ranges[0].End, allowArglessThrow: true)
+            : Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
+                nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], [])));
+        if (!receiverUnused)
             throw new CannotEmit("original receiver independence proof failed: " + method.FullName);
         MethodDefinition original = _emitter[method];
         TypeDefinition owner = original.DeclaringType;

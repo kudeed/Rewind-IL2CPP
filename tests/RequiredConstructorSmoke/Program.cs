@@ -73,3 +73,35 @@ Check(Gather(), "Ordinary instance caller has same fresh-object scheduling proof
 site[4] = new HEval(new HCall { Method = baseCtor, This = local, Arguments = [], Type = baseCtor.ReturnType });
 Check(!Gather(), "Field read may not move across a call");
 Console.WriteLine("CONSTRUCTOR_PROOFS_PASS reference-sharing ambiguity zero-effects negative-zero scheduling-call-boundary");
+
+// Production joined tails use a direct original constructor, not a reconstructed
+// inlined template. Folding it must retain method identity and argument identity.
+var direct = assembly.GetType("Rewind.Analysis.Recover.ConstructorFolding", true)!.GetMethod("TryFoldDirectOriginalCall", Static)!;
+foreach (string exceptionName in new[] { "System.InvalidOperationException", "System.ArgumentException" })
+{
+    var definition = model.FindType(exceptionName)!;
+    var constructor = definition.Methods.Single(m => m.Name == ".ctor" && !m.IsStatic && m.Parameters.Length == 1 && m.Parameters[0].Type.DisplayName == "string");
+    var fresh = new HVar { Name = "exception", Type = definition.Sig };
+    var receiver = new HLocal(fresh) { Type = definition.Sig };
+    var message = new HConst("original message", constructor.Parameters[0].Type);
+    var originalCall = new HCall { Method = constructor, This = receiver, Arguments = [message], Type = constructor.ReturnType };
+    HBlock Site() => new() { Statements = [new HAssign(receiver, new HTypeExpr(HTypeOp.Allocate, definition.Sig, null) { Type = definition.Sig }), new HEval(originalCall)] };
+    bool Direct(HBlock block) => (bool)direct.Invoke(null, [block, 0, receiver, definition.Sig])!;
+    var siteBlock = Site();
+    Check(Direct(siteBlock) && siteBlock.Statements.Count == 1 && siteBlock.Statements[0] is HAssign { Value: HNewObject made } && ReferenceEquals(made.Constructor, constructor) && ReferenceEquals(made.Arguments[0], message), "Exact original constructor call and message must survive joined-tail folding");
+    var rejected = Site(); originalCall.This = new HLocal(new HVar { Name = "other", Type = definition.Sig }) { Type = definition.Sig };
+    Check(!Direct(rejected) && rejected.Statements.Count == 2, "Another receiver must not fold");
+    originalCall.This = receiver; originalCall.Method = baseCtor;
+    Check(!Direct(Site()), "Base-class constructor cannot replace the allocated exact type's constructor");
+    originalCall.Method = constructor; originalCall.Virtual = true;
+    Check(!Direct(Site()), "Virtual constructor representation must remain explicit");
+    originalCall.Virtual = false; originalCall.Arguments = [receiver];
+    Check(!Direct(Site()), "Constructor argument cannot observe the uninitialized object");
+    originalCall.Arguments = [new HCall { Method = baseCtor, This = self, Arguments = [], Type = constructor.Parameters[0].Type }];
+    Check(!Direct(Site()), "Effectful argument evaluation cannot move before allocation");
+    originalCall.Arguments = [message];fresh.AddressTaken = true;
+    Check(!Direct(Site()), "Externally observable allocated slot cannot fold");
+    fresh.AddressTaken = false;originalCall.Alternatives.Add(constructor);
+    Check(!Direct(Site()), "Ambiguous native constructor target must not be guessed");
+}
+Console.WriteLine("DIRECT_ORIGINAL_CONSTRUCTOR_PASS exact-method argument-identity wrong-receiver base-class virtual self-argument effectful-argument address-escape ambiguity");

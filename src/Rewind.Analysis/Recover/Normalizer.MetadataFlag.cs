@@ -130,7 +130,27 @@ public sealed partial class Normalizer
             // Extra IR loads at the call address are the lifter's speculative
             // ABI argument reads, not native instructions. Any other load
             // must be a proven RELRO metadata pointer read.
-            bool SafeRead(Node n)=>n.Addr==call.Addr||
+            var repeatedLoads = new HashSet<Node>();
+            int hotEdge = warm.Preds.IndexOf(guard), coldEdge = warm.Preds.IndexOf(cold);
+            if (hotEdge < 0 || coldEdge < 0 || warm.Phis.Any(p => !p.Dead &&
+                (p.In.Length != warm.Preds.Count || !Repeated(p.In[hotEdge], p.In[coldEdge], 0)))) continue;
+            bool Repeated(Node before, Node after, int depth)
+            {
+                if (ReferenceEquals(before, after)) return true;
+                if (depth >= 16 || before.Type != after.Type) return false;
+                if (before.IsConst && after.IsConst) return before.UImm == after.UImm;
+                if (before.Op != after.Op || before.In.Length != after.In.Length ||
+                    before.Op is not (Op.Load or Op.Add or Op.ZExt or Op.SExt or Op.Trunc)) return false;
+                for (int i = 0; i < before.In.Length; i++)
+                    if (!Repeated(before.In[i], after.In[i], depth + 1)) return false;
+                if (after.Op == Op.Load)
+                {
+                    if (!MetadataReloadUnchanged(before, after, n => ReferenceEquals(n, call))) return false;
+                    repeatedLoads.Add(after);
+                }
+                return true;
+            }
+            bool SafeRead(Node n)=>repeatedLoads.Contains(n)||n.Addr==call.Addr||
                 n.Type==VT.I64&&FlagConstant(n.In[0],out ulong got)&&
                 MetadataGotLoad.TryResolve(image,got,IsMetadataSlot,out _);
             if(cold.Nodes.Any(n=>!n.Dead&&n.Op==Op.Load&&!SafeRead(n)))continue;

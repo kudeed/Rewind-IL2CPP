@@ -60,6 +60,7 @@ internal static partial class ConstructorFolding
 
     private static bool TryFold(HBlock block, int at, HLocal target, TypeSig type, ProgramAnalysis program, MethodPipeline pipeline)
     {
+        if (TryFoldDirectOriginalCall(block, at, target, type)) return true;
         TypeDef? definition = type.Definition;
         if (definition == null || definition.IsValueType) return false;
         TypeSig[] classArguments = type is GenericInstSig g ? g.Arguments : [];

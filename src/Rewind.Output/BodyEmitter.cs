@@ -1150,7 +1150,7 @@ public sealed partial class BodyEmitter
                 if (call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key ||
                     !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
                     throw new CannotEmit("invalid nested receiver-independent companion contract");
-                MethodReference companion = _owner.ReceiverCompanion(m, _module);
+                MethodReference companion = _owner.ReceiverCompanion(m, _module, transitiveOriginalReceiverProof: true);
                 Arguments(m, null, call.Arguments);
                 _il.Emit(OpCodes.Call, companion);
                 return;

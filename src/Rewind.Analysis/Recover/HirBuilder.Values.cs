@@ -469,9 +469,7 @@ public sealed partial class HirBuilder
         var getter=getters[0];
         if(getter.IsStatic||getter.IsVirtual||getter.Parameters.Length!=0||getter.GenericParameters.Length!=0||
             (getter.Flags&MethodDef.AccessMask)!=6||getter.ReturnType is not PrimitiveSig{Element:Il2CppTypeEnum.Boolean})return null;
-        var insts=_p.InstsOf(getter).Where(i=>i.Address!=0&&i.MethodArguments.Length==0&&
-            i.ClassArguments.Length==1&&i.ClassArguments[0].Key==g.Arguments[0].Key).ToArray();
-        if(insts.Length==0||insts.Any(i=>!NullableFlagGetterCode(_m.Image,i.Address)))return null;
+        if (!NullableAccessorNativeBodies(getter, g, payload: false)) return null;
         return new HCall{Method=getter,DeclaringType=g,This=value,Arguments=[],Type=_bool};
     }
 
@@ -492,10 +490,38 @@ public sealed partial class HirBuilder
             _m.Sigs.Substitute(m.ReturnType, g.Arguments, []).Key == g.Arguments[0].Key).ToArray();
         if (getters.Length != 1) return null;
         var getter = getters[0];
-        var instances = _p.InstsOf(getter).Where(i => i.Address != 0 && i.MethodArguments.Length == 0 &&
-            i.ClassArguments.Length == 1 && i.ClassArguments[0].Key == g.Arguments[0].Key).ToArray();
-        if (instances.Length == 0 || instances.Any(i => !NullableEnumGetterCode(_m.Image, i.Address))) return null;
+        if (!NullableAccessorNativeBodies(getter, g, payload: true)) return null;
         return new HCall { Method = getter, DeclaringType = g, This = value, Arguments = [], Type = g.Arguments[0] };
+    }
+
+    private bool NullableAccessorNativeBodies(MethodDef getter, GenericInstSig declaring, bool payload)
+    {
+        // IL2CPP closes inlined enum accessors over a canonical enum/integer
+        // argument. Use the same sharing identity as managed-call recovery;
+        // still emit the public accessor over the original declared enum.
+        if (declaring.Definition.Assembly.Name != "mscorlib" || declaring.Definition.ReflectionName != "System.Nullable`1" ||
+            declaring.Arguments.Length != 1 ||
+            !(declaring.Arguments[0] is PrimitiveSig { Element: Il2CppTypeEnum.R4 } || NullableInt32Enum(declaring.Arguments[0])) ||
+            payload && !NullableInt32Enum(declaring.Arguments[0]) ||
+            !ReferenceEquals(getter.DeclaringType, declaring.Definition)) return false;
+        TypeSig canonical = CanonicalArgument(declaring.Arguments[0]);
+        var instances = _p.InstsOf(getter).Where(i => i.Address != 0 && i.MethodArguments.Length == 0 &&
+            i.ClassArguments.Length == 1 && CanonicalArgument(i.ClassArguments[0]).Key == canonical.Key).ToArray();
+        if (instances.Length == 0) return false;
+        // Every same-code specialization must agree. Never choose a convenient
+        // witness while ignoring a conflicting exact or canonical instance.
+        foreach (var instance in instances)
+        {
+            var closed = _m.Sigs.GenericInst(declaring.Definition, instance.ClassArguments);
+            if (_p.Layouts.Of(closed) is not { Known: true, Size: 8 } layout || layout.Fields.Length != 2 ||
+                !layout.Fields.Any(f => f.Offset == 0 && f.Size == 1 && f.Field.Name == "hasValue" &&
+                    f.Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) ||
+                !layout.Fields.Any(f => f.Offset == 4 && f.Size == 4 && f.Field.Name == "value" &&
+                    f.Type.Key == instance.ClassArguments[0].Key) ||
+                !(payload ? NullableEnumGetterCode(_m.Image, instance.Address) : NullableFlagGetterCode(_m.Image, instance.Address)))
+                return false;
+        }
+        return true;
     }
 
     internal static bool NullableEnumGetterCode(Rewind.Binary.NativeImage image, ulong address) =>
@@ -1804,6 +1830,78 @@ public sealed partial class HirBuilder
         return null;
     }
 
+    private readonly Dictionary<Node, TypeSig> _scalarMemoryPhis = [];
+
+    // A native address merge may choose &v (offset zero), &v.y, or &v.z,
+    // then read exactly four bytes. Its pointee is the proven scalar field,
+    // not whichever enclosing struct happened to appear on the first edge.
+    // A call-result base only acquires its exact managed type when that call is
+    // processed. Retry before the first edge copy, never after the phi has been
+    // consumed or any previous edge was emitted using its provisional type.
+    private void TryBindLateScalarMemoryPhi(Node phi, HVar variable, List<HAssign> pending)
+    {
+        if (_scalarMemoryPhis.ContainsKey(phi) || _phiInputs.ContainsKey(phi) ||
+            !_uses.TryGetValue(phi, out List<Node>? uses) || uses.Any(_sem.ContainsKey)) return;
+        bool mentioned = false;
+        void Read(HExpr expression)
+        {
+            if (expression is HLocal local && ReferenceEquals(local.Variable, variable)) mentioned = true;
+        }
+        foreach (HBlock block in _h.Blocks)
+            foreach (HStmt statement in block.Statements) FinallyFolding.Visit(statement, Read);
+        foreach (HAssign copy in pending) FinallyFolding.Visit(copy, Read);
+        if (mentioned || ScalarMemoryPhiPointee(phi) is not { } scalar) return;
+        TypeSig reference = _m.Sigs.ByRef(scalar);
+        variable.Type = reference;
+        _sem[phi] = new SVal(new HLocal(variable) { Type = reference });
+        _scalarMemoryPhis[phi] = scalar;
+        PhiTypes[phi] = reference;
+    }
+
+    private TypeSig? ScalarMemoryPhiPointee(Node phi)
+    {
+        if (phi.Type != VT.I64 || phi.In.Length is < 2 or > 32 ||
+            !_uses.TryGetValue(phi, out List<Node>? uses) || uses.Count == 0) return null;
+        int width = 0;
+        foreach (Node use in uses)
+        {
+            if (use.Dead) continue;
+            if (use.Op is not (Op.Load or Op.Store) || use.In.Length != (use.Op == Op.Load ? 1 : 2) ||
+                !ReferenceEquals(use.In[0], phi) || use.Op == Op.Store && ReferenceEquals(use.In[1], phi)) return null;
+            int bytes = (use.Op == Op.Load ? use.Type : use.In[1].Type).Bytes();
+            if (bytes is not (1 or 2 or 4 or 8) || width != 0 && width != bytes) return null;
+            width = bytes;
+        }
+        if (width == 0) return null;
+        TypeSig? scalar = null;
+        foreach (Node input in phi.In)
+        {
+            var seen = new HashSet<Node>(); var pending = new Stack<Node>(); pending.Push(input);
+            while (pending.TryPop(out Node? node))
+            {
+                if (ReferenceEquals(node, phi) || seen.Count >= 128) return null;
+                if (!seen.Add(node)) continue;
+                if (_sem.TryGetValue(node, out Sem? known) && known is SRef or SFrame or SVal { Type: not null }) continue;
+                if (node.Op is Op.Phi or Op.Proj or Op.Call or Op.TailCall) return null;
+                foreach (Node dependency in node.In) pending.Push(dependency);
+            }
+            _peeking++;
+            try
+            {
+                if (ResolvePlace(input, width) is not PLocation location ||
+                    location.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+                        Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                        Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 } ||
+                    _p.Layouts.SizeOf(location.Type) is not { Known: true } size || size.Size != width ||
+                    location.Location.Type?.Key != location.Type.Key || !IsPure(location.Location) ||
+                    scalar != null && scalar.Key != location.Type.Key) return null;
+                scalar = location.Type;
+            }
+            finally { _peeking--; }
+        }
+        return scalar;
+    }
+
     private Place ResolvePlace(Node address, int size)
     {
         AddressParts a = Decompose(address);
@@ -2884,6 +2982,20 @@ public sealed partial class HirBuilder
 
     private Sem AddSem(Node n)
     {
+        // A 32-bit sum on a 64-bit target is numeric, with wraparound before
+        // widening. Decompose deliberately keeps it atomic; evaluating that
+        // atomic term here would recursively evaluate this same Add node.
+        if (_ptr == 8 && n.Type == VT.I32) return BinarySem(n);
+        if (_ptr == 8 && n.Type is VT.I8 or VT.I16)
+        {
+            Sem arithmetic = BinarySem(n);
+            // CLI arithmetic promotes byte/short operands to int. Preserve the
+            // native lane's modular result before any later signed/zero extension.
+            if (arithmetic is SVal value)
+                return new SVal(new HConv(n.Type == VT.I8 ? HConvKind.U1 : HConvKind.U2, value.Expr)
+                    { Type = n.Type == VT.I8 ? _byte : _ushort });
+            return arithmetic;
+        }
         AddressParts a = Decompose(n);
         if (a.Base != null && a.Scale >= 0)
         {

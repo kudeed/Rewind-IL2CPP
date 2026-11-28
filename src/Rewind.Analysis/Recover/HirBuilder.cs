@@ -1475,6 +1475,17 @@ public sealed partial class HirBuilder
                 _sem[phi] = metadata;
                 continue;
             }
+            if (ScalarMemoryPhiPointee(phi) is { } scalarPointee)
+            {
+                TypeSig reference = _m.Sigs.ByRef(scalarPointee);
+                HVar merged = _h.NewLocal(reference, "m");
+                _phiVar[phi] = merged;
+                _phiOfVar[merged] = phi;
+                _scalarMemoryPhis[phi] = scalarPointee;
+                _sem[phi] = new SVal(new HLocal(merged) { Type = reference });
+                PhiTypes[phi] = reference;
+                continue;
+            }
             // The address of one stack object or another, by the way in: a reference variable.
             if (MergedPointee(phi) is { } pointee)
             {
@@ -1555,6 +1566,16 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            TryBindLateScalarMemoryPhi(phi, variable, copies);
+            if (_scalarMemoryPhis.TryGetValue(phi, out TypeSig? scalar))
+            {
+                int width = _p.Layouts.SizeOf(scalar).Size;
+                if (ResolvePlace(input, width) is not PLocation exact || exact.Type.Key != scalar.Key)
+                    throw new InvalidOperationException($"Proven scalar phi %{phi.Id} changed its incoming field layout");
+                copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type },
+                    new HAddressOf(exact.Location) { Type = variable.Type }));
+                continue;
+            }
             // "a?.b": on the way in where a was just found to be null, the merged value is given a itself -
             // which there is null, whatever a's type. It says nothing about the merged value's type.
             if (ZeroOnEdge(from, to, input))

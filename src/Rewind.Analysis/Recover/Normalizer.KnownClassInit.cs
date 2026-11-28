@@ -7,6 +7,8 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class Normalizer
 {
+    private readonly HashSet<Node> _pendingKnownClassInitProof = [];
+
     private TypeSig? KnownClassForInit(Node value)
     {
         value = Resolve(value);
@@ -38,8 +40,17 @@ public sealed partial class Normalizer
         {
             if (block.Terminator is not { Op: Op.Branch } branch ||
                 !image.TrySpan(branch.Addr, 4, out _) ||
-                !TryClassInitBranch(image.U32(branch.Addr), branch.Addr, out _) ||
-                ClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall, n => IntArg(n, 0)) is not { } condition) continue;
+                !TryClassInitBranch(image.U32(branch.Addr), branch.Addr, out _)) continue;
+            Node? condition = ClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall, n => IntArg(n, 0));
+            if (condition == null)
+            {
+                condition = JoinedClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                    n => IntArg(n, 0), true, out Node? joinedCall);
+                if (condition == null && JoinedClassInitDiamond(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                    n => IntArg(n, 0), false, out joinedCall) != null && joinedCall != null)
+                    _pendingKnownClassInitProof.Add(joinedCall);
+            }
+            if (condition == null) continue;
             _replace[condition] = _b.Const(VT.I1, condition.Op == Op.CmpNe ? 1 : 0);
             _result.ReceiverNotes.Add($"original metadata-only class initialization diamond at 0x{branch.Addr:X}");
         }
@@ -92,7 +103,7 @@ public sealed partial class Normalizer
             Op.Call => !ReferenceEquals(n, call),
             Op.Proj => n.In.Length != 1 || !ReferenceEquals(n.In[0], call) || n.Imm != CallResult.IntReturn,
             Op.Load => !matchedLoads.Contains(n),
-            Op.Add or Op.Const or Op.Param or Op.Jump => false,
+            Op.Add or Op.Const or Op.Param or Op.Jump or Op.ZExt or Op.SExt or Op.Trunc => false,
             _ => true
         })) return null;
         return condition;
@@ -105,10 +116,130 @@ public sealed partial class Normalizer
             if (right.Op == Op.Proj && right.Imm == CallResult.IntReturn && right.In.Length == 1 &&
                 ReferenceEquals(right.In[0], call)) return ReferenceEquals(left, klass);
             if (left.IsConst && right.IsConst) return left.UImm == right.UImm;
-            if (left.Op != right.Op || left.In.Length != right.In.Length || left.Op is not (Op.Add or Op.Load)) return false;
+            if (left.Op != right.Op || left.In.Length != right.In.Length || left.Op is not (Op.Add or Op.Load or Op.ZExt or Op.SExt or Op.Trunc)) return false;
             for (int i = 0; i < left.In.Length; i++) if (!Same(left.In[i], right.In[i], depth + 1)) return false;
-            if (right.Op == Op.Load) matchedLoads.Add(right);
+            if (right.Op == Op.Load)
+            {
+                if (!MetadataReloadUnchanged(left, right, n => ReferenceEquals(n, call))) return false;
+                matchedLoads.Add(right);
+            }
             return true;
         }
     }
+
+    // Several native guards can share one metadata-only slow block. Prove one
+    // incoming edge at a time: its phi inputs select the exact guarded klass.
+    // The other predecessors, their guards and their effects remain untouched.
+    internal static Node? JoinedClassInitDiamond(Block head, int bitflags, Func<Node, Node> resolve,
+        Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall)
+    {
+        slowCall = null;
+        if (head.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || head.Succs.Count != 2) return null;
+        Node condition = resolve(branch.In[0]);
+        if (condition.Op is not (Op.CmpEq or Op.CmpNe) || condition.In.Length != 2 || !resolve(condition.In[1]).IsConstValue(0)) return null;
+        Node mask = resolve(condition.In[0]);
+        if (mask.Op != Op.And || mask.In.Length != 2 || !resolve(mask.In[1]).IsConstValue(1)) return null;
+        Node bits = resolve(mask.In[0]);
+        if (bits.Op is Op.ZExt or Op.SExt && bits.In.Length == 1) bits = resolve(bits.In[0]);
+        if (bits.Op != Op.Load || bits.Type is not (VT.I8 or VT.I16) || bits.In.Length != 1) return null;
+        Node address = resolve(bits.In[0]);
+        if (address.Op != Op.Add || address.In.Length != 2 || !resolve(address.In[1]).IsConstValue(bitflags)) return null;
+        Node klass = resolve(address.In[0]);
+        int hotIndex = condition.Op == Op.CmpNe ? 0 : 1;
+        Block hot = head.Succs[hotIndex], cold = head.Succs[1 - hotIndex], hotPredecessor = head;
+        int edge = cold.Preds.IndexOf(head);
+        if (edge < 0 || cold.Scope != head.Scope || cold.Succs.Count != 1 || cold.Terminator is not { Op: Op.Jump }) return null;
+        var seen = new HashSet<Block>();
+        while (!ReferenceEquals(hot, cold.Succs[0]))
+        {
+            if (seen.Count >= 8 || !seen.Add(hot) || hot.Scope != head.Scope || hot.Preds.Count != 1 ||
+                !ReferenceEquals(hot.Preds[0], hotPredecessor) || hot.Phis.Any(p => !p.Dead) ||
+                hot.Succs.Count != 1 || hot.Terminator is not { Op: Op.Jump } ||
+                hot.Nodes.Any(n => !n.Dead && n.Op != Op.Jump)) return null;
+            hotPredecessor = hot; hot = hot.Succs[0];
+        }
+        if (hot.Scope != head.Scope || ReferenceEquals(hot, cold) || ReferenceEquals(hot, head)) return null;
+        Node[] nodes = cold.Nodes.Where(n => !n.Dead).ToArray();
+        Node[] calls = nodes.Where(n => n.Op is Op.Call or Op.TailCall).ToArray();
+        if (calls.Length != 1 || calls[0].Op != Op.Call || calls[0].Aux is not CallInfo { NoReturn: false } ||
+            !isOriginalSlowCall(calls[0]) || argument(calls[0]) is not { } arg || !ReferenceEquals(Edge(arg), klass)) return null;
+        Node call = calls[0];
+        if (nodes.Any(n => n.Op switch
+        {
+            Op.Call => !ReferenceEquals(n, call),
+            Op.Proj => n.In.Length != 1 || !ReferenceEquals(n.In[0], call),
+            Op.Add or Op.Const or Op.Param or Op.Jump or Op.ZExt or Op.SExt or Op.Trunc => false,
+            _ => true
+        })) return null;
+        slowCall = call;
+        if (!checkOutputs) return condition; // Retain proof only; never fold here.
+        int hi = hot.Preds.IndexOf(hotPredecessor), ci = hot.Preds.IndexOf(cold);
+        if (hi < 0 || ci < 0) return null;
+        foreach (Node phi in hot.Phis.Where(p => !p.Dead))
+            if (phi.In.Length != hot.Preds.Count || !Same(phi.In[hi], phi.In[ci], 0)) return null;
+        return condition;
+
+        Node Edge(Node node)
+        {
+            for (int depth = 0; depth < 16; depth++)
+            {
+                node = resolve(node);
+                if (node.Op != Op.Phi || !ReferenceEquals(node.Block, cold)) return node;
+                if (node.In.Length != cold.Preds.Count || ReferenceEquals(node.In[edge], node)) return node;
+                node = node.In[edge];
+            }
+            return node;
+        }
+        bool Same(Node left, Node right, int depth)
+        {
+            left = resolve(left); right = Edge(right);
+            if (ReferenceEquals(left, right)) return true;
+            if (depth >= 16 || left.Type != right.Type) return false;
+            if (right.Op == Op.Proj && right.In.Length == 1 && ReferenceEquals(right.In[0], call) && right.Imm == CallResult.IntReturn)
+                return ReferenceEquals(left, klass);
+            if (left.IsConst && right.IsConst) return left.UImm == right.UImm;
+            if (left.Op != right.Op || left.In.Length != right.In.Length || left.Op is not (Op.Add or Op.ZExt or Op.SExt or Op.Trunc)) return false;
+            for (int i = 0; i < left.In.Length; i++) if (!Same(left.In[i], right.In[i], depth + 1)) return false;
+            return true;
+        }
+    }
+
+    // Same-address reloads may bridge a runtime-only helper, but never a game
+    // write/call. Every predecessor path must reach the original successful
+    // read; cycles, scope transitions and an unproven entry path reject.
+    internal static bool MetadataReloadUnchanged(Node original, Node reload, Func<Node, bool> runtimeOnly)
+    {
+        if (original.Op != Op.Load || reload.Op != Op.Load || original.Type != reload.Type ||
+            original.Block is not { } origin || reload.Block is not { } target || origin.Scope != target.Scope)
+            return false;
+        int originalIndex = origin.Nodes.IndexOf(original), reloadIndex = target.Nodes.IndexOf(reload);
+        if (originalIndex < 0 || reloadIndex < 0) return false;
+        var active = new HashSet<Block>();
+        var done = new HashSet<Block>();
+        int budget = 128;
+        return Visit(target, reloadIndex);
+
+        bool Visit(Block block, int end)
+        {
+            if (--budget < 0 || block.Scope != origin.Scope || !active.Add(block)) return false;
+            int start = ReferenceEquals(block, origin) ? originalIndex + 1 : 0;
+            if (start > end) return false;
+            for (int i = start; i < end; i++)
+            {
+                Node n = block.Nodes[i];
+                if (!n.Dead && n.IsEffect && n.Op is not (Op.Load or Op.Jump or Op.Branch) && !runtimeOnly(n))
+                    return false;
+            }
+            if (!ReferenceEquals(block, origin))
+            {
+                if (block.Preds.Count == 0) return false;
+                foreach (Block predecessor in block.Preds)
+                    if (!done.Contains(predecessor) && !Visit(predecessor, predecessor.Nodes.Count)) return false;
+            }
+            active.Remove(block);
+            done.Add(block);
+            return true;
+        }
+    }
+
 }
