@@ -918,6 +918,19 @@ public sealed partial class BodyEmitter
                     return;
                 case HNewObject n:
                 {
+                    if (n.NativeArgumentMap is { } constructorMap)
+                    {
+                        MethodReference mapped = _owner.ConstructorCompanion(n, _module);
+                        for (int i = 0; i < n.Arguments.Length; i++)
+                        {
+                            HExpr argument = n.Arguments[i];
+                            TypeSig parameter = n.Constructor.Parameters[constructorMap[i]].Type;
+                            if (parameter is ByRefSig && argument is not HAddressOf && argument.Type is not ByRefSig && IsAddressable(argument)) Address(argument);
+                            else ValueAs(argument, parameter);
+                        }
+                        _il.Emit(OpCodes.Newobj, mapped);
+                        return;
+                    }
                     MethodReference ctor = n.DeclaringType is ArraySig allocatedArray && n.Constructor.Index == -1 &&
                         n.Constructor.Name == ".ctor" && n.Arguments.Length == allocatedArray.Rank
                         ? RectangularMember(allocatedArray, ".ctor")

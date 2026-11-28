@@ -748,6 +748,8 @@ public sealed partial class HirBuilder
             return;
         }
         Dictionary<int, Node> projs = Projections(call);
+        if (kind != ReturnKind.Void)
+            foreach (Node projection in projs.Values) ForgetUnboundCallConsumers(projection);
         switch (kind)
         {
             case ReturnKind.Void:

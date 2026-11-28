@@ -706,6 +706,7 @@ public sealed class MethodPipeline
         TypeTestReceiverCasts.Run(result);
         ConstructorFolding.MarkRawConstructors(result);
         InitializerOrder.Run(result);
+        ConstructorArgumentElision.Run(result, CoreBody);
         UnsetLocals.Run(result);
         FlagMarkers(result);
         return result;

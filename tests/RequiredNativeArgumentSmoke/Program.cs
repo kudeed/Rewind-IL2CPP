@@ -36,3 +36,25 @@ foreach(var code in new[]{OpCodes.Ldarg,OpCodes.Ldarga,OpCodes.Starg})
  Check(rejected&&bad.Parameters.Count==3,"Any original omitted formal use must reject: "+code);
 }
 Console.WriteLine("NATIVE_ARGUMENT_PASS map clone positional-contract IL-load-address-store rejection");
+
+Check(Rewind.Analysis.Recover.ConstructorArgumentElision.OmitsOne([0,1,2,4],5,out int omittedCtor) && omittedCtor==3,"Constructor map retains every other original formal in order");
+Check(!Rewind.Analysis.Recover.ConstructorArgumentElision.OmitsOne([0,2,1,4],5,out _),"Constructor map cannot reorder arguments");
+var ctorNew=new HNewObject { NativeArgumentMap=[0,1,2,4],Arguments=[] };
+var ctorCopy=(HNewObject)copyMethod.Invoke(null,[ctorNew,null])!;
+ctorCopy.NativeArgumentMap![0]=9;Check(ctorNew.NativeArgumentMap![0]==0,"Constructor map clone owns array");
+var removeCtor=typeof(BodyEmitter).GetMethod("RemoveUnusedConstructorParameter",BindingFlags.NonPublic|BindingFlags.Static)!;
+MethodDefinition MakeCtor()
+{
+ var m=new MethodDefinition(".ctor",Mono.Cecil.MethodAttributes.Assembly|Mono.Cecil.MethodAttributes.SpecialName|Mono.Cecil.MethodAttributes.RTSpecialName,module.TypeSystem.Void);
+ for(int i=0;i<5;i++)m.Parameters.Add(new ParameterDefinition("p"+i,Mono.Cecil.ParameterAttributes.None,module.TypeSystem.Int32));
+ m.Body=new Mono.Cecil.Cil.MethodBody(m);owner.Methods.Add(m);return m;
+}
+var goodCtor=MakeCtor();var ctorIl=goodCtor.Body.GetILProcessor();ctorIl.Emit(OpCodes.Ldarg_0);ctorIl.Emit(OpCodes.Pop);ctorIl.Emit(OpCodes.Ldarg,goodCtor.Parameters[4]);ctorIl.Emit(OpCodes.Pop);ctorIl.Emit(OpCodes.Ret);
+removeCtor.Invoke(null,[goodCtor,3]);Check(goodCtor.Parameters.Count==4&&goodCtor.Parameters[3].Name=="p4"&&goodCtor.Body.Instructions[0].OpCode.Code==Code.Ldarg_0,"Ctor retains this and exact final argument while omitting unused middle formal");
+foreach(var op in new[]{OpCodes.Ldarg,OpCodes.Ldarga,OpCodes.Starg})
+{
+ var badCtor=MakeCtor();badCtor.Body.GetILProcessor().Emit(op,badCtor.Parameters[3]);badCtor.Body.GetILProcessor().Emit(OpCodes.Ret);
+ bool refused=false;try{removeCtor.Invoke(null,[badCtor,3]);}catch(TargetInvocationException e)when(e.InnerException is InvalidDataException){refused=true;}
+ Check(refused&&badCtor.Parameters.Count==5,"Constructor full IL omitted-formal use rejected: "+op);
+}
+Console.WriteLine("CONSTRUCTOR_ARGUMENT_IL_PASS");

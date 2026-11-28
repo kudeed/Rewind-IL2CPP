@@ -163,6 +163,8 @@ public sealed class HCall : HExpr
 
 public sealed class HNewObject : HExpr
 {
+    /// <summary>Terminal-only original formal mapping for a proven same-owner constructor overload.</summary>
+    public int[]? NativeArgumentMap;
     public MethodDef Constructor = null!;
     public TypeSig? DeclaringType;
     public HExpr[] Arguments = [];
@@ -545,6 +547,8 @@ public static class HirPrinter
                 return $"{target}.{call.Method.Name}{generic}({string.Join(", ", call.Arguments.Select(a => Print(a, m)))}){alt}";
             }
             case HNewObject n:
+                if (n.NativeArgumentMap is { } ctorMap)
+                    return $"native.constructor.mapped<{n.Constructor.FullName};{string.Join(",", ctorMap)}>({string.Join(", ", n.Arguments.Select(a => Print(a, m)))})";
                 return $"new {(n.DeclaringType ?? n.Constructor.DeclaringType.Sig).ShortName}({string.Join(", ", n.Arguments.Select(a => Print(a, m)))})";
             case HNewArray na: return $"new {na.ElementType.ShortName}[{Print(na.Length, m)}]";
             case HTypeExpr t:

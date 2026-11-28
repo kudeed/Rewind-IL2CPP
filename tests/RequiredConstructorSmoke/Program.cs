@@ -105,3 +105,25 @@ foreach (string exceptionName in new[] { "System.InvalidOperationException", "Sy
     Check(!Direct(Site()), "Ambiguous native constructor target must not be guessed");
 }
 Console.WriteLine("DIRECT_ORIGINAL_CONSTRUCTOR_PASS exact-method argument-identity wrong-receiver base-class virtual self-argument effectful-argument address-escape ambiguity");
+
+// Original signatures, synthetic HIR solely exercising the real terminal proof entry.
+var triangle160=model.Methods.Single(m=>m.Index==62619);
+var vector160=triangle160.Parameters[3].Type.Definition!;
+var vectorCtor160=vector160.Methods.Single(m=>m.IsConstructor&&m.Parameters.Length==3&&m.Parameters.All(p=>ReferenceEquals(p.Type,floatType)));
+var vectorBody160=new HMethod{Method=vectorCtor160,Blocks=[new HBlock{Statements=vector160.Fields.Where(f=>!f.IsStatic&&f.Type==floatType).OrderBy(f=>f.Offset).Select((f,i)=>(HStmt)new HAssign(new HField{Object=new HArg(-1),Field=f,Type=f.Type},new HArg(i){Type=floatType})).Append(new HReturn(null)).ToList()}]};
+var triangleBody160=new HMethod{Method=triangle160,Blocks=[new HBlock{Statements=[new HReturn(null)]}]};
+HMethod? Body160(MethodDef m)=>ReferenceEquals(m,triangle160)?triangleBody160:ReferenceEquals(m,vectorCtor160)?vectorBody160:null;
+(HMethod Body,HNewObject Creation,HVar Temp) Case160()
+{
+ var temp=new HVar{Name="omittedVector",Type=vector160.Sig};
+ var value=new HNewObject{Constructor=vectorCtor160,DeclaringType=vector160.Sig,Type=vector160.Sig,Arguments=Enumerable.Range(0,3).Select(_=>(HExpr)new HOpaque("undefined"){Type=floatType}).ToArray()};
+ var creation=new HNewObject{Constructor=triangle160,DeclaringType=triangle160.DeclaringType.Sig,Type=triangle160.DeclaringType.Sig,Arguments=[new HArg(0),new HArg(1),new HArg(2),new HLocal(temp){Type=temp.Type},new HArg(4)]};
+ var body=new HMethod{Method=model.Methods.Single(m=>m.Index==62622),Blocks=[new HBlock{Statements=[new HAssign(new HLocal(temp),value),new HEval(creation),new HReturn(null)]}]};
+ return(body,creation,temp);
+}
+var positive160=Case160();Check(ConstructorArgumentElision.Run(positive160.Body,Body160)==1&&positive160.Creation.NativeArgumentMap!.SequenceEqual(new[]{0,1,2,4})&&positive160.Body.Blocks[0].Statements.Count==2,"Exact unused constructor argument removes only pure single-use materialization");
+var live160=Case160();triangleBody160.Blocks[0].Statements.Insert(0,new HEval(new HArg(3)));Check(ConstructorArgumentElision.Run(live160.Body,Body160)==0,"Used original formal never elided");triangleBody160.Blocks[0].Statements.RemoveAt(0);
+var alias160=Case160();alias160.Body.Blocks[0].Statements.Add(new HEval(new HAddressOf(new HLocal(alias160.Temp))));Check(ConstructorArgumentElision.Run(alias160.Body,Body160)==0,"Escaping materialization cannot disappear");
+var effect160=Case160();vectorBody160.Blocks[0].Statements.Insert(0,new HThrow(new HConst(null,null)));Check(ConstructorArgumentElision.Run(effect160.Body,Body160)==0,"Throwing value constructor cannot disappear");vectorBody160.Blocks[0].Statements.RemoveAt(0);
+var intervening160=Case160();intervening160.Body.Blocks[0].Statements.Insert(1,new HEval(new HConst(1,floatType)));Check(ConstructorArgumentElision.Run(intervening160.Body,Body160)==0,"No movement across intervening statement");
+Console.WriteLine("CONSTRUCTOR_ARGUMENT_HIR_PASS");
