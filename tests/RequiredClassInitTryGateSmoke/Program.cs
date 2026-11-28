@@ -21,6 +21,7 @@ var handler = new Block { Id = 5, Scope = 1 }; var reloads = new Block { Id = 6 
 var fn = new Function { Blocks = [entry, loop, head, gate, body, handler, reloads, hot], TryRegions = [new TryRegionInfo { Index = 0, Outer = -1 }] };
 Edge(entry, head); Edge(loop, head); Edge(head, hot); Edge(head, gate);
 Edge(gate, handler); Edge(gate, body); Edge(body, reloads); Edge(reloads, hot);
+Edge(hot, loop);
 var stack = new Node { Op = Op.Param, Type = VT.I64, Imm = 31 };
 var klass = new Node { Op = Op.SlotValue, Type = VT.I64, Imm = 0x5340000 };
 var unknownPointer = new Node { Op = Op.Param, Type = VT.I64, Imm = 1 };
@@ -86,4 +87,28 @@ var externalProjection = new Node { Op = Op.Proj, Type = VT.I64, Imm = CallResul
 dispose.In = [externalProjection];
 Check(!Match(), "A globally referenced projection outside block node lists must also reject"); dispose.In = [unknownPointer];
 Check(Match() && output.In[0] == snapshot, "All restored original effects and exact path values must prove");
-Console.WriteLine("CLASS_INIT_TRY_GATE_PASS original-EH-parent preserved-handler Dispose Resume scalar-phi edges width alias call outputs deferred-proof no-CFG-mutation");
+// The actual 26345/29905 invariant is a second scalar whose hot Phi returns
+// through the loop without another store. Its original entry load anchors
+// the value, while both hot and cold back edges preserve it.
+var invariantSlot = BeforeTerm(entry, Op.Add, VT.I64, stack, C(-56));
+var initialInvariant = BeforeTerm(entry, Op.Load, VT.I32, invariantSlot);
+var loopInvariant = N(head, Op.Phi, VT.I32, initialInvariant, initialInvariant);
+var invariantReload = BeforeTerm(reloads, Op.Load, VT.I32, invariantSlot);
+var invariantOutput = N(hot, Op.Phi, VT.I32, loopInvariant, invariantReload);
+loopInvariant.In[1] = invariantOutput;
+Check(Match(), "Original entry load anchors a genuinely cyclic invariant Phi across both metadata guard edges");
+var changeInvariant = BeforeTerm(loop, Op.Store, VT.None, invariantSlot, C(7, VT.I32));
+Check(!Match(), "A changed invariant on the loop edge must reject"); loop.Nodes.Remove(changeInvariant);
+changeInvariant = BeforeTerm(loop, Op.Store, VT.None, invariantSlot, C(7, VT.I16));
+Check(!Match(), "A partial invariant overwrite must reject even in an anchored loop"); loop.Nodes.Remove(changeInvariant);
+changeInvariant = BeforeTerm(loop, Op.Store, VT.None, unknownPointer, C(7, VT.I32));
+Check(!Match(), "An unknown alias on a cyclic edge must reject"); loop.Nodes.Remove(changeInvariant);
+extraCall = BeforeTerm(loop, Op.Call, VT.None, klass); extraCall.Aux = new CallInfo();
+Check(!Match(), "An unknown call on a cyclic edge must reject"); loop.Nodes.Remove(extraCall);
+loopInvariant.In[0] = C(3, VT.I32);
+Check(!Match(), "An entry value different from the actual invariant load cannot anchor a cycle"); loopInvariant.In[0] = initialInvariant;
+head.Preds.Remove(entry); entry.Succs.Remove(head); snapshot.In = [increment]; loopInvariant.In = [invariantOutput];
+Check(!Match(), "A closed invariant cycle with no original entry anchor must reject");
+head.Preds.Insert(0, entry); entry.Succs.Add(head); snapshot.In = [initial, increment]; loopInvariant.In = [initialInvariant, invariantOutput];
+Check(Match(), "Restored anchored cyclic invariants preserve all original values and effects");
+Console.WriteLine("CLASS_INIT_TRY_GATE_PASS original-EH-parent preserved-handler Dispose Resume scalar-phi edges width alias call outputs deferred-proof anchored-cycles uninitialized-cycle-rejected no-CFG-mutation");

@@ -68,10 +68,51 @@ public sealed partial class Normalizer
             ClassInitFrameOffset(reload.In[0], stackPointer, resolve) is not int offset) return false;
         int end = target.Nodes.IndexOf(reload);
         if (end < 0) return false;
-        var active = new HashSet<(Block, int, Node)>();
-        var done = new HashSet<(Block, int, Node)>();
+        var pending = new Queue<(Block Block, int Stop, Node Expected)>();
+        var dependencies = new Dictionary<(Block Block, int Stop, Node Expected), List<(Block Block, int Stop, Node Expected)>>();
+        var anchors = new HashSet<(Block Block, int Stop, Node Expected)>();
         int budget = 128, width = reload.Type.Bytes();
-        return Visit(target, end, snapshot);
+        var root = (Block: target, Stop: end, Expected: snapshot);
+        pending.Enqueue(root);
+        while (pending.TryDequeue(out var key))
+        {
+            if (dependencies.ContainsKey(key)) continue;
+            if (--budget < 0 || key.Expected.Type != reload.Type ||
+                key.Block.Scope != target.Scope && transparentTryBody?.Invoke(key.Block) != true) return false;
+            var inputs = new List<(Block Block, int Stop, Node Expected)>();
+            dependencies.Add(key, inputs);
+            if (!Scan(key.Block, key.Stop, key.Expected, out bool anchored, out bool previousReload)) return false;
+            if (anchored)
+            {
+                // The same load on a previous iteration is a back-edge
+                // dependency, never evidence of original initialization.
+                if (previousReload) { inputs.Add(root); pending.Enqueue(root); }
+                else anchors.Add(key);
+                continue;
+            }
+            if (key.Block.Preds.Count == 0) return false;
+            bool merged = key.Expected.Op == Op.Phi && ReferenceEquals(key.Expected.Block, key.Block);
+            if (merged && key.Expected.In.Length != key.Block.Preds.Count) return false;
+            for (int i = 0; i < key.Block.Preds.Count; i++)
+            {
+                Block pred = key.Block.Preds[i];
+                var input = (pred, pred.Nodes.Count, resolve(merged ? key.Expected.In[i] : key.Expected));
+                inputs.Add(input); pending.Enqueue(input);
+            }
+        }
+        // A loop-invariant stack value can feed its own Phi on the back edge.
+        // Validate every edge and effect first, then require every obligation
+        // to reach an exact original load/store anchor. An uninitialized cycle
+        // or a cycle disconnected from an anchor never supplies a value.
+        var consumers = dependencies.Keys.ToDictionary(k => k, _ => new List<(Block Block, int Stop, Node Expected)>());
+        foreach (var (consumer, inputs) in dependencies)
+            foreach (var input in inputs) consumers[input].Add(consumer);
+        var grounded = new HashSet<(Block Block, int Stop, Node Expected)>(anchors);
+        pending = new(anchors);
+        while (pending.TryDequeue(out var anchor))
+            foreach (var consumer in consumers[anchor])
+                if (grounded.Add(consumer)) pending.Enqueue(consumer);
+        return grounded.Count == dependencies.Count;
 
         bool SameValue(Node value, Node expected)
         {
@@ -79,19 +120,15 @@ public sealed partial class Normalizer
             return ReferenceEquals(value, expected) || value.Type == expected.Type && value.IsConst && expected.IsConst && value.UImm == expected.UImm;
         }
 
-        bool Visit(Block block, int stop, Node expected)
+        bool Scan(Block block, int stop, Node expected, out bool anchored, out bool previousReload)
         {
-            expected = resolve(expected);
-            var key = (block, stop, expected);
-            if (done.Contains(key)) return true;
-            if (--budget < 0 || expected.Type != reload.Type ||
-                block.Scope != target.Scope && transparentTryBody?.Invoke(block) != true || !active.Add(key)) return false;
+            anchored = false; previousReload = false;
             for (int i = stop - 1; i >= 0; i--)
             {
                 Node node = block.Nodes[i];
                 if (!node.Dead && ReferenceEquals(node, expected) && node.Op == Op.Load && node.Type == reload.Type &&
                     node.In.Length == 1 && ClassInitFrameOffset(node.In[0], stackPointer, resolve) == offset)
-                { active.Remove(key); done.Add(key); return true; }
+                { anchored = true; previousReload = ReferenceEquals(node, reload); return true; }
                 if (node.Dead || !node.IsEffect || node.Op is Op.Load or Op.Jump or Op.Branch || runtimeOnly(node)) continue;
                 if (node.Op != Op.Store || node.In.Length != 2 ||
                     node.In[1].Type.Bytes() is not (1 or 2 or 4 or 8) ||
@@ -99,14 +136,9 @@ public sealed partial class Normalizer
                 int bytes = node.In[1].Type.Bytes();
                 if ((long)at + bytes <= offset || (long)offset + width <= at) continue;
                 if (at != offset || bytes != width || !SameValue(node.In[1], expected)) return false;
-                active.Remove(key); done.Add(key); return true;
+                anchored = true; return true;
             }
-            if (block.Preds.Count == 0) return false;
-            bool merged = expected.Op == Op.Phi && ReferenceEquals(expected.Block, block);
-            if (merged && expected.In.Length != block.Preds.Count) return false;
-            for (int i = 0; i < block.Preds.Count; i++)
-                if (!Visit(block.Preds[i], block.Preds[i].Nodes.Count, merged ? expected.In[i] : expected)) return false;
-            active.Remove(key); done.Add(key); return true;
+            return true;
         }
     }
 }

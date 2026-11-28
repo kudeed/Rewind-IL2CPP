@@ -38,7 +38,8 @@ public sealed partial class HirBuilder
             // normal typed copy. Missing or differently typed storage requires
             // complete original zero writes, including all later overwrites.
             if (!_frameTypes.TryGetValue(at, out TypeSig? held) || held.Key != field.Type.Key)
-                if (!ProvenZeroCopyRange(source, field.Offset - offset, field.Size)) return false;
+                if (!ProvenZeroCopyRange(source, field.Offset - offset, field.Size) &&
+                    !ProvenCompatibleFieldCopy(source, field.Offset - offset, field.Type, field.Size)) return false;
             end = (long)field.Offset + field.Size;
         }
         if (end < (long)offset + size && !ZeroFieldRangeGap(owner, source, offset, checked((int)end), checked((int)((long)offset + size - end)))) return false;
@@ -51,6 +52,10 @@ public sealed partial class HirBuilder
                 if (!IsFixedNativeStorage(type)) return false;
                 if (at < source || (long)at + extent.Size > (long)source + size) return false;
                 if (fields.Any(f => at == source + f.Offset - offset && type.Key == f.Type.Key && extent.Size == f.Size)) continue;
+                if (fields.Any(f => at >= source + f.Offset - offset &&
+                    (long)at + extent.Size <= (long)source + f.Offset - offset + f.Size &&
+                    CompatibleCopiedFrameView(f.Type, at - source - f.Offset + offset, type, extent.Size) &&
+                    ProvenCompatibleFieldCopy(source, f.Offset - offset, f.Type, f.Size))) continue;
                 if (!ProvenZeroCopyRange(source, at - source, extent.Size)) return false;
             }
         bool changed = fields.Any(f => !_frameTypes.TryGetValue(checked(source + f.Offset - offset), out TypeSig? held) || held.Key != f.Type.Key) ||
@@ -78,6 +83,25 @@ public sealed partial class HirBuilder
         }
         return true;
     }
+    private bool ProvenCompatibleFieldCopy(int source, int offset, TypeSig fieldType, int size)
+    {
+        if (!IsStructType(fieldType) || Open(fieldType) || !IsFixedNativeStorage(fieldType) ||
+            _p.Layouts.SizeOf(fieldType) is not { Known: true, Size: > 0 } fieldLayout || fieldLayout.Size != size) return false;
+        int start = checked(source + offset);
+        bool existingView = false;
+        foreach (var views in new[] { _frameTypes, RefinedFrameTypes })
+            foreach (var (at, type) in views)
+            {
+                var extent = _p.Layouts.SizeOf(type);
+                if (!extent.Known || extent.Size <= 0) return false;
+                if (at >= (long)start + size || (long)at + extent.Size <= start) continue;
+                if (at < start || (long)at + extent.Size > (long)start + size || !IsFixedNativeStorage(type) ||
+                    !CompatibleCopiedFrameView(fieldType, at - start, type, extent.Size)) return false;
+                existingView = true;
+            }
+        return existingView && ProvenInitializedFieldCopyRange(source, offset, size);
+    }
+
     private bool ZeroFieldRangeGap(TypeSig owner, int source, int copiedOffset, int gapOffset, int bytes)
     {
         // Unnamed fixed-buffer/explicit-size storage is data, not padding.

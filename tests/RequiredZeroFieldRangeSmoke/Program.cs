@@ -121,4 +121,59 @@ foreach (TypeSig sparse in new[] { SparseOwner("ExplicitTail210", -2101, false),
         "Explicit trailing data and large inter-field data gaps must never be discarded");
 }
 var foreign = Example(6216, 696, own: false); Check(!Emit(foreign.Builder, foreign.Copy, 696), "Foreign nonpublic member must not be exposed");
+// Actual29800 can retain only NativeArray.m_Buffer as a pointer view.
+// The other native header bytes are original zero stores, not an invented size.
+var partialHeader = Example(6112, 104);
+Frames(partialHeader.Builder)[-16384 + 88] = model.Sigs.Pointer(model.Sigs.Primitive(Il2CppTypeEnum.Void));
+var headerAt = partialHeader.Fn.NewNode(Op.Add, VT.I64, partialHeader.Block, partialHeader.Source, C(88));
+var headerWrite = partialHeader.Fn.NewNode(Op.Store, VT.None, partialHeader.Block, headerAt, C(0x12345678));
+partialHeader.Block.Nodes.Insert(partialHeader.Block.Nodes.Count - 1, headerAt);
+partialHeader.Block.Nodes.Insert(partialHeader.Block.Nodes.Count - 1, headerWrite);
+Check(!Emit(partialHeader.Builder, partialHeader.Copy, 104) && partialHeader.Builder.FrameTypesRefined,
+    "Exact native pointer subfield plus complete original writes must refine the containing header");
+Check(Frames(partialHeader.Builder)[-16384 + 88].Key == tailField.Type.Key,
+    "Header field must be its exact original closed NativeArray type");
+var uninitializedHeader = Example(6112, 104);
+Frames(uninitializedHeader.Builder)[-16384 + 88] = model.Sigs.Pointer(model.Sigs.Primitive(Il2CppTypeEnum.Void));
+uninitializedHeader.Block.Nodes.Single(n => n.Op == Op.Call && n.Aux is CallInfo { Intrinsic: "memset" }).In[2] = C(88);
+var incompleteAt = uninitializedHeader.Fn.NewNode(Op.Add, VT.I64, uninitializedHeader.Block, uninitializedHeader.Source, C(88));
+var incompleteWrite = uninitializedHeader.Fn.NewNode(Op.Store, VT.None, uninitializedHeader.Block, incompleteAt, C(0x12345678));
+uninitializedHeader.Block.Nodes.Insert(uninitializedHeader.Block.Nodes.Count - 1, incompleteAt);
+uninitializedHeader.Block.Nodes.Insert(uninitializedHeader.Block.Nodes.Count - 1, incompleteWrite);
+Check(!Emit(uninitializedHeader.Builder, uninitializedHeader.Copy, 104) && !uninitializedHeader.Builder.FrameTypesRefined,
+    "Missing native length/allocator bytes are not default values");
+var integerHeader = Example(6112, 104);
+Frames(integerHeader.Builder)[-16384 + 88] = model.Sigs.Primitive(Il2CppTypeEnum.I8);
+var integerAt = integerHeader.Fn.NewNode(Op.Add, VT.I64, integerHeader.Block, integerHeader.Source, C(88));
+var integerWrite = integerHeader.Fn.NewNode(Op.Store, VT.None, integerHeader.Block, integerAt, C(0x12345678));
+integerHeader.Block.Nodes.Insert(integerHeader.Block.Nodes.Count - 1, integerAt);
+integerHeader.Block.Nodes.Insert(integerHeader.Block.Nodes.Count - 1, integerWrite);
+Check(!Emit(integerHeader.Builder, integerHeader.Copy, 104) && !integerHeader.Builder.FrameTypesRefined,
+    "Nonzero integer view is not evidence of a native pointer field");
+// Actual original struct receiver ABI uses Type=ShadowStepJob + Role.This,
+// not ByRefSig, although the value is passed by address in the native call.
+var receiverCase = Example(0, 6100);
+var originalMethod = model.Methods.Single(m => m.Index == 29786);
+Check(originalMethod.Name == "GenerateCapsuleFeatureContacts" && originalMethod.DeclaringType == job.Definition,
+    "Original managed receiver identity changed");
+var receiverAddress = receiverCase.Fn.NewNode(Op.Add, VT.I64, receiverCase.Block,
+    receiverCase.Fn.Params[receiverCase.Fn.Regs.StackPointer], C(-8192));
+var call = receiverCase.Fn.NewNode(Op.Call, VT.None, receiverCase.Block, receiverAddress,
+    receiverCase.Fn.NewNode(Op.Param, VT.I64, null), receiverCase.Fn.NewNode(Op.Param, VT.I64, null),
+    receiverCase.Fn.NewNode(Op.Param, VT.I64, null));
+call.Aux = new CallInfo { Target = originalMethod.Address,
+    Slots = Enumerable.Range(0, 4).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)).ToList() };
+receiverCase.Block.Nodes.Add(receiverAddress); receiverCase.Block.Nodes.Add(call);
+bool ReceiverPaddingSafe() => (bool)typeof(HirBuilder).GetMethod("PartialPaddingUnobserved", access)!.Invoke(
+    receiverCase.Builder, [-8192, job, 0, 6100])!;
+Check(!ReceiverPaddingSafe(), "Exact struct-this ABI alone does not prove its body cannot observe padding");
+var originalInfo = (CallInfo)call.Aux!;
+originalInfo.Target = 0x100;
+Check(!ReceiverPaddingSafe(), "Unknown native call does not inherit typed receiver semantics");
+originalInfo.Target = originalMethod.Address;
+originalInfo.Indirect = true;
+Check(!ReceiverPaddingSafe(), "Unknown indirect target cannot establish a typed receiver");
+originalInfo.Indirect = false;
+originalInfo.Slots[0] = new ArgSlot(ArgSlotKind.IntReg, 1);
+Check(!ReceiverPaddingSafe(), "A different byref owner cannot masquerade as struct-this");
 Console.WriteLine("PASS exact zero field ranges and refusal boundaries");
