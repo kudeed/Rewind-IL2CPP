@@ -54,6 +54,8 @@ public sealed partial class HirBuilder
             if (!lexical.Add(type) || lexical.Count > 8) return null;
             if (type.GenericParameters.Length == 0 && !Chain(type, staticOwners)) return null;
         }
+        foreach (TypeDef initialized in CopyInitializedOwners(call))
+            if (!Chain(initialized, staticOwners) || staticOwners.Count > 32) return null;
         for (int position = 0; position < _fn.Regs.IntArgs.Length; position++)
         {
             if (IntAt(call, position) is not { } input) continue;

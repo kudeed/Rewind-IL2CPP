@@ -44,6 +44,27 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    private bool CopyInitializationPrecedes(CopyInitialization boundary, Node call)
+    {
+        Node at = boundary.Node;
+        if (_cfg == null || call.Block == null || !_cfg.IsReachable(call.Block) ||
+            at.Dead || at.Block == null || boundary.Type.ContainsGenericParameter ||
+            !boundary.Block.Statements.Contains(boundary.Statement) ||
+            !_cfg.IsReachable(at.Block) || !_cfg.Dominates(at.Block, call.Block)) return false;
+        return !ReferenceEquals(at.Block, call.Block) || _position.TryGetValue(at, out int before) &&
+            _position.TryGetValue(call, out int after) && before < after;
+    }
+
+    private IEnumerable<TypeDef> CopyInitializedOwners(Node call)
+    {
+        // A preserved runtime class-initialization boundary supplies an exact declaration even
+        // when the copied static function receives only integer pieces of value-type arguments.
+        // This only nominates an owner; complete body identity still decides every candidate.
+        foreach (CopyInitialization boundary in _copyInitializations.Values)
+            if (boundary.Type.Definition is { GenericParameters.Length: 0 } owner &&
+                CopyInitializationPrecedes(boundary, call)) yield return owner;
+    }
+
     private bool CopyInitializersEstablished(Node call, MethodDef method, out Node[] boundaries)
     {
         boundaries = [];
@@ -58,12 +79,8 @@ public sealed partial class HirBuilder
             foreach (CopyInitialization boundary in _copyInitializations.Values)
             {
                 Node at = boundary.Node;
-                if (at.Dead || at.Block == null || boundary.Type.ContainsGenericParameter ||
-                    !ReferenceEquals(boundary.Type.Definition, type) ||
-                    !boundary.Block.Statements.Contains(boundary.Statement) ||
-                    !_cfg.IsReachable(at.Block) || !_cfg.Dominates(at.Block, call.Block)) continue;
-                if (ReferenceEquals(at.Block, call.Block) && (!_position.TryGetValue(at, out int before) ||
-                    !_position.TryGetValue(call, out int after) || before >= after)) continue;
+                if (!ReferenceEquals(boundary.Type.Definition, type) ||
+                    !CopyInitializationPrecedes(boundary, call)) continue;
                 found = at;
                 break;
             }
