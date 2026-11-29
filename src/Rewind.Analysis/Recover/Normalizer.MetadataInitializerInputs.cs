@@ -43,7 +43,7 @@ public sealed partial class Normalizer
                 }
             }
             if (!valid || argumentIndex < 0 || call.In[argumentIndex] is not { Type: VT.I64 } argument ||
-                !InvariantInteger(argument, out ulong address) || !IsMetadataSlot(address))
+                !MetadataSlotAddress(argument, out _))
                 continue;
 
             cores ??= MetadataInitializerInputCores();

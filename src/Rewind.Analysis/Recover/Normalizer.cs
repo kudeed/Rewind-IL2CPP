@@ -391,13 +391,15 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         {
             foreach (Node n in b.Nodes)
             {
-                if (n.Op != Op.Load || n.Type != VT.I64) continue;
-                if (!n.In[0].IsConst)
+                if (n.Dead || n.Op != Op.Load || n.Type != VT.I64 || n.In.Length != 1) continue;
+                Node address = Resolve(n.In[0]);
+                ulong va;
+                if (address.IsConst) va = address.UImm;
+                else if (!OrdinaryMetadataSlotRead(n) || !MetadataSlotAddress(address, out va))
                 {
-                    if (!n.Dead && IsSlotChoice(Resolve(n.In[0]), 0, [])) chosen.Add(n);
+                    if (IsSlotChoice(address, 0, [])) chosen.Add(n);
                     continue;
                 }
-                ulong va = (ulong)n.In[0].Imm;
                 if (!IsMetadataSlot(va)) continue;
                 _replace[n] = SlotValue(va);
                 n.Dead = true;

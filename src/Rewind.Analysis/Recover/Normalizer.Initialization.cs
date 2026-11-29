@@ -169,7 +169,7 @@ public sealed partial class Normalizer
                 if (node.Op == Op.Load)
                 {
                     if (InvariantInteger(node, out _)) continue;
-                    if (node.Type == VT.I64 && InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot)) continue;
+                    if (MetadataPointerSlot(node, out ulong slot) && IsMetadataSlot(slot)) continue;
                     if (InitializedPrivateStackRead(node, guard)) continue;
                     return InitializationReject("class-path/unproved-load", node, block);
                 }
@@ -324,7 +324,7 @@ public sealed partial class Normalizer
     private bool IsMetadataInitializer(Node call)
     {
         if (call.Op != Op.Call || call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
-            IntArg(call, 0) is not { } argument || !InvariantInteger(argument, out ulong slot) || !IsMetadataSlot(slot)) return false;
+            IntArg(call, 0) is not { } argument || !MetadataSlotAddress(argument, out _)) return false;
         if (HelperOf(call) is HelperKind.MetadataInit or HelperKind.MetadataInitInline) return true;
         NativeImage image = program.Model.Image;
         if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8) return false;

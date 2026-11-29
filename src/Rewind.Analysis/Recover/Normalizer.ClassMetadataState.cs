@@ -33,8 +33,8 @@ public sealed partial class Normalizer
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
                 if (node.Op == Op.Load && node.In.Length == 1)
                 {
-                    if (InvariantInteger(node, out _) || node.Type == VT.I64 &&
-                        InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot) ||
+                    if (InvariantInteger(node, out _) ||
+                        MetadataPointerSlot(node, out ulong slot) && IsMetadataSlot(slot) ||
                         InitializedPrivateStackRead(node, guard)) continue;
                     // Native register allocation may reload ordinary state after the slow helper. Do not
                     // move these loads, match them to earlier values, or use them on the CLR-ready edge.
@@ -67,7 +67,9 @@ public sealed partial class Normalizer
         value = Resolve(value);
         slot = 0;
         if (value is { Op: Op.SlotValue, Type: VT.I64 }) { slot = value.UImm; return true; }
-        return value is { Op: Op.Load, Type: VT.I64, In.Length: 1 } && InvariantInteger(value.In[0], out slot);
+        return value is { Op: Op.Load, Type: VT.I64, In.Length: 1 } &&
+            (InvariantInteger(value.In[0], out slot) ||
+             OrdinaryMetadataSlotRead(value) && MetadataSlotAddress(value.In[0], out slot));
     }
 
     /// <summary>Exact TypeInfo or MethodInfo::klass provenance; no ordinary object/pointer load is a class.</summary>
