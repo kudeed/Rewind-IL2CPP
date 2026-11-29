@@ -17,3 +17,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("InterfaceTypeTestSmoke")]
 
 [assembly: InternalsVisibleTo("Arm64CompareExchangeShapeSmoke")]
+
+[assembly: InternalsVisibleTo("Arm64ExceptionChainSmoke")]

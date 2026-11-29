@@ -2805,7 +2805,9 @@ public sealed partial class HirBuilder
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type is not SzArraySig array || a1 == null) break;
-                if (helper.ArrayLengthNeedsRangeProof && !ProvenArrayAllocationLength(a1, helper.ArrayLengthUInt32))
+                bool guardedLength = helper.ArrayLengthNeedsRangeProof &&
+                    !ProvenArrayAllocationLength(a1, helper.ArrayLengthUInt32);
+                if (guardedLength && !ArrayAllocationRangeProof.IsBounded(_fn, _cfg, call, a1, helper.ArrayLengthUInt32))
                 {
                     Problem("array allocation effective length is not proved within 0..Int32.MaxValue");
                     break;
@@ -2813,6 +2815,7 @@ public sealed partial class HirBuilder
                 HExpr length = IntValue(a1);
                 if (helper.ArrayLengthUInt32) length = new HConv(HConvKind.U4, length) { Type = _uint };
                 FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
+                if (guardedLength && !tail) _rangeLengthArrayAccepted = true;
                 return;
             }
             case HelperKind.Box:
@@ -3067,6 +3070,11 @@ public sealed partial class HirBuilder
                 FinishCall(call, NewException("System.OverflowException"), ReturnKind.Integer, _object, tail);
                 return;
             case HelperKind.GetArrayTypeMismatchException:
+                if (helper.ArrayMismatchFactoryCallerProof)
+                {
+                    if (!TryEmitArrayMismatchFactory(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
+                    return;
+                }
                 FinishCall(call, NewException("System.ArrayTypeMismatchException"), ReturnKind.Integer, _object, tail);
                 return;
             case HelperKind.GetIndexOutOfRangeException:

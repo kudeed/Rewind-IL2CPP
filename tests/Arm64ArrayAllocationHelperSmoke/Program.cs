@@ -24,8 +24,19 @@ internal static class Program
     internal const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static int _checks;
     internal static void Check(bool condition, string text) { if (!condition) throw new Exception(text); _checks++; }
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--b14-array-range-only" }))
+        {
+            ArrayAllocationRangeCases.Run();
+            return;
+        }
+        if (args.SequenceEqual(new[] { "--b14-array-address-only" }))
+        {
+            ArrayInteriorAddressCases.Run();
+            return;
+        }
+        if (args.Length != 0) throw new ArgumentException("Expected --b14-array-range-only, --b14-array-address-only or no arguments");
         using JsonDocument data = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement fixture = data.RootElement;
         var image = new FixtureImage(fixture);
@@ -231,7 +242,7 @@ internal sealed class FixtureImage : NativeImage
     }
 }
 
-internal sealed class FnFixture
+internal sealed partial class FnFixture
 {
     internal const long SlotAddress=0x6000;
     internal readonly Il2CppModel Model;

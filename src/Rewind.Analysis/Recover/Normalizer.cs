@@ -1442,6 +1442,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         }
         else if (calls.Count == 2 && HelperOf(calls[1]) == HelperKind.Throw)
         {
+            // New factory discovery is not yet a proof of this caller's live lanes,
+            // thrown operand, or an equivalent implicit array store check.
+            if (calls[0].Aux is CallInfo factory &&
+                program.Resolve(factory.Target).Helper?.ArrayMismatchFactoryCallerProof == true) return ThrowKind.None;
             switch (HelperOf(calls[0]))
             {
                 // Overflow checks are NOT implicit in ordinary IL arithmetic: they stay, as an explicit

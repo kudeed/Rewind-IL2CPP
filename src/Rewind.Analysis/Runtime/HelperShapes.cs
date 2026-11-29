@@ -45,6 +45,9 @@ public static class HelperShapes
             }
             if (!NoArm64Exceptions && (AddArm64TypedExceptionStubs(model, context, helpers) + AddArm64ExceptionStubs(model, context, helpers)) is > 0 and var exceptions)
                 found.Add($"{exceptions} exception throwers");
+            if (!NoArm64Exceptions && Arm64ArrayMismatchFactoryShape.Add(model.Image, context.IsManaged, helpers,
+                    context.FunctionStarts) is > 0 and var exceptionFactories)
+                found.Add($"{exceptionFactories} complete null-message exception factories with caller proof");
             if (Arm64RuntimeDispatchShapes.AddClassInitializers(model, context, helpers) is > 0 and var classInitializers)
                 found.Add($"{classInitializers} one-argument class metadata initializers");
             if (!NoAccessors && AddArm64ArrayAccessors(model, context, helpers) is > 0 and var arrayStores)
@@ -82,7 +85,8 @@ public static class HelperShapes
                 // through a branch prefix whose complete function may contain other behavior.
                 if (info.ManagedStoreBarrierOnly && !Arm64MarkOnlyWriteBarrierShape.HasCompleteAliasExtent(model.Image.FunctionTable, start)) continue;
                 // This effectful contract owns its complete B-only alias proof in its discovery rule.
-                if (info.Kind == HelperKind.InterfaceInvokeDataEntry || info.ReferenceAtomicCallerProof) continue;
+                if (info.Kind == HelperKind.InterfaceInvokeDataEntry || info.ReferenceAtomicCallerProof ||
+                    info.ArrayMismatchFactoryCallerProof) continue;
                 HelperInfo? alias = stub.Kind switch
                 {
                     // A branch is the helper itself.

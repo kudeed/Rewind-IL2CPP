@@ -132,6 +132,8 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool ManagedStoreBarrierOnly { get; init; }
     /// <summary>Complete reference CAS plus mark-only barrier; retain unknown physical result lanes until typed caller proof.</summary>
     public bool ReferenceAtomicCallerProof { get; init; }
+    /// <summary>Complete null-message exception factory; preserve native result lanes until a typed caller proof.</summary>
+    public bool ArrayMismatchFactoryCallerProof { get; init; }
     /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
     public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }

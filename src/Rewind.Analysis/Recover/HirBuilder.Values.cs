@@ -2692,6 +2692,8 @@ public sealed partial class HirBuilder
             switch (place)
             {
                 case PLocation loc:
+                    if (!RangeLengthArrayAddressIsSafe(n, a, loc.Location))
+                        return RawRangeArrayAddress(n);
                     if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig pointerType)
                     {
                         RecordPointerElementSnapshot(n, a, pointerType);

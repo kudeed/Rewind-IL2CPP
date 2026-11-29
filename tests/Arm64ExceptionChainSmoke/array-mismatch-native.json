@@ -1,0 +1,106 @@
+{
+  "source_native": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+  "functions": [
+    {
+      "address": 32515120,
+      "length": 4,
+      "sha256": "ee9a4d221f94e8969ebd18896c3dc333f1d2441fb2b72e43c4885a80f0636062",
+      "bytes": "f6650014"
+    },
+    {
+      "address": 32516564,
+      "length": 4,
+      "sha256": "de5388f91b64e0593db4d2e77878f6228ce42c615d6ce45472f1a89f9fa521be",
+      "bytes": "9e0e0014"
+    },
+    {
+      "address": 32515232,
+      "length": 4,
+      "sha256": "35abd5af389b41c83cce5c8e173b114a117c8a758ced937f5716e1ba4eab1275",
+      "bytes": "6781ff17"
+    },
+    {
+      "address": 32517492,
+      "length": 32,
+      "sha256": "8efed2b28545da72a2defa1ce056bcac26f2ba73cfc9f098b05653c073ac4af9",
+      "bytes": "fe0f1ff8e8c8ff97fe0741f8c0035fd6b732ab94ba32ab94e0031faafbffff17"
+    },
+    {
+      "address": 32517572,
+      "length": 4,
+      "sha256": "ca3b08b4b5c35cf763747e0db9afc19a19004b4f0f0f56396d734ad3f65740a2",
+      "bytes": "ba890114"
+    },
+    {
+      "address": 32619528,
+      "length": 16,
+      "sha256": "1d5017edd1914b8a506c363300721cff0e4aa9385c0882dc5545ff712d7f2388",
+      "bytes": "a86e01f0081942f9000140f9c0035fd6"
+    },
+    {
+      "address": 32531532,
+      "length": 224,
+      "sha256": "95fbe164b28f1d5c0ab6b323726dc8d5d1bb0c87a6216d9d86455f320fdac7b0",
+      "bytes": "ff8301d1fe5704a9f44f05a9f30302aaf40301aaf50300aaff7f02a9ff1b00f9e30100b4e8230091e00303aa0f100094e883403968000036e01b40f99626ab94e083c03ce80f40f9e00b803dea834039e91740f9e81b00f904000014e9031faae8031faaea031f2aeb8300914c7d01535f0100726a017fb28901899a4801889ae8a700a9e3230091e00315aae10314aae20313aab0ffff97e8834039f30300aa68000036e01b40f97b26ab94e00313aaf44f45a9fe5744a9ff830191c0035fd601000014e8834039f30300aa68000036e01b40f97026ab94e00313aa98300394"
+    },
+    {
+      "address": 32531360,
+      "length": 76,
+      "sha256": "0f437b252a3fb4c69a539b83446d015dfd72cda1307027b426cbbc04f9e330a5",
+      "bytes": "fe57bea9f44f01a9f30303aaa471ff975abbff97f40300aa3d7c0194680640f9e80000b4e00313aa95620091e71d0194e10300aae00315aa5aba0094e00314aaf44f41a9fe57c2a8c0035fd6"
+    },
+    {
+      "address": 32385596,
+      "length": 4,
+      "sha256": "358d75611b97d21316d8447f00c48b723f5c6c5abba2599046454bf4303ed301",
+      "bytes": "e5e40014"
+    },
+    {
+      "address": 32461080,
+      "length": 4,
+      "sha256": "6d9b968a3e3bff19092e549ac4bf5d88268122c184b0f0a28eeb2300ccd0d8fb",
+      "bytes": "c6000014"
+    },
+    {
+      "address": 32920748,
+      "length": 8,
+      "sha256": "ef121b03b5257bfa93e19359e50f3de0ce9adcc2d0261ba0af11196d0bea3a4c",
+      "bytes": "e1031faa01000014"
+    },
+    {
+      "address": 32533716,
+      "length": 36,
+      "sha256": "7b73267a5478e33e8aa112c586d016f4744a595390cfb23a74048c052a08f7f5",
+      "bytes": "fe0f1ff8cc5300946170fff0c270ffb0214c129142b03d91e3031faafe0741f8d6fdff17"
+    },
+    {
+      "address": 32692752,
+      "length": 4,
+      "sha256": "fcff97a43a0f3d12fa04b235f8b2076004e7e75c2f24fb82ce7d51602f0a78bc",
+      "bytes": "b164ff17"
+    },
+    {
+      "address": 32692412,
+      "length": 12,
+      "sha256": "5093c9e3cc22ae6e9e976259d75392e087c345161505c1181696d3355117d3ba",
+      "bytes": "fe0f1ff81ffc03a95660ff97"
+    }
+  ],
+  "texts": [
+    {
+      "address": 13718675,
+      "bytes": "53797374656d00"
+    },
+    {
+      "address": 13762412,
+      "bytes": "4172726179547970654d69736d61746368457863657074696f6e00"
+    }
+  ],
+  "exports": {
+    "il2cpp_get_corlib": 32515120,
+    "il2cpp_exception_from_name_msg": 32516564,
+    "il2cpp_class_from_name": 32515232,
+    "il2cpp_object_new": 32517492,
+    "il2cpp_runtime_object_init": 32517572
+  }
+}

@@ -11,7 +11,8 @@ public sealed partial class HirBuilder
     {
         // Emit can discard a redundant self-store. It cannot witness a barrier if it was not retained.
         _managedStoreBarrier = _cur.Statements.Count != 0 && ReferenceEquals(_cur.Statements[^1], assignment)
-            ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) : null;
+            ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
+              RecordManagedSingleReferenceStore(store, assignment) : null;
     }
 
     private void PreserveManagedBarrierReturns(Node call, Dictionary<int, Node> projections)
