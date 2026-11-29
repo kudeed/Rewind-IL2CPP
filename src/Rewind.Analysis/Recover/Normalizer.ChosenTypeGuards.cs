@@ -14,6 +14,7 @@ public sealed partial class Normalizer
         if (guard == null || guard.Scope != -1 || _fn.TryRegions.Count != 0) return null;
         value = Resolve(value);
         bool addresses = value is { Op: Op.Load, Type: VT.I64, Aux: null, In.Length: 1 };
+        if (addresses && !OrdinaryTableRead(value)) return null;
         Node merged = addresses ? Resolve(value.In[0]) : value;
         if (merged is not { Op: Op.Phi, Type: VT.I64, Block: { } block } || merged.Dead ||
             !ReferenceEquals(block, guard) || !block.Phis.Contains(merged) || block.Preds.Count is < 2 or > 4 ||
