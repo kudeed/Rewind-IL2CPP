@@ -8,7 +8,7 @@ namespace Rewind.Analysis.Recover;
 public sealed partial class MethodPipeline
 {
     private sealed record CompleteCopyBody(string Hir, string NativeCalls, string OriginalCalls);
-    private readonly record struct CompleteNativeCall(ulong Site, ulong Target, bool Indirect, bool NoReturn, string? Intrinsic)
+    private readonly record struct CompleteNativeCall(ulong Site, ulong Target, bool Indirect, bool NoReturn, string? Intrinsic, bool ClassInitialization = false)
     {
         public static CompleteNativeCall? Of(Node node) => node.Aux is CallInfo call
             ? new CompleteNativeCall(node.Addr, call.Target, call.Indirect, call.NoReturn, call.Intrinsic) : null;
@@ -122,12 +122,14 @@ public sealed partial class MethodPipeline
             int dependencyTranslation = _program.CompleteCopyTranslation;
             var proven = new Dictionary<(ulong Site, ulong Target), ulong>();
             bool validDependencies = true;
+            HirBuilder? finalBuilder = null;
             HMethod body;
             try
             {
                 _program.CompleteCopyTranslation = _program.Translations + 1;
                 body = BuildCore(lifted, builder =>
                 {
+                    finalBuilder = builder;
                     foreach (var (node, proof) in builder.ProvenCopyCalls)
                     {
                         if (node.Dead) continue;
@@ -149,8 +151,13 @@ public sealed partial class MethodPipeline
             {
                 _program.CompleteCopyTranslation = dependencyTranslation;
             }
-            if (_completeCopyLimited || !validDependencies || lifted.Function.Problems.Count != 0 || body.Problems.Count != 0)
-                return null;
+            if (_completeCopyLimited || !validDependencies || finalBuilder == null ||
+                lifted.Function.Problems.Count != 0 || body.Problems.Count != 0) return null;
+            // Every raw user-cctor call must be represented by its exact guard's ordered HIR action.
+            // Unconditional calls, unknown types, EH paths and lost/moved markers remain rejected.
+            foreach (CompleteNativeCall call in originalCalls)
+                if (call.ClassInitialization && !finalBuilder.PreservesCopyInitialization(body, call.Site, call.Target))
+                    return null;
             // A normalized synthetic call or an ambiguous instruction cannot retroactively rename a
             // different raw call. Every accepted dependency must have exactly its original call site.
             foreach (var dependency in proven.Keys)
@@ -186,15 +193,13 @@ public sealed partial class MethodPipeline
         foreach (Node node in function.Blocks.SelectMany(b => b.Nodes))
         {
             if (node.Dead || node.Op is not (Op.Call or Op.TailCall)) continue;
-            if (CompleteNativeCall.Of(node) is not { } call || (!call.Indirect && call.Intrinsic == null &&
-                _program.Resolve(call.Target).Helper?.Kind == HelperKind.ClassInit))
+            if (CompleteNativeCall.Of(node) is not { } call)
             {
-                // Running a user cctor is an observable effect even if normalization later removes
-                // its lazy-init diamond. Supporting it requires an ordered initialization proof.
                 _completeRawCalls[function.Address] = null;
                 return;
             }
-            calls.Add(call);
+            calls.Add(call with { ClassInitialization = !call.Indirect && call.Intrinsic == null &&
+                _program.Resolve(call.Target).Helper?.Kind == HelperKind.ClassInit });
         }
         _completeRawCalls[function.Address] = calls.ToArray();
     }

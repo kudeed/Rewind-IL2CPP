@@ -8,7 +8,6 @@ public sealed partial class HirBuilder
 {
     private sealed record CopyInitialization(Node Node, TypeSig Type, HBlock Block, HEval Statement);
     private readonly Dictionary<Node, CopyInitialization> _copyInitializations = [];
-    private readonly HashSet<Node> _usedCopyInitializations = [];
     private MethodDef? _classConstructorRunner;
     private bool _lookedForClassConstructorRunner;
 
@@ -75,10 +74,23 @@ public sealed partial class HirBuilder
         return true;
     }
 
-    private void SettleCopyInitializations()
+    internal bool PreservesCopyInitialization(HMethod body, ulong site, ulong target)
     {
-        foreach (CopyInitialization boundary in _copyInitializations.Values)
-            if (!_usedCopyInitializations.Contains(boundary.Node))
-                boundary.Block.Statements.Remove(boundary.Statement);
+        int found = 0;
+        foreach (var (marker, source) in _l.Normalization.CopyInitializationCalls)
+        {
+            if (source.Site != site || source.Target != target) continue;
+            if (!_copyInitializations.TryGetValue(marker, out CopyInitialization? boundary) || marker.Dead ||
+                !body.Blocks.Contains(boundary.Block) || !boundary.Block.Statements.Contains(boundary.Statement) ||
+                boundary.Statement.Expression is not HCall call || !ReferenceEquals(call.Method, ClassConstructorRunner()) ||
+                call.This != null || call.Virtual || call.Constrained != null || call.DeclaringType != null ||
+                call.UnusedReceiverTarget != null || call.Alternatives.Count != 0 || call.Type?.IsVoid != true ||
+                call.MethodArguments.Length != 0 || call.Arguments.Length != 1 ||
+                call.Arguments[0] is not HTypeExpr { Op: HTypeOp.TypeToken, Operand: null } token ||
+                !ReferenceEquals(token.Target, boundary.Type) || !ReferenceEquals(token.Type, call.Method.Parameters[0].Type))
+                return false;
+            found++;
+        }
+        return found == 1;
     }
 }

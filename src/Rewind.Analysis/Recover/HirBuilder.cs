@@ -1007,7 +1007,6 @@ public sealed partial class HirBuilder
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
-        SettleCopyInitializations();
         SettleNewObjects();
         SettlePhis();
         RefineArrayAddressPhis();

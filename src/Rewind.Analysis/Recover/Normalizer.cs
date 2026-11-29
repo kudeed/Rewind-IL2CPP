@@ -25,6 +25,7 @@ public sealed class NormalizeResult
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
     internal Dictionary<Node, TypeSig> CopyInitializations { get; } = [];
+    internal Dictionary<Node, (ulong Site, ulong Target)> CopyInitializationCalls { get; } = [];
 }
 
 /// <summary>

@@ -95,7 +95,6 @@ public sealed partial class HirBuilder
             found = method;
         }
         if (found == null) return null;
-        _usedCopyInitializations.UnionWith(candidates[found]);
         ProvenCopyCalls[call] = (address, found);
         _h.Notes.Add($"call target 0x{address:X} has the complete ordered body of {found.FullName}");
         return new CallTarget { Methods = [found] };

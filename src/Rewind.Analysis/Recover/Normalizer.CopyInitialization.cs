@@ -12,15 +12,11 @@ public sealed partial class Normalizer
     internal const string CopyInitializationBoundary = "rewind.class-initialization-boundary";
 
     // Keep a scheduling boundary before ordinary initialization cleanup removes the native diamond.
-    // It is only materialized in IL if a later, completely verified private copy needs this cctor
-    // to have run. Otherwise HIR drops this newly introduced marker, preserving the existing path.
+    // Keep this exact user-cctor effect in ordinary recovered methods as well as in copy proofs.
+    // Two normalized bodies must never compare equal merely because both lost their initializer.
     private void PreserveCopyInitializationBoundaries()
     {
         if (_fn.TryRegions.Count != 0 || _fn.Blocks.Any(b => b.Scope != -1) || program.Klass.CctorFinished <= 0) return;
-        bool hasUnknownCall = _fn.Blocks.SelectMany(b => b.Nodes).Any(n =>
-            !n.Dead && n.Op == Op.Call && n.Aux is CallInfo { Indirect: false, Intrinsic: null, Target: > 0 } info &&
-            program.Resolve(info.Target) is { IsManaged: false, Helper: null });
-        if (!hasUnknownCall) return;
         foreach (Block guard in _fn.Blocks)
         {
             if (guard.Scope != -1 || guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch ||
@@ -51,11 +47,20 @@ public sealed partial class Normalizer
                 tested = Resolve(tested.In[0]);
             }
             if (!exact) continue;
+            // The path proof admitted exactly one ClassInit on this same klass. Retain its original
+            // instruction identity before later cleanup removes it, for the raw-effect audit.
+            var helpers = new List<Node>();
+            for (Block path = slow; !ReferenceEquals(path, ready); path = path.Succs[0])
+                foreach (Node node in path.Nodes)
+                    if (!node.Dead && node.Op == Op.Call && HelperOf(node) == HelperKind.ClassInit) helpers.Add(node);
+            if (helpers.Count != 1 || helpers[0].Addr == 0 ||
+                helpers[0].Aux is not CallInfo { Indirect: false, Intrinsic: null, Target: > 0 } helper) continue;
             Node marker = _fn.NewNode(Op.Call, VT.None, guard);
             marker.Addr = branch.Addr;
             marker.Aux = new CallInfo { Intrinsic = CopyInitializationBoundary };
             guard.Nodes.Insert(guard.Nodes.Count - 1, marker);
             _result.CopyInitializations[marker] = type;
+            _result.CopyInitializationCalls[marker] = (helpers[0].Addr, helper.Target);
         }
     }
 
