@@ -1953,6 +1953,7 @@ public sealed partial class HirBuilder
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
                 HExpr saved = new HLocal(t) { Type = t.Type };
                 _capturedValues[n] = (v.Expr, saved);
+                RebindCapturedValue(n, v.Expr, saved);
                 _sem[n] = new SVal(saved);
                 break;
             }

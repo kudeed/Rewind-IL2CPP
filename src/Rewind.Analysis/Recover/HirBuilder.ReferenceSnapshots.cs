@@ -128,6 +128,27 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    // The same pre-cache issue applies to an array offset or owner saved as an ordinary value: a cached
+    // dependent address must not retain the old expression and reread it after the capture. Rebind copies
+    // belonging to dominated SSA users only; never change the shared expression or widen materialization.
+    private void RebindCapturedValue(Node definition, HExpr before, HExpr saved)
+    {
+        foreach (var (user, meaning) in _sem.ToArray())
+        {
+            if (ReferenceEquals(user, definition) || !ReferenceLocationIn(meaning, before)) continue;
+            bool? depends = DependsOnReference(user, definition);
+            if (depends == false) continue;
+            if (depends == true && ReferenceDefinitionDominates(definition, user))
+                _sem[user] = WithReferenceLocation(meaning, before, saved);
+            else
+            {
+                const string problem = "a cached value is not dominated by its native snapshot";
+                if (!_heldProblems.TryGetValue(user, out List<string>? problems)) _heldProblems[user] = problems = [];
+                if (!problems.Contains(problem)) problems.Add(problem);
+            }
+        }
+    }
+
     private bool ReferenceDefinitionDominates(Node definition, Node use)
     {
         if (definition.Block == null || use.Block == null) return false;
