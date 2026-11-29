@@ -144,13 +144,15 @@ public sealed partial class HirBuilder
         if (_provingUnusedNativeReceivers.Count >= 8 || !_provingUnusedNativeReceivers.Add(key)) return false;
         try
         {
-            // The raw A64 lift reconstructs catch regions, but may omit cleanup-only landing pads.
-            // Reject both kinds rather than infer anything about an unvisited exception path.
             FunctionRange? range = _p.RangeOf(method.Address);
-            bool landingPad = _m.Image is ElfImage elf && elf.ExceptionTableOf(method.Address) is { } table &&
-                              table.CallSites.Any(c => c.LandingPad != 0);
-            unused = range.HasValue && !landingPad && UnusedReceiverProof.Accepts(_p.NewLifter().Lift(method.Address),
-                method.Address, register, abi, landingPad, range, _m.Image, ForwardedReceiverUnused);
+            ItaniumExceptionTable? table = _m.Image is ElfImage elf ? elf.ExceptionTableOf(method.Address) : null;
+            // The raw managed lift may omit cleanup-only pads. An EH body therefore needs a separate
+            // complete native proof, with every pad and both selector branches still present. This
+            // changes no callee statements or exception scopes; only the unused incoming value is proved.
+            unused = range.HasValue && (table is { HasLandingPads: true }
+                ? NativeUnusedEntry.Accepts(_p, method.Address, register, abi, range.Value, table)
+                : UnusedReceiverProof.Accepts(_p.NewLifter().Lift(method.Address),
+                    method.Address, register, abi, false, range, _m.Image, ForwardedReceiverUnused));
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
