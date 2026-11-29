@@ -985,6 +985,7 @@ public sealed partial class HirBuilder
         }
 
         BindParameters();
+        PlanSharedAnyArguments();
         PlanDynamicGenericFrames();
         FindFakeBoxes();
         InferFrameTypes();
