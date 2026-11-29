@@ -12,7 +12,21 @@ public sealed partial class Normalizer
     /// Recognize only the native protector here; its successful successor, and every earlier effect, stay.
     /// This is instrumentation recognition, not forwarding an arbitrary load across a call.
     /// </summary>
-    private bool RemoveStackProtectionChecks(Func<Node, int, int>? escapeExtent)
+    internal bool CompleteStackProtectionChecks(Function fn, NormalizeResult normalization,
+        Func<Node, int, int> escapeExtent, Func<Node, int, long?> dynamicUpperExclusive)
+    {
+        // Typed invoker/storage plans become available only after HIR has resolved the real calls.
+        // Keep the first normalization's cast and initialization facts: this retry changes only a
+        // proved native protector branch, not any managed guard or earlier memory effect.
+        _fn = fn;
+        _result = normalization;
+        _b = new IrBuilder(fn);
+        _replace.Clear();
+        return RemoveStackProtectionChecks(escapeExtent, dynamicUpperExclusive);
+    }
+
+    private bool RemoveStackProtectionChecks(Func<Node, int, int>? escapeExtent,
+        Func<Node, int, long?>? dynamicUpperExclusive = null)
     {
         if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !ReferenceEquals(program.Abi.Regs, _fn.Regs) ||
             !_fn.Params.TryGetValue(A64Lifter.VarTpidr, out Node? threadPointer) ||
@@ -133,6 +147,9 @@ public sealed partial class Normalizer
                         bool exact = FrameOffset(value, out long address);
                         if (i == 0 && user.Op is Op.Load or Op.Store)
                         {
+                            // Only this exact access may use the bound. Merely deriving an address
+                            // below the fixed frame says nothing about a later write through it.
+                            if (!exact && dynamicUpperExclusive?.Invoke(user, i) is long upper && upper <= at) continue;
                             int bytes = user.Op == Op.Load ? user.Type.Bytes() : user.In[1].Type.Bytes();
                             if (!exact || bytes <= 0 || Overlap(address, bytes) && (address != at || bytes != 8))
                                 return privateSlots[at] = false;
@@ -142,6 +159,7 @@ public sealed partial class Normalizer
                         {
                             int bytes = Reach(user, i);
                             if (bytes == StackPromotion.NotTaken) continue;
+                            if (!exact && dynamicUpperExclusive?.Invoke(user, i) is long upper && upper <= at) continue;
                             if (!exact || bytes <= 0 || Overlap(address, bytes)) return privateSlots[at] = false;
                             continue;
                         }

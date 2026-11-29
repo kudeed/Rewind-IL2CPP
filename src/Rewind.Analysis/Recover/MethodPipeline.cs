@@ -1033,6 +1033,24 @@ public sealed partial class MethodPipeline
             if (!NoLoopValuesAgain && LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
             (builder, result) = BuildRounds(lifted);
         }
+        // Runtime-sized local buffers have no fixed SP offset. The final typed builder can prove
+        // particular accesses stay below the fixed frame; retry only the native stack protector with
+        // those bounds, keeping unknown calls and escaping addresses conservative.
+        if (fn.Params.ContainsKey(A64Lifter.VarTpidr))
+        {
+            HirBuilder current = builder;
+            Dictionary<int, int> boxes = InPlaceBoxes(fn);
+            long? DynamicUpper(Node user, int input) =>
+                current.TryDynamicFrameAccess(user, input, out long upper) ? upper : null;
+            if (_normalizer.CompleteStackProtectionChecks(fn, lifted.Normalization,
+                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper))
+            {
+                DeadCode.Run(fn);
+                _normalizer.Cleanup(fn);
+                CheckShape(fn, "dynamic stack protection");
+                (builder, result) = BuildRounds(lifted);
+            }
+        }
         // What the merged addresses could not be written as in C#: build without them.
         FieldOwners.Run(result, _program.Model);
         ConstantTyping.Run(result, _program);
