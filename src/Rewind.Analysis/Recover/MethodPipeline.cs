@@ -1052,13 +1052,16 @@ public sealed partial class MethodPipeline
         if (fn.Params.ContainsKey(A64Lifter.VarTpidr))
         {
             HirBuilder current = builder;
+            current.PrepareFixedCarrierCaptureProof(KnownNotRetainedArgument);
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             long? DynamicUpper(Node user, int input) =>
                 current.TryDynamicFrameAccess(user, input, out long upper) ? upper : null;
             Node[]? PrivatePointerStore(Node store, long canaryStart) =>
+                current.TryFixedCarrierStore(store, canaryStart, out Node[] fixedAliases) ? fixedAliases :
                 current.TryPointerContainerStore(store, canaryStart, out Node[] containerAliases) ? containerAliases :
                 current.TryPrivateFramePointerStore(store, canaryStart, KnownNotRetainedArgument, out Node[] loads) ? loads : null;
             Node[]? PointerCallAliases(Node call, int input) =>
+                current.TryFixedCarrierCall(call, input, out Node[] fixedAliases) ? fixedAliases :
                 current.TryPointerContainerCall(call, input, out Node[] aliases) ? aliases : null;
             long? ProvenFrameOffset(Node address) =>
                 current.TryProvenFrameOffset(address, out int offset) ? offset : null;
