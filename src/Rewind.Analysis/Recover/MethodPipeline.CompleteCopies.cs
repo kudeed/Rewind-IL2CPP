@@ -159,6 +159,7 @@ public sealed partial class MethodPipeline
             bool validDependencies = true;
             HirBuilder? finalBuilder = null;
             List<CopyValueConstruction> valueConstructions = [];
+            List<CompleteLinearCall> linearCalls = [];
             HMethod body;
             try
             {
@@ -192,7 +193,10 @@ public sealed partial class MethodPipeline
                         }
                     }
                 }, beforeFolding: (builder, original) =>
-                    valueConstructions = CaptureCopyValueConstructions(builder, original, lifted.Function, originalCalls));
+                {
+                    valueConstructions = CaptureCopyValueConstructions(builder, original, lifted.Function, originalCalls);
+                    linearCalls = CaptureCompleteLinearCalls(builder, original, lifted.Function, originalCalls);
+                });
             }
             finally
             {
@@ -210,6 +214,8 @@ public sealed partial class MethodPipeline
             foreach (var dependency in proven.Keys)
                 if (originalCalls.Count(c => c.Site == dependency.Site && c.Target == dependency.Target &&
                     !c.Indirect && c.Intrinsic == null) != 1) return null;
+            var linearExpansions = ExpandCompleteLinearCalls(body, linearCalls);
+            if (_completeCopyLimited) return null;
             FlagMarkers(body);
             string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers, receiverObserved, _completeReceiverChecks, directCall);
             if (hir == null) return null;
@@ -225,12 +231,18 @@ public sealed partial class MethodPipeline
             {
                 if (node.Dead || node.Op is not (Op.Call or Op.TailCall)) continue;
                 if (CompleteNativeCall.Of(node) is not { } call) return null;
-                if (!valueCalls.Contains((call.Site, call.Target))) calls.Add(call.Key(proven));
+                if (linearExpansions.TryGetValue((call.Site, call.Target), out CompleteCopyBody? expansion))
+                    calls.AddRange(expansion.NativeCalls.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+                else if (!valueCalls.Contains((call.Site, call.Target))) calls.Add(call.Key(proven));
             }
             calls.Sort(StringComparer.Ordinal);
             string originalKey = string.Join("\n", originalCalls.Where(c => !valueCalls.Contains((c.Site, c.Target)))
-                .Select(c => c.Key(proven)).OrderBy(s => s, StringComparer.Ordinal));
-            return _completeCopyBodies[key] = new CompleteCopyBody(hir, string.Join("\n", calls), originalKey);
+                .SelectMany(c => linearExpansions.TryGetValue((c.Site, c.Target), out CompleteCopyBody? expansion)
+                    ? expansion.OriginalCalls.Split('\n', StringSplitOptions.RemoveEmptyEntries) : new[] { c.Key(proven) })
+                .OrderBy(s => s, StringComparer.Ordinal));
+            var completed = new CompleteCopyBody(hir, string.Join("\n", calls), originalKey);
+            RememberCompleteLinearBody(address, method, binding, body, completed, originalCalls);
+            return _completeCopyBodies[key] = completed;
         }
         finally
         {
