@@ -32,6 +32,8 @@ public static class HelperShapes
                 found.Add($"{metadataResults} metadata initializer results with complete native return proofs");
             if (Environment.GetEnvironmentVariable("REWIND_NO_ARM64_COMPARE_EXCHANGE") == null)
             {
+                int references = Arm64ReferenceCompareExchangeShape.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts);
+                if (references != 0) found.Add($"{references} complete reference compare-exchange wrappers with caller proof");
                 int atomics = 0;
                 foreach (ulong start in context.FunctionStarts)
                 {
@@ -80,7 +82,7 @@ public static class HelperShapes
                 // through a branch prefix whose complete function may contain other behavior.
                 if (info.ManagedStoreBarrierOnly && !Arm64MarkOnlyWriteBarrierShape.HasCompleteAliasExtent(model.Image.FunctionTable, start)) continue;
                 // This effectful contract owns its complete B-only alias proof in its discovery rule.
-                if (info.Kind == HelperKind.InterfaceInvokeDataEntry) continue;
+                if (info.Kind == HelperKind.InterfaceInvokeDataEntry || info.ReferenceAtomicCallerProof) continue;
                 HelperInfo? alias = stub.Kind switch
                 {
                     // A branch is the helper itself.

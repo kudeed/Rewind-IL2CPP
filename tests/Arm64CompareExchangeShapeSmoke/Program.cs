@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using Rewind.Analysis.Runtime;
 
+if (args.SequenceEqual(new[] { "--reference-cas-only" })) { ReferenceCasCases.Run(); return; }
+if (args.Length != 0) throw new ArgumentException("Expected --reference-cas-only or no arguments");
+
 static byte[] Bytes(params uint[] words)
 {
     var bytes = new byte[words.Length * 4];

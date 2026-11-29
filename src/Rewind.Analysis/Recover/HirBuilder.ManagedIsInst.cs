@@ -55,9 +55,23 @@ internal static class ManagedClassIsInstProof
     };
 
     internal static HTypeExpr? Create(TypeSig target, HExpr operand, MethodDef caller,
-        TypeDef objectRoot, SigFactory signatures, Il2CppModel? model = null)
+        TypeDef objectRoot, SigFactory signatures, Il2CppModel? model = null) =>
+        CreateCore(target, operand, caller, objectRoot, signatures, model, exactArrayElement: false);
+
+    internal static HTypeExpr? CreateExactArrayElement(TypeSig target, HExpr operand, MethodDef caller,
+        TypeDef objectRoot, SigFactory signatures, Il2CppModel? model = null) =>
+        CreateCore(target, operand, caller, objectRoot, signatures, model, exactArrayElement: true);
+
+    private static HTypeExpr? CreateCore(TypeSig target, HExpr operand, MethodDef caller,
+        TypeDef objectRoot, SigFactory signatures, Il2CppModel? model, bool exactArrayElement)
     {
-        bool classTarget = ClosedClass(target, objectRoot);
+        // Exact object[] element metadata names the canonical ordinary Object class.
+        // This does not broaden ClosedClass, which also guards interface receivers.
+        bool rootTarget = exactArrayElement && CanonicalObject(objectRoot) &&
+            !objectRoot.IsGenericDefinition && (objectRoot.Flags & (Import | WindowsRuntime)) == 0 &&
+            (target is PrimitiveSig { Element: Il2CppTypeEnum.Object } ||
+             target is TypeDefSig named && ReferenceEquals(named.Definition, objectRoot));
+        bool classTarget = ClosedClass(target, objectRoot) || rootTarget;
         if (!classTarget && !ClosedManagedInterface(target, objectRoot, signatures)) return null;
         TypeSig? declared = OperandType(operand, caller, signatures);
         if (operand is not HConst { Value: null } && !ClosedReference(declared)) return null;
@@ -199,10 +213,21 @@ public sealed partial class HirBuilder
 {
     private bool TryManagedClassIsInst(Node call, Node? source, Node? klass, bool tail)
     {
-        if (source == null || klass == null || EvalKlass(klass) is not { } target ||
+        if (source == null || klass == null ||
             _m.FindType("System.Object") is not { } objectRoot) return false;
+        // A rejected consumer must retain the original native class expression.
+        // In particular, an interface/source rejection must not leave SKlass in
+        // the load's shared semantic cache for this or another consumer.
+        TypeSig? exactArrayElement = ExactArrayElementType(klass);
+        TypeSig? target = exactArrayElement ?? EvalKlass(klass);
+        if (target == null) return false;
+        // The array-specific attempt only inspects an existing managed value.
+        // Value(metadata) would report a new as-data problem before refusal.
+        if (exactArrayElement != null && Eval(source) is not (SVal or SNewObject)) return false;
         HExpr operand = Value(source);
-        HTypeExpr? test = ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
+        HTypeExpr? test = exactArrayElement != null
+            ? ManagedClassIsInstProof.CreateExactArrayElement(target, operand, _method, objectRoot, _m.Sigs, _m)
+            : ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);

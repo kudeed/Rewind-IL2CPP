@@ -921,6 +921,7 @@ public sealed partial class HirBuilder
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
+        PlanReferenceCompareExchangeProducers();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -1838,7 +1839,9 @@ public sealed partial class HirBuilder
                         // Not one thing cleared, as far as can be told: each store as the code has it.
                         foreach (Node member in fill.Members) _fillMembers.Remove(member);
                     }
+                    int beforeStore = _cur.Statements.Count;
                     EmitStore(n);
+                    RecordManagedAggregateCopy(n, beforeStore);
                     break;
                 case Op.Call:
                     EmitCall(n, tail: false);

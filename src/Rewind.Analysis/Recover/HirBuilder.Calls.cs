@@ -2910,6 +2910,11 @@ public sealed partial class HirBuilder
             }
             case HelperKind.InterlockedCompareExchange or HelperKind.InterlockedExchange:
             {
+                if (helper.ReferenceAtomicCallerProof)
+                {
+                    if (!TryEmitReferenceCompareExchange(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
+                    return;
+                }
                 // The runtime's implementation works on raw pointers; the method it stands for is generic in
                 // the type of the location.
                 bool compare = helper.Kind == HelperKind.InterlockedCompareExchange;

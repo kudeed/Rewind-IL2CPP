@@ -15,3 +15,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("TypedInterfaceDispatchSmoke")]
 [assembly: InternalsVisibleTo("ManagedAggregateZeroSmoke")]
 [assembly: InternalsVisibleTo("InterfaceTypeTestSmoke")]
+
+[assembly: InternalsVisibleTo("Arm64CompareExchangeShapeSmoke")]

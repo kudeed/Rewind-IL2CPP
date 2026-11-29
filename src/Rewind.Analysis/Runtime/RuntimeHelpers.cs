@@ -130,6 +130,8 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool ArrayLengthNeedsRangeProof { get; init; }
     /// <summary>One-argument native mark-only helper; keep opaque until a typed managed store witnesses it.</summary>
     public bool ManagedStoreBarrierOnly { get; init; }
+    /// <summary>Complete reference CAS plus mark-only barrier; retain unknown physical result lanes until typed caller proof.</summary>
+    public bool ReferenceAtomicCallerProof { get; init; }
     /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
     public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }
