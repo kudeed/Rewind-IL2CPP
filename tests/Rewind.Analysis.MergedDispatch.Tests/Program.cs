@@ -10,6 +10,9 @@ using Rewind.Analysis.Recover;
 using Rewind.Binary;
 using Rewind.Model;
 using Rewind.Runtime;
+using Rewind.Output;
+using Cecil = Mono.Cecil;
+using Cil = Mono.Cecil.Cil;
 using HostRuntime = System.Runtime.CompilerServices.RuntimeHelpers;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
@@ -36,7 +39,7 @@ internal static class Program
         var groups = new (string Id, Action Run)[]
         {
             ("correlated", CorrelatedPaths), ("result_flow", ResultFlow),
-            ("exceptions", Exceptions), ("reject_unsafe", RejectUnsafe)
+            ("exceptions", Exceptions), ("reject_unsafe", RejectUnsafe), ("clr_emit", ClrEmission)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var results = new List<object>();
@@ -338,6 +341,120 @@ internal static class Program
             Check(threw, "the original selected call exception escapes the arm");
             Check(vm.Calls.Count == 1 && vm.Calls[0].Method == arm, "throwing dispatch does not call another arm");
             Check(!vm.Values.ContainsKey(result), "throwing dispatch cannot reach or initialize the result join");
+        }
+    }
+
+    private static void ClrEmission()
+    {
+        var f = new Fixture();
+        HVar result = f.Lower();
+        TypeSig intType = f.Sigs.Primitive(Il2CppTypeEnum.I4), objectType = f.Sigs.Primitive(Il2CppTypeEnum.Object);
+        TypeSig stringType = f.Sigs.Primitive(Il2CppTypeEnum.String), voidType = f.Sigs.Primitive(Il2CppTypeEnum.Void);
+        MethodDef caller = f.Hir.Method;
+        caller.Parameters =
+        [
+            new ParameterDef { Name = "which", Type = intType },
+            new ParameterDef { Name = "receiver", Type = objectType }
+        ];
+        var cleanup = new MethodDef { Name = "Cleanup", DeclaringType = caller.DeclaringType, ReturnType = voidType, Flags = MethodDef.Static };
+        HBlock protectedEntry = f.Hir.Blocks[0];
+        HBlock join = (HBlock)Get(f.Builder, "_cur");
+        join.Statements.Add(new HReturn(new HLocal(result) { Type = stringType }));
+        var gate = new HBlock { Id = f.Hir.Blocks.Count, Scope = -1 };
+        gate.Statements.Add(new HAssign(new HLocal(f.Which) { Type = intType }, new HArg(0) { Type = intType }));
+        gate.Statements.Add(new HAssign(new HLocal(f.Receiver) { Type = objectType }, new HArg(1) { Type = objectType }));
+        gate.Statements.Add(new HJump(protectedEntry));
+        f.Hir.Blocks.Insert(0, gate);
+        var handler = new HBlock { Id = f.Hir.Blocks.Count, Scope = 1 };
+        handler.Statements.Add(new HEval(new HCall { Method = cleanup, Type = voidType }));
+        handler.Statements.Add(new HEndFinally());
+        f.Hir.Blocks.Add(handler);
+        f.Hir.TryRegions[0] = new HTryRegion
+        {
+            Index = 0, Outer = -1, Entry = protectedEntry, HandlerEntry = handler,
+            Finally = true, Exception = f.Hir.NewLocal(objectType, "unused")
+        };
+
+        using var assembly = Cecil.AssemblyDefinition.CreateAssembly(
+            new Cecil.AssemblyNameDefinition("MergedDispatch_" + Guid.NewGuid().ToString("N"), new Version(1, 0)),
+            "MergedDispatchFixture", Cecil.ModuleKind.Dll);
+        Cecil.ModuleDefinition module = assembly.MainModule;
+        var emitter = new AssemblyEmitter(f.Model);
+        var types = (Dictionary<TypeDef, Cecil.TypeDefinition>)Get(emitter, "_types");
+        var methods = (Dictionary<MethodDef, Cecil.MethodDefinition>)Get(emitter, "_methods");
+        foreach (TypeDef model in f.Model.Types)
+        {
+            var type = new Cecil.TypeDefinition("", model.Name,
+                Cecil.TypeAttributes.Public | Cecil.TypeAttributes.Class, module.ImportReference(typeof(object)));
+            module.Types.Add(type); types[model] = type;
+            var ctor = new Cecil.MethodDefinition(".ctor",
+                Cecil.MethodAttributes.Public | Cecil.MethodAttributes.SpecialName | Cecil.MethodAttributes.RTSpecialName,
+                module.TypeSystem.Void);
+            type.Methods.Add(ctor);
+            Cil.ILProcessor il = ctor.Body.GetILProcessor();
+            il.Emit(Cil.OpCodes.Ldarg_0);
+            il.Emit(Cil.OpCodes.Call, module.ImportReference(typeof(object).GetConstructor(Type.EmptyTypes)!));
+            il.Emit(Cil.OpCodes.Ret);
+        }
+        Cecil.TypeDefinition host = types[caller.DeclaringType];
+        var calls = new Cecil.FieldDefinition("Calls", Cecil.FieldAttributes.Public | Cecil.FieldAttributes.Static, module.TypeSystem.Int32);
+        var cleanups = new Cecil.FieldDefinition("Cleanups", Cecil.FieldAttributes.Public | Cecil.FieldAttributes.Static, module.TypeSystem.Int32);
+        var throws = new Cecil.FieldDefinition("Throws", Cecil.FieldAttributes.Public | Cecil.FieldAttributes.Static, module.TypeSystem.Boolean);
+        host.Fields.Add(calls); host.Fields.Add(cleanups); host.Fields.Add(throws);
+        static void Increment(Cil.ILProcessor il, Cecil.FieldDefinition field)
+        {
+            il.Emit(Cil.OpCodes.Ldsfld, field); il.Emit(Cil.OpCodes.Ldc_I4_1);
+            il.Emit(Cil.OpCodes.Add); il.Emit(Cil.OpCodes.Stsfld, field);
+        }
+        for (int i = 0; i < f.Methods.Length; i++)
+        {
+            MethodDef model = f.Methods[i];
+            var method = new Cecil.MethodDefinition(model.Name,
+                Cecil.MethodAttributes.Public | Cecil.MethodAttributes.Virtual | Cecil.MethodAttributes.NewSlot,
+                module.TypeSystem.String);
+            types[model.DeclaringType].Methods.Add(method); methods[model] = method;
+            Cil.ILProcessor il = method.Body.GetILProcessor();
+            Increment(il, calls);
+            Cil.Instruction normal = Cil.Instruction.Create(Cil.OpCodes.Ldstr, model.Name + "@" + i);
+            il.Emit(Cil.OpCodes.Ldsfld, throws); il.Emit(Cil.OpCodes.Brfalse, normal);
+            il.Emit(Cil.OpCodes.Ldstr, "chosen-" + i);
+            il.Emit(Cil.OpCodes.Newobj, module.ImportReference(typeof(ApplicationException).GetConstructor([typeof(string)])!));
+            il.Emit(Cil.OpCodes.Throw); il.Append(normal); il.Emit(Cil.OpCodes.Ret);
+        }
+        var cleanupIl = new Cecil.MethodDefinition(cleanup.Name,
+            Cecil.MethodAttributes.Public | Cecil.MethodAttributes.Static, module.TypeSystem.Void);
+        host.Methods.Add(cleanupIl); methods[cleanup] = cleanupIl;
+        Increment(cleanupIl.Body.GetILProcessor(), cleanups); cleanupIl.Body.GetILProcessor().Emit(Cil.OpCodes.Ret);
+        var probe = new Cecil.MethodDefinition(caller.Name,
+            Cecil.MethodAttributes.Public | Cecil.MethodAttributes.Static, module.TypeSystem.String);
+        probe.Parameters.Add(new Cecil.ParameterDefinition("which", Cecil.ParameterAttributes.None, module.TypeSystem.Int32));
+        probe.Parameters.Add(new Cecil.ParameterDefinition("receiver", Cecil.ParameterAttributes.None, module.TypeSystem.Object));
+        host.Methods.Add(probe); methods[caller] = probe;
+        string? issue = new BodyEmitter(emitter, f.Model).Emit(caller, f.Hir);
+        Check(issue == null, "production BodyEmitter accepts merged result HIR with finally: " + issue);
+        Check(probe.Body.ExceptionHandlers.Count == 1 &&
+            probe.Body.ExceptionHandlers[0].HandlerType == Cil.ExceptionHandlerType.Finally, "emitted IL retains the real finally region");
+        using var stream = new MemoryStream(); assembly.Write(stream);
+        Assembly loaded = Assembly.Load(stream.ToArray());
+        Type runtimeHost = loaded.GetType(caller.DeclaringType.Name)!;
+        MethodInfo invoke = runtimeHost.GetMethod(caller.Name)!;
+        FieldInfo callsField = runtimeHost.GetField("Calls")!, cleanupField = runtimeHost.GetField("Cleanups")!, throwField = runtimeHost.GetField("Throws")!;
+        for (int i = 0; i < f.Methods.Length; i++)
+        {
+            object receiver = Activator.CreateInstance(loaded.GetType(f.Methods[i].DeclaringType.Name)!)!;
+            callsField.SetValue(null, 0); cleanupField.SetValue(null, 0); throwField.SetValue(null, false);
+            object? value = invoke.Invoke(null, [i, receiver]);
+            Check(Equals(value, f.Methods[i].Name + "@" + i), "CLR runs the selected receiver and preserves its string result");
+            Check(Equals(callsField.GetValue(null), 1) && Equals(cleanupField.GetValue(null), 1),
+                "CLR executes one selected call and one finally on normal return");
+            callsField.SetValue(null, 0); cleanupField.SetValue(null, 0); throwField.SetValue(null, true);
+            Exception? caught = null;
+            try { invoke.Invoke(null, [i, receiver]); }
+            catch (TargetInvocationException ex) { caught = ex.InnerException; }
+            Check(caught is ApplicationException && caught.Message == "chosen-" + i,
+                "CLR preserves the selected call's exception through the result join");
+            Check(Equals(callsField.GetValue(null), 1) && Equals(cleanupField.GetValue(null), 1),
+                "CLR executes one selected call and one finally while unwinding");
         }
     }
 
