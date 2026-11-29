@@ -1636,6 +1636,7 @@ public sealed partial class HirBuilder
         if (IndexedFramePlace(address, size) is { } indexedFrame) return indexedFrame;
         AddressParts a = Decompose(address);
         if (a.Scale < 0) return new PUnknown("address with several index terms");
+        if (ReadonlyFieldOffsetPlace(address, a, size, memoryOperation) is { } fieldOffset) return fieldOffset;
         Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
