@@ -186,6 +186,19 @@ public sealed partial class HirBuilder
         return NativeReceiverUnused(method, abi);
     }
 
+    // Only a completed managed void call establishes this fact. An unbound projection can also
+    // mean that its producer was not processed yet, or that a real native result was not recovered.
+    private readonly HashSet<Node> _completedVoidCalls = [];
+
+    private bool VoidCallScratchReceiver(Node value, Node consumer, Sem? meaning)
+    {
+        if (meaning is not SJunk || value is not { Op: Op.Proj, Type: VT.I64, Imm: CallResult.IntReturn, In: [var producer] } ||
+            !_completedVoidCalls.Contains(producer) || producer.Block == null || consumer.Block == null ||
+            !_cfg.IsReachable(producer.Block) || !_cfg.IsReachable(consumer.Block)) return false;
+        if (!ReferenceEquals(producer.Block, consumer.Block)) return _cfg.Dominates(producer.Block, consumer.Block);
+        return _position.TryGetValue(producer, out int made) && _position.TryGetValue(consumer, out int used) && made < used;
+    }
+
     /// <summary>
     /// A stale non-object in the this register is not the receiver of an instance method. For an exact,
     /// closed direct target, an unused entry register permits a receiver of that class or a closed subclass to
@@ -240,7 +253,8 @@ public sealed partial class HirBuilder
             }
             return false;
         }
-        if (actual == null && old is not null && old.Op != Op.Undef && !old.IsConstValue(0) && !metadata) return false;
+        bool voidScratch = old != null && VoidCallScratchReceiver(old, call, meaning);
+        if (actual == null && old is not null && old.Op != Op.Undef && !old.IsConstValue(0) && !metadata && !voidScratch) return false;
 
         bool unused = NativeReceiverUnused(method, abi);
         bool ownClass = OwnReceiverHasClosedBase(expected);
@@ -249,7 +263,7 @@ public sealed partial class HirBuilder
         // existing generic "pure" folding is too broad to guarantee their exceptional effects here.
         bool atom = oldValue is HConst or HArg or HLocal;
         bool effect = meaning is SVal && (oldValue is HCall or HIndirectCall or HNewObject or HNewArray) && !IsPure(oldValue);
-        bool noValue = old == null || old.Op == Op.Undef || old.IsConstValue(0) || metadata;
+        bool noValue = old == null || old.Op == Op.Undef || old.IsConstValue(0) || metadata || voidScratch;
         if (!unused || !ownClass || !(atom || effect || noValue))
         {
             Problem(UnkeptReceiver);

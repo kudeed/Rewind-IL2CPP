@@ -597,6 +597,9 @@ public sealed partial class HirBuilder
         {
             case ReturnKind.Void:
                 Emit(new HEval(expr), call.Addr);
+                if (expr is HCall && ChosenCalls.TryGetValue(call, out var completed) &&
+                    completed.Abi.Known && completed.Abi.Return == ReturnKind.Void && completed.Abi.ReturnType.IsVoid)
+                    _completedVoidCalls.Add(call);
                 break;
             case ReturnKind.Double:
             {
