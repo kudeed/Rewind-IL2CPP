@@ -989,7 +989,7 @@ public sealed partial class MethodPipeline
         // object as far as its other uses show it to extend, not everything above it - an unknown call would
         // otherwise make one object of the whole frame, and what keeps the call unknown may be the very slot
         // that needs separating (a delegate kept where a struct was). Checked against the last build (below).
-        var assumed = new List<(Node Call, int Input, int Reach)>();
+        var assumed = new List<(Node Call, ArgSlot Slot, int Reach)>();
         for (int round = 0; round < 3 && builder.FrameConflicts.Count != 0; round++)
         {
             ParkedAddresses.Canonicalize(fn);
@@ -998,12 +998,18 @@ public sealed partial class MethodPipeline
             int Extent(Node call, int input)
             {
                 int extent = EscapeExtent(call, input, fn, boxes, current);
-                if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } ||
+                if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } info ||
                     current.ChosenCalls.ContainsKey(call)) return extent;
+                if (info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count) return extent;
+                ArgSlot slot = info.Slots[input];
+                if (slot.Kind is not (ArgSlotKind.IntReg or ArgSlotKind.Stack) || info.Slots.Count(candidate => candidate == slot) != 1)
+                    return extent;
                 if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0) || StackOffset(sp0, call.In[input]) is not int at) return extent;
                 int reach = current.ReachThrough(at);
                 if (reach <= 0) return extent;
-                assumed.Add((call, input, reach));
+                // Argument trimming can change input-array positions. Keep the physical word whose
+                // memory extent was assumed, not the current index of that word in the capture list.
+                assumed.Add((call, slot, reach));
                 return reach;
             }
             if (StackSplitting.Run(fn, current.FrameConflicts, Extent,
@@ -1073,18 +1079,22 @@ public sealed partial class MethodPipeline
     }
 
     /// <summary>Every call taken to reach a known stack object reaches no more than that, by the method it was found to call.</summary>
-    private bool AssumedReachHolds(List<(Node Call, int Input, int Reach)> assumed, Function fn, HirBuilder built)
+    private bool AssumedReachHolds(List<(Node Call, ArgSlot Slot, int Reach)> assumed, Function fn, HirBuilder built)
     {
         Dictionary<int, int> boxes = InPlaceBoxes(fn);
-        foreach (var (call, input, reach) in assumed)
+        foreach (var (call, slot, reach) in assumed)
         {
             if (call.Dead) continue;
-            if (!Chosen(built, call, input, out _, out _, out AbiParam? taken))
+            if (call.Op != Op.Call || call.Aux is not CallInfo info || info.Slots.Count != call.In.Length ||
+                info.Slots.Count(candidate => candidate == slot) != 1)
             {
-                if (AssumedTrace) Console.Error.WriteLine($"[assumed] not known: {Function.Describe(call)}");
+                if (AssumedTrace) Console.Error.WriteLine($"[assumed] physical input {slot} not preserved: {Function.Describe(call)}");
                 return false;
             }
-            if (taken == null) continue; // the method takes nothing there
+            int input = info.Slots.IndexOf(slot);
+            // A late exact invoker protocol or bounded runtime helper can establish this extent
+            // without pretending to be an ordinary managed ChosenCall. Ask the same proof-bearing
+            // extent query used by splitting; an absent ABI parameter start is not a NotTaken proof.
             int real = EscapeExtent(call, input, fn, boxes, built);
             if (real == StackPromotion.NotTaken) continue;
             if (real <= 0 || real > reach)
