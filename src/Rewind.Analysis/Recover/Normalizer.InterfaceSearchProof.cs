@@ -8,7 +8,7 @@ public sealed partial class Normalizer
     private bool FastInterfaceEntry(Node entry, InterfaceInputContract contract, Cfg cfg)
     {
         if (!InterfaceLinear(entry, out long displacement, out Dictionary<Node, long> terms) ||
-            displacement != program.Klass.VTable + 16L * contract.Slot || terms.Count != 2) return false;
+            terms.Count != 2) return false;
         Node? klass = terms.FirstOrDefault(pair => pair.Value == 1 &&
             InterfaceObjectClass(pair.Key, contract.Object)).Key;
         Node? offset = terms.FirstOrDefault(pair => pair.Value == 16).Key;
@@ -16,6 +16,17 @@ public sealed partial class Normalizer
         Node read = Resolve(offset);
         if (read is not { Op: Op.SExt, Type: VT.I64, In.Length: 1 }) return false;
         read = Resolve(read.In[0]);
+        if (read is { Op: Op.Add, Type: VT.I32, In.Length: 2, Aux: null })
+        {
+            // Codegen also adds the known interface slot in W before extending the index.
+            // Recognize that exact native operation; do not algebraically move a truncation
+            // or arbitrary signed value across the extension.
+            if (displacement != program.Klass.VTable) return false;
+            if (Resolve(read.In[0]).IsConstValue(contract.Slot)) read = Resolve(read.In[1]);
+            else if (Resolve(read.In[1]).IsConstValue(contract.Slot)) read = Resolve(read.In[0]);
+            else return false;
+        }
+        else if (displacement != program.Klass.VTable + 16L * contract.Slot) return false;
         if (read is not { Op: Op.Load, Type: VT.I32, In.Length: 1, Block: { } block } ||
             !OrdinaryTableRead(read) || !cfg.IsReachable(block)) return false;
         foreach (Block guard in cfg.ReversePostOrder)
