@@ -9,7 +9,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    private sealed record DynamicByteBuffer(Node Bytes, Node Aligned, HVar Pointer);
+    private sealed record DynamicByteBuffer(Node Bytes, HVar Pointer);
     private readonly Dictionary<Node, DynamicByteBuffer> _dynamicByteBuffers = [];
     private readonly HashSet<Node> _dynamicByteClears = [];
 
@@ -144,8 +144,10 @@ public sealed partial class HirBuilder
             if (tested.IsConstValue(0)) (tested, other) = (other, tested);
             if (!other.IsConstValue(0) || !ReferenceEquals(ByteBufferZeroKey(tested), key)) continue;
             int way = (comparison.Op == Op.CmpEq) == zero ? 0 : 1;
-            if (ReferenceEquals(block, at) && edge != null && ReferenceEquals(block.Succs[way], edge) ||
-                !ReferenceEquals(block, at) && _cfg.Dominates(block.Succs[way], at)) return true;
+            Block successor = block.Succs[way];
+            if (ReferenceEquals(block, at) && edge != null && ReferenceEquals(successor, edge) ||
+                !ReferenceEquals(block, at) && successor.Preds.Count == 1 &&
+                ReferenceEquals(successor.Preds[0], block) && _cfg.Dominates(successor, at)) return true;
         }
         return false;
     }
@@ -247,7 +249,7 @@ public sealed partial class HirBuilder
             if (clear == null) continue;
             TypeSig pointerType = _m.Sigs.Pointer(_byte);
             HVar variable = _h.NewLocal(pointerType, "buffer");
-            _dynamicByteBuffers[allocation] = new(count, aligned, variable);
+            _dynamicByteBuffers[allocation] = new(count, variable);
             _dynamicByteClears.Add(clear);
             _genericFrameAddresses.Add(allocation);
             _sem[allocation] = new SVal(new HLocal(variable) { Type = pointerType });
@@ -258,9 +260,10 @@ public sealed partial class HirBuilder
     private bool EmitDynamicByteBuffer(Node node)
     {
         if (!_dynamicByteBuffers.TryGetValue(node, out DynamicByteBuffer? buffer)) return false;
-        // Keep the real allocation point and original rounded count. localsinit zeroes localloc; the
-        // proved first clear has no intervening reader, store, call or exceptional path to distinguish it.
-        var allocation = new HTypeExpr(HTypeOp.StackAlloc, _byte, IntValue(buffer.Aligned)) { Type = buffer.Pointer.Type };
+        // Keep the real allocation point, but expose only the logical payload that the native first
+        // clear initializes. Native stack-alignment padding is not a proved zeroed part of this buffer.
+        // localsinit supplies the same logical zeroing, with no intervening observable operation.
+        var allocation = new HTypeExpr(HTypeOp.StackAlloc, _byte, IntValue(buffer.Bytes)) { Type = buffer.Pointer.Type };
         Emit(new HAssign(new HLocal(buffer.Pointer) { Type = buffer.Pointer.Type }, allocation), node.Addr);
         return true;
     }
