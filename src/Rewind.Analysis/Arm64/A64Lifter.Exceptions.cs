@@ -303,6 +303,11 @@ public sealed partial class A64Lifter
         }
         foreach (Block b in _fn.Blocks)
             if (!live.Contains(b)) dropped.Add(b);
+        // A secondary pad may be replaced only as an exceptional entry. If ordinary live code still
+        // enters its private prefix, dropping it would remove an executable path, not an unused pad.
+        if (!live.Contains(_fn.Entry) || primary.Any(i => !live.Contains(blockAt[pads[i]])) ||
+            live.Any(b => b.Succs.Any(dropped.Contains)))
+            return Fail("discarded landing-pad code is still entered by live code");
         var parentBlocks = _fn.Blocks.Where(b => !dropped.Contains(b)).ToList();
 
         // The handlers: from each landing pad up to where it ends the catch.
@@ -456,7 +461,10 @@ public sealed partial class A64Lifter
             foreach (Block b in body)
                 foreach (Block p in b.Preds)
                 {
-                    if (body.Contains(p)) continue;
+                    // The own CFG above already excludes settled-out paths and equivalent secondary
+                    // pads. Their remaining raw predecessor edges are not entries into the projected try;
+                    // LiftCore removes these unreachable blocks before constructing SSA.
+                    if (body.Contains(p) || dropped.Contains(p)) continue;
                     if (!ReferenceEquals(b, entry) && NestedHandler(p)) continue;
                     if (!ReferenceEquals(b, entry))
                         return Fail("try region entered in several places" + (Environment.GetEnvironmentVariable("REWIND_EH_DEBUG") != null ? $" (0x{b.Start:X} from 0x{p.Start:X}, entry 0x{entry.Start:X}, pred is {(handlerOf.ContainsKey(p) ? "a handler block" : continuations[t].Contains(p) ? "a continuation" : ownSet.Contains(p) ? "own code" : "other")})" : ""));
