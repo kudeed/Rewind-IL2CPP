@@ -1916,6 +1916,7 @@ public sealed partial class HirBuilder
                                  IsAssignable(testedAs, p.Type) && !IsAssignable(thisExpr.Type, p.Type))
                             thisExpr = new HTypeExpr(HTypeOp.CastClass, testedAs, thisExpr) { Type = testedAs };
                     }
+                    thisExpr = RequireCompatibleInstanceReceiver(call, method, p.Type!, thisExpr);
                     break;
                 }
                 case ParamRole.Argument:
@@ -2248,6 +2249,7 @@ public sealed partial class HirBuilder
     private void EmitIndirectCall(Node call, bool tail)
     {
         if (!tail && TryEmitRuntimeInvoker(call)) return;
+        if (TryEmitRetainedInterfaceDispatch(call, tail)) return;
         Node targetNode = call.In[0];
         // The code of one virtual method or another, by the way in, then called: the compiler merged the calls
         // of "if (dying) HandleDie(); else HandleRevive();" into one.

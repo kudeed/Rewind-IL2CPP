@@ -399,6 +399,7 @@ public sealed class BodyEmitter
                 case HEval e:
                     if (e.Expression is HOpaque opaque)
                     {
+                        EmitOpaqueOperands(opaque);
                         _il.Emit(OpCodes.Ldstr, opaque.Remark ? opaque.Problem ?? Describe(opaque) : Describe(opaque));
                         _il.Emit(OpCodes.Call, opaque.Remark ? _owner.MarkersFor(_module).Note : _owner.MarkersFor(_module).Effect);
                         return false;
@@ -421,6 +422,7 @@ public sealed class BodyEmitter
                     }
                     else if (t.Exception is HOpaque marker)
                     {
+                        EmitOpaqueOperands(marker);
                         _il.Emit(OpCodes.Ldstr, Describe(marker));
                         _il.Emit(OpCodes.Call, _owner.MarkersFor(_module).Effect);
                         EmitDefaultReturn();
@@ -971,6 +973,7 @@ public sealed class BodyEmitter
                     return;
                 case HOpaque o:
                 {
+                    EmitOpaqueOperands(o);
                     TypeSig type = o.Type is { IsVoid: false } known ? known : _model.Sigs.Primitive(Il2CppTypeEnum.I4);
                     var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);
                     marker.GenericArguments.Add(Ref(type));
@@ -980,6 +983,21 @@ public sealed class BodyEmitter
                 }
                 default:
                     throw new CannotEmit("expression " + e.GetType().Name);
+            }
+        }
+
+        // An opaque operation still consumes its operands. In particular, a single-use
+        // managed producer may remain inline here rather than in a preceding HAssign.
+        // Keep HIR order and normal Value control flow: a throwing operand prevents later
+        // operands and the marker. Materialized SSA values are HLocals, so reading them
+        // does not repeat their producer. Do not deduplicate calls by expression identity
+        // or text, or hoist operands out of the current statement/branch/exception region.
+        private void EmitOpaqueOperands(HOpaque opaque)
+        {
+            foreach (HExpr operand in opaque.Operands)
+            {
+                Value(operand);
+                if (!IsVoid(operand)) _il.Emit(OpCodes.Pop);
             }
         }
 

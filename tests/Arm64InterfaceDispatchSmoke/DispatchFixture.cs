@@ -47,8 +47,8 @@ internal sealed class DispatchFixture
         Node iface = Before(call, Op.Const, VT.I64); iface.Imm = 0x6000;
         Node slot = Before(call, Op.Const, VT.I64); slot.Imm = 1;
         // A real intervening managed effect forces the preceding producer to stay materialized.
-        // Opaque emitted IL currently reports gaps as strings and does not execute inline operands;
-        // this suite separately checks those operand dependencies with the explicit HIR oracle.
+        // The output regression checks that both inline and materialized producers execute
+        // once before the unresolved marker; the HIR oracle separately checks dependencies.
         if (materializedPrefix)
         {
             Node checkpoint = Before(call, Op.Call, VT.None);

@@ -12,3 +12,6 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Arm64InterfaceInvokeDataSmoke")]
 [assembly: InternalsVisibleTo("Arm64InterfaceDispatchSmoke")]
 [assembly: InternalsVisibleTo("ManagedStoreSequenceSmoke")]
+[assembly: InternalsVisibleTo("TypedInterfaceDispatchSmoke")]
+[assembly: InternalsVisibleTo("ManagedAggregateZeroSmoke")]
+[assembly: InternalsVisibleTo("InterfaceTypeTestSmoke")]

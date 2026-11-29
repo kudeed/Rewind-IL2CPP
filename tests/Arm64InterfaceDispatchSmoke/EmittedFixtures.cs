@@ -128,7 +128,7 @@ internal sealed class EmittedFixtures : IDisposable
                 else
                     Program.Check((long)method.Invoke(null, [path])! == fixture.Expected(path),
                         fixture.Name + ": generated IL keeps unaffected arms and exact known pair fields");
-                Program.Check(RuntimeProbe.ArgumentCalls == (selected && fixture.MaterializedPrefix ? 1 : 0) &&
+                Program.Check(RuntimeProbe.ArgumentCalls == (selected ? 1 : 0) &&
                     RuntimeProbe.CheckpointCalls == (selected && fixture.MaterializedPrefix ? 1 : 0) &&
                     RuntimeProbe.FactoryCalls == (selected && fixture.Kind == Mode.KnownPair ? 1 : 0) &&
                     RuntimeProbe.OtherReceiverCalls == 0,
@@ -139,15 +139,9 @@ internal sealed class EmittedFixtures : IDisposable
             var beforeFailure = new InvalidOperationException("argument producer failed");
             RuntimeProbe.ArgumentFailure = beforeFailure;
             Exception actualFailure = Capture(method, 0);
-            if (fixture.MaterializedPrefix)
-                Program.Check(ReferenceEquals(actualFailure, beforeFailure) &&
-                    RuntimeProbe.ArgumentCalls == 1 && RuntimeProbe.CheckpointCalls == 0 && RuntimeProbe.FactoryCalls == 0,
-                    fixture.Name + ": materialized argument exception remains before lookup or factory");
-            else
-                Program.Check(actualFailure is NotSupportedException &&
-                    actualFailure.Message.Contains("__native_0x9000(", StringComparison.Ordinal) &&
-                    RuntimeProbe.ArgumentCalls == 0 && RuntimeProbe.CheckpointCalls == 0 && RuntimeProbe.FactoryCalls == 0,
-                    fixture.Name + ": known inline operand gap remains identical before and after role discovery");
+            Program.Check(ReferenceEquals(actualFailure, beforeFailure) &&
+                RuntimeProbe.ArgumentCalls == 1 && RuntimeProbe.CheckpointCalls == 0 && RuntimeProbe.FactoryCalls == 0,
+                fixture.Name + ": inline or materialized argument exception remains before lookup or factory");
             cases++;
             if (fixture.Kind == Mode.KnownPair)
             {

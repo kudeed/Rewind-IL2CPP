@@ -1833,6 +1833,7 @@ public sealed partial class HirBuilder
                     if (_fillMembers.Contains(n))
                     {
                         if (!_pieceFills.TryGetValue(n, out PieceFill? fill)) break;
+                        if (TryEmitManagedPieceFill(fill)) break;
                         if (CutsAcrossFields(fill) && TryEmitFill(fill.To, fill.Size, fill.Address, quiet: true)) break;
                         // Not one thing cleared, as far as can be told: each store as the code has it.
                         foreach (Node member in fill.Members) _fillMembers.Remove(member);

@@ -6,8 +6,8 @@ namespace Rewind.Analysis.Runtime;
 
 /// <summary>
 /// An API-anchored IsInst implementation, registered separately from unrestricted IsInst.
-/// Its COM/interface arm is real code, not an Android no-op. The consumer must prove that
-/// the closed target is a managed non-interface class before replacing this helper.
+/// Its COM/interface arm is real code, not an Android no-op. The consumer must prove
+/// either an ordinary class target or an interface target with a non-COM source.
 /// </summary>
 internal static class Arm64ManagedIsInstShape
 {
@@ -46,7 +46,7 @@ internal static class Arm64ManagedIsInstShape
             if (helpers.At(start) is { Kind: not (HelperKind.IsInst or HelperKind.ManagedClassIsInst) }) continue;
             if (helpers.KindAt(start) == HelperKind.ManagedClassIsInst) continue;
             helpers.Add(start, new HelperInfo(HelperKind.ManagedClassIsInst, 2, false, true,
-                "IsInst (complete ARM64 API anchors; closed managed class target required)"));
+                "IsInst (complete ARM64 API anchors; caller target/source proof required)"));
             added++;
         }
         return added;
@@ -146,7 +146,8 @@ internal static class Arm64ManagedIsInstShape
     {
         if (contract.Flags != 0x118 || contract.TypeCode != 0x2A || code.Length != 63) return false;
         // Every instruction is constrained; only linked call/literal displacements relocate.
-        // The query/cache arm is recognized but remains forbidden at the consumer.
+        // The query/cache arm is recognized; the consumer may replace only calls
+        // for which its target/source proof makes this entire arm unreachable.
         if (!Words(code,
             (0, 0xD100C3FF), (1, 0xA90157FE), (2, 0xA9024FF4), (3, 0xAA0003F3),
             (4, 0xB40006C0), (5, 0xF9400275), (6, 0xAA0103F4), (7, 0xAA0103E0),

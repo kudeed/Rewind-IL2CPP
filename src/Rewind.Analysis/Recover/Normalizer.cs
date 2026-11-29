@@ -1510,6 +1510,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     // In particular, an exact class test followed by NullReferenceException is the
                     // original "as T" failure path. Retain its branch and type fact for later uses.
                     if (NullGuardValue(term.In[0], side) == null) continue;
+                    if (KeepUnprovedInstanceReceiverGuard(p, other, term.In[0], side)) continue;
                     RestoreGuardedReceiver(p, other, term.In[0], side);
                     if (KeepOrphanStaticNullGuard(p, term.In[0], side)) continue;
                 }

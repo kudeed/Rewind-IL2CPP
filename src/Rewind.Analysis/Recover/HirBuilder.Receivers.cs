@@ -1,0 +1,35 @@
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Model;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    private HExpr RequireCompatibleInstanceReceiver(Node call, MethodDef method, TypeSig expected, HExpr receiver)
+    {
+        // Existing constrained/value-type/generic/constructor paths have their
+        // own contracts. Here both operands name concrete reference classes.
+        // A stale state-machine this is not an instance of its captured owner.
+        if (method.IsConstructor || expected is not TypeDefSig ||
+            expected.Definition is not { IsValueType: false, IsInterface: false, IsGenericDefinition: false } ||
+            receiver.Type is not TypeDefSig actual ||
+            actual.Definition is not { IsValueType: false, IsInterface: false, IsGenericDefinition: false } ||
+            IsAssignable(actual, expected) || receiver is HOpaque)
+            return receiver;
+
+        // Hold a nontrivial original expression exactly once, independently
+        // of marker emission. Its effects and exceptions must remain before
+        // the failed receiver recovery and cannot be duplicated by a witness.
+        HExpr witness = receiver;
+        if (receiver is not (HArg or HLocal or HConst))
+        {
+            HVar local = _h.NewLocal(actual, "unprovedReceiver");
+            witness = new HLocal(local) { Type = local.Type };
+            Emit(new HAssign(witness, receiver), call.Addr);
+        }
+        string problem = $"unproven instance receiver at 0x{call.Addr:X}: {actual.DisplayName} is not assignable to {expected.DisplayName}";
+        Problem(problem);
+        return Site(new HOpaque("unproven_receiver", [witness]) { Type = expected }, problem);
+    }
+}

@@ -53,7 +53,7 @@ internal static class Program
             if (!fixture.MaterializedPrefix)
                 Check(opaque.Single(o => o.Text == "native_0x9000").Operands.Any(e =>
                     e is HCall c && ReferenceEquals(c.Method, fixture.ArgumentProducer)),
-                    fixture.Name + ": retain the known inline-operand emitter counterexample explicitly");
+                    fixture.Name + ": retain the inline producer dependency for the emitter regression");
             Check(body.Problems.Count > 0, fixture.Name + ": recognized role is still an explicit recovery gap");
             Check(body.UnidentifiedNativeCalls.Count == fixture.LookupCount &&
                 body.UnidentifiedNativeCalls.All(n => n.TargetAddress == DispatchFixture.HelperTarget),
@@ -127,8 +127,24 @@ internal static class Program
             }
             emitted.Add(fixture, body); graphs++;
         }
+        // A repeated native SSA argument must already be one materialized HIR value.
+        // Evaluating opaque operands may reload that local, never replay its producer.
+        int repeatedSsaGraphs = 0;
+        foreach (bool registered in new[] { false, true })
+        {
+            var repeated = new DispatchFixture(Mode.Lookup, Use.Both, registered, materializedPrefix: false);
+            repeated.Source.Call.In[1] = repeated.Source.Call.In[0];
+            HMethod body = repeated.Build();
+            HOpaque lookup = Expressions(body).OfType<HOpaque>().Single(o => o.Text == "native_0x9000");
+            Check(lookup.Operands.Length == 3 && lookup.Operands[0] is HLocal first &&
+                lookup.Operands[1] is HLocal second && ReferenceEquals(first.Variable, second.Variable),
+                repeated.Name + ": repeated SSA input must be materialized before opaque consumption");
+            Check(Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, repeated.ArgumentProducer)) == 1,
+                repeated.Name + ": repeated SSA input retains exactly one original producer");
+            emitted.Add(repeated, body); graphs++; repeatedSsaGraphs++;
+        }
         int runtime = emitted.Run();
-        Console.WriteLine($"ARM64_INTERFACE_DISPATCH_SMOKE_PASS scope=retained-effect-only typed_interface_dispatches=0 known_inline_operand_gap_cases=2 graphs={graphs} oracle_paths={oraclePaths} oracle_throws={throws} emitted_runtime={runtime} checks={_checks}");
+        Console.WriteLine($"ARM64_INTERFACE_DISPATCH_SMOKE_PASS scope=retained-effect-only typed_interface_dispatches=0 restored_inline_operand_cases=2 repeated_ssa_graphs={repeatedSsaGraphs} graphs={graphs} oracle_paths={oraclePaths} oracle_throws={throws} emitted_runtime={runtime} checks={_checks}");
     }
 
     internal static IEnumerable<HExpr> Expressions(HMethod h) => h.Blocks.SelectMany(b => b.Statements).SelectMany(Expressions);

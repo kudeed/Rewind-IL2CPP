@@ -6,7 +6,7 @@ using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
-/// <summary>Caller proof for the separately registered native class-only IsInst contract.</summary>
+/// <summary>Caller proof for the API-anchored IsInst contract; its COM branch must be unreachable.</summary>
 internal static class ManagedClassIsInstProof
 {
     private const uint Import = 0x1000, WindowsRuntime = 0x4000;
@@ -55,15 +55,107 @@ internal static class ManagedClassIsInstProof
     };
 
     internal static HTypeExpr? Create(TypeSig target, HExpr operand, MethodDef caller,
-        TypeDef objectRoot, SigFactory signatures)
+        TypeDef objectRoot, SigFactory signatures, Il2CppModel? model = null)
     {
-        if (!ClosedClass(target, objectRoot)) return null;
+        bool classTarget = ClosedClass(target, objectRoot);
+        if (!classTarget && !ClosedManagedInterface(target, objectRoot, signatures)) return null;
         TypeSig? declared = OperandType(operand, caller, signatures);
         if (operand is not HConst { Value: null } && !ClosedReference(declared)) return null;
         // Do not trust a reference annotation pasted over an integral/aggregate declaration.
         if (operand is not HConst { Value: null } && operand.Type != null &&
             !SameType(operand.Type, declared!)) return null;
+        if (!classTarget && !NonComInterfaceSource(operand, declared, caller, objectRoot, signatures, model))
+            return null;
         return new HTypeExpr(HTypeOp.IsInst, target, operand) { Type = target };
+    }
+
+    // For an ordinary interface target the native helper's failed-assignability
+    // path can query/cache/release COM interfaces. Do not erase that arm for an
+    // Object/interface-valued source or infer its absence from Android alone.
+    private static bool ClosedManagedInterface(TypeSig type, TypeDef objectRoot, SigFactory sigs)
+    {
+        if (!CanonicalObject(objectRoot)) return false;
+        var active = new HashSet<string>();
+        var complete = new HashSet<string>();
+        bool Visit(TypeSig current, int depth)
+        {
+            if (depth >= 64 || complete.Count >= 128 || !ClosedReference(current) || current.Key.Length == 0 ||
+                current.Definition is not { IsInterface: true, IsValueType: false, BaseType: null } definition ||
+                (definition.Flags & (Import | WindowsRuntime)) != 0) return false;
+            if (complete.Contains(current.Key)) return true;
+            if (!active.Add(current.Key)) return false;
+            foreach (TypeSig parent in definition.Interfaces)
+                if (!Visit(sigs.Substitute(parent, (current as GenericInstSig)?.Arguments ?? [], []), depth + 1)) return false;
+            active.Remove(current.Key); complete.Add(current.Key); return true;
+        }
+        return Visit(type, 0);
+    }
+
+    private static bool NonComInterfaceSource(HExpr operand, TypeSig? declared, MethodDef caller,
+        TypeDef objectRoot, SigFactory sigs, Il2CppModel? model)
+    {
+        // Native x0 == null returns before reading either class. A CLI isinst
+        // on the same null value likewise does not perform an interface query.
+        if (operand is HConst { Value: null }) return true;
+        // These declarations denote actual built-in managed runtime objects,
+        // never an RCW carrying a source-interface annotation.
+        if (declared is PrimitiveSig { Element: Il2CppTypeEnum.String } or SzArraySig or ArraySig)
+            return true;
+        if (operand is HTypeExpr { Op: HTypeOp.Box } box && BoxedManagedValue(box, caller, sigs, model))
+            return true;
+        if (declared == null || !NativeManagedClass(declared, objectRoot, sigs, model)) return false;
+        if (declared.Definition!.IsSealed) return true;
+        // A real newobj names the exact allocated class. A factory/HCall merely
+        // returning an unsealed class does not provide that provenance.
+        return operand is HNewObject fresh && fresh.Constructor.Name == ".ctor" &&
+            !fresh.Constructor.IsStatic && !fresh.Constructor.IsVirtual && !fresh.Constructor.IsAbstract &&
+            !fresh.Constructor.IsGenericDefinition && fresh.Constructor.ReturnType.IsVoid &&
+            ReferenceEquals(fresh.Constructor.DeclaringType, declared.Definition);
+    }
+
+    private static bool NativeManagedClass(TypeSig source, TypeDef root, SigFactory sigs, Il2CppModel? model)
+    {
+        if (model == null || !CanonicalObject(root)) return false;
+        var seen = new HashSet<TypeDef>();
+        TypeSig? current = source;
+        for (int depth = 0; current != null && depth < 64; depth++)
+        {
+            if (!ClosedReference(current) || current.Definition is not { IsInterface: false, IsValueType: false } type ||
+                !seen.Add(type) || !NativeNonComDefinition(type, model)) return false;
+            if (ReferenceEquals(type, root)) return true;
+            if (type.BaseType == null) return false;
+            current = sigs.Substitute(type.BaseType, (current as GenericInstSig)?.Arguments ?? [], []);
+        }
+        return false;
+    }
+
+    private static bool NativeNonComDefinition(TypeDef type, Il2CppModel model)
+    {
+        if ((type.Flags & (Import | WindowsRuntime)) != 0 ||
+            (type.Namespace == "System" && type.Name is "__ComObject" or "__WinRTObject") ||
+            type.Namespace.StartsWith("System.Runtime.InteropServices", StringComparison.Ordinal) ||
+            type.Index < 0 || type.Index >= model.Types.Length || type.Index >= model.Metadata.Types.Length ||
+            !ReferenceEquals(model.Types[type.Index], type)) return false;
+        var row = model.Metadata.Types[type.Index];
+        // Read the converter's native flag as well as reflection attributes.
+        // Sealed alone, or a source TypeSig annotation, cannot prove this bit.
+        return row.Flags == type.Flags && row.IsValueType == type.IsValueType && !row.IsImportOrWindowsRuntime;
+    }
+
+    private static bool BoxedManagedValue(HTypeExpr box, MethodDef caller, SigFactory sigs, Il2CppModel? model)
+    {
+        if (!box.Target.IsValueType || !ClosedType(box.Target) || box.Operand is not { } inner ||
+            OperandType(inner, caller, sigs) is not { } actual || !SameType(actual, box.Target) ||
+            inner.Type != null && !SameType(inner.Type, actual)) return false;
+        // Primitive boxes have fixed managed classes. Other value types require
+        // their genuine native metadata row; a bare value is never an object.
+        if (box.Target is PrimitiveSig p)
+            return p.Element is Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
+                Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+                Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8;
+        return model != null && box.Target.Definition is { IsValueType: true } valueType &&
+            NativeNonComDefinition(valueType, model);
     }
 
     private static bool SameType(TypeSig a, TypeSig b) =>
@@ -110,7 +202,7 @@ public sealed partial class HirBuilder
         if (source == null || klass == null || EvalKlass(klass) is not { } target ||
             _m.FindType("System.Object") is not { } objectRoot) return false;
         HExpr operand = Value(source);
-        HTypeExpr? test = ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs);
+        HTypeExpr? test = ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);

@@ -16,6 +16,7 @@ internal static class ManagedStoreBarrierProof
     internal sealed record Witness(Node Store, Node Address, Node StoredValue, HAssign Assignment, HExpr Target, HExpr Value)
     {
         internal Witness? Previous { get; init; }
+        internal ManagedZeroFillBarrierProof.Witness? ZeroFill { get; init; }
     }
 
     internal static Witness? Record(Node store, HAssign assignment) => RecordSequence(store, assignment, null);
@@ -33,6 +34,8 @@ internal static class ManagedStoreBarrierProof
     internal static bool CanElide(Witness? witness, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
+        if (witness?.ZeroFill is { } fill)
+            return ManagedZeroFillBarrierProof.CanElide(fill, call, address, current, managedVoid, used);
         if (witness == null || address == null || call.Dead || call.Op is not (Op.Call or Op.TailCall) ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
             call.In.Length != 1 || info.Slots.Count != 1 || info.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) ||
