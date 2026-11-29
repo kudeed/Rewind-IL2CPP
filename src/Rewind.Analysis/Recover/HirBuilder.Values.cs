@@ -1448,6 +1448,7 @@ public sealed partial class HirBuilder
         public HVar Snapshot = snapshot;
         public TypeSig Type = type;
         public List<(int Start, int End)> Ranges = [];
+        public List<FragmentWrite> Writes = [];
     }
 
     private readonly List<PendingCopy> _pendingCopies = [];
@@ -1485,6 +1486,7 @@ public sealed partial class HirBuilder
         PendingCopy? copy = _pendingCopies.FirstOrDefault(c => ReferenceEquals(c.Snapshot, piece.Snapshot) && HirCleanup.Same(c.Destination, destination.Owner));
         if (copy == null) _pendingCopies.Add(copy = new PendingCopy(destination.Owner, piece.Snapshot, piece.Type));
         copy.Ranges.Add((piece.Offset, piece.Offset + piece.Size));
+        copy.Writes.Add(new(_cur, _cur.Statements.Count, _cur.Statements.LastOrDefault(), address, piece.Offset, piece.Offset + piece.Size));
         int covered = 0;
         foreach (var (start, end) in copy.Ranges.OrderBy(r => r.Start))
         {
