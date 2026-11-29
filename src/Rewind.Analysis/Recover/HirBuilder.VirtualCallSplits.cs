@@ -148,14 +148,15 @@ public sealed partial class HirBuilder
     {
         if (block.Preds.Distinct().Count() != block.Preds.Count ||
             block.Preds.Any(p => p.Scope != block.Scope || p.Succs.Count(s => ReferenceEquals(s, block)) != 1) ||
-            block.Phis.Any(p => !p.Dead && p.In.Length != block.Preds.Count) ||
+            block.Phis.Any(p => !p.Dead && (p.In.Length != block.Preds.Count || p.Aux != null)) ||
             _l.Normalization.CopyInitializations.Keys.Any(n => ReferenceEquals(n.Block, block)) ||
             _l.Normalization.Casts.Any(c => ReferenceEquals(c.At, block) || ReferenceEquals(c.From?.Block, block) ||
                 c.Over?.Any(n => ReferenceEquals(n.Block, block)) == true) ||
-            _l.Normalization.CheckedArithmetic.Count != 0 && block.Nodes.Any(n => n.Op is Op.Add or Op.Sub or Op.Mul))
+            _l.Normalization.CheckedArithmetic.Count != 0)
             return false;
         // Keep node-keyed normalization facts and exception gates out of this new cloning path.
-        if (block.Nodes.Any(n => n.Aux is CallInfo { Intrinsic: not null } ||
+        if (block.Nodes.Any(n => n.Aux != null && !(n.Op is Op.Call or Op.TailCall &&
+                n.Aux is CallInfo { Intrinsic: null } || n.Op == Op.Switch && n.Aux is List<Block>) ||
             n.Op == Op.Idiom || n.Op == Op.Branch && n.In.Length == 1 && Function.IsTryEntry(n.In[0]))) return false;
         var seen = new HashSet<Block>();
         var pending = new Stack<Block>(block.Succs);
