@@ -19,7 +19,9 @@ public sealed partial class MethodPipeline
             exceptionEdge = static (_, _) => false; // Positive no-local-handler proof, not a NoThrow claim.
         else return false;
 
-        return ParkedAddresses.Run(fn, EscapeExtent, exceptionEdge, DoesNotRetainArgument, EntryReferences(fn, abi));
+        var interfaces = RawInterfaceParks(fn);
+        return ParkedAddresses.Run(fn, (call, input) => InterfaceParkingExtent(interfaces, call, input),
+            exceptionEdge, (call, input) => InterfaceParkingDoesNotRetain(interfaces, call, input), EntryReferences(fn, abi));
     }
 
     private static HashSet<Node> EntryReferences(Function fn, MethodAbi abi)

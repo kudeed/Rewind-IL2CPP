@@ -66,7 +66,9 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
             BufferFirst: false, NoReturn: false, ReturnsValue: false,
         });
 
-    private bool DoesNotRetain(ulong address, ArgSlot slot)
+    // A caller may use this only after independently proving every possible native target and
+    // the unchanged physical slot. The original direct-call and complete-body gates still apply.
+    internal bool DoesNotRetain(ulong address, ArgSlot slot)
     {
         var key = (address, slot);
         if (_answers.TryGetValue(key, out bool known)) return known;

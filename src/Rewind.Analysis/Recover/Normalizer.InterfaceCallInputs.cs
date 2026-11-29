@@ -10,15 +10,46 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class Normalizer
 {
-    private sealed record InterfaceInputContract(Node Object, TypeSig Interface, int Slot, MethodAbi Abi);
+    internal sealed record InterfaceInputContract(Node Object, TypeSig Interface, int Slot, MethodAbi Abi);
 
     // An interface's actual method ABI, not a parameter count, identifies the captured machine
     // inputs which are real arguments. The code and hidden MethodInfo must both come from that
     // same complete lookup, including every incoming fast/slow entry.
     private bool TrimInterfaceCallInputs()
     {
+        bool changed = false;
+        foreach (var (call, contract) in InterfaceCallContracts())
+        {
+            var info = (CallInfo)call.Aux!;
+            HashSet<ArgSlot> required = ProgramAnalysis.SlotsFrom(contract.Abi, _fn.Regs).Slots!.ToHashSet();
+            var keep = Enumerable.Range(0, call.In.Length).Where(index =>
+                info.Slots[index].Kind is ArgSlotKind.Target or ArgSlotKind.CheckedReceiver ||
+                required.Contains(info.Slots[index])).ToArray();
+            if (keep.Length == call.In.Length) continue;
+            call.In = keep.Select(index => call.In[index]).ToArray();
+            info.Slots = keep.Select(index => info.Slots[index]).ToList();
+            changed = true;
+        }
+        if (changed) DeadCode.Run(_fn);
+        return changed;
+    }
+
+    // Inspect the original graph before exception parking is changed. This creates only local
+    // descriptor/CFG facts: no normalization, trimming, helper deletion or graph rewriting occurs.
+    internal static Dictionary<Node, InterfaceInputContract> InspectRawInterfaceInputs(ProgramAnalysis program, Function fn)
+    {
+        if (fn.Problems.Count != 0) return [];
+        var probe = new Normalizer(program) { _fn = fn, _result = new NormalizeResult(), _b = new IrBuilder(fn) };
+        probe.RememberInterfaceDispatchTypes();
+        return probe.InterfaceCallContracts();
+    }
+
+    private Dictionary<Node, InterfaceInputContract> InterfaceCallContracts()
+    {
+        var result = new Dictionary<Node, InterfaceInputContract>();
+        var ambiguous = new HashSet<Node>();
         if (program.Model.Image.Format != ImageFormat.Elf || program.Model.Image.Arch != CpuArch.Arm64 ||
-            _fn.Regs.SharedPositions || _result.CheckedArithmetic.Count != 0 || _fn.Blocks.Count > 2048) return false;
+            _fn.Regs.SharedPositions || _result.CheckedArithmetic.Count != 0 || _fn.Blocks.Count > 2048) return result;
         var contracts = new Dictionary<(Node, TypeSig, int), (InterfaceInputContract Contract, List<Node> Seeds)>();
         foreach (Block block in _fn.Blocks)
         foreach (Node node in block.Nodes)
@@ -44,7 +75,7 @@ public sealed partial class Normalizer
                 contracts[key] = contract = (proof, []);
             contract.Seeds.Add(seed);
         }
-        if (contracts.Count == 0 || contracts.Count > 64) return false;
+        if (contracts.Count == 0 || contracts.Count > 64) return result;
         var uses = new Dictionary<Node, List<Node>>();
         foreach (Node node in _fn.Blocks.SelectMany(block => block.Phis.Concat(block.Nodes)))
             if (!node.Dead)
@@ -54,7 +85,6 @@ public sealed partial class Normalizer
                     users.Add(node);
                 }
         var cfg = new Cfg(_fn);
-        bool changed = false;
         foreach (var (contract, seeds) in contracts.Values)
         {
             var reachable = new HashSet<Node>();
@@ -76,22 +106,18 @@ public sealed partial class Normalizer
                 }
             }
             if (!bounded) continue;
-            HashSet<ArgSlot> required = ProgramAnalysis.SlotsFrom(contract.Abi, _fn.Regs).Slots!.ToHashSet();
             var entries = new Dictionary<Node, bool>();
             foreach (Node call in candidates)
             {
-                if (!InterfaceCallInputsMatch(call, contract, cfg, entries) || call.Aux is not CallInfo info) continue;
-                var keep = Enumerable.Range(0, call.In.Length).Where(index =>
-                    info.Slots[index].Kind is ArgSlotKind.Target or ArgSlotKind.CheckedReceiver ||
-                    required.Contains(info.Slots[index])).ToArray();
-                if (keep.Length == call.In.Length) continue;
-                call.In = keep.Select(index => call.In[index]).ToArray();
-                info.Slots = keep.Select(index => info.Slots[index]).ToList();
-                changed = true;
+                if (!InterfaceCallInputsMatch(call, contract, cfg, entries)) continue;
+                if (result.TryGetValue(call, out InterfaceInputContract? prior) &&
+                    (prior.Interface.Key != contract.Interface.Key || prior.Slot != contract.Slot ||
+                     !ReferenceEquals(prior.Object, contract.Object))) ambiguous.Add(call);
+                else result[call] = contract;
             }
         }
-        if (changed) DeadCode.Run(_fn);
-        return changed;
+        foreach (Node call in ambiguous) result.Remove(call);
+        return result;
     }
 
     private bool TryInterfaceInputContract(Node obj, TypeSig? type, Node slot,
