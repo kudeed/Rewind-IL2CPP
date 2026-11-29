@@ -10,8 +10,16 @@ internal static class Program
     internal static void Check(bool pass, string message)
     { _checks++; if (!pass) throw new InvalidOperationException(message); }
     internal static bool Restored(Shape shape) => shape is Shape.Captured or Shape.CommutedAddress or Shape.AlreadyCorrect;
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--compatibility-only")
+        {
+            ReceiverCompatibilityCases.Run();
+            Console.WriteLine($"RECEIVER_COMPATIBILITY_PASS checks={_checks}");
+            return 0;
+        }
+        if (args.Length != 0) throw new ArgumentException("Expected no arguments or --compatibility-only");
+        ReceiverCompatibilityCases.Run();
         ActualNativeProof.Check();
         int normalized = 0, pipeline = 0, emitted = 0, runtime = 0;
         foreach (Shape shape in Enum.GetValues<Shape>())
@@ -57,7 +65,7 @@ internal static class Program
         return 0;
     }
 
-    private static List<HExpr> Expressions(HMethod method)
+    internal static List<HExpr> Expressions(HMethod method)
     {
         // Use the production visitor, without a friend declaration or a separate recovery oracle.
         Type visitor = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.FinallyFolding", true)!;
