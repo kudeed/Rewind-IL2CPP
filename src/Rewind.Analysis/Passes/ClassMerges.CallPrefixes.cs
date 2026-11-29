@@ -28,7 +28,7 @@ public static partial class ClassMerges
             Dictionary<Node, List<Node>> uses = DeadCode.Uses(fn);
             Node[] outputs = prefix.Where(n => uses.TryGetValue(n, out var users) && users.Any(u => !prefix.Contains(u))).ToArray();
             int cost = (block.Preds.Count - 1) * end + outputs.Length;
-            if (outputs.Length > MaxNodes || cost > budget || outputs.Any(n => n.IsTerminator || n.Type == VT.Void) ||
+            if (outputs.Length > MaxNodes || cost > budget || outputs.Any(n => n.IsTerminator || n.Type == VT.None) ||
                 uses.TryGetValue(call, out var callUsers) && callUsers.Any(u => !prefix.Contains(u))) continue;
             budget -= cost;
             var continuation = new Block { Start = block.Nodes[end].Addr, End = block.End, Scope = block.Scope };
@@ -49,7 +49,7 @@ public static partial class ClassMerges
             continuation.Nodes.AddRange(block.Nodes.Skip(end));
             foreach (Node node in continuation.Nodes) node.Block = continuation;
             block.Nodes.RemoveRange(end, block.Nodes.Count - end);
-            Node jump = fn.NewNode(Op.Jump, VT.Void, block);
+            Node jump = fn.NewNode(Op.Jump, VT.None, block);
             block.Nodes.Add(jump);
             continuation.Preds.Add(block);
             foreach (Block successor in block.Succs) continuation.Succs.Add(successor);
