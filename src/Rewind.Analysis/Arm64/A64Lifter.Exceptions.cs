@@ -18,8 +18,8 @@ namespace Rewind.Analysis.Arm64;
 ///
 /// So a landing pad is the handler of a try region, from the pad to the calls of __cxa_end_catch, and the code
 /// after each of those is where the handler continues: what a catch funclet's continuation is on x64. The
-/// region is the code that leads to the calls the pad protects. Try regions inside one another are not taken
-/// apart yet; such a function says so.
+/// region is the code that leads to the calls the pad protects. Regions can nest in protected code or in a
+/// handler; every protected call must retain the nearest handler recorded by the native exception table.
 /// </summary>
 public sealed partial class A64Lifter
 {
@@ -330,13 +330,13 @@ public sealed partial class A64Lifter
                     else work.Push(s);
             }
         }
-        var handlerCalls = new List<(int Handler, int Region)>();
+        var handlerCalls = new List<(Block Block, int Handler, int Region)>();
         foreach (var (b, t) in handlerOf)
         {
             if (b.Preds.FirstOrDefault(p => !handlerOf.ContainsKey(p) && !dropped.Contains(p)) is { } outsider)
                 return Fail($"a handler is also reached by the function's own code (0x{b.Start:X} from 0x{outsider.Start:X})");
             foreach (A64Instruction ins in rawOf[b].Instructions)
-                if (ins.IsCall && !IsUnwindCall(ins) && RegionOfCall(ins.Address) is int u and >= 0) handlerCalls.Add((t, u));
+                if (ins.IsCall && !IsUnwindCall(ins) && RegionOfCall(ins.Address) is int u and >= 0) handlerCalls.Add((b, t, u));
         }
         for (int t = 0; t < count; t++)
             if (continuations[t].Any(handlerOf.ContainsKey)) return Fail("a catch continues inside a handler");
@@ -434,6 +434,12 @@ public sealed partial class A64Lifter
             found.Add((t, entry, body));
         }
 
+        if (!FindHandlerTries(handlerCalls, protectedCalls, handlerOf,
+                primary.Select(i => blockAt[pads[i]]).ToArray(), found)) return false;
+        // Handler scopes must exist before carving out a try inside one. Do not overwrite those nested
+        // protected scopes with the original native handler membership after inserting the gates.
+        foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
+
         // Outermost first: a region's code is carved out of the scope its try statement is in.
         var made = new List<(int Region, Block Entry, List<Block> Outside, HashSet<Block> Body)>();
         foreach (var (t, entry, body) in found.OrderByDescending(f => f.Body.Count))
@@ -458,6 +464,15 @@ public sealed partial class A64Lifter
             _fn.TryRegions[t].Outer = outer;
             made.Add((t, entry, outside, body));
         }
+        // A native table can describe cross-context propagation without a lexical nesting. Only emit an
+        // actual scope tree; in particular a handler cannot contain the try statement that owns that handler.
+        for (int t = 0; t < count; t++)
+        {
+            var seen = new HashSet<int>();
+            for (int scope = 2 * t; scope >= 0; scope = _fn.TryRegions[scope >> 1].Outer)
+                if ((uint)(scope >> 1) >= (uint)count || !seen.Add(scope >> 1))
+                    return Fail("exception regions form a cycle");
+        }
         // Every call a region protects is inside it (and not in one nested in it that catches for itself).
         foreach (var (b, regions) in callRegions)
             foreach (int r in regions)
@@ -468,9 +483,16 @@ public sealed partial class A64Lifter
                 if (s == 2 * region) return true;
             return false;
         }
-        // A handler's own calls are protected by a region around its try statement, if by any.
-        foreach (var (handler, region) in handlerCalls)
-            if (!Encloses(region, _fn.TryRegions[handler].Outer)) return Fail("try inside a catch clause");
+        // A call in handler code is either in a try carved out of that handler, or protected by a region
+        // outside the handler itself. Do not accept an ancestor try for a call placed inside another try: that
+        // would give it a new, nearer catch which the native table did not select.
+        foreach (var (block, _, region) in handlerCalls)
+        {
+            if (block.Scope == 2 * region) continue;
+            if (block.Scope >= 0 && (block.Scope & 1) != 0 &&
+                Encloses(region, _fn.TryRegions[block.Scope >> 1].Outer)) continue;
+            return Fail("try inside a catch clause could not be reconstructed");
+        }
 
         foreach (var (t, entry, outside, body) in made)
         {
@@ -512,7 +534,6 @@ public sealed partial class A64Lifter
             _gates[gate] = t;
             _landings[landing] = (t, selector[t], lost.ToList());
         }
-        foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
         if (_image is ElfImage image)
             _fn.NativeExceptionFlow = NativeExceptionFlowProof.Create(_fn, image, table, outsideManagedFlow,
                 new[] { _beginCatch, _endCatch, _allocateException });
