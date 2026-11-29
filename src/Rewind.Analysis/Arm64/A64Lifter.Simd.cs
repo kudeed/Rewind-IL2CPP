@@ -89,7 +89,7 @@ public sealed partial class A64Lifter
         switch (kind)
         {
             // ---- integer, element-wise
-            case VecKind.Add or VecKind.Sub or VecKind.Mul or VecKind.CmEq or VecKind.CmTst or VecKind.CmGt or VecKind.CmGe or VecKind.CmHi or
+            case VecKind.Add or VecKind.Sub or VecKind.Mul or VecKind.Mla or VecKind.Mls or VecKind.CmEq or VecKind.CmTst or VecKind.CmGt or VecKind.CmGe or VecKind.CmHi or
                 VecKind.CmHs or VecKind.SMax or VecKind.SMin or VecKind.UMax or VecKind.UMin:
                 for (int k = 0; k < count; k++)
                 {
@@ -99,6 +99,8 @@ public sealed partial class A64Lifter
                         VecKind.Add => _b.Add(a, b),
                         VecKind.Sub => _b.Sub(a, b),
                         VecKind.Mul => _b.Mul(a, b),
+                        VecKind.Mla => _b.Add(D(k), _b.Mul(a, b)),
+                        VecKind.Mls => _b.Sub(D(k), _b.Mul(a, b)),
                         VecKind.CmEq => AllOnes(_b.Cmp(Op.CmpEq, a, b), t),
                         VecKind.CmTst => AllOnes(_b.Cmp(Op.CmpNe, _b.And(a, b), C(t, 0)), t),
                         VecKind.CmGt => AllOnes(_b.Cmp(Op.CmpLtS, b, a), t),
@@ -110,6 +112,30 @@ public sealed partial class A64Lifter
                         VecKind.UMax => _b.Select(_b.Cmp(Op.CmpLtU, a, b), b, a),
                         _ => _b.Select(_b.Cmp(Op.CmpLtU, b, a), b, a),
                     };
+                }
+                break;
+            case VecKind.Ushl or VecKind.Sshl:
+                for (int k = 0; k < count; k++)
+                {
+                    Node a = A(k), shift = _b.SExt(_b.Trunc(B(k), VT.I8), VT.I32);
+                    Node width = C(VT.I32, bytes * 8), zero = C(t, 0), rightCount = _b.Neg(shift);
+                    // The signed low byte determines direction. ARM does not mask an oversized shift
+                    // back into range as a CLR shift does; a signed right shift instead fills with the sign.
+                    Node left = _b.Select(_b.Cmp(Op.CmpLtU, shift, width), _b.Shift(Op.Shl, a, shift), zero);
+                    Op rightOp = kind == VecKind.Ushl ? Op.ShrU : Op.ShrS;
+                    Node beyond = kind == VecKind.Ushl ? zero : _b.Shift(Op.ShrS, a, C(VT.I8, bytes * 8 - 1));
+                    Node right = _b.Select(_b.Cmp(Op.CmpLtU, rightCount, width), _b.Shift(rightOp, a, rightCount), beyond);
+                    result[k] = _b.Select(_b.Cmp(Op.CmpLtS, shift, C(VT.I32, 0)), right, left);
+                }
+                break;
+            case VecKind.Cnt:
+                for (int k = 0; k < count; k++)
+                {
+                    // Byte population count in ordinary integer IR; no unresolved Popcnt intrinsic.
+                    Node a = A(k);
+                    a = _b.Sub(a, _b.And(_b.Shift(Op.ShrU, a, C(VT.I8, 1)), C(t, 0x55)));
+                    a = _b.Add(_b.And(a, C(t, 0x33)), _b.And(_b.Shift(Op.ShrU, a, C(VT.I8, 2)), C(t, 0x33)));
+                    result[k] = _b.And(_b.Add(a, _b.Shift(Op.ShrU, a, C(VT.I8, 4))), C(t, 0x0F));
                 }
                 break;
             case VecKind.Bsl or VecKind.Bit or VecKind.Bif:
@@ -145,10 +171,15 @@ public sealed partial class A64Lifter
 
             // ---- floating point, element-wise
             case VecKind.FAdd or VecKind.FSub or VecKind.FMul or VecKind.FDiv or VecKind.FMax or VecKind.FMin or VecKind.FMaxNm or VecKind.FMinNm or
-                VecKind.FAbd or VecKind.FMla or VecKind.FMls or VecKind.FCmEq or VecKind.FCmGe or VecKind.FCmGt:
+                VecKind.FAbd or VecKind.FMla or VecKind.FMls or VecKind.FCmEq or VecKind.FCmGe or VecKind.FCmGt or VecKind.FACmGe or VecKind.FACmGt:
                 for (int k = 0; k < count; k++)
                 {
                     Node a = F(A(k)), b = F(B(k));
+                    if (kind is VecKind.FACmGe or VecKind.FACmGt)
+                    {
+                        a = _b.Raw(Op.FAbs, ft, a);
+                        b = _b.Raw(Op.FAbs, ft, b);
+                    }
                     result[k] = kind switch
                     {
                         VecKind.FAdd => Bits(_b.Raw(Op.FAdd, ft, a, b)),
@@ -161,7 +192,7 @@ public sealed partial class A64Lifter
                         VecKind.FMla => Bits(_b.Raw(Op.FAdd, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
                         VecKind.FMls => Bits(_b.Raw(Op.FSub, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
                         VecKind.FCmEq => AllOnes(_b.Raw(Op.FCmpEq, VT.I1, a, b), t),
-                        VecKind.FCmGe => AllOnes(_b.Raw(Op.FCmpLe, VT.I1, b, a), t),
+                        VecKind.FCmGe or VecKind.FACmGe => AllOnes(_b.Raw(Op.FCmpLe, VT.I1, b, a), t),
                         _ => AllOnes(_b.Raw(Op.FCmpLt, VT.I1, b, a), t),
                     };
                 }
@@ -173,9 +204,23 @@ public sealed partial class A64Lifter
                     result[k] = Bits(_b.Raw(op, ft, F(A(k))));
                 }
                 break;
-            case VecKind.FCmLtZero:
+            case VecKind.FCmLtZero or VecKind.FCmEqZero or VecKind.FCmGeZero or VecKind.FCmGtZero or VecKind.FCmLeZero:
                 for (int k = 0; k < count; k++)
-                    result[k] = AllOnes(_b.Raw(Op.FCmpLt, VT.I1, F(A(k)), FZero(ft)), t);
+                {
+                    Node a = F(A(k)), zero = FZero(ft);
+                    Node comparison = kind switch
+                    {
+                        VecKind.FCmEqZero => _b.Raw(Op.FCmpEq, VT.I1, a, zero),
+                        VecKind.FCmGeZero => _b.Raw(Op.FCmpLe, VT.I1, zero, a),
+                        VecKind.FCmGtZero => _b.Raw(Op.FCmpLt, VT.I1, zero, a),
+                        VecKind.FCmLeZero => _b.Raw(Op.FCmpLe, VT.I1, a, zero),
+                        _ => _b.Raw(Op.FCmpLt, VT.I1, a, zero),
+                    };
+                    result[k] = AllOnes(comparison, t);
+                }
+                break;
+            case VecKind.FRintM:
+                for (int k = 0; k < count; k++) result[k] = Bits(Intrinsic("math.Floor", ft, F(A(k))));
                 break;
             case VecKind.Scvtf or VecKind.Ucvtf:
                 for (int k = 0; k < count; k++)
@@ -184,6 +229,15 @@ public sealed partial class A64Lifter
             case VecKind.FCvtzs or VecKind.FCvtzu:
                 for (int k = 0; k < count; k++)
                     result[k] = SaturatingFloatToInt(F(A(k)), t, kind == VecKind.FCvtzs);
+                break;
+            case VecKind.FCvtzsFixed or VecKind.FCvtzuFixed:
+                for (int k = 0; k < count; k++)
+                {
+                    // Scaling by 2^fbits is exact while finite; overflow becomes infinity and is
+                    // saturated by the same guarded conversion used by the integer form.
+                    Node scaled = _b.Raw(Op.FMul, ft, F(A(k)), FloatConstant(ft, Math.ScaleB(1.0, i.Amount)));
+                    result[k] = SaturatingFloatToInt(scaled, t, kind == VecKind.FCvtzsFixed);
+                }
                 break;
 
             // ---- by element
@@ -214,7 +268,7 @@ public sealed partial class A64Lifter
             }
 
             // ---- shifts and size changes
-            case VecKind.Shl or VecKind.Ushr or VecKind.Sshr:
+            case VecKind.Shl or VecKind.Ushr or VecKind.Sshr or VecKind.UshrAcc or VecKind.SshrAcc:
                 for (int k = 0; k < count; k++)
                 {
                     Node a = A(k);
@@ -222,9 +276,10 @@ public sealed partial class A64Lifter
                     result[k] = kind switch
                     {
                         VecKind.Shl => _b.Shift(Op.Shl, a, C(VT.I8, i.Amount)),
-                        VecKind.Ushr => i.Amount >= width ? C(t, 0) : _b.Shift(Op.ShrU, a, C(VT.I8, i.Amount)),
+                        VecKind.Ushr or VecKind.UshrAcc => i.Amount >= width ? C(t, 0) : _b.Shift(Op.ShrU, a, C(VT.I8, i.Amount)),
                         _ => _b.Shift(Op.ShrS, a, C(VT.I8, Math.Min(i.Amount, width - 1))),
                     };
+                    if (kind is VecKind.UshrAcc or VecKind.SshrAcc) result[k] = _b.Add(D(k), result[k]!);
                 }
                 break;
             case VecKind.Ushll or VecKind.Sshll:
@@ -239,11 +294,16 @@ public sealed partial class A64Lifter
                 SetElems(i.Rd, wide, widened);
                 return;
             }
-            case VecKind.Xtn:
+            case VecKind.Xtn or VecKind.Shrn:
             {
                 int n = 8 / bytes;
                 var narrowed = new Node[n];
-                for (int k = 0; k < n; k++) narrowed[k] = _b.Trunc(Elem(i.Rn, bytes * 2, k), t);
+                for (int k = 0; k < n; k++)
+                {
+                    Node source = Elem(i.Rn, bytes * 2, k);
+                    if (kind == VecKind.Shrn) source = _b.Shift(Op.ShrU, source, C(VT.I8, i.Amount));
+                    narrowed[k] = _b.Trunc(source, t);
+                }
                 if (!q)
                 {
                     SetElems(i.Rd, bytes, narrowed);
@@ -303,6 +363,15 @@ public sealed partial class A64Lifter
             }
 
             // ---- reductions
+            case VecKind.UAddLongV or VecKind.SAddLongV:
+            {
+                int wide = bytes * 2;
+                VT wideType = ElemType(wide);
+                Node sum = C(wideType, 0);
+                for (int k = 0; k < count; k++) sum = _b.Add(sum, Widen(A(k), wideType, kind == VecKind.SAddLongV));
+                SetScalarBits(i.Rd, sum, wide);
+                return;
+            }
             case VecKind.FAddPair:
                 SetScalarBits(i.Rd, Bits(_b.Raw(Op.FAdd, ft, F(Elem(i.Rn, bytes, 0)), F(Elem(i.Rn, bytes, 1)))), bytes);
                 return;

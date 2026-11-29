@@ -31,7 +31,7 @@ internal static class Program
             if (key == "--group") selected.UnionWith(value.Split(',', StringSplitOptions.RemoveEmptyEntries));
             else if (key == "--report") report = value;
             else if (key == "--journal") journal = value;
-            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta --report file --journal jsonl");
+            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta,indirect-abi-delta,bounded-array-delta --report file --journal jsonl");
         }
         journal ??= report == null ? null : report + ".groups.jsonl";
         string analysisHash = Hash(typeof(OutlinedCleanup).Assembly.Location), coreHash = Hash(typeof(Il2CppModel).Assembly.Location);
@@ -50,7 +50,8 @@ internal static class Program
         var groups = new (string Id, Action Run)[]
         {
             ("shape", Shape), ("identity", Identity), ("frame", Frame), ("eh", Exceptions), ("order", Order),
-            ("boolean-projection-delta", BooleanProjectionDelta)
+            ("boolean-projection-delta", BooleanProjectionDelta),
+            ("indirect-abi-delta", IndirectAbiDelta), ("bounded-array-delta", BoundedArrayDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var results = new List<object>();
@@ -264,6 +265,33 @@ internal static class Program
             InBody(CleanupCall); CleanupCall.Addr = Caller + 0x54;
             CallerTable.CallSites.Add(new(Caller + 0x54, Caller + 0x58, Caller + 0x60, 1, 1));
         }
+        public (Node Call, Node Result, MethodDef Method, MethodAbi Abi) Indirect(TypeSig? returns = null)
+        {
+            MethodDef method = Method(Type("RuntimeType", false), "GetType", returns ?? Sigs.Primitive(Il2CppTypeEnum.Object));
+            method.Flags = MethodDef.Virtual; method.Slot = 1;
+            Node call = Add(Body, Op.Call, VT.None, Const(0x4400), Const(0xA000), Const(0x7400), FrameAddress, FrameAddress);
+            call.Addr = Caller + 0x54;
+            call.Aux = new CallInfo { Indirect = true, Slots =
+                [new(ArgSlotKind.Target, 0), new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+                 new(ArgSlotKind.IntReg, 7), new(ArgSlotKind.Stack, 0)] };
+            InBody(call);
+            Node result = Add(Body, Op.Proj, VT.I64, call); result.Imm = CallResult.IntReturn; result.Addr = call.Addr; InBody(result);
+            Node destination = Address(Body, -8); InBody(destination);
+            Node use = Add(Body, Op.Store, VT.None, destination, result); InBody(use);
+            return (call, result, method, Analysis.Abi.For(method, [], []));
+        }
+        public (Node Call, Node Address, Node Store) ArrayStore()
+        {
+            var usages = new ConcurrentDictionary<ulong, MetadataUsage?>();
+            usages[0x7300] = new MetadataUsage(UsageKind.TypeInfo, 0) { Type = Sigs.SzArray(Sigs.Primitive(Il2CppTypeEnum.Object)) };
+            Set(Model, "_usageCache", usages);
+            Helpers.Add(0x2400, new HelperInfo(HelperKind.SzArrayNew, 2, false, true, "fixture array allocation"));
+            Node allocation = Call(Body, 0x2400, Caller + 0x54, [(0, SlotValue(0x7300)), (1, Const(1))]); InBody(allocation);
+            Node array = Add(Body, Op.Proj, VT.I64, allocation); array.Imm = CallResult.IntReturn; InBody(array);
+            Node address = Add(Body, Op.Add, VT.I64, array, Const(32)); InBody(address);
+            Node store = Add(Body, Op.Store, VT.None, address, Const(0)); store.Addr = Caller + 0x58; InBody(store);
+            return (allocation, address, store);
+        }
     }
 
     private static void Shape()
@@ -439,6 +467,81 @@ internal static class Program
             Node overlapping = f.Address(f.Body, Fixture.FrameOffset - 8);
             f.Body.Nodes.Remove(overlapping); f.Body.Nodes.Insert(f.Body.Nodes.IndexOf(call), overlapping); call.In[0] = overlapping;
         }, "A receiver starting outside the frame but extending into it still blocks the Boolean projection");
+    }
+
+    private static ProvenCallAbi? Capture(Node call, MethodDef method, MethodAbi abi) =>
+        (ProvenCallAbi?)typeof(ProvenCallAbi).GetMethod("Capture", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [call, method, abi]);
+
+    private static void IndirectAbiDelta()
+    {
+        // This group exercises proof lifetime/effect consumption. Real SVTable discovery is covered by
+        // the single affected native Binary Load recovery, not by fabricating a vtable-offset identity here.
+        var positive = new Fixture(1, copied: true);
+        var used = positive.Indirect();
+        Check(!positive.Run() && positive.OriginalCall, "The same call remains unknown before its exact ABI is supplied");
+        ProvenCallAbi? proof = Capture(used.Call, used.Method, used.Abi);
+        Check(proof != null && proof.TakesInput(0) && proof.TakesInput(1) && proof.TakesInput(2) &&
+            !proof.TakesInput(3) && !proof.TakesInput(4), "Only the target, receiver and descriptor are ABI inputs; unused captures stay in IR");
+        Check(OutlinedCleanups.RunWithCallProofs(positive.Fn, positive.Analysis, new Dictionary<Node, ProvenCallAbi> { [used.Call] = proof! }, _ => true) &&
+            !positive.OriginalCall, "Exact indirect ABI feedback expands the copied-sret cleanup lifetime");
+        Check(!used.Result.Dead && used.Call.In.Length == 5 && ReferenceEquals(used.Call.In[3], positive.FrameAddress) &&
+            !positive.Fn.Problems.Any(p => p.Contains("outlined cleanup at 0x3080 left native")),
+            "A live managed reference result and raw captures are retained, and the superseded rejection is removed");
+
+        void Reject(Action<Fixture, Node, MethodDef, MethodAbi> alter, string why, bool afterCapture = false,
+            Func<Fixture, TypeSig>? returns = null)
+        {
+            var f = new Fixture(); var item = f.Indirect(returns?.Invoke(f));
+            ProvenCallAbi? p = afterCapture ? Capture(item.Call, item.Method, item.Abi) : null;
+            alter(f, item.Call, item.Method, item.Abi);
+            if (!afterCapture) p = Capture(item.Call, item.Method, item.Abi);
+            var proofs = new Dictionary<Node, ProvenCallAbi>(); if (p != null) proofs[item.Call] = p;
+            Check(!OutlinedCleanups.RunWithCallProofs(f.Fn, f.Analysis, proofs, _ => true) && f.OriginalCall, why);
+        }
+        Reject((f, call, _, _) => call.In[1] = f.FrameAddress, "The ABI's real receiver cannot point into the private cleanup frame");
+        Reject((f, call, _, _) => call.In[0] = f.FrameAddress, "An indirect target remains a real input and cannot carry a frame address");
+        Reject((f, call, _, _) => call.In[4] = f.Const(0), "Changing even an unused captured input invalidates the snapshot", afterCapture: true);
+        Reject((_, call, _, _) => ((CallInfo)call.Aux!).Slots[3] = new(ArgSlotKind.IntReg, 6), "Changed slot identity invalidates the snapshot", afterCapture: true);
+        Reject((f, _, _, _) => f.Body.Scope = -1, "Moving the call's exception scope invalidates the snapshot", afterCapture: true);
+        Reject((_, _, method, _) => method.Flags = 0, "A nonvirtual candidate cannot create an exact dispatch proof");
+        Reject((_, _, _, abi) => abi.Known = false, "An unknown ABI remains an effect blocker");
+        Reject((_, call, _, _) => ((CallInfo)call.Aux!).Slots[3] = new(ArgSlotKind.IntReg, 0), "Duplicate capture slots cannot form a proof");
+        Reject((f, _, _, abi) => abi.ReturnType = f.Enumerator.Sig, "A bare generic definition is not a closed signature");
+        Reject((_, _, _, _) => { }, "An exact pointer return still does not prove an address-free projection",
+            returns: f => f.Sigs.Pointer(f.Sigs.Primitive(Il2CppTypeEnum.I4)));
+        Reject((_, _, _, _) => { }, "An exact byref return still does not prove an address-free projection",
+            returns: f => f.Sigs.ByRef(f.Sigs.Primitive(Il2CppTypeEnum.I4)));
+        Reject((_, _, _, _) => { }, "An exact native integer return is not assumed to be a managed reference",
+            returns: f => f.Sigs.Primitive(Il2CppTypeEnum.I));
+
+        var guarded = new Fixture(); var guardedCall = guarded.Indirect(); guarded.Run();
+        var guardedProof = Capture(guardedCall.Call, guardedCall.Method, guardedCall.Abi)!;
+        Check(!OutlinedCleanups.RunWithCallProofs(guarded.Fn, guarded.Analysis,
+            new Dictionary<Node, ProvenCallAbi> { [guardedCall.Call] = guardedProof }, _ => false) && guarded.OriginalCall &&
+            guarded.Fn.Problems.Count(p => p.Contains("outlined cleanup at 0x3080 left native")) == 1,
+            "A cast-boundary split veto retains the original native call and a single rejection");
+    }
+
+    private static void BoundedArrayDelta()
+    {
+        var positive = new Fixture(); var used = positive.ArrayStore();
+        Check(positive.Run() && !positive.OriginalCall && !used.Store.Dead && used.Store.In[0] == used.Address,
+            "A store inside a known one-element fresh reference array is disjoint from the cleanup frame");
+        void Reject(Action<Fixture, Node, Node, Node> alter, string why)
+        {
+            var f = new Fixture(); var item = f.ArrayStore(); alter(f, item.Call, item.Address, item.Store);
+            Check(!f.Run() && f.OriginalCall, why);
+        }
+        Reject((f, _, address, _) => address.In[1] = f.Const(40), "The first byte after the one-element allocation is outside the proof");
+        Reject((f, _, address, _) => address.In[1] = f.Const(31), "A store crossing the managed array header is outside the proof");
+        Reject((f, _, address, _) => address.In[1] = f.Const(-8), "A negative heap offset cannot be treated as a bounded element");
+        Reject((f, call, _, _) => call.In[1] = f.Const(0), "A zero-length array has no writable element");
+        Reject((f, call, _, _) => call.In[1] = f.Sp, "An unproved array length cannot establish allocation bounds");
+        Reject((f, call, _, _) => call.In[0] = f.Const(0x7300), "An address resembling a class slot is not TypeInfo evidence");
+        Reject((_, call, _, _) => ((CallInfo)call.Aux!).Target = 0x2500, "An unknown allocator does not prove private-frame disjointness");
+        Reject((f, call, _, store) => { f.Body.Nodes.Remove(call); f.Body.Nodes.Insert(f.Body.Nodes.IndexOf(store) + 1, call); },
+            "The exact allocation must dominate the store, including within its block");
+        Reject((f, _, _, store) => store.In[1] = f.FrameAddress, "A bounded heap destination still cannot receive an escaping frame address");
     }
 
     private static void Exceptions()

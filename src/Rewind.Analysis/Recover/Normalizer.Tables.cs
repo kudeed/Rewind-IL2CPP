@@ -144,7 +144,8 @@ public sealed partial class Normalizer
 
     /// <summary>
     /// Whether <paramref name="n"/> is a choice among metadata slot addresses: a slot's address, or a select or
-    /// phi of such choices (perhaps widened).
+    /// phi of such choices (perhaps widened). A phi may keep its own previous value on a loop backedge,
+    /// provided at least one other input enters with a proved slot choice.
     /// </summary>
     private bool IsSlotChoice(Node n, int depth, HashSet<Node> open)
     {
@@ -154,8 +155,13 @@ public sealed partial class Normalizer
         bool result = n.Op switch
         {
             Op.Select when n.Block != null => IsSlotChoice(Resolve(n.In[1]), depth + 1, open) && IsSlotChoice(Resolve(n.In[2]), depth + 1, open),
+            // A direct self-input carries the already selected address into the next iteration. It does not
+            // introduce a new address, but cannot prove a slot by itself: require a non-self entry and prove
+            // every such input. Other cycles still fail through 'open' above. SlotRead pre-registers the new
+            // value phi before visiting its inputs, so it preserves these backedges without recursion.
             Op.Phi when n.Block is { } block && n.In.Length == block.Preds.Count && n.In.Length is >= 2 and <= 8 =>
-                n.In.All(i => IsSlotChoice(Resolve(i), depth + 1, open)),
+                n.In.Any(i => !ReferenceEquals(Resolve(i), n)) &&
+                n.In.All(i => ReferenceEquals(Resolve(i), n) || IsSlotChoice(Resolve(i), depth + 1, open)),
             _ => false,
         };
         open.Remove(n);

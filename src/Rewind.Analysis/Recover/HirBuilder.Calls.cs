@@ -11,6 +11,21 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    internal Dictionary<Node, ProvenCallAbi> ProvenIndirectCalls { get; } = [];
+
+    private void KeepIndirectAbi(Node call, Node receiver, MethodDef method)
+    {
+        // ChosenCalls also contains heuristic/shared-body candidates. Only an exact virtual/interface
+        // entry of this very receiver is allowed to inform later native-frame effects.
+        if (!ReferenceEquals(_node, call) || _block == null || !ReferenceEquals(call.Block, _block) ||
+            !_cfg.IsReachable(_block) || !_position.TryGetValue(call, out int at) ||
+            (uint)at >= (uint)_block.Nodes.Count || !ReferenceEquals(_block.Nodes[at], call) ||
+            !ReferenceEquals(IntAt(call, 0), receiver) ||
+            !ChosenCalls.TryGetValue(call, out var chosen) || chosen.Shift != 0 ||
+            !ReferenceEquals(chosen.Method, method)) return;
+        if (ProvenCallAbi.Capture(call, method, chosen.Abi) is { } proof) ProvenIndirectCalls[call] = proof;
+    }
+
     // ---- argument access ---------------------------------------------------------------------------------------
 
     private static Node? Input(Node call, ArgSlotKind kind, int index)
@@ -2134,6 +2149,7 @@ public sealed partial class HirBuilder
             if (interfaceMethod != null)
             {
                 BuildCall(call, interfaceMethod, iface is GenericInstSig gi ? gi.Arguments : [], [], isVirtual: true, tail, null, skipFirst: false, receiverOverride: it.Object);
+                KeepIndirectAbi(call, it.Object, interfaceMethod);
                 return;
             }
             Problem($"interface slot {it.Slot} not found on {iface.DisplayName}");
@@ -2148,6 +2164,7 @@ public sealed partial class HirBuilder
             {
                 TypeSig[] classArgs = receiverType is GenericInstSig g && ReferenceEquals(g.Definition, method.DeclaringType) ? g.Arguments : [];
                 BuildCall(call, method, classArgs, [], isVirtual: true, tail, null, skipFirst: false);
+                KeepIndirectAbi(call, vt.Object, method);
                 return;
             }
             Problem($"virtual slot {vt.Slot} not found on {receiverType?.DisplayName ?? "unknown type"}");

@@ -15,7 +15,13 @@ namespace Rewind.Analysis.Passes;
 /// </summary>
 public static class OutlinedCleanups
 {
-    public static bool Run(Function fn, ProgramAnalysis program)
+    public static bool Run(Function fn, ProgramAnalysis program) => RunCore(fn, program, null, null);
+
+    public static bool RunWithCallProofs(Function fn, ProgramAnalysis program,
+        IReadOnlyDictionary<Node, ProvenCallAbi> calls, Func<Node, bool> canSplit) => RunCore(fn, program, calls, canSplit);
+
+    private static bool RunCore(Function fn, ProgramAnalysis program,
+        IReadOnlyDictionary<Node, ProvenCallAbi>? calls, Func<Node, bool>? canSplit)
     {
         if (fn.Regs.SharedPositions || program.Model.Image is not ElfImage ||
             !fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp)) return false;
@@ -34,17 +40,20 @@ public static class OutlinedCleanups
         foreach (var (call, cleanup) in candidates)
         {
             if (call.Dead || call.Block == null || !fn.Blocks.Contains(call.Block)) continue;
+            if (canSplit != null && !canSplit(call)) continue;
             string? reason = null;
             Node? frame = IntegerInput(call, 0);
             if (call.Aux is not CallInfo { NoReturn: false } || call.Block.Terminator == null)
                 reason = "unsupported call control flow";
             else if (HasObservedResult(fn, call)) reason = "native result is observed";
             else if (!ExceptionEdge(fn, program, call, out reason)) { }
-            else if (frame == null || !FrameLifetime(fn, program, call, frame, sp, cleanup, out reason))
+            else if (frame == null || !FrameLifetime(fn, program, call, frame, sp, cleanup, calls, out reason))
                 reason ??= "cleanup frame argument is missing";
+            string prefix = $"outlined cleanup at 0x{call.Addr:X} left native: ";
+            fn.Problems.RemoveAll(p => p.StartsWith(prefix, StringComparison.Ordinal));
             if (reason != null)
             {
-                fn.Problems.Add($"outlined cleanup at 0x{call.Addr:X} left native: {reason}");
+                fn.Problems.Add(prefix + reason);
                 continue;
             }
             Expand(fn, call, frame!, cleanup);
@@ -92,7 +101,10 @@ public static class OutlinedCleanups
                 if (!image.TrySpan(at, 4, out _)) break;
                 A64Instruction i = A64Decoder.Decode(image.U32(at), at);
                 if (i.Op == A64Op.Bl && targets.Contains(i.Target) && !represented.Contains(at) && reported.Add(at))
-                    fn.Problems.Add($"outlined cleanup exception edge at 0x{at:X} is not represented by the lifter (catch-all landing pad 0x{site.LandingPad:X})");
+                {
+                    string problem = $"outlined cleanup exception edge at 0x{at:X} is not represented by the lifter (catch-all landing pad 0x{site.LandingPad:X})";
+                    if (!fn.Problems.Contains(problem)) fn.Problems.Add(problem);
+                }
             }
         }
     }
@@ -164,7 +176,7 @@ public static class OutlinedCleanups
     }
 
     private static bool FrameLifetime(Function fn, ProgramAnalysis program, Node call, Node frame, Node sp,
-        OutlinedCleanup cleanup, out string? reason)
+        OutlinedCleanup cleanup, IReadOnlyDictionary<Node, ProvenCallAbi>? calls, out string? reason)
     {
         reason = "cleanup frame lifetime is not proved";
         if (frame.Type != VT.I64 || !StackOffset(frame, sp, out int offset) || offset > -OutlinedCleanup.FrameSize ||
@@ -195,7 +207,7 @@ public static class OutlinedCleanups
             if (ReferenceEquals(store, zeroStore)) continue;
             if (!Dominates(cfg, receiverStore, store) || !ManagedException(fn, store.In[1], [])) return false;
         }
-        if (!LifetimeEffects(fn, program, call, receiverStore, sp, offset, cfg, out string? effectReason))
+        if (!LifetimeEffects(fn, program, call, receiverStore, sp, offset, cfg, calls, out string? effectReason))
         {
             reason = effectReason;
             return false;
@@ -252,7 +264,7 @@ public static class OutlinedCleanups
     }
 
     private static bool LifetimeEffects(Function fn, ProgramAnalysis program, Node call, Node lifetime,
-        Node sp, int frame, Cfg cfg, out string? reason)
+        Node sp, int frame, Cfg cfg, IReadOnlyDictionary<Node, ProvenCallAbi>? calls, out string? reason)
     {
         reason = "cleanup frame effects are not proved";
         var work = new Stack<(Block Block, int End)>();
@@ -306,7 +318,7 @@ public static class OutlinedCleanups
                             return false;
                         }
                     }
-                    else
+                    else if (!BoundedNewArrayStore(n, program, cfg))
                     {
                         reason = $"store at 0x{n.Addr:X} may alias the cleanup frame";
                         return false;
@@ -314,13 +326,13 @@ public static class OutlinedCleanups
                 }
                 else if (n.Op is Op.Call or Op.TailCall)
                 {
-                    if (!CallDisjointFromFrame(n, program, sp, frame))
+                    if (!CallDisjointFromFrame(n, program, sp, frame, calls))
                     {
                         reason = $"call at 0x{n.Addr:X} has unproved effects on the cleanup frame";
                         return false;
                     }
                 }
-                else if (frameValue && n.Op is not (Op.Add or Op.Load) && !ProvedBooleanResult(n, program, sp, frame))
+                else if (frameValue && n.Op is not (Op.Add or Op.Load) && !ProvedNonAddressResult(n, program, sp, frame, calls))
                 {
                     reason = $"cleanup frame address has an unsupported use at 0x{n.Addr:X}";
                     return false;
@@ -334,18 +346,25 @@ public static class OutlinedCleanups
         return true;
     }
 
-    private static bool ProvedBooleanResult(Node projection, ProgramAnalysis program, Node sp, int frame)
+    private static bool ProvedNonAddressResult(Node projection, ProgramAnalysis program, Node sp, int frame,
+        IReadOnlyDictionary<Node, ProvenCallAbi>? calls)
     {
         // A projection's input is the call handle, whose arguments can contain a disjoint stack receiver.
-        // That does not make a known Boolean result an address. Keep this exception narrower than the
-        // machine Integer return class, which also includes references, pointers and native integers.
+        // That does not make a known Boolean or exactly proved managed reference result a stack address.
+        // Keep this narrower than the machine Integer return class: pointers/native integers stay unknown.
         // The A64 lifter represents the ordinary x0 result as I64 even when the managed value is one byte.
         if (projection.Op != Op.Proj || projection.Type != VT.I64 || projection.Imm != CallResult.IntReturn ||
             projection.In.Length != 1 || projection.In[0] is not { Op: Op.Call } call ||
-            call.Aux is not CallInfo { NoReturn: false } || !CallDisjointFromFrame(call, program, sp, frame)) return false;
-        MethodAbi? abi = BoundAbi(program, call);
-        return abi is { Known: true, Return: ReturnKind.Integer, ReturnSize: 1, ReturnCount: 1, ReturnIsDouble: false } &&
-            abi.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Boolean } && abi.ReturnBuffer == null;
+            call.Aux is not CallInfo { NoReturn: false } || !CallDisjointFromFrame(call, program, sp, frame, calls)) return false;
+        MethodAbi? abi = CallAbi(program, call, calls);
+        if (abi is not { Known: true, Return: ReturnKind.Integer, ReturnCount: 1, ReturnIsDouble: false } || abi.ReturnBuffer != null) return false;
+        if (abi.ReturnSize == 1 && abi.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) return true;
+        // A known indirect call's reference result cannot be a private stack address. Do not extend this
+        // to pointers, byrefs, native integers or open signatures, even if their machine return is x0 too.
+        return CallProof(call, calls) != null && abi.ReturnSize == program.Model.Image.PointerSize &&
+            ProvenCallAbi.ClosedSignature(abi.ReturnType) &&
+            (abi.ReturnType is SzArraySig or ArraySig or TypeDefSig { IsValueType: false } or GenericInstSig { IsValueType: false } ||
+             abi.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String });
     }
 
     private static bool CarriesStackAddress(Node value, Node sp, HashSet<Node> seen)
@@ -366,14 +385,18 @@ public static class OutlinedCleanups
             value.In.Any(n => CarriesStackAddress(n, sp, new HashSet<Node>(seen)));
     }
 
-    private static bool CallDisjointFromFrame(Node call, ProgramAnalysis program, Node sp, int frame)
+    private static bool CallDisjointFromFrame(Node call, ProgramAnalysis program, Node sp, int frame,
+        IReadOnlyDictionary<Node, ProvenCallAbi>? calls)
     {
-        if (call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info || info.Slots.Count != call.In.Length) return false;
-        HelperInfo? helper = program.Helpers.At(info.Target);
-        MethodAbi? abi = BoundAbi(program, call);
+        if (call.Aux is not CallInfo { Intrinsic: null } info || info.Slots.Count != call.In.Length) return false;
+        ProvenCallAbi? proof = CallProof(call, calls);
+        if (info.Indirect && proof == null) return false;
+        HelperInfo? helper = info.Indirect ? null : program.Helpers.At(info.Target);
+        MethodAbi? abi = CallAbi(program, call, calls);
         if (helper == null && abi == null) return false;
         for (int i = 0; i < call.In.Length; i++)
         {
+            if (proof != null && !proof.TakesInput(i)) continue;
             if (!StackOffset(call.In[i], sp, out int at))
             {
                 if (CarriesStackAddress(call.In[i], sp, [])) return false;
@@ -393,6 +416,40 @@ public static class OutlinedCleanups
             if (size <= 0 || (long)at < (long)frame + OutlinedCleanup.FrameSize && (long)frame < (long)at + size) return false;
         }
         return true;
+    }
+
+    private static ProvenCallAbi? CallProof(Node call, IReadOnlyDictionary<Node, ProvenCallAbi>? calls) =>
+        calls != null && calls.TryGetValue(call, out ProvenCallAbi? proof) && proof.AppliesTo(call) ? proof : null;
+
+    private static MethodAbi? CallAbi(ProgramAnalysis program, Node call, IReadOnlyDictionary<Node, ProvenCallAbi>? calls) =>
+        CallProof(call, calls)?.Abi ?? BoundAbi(program, call);
+
+    private static bool BoundedNewArrayStore(Node store, ProgramAnalysis program, Cfg cfg)
+    {
+        if (store.Op != Op.Store || store.In.Length != 2 || store.In[1].Type.Bytes() is not (1 or 2 or 4 or 8)) return false;
+        Node address = store.In[0];
+        long offset = 0;
+        int budget = 8;
+        while (address.Op == Op.Add && address.In.Length == 2 && address.In[1].IsConst && budget-- > 0)
+        {
+            long part = IrBuilder.SImm(address.In[1]);
+            if (part is < 0 or > 0x1000000 || offset > 0x1000000 - part) return false;
+            offset += part;
+            address = address.In[0];
+        }
+        if (address is not { Op: Op.Proj, Type: VT.I64, Imm: CallResult.IntReturn, In.Length: 1 } ||
+            address.In[0] is not { Op: Op.Call } allocation ||
+            allocation.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            program.Helpers.At(info.Target)?.Kind != HelperKind.SzArrayNew || !Dominates(cfg, allocation, store) ||
+            IntegerInput(allocation, 1) is not { IsConst: true } length || length.Imm is < 0 or > 0x1000000 ||
+            IntegerInput(allocation, 0) is not { } klass ||
+            MethodUsage(program, klass) is not { Kind: UsageKind.TypeInfo, Type: SzArraySig array } ||
+            !ProvenCallAbi.ClosedSignature(array)) return false;
+        var element = program.Layouts.SizeOf(array.ElementType);
+        if (!element.Known || element.Size <= 0) return false;
+        long header = 4L * program.Model.Image.PointerSize; // klass, monitor, bounds, max_length
+        long bytes = length.Imm * element.Size;
+        return offset >= header && offset - header <= bytes - store.In[1].Type.Bytes();
     }
 
     private static MethodAbi? BoundAbi(ProgramAnalysis program, Node call)

@@ -906,6 +906,36 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        // HIR resolution can prove the exact ABI of virtual/interface calls whose captured registers
+        // previously kept an outlined cleanup opaque. Revisit the still-explicit frame once, using the
+        // same lifted function and call nodes. Never move a cast fact's recorded check boundary.
+        if (builder.ProvenIndirectCalls.Count != 0 && !builder.PhiTypesRefined && !builder.FrameTypesRefined && !builder.DispatchRefined)
+        {
+            if (OutlinedCleanups.RunWithCallProofs(lifted.Function, _program, builder.ProvenIndirectCalls,
+                    call => !lifted.Normalization.Casts.Any(c => ReferenceEquals(c.At, call.Block))))
+            {
+                Function function = lifted.Function;
+                HirBuilder beforeCleanup = builder;
+                Dictionary<int, int> boxes = InPlaceBoxes(function);
+                ParkedAddresses.Canonicalize(function);
+                lifted.Frame = StackPromotion.Run(function,
+                    (call, input) => EscapeExtent(call, input, function, boxes, beforeCleanup), StackArguments(lifted.Abi, function.Regs));
+                DeadCode.Run(function);
+                CheckShape(function, "outlined cleanup ABI feedback");
+                // No structural Normalizer pass here: its CastFact positions refer to the first normalized
+                // graph. Expansion preserved their blocks, and a fresh builder recomputes CFG/positions.
+                (builder, result) = BuildRounds(lifted);
+            }
+            else
+            {
+                // A newly proved call can expose a different real blocker without changing the graph.
+                // Keep that updated reason in HIR too, without doing another build merely for diagnostics.
+                const string prefix = "outlined cleanup at ";
+                result.Problems.RemoveAll(p => p.StartsWith("lift: " + prefix, StringComparison.Ordinal));
+                foreach (string problem in lifted.Function.Problems.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)))
+                    if (result.Problems.Count < 64) result.Problems.Add("lift: " + problem);
+            }
+        }
         // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
         for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
         {
