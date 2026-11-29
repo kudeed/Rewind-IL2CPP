@@ -12,7 +12,7 @@ public sealed partial class Normalizer
     // A compiler can hoist several flag reads into different predecessors and share one slow
     // initializer. Prove the whole closed group while its real metadata calls still exist.
     // Only the control uses change; ordinary class initialization and unrelated flag uses remain.
-    private void NormalizeSharedMetadataFlags()
+    private void NormalizeSharedMetadataFlags(IReadOnlyDictionary<Node, ulong>? deferredStores = null)
     {
         if (_fn.TryRegions.Count != 0) return;
         var cfg = new Cfg(_fn);
@@ -24,7 +24,7 @@ public sealed partial class Normalizer
                 !MergedMetadataFlag(branch.In[0], cfg, out ulong flag, out bool nonzero, out HashSet<Node> values))
                 continue;
             Block ready = guard.Succs[nonzero ? 0 : 1], slow = guard.Succs[nonzero ? 1 : 0];
-            if (ready.Scope != -1 || !SharedMetadataPath(guard, slow, ready, flag, out List<Block> path, out HashSet<Node> stores))
+            if (ready.Scope != -1 || !SharedMetadataPath(guard, slow, ready, flag, out List<Block> path, out HashSet<Node> stores, deferredStores: deferredStores))
                 continue;
             candidates.Add(new(guard, ready, branch, nonzero, flag, values, path, stores));
         }
@@ -187,7 +187,8 @@ public sealed partial class Normalizer
     }
 
     private bool SharedMetadataPath(Block guard, Block first, Block ready, ulong flag,
-        out List<Block> path, out HashSet<Node> stores)
+        out List<Block> path, out HashSet<Node> stores, bool allowPrivateSpills = false,
+        IReadOnlyDictionary<Node, ulong>? deferredStores = null)
     {
         path = []; stores = [];
         bool initialized = false;
@@ -201,15 +202,19 @@ public sealed partial class Normalizer
             {
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
                 if (node.Op == Op.Load && OrdinaryTableRead(node) && InvariantInteger(node, out _)) continue;
+                if (allowPrivateSpills && OrdinaryPrivateInitializationSpill(node)) continue;
                 if (node.Op == Op.Store && node.In.Length == 2 && node.In[1].Type == VT.I8 &&
                     OrdinaryMetadataFlagAccess(node, store: true) &&
                     InvariantInteger(node.In[0], out ulong destination) && destination == flag &&
-                    InvariantInteger(node.In[1], out ulong one) && one == 1 && initialized)
+                    InvariantInteger(node.In[1], out ulong one) && one == 1 &&
+                    (deferredStores == null ? initialized :
+                        deferredStores.TryGetValue(node, out ulong observed) && observed == flag))
                 {
+                    initialized = true;
                     stores.Add(node);
                     continue;
                 }
-                if (stores.Count == 0 && IsMetadataInitializer(node)) { initialized = true; continue; }
+                if (deferredStores == null && stores.Count == 0 && IsMetadataInitializer(node)) { initialized = true; continue; }
                 return false;
             }
         }

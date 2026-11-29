@@ -262,8 +262,8 @@ public sealed partial class Normalizer
         return false;
     }
 
-    // A direct self phi preserves a constant supplied on a real incoming edge. Arithmetic through a cycle,
-    // unequal entries, unknown leaves and mutually recursive phis are deliberately not proved here.
+    // Constants can pass through a grounded family of equal-width phis. Arithmetic through a cycle,
+    // unequal entries and unknown leaves remain unproved.
     private bool InvariantInteger(Node value, out ulong result) => InvariantInteger(value, 0, [], out result);
 
     private bool InvariantInteger(Node value, int depth, HashSet<Node> open, out ulong result)
@@ -275,19 +275,7 @@ public sealed partial class Normalizer
         if (!open.Add(value)) return false;
         try
         {
-            if (value.Op == Op.Phi && value.Block is { } block && value.In.Length == block.Preds.Count && value.In.Length is >= 2 and <= 16)
-            {
-                bool seeded = false;
-                foreach (Node input in value.In)
-                {
-                    Node entry = Resolve(input);
-                    if (ReferenceEquals(entry, value)) continue;
-                    if (entry.Type != value.Type || !InvariantInteger(entry, depth + 1, open, out ulong incoming)) return false;
-                    if (seeded && result != incoming) return false;
-                    result = incoming; seeded = true;
-                }
-                return seeded;
-            }
+            if (value.Op == Op.Phi) return InvariantPhiInteger(value, depth, open, out result);
             if (value.Op is Op.ZExt or Op.SExt or Op.Trunc && value.In.Length == 1 &&
                 InvariantInteger(value.In[0], depth + 1, open, out ulong narrow))
             {
