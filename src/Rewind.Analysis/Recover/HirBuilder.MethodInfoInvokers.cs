@@ -402,7 +402,7 @@ public sealed partial class HirBuilder
     }
 
     private bool InvokerStoreLifetime(Node store, IReadOnlyDictionary<Node, InvokerPlan> plans,
-        IReadOnlyDictionary<Node, InvokerProtocol> protocols)
+        IReadOnlyDictionary<Node, InvokerProtocol> protocols, InvokerExceptionFlow flow)
     {
         if (store.Block == null || !InvokerFrame(store.In[0], out int slot)) return false;
         var pending = new Stack<(Block Block, int At)>();
@@ -412,10 +412,24 @@ public sealed partial class HirBuilder
         {
             if (!seen.Add(point)) continue;
             bool overwritten = false;
+            void PossibleHandlerObservation()
+            {
+                if (flow.Handlers.TryGetValue(point.Block, out Block[]? handlers))
+                    foreach (Block handler in handlers) pending.Push((handler, 0));
+            }
             for (int i = point.At; i < point.Block.Nodes.Count; i++)
             {
                 Node node = point.Block.Nodes[i];
                 if (node.Dead) continue;
+                if (flow.UnlocatedProjections || InvokerProjectionMayThrow(node)) PossibleHandlerObservation();
+                if (_fn.TryRegions.Count != 0 && (node.Op is Op.Call or Op.TailCall) &&
+                    node.Aux is not CallInfo { Intrinsic: not null })
+                {
+                    // Unknown/rewritten native calls do not borrow a neighbor's handler. This store
+                    // remains native unless its whole lifetime has an exact exceptional successor.
+                    if (!flow.Calls.TryGetValue(node, out int region)) return false;
+                    if (region >= 0) pending.Push((flow.Regions[region], 0));
+                }
                 if (node.Op is Op.Load or Op.Store && node.In.Length != 0 && InvokerFrame(node.In[0], out int at))
                 {
                     int bytes = node.Op == Op.Load ? node.Type.Bytes() : node.In[1].Type.Bytes();
@@ -435,16 +449,18 @@ public sealed partial class HirBuilder
                 }
             }
             if (!overwritten)
-                foreach (Block next in point.Block.Succs) pending.Push((next, 0));
+            {
+                if (flow.UnlocatedProjections) PossibleHandlerObservation();
+                if (flow.TryBodies.TryGetValue(point.Block, out Block? body)) pending.Push((body, 0));
+                else foreach (Block next in point.Block.Succs) pending.Push((next, 0));
+            }
         }
         return true;
     }
 
     private void PlanMethodInfoInvokers()
     {
-        // Ordinary CFG edges do not include every exceptional read of a packed argument vector.
-        // Keep the native representation in methods with exception regions until that lifetime is proved.
-        if (_fn.TryRegions.Count != 0 || _p.ExceptionInfo(_fn.Address) is { TryBlocks.Count: > 0 }) return;
+        if (InvokerFlow() is not { } flow) return;
         var protocols = new Dictionary<Node, InvokerProtocol>();
         foreach (Block block in _fn.Blocks)
             foreach (Node call in block.Nodes)
@@ -456,6 +472,7 @@ public sealed partial class HirBuilder
         foreach (var (call, protocol) in protocols)
         {
             if (PrepareMethodInfoInvoker(call, protocol) is not { } plan ||
+                !InvokerCapturesKeepExceptionPoint(plan, flow) ||
                 protocol.Constraint != null && !PrivateConstrainedScratch(protocol, protocols)) continue;
             var key = (plan.Table, plan.Arguments.Length);
             if (!vectors.TryGetValue(key, out bool safe)) vectors[key] = safe = PrivateInvokerVector(plan, protocols);
@@ -483,7 +500,7 @@ public sealed partial class HirBuilder
         {
             changed = false;
             foreach (var (call, plan) in plans.ToArray())
-                if (plan.Arguments.Any(a => !InvokerStoreLifetime(a.Store, plans, protocols)))
+                if (plan.Arguments.Any(a => !InvokerStoreLifetime(a.Store, plans, protocols, flow)))
                 { plans.Remove(call); changed = true; }
         } while (changed);
         var captures = new Dictionary<Node, (TypeSig Type, InvokerStorage? Storage, HExpr? Value)>();
@@ -505,7 +522,7 @@ public sealed partial class HirBuilder
             {
                 changed = false;
                 foreach (var (call, plan) in plans.ToArray())
-                    if (plan.Arguments.Any(a => !InvokerStoreLifetime(a.Store, plans, protocols)))
+                    if (plan.Arguments.Any(a => !InvokerStoreLifetime(a.Store, plans, protocols, flow)))
                     { plans.Remove(call); changed = true; }
             } while (changed);
         }
