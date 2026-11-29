@@ -410,6 +410,7 @@ public sealed partial class HirBuilder
             }
         }
         if (TryEmitUnmanagedByteCopy(toAddress, fromAddress, size, address)) return true;
+        if (to is PLocation complete && TryEmitInitializedFrameCopy(toAddress, fromAddress, complete, size, address)) return true;
         if (quiet) return false;
         if (RefineCopiedUnmanagedFrame(toAddress, fromAddress, size)) return false;
         _h.Notes.Add($"copy of {size} bytes between different things ({Describe(to)} from {Describe(from)})");
