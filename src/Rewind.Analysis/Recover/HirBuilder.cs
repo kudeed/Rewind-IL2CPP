@@ -1013,6 +1013,7 @@ public sealed partial class HirBuilder
         FindPieceCopies();
         FindPieceFills();
         PlanTypedFrameAddressPhis();
+        PlanMemoryAddressSplits();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanMethodInfoInvokers();
         PlanUncheckedDelegateViews();
