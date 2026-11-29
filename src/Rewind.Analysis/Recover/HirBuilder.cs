@@ -2214,6 +2214,9 @@ public sealed partial class HirBuilder
         // that arrives where a float lives is that float's bit pattern, and the other way round.
         TypeSig? from = e.Type ?? (e as HLocal)?.Variable.Type;
         if (from == null || e is HConst) return e;
+        // A complete wrapper word stored into its own pointer field is that exact typed pointer.
+        if (target is PointerSig && PointerWrapperValue(e) is { Type: { } pointerType } pointer &&
+            pointerType.Key == target.Key) return pointer;
         // A struct that only wraps one object reference, arriving where an object reference is expected: the
         // register holds the reference, so the reference is what is meant.
         for (int depth = 0; depth < 4 && IsReference(target) && IsReferenceWrapper(from) && _p.Layouts.FieldAt(from, 0) is { } wrapped; depth++)

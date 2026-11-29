@@ -91,7 +91,8 @@ internal static class Program
                     Struct.Flags = TypeDef.ExplicitLayout | 1;
                     Fields(Struct, ("x", i4, 0), ("y", i4, 0), ("z", i4, 4)); break;
                 case "reference": Fields(Struct, ("value", Primitive(Il2CppTypeEnum.Object), 0)); break;
-                case "pointer": Fields(Struct, ("value", Model.Sigs.Pointer(i4), 0)); break;
+                // A single complete pointer word has its own recovery path; a pair is not an integer pack.
+                case "pointer": Fields(Struct, ("first", Model.Sigs.Pointer(i4), 0), ("second", Model.Sigs.Pointer(i4), 8)); break;
                 case "native": Fields(Struct, ("value", Primitive(Il2CppTypeEnum.I), 0)); break;
                 case "bool":
                     Fields(Struct, ("a", Primitive(Il2CppTypeEnum.Boolean), 0),

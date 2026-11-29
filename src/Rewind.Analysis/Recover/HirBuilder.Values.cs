@@ -438,6 +438,7 @@ public sealed partial class HirBuilder
     private HExpr StructAsNumber(HExpr e, TypeSig type)
     {
         if (NoStructNumbers) return e;
+        if (PointerWrapperNumber(e, type) is { } pointer) return pointer;
         if (type is PrimitiveSig && PackedInteger(e, type) is { } packed) return packed;
         string problem = $"{e.Type!.DisplayName} used as a number";
         Problem(problem);
@@ -1101,6 +1102,9 @@ public sealed partial class HirBuilder
                 whole.Type is { } wholeType && (wholeType is PointerSig or ByRefSig || IsReference(wholeType)) &&
                 UnusedReceiverProof.ClosedSignature(wholeType))
                 s = new SVal(whole);
+            // A complete one-pointer struct in a register retains that pointer's pointee type.
+            if (s is SVal wrapped && node.Type.IsInt() && node.Type.Bytes() == _ptr &&
+                PointerWrapperValue(wrapped.Expr) is { } pointer) s = new SVal(pointer);
             if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
             baseNode = node;
             baseSem = s;
