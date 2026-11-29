@@ -161,9 +161,10 @@ internal sealed class SPair(HExpr low, HExpr high) : Sem
 }
 
 /// <summary>Pointer to the payload of a boxed value (result of the unbox helper).</summary>
-internal sealed class SUnboxed(Node obj) : Sem
+internal sealed class SUnboxed(Node obj, TypeSig? type = null) : Sem
 {
     public Node Object = obj;
+    public TypeSig? Type = type;
 }
 
 /// <summary>A freshly allocated object whose constructor has not been seen yet.</summary>

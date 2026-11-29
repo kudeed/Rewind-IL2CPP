@@ -1744,7 +1744,7 @@ public sealed partial class HirBuilder
                 return new PUnknown($"no static field at offset 0x{a.Offset:X} of {st.Type.DisplayName}");
             }
             case SUnboxed u:
-                return new PUnboxed(u.Object, (int)a.Offset);
+                return new PUnboxed(u.Object, (int)a.Offset, u.Type);
             case SFrame f:
                 if (a.Index != null) return new PUnknown("indexed stack access");
                 return FramePlace(f.Offset + (int)a.Offset, size);
@@ -2315,6 +2315,7 @@ public sealed partial class HirBuilder
 
     private void EmitStore(Node n)
     {
+        BindLateFakeBox(n);
         // The header of a value boxed in place (its class, and the "not a real object" mark) is not a store
         // the program makes.
         if (_fakeBoxes.Count != 0 && IsFrameAddress(n.In[0], out int boxOffset) &&
@@ -2324,7 +2325,9 @@ public sealed partial class HirBuilder
             // constructor, nothing at all here.)
             bool first = _fakeBoxes.ContainsKey(boxOffset);
             Node written = n.In[1];
-            bool header = first ? written.Op == Op.SlotValue : written.IsConst && written.Imm == -1;
+            bool header = first
+                ? written.Op == Op.SlotValue || written.Type.Bytes() == _ptr && BoundFakeBoxClass(written)?.Key == _fakeBoxes[boxOffset].Key
+                : written.IsConst && written.Imm == -1;
             if (header || NoBoxLifetimes) return;
             // Anything else stored in those bytes is the program's: the compiler keeps another local there
             // while no box is ("key.message = message", then - later - the class of an enum boxed to be printed).
@@ -2573,7 +2576,7 @@ public sealed partial class HirBuilder
                     if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig) return new SVal(pointer);
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
-                    return new SUnboxed(u.Object);
+                    return new SUnboxed(u.Object, u.Type);
                 case PArrayLength or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
                     return SJunk.Instance;
             }

@@ -2643,11 +2643,13 @@ public sealed partial class HirBuilder
             case HelperKind.UnboxChecked:
             {
                 // The class it checks the object against is the type of the value inside.
-                if (a0 == null || a1 == null || EvalKlass(a1) is not { } boxedType) break;
+                if (a0 == null || a1 == null) break;
+                TypeSig? boxedType = EvalKlass(a1) ?? SelfCheckedUnboxType(a0, a1);
+                if (boxedType == null) break;
                 if (!_castTypes.TryGetValue(a0, out List<TypeSig>? known)) _castTypes[a0] = known = [];
                 if (!known.Contains(boxedType)) known.Insert(0, boxedType);
                 AddCastPlace(a0, _block, call);
-                if (result != null) _sem[result] = new SUnboxed(a0);
+                if (result != null) _sem[result] = new SUnboxed(a0, boxedType);
                 return;
             }
             case HelperKind.SinCos:
