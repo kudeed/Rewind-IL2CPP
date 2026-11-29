@@ -275,8 +275,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private bool Structure()
     {
         // Merges of one value (left behind when a lookup collapsed into the value it looked up) are that value.
-        foreach (Block b in _fn.Blocks.ToList()) SimplifyPhis(b);
-        bool changed = CollapsePhiCycles();
+        var phiProof = PhiProof();
+        foreach (Block b in _fn.Blocks.ToList()) SimplifyPhis(b, phiProof);
+        bool changed = CollapsePhiCycles(phiProof);
         changed |= RefoldTruncations();
         changed |= RejoinSplitMerges();
         changed |= UseKnownZeros();
@@ -1527,8 +1528,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         SimplifyPhis(block);
     }
 
-    private void SimplifyPhis(Block block)
+    private void SimplifyPhis(Block block, Lazy<PhiUseProof>? proof = null)
     {
+        proof ??= PhiProof();
         bool any = false;
         foreach (Node phi in block.Phis)
         {
@@ -1541,9 +1543,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (same != null) { trivial = false; break; }
                 same = input;
             }
-            if (!trivial || same == null) continue;
-            _replace[phi] = same;
-            phi.Dead = true;
+            if (!trivial || same == null || !CanReplacePhis([phi], same, proof)) continue;
+            ReplacePhi(phi, same, proof);
             any = true;
         }
         if (!any) return;
@@ -1558,9 +1559,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// pointer kept in a register through a loop is. They are all that value. (SimplifyPhis looks at one merge at a
     /// time and does not see through the cycle; a stack address hidden that way escapes the stack analyses.)
     /// </summary>
-    private bool CollapsePhiCycles()
+    private bool CollapsePhiCycles(Lazy<PhiUseProof>? proof = null)
     {
         if (NoPhiCycles) return false;
+        proof ??= PhiProof();
         bool any = false;
         foreach (Block b in _fn.Blocks)
             foreach (Node phi in b.Phis)
@@ -1587,12 +1589,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                             break;
                         }
                     }
-                if (!single || value == null || group.Count < 2) continue;
-                foreach (Node merged in group)
-                {
-                    _replace[merged] = value;
-                    merged.Dead = true;
-                }
+                if (!single || value == null || group.Count < 2 || !CanReplacePhis(group, value, proof)) continue;
+                foreach (Node merged in group) ReplacePhi(merged, value, proof);
                 any = true;
             }
         if (!any) return false;
