@@ -12,6 +12,7 @@ using Rewind.Analysis.X64;
 using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
+using Rewind.Runtime;
 using Rewind.Output;
 using Mono.Cecil.Cil;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
