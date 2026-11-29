@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Rewind.Analysis"><HintPath>$(RewindBinaryDir)/Rewind.Analysis.dll</HintPath></Reference>
+    <Reference Include="Iced"><HintPath>$(RewindBinaryDir)/Iced.dll</HintPath></Reference>
     <Reference Include="Rewind.Core"><HintPath>$(RewindBinaryDir)/Rewind.Core.dll</HintPath></Reference>
     <Reference Include="Rewind.Output"><HintPath>$(RewindBinaryDir)/Rewind.Output.dll</HintPath></Reference>
     <Reference Include="Mono.Cecil"><HintPath>$(RewindBinaryDir)/Mono.Cecil.dll</HintPath></Reference>
