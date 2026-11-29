@@ -134,6 +134,8 @@ internal static partial class Program
             "A version 3 CIE with the same canonical LR encoding remains supported");
         Check(UnwindImage(b => b[UeCie + 12] = 4).TryGetLsdaFreeUnwindRange(UeFirst, out _),
             "A supported positive one-byte code alignment is not confused with the data alignment");
+        Check(UnwindImage(b => b[UeCie + 13] = 0x7C).TryGetLsdaFreeUnwindRange(UeFirst, out _),
+            "The observed PAP CIE data-alignment factor -4 is a CFA encoding scale, independent of eight-byte pointers");
 
         ElfImage protectedImage = UnwindImage(hasLsda: true);
         ItaniumExceptionTable? table = protectedImage.ExceptionTableOf(UeFirst);
@@ -160,7 +162,7 @@ internal static partial class Program
             ("Unsupported CIE version", b => b[UeCie + 8] = 4),
             ("Unknown augmentation semantics", b => b[UeCie + 10] = (byte)'S'),
             ("Zero code alignment", b => b[UeCie + 12] = 0),
-            ("Wrong data alignment", b => b[UeCie + 13] = 0x7C),
+            ("Zero data alignment", b => b[UeCie + 13] = 0),
             ("Wrong return register", b => b[UeCie + 14] = 29),
             ("Extra CIE augmentation payload", b => b[UeCie + 15] = 2),
             ("Unsupported FDE pointer encoding", b => b[UeCie + 16] = 3),
