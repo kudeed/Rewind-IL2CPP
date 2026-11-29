@@ -991,6 +991,7 @@ public sealed partial class HirBuilder
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
+        PlanIndexedFrameBuffers();
         PlanDynamicByteBuffers();
         DecideMaterialization();
 
@@ -1015,6 +1016,7 @@ public sealed partial class HirBuilder
         RefinePhiStructs();
         RefineFrameTypes();
         foreach (PendingCopy copy in _pendingCopies) Problem($"only part of a {copy.Type.ShortName} was copied");
+        ShareIndexedFrameStorage();
         DeclareStackBuffers();
         CheckFrameVariables();
         CheckStructAssignments();

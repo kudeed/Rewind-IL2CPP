@@ -105,6 +105,7 @@ public sealed partial class HirBuilder
             case Op.Proj: return SJunk.Instance; // set when the call is processed
             case Op.Load: return LoadSem(n);
             case Op.Add: return AddSem(n);
+            case Op.And or Op.Or or Op.Xor when IndexedFrameAddress(n, -1) is { } frameBits: return new SVal(frameBits);
             case Op.Or when DisjointAddressOr(n, out _, out _): return AddSem(n);
             case Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.DivS or Op.DivU or Op.RemS or Op.RemU
                 or Op.Shl or Op.ShrU or Op.ShrS:
@@ -1624,6 +1625,7 @@ public sealed partial class HirBuilder
 
     private Place ResolvePlace(Node address, int size)
     {
+        if (IndexedFramePlace(address, size) is { } indexedFrame) return indexedFrame;
         AddressParts a = Decompose(address);
         if (a.Scale < 0) return new PUnknown("address with several index terms");
         Place place = ResolveParts(a, size);
@@ -2627,6 +2629,7 @@ public sealed partial class HirBuilder
 
     private Sem AddSem(Node n)
     {
+        if (IndexedFrameAddress(n, -1) is { } indexedFrame) return new SVal(indexedFrame);
         AddressParts a = Decompose(n);
         if (DeferredArrayAddress(a) is { } array) return array;
         if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
