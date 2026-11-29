@@ -36,7 +36,8 @@ internal static partial class ConstructorFolding
                 string problem = $"the constructor of {allocation.Target.ShortName} was inlined and could not be folded back";
                 string note = $"the constructor of {allocation.Target.ShortName} was inlined here; the object is allocated raw and its statements follow";
                 if (TryFold(block, i, target, allocation.Target, program, pipeline) || TryFoldChain(method, block, i, target, allocation.Target, program, pipeline) ||
-                    TryFoldAround(block, i, target, allocation.Target, program, pipeline))
+                    TryFoldAround(block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldWithArgumentSetup(block, i, target, allocation.Target, program, pipeline))
                 {
                     if (again)
                     {
