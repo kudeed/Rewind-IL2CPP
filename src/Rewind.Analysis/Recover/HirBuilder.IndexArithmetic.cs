@@ -133,7 +133,9 @@ public sealed partial class HirBuilder
         switch (node.Op)
         {
             case Op.Neg: return Child(node.In[0]);
-            case Op.Add or Op.Sub: return Child(node.In[0]) && Child(node.In[1]);
+            case Op.Add or Op.Sub:
+                return Child(node.In[0]) && Child(node.In[1]) ||
+                    AffineIndexMultiple(node, divisor, unsigned, assumed, depth + 1);
             case Op.Mul:
                 for (int side = 0; side < 2; side++)
                     if (node.In[side].IsConst)
@@ -149,4 +151,57 @@ public sealed partial class HirBuilder
             default: return false;
         }
     }
+    // A divisibility proof can combine coefficients of the same SSA value (x + 2*x), while the emitted
+    // quotient must still read the original, possibly saved sum. This never reconstructs an operand.
+    private static bool AffineIndexMultiple(Node root, long divisor, bool unsigned,
+        HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
+    {
+        if (depth > 24) return false;
+        var coefficients = new Dictionary<Node, BigInteger>();
+        var pending = new Stack<(Node Node, BigInteger Factor)>();
+        pending.Push((root, BigInteger.One));
+        BigInteger constant = BigInteger.Zero;
+        bool modulo = ((BigInteger.One << root.Type.Bits()) % divisor).IsZero;
+        int budget = 96;
+        while (pending.Count != 0)
+        {
+            var (node, factor) = pending.Pop();
+            if (factor.IsZero) continue;
+            if (node.IsConst)
+            {
+                BigInteger value = unsigned ? new(node.UImm) : new(IrBuilder.SImm(node));
+                constant += factor * value;
+                continue;
+            }
+            bool expand = node.Type == root.Type && budget-- > 0 &&
+                (modulo || UnwrappedIndexRange(node, unsigned, 0, out IndexRange range) &&
+                    InsideIndexRange(range, IndexDomain(node, unsigned)));
+            if (expand && node.Op is Op.Add or Op.Sub)
+            {
+                pending.Push((node.In[0], factor));
+                pending.Push((node.In[1], node.Op == Op.Add ? factor : -factor));
+            }
+            else if (expand && node.Op == Op.Neg) pending.Push((node.In[0], -factor));
+            else if (expand && node.Op == Op.Mul && (node.In[0].IsConst || node.In[1].IsConst))
+            {
+                int side = node.In[0].IsConst ? 0 : 1;
+                BigInteger multiple = unsigned ? new(node.In[side].UImm) : new(IrBuilder.SImm(node.In[side]));
+                pending.Push((node.In[1 - side], factor * multiple));
+            }
+            else if (expand && node.Op == Op.Shl && node.In[1].IsConst && node.In[1].UImm < (ulong)root.Type.Bits())
+                pending.Push((node.In[0], factor * (BigInteger.One << (int)node.In[1].UImm)));
+            else coefficients[node] = coefficients.GetValueOrDefault(node) + factor;
+        }
+        if (!(constant % divisor).IsZero) return false;
+        foreach (var (node, factor) in coefficients)
+        {
+            if (factor.IsZero) continue;
+            long shared = (long)BigInteger.GreatestCommonDivisor(divisor, BigInteger.Abs(factor));
+            long missing = divisor / shared;
+            if (missing == 1) continue;
+            if (ReferenceEquals(node, root) || !AlwaysMultiple(node, missing, unsigned, assumed, depth + 1)) return false;
+        }
+        return true;
+    }
+
 }
