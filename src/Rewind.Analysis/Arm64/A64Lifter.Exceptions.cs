@@ -496,6 +496,8 @@ public sealed partial class A64Lifter
 
         foreach (var (t, entry, outside, body) in made)
         {
+            if (made.Count(plan => ReferenceEquals(plan.Entry, entry)) == 1)
+                KeepTryEntryPrefix(t, entry, outside, body, padLost[t], rawOf);
             // Callee-saved registers the protected code writes: the unwinder gives the handler their values as
             // they were at the call that raised the exception, which one path into the handler cannot say.
             var lost = new SortedSet<int>(padLost[t]);
