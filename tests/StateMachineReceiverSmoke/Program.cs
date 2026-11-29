@@ -12,14 +12,27 @@ internal static class Program
     internal static bool Restored(Shape shape) => shape is Shape.Captured or Shape.CommutedAddress or Shape.AlreadyCorrect;
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--native-evidence")
+        {
+            TransitiveReceiverCases.CheckNativeEvidence(args[1]);
+            Console.WriteLine($"TRANSITIVE_NATIVE_EVIDENCE_PASS checks={_checks}");
+            return 0;
+        }
+        if (args.Length == 1 && args[0] == "--transitive-only")
+        {
+            TransitiveReceiverCases.Run();
+            Console.WriteLine($"TRANSITIVE_RECEIVER_PASS checks={_checks}");
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--compatibility-only")
         {
             ReceiverCompatibilityCases.Run();
             Console.WriteLine($"RECEIVER_COMPATIBILITY_PASS checks={_checks}");
             return 0;
         }
-        if (args.Length != 0) throw new ArgumentException("Expected no arguments or --compatibility-only");
+        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --compatibility-only, --transitive-only or --native-evidence <path>");
         ReceiverCompatibilityCases.Run();
+        TransitiveReceiverCases.Run();
         ActualNativeProof.Check();
         int normalized = 0, pipeline = 0, emitted = 0, runtime = 0;
         foreach (Shape shape in Enum.GetValues<Shape>())

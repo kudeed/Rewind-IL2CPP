@@ -2448,6 +2448,12 @@ public sealed partial class HirBuilder
                 arglessThrow:allowArglessThrow ? target => _p.Helpers.KindAt(target)==HelperKind.ThrowNullReference : null,
                 allowVoidReturn:allowVoidReturn && method.ReturnType.IsVoid,
                 allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
+            if (!proved && Environment.GetEnvironmentVariable("REWIND_NO_TRANSITIVE_RECEIVER") == null)
+                proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnusedThroughCalls(_p.Model.Image,
+                    range.Start, range.End, _p.RangeOf,
+                    arglessThrow: allowArglessThrow ? target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference : null,
+                    allowVoidReturn: allowVoidReturn && method.ReturnType.IsVoid,
+                    allowIndirectStructReturn: allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
             _receiverProofs[(method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn)] = proved;
         }
         return proved;

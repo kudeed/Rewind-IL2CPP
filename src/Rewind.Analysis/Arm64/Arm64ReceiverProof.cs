@@ -92,7 +92,42 @@ public static class Arm64ReceiverProof
         return false;
     }
 
-    public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, bool allowVoidReturn = false, bool allowIndirectStructReturn = false)
+    /// <summary>
+    /// Extends the entry proof across a bounded chain of exact native calls.
+    /// A nested BL discharges the path only when every nested entry path kills
+    /// incoming x0 before reading it, returning, or making an unproved transfer.
+    /// A void callee which merely preserves x0 is not such a kill. No ABI
+    /// caller-saved assumption, managed purity claim, or function name is used.
+    /// </summary>
+    public static bool IsUnusedThroughCalls(NativeImage image, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false)
+    {
+        if (rangeOf(start) is not { } root || root.Start != start || root.End != end) return false;
+        var active = new HashSet<ulong> { start };
+        var proven = new HashSet<ulong>();
+        int visited = 1;
+        bool KilledBy(ulong target, int depth)
+        {
+            if (depth > 4 || active.Contains(target)) return false;
+            if (proven.Contains(target)) return true;
+            if (++visited > 32 || rangeOf(target) is not { } range || range.Start != target) return false;
+            active.Add(target);
+            // Only the root may use its managed void/sret signature. A child
+            // must kill x0 on every returning path, even when its result is void.
+            bool killed = IsUnused(image, range.Start, range.End, arglessThrow: arglessThrow,
+                callKillsIncoming: next => KilledBy(next, depth + 1));
+            active.Remove(target);
+            if (killed) proven.Add(target);
+            return killed;
+        }
+        return IsUnused(image, start, end, arglessThrow: arglessThrow,
+            allowVoidReturn: allowVoidReturn, allowIndirectStructReturn: allowIndirectStructReturn,
+            callKillsIncoming: target => KilledBy(target, 1));
+    }
+
+    public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
+        Func<ulong, bool>? callKillsIncoming = null)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -161,6 +196,9 @@ public static class Arm64ReceiverProof
                     // An exactly identified argumentless nonreturning throw
                     // consumes no incoming register and ends this path.
                     if(arglessThrow!=null&&arglessThrow(i.Target))continue;
+                    // The callback proves an actual overwrite before any use;
+                    // merely calling an x0-independent void function is weaker.
+                    if (register == 0 && callKillsIncoming?.Invoke(i.Target) == true) continue;
                     // For a separately proven unary metadata service only, continue
                     // until the incoming argument register is explicitly overwritten.
                     // Do not rely on caller-saved registers being clobbered.

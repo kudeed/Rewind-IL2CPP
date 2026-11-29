@@ -1954,6 +1954,7 @@ public sealed partial class HirBuilder
             }
             case PointerSig pointer:
             {
+                if (PointerAggregateScalar(e, pointer, a, size) is { } scalar) return scalar;
                 // The replicated memory of a networked object: what lies at an offset is the property that
                 // was given those words.
                 if (!NoReplicatedTypes && a.Index == null)
