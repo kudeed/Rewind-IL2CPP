@@ -10,10 +10,11 @@ public sealed partial class HirBuilder
     // not be rewritten as one C# local. This changes no HIR expression or memory operation.
     internal bool KeepProvenReferenceMerge(HMethod method, HVar variable)
     {
+        bool managedField = IsManagedFieldPhiReference(variable);
         if (_ptr != 8 || !MergedAddressVariables.Contains(variable) || variable.AddressTaken ||
             variable.Type is not ByRefSig reference ||
             reference.ElementType.ContainsGenericParameter || !Nameable(reference.ElementType) ||
-            !RuntimeIndependentStorage(reference.ElementType, unmanaged: true) ||
+            (managedField ? !ManagedReferenceType(reference.ElementType) : !RuntimeIndependentStorage(reference.ElementType, unmanaged: true)) ||
             _p.Layouts.SizeOf(reference.ElementType) is not { Known: true, Size: > 0 and <= 4096 } ||
             method.TryRegions.Count != 0 || method.Blocks.Count is < 1 or > 2048 ||
             method.Blocks.Any(block => block.Scope != -1)) return false;
@@ -56,9 +57,17 @@ public sealed partial class HirBuilder
         foreach (HStmt statement in method.Blocks.SelectMany(block => block.Statements))
         {
             if (statement is not HAssign { Target: HLocal target } || !ReferenceEquals(target.Variable, variable)) continue;
-            if (statement is not HAssign { Value: HAddressOf address } || !FrameTarget(address.Target, out var frame)) return false;
+            if (statement is not HAssign { Value: HAddressOf address }) return false;
+            if (managedField)
+            {
+                if (!ManagedFieldMergeTarget(address.Target, reference.ElementType)) return false;
+            }
+            else
+            {
+                if (!FrameTarget(address.Target, out var frame)) return false;
+                targets.Add(frame);
+            }
             definitions.Add(statement);
-            targets.Add(frame);
         }
         if (definitions.Count < 2) return false;
         bool Offset(HExpr pointer, out long offset, int depth = 0)
@@ -89,6 +98,9 @@ public sealed partial class HirBuilder
         }
         bool ReadThrough(HDeref read)
         {
+            if (managedField)
+                return read.Pointer is HLocal local && ReferenceEquals(local.Variable, variable) &&
+                    local.Type?.Key == variable.Type.Key && read.Type?.Key == reference.ElementType.Key;
             if (read.Type == null || read.Pointer.Type is not ByRefSig pointer || pointer.ElementType.Key != read.Type.Key ||
                 !Offset(read.Pointer, out long relative)) return false;
             foreach (var (root, at) in targets)
@@ -102,6 +114,7 @@ public sealed partial class HirBuilder
         bool Receiver(HCall call)
         {
             if (!Names(call.This)) return true;
+            if (managedField) return false; // Read the stored object before using it as a receiver.
             // The receiver remains an actual field location in every selected frame object. CIL can
             // pass this managed byref directly; no value copy, boxing, or earlier field read is needed.
             if (call.Method.IsStatic || !call.Method.DeclaringType.IsValueType || call.This?.Type is not { } held ||
@@ -142,7 +155,7 @@ public sealed partial class HirBuilder
                 }
                 if (expression is HField { Object: HLocal owner } field && ReferenceEquals(owner.Variable, variable))
                 {
-                    if (owner.Type?.Key != variable.Type.Key || field.Field.IsStatic ||
+                    if (managedField || owner.Type?.Key != variable.Type.Key || field.Field.IsStatic ||
                         field.DeclaringType != null && field.DeclaringType.Key != reference.ElementType.Key ||
                         !_p.Layouts.Of(reference.ElementType).Fields.Any(slot =>
                             ReferenceEquals(slot.Field, field.Field) && slot.Type.Key == field.Type?.Key)) valid = false;

@@ -1,4 +1,6 @@
 using Rewind.Analysis.Hir;
+using Rewind.Analysis.Arm64;
+using Rewind.Binary;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
 
@@ -13,7 +15,7 @@ public sealed partial class HirBuilder
     // descriptor. Establish the type before frame/call peeks can cache an untyped load.
     private void PlanManagedFieldAddressPhis()
     {
-        if (NoMergedAddresses || NoStaticRefs) return;
+        if (!MergedAddresses || NoMergedAddresses || NoStaticRefs) return;
         foreach (Block block in _fn.Blocks)
             foreach (Node phi in block.Phis)
             {
@@ -43,7 +45,7 @@ public sealed partial class HirBuilder
         {
             if (node.Dead) continue;
             if (node.Op == Op.Load && node.In.Length == 1 && ReferenceEquals(node.In[0], phi))
-                return node.Type.Bytes() == _ptr;
+                return OrdinaryFieldReferenceLoad(node);
             if (node.Op is not (Op.Const or Op.Param or Op.Add or Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or
                 Op.Shl or Op.ShrU or Op.ShrS or Op.Neg or Op.Not or Op.Trunc or Op.ZExt or Op.SExt or Op.Concat or
                 Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU or Op.Select)) return false;
@@ -109,7 +111,7 @@ public sealed partial class HirBuilder
                 ManagedReferenceType(type)) return type;
             // Read exactly the complete reference word at the proven address. This is
             // a type query only: do not Eval/cache the load or move it across a call.
-            return node.Op == Op.Load && node.In.Length == 1 ? AddressType(node.In[0]) : null;
+            return OrdinaryFieldReferenceLoad(node) ? AddressType(node.In[0]) : null;
         }
         foreach (Node input in root.In)
             if (AddressType(input) is not { } incoming || incoming.Key != candidate.Key) return null;
@@ -140,13 +142,12 @@ public sealed partial class HirBuilder
             offset = displacement;
         }
         TypeSig? owner = _sem.GetValueOrDefault(data) is SStatics statics ? statics.Type : null;
-        if (owner == null && data.Op == Op.Load && data.Type.Bytes() == _ptr && data.In.Length == 1 &&
+        if (owner == null && OrdinaryFieldReferenceLoad(data) &&
             ManagedFieldOffset(data.In[0], out Node klass, out long member) && member == _p.Klass.StaticFields)
         {
             Sem? meaning = _sem.GetValueOrDefault(klass);
             if (meaning == null && klass.Op == Op.SlotValue) meaning = SlotSem(klass);
-            if (meaning == null && klass.Op == Op.Load && klass.Type.Bytes() == _ptr &&
-                klass.In is [{ IsConst: true } slot])
+            if (meaning == null && OrdinaryFieldReferenceLoad(klass) && klass.In is [{ IsConst: true } slot])
             {
                 if (_p.Defaults.Slots.TryGetValue(slot.UImm, out TypeDef? definition)) meaning = new SKlass(definition.Sig);
                 else if (_m.ResolveUsageSlot(slot.UImm) is { Kind: UsageKind.TypeInfo, Type: { } type }) meaning = new SKlass(type);
@@ -156,7 +157,7 @@ public sealed partial class HirBuilder
         return owner == null ? null : ExactManagedReferenceField(owner, offset, true);
     }
 
-    private TypeSig? ExactManagedReferenceField(TypeSig owner, long offset, bool isStatic)
+    private TypeSig? ExactManagedReferenceField(TypeSig owner, long offset, bool isStatic, FieldDef? required = null)
     {
         if (offset < 0 || offset > int.MaxValue || !Nameable(owner) ||
             !UnusedReceiverProof.ClosedSignature(owner) || owner.Definition is not { IsValueType: false, IsInterface: false })
@@ -185,6 +186,33 @@ public sealed partial class HirBuilder
                 field.Field.IsLiteral || !ManagedReferenceType(field.Type)) return null;
             match = field;
         }
-        return match?.Type;
+        return match is { } exact && (required == null || ReferenceEquals(exact.Field, required)) ? exact.Type : null;
+    }
+
+    private bool OrdinaryFieldReferenceLoad(Node node)
+    {
+        if (_ptr != 8 || _m.Image.Arch != CpuArch.Arm64 || node.Op != Op.Load || node.Type != VT.I64 ||
+            node.In.Length != 1 || node.Addr == 0 || !_m.Image.TrySpan(node.Addr, 4, out _)) return false;
+        A64Instruction instruction = A64Decoder.Decode(_m.Image.U32(node.Addr), node.Addr);
+        return instruction.Op == A64Op.Ldr && !instruction.Vector && !instruction.Signed && instruction.Size == 8 &&
+            instruction.Mode is not (A64Mode.PreIndex or A64Mode.PostIndex);
+    }
+
+    private bool IsManagedFieldPhiReference(HVar variable) =>
+        _phiOfVar.TryGetValue(variable, out Node? phi) && _managedFieldAddressPhis.Contains(phi);
+
+    // Recheck the final HIR definition, after folds and owner refinement. Only a real
+    // complete reference field is a target; a numeric address or a reread owner is not.
+    private bool ManagedFieldMergeTarget(HExpr location, TypeSig element)
+    {
+        if (location is not HField field || field.Type?.Key != element.Key || !ManagedReferenceType(element)) return false;
+        TypeSig owner = field.DeclaringType ?? field.Field.DeclaringType.Sig;
+        bool isStatic = field.Object == null;
+        if (field.Field.IsStatic != isStatic || !ReferenceEquals(owner.Definition, field.Field.DeclaringType)) return false;
+        if (!isStatic && (field.Object is not (HLocal or HArg) || field.Object.Type is not { } actual ||
+            !ManagedReferenceType(actual) || !IsAssignable(actual, owner))) return false;
+        IEnumerable<FieldSlot> fields = isStatic ? _p.Layouts.Statics(owner) : _p.Layouts.Of(owner).Fields;
+        FieldSlot[] matches = fields.Where(slot => ReferenceEquals(slot.Field, field.Field)).ToArray();
+        return matches.Length == 1 && ExactManagedReferenceField(owner, matches[0].Offset, isStatic, field.Field)?.Key == element.Key;
     }
 }
