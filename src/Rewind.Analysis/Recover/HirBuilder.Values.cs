@@ -2338,9 +2338,15 @@ public sealed partial class HirBuilder
     {
         // A ref consumer is the point at which this native address is actually required. Array arithmetic
         // and merges before it kept ordinary owner/index values, with no early ldelema observation.
-        if (target is ByRefSig reference && Eval(n) is SArrayAddress &&
-            LocationOf(n, reference.ElementType) is { } arrayLocation && arrayLocation.Type?.Key == reference.ElementType.Key)
-            return new HAddressOf(arrayLocation) { Type = target };
+        if (target is ByRefSig reference)
+        {
+            Sem address = Eval(n);
+            if (address is SArrayAddress && LocationOf(n, reference.ElementType) is { } arrayLocation &&
+                arrayLocation.Type?.Key == reference.ElementType.Key)
+                return new HAddressOf(arrayLocation) { Type = target };
+            if (address is SStatics statics && StaticDataReference(statics, reference.ElementType) is { } field)
+                return new HAddressOf(field) { Type = target };
+        }
         // Skip widening that only filled a register: the store or call narrows again.
         int bits = BitsOf(target);
         // What takes 32 bits or fewer of a slot made of two halves takes the low half; the high half - what the
