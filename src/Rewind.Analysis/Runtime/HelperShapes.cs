@@ -52,12 +52,19 @@ public static class HelperShapes
     private static int AddArm64Thunks(Il2CppModel model, ModelCodeContext context, RuntimeHelpers helpers)
     {
         int added = 0;
+        KlassLayout klass = KlassLayout.For(model.Version, 8, model.UnityVersion);
         for (int pass = 0; pass < 4; pass++)
         {
             int before = added;
             foreach (ulong start in context.FunctionStarts)
             {
                 if (context.IsManaged(start) || helpers.At(start) != null) continue;
+                if (Arm64ClassInitializers.Match(model, context, helpers, start, klass.Bitflags) is { } initialized)
+                {
+                    helpers.Add(start, initialized);
+                    added++;
+                    continue;
+                }
                 if (Arm64Stub(model, start) is not { } stub || helpers.At(stub.Target) is not { } info) continue;
                 HelperInfo? alias = stub.Kind switch
                 {
