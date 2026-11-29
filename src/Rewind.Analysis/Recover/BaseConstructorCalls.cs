@@ -329,7 +329,7 @@ internal static class BaseConstructorCalls
             case HAddressOf ad:
                 return y is HAddressOf ad2 && Same(ad.Target, ad2.Target, b);
             case HDeref d0:
-                return y is HDeref d1 && Same(d0.Pointer, d1.Pointer, b);
+                return y is HDeref d1 && d0.Unaligned == d1.Unaligned && Same(d0.Pointer, d1.Pointer, b);
             case HUnary u:
                 return y is HUnary u2 && u.Op == u2.Op && Same(u.Operand, u2.Operand, b);
             case HBinary bi:

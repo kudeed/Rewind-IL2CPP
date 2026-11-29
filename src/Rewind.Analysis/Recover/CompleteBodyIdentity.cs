@@ -299,7 +299,7 @@ internal static class CompleteBodyIdentity
                     _anchor = true; Child(element.Array); Child(element.Index); break;
                 case HArrayLength length: _anchor = true; Child(length.Array); break;
                 case HAddressOf address: Child(address.Target); break;
-                case HDeref dereference: _anchor = true; Child(dereference.Pointer); break;
+                case HDeref dereference: _anchor = true; Number(dereference.Unaligned ? 1 : 0); Child(dereference.Pointer); break;
                 case HUnary unary: Number((int)unary.Op); Child(unary.Operand); break;
                 case HBinary binary: Number((int)binary.Op); Child(binary.Left); Child(binary.Right); break;
                 case HCompare comparison: Number((int)comparison.Op); Child(comparison.Left); Child(comparison.Right); break;

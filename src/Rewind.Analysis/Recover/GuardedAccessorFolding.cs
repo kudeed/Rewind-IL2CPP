@@ -203,7 +203,7 @@ internal sealed class GuardedAccessorFolding(MethodPipeline pipeline)
                     Argument = new HTypeExpr(HTypeOp.Default, whole, null) { Type = whole };
                     return true;
                 case HField f: return site is HField sf && ReferenceEquals(f.Field, sf.Field) && Unify(f.Object, sf.Object);
-                case HDeref d: return site is HDeref sd && Unify(d.Pointer, sd.Pointer);
+                case HDeref d: return site is HDeref sd && d.Unaligned == sd.Unaligned && Unify(d.Pointer, sd.Pointer);
                 case HAddressOf a: return site is HAddressOf sa && Unify(a.Target, sa.Target);
                 case HUnary u: return site is HUnary su && u.Op == su.Op && Unify(u.Operand, su.Operand);
                 case HBinary b: return site is HBinary sb && b.Op == sb.Op && Unify(b.Left, sb.Left) && Unify(b.Right, sb.Right);
