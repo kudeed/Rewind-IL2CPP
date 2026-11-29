@@ -240,6 +240,18 @@ public sealed class LayoutCalculator
         }
 
         int total = AlignUp(end, align);
+        // A nested fixed buffer retains the enclosing type's generic parameters even when its only
+        // field is a primitive. Its declared extent is larger than that one field. Recomputing just
+        // the fields would shrink the buffer, then move every following field in its containing value.
+        // The recorded size is reusable only when no inline storage depends on a type argument;
+        // reference-sharing's temporary pointer-sized T assumption is deliberately not such a proof.
+        if (isValue && !def.ClassSizeIsDefault && known &&
+            def.Sizes.InstanceSize > _header && def.Sizes.InstanceSize <= int.MaxValue &&
+            def.Fields.Where(field => !field.IsStatic).All(field => ArgumentIndependentSize(field.Type, [], 0)))
+        {
+            int recorded = (int)def.Sizes.InstanceSize - _header;
+            if (recorded >= total && recorded % align == 0) total = recorded;
+        }
         if (isValue && total == 0) total = 1; // an empty C++ struct still occupies a byte
         return new TypeLayout
         {
@@ -249,6 +261,35 @@ public sealed class LayoutCalculator
             DataSize = end,
             Known = known,
         };
+    }
+
+    // This checks declaration-level storage, not the size of one selected specialization. An inline
+    // generic parameter is unknown even if ReferenceParameters currently models it as one pointer.
+    private bool ArgumentIndependentSize(TypeSig type, HashSet<TypeSig> visiting, int depth)
+    {
+        if (depth > 32) return false;
+        switch (type)
+        {
+            case PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig:
+            case OpaqueSig { Kind: SigKind.FunctionPointer }:
+                return true;
+            case GenericParamSig or OpaqueSig:
+                return false;
+        }
+        if (type.Definition is not { } definition) return false;
+        if (!definition.IsValueType) return true;
+        if (definition.IsEnum)
+            return definition.EnumUnderlyingType is { } underlying && ArgumentIndependentSize(underlying, visiting, depth + 1);
+        TypeSig[] arguments = type is GenericInstSig instance ? instance.Arguments : [];
+        if (arguments.Length != definition.GenericParameters.Length || !visiting.Add(type)) return false;
+        try
+        {
+            foreach (FieldDef field in definition.Fields)
+                if (!field.IsStatic && !ArgumentIndependentSize(_model.Sigs.Substitute(field.Type, arguments, []), visiting, depth + 1))
+                    return false;
+            return true;
+        }
+        finally { visiting.Remove(type); }
     }
 
     /// <summary>
