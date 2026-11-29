@@ -358,6 +358,7 @@ public sealed partial class HirBuilder
             foreach (HExpr field in fields) Emit(new HAssign(field, DefaultOf(field.Type!)), address);
             return true;
         }
+        if (TryEmitUnmanagedByteFill(toAddress, size, address)) return true;
         if (quiet) return false;
         _h.Notes.Add($"fill of {size} bytes does not line up with fields ({Describe(target)})");
         NoteFrameMisfit(toAddress);
@@ -377,6 +378,8 @@ public sealed partial class HirBuilder
         if (TryEmitRawFrameBlockCopy(toAddress, fromAddress, to, from, size, address)) return true;
         if (to == null || from == null)
         {
+            if (TryEmitUnmanagedByteCopy(toAddress, fromAddress, size, address)) return true;
+            if (!quiet) RefineCopiedUnmanagedFrame(toAddress, fromAddress, size);
             if (!quiet) _h.Notes.Add($"copy of {size} bytes of stack memory of unknown type ({Describe(to)} from {Describe(from)})");
             return false;
         }
@@ -408,7 +411,9 @@ public sealed partial class HirBuilder
                 return true;
             }
         }
+        if (TryEmitUnmanagedByteCopy(toAddress, fromAddress, size, address)) return true;
         if (quiet) return false;
+        if (RefineCopiedUnmanagedFrame(toAddress, fromAddress, size)) return false;
         _h.Notes.Add($"copy of {size} bytes between different things ({Describe(to)} from {Describe(from)})");
         NoteFrameMisfit(toAddress);
         NoteFrameMisfit(fromAddress);
