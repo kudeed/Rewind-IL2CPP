@@ -14,6 +14,11 @@ public sealed partial class Normalizer
         if (_interfaceBridgeBudget == 0 || _fn.Blocks.Count > 2048 ||
             idiom.Aux is not TypeSig { Definition.IsInterface: true } ||
             slow.Scope != -1 || slow.Terminator?.Op != Op.Jump || slow.Succs.Count != 1) return false;
+        // Once the runtime helper has its exact metadata meaning, a shared slow block can
+        // be separated along its original incoming edges. Each copy executes the same lookup
+        // once after the same predecessor effects, with that edge's original object/arguments.
+        if (ReferenceEquals(call, result) && call.Op == Op.Idiom && slow.Preds.Count > 1 &&
+            CloneInterfaceBridge(slow, call)) return true;
         Block join = slow.Succs[0];
         int incoming = join.Preds.IndexOf(slow);
         if (join.Scope != -1 || incoming < 0 || join.Preds.Distinct().Count() != join.Preds.Count ||
@@ -108,7 +113,7 @@ public sealed partial class Normalizer
         return ReferenceEquals(Resolve(klass.In[0]), Resolve(obj));
     }
 
-    private bool CloneInterfaceBridge(Block original)
+    private bool CloneInterfaceBridge(Block original, Node? lookup = null)
     {
         if (_interfaceBridgeBudget < original.Preds.Count || _result.Casts.Count != 0 ||
             _result.CheckedArithmetic.Count != 0 || original.Scope != -1 ||
@@ -117,6 +122,11 @@ public sealed partial class Normalizer
             original.Succs.Count != 1 || original.Preds.Distinct().Count() != original.Preds.Count ||
             original.Preds.Any(pred => pred.Scope != original.Scope || ReferenceEquals(pred, original) ||
                 pred.Succs.Count(next => ReferenceEquals(next, original)) != 1)) return false;
+        if (lookup != null && (lookup is not { Op: Op.Idiom, Type: VT.I64, In.Length: 3,
+                Imm: (long)IdiomKind.InterfaceEntry, Aux: TypeSig { Definition.IsInterface: true } } ||
+            !ReferenceEquals(lookup.Block, original) || !original.Nodes.Contains(lookup) ||
+            !Resolve(lookup.In[2]).IsConst || Resolve(lookup.In[2]).UImm > ushort.MaxValue)) return false;
+        if (_result.CopyInitializations.Keys.Any(node => ReferenceEquals(node.Block, original))) return false;
         Block successor = original.Succs[0];
         int edge = successor.Preds.IndexOf(original);
         if (ReferenceEquals(successor, original) || successor.Scope != original.Scope || edge < 0 ||
@@ -126,7 +136,8 @@ public sealed partial class Normalizer
         var definitions = original.Phis.Concat(original.Nodes).ToHashSet();
         foreach (Node node in original.Nodes)
         {
-            if (node.Dead || node.Aux != null) return false;
+            if (node.Dead || node.Aux != null && !ReferenceEquals(node, lookup)) return false;
+            if (ReferenceEquals(node, lookup)) continue;
             if (node.Op == Op.Load)
             {
                 if (!OrdinaryTableRead(node)) return false;
@@ -167,6 +178,8 @@ public sealed partial class Normalizer
                     node.In.Select(input => map.GetValueOrDefault(Resolve(input), Resolve(input))).ToArray());
                 duplicate.Imm = node.Imm;
                 duplicate.Addr = node.Addr;
+                // The only admitted Aux is this immutable, exact interface declaration.
+                duplicate.Aux = node.Aux;
                 copy.Nodes.Add(duplicate);
                 map[node] = duplicate;
             }

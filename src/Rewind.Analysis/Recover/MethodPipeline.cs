@@ -396,6 +396,11 @@ public sealed partial class MethodPipeline
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
         }
+        if (_normalizer.CompleteDeferredInterfaceSearches(fn, normalization))
+        {
+            DeadCode.Run(fn);
+            _normalizer.Cleanup(fn);
+        }
         CheckShape(fn, "stack promotion");
         if (LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
         CheckShape(fn, "loop values");

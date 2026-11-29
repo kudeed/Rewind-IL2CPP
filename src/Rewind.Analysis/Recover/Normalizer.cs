@@ -1309,6 +1309,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 {
                     // New per-edge joins can expose the same complete entry to both the code and
                     // MethodInfo reads. Drop only captures excluded by that entry's exact ABI.
+                    MergeInterfaceEntryReceivers();
                     TrimInterfaceCallInputs();
                     rewritten = changed = true;
                     break;
@@ -1339,6 +1340,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             }
             if (!rewritten) break;
         }
+        changed |= MergeInterfaceEntryReceivers();
+        changed |= TrimInterfaceCallInputs();
         if (changed)
             for (int i = 0; i < _fn.Blocks.Count; i++) _fn.Blocks[i].Id = i;
         return changed;
