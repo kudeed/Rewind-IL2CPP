@@ -67,3 +67,9 @@ The R41 shared-fix batch and its eight-method delta used one production compilat
 The observations were taken at 16:43 (UTC+8) on November 29. Neither host had an active Rewind/dotnet process. Fourteen source worktrees were retained. This observation performed no deletion or process termination. The cumulative cleanup remains 2.586 GiB; R41 transferred only 1,097,251 bytes for the primary batch and 125,726 bytes for its delta.
 
 The exact snapshot is batch-r41-evidence/production-attempt01/POST_RUN_SERVER_STATE.json, SHA-256 6c0939684d6145f48e27f096175a9072af6d3a4fee279d0a7249d1c633977810. The R41 accepted queue is 62 excluded / 208 clean / 551 remaining, including the explicit CollectCuts semantic hold. See the [R41 checkpoint](pap-v10-r41.md).
+
+## Post-R42 receiver check
+
+R42 passes 202 new assertions and exposes the previously held Bounds/IntRect receiver mismatch in method 86176 as an explicit diagnostic. The actual native method remains failed; its full execution HIR and raw/final IR are unchanged. Queue counts remain 62 excluded / 208 clean / 551 remaining. Historical passed tests and accepted native methods were not replayed. The versioned assertion ledger is 6,225; only 202 ran on the R42 production binary.
+
+The production build ran on mj8. mj5 received a 1,017,399-byte incremental package, reusing the original ELF, metadata and runtime dependencies, and ran one MakeProgram/Recover session. No Unity run, game build or additional cache deletion occurred. See [R42 validation](pap-v10-r42.md) for the unresolved hold and exact evidence.
