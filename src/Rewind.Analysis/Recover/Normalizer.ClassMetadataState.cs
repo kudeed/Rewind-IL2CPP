@@ -84,6 +84,7 @@ public sealed partial class Normalizer
                 if (program.Defaults.Slots.TryGetValue(slot, out TypeDef? known)) return known.Sig;
                 if (program.Model.ResolveUsageSlot(slot) is { Kind: UsageKind.TypeInfo, Type: { } named }) return named;
             }
+            if (RgctxClassType(klass, depth + 1, open) is { } contextClass) return contextClass;
             int classAt = (program.Model.Version >= MetaVersion.V29_0 ? 4 : 3) * program.Model.Image.PointerSize;
             if (klass is { Op: Op.Load, In.Length: 1 } && Resolve(klass.In[0]) is { Op: Op.Add, In.Length: 2 } address &&
                 InvariantInteger(address.In[1], out ulong offset) && offset == (ulong)classAt &&
