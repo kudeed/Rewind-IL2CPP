@@ -17,10 +17,11 @@ public sealed partial class HirBuilder
         if (NoUnions || _m.Image.Arch is not (CpuArch.Arm64 or CpuArch.X64) ||
             type.Definition is not { IsValueType: true, IsEnum: false } definition ||
             (definition.Flags & TypeDef.LayoutMask) != TypeDef.ExplicitLayout || type.ContainsGenericParameter ||
-            definition.GenericParameters.Length != (type is GenericInstSig generic ? generic.Arguments.Length : 0) ||
+            type is GenericInstSig || definition.GenericParameters.Length != 0 ||
             _p.Layouts.Of(type) is not { Known: true, Size: > 0 and <= 16 } layout ||
             size <= 0 || offset < 0 || size > layout.Size || offset > layout.Size - size || layout.Fields.Length == 0)
             return null;
+        // CLR and IL2CPP reject generic explicit-layout types, even when all arguments are closed.
         // Validate even the overlapping fields which will not be selected: an integer view must never hide
         // a managed reference or a runtime-dependent alternative in another view of the same storage.
         foreach (FieldSlot field in layout.Fields)
