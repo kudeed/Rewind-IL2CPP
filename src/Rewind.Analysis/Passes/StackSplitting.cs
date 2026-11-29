@@ -20,13 +20,8 @@ namespace Rewind.Analysis.Passes;
 /// </summary>
 public static class StackSplitting
 {
-    /// <summary>The return address: no part of any object.</summary>
-    private const int ReturnSlot = 8;
-
     private static readonly bool BelowOnly = Environment.GetEnvironmentVariable("REWIND_NO_CALLER_SLOTS") != null;
     private static readonly bool KeepTopHalves = Environment.GetEnvironmentVariable("REWIND_NO_TOP_HALVES") != null;
-
-    private static bool Owned(int offset) => offset < 0 || (offset >= ReturnSlot && !BelowOnly);
 
     /// <summary>
     /// A stack address goes into a stack slot the compiler also writes 32 bits at a time (an outgoing argument:
@@ -171,6 +166,10 @@ public static class StackSplitting
         ISet<int>? lenient = null)
     {
         Trace?.Invoke($"function 0x{fn.Address:X}");
+        // Win64 keeps a return address at entry SP; ARM64 keeps it in LR, so its first
+        // stack argument starts at SP itself. Neither the return address nor its bytes are locals.
+        int callerArea = fn.Regs.CallerArea;
+        bool Owned(int offset) => offset < 0 || (offset >= callerArea && !BelowOnly);
         // An address kept in a value (stored, merged) can be used from anywhere, but only to get at the object it
         // points to: as far as that object is known to extend (reach), else everything above it.
         int Reach(int at) => reach?.Invoke(at) is int known and > 0 ? at + known : int.MaxValue;
@@ -210,6 +209,9 @@ public static class StackSplitting
                         else all.Add(read);
                     }
                     else if (n.Op == Op.Store && i == 0) all.Add(new Access(n, i, at, at + n.In[1].Type.Bytes(), false, true));
+                    // SP itself is an owned address on ARM64. A canonical offset only derives
+                    // another address: all of that address's uses are checked independently.
+                    else if (n.Op == Op.Add && i == 0 && IsStackAddress(n, out _)) { }
                     else if (n.Op is Op.Call)
                     {
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
@@ -252,9 +254,9 @@ public static class StackSplitting
 
         // How far a call given a stack address may reach when its extent is not known: the function's locals end
         // at the return address; above it, as far as anything here touches that memory.
-        int above = ReturnSlot;
+        int above = callerArea;
         foreach (Access a in all)
-            if (a.Start >= ReturnSlot) above = Math.Max(above, a.End != int.MaxValue ? a.End : a.Start + 8);
+            if (a.Start >= callerArea) above = Math.Max(above, a.End != int.MaxValue ? a.End : a.Start + 8);
         int Top(int at) => at < 0 ? 0 : above;
 
         // Moved lifetimes go below everything the function uses (earlier rounds' moves included).
@@ -454,7 +456,7 @@ public static class StackSplitting
             // What the caller left above the return address is read where it is; the other lifetimes move.
             var entered = new HashSet<int>();
             for (int p = 0; p < pieces; p++)
-                if (edges[p] >= 0)
+                if (edges[p] >= callerArea)
                     entered.Add(Find(entryBase + p));
             List<IGrouping<int, Access>> moving = groups.Any(g => entered.Contains(g.Key))
                 ? groups.Where(g => !entered.Contains(g.Key)).ToList()
