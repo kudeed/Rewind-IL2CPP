@@ -1,4 +1,5 @@
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Binary;
 using Rewind.Model;
@@ -44,6 +45,13 @@ public sealed partial class HirBuilder
             };
             if (receiver is { ContainsGenericParameter: false, Definition: { } declaration } &&
                 declaration.GenericParameters.Length == 0 && !Chain(declaration, receiverTypes)) return null;
+            // A static helper declared on a container can take ref container.field. Its first
+            // argument names the field's type (possibly a closed generic), not that declaration.
+            // The exact managed storage supplies another owner to nominate; it supplies no alias.
+            if (Peek(first) is SRef { Location: HField field } &&
+                (field.DeclaringType ?? field.Field.DeclaringType.Sig) is
+                    { ContainsGenericParameter: false, Definition: { GenericParameters.Length: 0 } container } &&
+                !Chain(container, staticOwners)) return null;
         }
         staticOwners.UnionWith(receiverTypes);
         // A copied static helper has no receiver. In particular its first argument can be another
