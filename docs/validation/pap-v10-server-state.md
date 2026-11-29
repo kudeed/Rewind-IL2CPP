@@ -53,3 +53,17 @@ The completed R39 alias batch and the earlier R38/R40 batches retained the same 
 No Rewind build/recovery worker remained on either host. This closing check performed no cleanup or process termination and did not run Unity. The earlier 2.586 GiB cleanup remains the cumulative recovered-space record; the values above are the later measured headroom.
 
 The exact observation timestamps and filesystem values are retained in batch-r39-evidence/production-attempt05/POST_RUN_SERVER_STATUS.json, SHA-256 747d8a3f5437dc64e7ec45ba1a85076d831736b9c503aac293e5e89484e56bce. See the [completed R39 checkpoint](pap-v10-r39.md).
+
+## Post-R41 measured state
+
+The R41 shared-fix batch and its eight-method delta used one production compilation on mj8, then two bounded native sessions on mj5. The original native input sizes remained 143151920 and 17822880 bytes. No original ELF or copy map was duplicated, and mj5 performed no build.
+
+| Filesystem | Available bytes | Available GiB |
+| --- | ---: | ---: |
+| mj5 / | 1008439296 | 0.939 |
+| mj5 /data | 1863352320 | 1.735 |
+| mj8 / | 51571896320 | 48.030 |
+
+The observations were taken at 16:43 (UTC+8) on November 29. Neither host had an active Rewind/dotnet process. Fourteen source worktrees were retained. This observation performed no deletion or process termination. The cumulative cleanup remains 2.586 GiB; R41 transferred only 1,097,251 bytes for the primary batch and 125,726 bytes for its delta.
+
+The exact snapshot is batch-r41-evidence/production-attempt01/POST_RUN_SERVER_STATE.json, SHA-256 6c0939684d6145f48e27f096175a9072af6d3a4fee279d0a7249d1c633977810. The R41 accepted queue is 62 excluded / 208 clean / 551 remaining, including the explicit CollectCuts semantic hold. See the [R41 checkpoint](pap-v10-r41.md).
