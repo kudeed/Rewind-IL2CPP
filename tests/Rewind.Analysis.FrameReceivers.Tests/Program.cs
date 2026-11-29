@@ -202,19 +202,35 @@ internal static class Program
             var constructorBody = new Mono.Cecil.Cil.MethodBody(emitter[f.Constructor]);
             emitter[f.Constructor].Body = constructorBody;
             var ctor = constructorBody.GetILProcessor(); Increment(ctor, f.ConstructorCalls);
+            // Fields in the synthetic generic body belong to Small<T>, not the bare generic definition.
+            // A FieldDef token alone can bind its non-generic fields using the shared reference-type layout.
+            Mono.Cecil.TypeReference constructorOwner = emitter[f.Small];
+            if (generic)
+            {
+                var self = new Mono.Cecil.GenericInstanceType(constructorOwner);
+                foreach (var parameter in emitter[f.Small].GenericParameters) self.GenericArguments.Add(parameter);
+                constructorOwner = self;
+            }
+            Mono.Cecil.FieldReference ConstructorField(FieldDef field) => generic
+                ? new Mono.Cecil.FieldReference(field.Name, emitter[field].FieldType, constructorOwner) : emitter[field];
             // The constructor deliberately reads its incoming receiver. Its name and arity do not prove write-only.
-            ctor.Append(ctor.Create(OpCodes.Ldarg_0)); ctor.Append(ctor.Create(OpCodes.Ldfld, emitter[f.Small.Fields[3]]));
+            ctor.Append(ctor.Create(OpCodes.Ldarg_0)); ctor.Append(ctor.Create(OpCodes.Ldfld, ConstructorField(f.Small.Fields[3])));
             ctor.Append(ctor.Create(OpCodes.Stsfld, emitter[f.BeforeConstructor]));
             for (int i = 0; i < f.Small.Fields.Length; i++)
             {
                 ctor.Append(ctor.Create(OpCodes.Ldarg_0)); ctor.Append(ctor.Create(OpCodes.Ldarg, emitter[f.Constructor].Parameters[i]));
-                ctor.Append(ctor.Create(OpCodes.Stfld, emitter[f.Small.Fields[i]]));
+                ctor.Append(ctor.Create(OpCodes.Stfld, ConstructorField(f.Small.Fields[i])));
             }
             ctor.Append(ctor.Create(OpCodes.Ret));
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             var assembly = System.Reflection.Assembly.Load(stream.ToArray());
             Type owner = assembly.GetType("Fixture.Operations", true)!, large = assembly.GetType("Fixture.Large", true)!;
             MethodInfo run = owner.GetMethod("Run")!;
+            Type small = assembly.GetType(generic ? "Fixture.Small`1" : "Fixture.Small", true)!;
+            if (generic) small = small.MakeGenericType(typeof(int));
+            object independentlyConstructed = Activator.CreateInstance(small, new object[] { 3, 5, 7, 11 })!;
+            Check(f.Small.Fields.Select(field => (int)small.GetField(field.Name)!.GetValue(independentlyConstructed)!)
+                .SequenceEqual(new[] { 3, 5, 7, 11 }), "The independent managed callee binds every field to its actual generic instance");
             int[] samples = [0, 1, -1, int.MinValue, int.MaxValue, unchecked((int)0x87654321), 123456789, -987654321];
             foreach (int first in samples)
             foreach (int last in new[] { -1, 0, 17 })
@@ -230,6 +246,7 @@ internal static class Program
                     Console.Error.WriteLine($"Receiver case generic={generic}, first={first}, last={last}, actual={actual}, expected={expected}");
                     Console.Error.WriteLine(HirPrinter.Print(hir));
                     foreach (var instruction in emitter[f.Run].Body.Instructions) Console.Error.WriteLine(instruction);
+                    foreach (var instruction in constructorBody.Instructions) Console.Error.WriteLine(instruction);
                 }
                 Check(actual == expected,
                     $"The old large value is observed before the new small receiver overwrites its bytes (generic={generic}, actual={actual}, expected={expected})");
