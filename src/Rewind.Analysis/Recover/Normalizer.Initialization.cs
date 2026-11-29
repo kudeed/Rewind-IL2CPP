@@ -30,6 +30,7 @@ public sealed partial class Normalizer
             }
 
             bool proved = false;
+            Block? preservedExit = null;
             if (load.Type == VT.I8 && InvariantInteger(load.In[0], out ulong flag) &&
                 program.Model.Image.SectionAt(flag) is { IsWritable: true, IsExecutable: false } section &&
                 (section.Flags & SectionFlags.ZeroFill) != 0 && program.Model.Image.IsMapped(flag, 1) &&
@@ -44,7 +45,7 @@ public sealed partial class Normalizer
             {
                 // Bit zero is initialized_and_no_error. Do not replace the whole packed flag load:
                 // other consumers may inspect unrelated bits, including the next byte of an LDRH.
-                proved = ClassInitializationPath(guard, slow, ready, address.In[0]);
+                proved = ClassInitializationPath(guard, slow, ready, address.In[0], out preservedExit);
             }
             if (!proved)
             {
@@ -52,8 +53,17 @@ public sealed partial class Normalizer
                 continue;
             }
             TraceInitialization("guard/proved", load, guard);
+            if (preservedExit != null)
+            {
+                // The initialized path supplies the values, as in AssumeClassesInitialized. Retain the
+                // existing try gate and its handler by routing control through its proved normal path;
+                // do not accidentally select the slow reloads' different join values. The exact helper
+                // is removed by the existing ClassInitSlow rule, not called an additional time.
+                int fast = ready.Preds.IndexOf(guard), retained = ready.Preds.IndexOf(preservedExit);
+                foreach (Node phi in ready.Phis) phi.In[retained] = phi.In[fast];
+            }
             // This proof is about this control-flow use. A shared comparison may have other consumers.
-            branch.In[0] = _b.Const(VT.I1, nonzero ? 1 : 0);
+            branch.In[0] = _b.Const(VT.I1, nonzero != (preservedExit != null) ? 1 : 0);
             _result.GuardsRemoved++;
         }
         foreach (Block block in _fn.Blocks) block.Nodes.RemoveAll(n => n.Dead);
@@ -124,15 +134,26 @@ public sealed partial class Normalizer
         return initializer && stores.Count != 0 || InitializationReject($"metadata-path/incomplete initializer={initializer} stores={stores.Count}", block: slow);
     }
 
-    private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass)
+    private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass, out Block? preservedExit)
     {
+        preservedExit = null;
         bool initialized = false;
+        Block first = slow;
+        int region = -1;
+        if (slow.Terminator is { Op: Op.Branch, In.Length: 1 } branch && Function.IsTryEntry(branch.In[0]))
+        {
+            if (!InitializationTryGate(guard, slow, ready, out first, out region)) return false;
+        }
         var seen = new HashSet<Block>();
-        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        Block? last = null;
+        for (Block block = first; !ReferenceEquals(block, ready); block = block.Succs[0])
         {
             if (seen.Count == 8 || !seen.Add(block) || block.Preds.Count != 1 ||
                 block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1)
                 return InitializationReject($"class-path/nonlinear blocks={seen.Count} preds={block.Preds.Count} succs={block.Succs.Count} terminator={block.Terminator?.Op}", block.Terminator, block);
+            if (region >= 0 && block.Scope != 2 * region && block.Scope != guard.Scope)
+                return InitializationReject("class-path/foreign-scope", block: block);
+            last = block;
             foreach (Node node in block.Nodes)
             {
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
@@ -146,6 +167,8 @@ public sealed partial class Normalizer
                 if (initialized) return InitializationReject("class-path/extra-effect", node, block);
                 if (HelperOf(node) != HelperKind.ClassInitSlow)
                     return InitializationReject($"class-path/wrong-helper actual={HelperOf(node)}", node, block);
+                if (region >= 0 && block.Scope != 2 * region)
+                    return InitializationReject("class-path/helper-outside-region", node, block);
                 if (IntArg(node, 0) is not { } argument) return InitializationReject("class-path/missing-argument", node, block);
                 if (!ReferenceEquals(Resolve(argument), Resolve(klass)))
                 {
@@ -155,7 +178,36 @@ public sealed partial class Normalizer
                 initialized = true;
             }
         }
-        return initialized || InitializationReject("class-path/no-initializer", block: slow);
+        if (!initialized) return InitializationReject("class-path/no-initializer", block: slow);
+        if (region >= 0)
+        {
+            // Exactly the original fast edge and the proved normal exit. Keeping the fast input on
+            // the retained exit preserves results even when a spill's value cannot be forwarded.
+            if (last == null || ready.Preds.Count != 2 || ready.Preds.Count(b => ReferenceEquals(b, guard)) != 1 ||
+                ready.Preds.Count(b => ReferenceEquals(b, last)) != 1 ||
+                ready.Phis.Any(phi => phi.Op != Op.Phi || phi.In.Length != 2 || phi.In.Any(input => input.Type != phi.Type)))
+                return InitializationReject("class-path/ambiguous-normal-join", block: ready);
+            preservedExit = last;
+        }
+        return true;
+    }
+
+    private bool InitializationTryGate(Block guard, Block gate, Block ready, out Block body, out int region)
+    {
+        body = null!; region = -1;
+        if (gate.Start != gate.End || gate.Phis.Count != 0 || gate.Succs.Count != 2 ||
+            gate.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || !Function.IsTryEntry(branch.In[0]) ||
+            branch.In[0].Aux is not int r || (uint)r >= (uint)_fn.TryRegions.Count ||
+            _fn.TryRegions[r].Index != r || _fn.TryRegions[r].Outer != gate.Scope || gate.Scope != guard.Scope ||
+            ready.Scope != guard.Scope || ReferenceEquals(gate.Succs[0], gate.Succs[1]) ||
+            gate.Nodes.Any(node => !node.Dead && node.IsEffect && !node.IsTerminator))
+            return InitializationReject("class-path/invalid-try-gate", block: gate);
+        Block handler = gate.Succs[0], entry = gate.Succs[1];
+        if (handler.Scope != 2 * r + 1 || entry.Scope != 2 * r || handler.Preds.Count != 1 || entry.Preds.Count != 1 ||
+            !ReferenceEquals(handler.Preds[0], gate) || !ReferenceEquals(entry.Preds[0], gate))
+            return InitializationReject("class-path/invalid-try-entry", block: gate);
+        body = entry; region = r;
+        return true;
     }
 
     private bool InitializedPrivateStackRead(Node load, Block guard)

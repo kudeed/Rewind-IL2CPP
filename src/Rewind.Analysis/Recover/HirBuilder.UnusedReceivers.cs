@@ -11,6 +11,10 @@ namespace Rewind.Analysis.Recover;
 internal static class UnusedReceiverProof
 {
     internal static bool Accepts(Function raw, ulong address, int register, MethodAbi abi, bool hasLandingPad, FunctionRange? range, NativeImage image)
+        => Accepts(raw, address, register, abi, hasLandingPad, range, image, null);
+
+    internal static bool Accepts(Function raw, ulong address, int register, MethodAbi abi, bool hasLandingPad,
+        FunctionRange? range, NativeImage image, Func<Node, int, bool>? forwardedThis)
     {
         if (range is not { Chained: false } bound || bound.Start != address || bound.End <= address ||
             raw.End < bound.End || raw.Blocks.Any(b => b.Start < bound.Start || b.End > bound.End) ||
@@ -21,7 +25,8 @@ internal static class UnusedReceiverProof
 
         // A64Lifter.ReturnValues captures all possible return registers even for a void method. These are
         // not machine reads. Only the return lanes the actual ABI consumes can observe an incoming value.
-        // Phi nodes are SSA plumbing; every other user, including speculative call inputs, is a rejection.
+        // Phi nodes are SSA plumbing. A direct call may forward the same receiver only when its exact
+        // this slot has its own complete unused-entry proof; every other call input remains a use.
         bool Returned(int index) => abi.Return switch
         {
             ReturnKind.Void or ReturnKind.Buffer => false,
@@ -44,6 +49,7 @@ internal static class UnusedReceiverProof
                 {
                     if (!ReferenceEquals(user.In[i], value)) continue;
                     if (user.Op == Op.Phi) pending.Enqueue(user);
+                    else if (user.Op == Op.Call && forwardedThis?.Invoke(user, i) == true) continue;
                     else if (user.Op != Op.Return || Returned(i)) return false;
                 }
         }
@@ -117,6 +123,7 @@ internal static class UnusedReceiverProof
 public sealed partial class HirBuilder
 {
     private readonly Dictionary<(ulong Address, int Register), bool> _unusedNativeReceivers = [];
+    private readonly HashSet<(ulong Address, int Register)> _provingUnusedNativeReceivers = [];
 
     private bool NativeReceiverUnused(MethodDef method, MethodAbi abi)
     {
@@ -128,6 +135,9 @@ public sealed partial class HirBuilder
         int register = _fn.Regs.IntArgs[slot];
         var key = (method.Address, register);
         if (_unusedNativeReceivers.TryGetValue(key, out bool unused)) return unused;
+        // A cycle is not evidence of an unused receiver. Bound the direct-call proof chain as well as
+        // each complete raw body, and cache only a result after its dependencies have been resolved.
+        if (_provingUnusedNativeReceivers.Count >= 8 || !_provingUnusedNativeReceivers.Add(key)) return false;
         try
         {
             // The raw A64 lift reconstructs catch regions, but may omit cleanup-only landing pads.
@@ -136,13 +146,38 @@ public sealed partial class HirBuilder
             bool landingPad = _m.Image is ElfImage elf && elf.ExceptionTableOf(method.Address) is { } table &&
                               table.CallSites.Any(c => c.LandingPad != 0);
             unused = range.HasValue && !landingPad && UnusedReceiverProof.Accepts(_p.NewLifter().Lift(method.Address),
-                method.Address, register, abi, landingPad, range, _m.Image);
+                method.Address, register, abi, landingPad, range, _m.Image, ForwardedReceiverUnused);
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             unused = false;
         }
+        finally
+        {
+            _provingUnusedNativeReceivers.Remove(key);
+        }
         return _unusedNativeReceivers[key] = unused;
+    }
+
+    private bool ForwardedReceiverUnused(Node call, int input)
+    {
+        if (call.Op != Op.Call || call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
+            info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count ||
+            info.Slots[input] is not { Kind: ArgSlotKind.IntReg } slot || call.In[input].Type != VT.I64)
+            return false;
+        CallTarget target = _p.Resolve(info.Target);
+        if (target.Methods.Count != 1 || !UnusedReceiverProof.ClosedTarget(target, target.Methods[0])) return false;
+        MethodDef method = target.Methods[0];
+        if (info.Target != method.Address) return false;
+        MethodAbi abi = _p.Abi.For(method, [], []);
+        if (!abi.Known || abi.This is not { Pass: PassKind.Integer, Size: 8, Count: 1, Position: var position, Type: { } type } ||
+            !ReferenceEquals(type, method.DeclaringType.Sig)) return false;
+        int register = _fn.Regs.IntRegisterOf(position);
+        if (register < 0 || register >= _fn.Regs.IntArgs.Length || slot.Index != _fn.Regs.IntArgs[register] ||
+            info.Slots.Count(s => s.Kind == ArgSlotKind.IntReg && s.Index == slot.Index) != 1) return false;
+        // Never exempt another argument, a hidden context, an unknown helper, an indirect target, or
+        // a memory use. The callee's stores, control uses, EH and incomplete lifts retain the same vetoes.
+        return NativeReceiverUnused(method, abi);
     }
 
     /// <summary>
@@ -174,8 +209,7 @@ public sealed partial class HirBuilder
             UnusedReceiverProof.ClosedSignature(klass.Type) &&
             _m.ResolveUsageSlot(old.UImm) is { Kind: UsageKind.TypeInfo, Type: { } slotType } &&
             ReferenceEquals(klass.Type, slotType);
-        // Ordinary typed receivers, wrapper objects and independently checked casts keep the existing policy.
-        if (actual != null && (IsAssignable(actual, expected) || IsReferenceWrapper(actual))) return false;
+        // Independently checked receivers and dominating type facts retain their original policy.
         if (old != null && CheckedClassHere(old) is { } checkedType && IsAssignable(checkedType, expected)) return false;
         // A successful type-test fact is distinct from a throwing cast guard. Keep the real object
         // when that fact dominates this exact call, even if its stored expression is still base-typed.
@@ -184,6 +218,22 @@ public sealed partial class HirBuilder
             ReferenceEquals(_block.Nodes[at], call) &&
             TestedType(old) is { Definition: { IsInterface: false, IsValueType: false } } tested &&
             UnusedReceiverProof.ClosedSignature(tested) && IsAssignable(tested, expected)) return false;
+        if (actual != null && (IsAssignable(actual, expected) || IsReferenceWrapper(actual)))
+        {
+            // A proved forwarding chain must keep its native direct calls internally as well. Only the
+            // exact current this is eligible here, after checked-receiver precedence. Keep that original
+            // expression; arbitrary typed objects, locals, wrappers and derived casts still use the old path.
+            if (oldValue is HArg { Index: -1 } && ReferenceEquals(actual, expected) &&
+                ReferenceEquals(_abi.This?.Type, expected) && OwnReceiverHasClosedBase(expected) &&
+                NativeReceiverUnused(method, abi))
+            {
+                _ = Eval(old!);
+                receiver = oldValue;
+                direct = true;
+                return true;
+            }
+            return false;
+        }
         if (actual == null && old is not null && old.Op != Op.Undef && !old.IsConstValue(0) && !metadata) return false;
 
         bool unused = NativeReceiverUnused(method, abi);

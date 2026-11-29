@@ -591,21 +591,45 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
     private bool NamedClass(Node klass, int depth)
     {
-        if (klass.Op == Op.SlotValue) return true;
-        if (klass.Op == Op.Load && klass.In[0] is { Op: Op.Add } from && from.In[1].IsConst && Resolve(from.In[0]).Op == Op.SlotValue) return true;
-        // (A slot load the canonicalization has turned into the slot's value, not yet replaced in the merge.)
-        if (klass.Op == Op.Load && klass.In[0].IsConst && IsMetadataSlot(klass.In[0].UImm)) return true;
-        if (NoMergedClasses || klass.Op != Op.Phi || depth >= 4 || klass.In.Length == 0)
+        // A loop may carry the same named class through more than four reload/merge sites. Check the
+        // closed phi graph, rather than its recursion depth. Every leaf must be named, and every phi
+        // must reach a real named leaf: a separate seedless cycle is not justified by another input.
+        var seen = new HashSet<Node>();
+        var named = new HashSet<Node>();
+        var users = new Dictionary<Node, List<Node>>();
+        var work = new Stack<Node>();
+        work.Push(Resolve(klass));
+        while (work.Count != 0)
         {
-            TraceInitialization($"named-class/rejected merged-disabled={NoMergedClasses} depth={depth} op={klass.Op} inputs={klass.In.Length}", klass);
-            return false;
+            Node value = Resolve(work.Pop());
+            if (!seen.Add(value)) continue;
+            if (seen.Count + depth > 256) return InitializationReject("named-class/graph-budget", value);
+            bool leaf = value.Op == Op.SlotValue ||
+                value.Op == Op.Load && value.In.Length == 1 && (
+                    value.In[0] is { Op: Op.Add, In.Length: 2 } from && from.In[1].IsConst && Resolve(from.In[0]).Op == Op.SlotValue ||
+                    value.In[0].IsConst && IsMetadataSlot(value.In[0].UImm));
+            if (leaf) { named.Add(value); continue; }
+            if (NoMergedClasses || value.Op != Op.Phi || value.Type != VT.I64 || value.Block is not { } block ||
+                value.In.Length == 0 || value.In.Length != block.Preds.Count)
+                return InitializationReject("named-class/unproved-leaf-or-phi", value);
+            foreach (Node input in value.In)
+            {
+                Node source = Resolve(input);
+                if (source.Type != value.Type) return InitializationReject("named-class/phi-type-mismatch", value);
+                if (!users.TryGetValue(source, out List<Node>? list)) users[source] = list = [];
+                list.Add(value);
+                work.Push(source);
+            }
         }
-        foreach (Node input in klass.In)
+        var grounded = new Queue<Node>(named);
+        while (grounded.Count != 0)
         {
-            Node value = Resolve(input);
-            if (ReferenceEquals(value, klass)) continue;
-            if (!NamedClass(value, depth + 1)) return false;
+            Node source = grounded.Dequeue();
+            if (!users.TryGetValue(source, out List<Node>? dependents)) continue;
+            foreach (Node user in dependents)
+                if (named.Add(user)) grounded.Enqueue(user);
         }
+        if (seen.Any(value => !named.Contains(value))) return InitializationReject("named-class/seedless-phi-component", klass);
         return true;
     }
 

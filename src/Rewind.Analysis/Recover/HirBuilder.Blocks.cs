@@ -52,6 +52,7 @@ public sealed partial class HirBuilder
     private void SpreadFrameTypes()
     {
         List<(int To, int From, int Size)>? copies = null;
+        List<(int To, int From, int Size)>? spans = null;
         // Copies made piece by piece (a struct moved eight bytes at a time): source offset and size of each
         // piece, grouped by how far apart source and destination are.
         Dictionary<int, List<(int From, int Size)>>? pieces = null;
@@ -61,7 +62,10 @@ public sealed partial class HirBuilder
                 if (n.Dead) continue;
                 if (n.Op == Op.Call && BlockCopies.Of(n, _p.Helpers) is { IsCopy: true } op && op.Bytes > 0 &&
                     IsFrameAddress(op.Destination, out int to) && IsFrameAddress(op.Operand, out int from))
+                {
                     (copies ??= []).Add((to, from, op.Bytes));
+                    (spans ??= []).Add((to, from, op.Bytes));
+                }
                 else if (n.Op == Op.Store && n.In[1] is { Op: Op.Load, Dead: false } load && IsFrameAddress(n.In[0], out int target) &&
                          IsFrameAddress(load.In[0], out int source) && target != source)
                 {
@@ -123,6 +127,7 @@ public sealed partial class HirBuilder
                 changed = true;
             }
         }
+        if (spans != null) SpreadFrameBlockLayouts(spans);
     }
 
     /// <summary>
@@ -158,17 +163,20 @@ public sealed partial class HirBuilder
         TypeLayout layout = _p.Layouts.Of(type);
         if (!layout.Known) return false;
         int previousEnd = int.MinValue;
+        int covered = offset;
         foreach (FieldSlot slot in layout.Fields.OrderBy(s => s.Offset))
         {
             int start = Math.Max(offset, slot.Offset), end = Math.Min(offset + size, slot.Offset + slot.Size);
             if (start >= end) continue;
+            if (start != covered) return false;
             if (slot.Offset < previousEnd) return false; // a union
             previousEnd = slot.Offset + slot.Size;
             var field = new HField { Object = owner, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             if (start == slot.Offset && end == slot.Offset + slot.Size) output.Add(field);
             else if (!IsStructType(slot.Type) || !FieldsIn(field, slot.Type, start - slot.Offset, end - start, output, depth + 1)) return false;
+            covered = end;
         }
-        return output.Count != 0;
+        return covered == (long)offset + size && output.Count != 0;
     }
 
     private HExpr DefaultOf(TypeSig type) =>
@@ -260,7 +268,10 @@ public sealed partial class HirBuilder
 
     private bool TryEmitFrameCopy(Node to, Node from, int size, ulong address)
     {
-        if (!FrameBlockParts(to, size, out List<Part> targets) || !FrameBlockParts(from, size, out List<Part> sources)) return false;
+        bool toFrame = FrameBlockParts(to, size, out List<Part> targets);
+        bool fromFrame = FrameBlockParts(from, size, out List<Part> sources);
+        if (!toFrame && !LocalBlockParts(to, size, out targets) ||
+            !fromFrame && !LocalBlockParts(from, size, out sources)) return false;
         int at = 0, refinements = 0;
         while (at < targets.Count && at < sources.Count)
         {
@@ -274,8 +285,8 @@ public sealed partial class HirBuilder
             bool splitTarget = SplitBlockPart(targets, at), splitSource = SplitBlockPart(sources, at);
             if (!splitTarget && !splitSource) return false;
         }
-        // Matching occupied ranges also proves that padding on either side is padding on the other.
-        if (at != targets.Count || at != sources.Count) return false;
+        // Matching field lists are insufficient if both leave the same padding bytes unassigned.
+        if (at != targets.Count || at != sources.Count || !CompleteBlockParts(targets, size)) return false;
         var saved = new List<HExpr>(sources.Count);
         foreach (Part source in sources)
         {
@@ -319,7 +330,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitFill(Node toAddress, int size, ulong address, bool quiet)
     {
-        if (FrameBlockParts(toAddress, size, out List<Part> parts))
+        if (FrameBlockParts(toAddress, size, out List<Part> parts) && CompleteBlockParts(parts, size))
         {
             foreach (Part part in parts) Emit(new HAssign(part.Value, DefaultOf(part.Value.Type!)), address);
             return true;
@@ -361,6 +372,7 @@ public sealed partial class HirBuilder
         Place? to = BlockPlace(toAddress, size, null), from = BlockPlace(fromAddress, size, null);
         if (to == null && from is PLocation { Type: var known } && CopiesWhole(known, size)) to = BlockPlace(toAddress, size, known);
         else if (from == null && to is PLocation { Type: var known2 } && CopiesWhole(known2, size)) from = BlockPlace(fromAddress, size, known2);
+        if (TryEmitRawFrameBlockCopy(toAddress, fromAddress, to, from, size, address)) return true;
         if (to == null || from == null)
         {
             if (!quiet) _h.Notes.Add($"copy of {size} bytes of stack memory of unknown type ({Describe(to)} from {Describe(from)})");
@@ -387,7 +399,8 @@ public sealed partial class HirBuilder
                 for (int i = 0; i < targets.Count; i++) Emit(new HAssign(targets[i], sources[i]), address);
                 return true;
             }
-            if (to is PChunk toChunk && from is PChunk fromChunk && toChunk.Size == fromChunk.Size)
+            if (to is PChunk toChunk && from is PChunk fromChunk && toChunk.Size == fromChunk.Size &&
+                !BlockLayoutHasHole(toRun.Type, toRun.Offset, size))
             {
                 CopyChunk(toChunk, new SChunk(SnapshotOf(fromChunk.Owner, fromChunk.OwnerType, address), fromChunk.OwnerType, fromChunk.Offset, fromChunk.Size), address);
                 return true;

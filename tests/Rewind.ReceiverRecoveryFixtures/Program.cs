@@ -40,7 +40,7 @@ internal static class Program
                 case "--group": selected.UnionWith(args[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries)); break;
                 case "--journal": journal = args[i + 1]; break;
                 case "--report": report = args[i + 1]; break;
-                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics,metadata-derived-delta --journal file.jsonl --report file.json");
+                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics,metadata-derived-delta,forwarded-receiver-delta --journal file.jsonl --report file.json");
             }
         }
         if (journal == null) throw new ArgumentException("--journal is required; successful groups are never rerun for the same binaries/fixture.");
@@ -55,7 +55,7 @@ internal static class Program
         var groups = new (string Id, Action Run)[]
         {
             ("raw-proof", RawProof), ("receiver-selection", ReceiverSelection), ("call-semantics", CallSemantics),
-            ("metadata-derived-delta", MetadataDerivedDelta)
+            ("metadata-derived-delta", MetadataDerivedDelta), ("forwarded-receiver-delta", ForwardedReceiverDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var passed = new HashSet<string>();
@@ -154,7 +154,7 @@ internal static class Program
         public TypeSig Bool => Model.Sigs.Primitive(Il2CppTypeEnum.Boolean);
         public TypeSig Void => Model.Sigs.Primitive(Il2CppTypeEnum.Void);
 
-        public Fixture(bool staticCaller = false, bool otherCaller = false, bool derivedCaller = false)
+        public Fixture(bool staticCaller = false, bool otherCaller = false, bool derivedCaller = false, Action<Fixture>? configure = null)
         {
             var md = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null, [typeof(byte[]), typeof(int), typeof(int)], null)!
                 .Invoke([new byte[32], 39, 3900]);
@@ -181,6 +181,7 @@ internal static class Program
             AuthHint = Method(Owner, "AuthHint", 0x1d00, Void); Image.Code(0x1d00, 0xd503233f, 0xd65f03c0);
             PlainNop = Method(Owner, "PlainNop", 0x1e00, Void); Image.Code(0x1e00, 0xd503201f, 0xd65f03c0);
             Bti = Method(Owner, "Bti", 0x1f00, Void); Image.Code(0x1f00, 0xd503245f, 0xd65f03c0);
+            configure?.Invoke(this); // Complete each new native/model graph before analysis builds its context.
             Analysis = new ProgramAnalysis(Model, new Helpers());
         }
         public TypeDef Type(string name)
@@ -252,6 +253,172 @@ internal static class Program
             HCall result = hb.Statements.OfType<HEval>().Select(e => e.Expression).OfType<HCall>().Last();
             return (h, hb, result, builder, call, checkedOwner);
         }
+    }
+
+    private static MethodDef ReceiverForwarder(Fixture f, string name, ulong address, ulong target,
+        uint[]? before = null, uint? callInstruction = null)
+    {
+        MethodDef method = f.Method(f.Owner, name, address, f.Int);
+        var words = new List<uint> { 0xa9bf7bfd, 0x910003fd }; // stp fp,lr,[sp,#-16]!; mov fp,sp
+        if (before != null) words.AddRange(before);
+        long delta = checked((long)target - (long)(address + (ulong)(words.Count * 4)));
+        if ((delta & 3) != 0 || delta is < -0x08000000 or >= 0x08000000) throw new ArgumentOutOfRangeException(nameof(target));
+        words.Add(callInstruction ?? (0x94000000u | ((uint)(delta >> 2) & 0x03ffffffu)));
+        words.Add(0xa8c17bfd); words.Add(0xd65f03c0); // ldp fp,lr,[sp],#16; ret
+        f.Image.Code(address, words.ToArray());
+        return method;
+    }
+
+    private static void ForwardedReceiverDelta()
+    {
+        MethodDef forward = null!;
+        var f = new Fixture(configure: x => forward = ReceiverForwarder(x, "ForwardUnused", 0x1120, x.Ignored.Address));
+        var recovered = f.Build(new HConst(true, f.Bool), forward);
+        Check(recovered.Call.ReceiverUnused && recovered.H.Problems.Count == 0 && ReferenceEquals(recovered.Call.UnusedReceiverTarget, forward),
+            "a real BL forwarding only this to an exact proved leaf closes the outer native proof");
+        Check(!f.Accept(forward), "the original strict leaf entry does not silently accept call users without a dependent proof");
+        var currentThis = new HArg(-1) { Type = f.Owner.Sig };
+        var inner = f.Build(currentThis, f.Ignored);
+        Check(inner.Call.ReceiverUnused && ReferenceEquals(inner.Call.This, currentThis),
+            "the exact current this expression is retained while the proved native call is marked direct");
+
+        void Reject(string name, Action<Fixture> configure, ulong target = 0x1120)
+        {
+            var fixture = new Fixture(configure: configure);
+            MethodDef method = fixture.Model.MethodsByAddress[target].Single();
+            var result = fixture.Build(new HConst(true, fixture.Bool), method);
+            Check(!result.Call.ReceiverUnused && result.H.Problems.Any(p => p.Contains("object the code did not keep")), name);
+        }
+        Reject("a callee that reads this still rejects the forwarding caller", x =>
+            ReceiverForwarder(x, "ForwardRead", 0x1120, x.ReadsThis.Address));
+        Reject("a receiver store is not hidden by the forwarding exception", x =>
+        {
+            MethodDef store = x.Method(x.Owner, "StoreReceiver", 0x1140, x.Int);
+            store.Parameters = [new ParamDef { Type = x.Model.Sigs.Pointer(x.Int), Name = "destination" }];
+            x.Image.Code(0x1140, 0xf9000020, 0x528000e0, 0xd65f03c0); // str x0,[x1]; mov w0,7; ret
+            ReceiverForwarder(x, "ForwardStore", 0x1120, store.Address);
+        });
+        Reject("entry this passed as another actual parameter remains observable", x =>
+        {
+            MethodDef argument = x.Method(x.Owner, "ReadArgument", 0x1140, x.Int);
+            argument.Parameters = [new ParamDef { Type = x.Model.Sigs.Pointer(x.Int), Name = "source" }];
+            x.Image.Code(0x1140, 0xf9400020, 0xd65f03c0); // ldr x0,[x1]; ret, receiver x0 itself is unused
+            ReceiverForwarder(x, "ForwardTwice", 0x1120, argument.Address, [0xaa0003e1]); // mov x1,x0
+        });
+        Reject("an unrecognized native target is not an unused-this proof", x =>
+        {
+            x.Image.Code(0x1140, 0x528000e0, 0xd65f03c0); // no managed declaration
+            ReceiverForwarder(x, "ForwardUnknown", 0x1120, 0x1140);
+        });
+        Reject("a resolved method at another native address cannot prove the called bytes", x =>
+        {
+            x.Image.Code(0x1140, 0xf9400000, 0xd65f03c0); // the alias really reads this
+            x.Model.MethodsByAddress[0x1140] = [x.Ignored]; // exact target mismatch despite one resolved method
+            ReceiverForwarder(x, "ForwardAlias", 0x1120, 0x1140);
+        });
+        Reject("a raw indirect call cannot acquire the direct target proof", x =>
+            ReceiverForwarder(x, "ForwardIndirect", 0x1120, 0x1140, callInstruction: 0xd63f0020)); // blr x1
+        Reject("a nested unknown instruction invalidates the complete proof", x =>
+            ReceiverForwarder(x, "ForwardUnknownCode", 0x1120, x.Unknown.Address));
+        Reject("each forwarded callee still requires its own complete native range", x =>
+        {
+            x.Image.FunctionTable.RemoveAll(r => r.Start == x.Ignored.Address);
+            ReceiverForwarder(x, "ForwardUnbounded", 0x1120, x.Ignored.Address);
+        });
+        Reject("a nested RET x0 remains a real receiver-dependent control use", x =>
+            ReceiverForwarder(x, "ForwardControl", 0x1120, x.RetX0.Address));
+        Reject("a shared native method address is not an exact managed callee", x =>
+        {
+            MethodDef alias = x.Method(x.Owner, "SharedLeaf", x.Ignored.Address, x.Int);
+            x.Model.MethodsByAddress[x.Ignored.Address] = [x.Ignored, alias];
+            ReceiverForwarder(x, "ForwardShared", 0x1120, x.Ignored.Address);
+        });
+        Reject("virtual methods do not supply this direct-call proof", x =>
+        {
+            x.Ignored.Flags |= MethodDef.Virtual;
+            ReceiverForwarder(x, "ForwardVirtual", 0x1120, x.Ignored.Address);
+        });
+        Reject("generic method contexts do not supply this closed proof", x =>
+        {
+            x.Ignored.GenericParameters = [new GenericParam { Name = "T", OwnerMethod = x.Ignored, IsMethodParameter = true }];
+            ReceiverForwarder(x, "ForwardGeneric", 0x1120, x.Ignored.Address);
+        });
+
+        MethodDef cycle = null!;
+        var cyclic = new Fixture(configure: x =>
+        {
+            cycle = ReceiverForwarder(x, "CycleA", 0x1120, 0x1140);
+            ReceiverForwarder(x, "CycleB", 0x1140, 0x1120);
+        });
+        var cycleResult = cyclic.Build(new HConst(true, cyclic.Bool), cycle);
+        Check(!cycleResult.Call.ReceiverUnused && ((IEnumerable)Get(cycleResult.Builder, "_provingUnusedNativeReceivers")!).Cast<object>().Count() == 0,
+            "mutually recursive forwarding fails closed and clears the in-progress proof set");
+
+        var addresses = new ulong[] { 0x1120, 0x1140, 0x1160, 0x1180, 0x1220, 0x1240, 0x1260, 0x1280 };
+        foreach (int count in new[] { 7, 8 })
+        {
+            MethodDef first = null!;
+            var chain = new Fixture(configure: x =>
+            {
+                ulong next = x.Ignored.Address;
+                for (int i = count - 1; i >= 0; i--)
+                {
+                    first = ReceiverForwarder(x, "Bounded" + i, addresses[i], next);
+                    next = first.Address;
+                }
+            });
+            bool accepted = chain.Build(new HConst(true, chain.Bool), first).Call.ReceiverUnused;
+            Check(accepted == (count == 7), "the proof accepts eight complete bodies and rejects a ninth dependency");
+        }
+
+        var realThis = new HArg(-1) { Type = f.Owner.Sig };
+        var reads = f.Build(realThis, f.ReadsThis);
+        Check(!reads.Call.ReceiverUnused && ReferenceEquals(reads.Call.This, realThis),
+            "current this stays an ordinary receiver when its actual bytes are read");
+        var checkedCall = f.Build(currentThis, forward, checkedReceiver: true);
+        Check(!checkedCall.Call.ReceiverUnused && ReferenceEquals(checkedCall.Call.This, checkedCall.CheckedOwner),
+            "an explicit checked receiver takes precedence over transitive unused-this proof");
+        var arbitrary = new Fixture(configure: x => x.Caller.Parameters = [new ParamDef { Name = "other", Type = x.Owner.Sig }]);
+        var otherArgument = new HArg(0) { Type = arbitrary.Owner.Sig };
+        var other = arbitrary.Build(otherArgument, arbitrary.Ignored);
+        Check(!other.Call.ReceiverUnused && ReferenceEquals(other.Call.This, otherArgument),
+            "the new direct marker does not extend to arbitrary typed argument objects");
+        var local = new HVar { Name = "typedReceiver", Type = f.Owner.Sig };
+        Check(!f.Build(new HLocal(local) { Type = f.Owner.Sig }, f.Ignored).Call.ReceiverUnused,
+            "a typed local is not inferred to be the exact current this");
+
+        // Exercise the actual emitter and runtime for Caller -> ForwardUnused -> Ignored. Both native
+        // this edges are proved, so a null this must not acquire an inserted callvirt check in the middle.
+        var emitter = new AssemblyEmitter(f.Model); emitter.Build();
+        var output = new BodyEmitter(emitter, f.Model);
+        Check(output.Emit(f.Ignored, Body(f.Ignored, new HReturn(new HConst(7, f.Int)))) == null &&
+            output.Emit(forward, Body(forward, new HReturn(inner.Call))) == null &&
+            output.Emit(f.Caller, Body(f.Caller, new HReturn(recovered.Call))) == null,
+            "all three bodies in the native-proved direct chain emit successfully");
+        Check(new[] { emitter[forward], emitter[f.Caller] }.All(m => m.Body.Instructions.Count(i => i.OpCode == OpCodes.Call) == 1 &&
+            !m.Body.Instructions.Any(i => i.OpCode == OpCodes.Callvirt)),
+            "both edges are actual IL call instructions with no newly added receiver-null check");
+        checkedCall.H.Method = f.CheckedCaller;
+        checkedCall.Block.Statements[^1] = new HReturn(checkedCall.Call);
+        Check(output.Emit(f.CheckedCaller, checkedCall.H) == null && emitter[f.CheckedCaller].Body.Instructions.Any(i => i.OpCode == OpCodes.Callvirt),
+            "the checked receiver path still emits its callvirt check");
+        var module = emitter[f.Owner].Module;
+        void Bridge(string name, MethodDefinition method)
+        {
+            var bridge = new MethodDefinition(name, CMethodAttributes.Public | CMethodAttributes.Static, module.TypeSystem.Int32);
+            emitter[f.Owner].Methods.Add(bridge);
+            var il = bridge.Body.GetILProcessor(); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, method); il.Emit(OpCodes.Ret);
+        }
+        Bridge("InvokeForwardedOnNull", emitter[f.Caller]);
+        Bridge("InvokeCheckedForwardedOnNull", emitter[f.CheckedCaller]);
+        using var stream = new MemoryStream(); emitter.Assemblies[f.AssemblyModel].Write(stream);
+        Type loaded = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Owner", true)!;
+        Check((int)loaded.GetMethod("InvokeForwardedOnNull")!.Invoke(null, null)! == 7,
+            "the actual three-body direct chain accepts null this and returns the original result");
+        bool nullThrow = false;
+        try { loaded.GetMethod("InvokeCheckedForwardedOnNull")!.Invoke(null, null); }
+        catch (TargetInvocationException e) when (e.InnerException is NullReferenceException) { nullThrow = true; }
+        Check(nullThrow, "a checked call still throws on the same null receiver");
     }
 
     private static void MetadataDerivedDelta()
