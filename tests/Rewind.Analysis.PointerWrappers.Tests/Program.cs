@@ -160,9 +160,21 @@ internal static class Program
         Console.WriteLine($"Fixture operation={f.Operation}, generic={f.Generic}, fields={string.Join(",", f.Wrapper.Fields.Select(x => x.Name))}");
         Console.WriteLine(HirPrinter.Print(hir));
         Check(hir.Problems.Count == 0, "Complete pointer recovery has no diagnostics: " + string.Join("; ", hir.Problems));
-        var emitter = new AssemblyEmitter(f.Model); emitter.Build();
+        var emitter = new AssemblyEmitter(f.Model);
+        // This small synthetic model has no core-library hierarchy. Set the real CLR bases before
+        // DefineMembers imports any GenericInstanceType: Cecil captures its value-type identity then.
+        // Keep the same stages and order as AssemblyEmitter.Build; adding bases afterwards is too late.
+        void Stage(string name, params object[] arguments) =>
+            typeof(AssemblyEmitter).GetMethod(name, All)!.Invoke(emitter, arguments);
+        Stage("CreateAssemblies");
+        Stage("CreateTypeShells");
+        Stage("MarkPrimitives");
         foreach (TypeDef type in f.Model.Types)
             emitter[type].BaseType = emitter[type].Module.ImportReference(type.IsValueType ? typeof(ValueType) : typeof(object));
+        foreach (TypeDef type in f.Model.Types) Stage("DefineHierarchy", type);
+        foreach (TypeDef type in f.Model.Types) Stage("DefineMembers", type);
+        foreach (TypeDef type in f.Model.Types) Stage("DefineOverrides", type);
+        Stage("DefineAttributes");
         string? issue = new BodyEmitter(emitter, f.Model).Emit(f.Run, hir);
         Check(issue == null, "BodyEmitter accepts the recovered pointer expressions: " + issue);
         foreach (var instruction in emitter[f.Run].Body.Instructions) Console.WriteLine(instruction);
