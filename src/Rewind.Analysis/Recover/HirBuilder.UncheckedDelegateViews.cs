@@ -15,8 +15,11 @@ public sealed partial class HirBuilder
 
     private void PlanUncheckedDelegateViews()
     {
+        // CheckedArithmetic records overflow predicates (AddOvf*, etc.), not the ordinary Add node.
+        // A method containing any such check stays on the native read path; do not move its NRE.
         if (_ptr != 8 || _m.Image.Arch != CpuArch.Arm64 || _m.Image.Format != ImageFormat.Elf ||
             _l.Normalization.ReferenceReinterpretations.Count == 0 ||
+            _l.Normalization.CheckedArithmetic.Count != 0 ||
             _m.FindType("System.Delegate") is not { } basis ||
             !ReferenceEquals(basis.Assembly, _object.Definition?.Assembly)) return;
         FieldDef? Field(string name)
@@ -113,7 +116,6 @@ public sealed partial class HirBuilder
             first = Math.Min(first, position);
             Node address = read.In[0];
             if (address.Op != Op.Add || address.In.Length != 2 ||
-                _l.Normalization.CheckedArithmetic.Contains((address.Op, address.In[0], address.In[1])) ||
                 !_uses.TryGetValue(address, out List<Node>? users) ||
                 users.Any(n => !n.Dead && !reads.Contains(n))) return false;
             nodes.Add(address);
@@ -124,8 +126,6 @@ public sealed partial class HirBuilder
         {
             Node node = block.Nodes[index];
             if (node.Dead) continue;
-            if (node.In.Length == 2 &&
-                _l.Normalization.CheckedArithmetic.Contains((node.Op, node.In[0], node.In[1]))) return false;
             if (nodes.Contains(node)) continue;
             if (node.IsEffect || node.Op is not (Op.Const or Op.Param or Op.Add or Op.Sub or Op.Mul or
                 Op.And or Op.Or or Op.Xor or Op.Shl or Op.ShrS or Op.ShrU or Op.Trunc or Op.SExt or Op.ZExt or
