@@ -443,6 +443,7 @@ internal static partial class ConstructorFolding
             }
         }
         if (preds.Count < 2) return false;
+        if (TryFoldDirectConstructorJoin(method, join, preds)) return true;
 
         int most = Math.Min(8, join.Statements.Count - 1);
         for (int n = 1; n <= most; n++)

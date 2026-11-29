@@ -8,3 +8,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Arm64ManagedIsInstSmoke")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Arm64ManagedIsInstRegistrationSmoke")]
 [assembly: InternalsVisibleTo("Arm64ArrayAllocationHelperSmoke")]
+[assembly: InternalsVisibleTo("ConstructorJoinCallSmoke")]
