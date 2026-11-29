@@ -34,6 +34,14 @@ public sealed partial class HirBuilder
             !ReferenceEquals(target.Methods[0], method)) return false;
 
         Node? old = IntAt(call, position);
+        // Copies of an actually unused native this can carry metadata and widened scratch words.
+        // Do not make that receiver-only graph a managed read; its independently observed uses and
+        // all real producer effects keep their existing statements and phi bookkeeping.
+        if (old != null && UnusedReceiverPhiCycle(old, call, method, abi) && NativeReceiverUnused(method, abi))
+        {
+            receiver = new HArg(-1) { Type = expected };
+            return true;
+        }
         Sem? meaning = old == null ? null : Peek(old);
         HExpr? value = (meaning as SVal)?.Expr;
         // Keep any real address recovery on its original path. A stale scalar, captured object,

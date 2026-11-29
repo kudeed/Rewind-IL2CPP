@@ -27,17 +27,18 @@ public sealed partial class HirBuilder
         while (pending.TryDequeue(out Node? phi))
         {
             if (!phis.Add(phi)) continue;
-            if (phis.Count > 256 || phi.Dead || phi.Op != Op.Phi || phi.Type != VT.I64 ||
-                phi.Block is not { } block || !_cfg.IsReachable(block) || !block.Phis.Contains(phi) ||
-                phi.In.Length == 0 || phi.In.Length != block.Preds.Count) return false;
+            if (phis.Count > 256 || phi.Dead || !IntegerFlow(phi) ||
+                phi.Block is not { } block || !_cfg.IsReachable(block)) return false;
+            if (phi.Op == Op.Phi && (!block.Phis.Contains(phi) || phi.In.Length == 0 ||
+                phi.In.Length != block.Preds.Count)) return false;
             foreach (Node input in phi.In)
-                if (input.Op == Op.Phi) pending.Enqueue(input);
+                if (IntegerFlow(input)) pending.Enqueue(input);
                 else leaves.Add(input);
             if (!_uses.TryGetValue(phi, out List<Node>? users)) continue;
             foreach (Node user in users)
             {
                 if (user.Dead) continue;
-                if (user.Op == Op.Phi) { pending.Enqueue(user); continue; }
+                if (IntegerFlow(user)) { pending.Enqueue(user); continue; }
                 if (!ReceiverCall(user, phi)) return false;
                 calledHere |= ReferenceEquals(user, at);
             }
@@ -46,7 +47,7 @@ public sealed partial class HirBuilder
         bool scratch = false;
         foreach (Node leaf in leaves)
         {
-            if (leaf.Dead || leaf.Type != VT.I64) return false;
+            if (leaf.Dead || !IntegerWord(leaf.Type)) return false;
             if (leaf.Op == Op.Undef || leaf.IsConst) { scratch = true; continue; }
             // Parameter reads are atoms; no deferred load, getter or allocation is evaluated here.
             if (leaf.Op == Op.Param && _fn.Params.Values.Contains(leaf)) continue;
@@ -63,6 +64,14 @@ public sealed partial class HirBuilder
             return false;
         }
         return scratch;
+
+        // Integer width changes do not evaluate memory or call anything. They are common between
+        // a W-register scratch phi and the X-register later captured as unused this. Follow them in
+        // both directions, and still reject any real consumer other than the proved receiver calls.
+        static bool IntegerWord(VT type) => type is VT.I8 or VT.I16 or VT.I32 or VT.I64;
+        static bool IntegerFlow(Node value) => IntegerWord(value.Type) &&
+            (value.Op == Op.Phi || value is { Op: Op.Trunc or Op.ZExt or Op.SExt, In: [var input] } &&
+                IntegerWord(input.Type));
 
         bool ExactCall(Node call) => call.Op == Op.Call && !call.Dead && call.Block != null &&
             _cfg.IsReachable(call.Block) && call.Aux is CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info &&
