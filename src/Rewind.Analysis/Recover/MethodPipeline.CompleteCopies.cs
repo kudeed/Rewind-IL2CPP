@@ -8,21 +8,57 @@ namespace Rewind.Analysis.Recover;
 public sealed partial class MethodPipeline
 {
     private sealed record CompleteCopyBody(string Hir, string NativeCalls, string OriginalCalls);
-    private readonly Dictionary<(ulong Address, MethodDef Method), CompleteCopyBody?> _completeCopyBodies = [];
+    private readonly record struct CompleteNativeCall(ulong Site, ulong Target, bool Indirect, bool NoReturn, string? Intrinsic)
+    {
+        public static CompleteNativeCall? Of(Node node) => node.Aux is CallInfo call
+            ? new CompleteNativeCall(node.Addr, call.Target, call.Indirect, call.NoReturn, call.Intrinsic) : null;
+
+        public string Key(Dictionary<(ulong Site, ulong Target), ulong> proven) =>
+            $"{(!Indirect && Intrinsic == null ? proven.GetValueOrDefault((Site, Target), Target) : Target):X16}|{Indirect}|{NoReturn}|{Intrinsic}";
+    }
+
+    // Only completed bodies are retained. A failure while another body is visiting cannot poison
+    // a later independent proof after that dependency has been established.
+    private readonly Dictionary<(ulong Address, MethodDef Method), CompleteCopyBody> _completeCopyBodies = [];
+    private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyReading = [];
+    private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyVisiting = [];
     private readonly Dictionary<object, int> _completeCopyMembers = new(ReferenceEqualityComparer.Instance);
-    private bool _completeCopyActive;
-    private readonly Dictionary<ulong, string?> _completeRawCalls = [];
+    private readonly Dictionary<ulong, CompleteNativeCall[]?> _completeRawCalls = [];
+    private int _completeCopyDepth, _completeCopyBodyCount;
+    private ulong _completeCopyBytes;
+    private bool _completeCopyLimited;
+
+    private void LimitCompleteCopyProof()
+    {
+        if (!_completeCopyLimited) _program.CopyProofBudgetVersion++;
+        _completeCopyLimited = true;
+    }
 
     private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false)
     {
         // Generic wrappers and raw full-sharing bodies have distinct ABIs. This proof currently admits
         // ordinary registered definitions only; a descriptor does not supply missing body provenance.
-        if (_completeCopyActive || named != null || !CompleteBodyIdentity.Eligible(method, initializersEstablished)) return false;
-        _completeCopyActive = true;
+        if (named != null || !CompleteBodyIdentity.Eligible(method, initializersEstablished)) return false;
+        bool outermost = _completeCopyDepth == 0;
+        if (outermost)
+        {
+            _completeCopyBodyCount = 0;
+            _completeCopyBytes = 0;
+            _completeCopyLimited = false;
+        }
+        if (_completeCopyLimited || _completeCopyDepth >= 8)
+        {
+            LimitCompleteCopyProof();
+            return false;
+        }
+        var query = (address, method);
+        if (!_completeCopyVisiting.Add(query)) return false;
+        _completeCopyDepth++;
         var verifier = _program.NamedVerifier;
         var initializedVerifier = _program.InitializedNamedVerifier;
-        _program.NamedVerifier = null;
-        _program.InitializedNamedVerifier = null;
+        // These callbacks retain the same visiting set and work budget for every dependency.
+        _program.NamedVerifier = VerifyNamed;
+        _program.InitializedNamedVerifier = VerifyInitializedCopy;
         (HashSet<GenericParam>? own, HashSet<GenericParam>? references, HashSet<GenericParam>? values) =
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
         (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
@@ -37,7 +73,7 @@ public sealed partial class MethodPipeline
                 CompleteCopyBody? ownBody = CompleteBody(original, method);
                 if (ownBody == null) continue;
                 CompleteCopyBody? copyBody = CompleteBody(address, method);
-                if (copyBody != null && copyBody == ownBody) return true;
+                if (!_completeCopyLimited && copyBody != null && copyBody == ownBody) return true;
             }
             return false;
         }
@@ -52,48 +88,105 @@ public sealed partial class MethodPipeline
             ForgetOpen();
             _program.NamedVerifier = verifier;
             _program.InitializedNamedVerifier = initializedVerifier;
-            _completeCopyActive = false;
+            _completeCopyDepth--;
+            _completeCopyVisiting.Remove(query);
+            if (outermost) _completeRawCalls.Clear();
         }
     }
 
     private CompleteCopyBody? CompleteBody(ulong address, MethodDef method)
     {
+        if (_completeCopyLimited) return null;
         var key = (address, method);
         if (_completeCopyBodies.TryGetValue(key, out CompleteCopyBody? kept)) return kept;
-        _completeCopyBodies[key] = null; // recursive questions cannot prove themselves
-        ulong bound = _program.SizeBound(address);
-        if (bound is 0 or > 32768 || _program.Model.Image.SectionAt(address) is not { IsExecutable: true })
-            return null;
-        LiftedMethod lifted = Lift(method, [], [], address);
-        if (!lifted.Abi.Known || lifted.Abi.UsesFullGenericSharing || lifted.Function.Problems.Count != 0 ||
-            lifted.Function.TryRegions.Count != 0 || !_completeRawCalls.TryGetValue(address, out string? originalCalls) ||
-            originalCalls == null) return null;
-        // BuildCore retains actual field accesses instead of rewriting them to accessor calls.
-        HMethod body = BuildCore(lifted);
-        if (lifted.Function.Problems.Count != 0 || body.Problems.Count != 0) return null;
-        FlagMarkers(body);
-        string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers);
-        if (hir == null) return null;
-        // Equal HIR cannot hide different native callees behind a pre-existing broad alias or helper
-        // name. This is an additional rejection gate, never an acceptance fingerprint on its own.
-        string calls = string.Join("\n", lifted.Function.Blocks.SelectMany(b => b.Nodes)
-            .Where(n => !n.Dead && n.Op is Op.Call or Op.TailCall)
-            .Select(n => n.Aux is CallInfo call
-                ? $"{call.Target:X16}|{call.Indirect}|{call.NoReturn}|{call.Intrinsic}"
-                : "unknown")
-            .OrderBy(s => s, StringComparer.Ordinal));
-        if (calls.Split('\n').Any(s => s == "unknown")) return null;
-        return _completeCopyBodies[key] = new CompleteCopyBody(hir, calls, originalCalls);
+        if (!_completeCopyReading.Add(key)) return null;
+        try
+        {
+            ulong bound = _program.SizeBound(address);
+            if (bound is 0 or > 32768 || _program.Model.Image.SectionAt(address) is not { IsExecutable: true })
+                return null;
+            if (_completeCopyBodyCount >= 128 || _completeCopyBytes + bound > 1048576)
+            {
+                LimitCompleteCopyProof();
+                return null;
+            }
+            _completeCopyBodyCount++;
+            _completeCopyBytes += bound;
+            LiftedMethod lifted = Lift(method, [], [], address);
+            if (!lifted.Abi.Known || lifted.Abi.UsesFullGenericSharing || lifted.Function.Problems.Count != 0 ||
+                lifted.Function.TryRegions.Count != 0 || !_completeRawCalls.Remove(address, out CompleteNativeCall[]? originalCalls) ||
+                originalCalls == null) return null;
+            // BuildCore retains actual field accesses instead of rewriting them to accessor calls.
+            // Only this explicit comparison's builder can nominate further dependencies. An auxiliary
+            // recovery at a different translation depth does not receive that permission.
+            int dependencyTranslation = _program.CompleteCopyTranslation;
+            var proven = new Dictionary<(ulong Site, ulong Target), ulong>();
+            bool validDependencies = true;
+            HMethod body;
+            try
+            {
+                _program.CompleteCopyTranslation = _program.Translations + 1;
+                body = BuildCore(lifted, builder =>
+                {
+                    foreach (var (node, proof) in builder.ProvenCopyCalls)
+                    {
+                        if (node.Dead) continue;
+                        if (node.Aux is not CallInfo { Indirect: false, Intrinsic: null } call || call.Target != proof.Target ||
+                            !builder.ChosenCalls.TryGetValue(node, out var chosen) || !ReferenceEquals(chosen.Method, proof.Method) ||
+                            chosen.Shift != 0 || !chosen.Abi.Known || chosen.Abi.UsesFullGenericSharing ||
+                            proof.Method.Address == 0 ||
+                            !_program.Model.MethodsByAddress.TryGetValue(proof.Method.Address, out List<MethodDef>? methods) ||
+                            !methods.Contains(proof.Method) ||
+                            !proven.TryAdd((node.Addr, call.Target), proof.Method.Address))
+                        {
+                            validDependencies = false;
+                            break;
+                        }
+                    }
+                });
+            }
+            finally
+            {
+                _program.CompleteCopyTranslation = dependencyTranslation;
+            }
+            if (_completeCopyLimited || !validDependencies || lifted.Function.Problems.Count != 0 || body.Problems.Count != 0)
+                return null;
+            // A normalized synthetic call or an ambiguous instruction cannot retroactively rename a
+            // different raw call. Every accepted dependency must have exactly its original call site.
+            foreach (var dependency in proven.Keys)
+                if (originalCalls.Count(c => c.Site == dependency.Site && c.Target == dependency.Target &&
+                    !c.Indirect && c.Intrinsic == null) != 1) return null;
+            FlagMarkers(body);
+            string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers);
+            if (hir == null) return null;
+            // Equal HIR cannot hide different native callees behind a broad alias or helper name.
+            // Only complete, already proved dependencies selected by this very builder are mapped to
+            // their exact registered entry. Every other target remains an address rejection gate.
+            var calls = new List<string>();
+            foreach (Node node in lifted.Function.Blocks.SelectMany(b => b.Nodes))
+            {
+                if (node.Dead || node.Op is not (Op.Call or Op.TailCall)) continue;
+                if (CompleteNativeCall.Of(node) is not { } call) return null;
+                calls.Add(call.Key(proven));
+            }
+            calls.Sort(StringComparer.Ordinal);
+            string originalKey = string.Join("\n", originalCalls.Select(c => c.Key(proven)).OrderBy(s => s, StringComparer.Ordinal));
+            return _completeCopyBodies[key] = new CompleteCopyBody(hir, string.Join("\n", calls), originalKey);
+        }
+        finally
+        {
+            _completeCopyReading.Remove(key);
+        }
     }
 
     private void ObserveCompleteCopyLift(Function function)
     {
-        if (!_completeCopyActive) return;
-        var calls = new List<string>();
+        if (_completeCopyDepth == 0) return;
+        var calls = new List<CompleteNativeCall>();
         foreach (Node node in function.Blocks.SelectMany(b => b.Nodes))
         {
             if (node.Dead || node.Op is not (Op.Call or Op.TailCall)) continue;
-            if (node.Aux is not CallInfo call || (!call.Indirect && call.Intrinsic == null &&
+            if (CompleteNativeCall.Of(node) is not { } call || (!call.Indirect && call.Intrinsic == null &&
                 _program.Resolve(call.Target).Helper?.Kind == HelperKind.ClassInit))
             {
                 // Running a user cctor is an observable effect even if normalization later removes
@@ -101,10 +194,8 @@ public sealed partial class MethodPipeline
                 _completeRawCalls[function.Address] = null;
                 return;
             }
-            calls.Add($"{call.Target:X16}|{call.Indirect}|{call.NoReturn}|{call.Intrinsic}");
+            calls.Add(call);
         }
-        calls.Sort(StringComparer.Ordinal);
-        _completeRawCalls[function.Address] = string.Join("\n", calls);
+        _completeRawCalls[function.Address] = calls.ToArray();
     }
-
 }

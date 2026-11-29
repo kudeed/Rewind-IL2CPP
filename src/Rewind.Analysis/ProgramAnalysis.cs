@@ -166,6 +166,11 @@ public sealed class ProgramAnalysis
 
     public bool OwnTranslation;
     public int Translations, Building;
+    // Only the exact BuildCore currently comparing a complete body may ask for dependency proofs.
+    // Auxiliary accessor/wrapper recoveries do not inherit that permission.
+    internal int CompleteCopyTranslation { get; set; }
+    internal bool VerifyingCopyDependencies => CompleteCopyTranslation > 0 &&
+        Translations == CompleteCopyTranslation && CheckingCopies;
     /// <summary>How many recoveries for the use of another recovery are under way inside one another (see MethodPipeline.Ask).</summary>
     public int Auxiliary;
 
@@ -186,6 +191,10 @@ public sealed class ProgramAnalysis
     }
 
     private readonly Dictionary<(ulong, string), bool> _copiesOf = [];
+    private readonly HashSet<(ulong, string)> _copiesInProgress = [];
+    private readonly Dictionary<(ulong, string), long> _copyFailures = [];
+    private long _copyProofGeneration;
+    internal long CopyProofBudgetVersion { get; set; }
 
     /// <summary>
     /// Whether the unlisted function at <paramref name="address"/> does what a listed method does, as far as
@@ -230,17 +239,22 @@ public sealed class ProgramAnalysis
                         originals.Add(inst.Address);
         }
         if (initializersEstablished) asked += "|class-initialization-established";
-        if (_copiesOf.TryGetValue((address, method.Index + ":" + asked), out bool known)) return known;
-        _copiesOf[(address, method.Index + ":" + asked)] = false; // while it is being checked (the check may come back here)
+        var copyKey = (address, method.Index + ":" + asked);
+        if (_copiesOf.TryGetValue(copyKey, out bool known)) return known;
+        bool nested = _copiesInProgress.Count != 0;
+        if (!nested && _copyFailures.TryGetValue(copyKey, out long failedAt) && failedAt == _copyProofGeneration)
+            return false;
+        if (!_copiesInProgress.Add(copyKey)) return false; // a visiting dependency is not evidence
+        long budgetVersion = CopyProofBudgetVersion;
         bool same = false;
-        ulong size = SizeBound(address);
         NamedChecks++;
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        _assumed.Add((address, method));
+        bool addedAssumption = _assumed.Add((address, method));
         int assumedAt = _assumedAt;
         _assumedAt = Auxiliary;
         try
         {
+        ulong size = SizeBound(address);
         foreach (ulong original in originals)
         {
             ulong listed = SizeBound(original);
@@ -252,13 +266,24 @@ public sealed class ProgramAnalysis
         }
         finally
         {
-            _assumed.Remove((address, method));
+            if (addedAssumption) _assumed.Remove((address, method));
             _assumedAt = assumedAt;
+            _copiesInProgress.Remove(copyKey);
         }
         if (same) NamedCopies++;
         NamedCheckTime += watch.ElapsedMilliseconds;
         if (CopyTrace) Console.Error.WriteLine($"[copy] 0x{address:X} named {method.FullName} ({originals.Count} listed): {(same ? "a copy" : "not one")}, {watch.ElapsedMilliseconds} ms");
-        return _copiesOf[(address, method.Index + ":" + asked)] = same;
+        if (same)
+        {
+            _copiesOf[copyKey] = true;
+            _copyProofGeneration++;
+        }
+        // Nested failures can depend on the current visiting set; budget failures can depend on
+        // work spent on siblings. Neither is a stable negative. Independent failures are reusable
+        // only until another dependency has been proved.
+        else if (!nested && budgetVersion == CopyProofBudgetVersion)
+            _copyFailures[copyKey] = _copyProofGeneration;
+        return same;
     }
 
     private readonly Dictionary<ulong, bool> _inlinable = [];

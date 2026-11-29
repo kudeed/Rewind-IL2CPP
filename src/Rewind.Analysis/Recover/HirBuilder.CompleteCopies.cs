@@ -7,13 +7,18 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    // Nomination alone never enters this map. The complete dependency has already been proved,
+    // and the pipeline also checks the final builder actually selected this exact declaration.
+    internal Dictionary<Node, (ulong Target, MethodDef Method)> ProvenCopyCalls { get; } = [];
+
     // A receiver, the lexical caller and already typed arguments can nominate declarations;
     // none identifies a target. Every survivor must match the complete registered body, with
     // initialization/null-check gates and all ambiguous matches rejected by the same proof.
     private CallTarget? NominalBodyCopy(Node call, ulong address)
     {
-        if (_m.Image.Arch != CpuArch.Arm64 || !_p.OwnTranslation || _p.Translations != 1 ||
-            _p.CheckingCopies || _p.NamedVerifier == null) return null;
+        bool permitted = (_p.OwnTranslation && _p.Translations == 1 && !_p.CheckingCopies) ||
+            _p.VerifyingCopyDependencies;
+        if (_m.Image.Arch != CpuArch.Arm64 || !permitted || _p.NamedVerifier == null) return null;
         ulong size = _p.SizeBound(address);
         if (size is 0 or > 32768) return null;
         var receiverTypes = new HashSet<TypeDef>();
@@ -79,14 +84,19 @@ public sealed partial class HirBuilder
             if (candidates.Count > 256) return null;
         }
         MethodDef? found = null;
+        long budgetVersion = _p.CopyProofBudgetVersion;
         foreach ((MethodDef method, Node[] boundaries) in candidates)
         {
-            if (!_p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0)) continue;
+            bool same = _p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0);
+            // Exhaustion is not a negative match; never choose from a partially checked set.
+            if (_p.CopyProofBudgetVersion != budgetVersion) return null;
+            if (!same) continue;
             if (found != null && !ReferenceEquals(found, method)) return null;
             found = method;
         }
         if (found == null) return null;
         _usedCopyInitializations.UnionWith(candidates[found]);
+        ProvenCopyCalls[call] = (address, found);
         _h.Notes.Add($"call target 0x{address:X} has the complete ordered body of {found.FullName}");
         return new CallTarget { Methods = [found] };
     }

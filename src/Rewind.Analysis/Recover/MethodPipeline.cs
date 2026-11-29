@@ -885,12 +885,12 @@ public sealed partial class MethodPipeline
     }
 
     /// <summary>Everything up to, but not including, the rewriting of private field accesses into accessor calls.</summary>
-    private HMethod BuildCore(LiftedMethod lifted)
+    private HMethod BuildCore(LiftedMethod lifted, Action<HirBuilder>? completed = null)
     {
         _program.Translations++;
         try
         {
-            return BuildCoreOf(lifted);
+            return BuildCoreOf(lifted, completed);
         }
         finally
         {
@@ -902,7 +902,7 @@ public sealed partial class MethodPipeline
     private static readonly bool NoAssumedReach = Environment.GetEnvironmentVariable("REWIND_NO_ASSUMED_REACH") != null;
     private static readonly bool NoUntakenInputs = Environment.GetEnvironmentVariable("REWIND_NO_UNTAKEN_INPUTS") != null;
 
-    private HMethod BuildCoreOf(LiftedMethod lifted)
+    private HMethod BuildCoreOf(LiftedMethod lifted, Action<HirBuilder>? completed = null)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
         // HIR resolution can prove the exact ABI of virtual/interface calls whose captured registers
@@ -1015,6 +1015,7 @@ public sealed partial class MethodPipeline
         EnumeratorLoops.Run(result, _program);
         if (LateMoves.Run(result)) StructConstruction.Run(result);
         SwitchRanges.Run(result);
+        completed?.Invoke(builder);
         return result;
     }
 

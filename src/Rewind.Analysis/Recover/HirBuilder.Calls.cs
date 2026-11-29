@@ -646,17 +646,17 @@ public sealed partial class HirBuilder
     /// </summary>
     private CallTarget? NamedCopy(Node call, ulong address)
     {
-        // Only in the method asked for: a check started from within another's would start others in turn. (In
-        // the reading that a check compares, the function being checked calling itself is the method calling
-        // itself.)
-        bool own = _p.OwnTranslation && _p.Translations == 1;
-        if (!own && !_p.CheckingCopies) return null;
+        // Nested questions are allowed only inside the pipeline's bounded complete-body proof.
+        // A descriptor on a visiting call is not a proof of a recursive alias.
+        bool own = _p.OwnTranslation && _p.Translations == 1 && !_p.CheckingCopies;
+        if (!own && !_p.VerifyingCopyDependencies) return null;
         for (int position = 0; position < _fn.Regs.IntArgs.Length; position++)
         {
             if (IntAt(call, position) is not { } handed || Peek(handed) is not SMethod named) continue;
             MethodAbi abi = named.Inst != null ? _p.Abi.For(named.Inst) : _p.Abi.For(named.Method, [], []);
             if (abi.Params[^1].Position != position) continue;
-            if (!(_p.AssumedCopy(address, named.Method) || (own && _p.IsCopyOf(address, named.Method, named.Inst)))) continue;
+            if (!_p.IsCopyOf(address, named.Method, named.Inst)) continue;
+            ProvenCopyCalls[call] = (address, named.Method);
             _h.Notes.Add($"call target 0x{address:X} is handed the descriptor of {named.Method.FullName} and has the same recovered code: a private copy of it");
             var target = new CallTarget();
             if (named.Inst != null) target.Insts.Add(named.Inst);
