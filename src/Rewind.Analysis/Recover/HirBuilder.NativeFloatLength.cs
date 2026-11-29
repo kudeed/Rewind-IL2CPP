@@ -20,51 +20,55 @@ public sealed partial class HirBuilder
             _nativeFloatLengths[target] = operation = NativeFloatLength.Recognize(_p, target);
         if (operation == null || ClassConstructorRunner() is not { } runner) return false;
 
-        TypeSig type;
-        HExpr? location = null;
-        int? frameOffset = null;
-        Sem meaning = Peek(input);
-        if (meaning is SRef reference)
+        HExpr? firstRead, pairRead;
+        if (!NativeFloatFrameReads(call, input, out firstRead, out pairRead))
         {
-            type = reference.Type;
-            location = reference.Location;
+            TypeSig type;
+            HExpr? location = null;
+            int? frameOffset = null;
+            Sem meaning = Peek(input);
+            if (meaning is SRef reference)
+            {
+                type = reference.Type;
+                location = reference.Location;
+            }
+            else if (meaning is SFrame frame && !FrameConflicts.Contains(frame.Offset) &&
+                     _frameTypes.TryGetValue(frame.Offset, out TypeSig? held))
+            {
+                type = held;
+                frameOffset = frame.Offset;
+            }
+            else if (meaning is SVal { Type: ByRefSig byref } value)
+            {
+                type = byref.ElementType;
+                location = new HDeref(value.Expr) { Type = type };
+            }
+            else return false;
+            if (!type.IsValueType || type.ContainsGenericParameter ||
+                !RuntimeIndependentStorage(type, unmanaged: true) ||
+                _p.Layouts.Of(type) is not { Known: true, Size: 12, Fields.Length: 3 } layout) return false;
+            for (int index = 0; index < 3; index++)
+            {
+                FieldSlot[] fields = layout.Fields.Where(field => field.Offset == index * 4 &&
+                    field.Size == 4 && field.Type.Key == _float.Key).ToArray();
+                if (fields.Length != 1 || (fields[0].Field.Attrs & FieldDef.AccessMask) != 6) return false;
+            }
+            if (frameOffset is int offset)
+                location = new HLocal(FrameVar(offset, type)) { Type = type };
+            if (location == null || !StableStorageAddress(location, 0) ||
+                FieldPlace(location, type, 0, 4) is not PLocation { Location: HField firstField } ||
+                firstField.Type?.Key != _float.Key) return false;
+            firstRead = firstField;
+            HExpr origin = new HAddressOf(location) { Type = _m.Sigs.ByRef(type) };
+            HExpr pairAddress = new HBinary(HBinaryOp.Add, origin, new HConst(4L, _nint)) { Type = _m.Sigs.ByRef(_ulong) };
+            pairRead = new HDeref(pairAddress) { Type = _ulong, Unaligned = true };
         }
-        else if (meaning is SFrame frame && !FrameConflicts.Contains(frame.Offset) &&
-                 _frameTypes.TryGetValue(frame.Offset, out TypeSig? held))
-        {
-            type = held;
-            frameOffset = frame.Offset;
-        }
-        else if (meaning is SVal { Type: ByRefSig byref } value)
-        {
-            type = byref.ElementType;
-            location = new HDeref(value.Expr) { Type = type };
-        }
-        else return false;
-        if (!type.IsValueType || type.ContainsGenericParameter ||
-            !RuntimeIndependentStorage(type, unmanaged: true) ||
-            _p.Layouts.Of(type) is not { Known: true, Size: 12, Fields.Length: 3 } layout) return false;
-        for (int index = 0; index < 3; index++)
-        {
-            FieldSlot[] fields = layout.Fields.Where(field => field.Offset == index * 4 &&
-                field.Size == 4 && field.Type.Key == _float.Key).ToArray();
-            if (fields.Length != 1 || (fields[0].Field.Attrs & FieldDef.AccessMask) != 6) return false;
-        }
-        if (frameOffset is int offset)
-            location = new HLocal(FrameVar(offset, type)) { Type = type };
-        if (location == null || !StableStorageAddress(location, 0) ||
-            FieldPlace(location, type, 0, 4) is not PLocation { Location: HField firstField } ||
-            firstField.Type?.Key != _float.Key) return false;
-        // Keep the original 4-byte then unaligned 8-byte reads, both before class initialization.
-        // The initializer may throw or run managed code. No receiver SDK method is invoked, so
-        // this projection cannot introduce an initializer on the receiver's declaration.
+        // Both original reads precede class initialization, which may throw or run managed code.
         HVar x = _h.NewLocal(_float, "lengthX"), yz = _h.NewLocal(_ulong, "lengthYZ");
         HExpr X() => new HLocal(x) { Type = _float };
         HExpr YZ() => new HLocal(yz) { Type = _ulong };
-        Emit(new HAssign(X(), firstField), call.Addr);
-        HExpr origin = new HAddressOf(location) { Type = _m.Sigs.ByRef(type) };
-        HExpr pairAddress = new HBinary(HBinaryOp.Add, origin, new HConst(4L, _nint)) { Type = _m.Sigs.ByRef(_ulong) };
-        Emit(new HAssign(YZ(), new HDeref(pairAddress) { Type = _ulong, Unaligned = true }), call.Addr);
+        Emit(new HAssign(X(), firstRead!), call.Addr);
+        Emit(new HAssign(YZ(), pairRead!), call.Addr);
         var token = new HTypeExpr(HTypeOp.TypeToken, operation.InitializedType, null) { Type = runner.Parameters[0].Type };
         Emit(new HEval(new HCall { Method = runner, Arguments = [token], Type = _void }), call.Addr);
         HExpr Square(int index)
