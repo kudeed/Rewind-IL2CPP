@@ -7,6 +7,7 @@ public sealed partial class HirBuilder
 {
     private bool TryEmitManagedPieceFill(PieceFill fill)
     {
+        if (TryEmitManagedStackPieceFill(fill)) return true;
         if (!ManagedZeroFillBarrierProof.TryAddress(fill.To, out Node nativeBase, out _) ||
             fill.Members.Count is < 2 or > 32 || fill.Size > 256) return false;
         Place? place = BlockPlace(fill.To, fill.Size, null);

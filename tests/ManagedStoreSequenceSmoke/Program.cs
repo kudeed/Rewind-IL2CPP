@@ -21,9 +21,12 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--b12-stack-consumer-only" })) { StackValueCases.RunConsumerOnly(); return; }
+        if (args.SequenceEqual(new[] { "--b12-static-only" })) { StaticReloadCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--b12-wb-only" })) { StackValueCases.Run(); StaticReloadCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b11-only" })) { ByRefCases.Run(); ValueOwnerCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--byref-only" })) { ByRefCases.Run(); return; }
-        if (args.Length != 0) throw new ArgumentException("Expected --b11-only, --byref-only or no arguments");
+        if (args.Length != 0) throw new ArgumentException("Expected --b12-stack-consumer-only, --b12-static-only, --b12-wb-only, --b11-only, --byref-only or no arguments");
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-callers.json")));
         JsonElement native = json.RootElement.GetProperty("candidate");
         byte[] bytes = Convert.FromHexString(native.GetProperty("bytes").GetString()!);

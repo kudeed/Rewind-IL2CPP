@@ -12,5 +12,6 @@
     <None Update="native-callers.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="native-byref-callers.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="native-value-owner-callers.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="native-stack-fill-callers.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,13 @@
+{
+  "native_source_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "case": {
+    "identity": "Assembly-CSharp:0x060000F2",
+    "start": 34082040,
+    "end": 34082184,
+    "bytes": "ff4301d1fe1b00f9f44f04a973780190f45f01f0687a4d39947e43f9c8000037e05f01f0007c43f98db2fa9728008052687a0d39e803009113017db200e4006fe00313aae1031faaff1300f9e00300ad6cb2fa97800240f908008012e80300b9081c40f9480000b59930fb97e0030091e2020094e00313aae1031faa154c0094f44f44a9fe1b40f9ff430191c0035fd6",
+    "sha256": "0c268dde46bc50894f132a0cbb573be28c7955a0b38c3080558578a59b97f3c8",
+    "fragment_offset": 52,
+    "fragment_bytes": 32,
+    "fixture_only_changes": "original SUB SP frame setup reused before original unrelocated fragment; nonzero setup/readback/return added only in test"
+  }
+}
