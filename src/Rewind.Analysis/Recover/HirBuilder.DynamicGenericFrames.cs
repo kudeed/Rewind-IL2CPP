@@ -167,6 +167,7 @@ public sealed partial class HirBuilder
     private TypeSig? ProvenMemoryType(Node address)
     {
         address = UnparkedMemoryAddress(address);
+        if (RuntimeStaticFieldProjection(address) is { Type: { } staticType }) return staticType;
         if (_sem.TryGetValue(address, out Sem? bound))
         {
             if (bound is SRef reference) return reference.Type;

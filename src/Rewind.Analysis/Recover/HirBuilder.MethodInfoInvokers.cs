@@ -118,6 +118,7 @@ public sealed partial class HirBuilder
 
     private HField? KnownInvokerField(Node pointer, TypeSig wanted)
     {
+        if (RuntimeStaticFieldProjection(pointer) is { } staticField && ReferenceEquals(staticField.Type, wanted)) return staticField;
         if (pointer is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
             pointer.In[0] is not { Op: Op.Call, Aux: CallInfo { Indirect: false, Intrinsic: null } info } call ||
             _p.Helpers.At(info.Target) is not { Kind: HelperKind.GetInstanceFieldDataPointer, IntArgs: 2 } ||

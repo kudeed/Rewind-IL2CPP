@@ -2755,6 +2755,18 @@ public sealed partial class HirBuilder
                 if (result != null) _sem[result] = new SFrame(boxAt);
                 return;
             }
+            case HelperKind.GetStaticFieldDataPointer:
+            {
+                if (a0 == null || RuntimeStaticField(a0) is not { } field) break;
+                if (tail)
+                {
+                    TypeSig pointer = _m.Sigs.Pointer(field.Type!);
+                    FinishCall(call, new HAddressOf(field) { Type = pointer }, ReturnKind.Integer, pointer, tail: true);
+                    return;
+                }
+                if (result != null) _sem[result] = new SRef(field, field.Type!);
+                return;
+            }
             case HelperKind.GetInstanceFieldDataPointer:
             {
                 // il2cpp_codegen_get_instance_field_data_pointer(obj, field): the field of a generic class or

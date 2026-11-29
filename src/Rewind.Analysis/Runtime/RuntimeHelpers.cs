@@ -103,6 +103,8 @@ public enum HelperKind
     /// calls. Later versions read it out of the method's record in place (virtualMethodPointer).
     /// </summary>
     MethodVirtualCallPointer,
+    /// <summary>FieldInfo* to the address of one normal (non-thread, non-literal) static field.</summary>
+    GetStaticFieldDataPointer,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -187,6 +189,7 @@ public sealed class RuntimeHelpers
         ("il2cpp_codegen_method_is_interface_method", HelperKind.MethodIsInterface, 1, false, true),
         ("il2cpp_codegen_method_is_generic_instance_method", HelperKind.MethodIsGenericInstance, 1, false, true),
         ("il2cpp_codegen_get_instance_field_data_pointer", HelperKind.GetInstanceFieldDataPointer, 2, false, true),
+        ("il2cpp_codegen_get_static_field_data_pointer", HelperKind.GetStaticFieldDataPointer, 1, false, true),
         ("il2cpp_codegen_write_instance_field_data", HelperKind.WriteInstanceFieldData, 4, false, false),
     ];
 

@@ -22,6 +22,8 @@ public static class HelperShapes
         var found = new List<string>();
         if (model.Image.Arch == CpuArch.Arm64)
         {
+            if (Arm64RuntimeFields.Identify(model, context, helpers) is > 0 and var fields)
+                found.Add($"{fields} static field address accessors");
             if (!NoArm64Thunks && AddArm64Thunks(model, context, helpers) is > 0 and var thunks)
                 found.Add($"{thunks} thunks of support functions");
             if (!NoArm64Exceptions && Arm64ExceptionFactories.Identify(context, context.FunctionStarts, model.Types,
