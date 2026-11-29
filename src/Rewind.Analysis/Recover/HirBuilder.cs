@@ -990,6 +990,7 @@ public sealed partial class HirBuilder
         FindPieceCopies();
         FindPieceFills();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
+        PlanMethodInfoInvokers();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
@@ -1869,6 +1870,7 @@ public sealed partial class HirBuilder
             switch (n.Op)
             {
                 case Op.Store:
+                    if (EmitMethodInfoInvokerStore(n)) break;
                     // A piece of a struct copy: the copy stands where its last piece is stored.
                     if (_pieceMembers.Contains(n))
                     {
