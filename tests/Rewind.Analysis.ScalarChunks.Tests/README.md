@@ -30,20 +30,24 @@ the patch does not broaden the existing snapshot system's concurrency semantics.
 - rejections: crossing fields, overlapping fields, reference/native-sized/float
   fields, unknown layout, wrong load origin and malformed conversion width.
 
-The fixture interprets the resulting scalar HIR; it does not claim a complete
-emitted-assembly or gameplay equivalence proof. Original native before/after
-selection is owned by the integrator and recorded separately.
+The first four groups interpret the resulting scalar HIR. The added emitted-il
+group feeds the actual recovered expression and snapshot through AssemblyEmitter
+and BodyEmitter, writes the Cecil assembly, loads it into the CLR, and invokes
+64-to-1-to-64 conversions for plain UInt64 and enum-backed fields. It also checks
+the widening instructions before AND and comparison. This is not a gameplay
+equivalence proof. Original native before/after selection is owned by the
+integrator and recorded separately.
 
 Build the fixture once against the already built candidate binaries:
 
     dotnet build tests/Rewind.Analysis.ScalarChunks.Tests/Rewind.Analysis.ScalarChunks.Tests.csproj -c Release -p:RewindBinaryDir=/absolute/candidate/cli/bin -p:UseSharedCompilation=false -m:1
 
-Run its four new groups together:
+Run its five new groups together:
 
     dotnet tests/Rewind.Analysis.ScalarChunks.Tests/bin/Release/net10.0/Rewind.Analysis.ScalarChunks.Tests.dll --journal /absolute/evidence/scalar-chunks.jsonl --report /absolute/evidence/scalar-chunks.json
 
 A failed group can be selected alone using --group. The journal records fixture,
-Analysis and Core hashes and skips a previously passed group for that identity.
+Analysis, Core and Output hashes and skips a previously passed group for that identity.
 No historical InlineTemplates, numeric, REV64, SinCos, receiver or Unity tests
 are part of this executable. The author has not executed these new fixtures;
 the integration runner owns the single candidate build and selected test run.
@@ -68,3 +72,6 @@ all eight. R26-R31 targeted runs did not select these methods.
 The SDF constructor also has separate missing-field/slot-lifetime diagnostics.
 Successful extraction cannot erase those unrelated problems. Use assembly plus
 metadata token/generic arity when recording selected methods.
+
+The emitted-il follow-up changes test coverage only. If the first four groups have
+already passed, run only --group emitted-il against the same production binaries.

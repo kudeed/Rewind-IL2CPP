@@ -10,6 +10,8 @@ using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
 using Rewind.Runtime;
+using Rewind.Output;
+using Mono.Cecil.Cil;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 internal static class Program
@@ -322,10 +324,70 @@ internal static class Program
         Check(tooWide.Value(invalid) is HOpaque, "Malformed equal-width extension remains explicit");
     }
 
+    private static void EmittedIl()
+    {
+        foreach (bool enumeration in new[] { false, true })
+        {
+            var fixture = new Fixture(enumeration: enumeration);
+            fixture.Struct.Assembly.Name = "ScalarChunkClr" + Guid.NewGuid().ToString("N");
+            fixture.Struct.Assembly.ImageName = fixture.Struct.Assembly.Name + ".dll";
+            fixture.Struct.Flags |= TypeDef.Sealed;
+            MethodDef caller = fixture.Method.Method;
+            caller.ReturnType = fixture.Model.Sigs.Primitive(Il2CppTypeEnum.U8);
+            caller.Parameters = [new ParamDef { Name = "value", Position = 0, Type = fixture.Struct.Sig }];
+            if (enumeration)
+            {
+                TypeDef enumType = fixture.Field.Type.Definition!;
+                enumType.Flags |= TypeDef.Sealed | 1;
+                enumType.Fields = [new FieldDef { DeclaringType = enumType, Name = "value__",
+                    Type = enumType.EnumUnderlyingType!, Attrs = 6 | 0x200 | 0x400, Token = 0x04000002, Offset = 16 }];
+            }
+            Node upper = fixture.Load(4, 4);
+            Node wide = fixture.Cast(upper, Op.ZExt, 64);
+            Node bit = fixture.Cast(wide, Op.Trunc, 1);
+            Node signed = fixture.Cast(bit, Op.SExt, 64);
+            HExpr expression = fixture.Value(signed);
+            Check(fixture.Method.Problems.Count == 0, "The real IL fixture has no hidden recovery gaps");
+            fixture.Block.Statements.Add(new HReturn(expression));
+
+            var emitter = new AssemblyEmitter(fixture.Model); emitter.Build();
+            var module = emitter[fixture.Struct].Module;
+            // The minimal fixture omits the original mscorlib model; supply the CLR framework
+            // base references needed to load its struct/enum definitions, not replacement bodies.
+            emitter[fixture.Struct].BaseType = module.ImportReference(typeof(ValueType));
+            if (enumeration)
+                emitter[fixture.Field.Type.Definition!].BaseType = module.ImportReference(typeof(Enum));
+            var output = new BodyEmitter(emitter, fixture.Model);
+            string? issue = output.Emit(caller, fixture.Method);
+            Check(issue == null, "Actual BodyEmitter accepts 64-to-1-to-64 HIR: " + issue);
+            var instructions = emitter[caller].Body.Instructions;
+            int andAt = instructions.ToList().FindIndex(x => x.OpCode == OpCodes.And);
+            Check(andAt > 0 && instructions[andAt - 1].OpCode == OpCodes.Conv_I8,
+                "BodyEmitter widens the Int32 mask before the actual Int64 AND");
+            int equalAt = instructions.ToList().FindIndex(x => x.OpCode == OpCodes.Ceq);
+            Check(equalAt > 0 && instructions[equalAt - 1].OpCode == OpCodes.Conv_I8,
+                "BodyEmitter widens the Int32 zero before the actual Int64 comparison");
+            using var stream = new MemoryStream();
+            emitter.Assemblies[fixture.Struct.Assembly].Write(stream);
+            var loaded = System.Reflection.Assembly.Load(stream.ToArray());
+            Type valueType = loaded.GetType("Fixture.Flags", true)!;
+            var field = valueType.GetField("packed")!;
+            var method = valueType.GetMethod("Read")!;
+            foreach (ulong payload in new[] { 0UL, 0x100000000UL, 0x200000000UL, 0xFFFFFFFFFFFFFFFFUL })
+            {
+                object value = Activator.CreateInstance(valueType)!;
+                field.SetValue(value, enumeration ? Enum.ToObject(field.FieldType, payload) : payload);
+                ulong actual = (ulong)method.Invoke(null, [value])!;
+                ulong expected = (ByteOracle(payload, 4, 1) & 1) == 0 ? 0UL : ulong.MaxValue;
+                Check(actual == expected, "Real emitted CLR method preserves scalar/enum subword and sign extension");
+            }
+        }
+    }
+
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
     private static int Main(string[] args)
     {
-        string? journal = null, report = null; string selection = "integral-slices,width-chains,snapshot-copy,rejections";
+        string? journal = null, report = null; string selection = "integral-slices,width-chains,snapshot-copy,rejections,emitted-il";
         for (int i = 0; i < args.Length; i += 2)
         {
             if (i + 1 == args.Length) throw new ArgumentException("Option value missing");
@@ -340,7 +402,7 @@ internal static class Program
         if (journal == null) throw new ArgumentException("--journal is required");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(journal))!);
         var identity = new { fixture_sha256 = Hash(typeof(Program).Assembly.Location),
-            analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location), core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location) };
+            analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location), core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location), output_sha256 = Hash(typeof(BodyEmitter).Assembly.Location) };
         string key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
         var passed = new HashSet<string>();
         if (File.Exists(journal))
@@ -351,7 +413,7 @@ internal static class Program
                     passed.Add(row.GetProperty("group").GetString()!);
             }
         var groups = new Dictionary<string, Action> { ["integral-slices"] = IntegralSlices, ["width-chains"] = WidthChains,
-            ["snapshot-copy"] = SnapshotAndCopyMeaning, ["rejections"] = Rejections };
+            ["snapshot-copy"] = SnapshotAndCopyMeaning, ["rejections"] = Rejections, ["emitted-il"] = EmittedIl };
         var rows = new List<object>(); bool failed = false;
         foreach (string group in selection.Split(',').Distinct())
         {
