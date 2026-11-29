@@ -2517,6 +2517,7 @@ public sealed partial class HirBuilder
 
     private void EmitHelperCall(Node call, HelperInfo helper, bool tail)
     {
+        if (!tail && EmitMethodInfoInvoker(call)) return;
         Dictionary<int, Node> projs = Projections(call);
         projs.TryGetValue(CallResult.IntReturn, out Node? result);
         Node? a0 = IntAt(call, 0), a1 = IntAt(call, 1), a2 = IntAt(call, 2);

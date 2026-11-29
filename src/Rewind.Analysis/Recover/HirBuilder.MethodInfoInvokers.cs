@@ -13,16 +13,18 @@ public sealed partial class HirBuilder
     // Modern IL2CPP InvokerMethod is void(code, MethodInfo*, this, void** args, void* result).
     // It is not the native ABI of the managed callee. Value arguments are payload pointers;
     // reference arguments are object values; byrefs are addresses. See Runtime::InvokeConvertArgs.
+    private sealed record InvokerProtocol(SMethod Method, int ReceiverPosition, int ArgumentPosition, int ResultPosition,
+        TypeSig? Constraint = null, Node? Scratch = null);
     private sealed record InvokerStorage(TypeSig Type, HExpr? Location, int? Frame);
     private sealed record InvokerArgument(Node Store, TypeSig Type, InvokerStorage? Storage, HExpr? Value, bool ByRef);
-    private sealed record InvokerPlan(Node Call, SMethod Method, int Table, InvokerArgument[] Arguments,
+    private sealed record InvokerPlan(Node Call, InvokerProtocol Protocol, int Table, InvokerArgument[] Arguments,
         InvokerStorage? ReceiverStorage, HExpr? ReceiverValue, InvokerStorage? Result);
     private sealed record InvokerCapture(HVar Variable, HExpr? Expression, Node? Value);
     private readonly Dictionary<Node, HCall> _methodInfoInvokers = [];
     private readonly Dictionary<Node, HExpr> _methodInfoInvokerResults = [];
     private readonly Dictionary<Node, InvokerCapture> _methodInfoInvokerStores = [];
 
-    private SMethod? MethodInfoInvoker(Node call)
+    private InvokerProtocol? MethodInfoInvoker(Node call)
     {
         if (_ptr != 8 || _m.Version < Rewind.Metadata.MetaVersion.V29_0 ||
             _m.Image.Format != ImageFormat.Elf || _m.Image.Arch != CpuArch.Arm64 ||
@@ -43,7 +45,7 @@ public sealed partial class HirBuilder
             methods.Length != method.Method.GenericParameters.Length || classes.Any(Open) || methods.Any(Open) ||
             method.Method.IsAbstract || (method.Method.Flags & MethodDef.PInvokeImpl) != 0)
             return null;
-        return method;
+        return new(method, 2, 3, 4);
     }
 
     private bool InvokerFrame(Node node, out int at)
@@ -157,16 +159,18 @@ public sealed partial class HirBuilder
             ReferenceEquals(actual, type) && value is HArg or HLocal or HConst ? value : null;
     }
 
-    private InvokerPlan? PrepareMethodInfoInvoker(Node call, SMethod method)
+    private InvokerPlan? PrepareMethodInfoInvoker(Node call, InvokerProtocol protocol)
     {
         if (call.Block == null || Projections(call).Values.Any(n => !n.Dead && IsUsed(n))) return null;
+        SMethod method = protocol.Method;
         TypeSig[] classes = method.Inst?.ClassArguments ?? [], methods = method.Inst?.MethodArguments ?? [];
         TypeSig owner = classes.Length == 0 ? method.Method.DeclaringType.Sig : _m.Sigs.GenericInst(method.Method.DeclaringType, classes);
         InvokerStorage? receiverStorage = null, result = null; HExpr? receiverValue = null;
         if (!method.Method.IsStatic)
         {
-            if (IntAt(call, 2) is not { } receiver) return null;
-            if (InvokerValueType(owner)) receiverStorage = InvokerStorageOf(receiver, owner);
+            if (IntAt(call, protocol.ReceiverPosition) is not { } receiver) return null;
+            if (protocol.Constraint != null) receiverStorage = InvokerStorageOf(receiver, protocol.Constraint);
+            else if (InvokerValueType(owner)) receiverStorage = InvokerStorageOf(receiver, owner);
             else if (InvokerReferenceType(owner)) receiverValue = InvokerReferenceValue(receiver, owner);
             if (receiverStorage == null && receiverValue == null) return null;
         }
@@ -174,10 +178,10 @@ public sealed partial class HirBuilder
         if (Open(resultType) || !Nameable(resultType) || resultType is ByRefSig or PointerSig) return null;
         if (!resultType.IsVoid)
         {
-            if (IntAt(call, 4) is not { } buffer || (result = InvokerStorageOf(buffer, resultType)) == null) return null;
+            if (IntAt(call, protocol.ResultPosition) is not { } buffer || (result = InvokerStorageOf(buffer, resultType)) == null) return null;
         }
         int count = method.Method.Parameters.Length, table = 0;
-        if (count > 64 || count != 0 && (IntAt(call, 3) is not { } args || !InvokerFrame(args, out table) ||
+        if (count > 64 || count != 0 && (IntAt(call, protocol.ArgumentPosition) is not { } args || !InvokerFrame(args, out table) ||
             (table & 7) != 0 || (long)table + count * _ptr > int.MaxValue)) return null;
         var stores = new Node?[count]; int missing = count;
         int position = call.Block.Nodes.IndexOf(call);
@@ -215,10 +219,10 @@ public sealed partial class HirBuilder
         foreach (InvokerStorage? storage in new[] { receiverStorage, result })
             if (storage?.Frame is int frame && _p.Layouts.SizeOf(storage.Type) is { Known: true, Size: > 0 } size &&
                 count != 0 && (long)frame < (long)table + count * _ptr && (long)frame + size.Size > table) return null;
-        return new(call, method, table, arguments, receiverStorage, receiverValue, result);
+        return new(call, protocol, table, arguments, receiverStorage, receiverValue, result);
     }
 
-    private int InvokerInputReach(Node call, int index, IReadOnlyDictionary<Node, SMethod> protocols)
+    private int InvokerInputReach(Node call, int index, IReadOnlyDictionary<Node, InvokerProtocol> protocols)
     {
         if (call.Aux is not CallInfo info || info.Slots.Count != call.In.Length) return -1;
         if (index < 0 || index >= call.In.Length) return -1;
@@ -229,14 +233,21 @@ public sealed partial class HirBuilder
             var size = _p.Layouts.SizeOf(type);
             return size.Known && size.Size > 0 ? size.Size : -1;
         }
-        if (protocols.TryGetValue(call, out SMethod? method))
+        if (protocols.TryGetValue(call, out InvokerProtocol? protocol))
         {
-            if (position is < 0 or > 4) return 0;
+            if (position < 0 || position > protocol.ResultPosition) return 0;
+            SMethod method = protocol.Method;
             TypeSig[] classes = method.Inst?.ClassArguments ?? [], methods = method.Inst?.MethodArguments ?? [];
-            if (position == 3) return checked(method.Method.Parameters.Length * _ptr);
-            if (position == 4) return method.Method.ReturnType.IsVoid ? 0 : Size(_m.Sigs.Substitute(method.Method.ReturnType, classes, methods));
-            if (position == 2 && method.Method.IsStatic) return 0;
-            if (position == 2 && method.Method.DeclaringType.IsValueType)
+            if (position == protocol.ArgumentPosition) return checked(method.Method.Parameters.Length * _ptr);
+            if (position == protocol.ResultPosition) return method.Method.ReturnType.IsVoid ? 0 : Size(_m.Sigs.Substitute(method.Method.ReturnType, classes, methods));
+            if (protocol.Constraint != null && position == 2)
+            {
+                int boxSize = Size(protocol.Constraint);
+                return ConstrainedScratchUnused(protocol) ? 0 : boxSize > 0 && boxSize <= int.MaxValue - 2 * _ptr ? boxSize + 2 * _ptr : -1;
+            }
+            if (position == protocol.ReceiverPosition && protocol.Constraint != null) return Size(protocol.Constraint);
+            if (position == protocol.ReceiverPosition && method.Method.IsStatic) return 0;
+            if (position == protocol.ReceiverPosition && method.Method.DeclaringType.IsValueType)
                 return Size(classes.Length == 0 ? method.Method.DeclaringType.Sig : _m.Sigs.GenericInst(method.Method.DeclaringType, classes));
             return -1;
         }
@@ -278,23 +289,34 @@ public sealed partial class HirBuilder
         return extent;
     }
 
-    private bool InvokerDynamicRangeIsDisjoint(Node call, int inputIndex, IReadOnlyDictionary<Node, SMethod> protocols)
+    private bool InvokerDynamicRangeIsDisjoint(Node call, int inputIndex, IReadOnlyDictionary<Node, InvokerProtocol> protocols)
     {
         Node address = UnparkedMemoryAddress(call.In[inputIndex]);
-        // The existing allocator proof places this entire sizeof(T) object strictly below the lowest
+        // A constrained-call fake box is private scratch in the same monotonic allocation chain.
+        // Only its actual x2 role accesses that region; another role of the same SSA is independent.
+        if (_invokerRegions.TryGetValue(address, out InvokerRegion? region) && region.Box)
+            return call.Aux is CallInfo scratchInfo && inputIndex < scratchInfo.Slots.Count &&
+                scratchInfo.Slots[inputIndex] is { Kind: ArgSlotKind.IntReg, Index: 2 } &&
+                protocols.TryGetValue(call, out InvokerProtocol? scratchProtocol) &&
+                ReferenceEquals(scratchProtocol.Constraint, region.Type);
+        // The allocator proof places this entire sizeof(T) object strictly below the lowest
         // fixed-frame address. Use its capacity only when this particular access is exactly that T.
-        if (!_genericFrameAddresses.Contains(address) || address.In.Length != 2 ||
-            AlignedRuntimeSize(address.In[1]) is not { } allocated) return false;
+        TypeSig? allocated = region?.Type;
+        if (allocated == null && _genericFrameAddresses.Contains(address) && address.In.Length == 2)
+            allocated = AlignedRuntimeSize(address.In[1]);
+        if (allocated == null) return false;
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is { } copy && SizeMatchesWholeType(copy.Size, allocated) &&
             (inputIndex == copy.DestinationInput && ReferenceEquals(UnparkedMemoryAddress(copy.Destination), address) ||
              copy.IsCopy && inputIndex == copy.OperandInput && ReferenceEquals(UnparkedMemoryAddress(copy.Operand), address))) return true;
         if (call.Aux is not CallInfo info || inputIndex >= info.Slots.Count) return false;
         int position = _fn.Regs.IntPositionOfSlot(info.Slots[inputIndex]);
-        if (protocols.TryGetValue(call, out SMethod? method))
+        if (protocols.TryGetValue(call, out InvokerProtocol? protocol))
         {
+            SMethod method = protocol.Method;
             TypeSig[] classes = method.Inst?.ClassArguments ?? [], methods = method.Inst?.MethodArguments ?? [];
-            TypeSig? accessed = position == 4 ? _m.Sigs.Substitute(method.Method.ReturnType, classes, methods)
-                : position == 2 && !method.Method.IsStatic && method.Method.DeclaringType.IsValueType
+            TypeSig? accessed = position == protocol.ResultPosition ? _m.Sigs.Substitute(method.Method.ReturnType, classes, methods)
+                : position == protocol.ReceiverPosition && protocol.Constraint != null ? protocol.Constraint
+                : position == protocol.ReceiverPosition && !method.Method.IsStatic && method.Method.DeclaringType.IsValueType
                     ? classes.Length == 0 ? method.Method.DeclaringType.Sig : _m.Sigs.GenericInst(method.Method.DeclaringType, classes) : null;
             return accessed != null && ReferenceEquals(accessed, allocated);
         }
@@ -305,7 +327,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private bool PrivateInvokerVector(InvokerPlan plan, IReadOnlyDictionary<Node, SMethod> protocols)
+    private bool PrivateInvokerVector(InvokerPlan plan, IReadOnlyDictionary<Node, InvokerProtocol> protocols)
     {
         if (plan.Arguments.Length == 0) return true;
         long start = plan.Table, end = start + plan.Arguments.Length * _ptr;
@@ -323,24 +345,7 @@ public sealed partial class HirBuilder
             active.Remove(n); derived[n] = found; return found;
         }
         var frameValues = new Dictionary<Node, bool>();
-        bool CarriesFrame(Node value, HashSet<Node> active)
-        {
-            if (frameValues.TryGetValue(value, out bool known)) return known;
-            if (active.Count > 128 || !active.Add(value)) return true;
-            bool frame = InvokerFrame(value, out _);
-            if (!frame && value.Op == Op.Load)
-            {
-                Node unparked = UnparkedMemoryAddress(value);
-                if (!ReferenceEquals(unparked, value)) frame = CarriesFrame(unparked, active);
-                else if (value.In.Length == 1 && InvokerFrame(value.In[0], out int slot))
-                    frame = _fn.Blocks.SelectMany(b => b.Nodes).Any(store => !store.Dead && store.Op == Op.Store && store.In.Length == 2 &&
-                        InvokerFrame(store.In[0], out int written) && (long)written < (long)slot + value.Type.Bytes() &&
-                        (long)slot < (long)written + store.In[1].Type.Bytes() && CarriesFrame(store.In[1], active));
-            }
-            else if (!frame && value.Op is not (Op.Param or Op.Const or Op.SlotValue or Op.Proj or Op.Idiom))
-                frame = value.In.Any(input => CarriesFrame(input, active));
-            active.Remove(value); frameValues[value] = frame; return frame;
-        }
+        bool CarriesFrame(Node value, HashSet<Node> active) => InvokerCarriesFrame(value, frameValues, active);
         foreach (Block block in _fn.Blocks)
             foreach (Node node in block.Nodes.Concat(block.Phis))
             {
@@ -362,8 +367,9 @@ public sealed partial class HirBuilder
                         bool overlaps = extent < 0 ? at < end : (long)at < end && (long)at + extent > start;
                         // The same SSA node may also be this or the result buffer. Only this particular
                         // x3 role is the vector contract; its other roles are checked independently.
-                        bool argvRole = protocols.ContainsKey(node) && callInfo.Slots[inputIndex] is
-                            { Kind: ArgSlotKind.IntReg, Index: 3 };
+                        bool argvRole = protocols.TryGetValue(node, out InvokerProtocol? protocol) &&
+                            callInfo.Slots[inputIndex].Kind == ArgSlotKind.IntReg &&
+                            callInfo.Slots[inputIndex].Index == protocol.ArgumentPosition;
                         if (overlaps && !argvRole) return false;
                         if (argvRole && extent < 0) return false;
                     }
@@ -394,7 +400,7 @@ public sealed partial class HirBuilder
     }
 
     private bool InvokerStoreLifetime(Node store, IReadOnlyDictionary<Node, InvokerPlan> plans,
-        IReadOnlyDictionary<Node, SMethod> protocols)
+        IReadOnlyDictionary<Node, InvokerProtocol> protocols)
     {
         if (store.Block == null || !InvokerFrame(store.In[0], out int slot)) return false;
         var pending = new Stack<(Block Block, int At)>();
@@ -418,9 +424,9 @@ public sealed partial class HirBuilder
                         return false; // an explicit read or partial overwrite still observes the native slot
                     }
                 }
-                if (node.Op is Op.Call or Op.TailCall && protocols.TryGetValue(node, out SMethod? method) &&
-                    IntAt(node, 3) is { } argv && InvokerFrame(argv, out int baseAt) && baseAt <= slot &&
-                    slot < (long)baseAt + method.Method.Parameters.Length * _ptr)
+                if (node.Op is Op.Call or Op.TailCall && protocols.TryGetValue(node, out InvokerProtocol? protocol) &&
+                    IntAt(node, protocol.ArgumentPosition) is { } argv && InvokerFrame(argv, out int baseAt) && baseAt <= slot &&
+                    slot < (long)baseAt + protocol.Method.Method.Parameters.Length * _ptr)
                 {
                     if (!plans.TryGetValue(node, out InvokerPlan? consumer) ||
                         !consumer.Arguments.Any(a => ReferenceEquals(a.Store, store))) return false;
@@ -437,15 +443,18 @@ public sealed partial class HirBuilder
         // Ordinary CFG edges do not include every exceptional read of a packed argument vector.
         // Keep the native representation in methods with exception regions until that lifetime is proved.
         if (_fn.TryRegions.Count != 0 || _p.ExceptionInfo(_fn.Address) is { TryBlocks.Count: > 0 }) return;
-        var protocols = new Dictionary<Node, SMethod>();
+        var protocols = new Dictionary<Node, InvokerProtocol>();
         foreach (Block block in _fn.Blocks)
             foreach (Node call in block.Nodes)
-                if (!call.Dead && MethodInfoInvoker(call) is { } method) protocols[call] = method;
+                if (!call.Dead && (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is { } protocol) protocols[call] = protocol;
+        if (protocols.Count == 0) return;
+        PlanInvokerDynamicRegions();
         var plans = new Dictionary<Node, InvokerPlan>();
         var vectors = new Dictionary<(int Start, int Count), bool>();
-        foreach (var (call, method) in protocols)
+        foreach (var (call, protocol) in protocols)
         {
-            if (PrepareMethodInfoInvoker(call, method) is not { } plan) continue;
+            if (PrepareMethodInfoInvoker(call, protocol) is not { } plan ||
+                protocol.Constraint != null && !PrivateConstrainedScratch(protocol, protocols)) continue;
             var key = (plan.Table, plan.Arguments.Length);
             if (!vectors.TryGetValue(key, out bool safe)) vectors[key] = safe = PrivateInvokerVector(plan, protocols);
             if (safe) plans[call] = plan;
@@ -529,13 +538,13 @@ public sealed partial class HirBuilder
                 HExpr held = new HLocal(capture.Variable) { Type = capture.Variable.Type };
                 arguments[i] = arg.Storage != null && !arg.ByRef ? new HDeref(held) { Type = arg.Type } : held;
             }
-            SMethod named = plan.Method;
+            SMethod named = plan.Protocol.Method;
             TypeSig[] classes = named.Inst?.ClassArguments ?? [], methods = named.Inst?.MethodArguments ?? [];
             TypeSig type = _m.Sigs.Substitute(named.Method.ReturnType, classes, methods);
             _methodInfoInvokers[plan.Call] = new HCall { Method = named.Method,
                 DeclaringType = classes.Length == 0 ? null : _m.Sigs.GenericInst(named.Method.DeclaringType, classes),
                 MethodArguments = methods, This = plan.ReceiverStorage != null ? Place(plan.ReceiverStorage) : plan.ReceiverValue,
-                Arguments = arguments, Virtual = false, Type = type };
+                Arguments = arguments, Virtual = plan.Protocol.Constraint != null, Constrained = plan.Protocol.Constraint, Type = type };
             if (plan.Result != null) _methodInfoInvokerResults[plan.Call] = Place(plan.Result);
         }
     }
@@ -551,7 +560,7 @@ public sealed partial class HirBuilder
         if (!_methodInfoInvokers.TryGetValue(call, out HCall? managed)) return false;
         if (_methodInfoInvokerResults.TryGetValue(call, out HExpr? result)) Emit(new HAssign(result, managed), call.Addr);
         else Emit(new HEval(managed), call.Addr);
-        // InvokerMethod returns void. A managed result goes only to r4's buffer, never an r0 projection.
+        // Both protocols return native void. The managed result goes only to the explicit result buffer.
         return true;
     }
 }
