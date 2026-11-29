@@ -60,12 +60,12 @@ public sealed partial class HirBuilder
             if (!Chain(definition, staticOwners) || staticOwners.Count > 32) return null;
         }
 
-        var candidates = new HashSet<MethodDef>();
+        var candidates = new Dictionary<MethodDef, Node[]>();
         foreach (TypeDef owner in receiverTypes.Concat(staticOwners).Distinct())
         foreach (MethodDef method in owner.Methods)
         {
             if (!(method.IsStatic ? staticOwners.Contains(owner) : receiverTypes.Contains(owner)) ||
-                !CompleteBodyIdentity.Eligible(method)) continue;
+                !CompleteBodyIdentity.Eligible(method, initializersEstablished: true)) continue;
             ulong listed = _p.SizeBound(method.Address);
             // The verifier has the same absolute bound. A cheap necessary size condition avoids
             // scheduling whole-body questions for large unrelated methods in a nominated owner.
@@ -73,18 +73,20 @@ public sealed partial class HirBuilder
             MethodAbi abi = _p.Abi.For(method, [], []);
             if (!abi.Known || abi.UsesFullGenericSharing ||
                 (!method.IsStatic && abi.This is not { Position: 0 }) || !CopyInputsPresent(call, abi)) continue;
-            candidates.Add(method);
+            if (!CopyInitializersEstablished(call, method, out Node[] boundaries)) continue;
+            candidates.Add(method, boundaries);
             // Never accept from a truncated set: another eligible declaration may be ambiguous.
             if (candidates.Count > 256) return null;
         }
         MethodDef? found = null;
-        foreach (MethodDef method in candidates)
+        foreach ((MethodDef method, Node[] boundaries) in candidates)
         {
-            if (!_p.IsCopyOf(address, method, null)) continue;
+            if (!_p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0)) continue;
             if (found != null && !ReferenceEquals(found, method)) return null;
             found = method;
         }
         if (found == null) return null;
+        _usedCopyInitializations.UnionWith(candidates[found]);
         _h.Notes.Add($"call target 0x{address:X} has the complete ordered body of {found.FullName}");
         return new CallTarget { Methods = [found] };
     }

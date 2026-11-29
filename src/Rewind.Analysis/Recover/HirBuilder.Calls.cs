@@ -693,6 +693,7 @@ public sealed partial class HirBuilder
 
     private void EmitCall(Node call, bool tail)
     {
+        if (EmitCopyInitializationBoundary(call)) return;
         var info = (CallInfo)call.Aux!;
         if (info.Intrinsic != null)
         {

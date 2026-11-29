@@ -12,18 +12,20 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class CompleteBodyIdentity
 {
-    internal static bool Eligible(MethodDef method)
+    internal static bool Eligible(MethodDef method, bool initializersEstablished = false)
     {
         if (method.Address == 0 || method.IsAbstract || method.IsConstructor || method.Name == "Finalize" ||
             (method.Flags & MethodDef.PInvokeImpl) != 0 || (method.ImplFlags & 0x1027) != 0 ||
             method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0 ||
             method.ReturnType.ContainsGenericParameter || method.Parameters.Any(p => p.Type.ContainsGenericParameter)) return false;
-        // Calling a managed declaration can trigger its class initializer. The normalizer's metadata
-        // cleanup must not make a body with that additional observable effect look interchangeable.
+        // Calling a managed declaration can trigger its class initializer. The exception is a caller
+        // that preserves an actual native initialization boundary in IL before this call; nominal
+        // receiver types, BeforeFieldInit and metadata readiness alone never establish that fact.
         var seen = new HashSet<TypeDef>();
         for (TypeDef? type = method.DeclaringType; type != null; type = type.BaseType?.Definition)
         {
-            if (!seen.Add(type) || seen.Count > 32 || type.Methods.Any(m => m.Name == ".cctor")) return false;
+            if (!seen.Add(type) || seen.Count > 32 ||
+                !initializersEstablished && type.Methods.Any(m => m.Name == ".cctor")) return false;
         }
         return true;
     }

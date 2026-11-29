@@ -143,6 +143,7 @@ public sealed class ProgramAnalysis
     /// descriptor): whether both complete bodies have identical ordered operations and control flow.
     /// </summary>
     public Func<ulong, MethodDef, MethodInst?, ulong[], bool>? NamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool>? InitializedNamedVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered
@@ -193,9 +194,13 @@ public sealed class ProgramAnalysis
     /// with every instantiation that differs from it in reference types only. Two functions of very different
     /// sizes are not copies of each other; that much is told without reading them.
     /// </summary>
-    public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named)
+    public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named) =>
+        IsCopyOf(address, method, named, initializersEstablished: false);
+
+    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished)
     {
-        if (NamedVerifier == null) return false;
+        var verifier = initializersEstablished ? InitializedNamedVerifier : NamedVerifier;
+        if (verifier == null) return false;
         TypeSig Shared(TypeSig t) => t switch
         {
             GenericParamSig => Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.Object),
@@ -224,6 +229,7 @@ public sealed class ProgramAnalysis
                     if (KeyOf(inst.ClassArguments, inst.MethodArguments) == asked && !originals.Contains(inst.Address))
                         originals.Add(inst.Address);
         }
+        if (initializersEstablished) asked += "|class-initialization-established";
         if (_copiesOf.TryGetValue((address, method.Index + ":" + asked), out bool known)) return known;
         _copiesOf[(address, method.Index + ":" + asked)] = false; // while it is being checked (the check may come back here)
         bool same = false;
@@ -239,7 +245,7 @@ public sealed class ProgramAnalysis
         {
             ulong listed = SizeBound(original);
             if (size != ulong.MaxValue && listed != ulong.MaxValue && (size > 2 * listed + 32 || listed > 2 * size + 32)) continue;
-            if (!NamedVerifier(address, method, named, [original])) continue;
+            if (!verifier(address, method, named, [original])) continue;
             same = true;
             break;
         }

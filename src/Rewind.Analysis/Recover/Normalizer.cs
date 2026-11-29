@@ -24,6 +24,7 @@ public sealed class NormalizeResult
     /// <summary>(operation, left, right) triples whose overflow is checked.</summary>
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
+    internal Dictionary<Node, TypeSig> CopyInitializations { get; } = [];
 }
 
 /// <summary>
@@ -65,6 +66,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             ApplyReplacements();
             CanonicalizeSlotLoads();
         }
+        PreserveCopyInitializationBoundaries();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();

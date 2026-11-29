@@ -13,14 +13,16 @@ public sealed partial class MethodPipeline
     private bool _completeCopyActive;
     private readonly Dictionary<ulong, string?> _completeRawCalls = [];
 
-    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals)
+    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false)
     {
         // Generic wrappers and raw full-sharing bodies have distinct ABIs. This proof currently admits
         // ordinary registered definitions only; a descriptor does not supply missing body provenance.
-        if (_completeCopyActive || named != null || !CompleteBodyIdentity.Eligible(method)) return false;
+        if (_completeCopyActive || named != null || !CompleteBodyIdentity.Eligible(method, initializersEstablished)) return false;
         _completeCopyActive = true;
         var verifier = _program.NamedVerifier;
+        var initializedVerifier = _program.InitializedNamedVerifier;
         _program.NamedVerifier = null;
+        _program.InitializedNamedVerifier = null;
         (HashSet<GenericParam>? own, HashSet<GenericParam>? references, HashSet<GenericParam>? values) =
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
         (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
@@ -49,6 +51,7 @@ public sealed partial class MethodPipeline
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (own, references, values);
             ForgetOpen();
             _program.NamedVerifier = verifier;
+            _program.InitializedNamedVerifier = initializedVerifier;
             _completeCopyActive = false;
         }
     }
