@@ -157,7 +157,7 @@ internal sealed class SFrame(int offset) : Sem
     public int Offset = offset;
 }
 
-/// <summary>Low or high 32 bits of a 64-bit quantity that is one managed value (a double, or two packed floats).</summary>
+/// <summary>Low or high 32 bits of one 64-bit managed value; reference halves may only rejoin the same captured whole.</summary>
 internal sealed class SHalf(HExpr whole, bool high, HExpr? part) : Sem
 {
     /// <summary>The 64-bit value this is half of.</summary>

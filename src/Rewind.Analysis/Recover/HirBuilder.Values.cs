@@ -805,7 +805,11 @@ public sealed partial class HirBuilder
             if (ss is SPair pair) return new SVal(high ? pair.High : pair.Low);
             if (ss is SVal { Type: { } wide } sv)
             {
-                if (ReferenceEquals(wide, _double)) return new SHalf(sv.Expr, high, null);
+                // Vector copies can split a complete managed reference into two 32-bit lanes.
+                // Preserve the same captured whole value, as for a double, until matching halves
+                // rejoin. A half actually consumed as a number still reports through Value(SHalf).
+                if (ReferenceEquals(wide, _double) || _ptr == 8 && IsReference(wide))
+                    return new SHalf(sv.Expr, high, null);
                 if (wide.Definition is { IsValueType: true, IsEnum: false } && wide is not PrimitiveSig)
                 {
                     FieldSlot? slot = _p.Layouts.FieldAt(wide, high ? 4 : 0);
