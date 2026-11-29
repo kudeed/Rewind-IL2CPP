@@ -26,7 +26,8 @@ public sealed partial class A64Lifter
         while (count < raw.Instructions.Count - 1 && count < 64)
         {
             A64Instruction instruction = raw.Instructions[count];
-            if (instruction.IsCall || instruction.Op is A64Op.B or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz ||
+            if (instruction.Address != (count == 0 ? entry.Start : raw.Instructions[count - 1].NextAddress) ||
+                instruction.IsCall || instruction.Op is A64Op.B or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz ||
                 !PadReadsWrites(instruction, out _, out _) || (instruction.Address & 3) != 0 ||
                 instruction.Address < _fn.Address || instruction.NextAddress > _fn.End ||
                 !_image.IsMapped(instruction.Address, 4) || _image.U32(instruction.Address) != instruction.Word) break;
