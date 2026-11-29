@@ -677,16 +677,6 @@ public sealed partial class HirBuilder
         return FloatAt(call, position, isDouble);
     }
 
-    /// <summary>The address of a metadata slot a value is: a constant, or a slot read the normalizer folded.</summary>
-    private static bool MetadataSlot(Node n, out ulong address)
-    {
-        address = 0;
-        if (n.IsConst) address = (ulong)n.Imm;
-        else if (n.Op == Op.SlotValue) address = (ulong)n.Imm;
-        else return false;
-        return address != 0;
-    }
-
     private void EmitCall(Node call, bool tail)
     {
         var info = (CallInfo)call.Aux!;
@@ -722,16 +712,8 @@ public sealed partial class HirBuilder
             EmitHelperCall(call, target.Helper, tail);
             return;
         }
-        // A function no table lists that is handed a metadata slot: the runtime's metadata initializer. Its
-        // result is the slot's content (the class, method, field or string), and calling it only makes sure
-        // that content exists. (Unity 6 keeps one such initializer per code shape, so the signature library
-        // cannot list them all.)
-        if (!tail && IntAt(call, 0) is { } slot && MetadataSlot(slot, out ulong slotAddress) && _m.ResolveUsageSlot(slotAddress) is { } usage)
-        {
-            _h.Notes.Add($"call to 0x{info.Target:X} with a metadata slot: treated as the runtime's metadata initializer");
-            if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? held) && IsUsed(held)) _sem[held] = UsageSem(usage);
-            return;
-        }
+        // A metadata slot address or its loaded content does not establish the callee contract.
+        // Only identified helpers above may remove metadata initialization; unknown calls keep their effect.
         _h.UnidentifiedNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
         Problem($"call to unidentified native function 0x{info.Target:X}");
         var args = new List<HExpr>();
@@ -747,7 +729,7 @@ public sealed partial class HirBuilder
             // the general register at its position holds nothing).
             if (!NoNativeFloatArgs && (!taken || !_fn.Regs.SharedPositions) && NativeFloatArg(call, i) is { } f) args.Add(f);
         }
-        FinishCall(call, new HOpaque($"native_0x{info.Target:X}", args.ToArray()) { Type = _long }, info.NoReturn ? ReturnKind.Void : ReturnKind.Integer, _long, tail);
+        FinishUnidentifiedCall(call, new HOpaque($"native_0x{info.Target:X}", args.ToArray()) { Type = _long }, info.NoReturn ? ReturnKind.Void : ReturnKind.Integer, tail);
         if (info.NoReturn) Emit(new HThrow(new HOpaque("noreturn")), call.Addr);
     }
 
@@ -2358,7 +2340,7 @@ public sealed partial class HirBuilder
         for (int i = 0; i < 4; i++)
             if (IntAt(call, i) is { } a && Eval(a) is not SJunk)
                 args.Add(Value(a));
-        FinishCall(call, new HOpaque("call_indirect", args.ToArray()) { Type = _long }, ReturnKind.Integer, _long, tail);
+        FinishUnidentifiedCall(call, new HOpaque("call_indirect", args.ToArray()) { Type = _long }, ReturnKind.Integer, tail);
     }
 
     /// <summary>
@@ -2802,7 +2784,14 @@ public sealed partial class HirBuilder
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type is not SzArraySig array || a1 == null) break;
-                FinishCall(call, new HNewArray(array.ElementType, IntValue(a1)) { Type = type }, ReturnKind.Integer, type, tail);
+                if (helper.ArrayLengthNeedsRangeProof && !ProvenArrayAllocationLength(a1, helper.ArrayLengthUInt32))
+                {
+                    Problem("array allocation effective length is not proved within 0..Int32.MaxValue");
+                    break;
+                }
+                HExpr length = IntValue(a1);
+                if (helper.ArrayLengthUInt32) length = new HConv(HConvKind.U4, length) { Type = _uint };
+                FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
                 return;
             }
             case HelperKind.Box:

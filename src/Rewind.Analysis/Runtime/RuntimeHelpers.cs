@@ -122,6 +122,10 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool BufferFirst { get; init; }
     /// <summary>A proved ARM64 store shape; recovery requires an exact fresh object[] and 32-bit index.</summary>
     public bool ArrayAccessFreshObjectStore { get; init; }
+    /// <summary>The complete array allocation wrapper writes w1 before forwarding: length is uint32, zero-extended.</summary>
+    public bool ArrayLengthUInt32 { get; init; }
+    /// <summary>Newly proved native array helpers lower only when their effective length is within managed Int32 bounds.</summary>
+    public bool ArrayLengthNeedsRangeProof { get; init; }
     /// <summary>One-argument native mark-only helper; keep opaque until a typed managed store witnesses it.</summary>
     public bool ManagedStoreBarrierOnly { get; init; }
     /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>

@@ -26,6 +26,10 @@ public static class HelperShapes
                 found.Add($"{thunks} thunks of support functions");
             if (Arm64ExportHelperShapes.Add(model.Image, context.IsManaged, helpers) is > 0 and var exported)
                 found.Add($"{exported} support functions anchored by complete public API wrappers");
+            if (Arm64ArrayAllocationShapes.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts) is > 0 and var arrays)
+                found.Add($"{arrays} array-class allocation helpers with complete public API contracts");
+            if (Arm64MetadataInitializerShapes.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts) is > 0 and var metadataResults)
+                found.Add($"{metadataResults} metadata initializer results with complete native return proofs");
             if (Environment.GetEnvironmentVariable("REWIND_NO_ARM64_COMPARE_EXCHANGE") == null)
             {
                 int atomics = 0;

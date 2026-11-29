@@ -23,7 +23,7 @@ internal static class NativeShapeSmoke
         A64Instruction[] Body(ulong at) => bodies.GetValueOrDefault(at) ?? [];
         ulong? Export(string name) => exports.TryGetValue(name, out ulong at) ? at : null;
         ulong? Pointer(ulong at) => at == 0x4CF2430 ? 0x51B5470UL : null;
-        string? Text(ulong at) => at switch { 0xD15493 => "System", 0xD295BC => "Object", 0xD3DB6E => "C", _ => null };
+        string? Text(ulong at) => at switch { 0xD15493 => "System", 0xD295BC => "Object", 0xD3DB6E => "", _ => null };
         KlassLayout Layout() => KlassLayout.For(MetaVersion.V31_1, 8, new UnityVersion(2022, 3, 62, 'f', 2));
         Arm64ManagedIsInstShape.Contract? Contract() => Arm64ManagedIsInstShape.FromExports(Export, Body, Pointer, Text, Layout());
         int positive = 0, negative = 0;

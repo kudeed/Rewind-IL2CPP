@@ -1,0 +1,23 @@
+{
+  "native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "strings": [
+    {
+      "address": 13718675,
+      "bytes": "53797374656d00",
+      "role": "System"
+    },
+    {
+      "address": 13800892,
+      "bytes": "4f626a65637400",
+      "role": "Object"
+    },
+    {
+      "address": 13884270,
+      "bytes": "00",
+      "role": "Runtime.Init locale (empty string, not C)"
+    }
+  ],
+  "got_address": 80684080,
+  "relative_target": 85677168,
+  "evidence": "Full bodies from native-bodies.json; source image's R_AARCH64_RELATIVE and immutable .rodata bytes. Test ELF containers are synthesized, the code and these anchor bytes are frozen native evidence."
+}

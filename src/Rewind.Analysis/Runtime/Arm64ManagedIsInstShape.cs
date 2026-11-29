@@ -23,7 +23,7 @@ internal static class Arm64ManagedIsInstShape
         ulong? ReadPointer(ulong address) => model.Image.IsReadOnlyAfterLoad(address) &&
             model.Image.TryPtr(address, out ulong value) && model.Image.IsDataAddress(value) ? value : null;
         Contract? contract = FromExports(Export, bodies.Read, ReadPointer,
-            at => Arm64ExportHelperShapes.ReadOnlyText(model.Image, at), layout);
+            at => ReadOnlyAnchorText(model.Image, at), layout);
         if (contract == null) return 0;
         var found = new HashSet<ulong>();
         foreach (ulong start in bodies.StartsOfSize(252))
@@ -50,6 +50,23 @@ internal static class Arm64ManagedIsInstShape
             added++;
         }
         return added;
+    }
+
+    // Runtime::Init passes the empty locale literal to setlocale. The shared
+    // helper-name reader deliberately rejects empty names; only this contract
+    // may also accept an actual NUL byte in immutable, file-backed data. The
+    // System/Object anchors below still require their exact nonempty names.
+    internal static string? ReadOnlyAnchorText(NativeImage image, ulong at)
+    {
+        if (at == ulong.MaxValue) return null;
+        if (Arm64ExportHelperShapes.ReadOnlyText(image, at) is { } text) return text;
+        ImageSection? section = image.SectionAt(at);
+        if (section == null || (section.Flags & SectionFlags.Read) == 0 ||
+            (section.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0 ||
+            !image.TrySpan(at, 1, out ReadOnlySpan<byte> bytes) || bytes[0] != 0) return null;
+        if (image.Sections.Any(s => s.Va < at + 1 && s.End > at &&
+            (s.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0)) return null;
+        return string.Empty;
     }
 
     internal static Contract? FromExports(Func<string, ulong?> export, Func<ulong, A64Instruction[]> body,
