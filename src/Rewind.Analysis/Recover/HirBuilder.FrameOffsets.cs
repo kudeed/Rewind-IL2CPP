@@ -62,13 +62,13 @@ public sealed partial class HirBuilder
     private FrameOffsetProof? FrameOffsets(Node value, Node at, HashSet<Node>? active = null, int depth = 0)
     {
         var key = (value, at.Block);
-        if (_frameOffsetProofs.TryGetValue(key, out FrameOffsetProof? held)) return held;
+        if (_planningIndexedFrameBuffers && _frameOffsetProofs.TryGetValue(key, out FrameOffsetProof? held)) return held;
         active ??= [];
         if (depth > 32 || !active.Add(value)) return null;
         try
         {
             FrameOffsetProof? result = Core();
-            _frameOffsetProofs[key] = result;
+            if (_planningIndexedFrameBuffers) _frameOffsetProofs[key] = result;
             return result;
         }
         finally { active.Remove(value); }

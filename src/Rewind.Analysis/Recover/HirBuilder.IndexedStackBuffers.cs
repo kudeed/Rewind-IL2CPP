@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Binary;
@@ -32,29 +33,88 @@ public sealed partial class HirBuilder
                     return type is not ByRefSig && RuntimeIndependentStorage(type, unmanaged: true);
                 if (semantic is not SJunk) return false; // never turn a managed reference into raw bytes
             }
-            if (value.IsConst || value.Type.IsFloat()) return true;
-            if (value.Type.IsInt() && value.Type.Bytes() <= 4) return true; // cannot hold a complete 64-bit GC reference
+            if (value.IsConst) return true;
+            if (value.Type == VT.I1 && value.Op is Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU or
+                Op.FCmpEq or Op.FCmpLt or Op.FCmpLe or Op.FCmpUnord or Op.AddOvfS or Op.AddOvfU or Op.SubOvfS or Op.SubOvfU or
+                Op.MulOvfS or Op.MulOvfU) return true; // a predicate is 0/1, not a truncated address
+            if (value.Op == Op.Proj && IndexedFrameScalarReturn(value)) return true;
             if (value.Op == Op.Load && value.In.Length == 1 && FrameOffsets(value.In[0], at) is { Frame: true } from)
                 return from.Range.Low >= start && from.Range.High + value.Type.Bytes() <= end;
             if (ByteBufferValueType(value, [], 0) is { } known)
                 return known is not ByRefSig && RuntimeIndependentStorage(known, unmanaged: true);
-            if (value.Op is Op.ZExt or Op.SExt or Op.Trunc && value.In.Length == 1)
+            if (value.Op is Op.ZExt or Op.SExt or Op.Trunc or Op.BitsToF or Op.FToBits or Op.FExt or Op.FTrunc or
+                Op.SIntToF or Op.UIntToF or Op.FToSInt or Op.FToUInt && value.In.Length == 1)
                 return IndexedFrameScalar(value.In[0], start, end, at, active, depth + 1);
             if (value.Op is Op.Add or Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.Shl or Op.ShrS or Op.ShrU or
-                Op.Phi or Op.Select or Op.Neg or Op.Not)
+                Op.Phi or Op.Select or Op.Concat or Op.Neg or Op.Not or Op.FAdd or Op.FSub or Op.FMul or Op.FDiv or
+                Op.FNeg or Op.FAbs or Op.FSqrt or Op.FMin or Op.FMax)
                 return value.In.All(input => IndexedFrameScalar(input, start, end, at, active, depth + 1));
             return false;
         }
         finally { active.Remove(value); }
     }
 
+    // A raw projection's width or floating register does not prove that its bits are not a split GC
+    // reference. Every listed managed target must return unmanaged storage through this exact result.
+    private bool IndexedFrameScalarReturn(Node projection)
+    {
+        if (projection.In.Length != 1 || projection.In[0] is not
+            { Op: Op.Call, Aux: CallInfo { Indirect: false, Intrinsic: null } call }) return false;
+        var target = _p.Resolve(call.Target);
+        var signatures = target.Methods.Select(method => _p.Abi.For(method, [], []))
+            .Concat(target.Insts.Select(instance => _p.Abi.For(instance))).ToArray();
+        return signatures.Length > 0 && signatures.All(Scalar);
+
+        bool Scalar(MethodAbi abi)
+        {
+            if (!abi.Known || !RuntimeIndependentStorage(abi.ReturnType, unmanaged: true)) return false;
+            long part = projection.Imm;
+            if (abi.Return is ReturnKind.Integer or ReturnKind.StructInRegister)
+                return part == CallResult.IntReturn;
+            if (abi.Return == ReturnKind.StructInRegisterPair)
+                return part is CallResult.IntReturn or CallResult.IntReturn2;
+            if (abi.Return == ReturnKind.Float) return part == CallResult.FloatLane0;
+            if (abi.Return == ReturnKind.Double) return part is CallResult.FloatLane0 or CallResult.FloatLane1;
+            if (abi.Return != ReturnKind.FloatAggregate) return false;
+            int member = part switch
+            {
+                CallResult.FloatLane0 or CallResult.FloatLane1 => 0,
+                CallResult.Float1Lane0 or CallResult.Float1Lane1 => 1,
+                CallResult.Float2Lane0 or CallResult.Float2Lane1 => 2,
+                CallResult.Float3Lane0 or CallResult.Float3Lane1 => 3,
+                _ => -1,
+            };
+            bool upper = part is CallResult.FloatLane1 or CallResult.Float1Lane1 or CallResult.Float2Lane1 or CallResult.Float3Lane1;
+            return member >= 0 && member < abi.ReturnCount && (!upper || abi.ReturnIsDouble);
+        }
+    }
+
+    private bool _planningIndexedFrameBuffers;
+    private void PlanIndexedFrameBuffers()
+    {
+        _planningIndexedFrameBuffers = true;
+        try { PlanIndexedFrameBuffersCore(); }
+        finally
+        {
+            _planningIndexedFrameBuffers = false;
+            // PlanAddressSpills can subsequently establish new _refLoads. Never reuse a negative
+            // frame-provenance result from the earlier planning phase while emitting consumers.
+            _frameOffsetProofs.Clear();
+        }
+    }
+
     // Consecutive native zero stores establish a logical extent independently of an inferred array type.
     // Every later access must fit that extent, and no address may escape to an unproved observer.
-    private void PlanIndexedFrameBuffers()
+    private void PlanIndexedFrameBuffersCore()
     {
         if (NoStackBuffers || _ptr != 8 || _m.Image.Arch != CpuArch.Arm64 || _m.Image.Format != ImageFormat.Elf ||
             _fn.TryRegions.Count != 0 || _p.ExceptionInfo(_fn.Address) is { TryBlocks.Count: > 0 }) return;
         Node[] nodes = _fn.Blocks.SelectMany(block => block.Nodes).Where(node => !node.Dead).ToArray();
+        // Spills have not been planned yet. A stored/returned frame address from anywhere in this
+        // frame can later be reloaded and offset into a proposed interval; absence from _refLoads is
+        // not an alias proof. Retain the native fallback until a separate whole-lifetime proof exists.
+        if (nodes.Any(node => node.Op == Op.Store && node.In.Length == 2 && ContainsFixedFrame(node.In[1]) ||
+            node.Op == Op.Return && node.In.Any(ContainsFixedFrame))) return;
         var proposals = new List<(int Start, int End, Node Last, HashSet<Node> Stores)>();
         foreach (Block block in _fn.Blocks)
         {
@@ -175,7 +235,10 @@ public sealed partial class HirBuilder
                     if (address == null) { bad = true; break; }
                     if (!address.Frame || address.Range.Low >= end) continue;
                     int reach = InvokerInputReach(call, input, protocols);
-                    if (reach != 0 && (reach < 0 || address.Range.High + reach > start)) bad = true;
+                    // A finite ABI extent is not a non-retention contract: a lower base can be
+                    // parked by the callee and later offset into this interval. Only a parameter
+                    // proved not to consume an address is harmless here.
+                    if (reach != 0) bad = true;
                 }
             if (bad) continue;
             TypeSig pointer = _m.Sigs.Pointer(_byte);
