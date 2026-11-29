@@ -8,7 +8,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    // Store-only evidence attached to the existing place. A read keeps its old PChunk/PLocation meaning.
+    // Validated integral-field range. Stores and interior class reads share this layout evidence.
     private sealed record PartialScalarStore(HField Field, TypeSig Scalar, int FieldSize, int Shift, int Size);
 
     private PartialScalarStore? PartialScalarStoreOf(HExpr owner, TypeSig ownerType, FieldSlot field, int offset, int size)

@@ -2141,6 +2141,7 @@ public sealed partial class HirBuilder
         }
         if (ClassDataLoad(n) is { } classData) return classData;
         Place place = ResolvePlace(n.In[0], n.Type.Bytes());
+        if (PartialScalarFieldRead(n, place) is { } partialField) return partialField;
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
