@@ -70,3 +70,21 @@ The attempt 04 selection and runner are preparatory only. The stored selection s
 - Do not replay previously accepted methods or tests.
 - mj5 remains an original-input/native-analysis host; build production on mj8 only after the full-scope implementation condition is satisfied.
 - The previously reported 2.586 GiB mj5 cleanup is historical and must not be counted again.
+
+## Source integration checkpoint: 2026-11-29, after 2e1ae4d
+
+The source snapshot `2e1ae4d2d44b8d721b5d4efd73a2ebbb969d7454` additionally includes:
+
+- Registered full-sharing body ABI, distinct runtime-sized arguments/result buffers, and correct hidden MethodInfo placement.
+- Runtime-sized generic copies and distinct dynamic frame storage with independently typed anchors.
+- Metadata phi identity and ordinary paired pointer load recognition.
+- Ordinary signed-word runtime sizeof loads with the original signed extension retained.
+- SSA-owned reference address snapshots, with no mutation of shared expression trees or early null/bounds checks.
+- Dedicated TLS stack-protector recognition, full derived-address range checks, and sticky unknown bounds across call candidates.
+- The independent five-input MethodInfo invoker ABI, exact argument-vector lifetimes, and separate class-object versus reference-slot receiver rules.
+
+The authoritative 514-method implementation ledger now has **39 methods whose known source faults have matching integrated implementations**, and **475 still needing source work**. The 39 include the five prior semantic holds, ten runtime-size cases, twenty earlier FP/aggregate parameter repairs now linked to their exact retained failure sites, and four metadata-merge methods. Exact descriptor and behavior checks remain explicit preconditions for the eventual unified validation. This is a source progress count, not native clean or test acceptance.
+
+No build, fixture execution, MakeProgram, Lift, or Recover was started for this checkpoint. Earlier accepted results stay unchanged. All three workers continue implementation: runtime element strides and address arithmetic; constrained-call metadata/dispatch; remaining undefined/aggregate causes. In particular, the constrained RGCTX target encoded method was found to be dropped during model construction and is being repaired with the six-argument runtime helper contract.
+
+The 24 stack-protector and 220 shared-body numbers are source-pattern candidates, not completed-method counts. Keep failed or uncertain proof cases visible. The previous attempt 04 scripts and selection remain held and superseded by the full-scope instruction.
