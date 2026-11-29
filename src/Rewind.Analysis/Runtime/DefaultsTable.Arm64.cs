@@ -137,7 +137,7 @@ public sealed partial class DefaultsTable
             case A64Op.Csel when ins.Is64:
                 loaded = At(ins.Rn) == At(ins.Rm) ? At(ins.Rn) : null; defines = true; break;
             case A64Op.MovZ when ins.Is64:
-                loaded = new DefaultFact((ulong)ins.Imm); defines = true; break;
+                loaded = new DefaultFact((ulong)ins.Imm << ins.Amount); defines = true; break;
             case A64Op.Ldr or A64Op.Ldp when !ins.Vector && !ins.Signed && ins.Size == 8 && ins.Mode == A64Mode.Offset:
                 if (Address(ins.Rn) is ulong from && DefaultAddress(from, ins.Imm, out ulong at))
                 {
