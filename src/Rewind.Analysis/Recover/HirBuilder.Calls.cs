@@ -713,6 +713,7 @@ public sealed partial class HirBuilder
             return;
         }
         CallTarget target = _p.Resolve(info.Target);
+        if (!target.IsManaged && target.Helper == null && TryEmitArm64InterfaceInvoker(call, info.Target, tail)) return;
         if (!target.IsManaged && target.Helper == null && InvokerShape(info.Target) is { } invoker)
         {
             EmitHelperCall(call, invoker, tail);
@@ -1538,7 +1539,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private HelperInfo? InvokerShape(ulong address)
     {
-        if (address == 0 || NoInvokerShapes) return null;
+        if (address == 0 || NoInvokerShapes || _m.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         if (InvokerShapes.TryGetValue(address, out HelperInfo? known)) return known;
         HelperInfo? found = null;
         X64Cfg cfg = X64Cfg.Build(_p.Context, address);
@@ -1676,7 +1677,8 @@ public sealed partial class HirBuilder
     /// </summary>
     private void BuildCall(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, bool isVirtual, bool tail,
         List<MethodDef>? alternatives, bool skipFirst, Node? receiverOverride = null, int shift = 0, bool listed = false, bool bufferFirst = false,
-        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null, MethodInst? bodyInstantiation = null)
+        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null, MethodInst? bodyInstantiation = null,
+        bool callerMethodInfo = true)
     {
         MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         bool classTold = false, methodTold = false;
@@ -1686,7 +1688,8 @@ public sealed partial class HirBuilder
         // method descriptor the shared code is handed, and the type of the receiver.
         foreach (AbiParam p in abi.Params)
         {
-            if (p.Role != ParamRole.MethodInfo || IntAt(call, Shifted(p, shift)) is not { } descriptor) continue;
+            if (!callerMethodInfo || p.Role != ParamRole.MethodInfo ||
+                IntAt(call, Shifted(p, shift)) is not { } descriptor) continue;
             // The hidden method argument is whatever the register held unless the callee is generic: only looked at.
             if (Peek(descriptor) is SMethod { Inst: { } named } sm && ReferenceEquals(sm.Method, method) &&
                 !named.ClassArguments.Any(Open) && !named.MethodArguments.Any(Open))

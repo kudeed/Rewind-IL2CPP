@@ -43,6 +43,12 @@ public sealed class ProgramAnalysis
         return _outlinedCleanups[address] = OutlinedCleanup.Recognize(this, address);
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, Arm64InterfaceInvoker?> _arm64InterfaceInvokers = new();
+
+    public Arm64InterfaceInvoker? Arm64InterfaceInvokerAt(ulong address) =>
+        address == 0 ? null : _arm64InterfaceInvokers.GetOrAdd(address,
+            at => Arm64InterfaceInvoker.Recognize(this, at));
+
     private static readonly bool NoSlotInvokers = Environment.GetEnvironmentVariable("REWIND_NO_SLOT_INVOKERS") != null;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, SlotInvoker?> _slotInvokers = new();
 
