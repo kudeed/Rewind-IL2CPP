@@ -28,7 +28,7 @@ public sealed partial class HirBuilder
     /// Exact byte arithmetic on an already established managed reference. Keep a managed byref on the
     /// IL stack, so an interior reference remains visible to the GC; never turn it into a native integer.
     /// </summary>
-    private Place? ReferenceBytesPlace(AddressParts parts, HExpr pointer, TypeSig type, int size)
+    private Place? ReferenceBytesPlace(AddressParts parts, HExpr pointer, TypeSig type, int size, Node? memoryOperation)
     {
         if (_ptr != 8) return null;
         if (!Nameable(type) || Open(type) || type.IsVoid || type is ByRefSig or OpaqueSig ||
@@ -62,7 +62,8 @@ public sealed partial class HirBuilder
         }
         int width = _p.Layouts.SizeOf(type).Size;
         if (parts.Base is { } source && ReferenceNamesLocalStorage(source, [], 0) &&
-            (parts.Index != null || parts.Offset < 0 || parts.Offset >= width || size > 0 && parts.Offset + size > width))
+            (parts.Index != null || parts.Offset < 0 || parts.Offset >= width || size > 0 && parts.Offset + size > width) &&
+            (parts.Index != null || !ReferenceStorageContains(pointer, parts.Offset, size > 0 ? size : 1)))
             return new PUnknown("reference access exceeds its proved local storage");
         bool aligned = parts.Index == null || parts.Scale > 0 && parts.Scale % width == 0;
         if (!aligned && parts.Index != null && parts.Scale > 0)
@@ -87,6 +88,19 @@ public sealed partial class HirBuilder
         // reference or unknown T must not become integer bits, nor acquire a guessed whole-value type.
         if (!RuntimeIndependentStorage(type, unmanaged: true) || size >= 0 && size is not (1 or 2 or 4 or 8))
             return new PUnknown("reference byte access has no exact typed or unmanaged view");
+        int rawWidth = size < 0 ? 1 : size;
+        long insideRaw = parts.Offset % width;
+        if (insideRaw < 0) insideRaw += width;
+        // A view contained in one typed element is already justified. Crossing its end instead
+        // needs an independently known enclosing unmanaged object at this exact saved address.
+        if (!(aligned && insideRaw + rawWidth <= width))
+        {
+            if (parts.Index != null || !ReferenceStorageContains(pointer, parts.Offset, rawWidth))
+                return new PUnknown("reference byte access exceeds its proved unmanaged storage");
+            if (size > 0 && (memoryOperation is not { Op: Op.Load or Op.Store } operation ||
+                !PlainMemoryPartOperation(operation, size)))
+                return new PUnknown("cross-field reference access is not an ordinary native memory operation");
+        }
         TypeSig scalar = size < 0 ? _byte : TypeForBits(VTExtensions.IntOfBytes(size));
         HExpr view = new HBinary(HBinaryOp.Add, ByteAddress(parts.Offset), new HConst(0L, _nint))
             { Type = _m.Sigs.ByRef(scalar) };
