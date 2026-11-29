@@ -585,6 +585,7 @@ public sealed partial class HirBuilder
                 MethodArguments = methods, This = plan.ReceiverStorage != null ? Place(plan.ReceiverStorage) : plan.ReceiverValue,
                 Arguments = arguments, Virtual = plan.Protocol.Constraint != null, Constrained = plan.Protocol.Constraint, Type = type };
             if (plan.Result != null) _methodInfoInvokerResults[plan.Call] = Place(plan.Result);
+            RememberPrivateInvokerPointers(plan);
         }
     }
 
