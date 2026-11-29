@@ -2696,7 +2696,11 @@ public sealed partial class HirBuilder
         };
         // (A struct of just those eight bytes stored whole - a call's Nullable<float>, say - holds the slot as well.)
         bool wholeStruct = !NoStructVotes && type != null && IsStructType(type) && _p.Layouts.SizeOf(type) is { Known: true, Size: 8 };
-        TypeSig vote = type != null && (IsReference(type) || wholeStruct) && !Open(type) && Nameable(type) ? type : _long;
+        // A complete native pointer has a fixed-width storage type too. Keep the ordinary store/load
+        // and its snapshot; unlike a parked bound reference, it must not be replaced by its source.
+        // Mixed-width cells and differing nonzero writes retain the existing raw/conflict paths.
+        bool nativePointer = _ptr == 8 && type is PointerSig;
+        TypeSig vote = type != null && (IsReference(type) || nativePointer || wholeStruct) && !Open(type) && Nameable(type) ? type : _long;
         if (!_frameVotes.TryGetValue(offset, out HashSet<TypeSig>? votes)) _frameVotes[offset] = votes = [];
         votes.Add(vote);
     }
