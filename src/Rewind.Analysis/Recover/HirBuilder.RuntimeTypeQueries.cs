@@ -3,6 +3,7 @@ using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Runtime;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -38,12 +39,14 @@ public sealed partial class HirBuilder
 
     private static bool ReferenceQueryType(TypeSig type, int depth)
     {
-        if (depth > 32 || type.IsVoid || CallingConvention.IsFullySharedPlaceholder(type)) return false;
+        if (depth > 32 || type.IsVoid || type.Definition?.IsByRefLike == true ||
+            type is PrimitiveSig { Element: Il2CppTypeEnum.TypedByRef } ||
+            CallingConvention.IsFullySharedPlaceholder(type)) return false;
         return type switch
         {
             PrimitiveSig => true,
             TypeDefSig t => t.Definition.GenericParameters.Length == 0,
-            GenericParamSig => OnlyOwnParameters(type),
+            GenericParamSig p => (p.Parameter.Flags & 0x20) == 0 && OnlyOwnParameters(type),
             GenericInstSig g => g.Arguments.Length == g.Definition.GenericParameters.Length &&
                 g.Arguments.All(a => ReferenceQueryType(a, depth + 1)),
             SzArraySig a => ReferenceQueryType(a.ElementType, depth + 1),
