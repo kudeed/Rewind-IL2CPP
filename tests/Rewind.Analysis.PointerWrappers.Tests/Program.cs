@@ -59,6 +59,7 @@ internal static class Program
                 "store" => [0xB9000801, 0xD65F03C0], // str w1,[x0,#8]; ret
                 "bits" => [0xCA010000, 0xD65F03C0], // eor x0,x0,x1; ret
                 "alias" => [0xF9400002, 0xF9000001, 0xB9400840, 0xD65F03C0], // old=*slot; *slot=replacement; read old+8
+                "field-alias" => [0xF9400802, 0xF9000801, 0xB9400840, 0xD65F03C0], // old=holder.Value; replace it; read old pointer
                 "getter" => [0xA9BF7BFD, 0x940001FF, 0xB9400800, 0xA8C17BFD, 0xD65F03C0],
                 _ => [0xD65F03C0],
             };
@@ -105,6 +106,8 @@ internal static class Program
                 default: throw new ArgumentException(shape);
             }
             WrapperType = generic ? Model.Sigs.GenericInst(Wrapper, [i4]) : Wrapper.Sig;
+            TypeDef? holder = operation == "field-alias" ? NewType("Holder", false) : null;
+            if (holder != null) AddField(holder, "Value", WrapperType, 16);
             Source = AddField(Owner, "Source", WrapperType, 0, 0x16);
             Calls = AddField(Owner, "Calls", i4, 8, 0x16);
             TypeSig[] args = operation switch
@@ -113,6 +116,7 @@ internal static class Program
                 "store" => [WrapperType, i4],
                 "bits" => [WrapperType, Primitive(Il2CppTypeEnum.U8)],
                 "alias" => [Model.Sigs.ByRef(WrapperType), WrapperType],
+                "field-alias" => [holder!.Sig, WrapperType],
                 _ => [WrapperType],
             };
             Run = new MethodDef { Index = 0, DeclaringType = Owner, Name = "Run", Address = 0x1000,
@@ -216,6 +220,32 @@ internal static class Program
             finally { Marshal.FreeHGlobal(first); Marshal.FreeHGlobal(second); }
         }
     }
+    private static void FieldCaptureClr()
+    {
+        foreach (string shape in new[] { "pointer", "nested" })
+        {
+            var compiled = Compile(new Fixture("field-alias", shape: shape));
+            Type holderType = compiled.Wrapper.Assembly.GetType("Fixture.Holder", true)!;
+            FieldInfo field = holderType.GetField("Value")!;
+            IntPtr first = Marshal.AllocHGlobal(16), second = Marshal.AllocHGlobal(16);
+            try
+            {
+                Marshal.WriteInt64(first, 0); Marshal.WriteInt64(second, 0);
+                Marshal.WriteInt32(first, 12, 100); Marshal.WriteInt32(second, 12, 200);
+                foreach (int value in new[] { 0, 1, -1, int.MinValue, int.MaxValue, 0x12345678 })
+                {
+                    Marshal.WriteInt32(first, 8, value); Marshal.WriteInt32(second, 8, ~value);
+                    object holder = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(holderType);
+                    field.SetValue(holder, Value(compiled.Wrapper, first));
+                    int actual = (int)compiled.Run.Invoke(null, [holder, Value(compiled.Wrapper, second)])!;
+                    Check(actual == value && PointerOf(field.GetValue(holder)!) == second,
+                        "A whole wrapper loaded from a mutable object field retains its original pointer after that field changes");
+                }
+            }
+            finally { Marshal.FreeHGlobal(first); Marshal.FreeHGlobal(second); }
+        }
+    }
+
     private static void GetterAndRejections()
     {
         foreach (bool generic in new[] { false, true })
@@ -265,9 +295,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|all> and/or --report <file>.");
+            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|field-capture-clr|all> and/or --report <file>.");
         }
-        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections };
+        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections, ["field-capture-clr"] = FieldCaptureClr };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
