@@ -55,7 +55,8 @@ internal static class Program
         public readonly ProgramAnalysis Analysis;
         public readonly uint[] Code;
         public Fixture(Il2CppTypeEnum element, uint[] code, bool inherited = false, bool enumeration = false,
-            bool overlapping = false, bool pointer = false, bool mutate = false, bool structure = false)
+            bool overlapping = false, bool pointer = false, bool mutate = false, bool structure = false,
+            bool derivedOverlap = false, bool derivedAdjacent = false)
         {
             Code = code; Image = new Image(code);
             var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
@@ -94,6 +95,9 @@ internal static class Program
             }
             Receiver = inherited ? AddType("Derived") : Owner;
             if (inherited) Receiver.BaseType = Owner.Sig;
+            if (derivedOverlap || derivedAdjacent)
+                Receiver.Fields = [new FieldDef { Index = 3, DeclaringType = Receiver, Name = "derivedField",
+                    Type = scalar, Attrs = 6, Offset = derivedOverlap ? 16 : 16 + Width(element), Token = 0x04000004 }];
             TypeSig input = structure ? Model.Sigs.ByRef(Receiver.Sig) : Receiver.Sig;
             Method = new MethodDef { Index = 0, DeclaringType = Receiver, Name = "Read", Address = 0x1000,
                 Flags = MethodDef.Static | 6, Slot = MethodDef.InvalidSlot, Token = 0x06000001,
@@ -108,7 +112,7 @@ internal static class Program
         public (Type Type, MethodInfo Read, FieldInfo Field) Compile()
         {
             HMethod hir = new MethodPipeline(Analysis).Recover(Method);
-            Check(hir.Problems.Count == 0, "ARM64 field read recovers cleanly: " + HirPrinter.Print(hir));
+            Check(hir.Problems.Count == 0, "ARM64 field read recovers cleanly (" + Receiver.Name + "/" + Field.Type.DisplayName + "): " + HirPrinter.Print(hir));
             var emitter = new AssemblyEmitter(Model); emitter.Build();
             foreach (TypeDef t in Model.Types)
             {
@@ -220,6 +224,21 @@ internal static class Program
         var format = new Fixture(Il2CppTypeEnum.U4, ordinary); format.Image.Kind = Enum.GetValues<ImageFormat>().First(x => x != ImageFormat.Elf);
         Check(format.Direct(1, 3) == null, "Non-ELF image rejected");
     }
+    private static void InheritedBoundaries()
+    {
+        uint[] ordinary = [Load(1, 3), 0xD65F03C0];
+        Check(new Fixture(Il2CppTypeEnum.U4, ordinary, inherited: true).Direct(1, 3) != null,
+            "The base field is accounted for in its own declaring layout");
+        Check(new Fixture(Il2CppTypeEnum.U4, ordinary, inherited: true, derivedAdjacent: true).Direct(1, 3) != null,
+            "A nonoverlapping derived field does not prevent a proved base slice");
+        Check(new Fixture(Il2CppTypeEnum.U4, ordinary, inherited: true, derivedOverlap: true).Direct(1, 3) == null,
+            "An overlapping derived alias rejects the base-field slice");
+        Check(new Fixture(Il2CppTypeEnum.U4, ordinary, inherited: true, overlapping: true).Direct(1, 3) == null,
+            "An overlapping base alias rejects the inherited slice");
+        var unknown = new Fixture(Il2CppTypeEnum.U4, ordinary, inherited: true);
+        unknown.Field.Offset = -1;
+        Check(unknown.Direct(1, 3) == null, "An unknown ancestor layout is not guessed");
+    }
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -229,7 +248,7 @@ internal static class Program
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
             else throw new ArgumentException("Expected --group NAME and/or --report FILE");
         }
-        var groups = new Dictionary<string, Action> { ["field-slices-clr"] = Clr, ["field-slices-boundaries"] = Boundaries };
+        var groups = new Dictionary<string, Action> { ["field-slices-clr"] = Clr, ["field-slices-boundaries"] = Boundaries, ["inherited-field-boundaries"] = InheritedBoundaries };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

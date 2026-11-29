@@ -28,21 +28,36 @@ public sealed partial class HirBuilder
 
         TypeLayout layout = _p.Layouts.Of(ownerType);
         if (!layout.Known || field.Offset < 0 || (long)field.Offset + field.Size > layout.Size) return null;
-        // A read/modify/write addresses the whole containing field. Reject an overlapping alias anywhere
-        // in that field, even if the original narrow store itself does not touch the alias.
-        int covering = 0;
-        foreach (FieldSlot other in layout.Fields)
+        // FieldAt searches base classes, while TypeLayout.Fields contains only the fields declared at
+        // that level. Prove the whole hierarchy: a derived or base alias must not overlap the containing
+        // field, and the emitted field must retain its actual (possibly instantiated) declaring type.
+        int covering = 0, depth = 0;
+        TypeSig? declaring = null, level = ownerType;
+        var visited = new HashSet<TypeDef>();
+        while (level != null)
         {
-            if (other.Offset >= (long)field.Offset + field.Size ||
-                (long)other.Offset + other.Size <= field.Offset) continue;
-            if (!ReferenceEquals(other.Field, field.Field) || other.Offset != field.Offset ||
-                other.Size != field.Size || other.Type.Key != field.Type.Key || ++covering != 1)
-                return null;
+            if (++depth > 16 || Open(level) || level.Definition is not { } definition ||
+                !visited.Add(definition)) return null;
+            TypeLayout current = _p.Layouts.Of(level);
+            if (!current.Known) return null;
+            foreach (FieldSlot other in current.Fields)
+            {
+                if (other.Offset < 0 || other.Size <= 0 || (long)other.Offset + other.Size > current.Size)
+                    return null;
+                if (other.Offset >= (long)field.Offset + field.Size ||
+                    (long)other.Offset + other.Size <= field.Offset) continue;
+                if (!ReferenceEquals(other.Field, field.Field) || other.Offset != field.Offset ||
+                    other.Size != field.Size || other.Type.Key != field.Type.Key || ++covering != 1)
+                    return null;
+                declaring = level;
+            }
+            level = definition.IsValueType || definition.BaseType == null ? null :
+                _m.Sigs.Substitute(definition.BaseType, level is GenericInstSig g ? g.Arguments : [], []);
         }
-        if (covering != 1) return null;
+        if (covering != 1 || declaring == null) return null;
         return new PartialScalarStore(new HField
         {
-            Object = owner, Field = field.Field, DeclaringType = ownerType, Type = field.Type
+            Object = owner, Field = field.Field, DeclaringType = declaring, Type = field.Type
         }, scalar, field.Size, offset - field.Offset, size);
     }
 
