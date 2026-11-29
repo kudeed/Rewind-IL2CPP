@@ -313,10 +313,26 @@ internal static partial class StrictNativeAliases
     private static bool SameIncoming(Node node, Node expected, HashSet<Node> open)
     {
         if (ReferenceEquals(node, expected)) return true;
-        if (node.Op != Op.Phi || node.In.Length == 0 || !open.Add(node)) return false;
-        bool same = node.In.All(n => SameIncoming(n, expected, open));
-        open.Remove(node);
-        return same;
+        if (node.Type != expected.Type || node.Aux != null || open.Count >= 64 || !open.Add(node)) return false;
+        try
+        {
+            if (node.Op == Op.Phi && node.In.Length != 0)
+                return node.In.All(n => SameIncoming(n, expected, open));
+            // Stack promotion can expose the exact halves of a saved scalar FP register after the initial
+            // IrBuilder construction. Recognize only these two bit identities; never infer restoration from
+            // a shared source address, a partial-width load, arbitrary arithmetic or a merely similar lane.
+            if (node is not { Op: Op.Trunc, Type: VT.I32, In.Length: 1 }) return false;
+            Node bits = node.In[0];
+            int lane = 1;
+            if (bits is { Op: Op.ShrU, Type: VT.I64, In.Length: 2 } shifted)
+            {
+                if (shifted.In[1] is not { Op: Op.Const, Type: VT.I8, Imm: 32 }) return false;
+                bits = shifted.In[0]; lane = 0;
+            }
+            return bits is { Op: Op.Concat, Type: VT.I64, In.Length: 2 } &&
+                bits.In.All(n => n.Type == VT.I32) && SameIncoming(bits.In[lane], expected, open);
+        }
+        finally { open.Remove(node); }
     }
 
     private static bool KnownCall(ProgramAnalysis program, Node node, bool allowInitialization)

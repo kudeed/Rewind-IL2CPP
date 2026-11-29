@@ -172,6 +172,23 @@ internal static class Program
         var floatingSave = new Fixture(candidate:
             [SubSp(16), 0xFD0003E8, 0x1E604008, Add(0, 0, 1), 0xFD4003E8, AddSp(16), Ret]);
         Check(Prove(floatingSave, out string fpWhy), "Actual scalar FP save/clobber/restore preserves both incoming d8 lanes: " + fpWhy);
+        var shortRestore = new Fixture(candidate:
+            [SubSp(16), 0xFD0003E8, 0x1E604008, Add(0, 0, 1), 0xBD4003E8, AddSp(16), Ret]);
+        Check(!Prove(shortRestore, out _), "A scalar single-precision restore cannot preserve the saved high d8 lane");
+        var lanes = new Function { Regs = RegisterModel.Arm64 };
+        var lb = new Block { Id = 0 }; lanes.Blocks.Add(lb);
+        Node lo = Parameter(lanes, 66, VT.I32), hi = Parameter(lanes, 67, VT.I32);
+        Node packed = N(lanes, lb, Op.Concat, VT.I64, hi, lo);
+        Node low = N(lanes, lb, Op.Trunc, VT.I32, packed);
+        Node shift = N(lanes, lb, Op.ShrU, VT.I64, packed, Leaf(lanes, Op.Const, VT.I8, 32));
+        Node high = N(lanes, lb, Op.Trunc, VT.I32, shift);
+        bool Incoming(Node value, Node expected) => (bool)Invoke("SameIncoming", value, expected, new HashSet<Node>())!;
+        Check(Incoming(low, lo) && Incoming(high, hi), "Only exact low/high bit projections identify the corresponding saved lanes");
+        Check(!Incoming(low, hi) && !Incoming(high, lo), "Swapped saved lanes are not restoration");
+        shift.In[1].Imm = 31;
+        Check(!Incoming(high, hi), "A nearby right-shift count is not an exact saved high lane");
+        shift.In[1].Imm = 32; packed.In[0].Type = VT.I64;
+        Check(!Incoming(low, lo), "A concat with a malformed lane width cannot prove restoration");
         var plain = new Fixture();
         Function ordinary = new A64Lifter(plain.Analysis.Context).Lift(0x1000);
         var proofLifter = (A64Lifter)typeof(A64Lifter).GetConstructor(All, null, [typeof(ILiftContext), typeof(bool)], null)!
