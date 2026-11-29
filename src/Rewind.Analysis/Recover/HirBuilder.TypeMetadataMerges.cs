@@ -16,7 +16,7 @@ public sealed partial class HirBuilder
         {
             if (phi.Dead || !_phiVar.ContainsKey(phi)) continue;
             Sem? meaning = MergedMetadata(phi);
-            if (meaning is not (SObjKlass or SDepth or SHierarchy or SHierarchyEntry)) continue;
+            if (meaning is not (SObjKlass or SDepth or SHierarchy or SHierarchyEntry or SInterfaceEntry or SVTable)) continue;
             _sem[phi] = meaning;
             _refinedTypeMetadataPhis.Add(phi);
         }

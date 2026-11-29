@@ -38,6 +38,10 @@ public sealed partial class HirBuilder
                 result = MetadataPhiMeaning(node, active, ref budget, depth);
             else if (width && MetadataMeaning(node.In[0], active, ref budget, depth + 1) is SDepth depthValue)
                 result = depthValue;
+            else if (node is { Op: Op.Idiom, In.Length: 3, Imm: (long)IdiomKind.InterfaceEntry,
+                         Aux: TypeSig { Definition.IsInterface: true } face } &&
+                     node.Type == pointer && node.In[2].IsConst && node.In[2].UImm <= ushort.MaxValue)
+                result = new SInterfaceEntry(node.In[0], face, (int)node.In[2].UImm);
             else if (node.Op == Op.SlotValue && node.Type == pointer && node.In.Length == 0)
             {
                 Sem slot = SlotSem(node);
@@ -142,6 +146,8 @@ public sealed partial class HirBuilder
     {
         switch (descriptor)
         {
+            case SInterfaceEntry entry when offset == 0 || offset == _ptr:
+                return new SVTable(entry.Object, entry.Slot, offset != 0) { Interface = entry.Interface };
             case SKlass klass when offset == _p.Klass.TypeHierarchyDepth:
                 return new SDepth(klass.Type, null);
             case SObjKlass klass when offset == _p.Klass.TypeHierarchyDepth:
@@ -178,7 +184,7 @@ public sealed partial class HirBuilder
 
     private static bool MetadataIdentity(Sem meaning) => meaning is
         SKlass or SMethod or SMethodCode or SRgctx or SType or SFieldInfo or SConstrained or
-        SObjKlass or SDepth or SHierarchy or SHierarchyEntry;
+        SObjKlass or SDepth or SHierarchy or SHierarchyEntry or SInterfaceEntry or SVTable;
 
     private static bool SameMetadata(Sem left, Sem right)
     {
@@ -189,6 +195,10 @@ public sealed partial class HirBuilder
             Arguments(a?.MethodArguments ?? [], b?.MethodArguments ?? []);
         return (left, right) switch
         {
+            (SInterfaceEntry a, SInterfaceEntry b) => ReferenceEquals(a.Object, b.Object) &&
+                ReferenceEquals(a.Interface, b.Interface) && a.Slot == b.Slot,
+            (SVTable a, SVTable b) => ReferenceEquals(a.Object, b.Object) &&
+                ReferenceEquals(a.Interface, b.Interface) && a.Slot == b.Slot && a.MethodInfo == b.MethodInfo,
             (SKlass a, SKlass b) => ReferenceEquals(a.Type, b.Type),
             (SObjKlass a, SObjKlass b) => ReferenceEquals(a.Object, b.Object),
             (SHierarchy a, SHierarchy b) => ReferenceEquals(a.Object, b.Object),

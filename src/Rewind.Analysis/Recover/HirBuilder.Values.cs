@@ -95,7 +95,8 @@ public sealed partial class HirBuilder
                 return SJunk.Instance;
             case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.InterfaceEntry:
             {
-                if (EvalKlass(n.In[1]) is not { } iface || !n.In[2].IsConst)
+                if ((n.Aux as TypeSig ?? EvalKlass(n.In[1])) is not { Definition.IsInterface: true } iface ||
+                    !n.In[2].IsConst || n.In[2].UImm > ushort.MaxValue)
                 {
                     Problem("interface of a dispatch not recovered");
                     return SJunk.Instance;

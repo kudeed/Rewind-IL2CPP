@@ -57,6 +57,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _slotValues.Clear();
         _lazyTargets.Clear();
         RememberReferenceReinterpretations();
+        RememberInterfaceDispatchTypes();
         if (ExpandLookupTables()) ApplyReplacements();
         RemoveStackProtectionChecks(escapeExtent);
         _initializationCfg = null;
@@ -1291,6 +1292,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
                 Node idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
                 idiom.Imm = (long)IdiomKind.InterfaceEntry;
+                idiom.Aux = DispatchInterface(call, iface);
                 idiom.Addr = call.Addr;
 
                 if (TryCollapseRegion(slow, call, result, idiom))
