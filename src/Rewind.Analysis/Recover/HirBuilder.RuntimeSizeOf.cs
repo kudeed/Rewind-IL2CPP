@@ -20,13 +20,15 @@ public sealed partial class HirBuilder
             node.In.Length != 1 || address.Base == null || address.Index != null || address.Scale < 0 ||
             address.Offset != _p.Klass.StackSlotSize || !RuntimeSizeType(type))
             return null;
-        // The IR does not distinguish acquire/atomic loads. Only an ordinary ARM64 LDR W may lose
-        // its runtime metadata location here; barriers and initialization calls remain independent IR.
+        // The IR does not distinguish acquire/atomic loads. Only an ordinary ARM64 LDR W or LDRSW
+        // may lose its metadata location here. Both read these same 32 bits; LDRSW's separate SExt
+        // remains in the IR and emits conv.i8, preserving signed int32 interpretation of the size bits.
+        // Barriers and initialization calls remain independent IR.
         NativeImage image = _m.Image;
         if (image.Format != ImageFormat.Elf || image.Arch != CpuArch.Arm64 ||
             node.Addr < _fn.Address || node.Addr >= _fn.End || _fn.End - node.Addr < 4 ||
             (node.Addr & 3) != 0 || !image.TrySpan(node.Addr, 4, out _) ||
-            (image.U32(node.Addr) & 0xFFC00000u) != 0xB9400000u)
+            (image.U32(node.Addr) & 0xFFC00000u) is not (0xB9400000u or 0xB9800000u))
             return null;
         long offset = 0;
         int bases = 0, budget = 64;
