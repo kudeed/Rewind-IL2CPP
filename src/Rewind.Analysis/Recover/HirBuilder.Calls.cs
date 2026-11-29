@@ -2263,7 +2263,8 @@ public sealed partial class HirBuilder
                 return;
             }
         }
-        if (!RequestMixedCallPrefixSplit(call, targetNode)) RequestVirtualCallSplit(call, targetNode);
+        if (!RequestMixedCallPrefixSplit(call, targetNode) && !RequestLoopCallPrefixSplit(call, targetNode))
+            RequestVirtualCallSplit(call, targetNode);
         Sem target = Eval(targetNode);
 
         if (target is SGenericVirtualCode genericVirtual && EmitGenericVirtualCall(call, genericVirtual, tail)) return;

@@ -25,8 +25,19 @@ public static partial class ClassMerges
                 ReferenceEquals(source, call)) end++;
             if (end >= block.Nodes.Count || block.Terminator == null) continue;
             var prefix = block.Phis.Concat(block.Nodes.Take(end)).Where(n => !n.Dead).ToHashSet();
+            var cfg = new Cfg(fn);
+            int[] backEdges = Enumerable.Range(0, block.Preds.Count)
+                .Where(i => cfg.Dominates(block, block.Preds[i])).ToArray();
+            if (backEdges.Length != 0 && (backEdges.Length != 1 || block.Preds.Count != 2)) continue;
+            // A prefix definition used by a header phi on a backedge denotes the PREVIOUS
+            // iteration. Carry it through the continuation even if it has no other outside use.
+            if (block.Phis.Any(phi => !phi.Dead && Enumerable.Range(0, phi.In.Length).Any(edge =>
+                !backEdges.Contains(edge) && prefix.Contains(phi.In[edge])))) continue;
+            bool Carried(Node value) => block.Phis.Any(phi => !phi.Dead &&
+                backEdges.Any(edge => ReferenceEquals(phi.In[edge], value)));
             Dictionary<Node, List<Node>> uses = DeadCode.Uses(fn);
-            Node[] outputs = prefix.Where(n => uses.TryGetValue(n, out var users) && users.Any(u => !prefix.Contains(u))).ToArray();
+            Node[] outputs = prefix.Where(n => Carried(n) ||
+                uses.TryGetValue(n, out var users) && users.Any(u => !prefix.Contains(u))).ToArray();
             int cost = (block.Preds.Count - 1) * end + outputs.Length;
             if (outputs.Length > MaxNodes || cost > budget || outputs.Any(n => n.IsTerminator || n.Type == VT.None) ||
                 uses.TryGetValue(call, out var callUsers) && callUsers.Any(u => !prefix.Contains(u))) continue;
@@ -46,6 +57,13 @@ public static partial class ClassMerges
                 if (!prefix.Contains(node))
                     for (int input = 0; input < node.In.Length; input++)
                         if (replacements.TryGetValue(node.In[input], out Node? merged)) node.In[input] = merged;
+            // Unlike ordinary prefix uses, loop-carried phi inputs must use the merged result
+            // from the preceding iteration. Leaving the old definition here would make a clone
+            // reuse only the entry call's value on every subsequent iteration.
+            foreach (Node phi in block.Phis)
+                if (!phi.Dead)
+                    foreach (int edge in backEdges)
+                        if (replacements.TryGetValue(phi.In[edge], out Node? previous)) phi.In[edge] = previous;
             continuation.Nodes.AddRange(block.Nodes.Skip(end));
             foreach (Node node in continuation.Nodes) node.Block = continuation;
             block.Nodes.RemoveRange(end, block.Nodes.Count - end);
