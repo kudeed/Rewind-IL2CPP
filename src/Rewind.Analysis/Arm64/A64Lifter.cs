@@ -69,6 +69,8 @@ public sealed partial class A64Lifter : IMachineLifter
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
         _gates.Clear();
+        _outlineCalls.Clear();
+        _outlineReturns.Clear();
         _landings.Clear();
         _decided.Clear();
         _deferredConditions.Clear();
@@ -105,6 +107,7 @@ public sealed partial class A64Lifter : IMachineLifter
                 }
         }
         if (table != null && !PlanRegions(table, pads, rawOf, blockAt)) return null;
+        if (table == null) ExpandOutline(cfg, rawOf);
 
         // A function whose first instruction is also a jump target needs a separate entry block.
         if (_fn.Blocks[0].Preds.Count != 0)
@@ -707,6 +710,20 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private void AfterCall(Node call, CallShape? shape, CallReturn returns)
     {
+        // Some complete runtime leaves follow a narrower physical contract than the public ABI.
+        // Keep untouched SSA values (including SIMD lanes) instead of inventing return values.
+        // The Call effect remains in the IR: this does not authorize removing a GC barrier.
+        // Result-bearing or unknown signatures cannot use this void-only preservation contract.
+        if (returns == CallReturn.Void && shape?.Arm64Clobbers is { } exact)
+        {
+            for (int r = 0; r <= 30; r++)
+                if (r == 30 || (exact.IntegerRegisters & (1U << r)) != 0) SetVar(r, _b.Undef(VT.I64));
+            for (int v = 0; v < 32; v++)
+                if ((exact.VectorRegisters & (1U << v)) != 0)
+                    for (int lane = 0; lane < 4; lane++) SetLane(v, lane, _b.Undef(VT.I32));
+            if (exact.Flags) SetVar(VarFlags, _b.Undef(VT.Flags));
+            return;
+        }
         Node Proj(int which, VT type)
         {
             Node p = _b.Raw(Op.Proj, type, call);
@@ -719,7 +736,9 @@ public sealed partial class A64Lifter : IMachineLifter
         // one FP result here irreversibly turns the other members into Undef.
         int ints = shape?.IntResults ?? 1, floats = any ? 4 : shape?.FloatResults ?? 1;
         SetVar(0, any || returns == CallReturn.Integer ? Proj(CallResult.IntReturn, VT.I64) : _b.Undef(VT.I64));
-        SetVar(1, ints >= 2 && returns == CallReturn.Integer ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
+        // A yet-unresolved managed dispatch may return a two-GPR aggregate. Preserve the possible x1
+        // lane until its actual ABI is bound, just as the unknown HFA lanes below are retained.
+        SetVar(1, any || ints >= 2 && returns == CallReturn.Integer ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
         for (int r = 2; r <= 18; r++) SetVar(r, _b.Undef(VT.I64));
         SetVar(30, _b.Undef(VT.I64));
         bool floating = any || returns is CallReturn.Float or CallReturn.Double;
@@ -845,6 +864,13 @@ public sealed partial class A64Lifter : IMachineLifter
                 sw.Aux = new List<Block>(block.Succs);
                 return true;
             }
+            case BlockEnd.InlinedCall when _outlineCalls.TryGetValue(block, out ulong continuation):
+                SetVar(30, C(VT.I64, (long)continuation));
+                _b.Raw(Op.Jump, VT.None);
+                return true;
+            case BlockEnd.Return when _outlineReturns.Contains(block):
+                _b.Raw(Op.Jump, VT.None);
+                return true;
             case BlockEnd.Return:
                 _b.Raw(Op.Return, VT.None, ReturnValues());
                 return true;

@@ -9,6 +9,10 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 internal static class Arm64MarkOnlyWriteBarrierShape
 {
+    // The exact Matches body writes only x8-x12. Its exclusive loop uses no flag-setting,
+    // SIMD/FP, stack or nested-call instruction. BL still overwrites LR in the caller.
+    internal static readonly A64CallClobbers Clobbers = new(
+        (1U << 8) | (1U << 9) | (1U << 10) | (1U << 11) | (1U << 12), 0, false);
     internal static bool HasCompleteAliasExtent(IEnumerable<FunctionRange> functions, ulong start)
     {
         bool found = false;

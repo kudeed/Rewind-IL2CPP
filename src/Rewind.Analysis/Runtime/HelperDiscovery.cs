@@ -115,6 +115,8 @@ public static class HelperDiscovery
         var lines = new List<string>();
         if (HelperShapes.Identify(model, context, index, helpers) is { } shapes) lines.Add(shapes);
         if (HelperRoles.Identify(model, context, index, helpers) is { } roles) lines.Add(roles);
+        int managedIsInst = Arm64ManagedIsInstShape.Add(model, context, helpers);
+        if (managedIsInst != 0) lines.Add($"complete ARM64 IsInst contracts at {managedIsInst} addresses; caller class-target proof required");
         return lines;
     }
 }

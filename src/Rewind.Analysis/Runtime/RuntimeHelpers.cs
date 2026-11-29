@@ -105,6 +105,8 @@ public enum HelperKind
     MethodVirtualCallPointer,
     /// <summary>Complete rank-two eight-byte element getter; caller must prove reference element and canonical indices.</summary>
     RectangularArrayGetAt,
+    /// <summary>Native IsInst with COM fallback; only a proved closed managed class target may be lowered.</summary>
+    ManagedClassIsInst,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -122,6 +124,8 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool ArrayAccessFreshObjectStore { get; init; }
     /// <summary>One-argument native mark-only helper; keep opaque until a typed managed store witnesses it.</summary>
     public bool ManagedStoreBarrierOnly { get; init; }
+    /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
+    public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }
 
 /// <summary>Maps function addresses to the runtime helpers they implement.</summary>

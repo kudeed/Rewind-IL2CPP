@@ -310,7 +310,8 @@ public sealed class ProgramAnalysis
         {
             if (_inlinable.TryGetValue(target, out bool known)) return known;
             if (Environment.GetEnvironmentVariable("REWIND_NO_INLINE") == "1") return _inlinable[target] = false;
-            bool result = ((Model.Image.SectionAt(target) is { Name: "il2cpp", IsExecutable: true } && SizeBound(target) <= 2048) || IsPlainLeaf(target)) &&
+            bool result = ((Model.Image.SectionAt(target) is { Name: "il2cpp", IsExecutable: true } && SizeBound(target) <= 2048) || IsPlainLeaf(target) ||
+                           (Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 && Arm64.Arm64OutlinedBody.Read(Context, target) != null)) &&
                           !Context.NoReturn.Contains(target) && Helpers.At(target) == null &&
                           ExceptionInfo(target) == null && (Resolve(target) is { IsManaged: false, Helper: null } || IsHeaderLeafCopy(target));
             return _inlinable[target] = result;
@@ -764,8 +765,11 @@ public sealed class ProgramAnalysis
             shape = new CallShape
             {
                 Count = n, IsFloat = new bool[Math.Max(4, n)], IsDouble = new bool[Math.Max(4, n)],
-                // Preserve all possible return lanes until the typed-store barrier gate accepts or rejects the call.
-                Returns = helper.ManagedStoreBarrierOnly ? CallReturn.Unknown : helper.ReturnsValue ? CallReturn.Integer : CallReturn.Void,
+                // A complete mark-only body has no result and preserves its unwritten machine registers.
+                // A name-only/older mark-only classification keeps the conservative unknown-return path.
+                Returns = helper.ManagedStoreBarrierOnly && helper.Arm64Clobbers == null
+                    ? CallReturn.Unknown : helper.ReturnsValue ? CallReturn.Integer : CallReturn.Void,
+                Arm64Clobbers = helper.Arm64Clobbers,
             };
         }
         else
@@ -831,6 +835,7 @@ public sealed class ProgramAnalysis
             else slots.Add(new ArgSlot(ArgSlotKind.Stack, stack++));
         }
         _ = regs;
-        return new CallShape { Count = shape.Count, IsFloat = shape.IsFloat, IsDouble = shape.IsDouble, Returns = shape.Returns, Slots = slots };
+        return new CallShape { Count = shape.Count, IsFloat = shape.IsFloat, IsDouble = shape.IsDouble,
+            Returns = shape.Returns, Slots = slots, Arm64Clobbers = shape.Arm64Clobbers };
     }
 }

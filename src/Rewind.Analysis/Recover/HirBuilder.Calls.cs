@@ -2888,6 +2888,9 @@ public sealed partial class HirBuilder
                 Emit(new HAssign(cosineAt, MathCall("Cos", helper.IsDouble, new HLocal(x) { Type = type })), call.Addr);
                 return;
             }
+            case HelperKind.ManagedClassIsInst:
+                if (TryManagedClassIsInst(call, a0, a1, tail)) return;
+                break;
             case HelperKind.IsInst:
             {
                 TypeSig? type = a1 != null ? EvalKlass(a1) : null;

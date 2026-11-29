@@ -1,6 +1,7 @@
 // Modified by xob0t (2026): stack arguments of calls to targets not yet known, switches through byte-indexed jump tables, jump-table registers dead after the jump, volatile registers a direct callee leaves alone kept across the call.
 using Iced.Intel;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Arm64;
 using Rewind.Binary;
 
 namespace Rewind.Analysis.X64;
@@ -22,6 +23,8 @@ public sealed class CallShape
     public List<ArgSlot>? Slots;
     /// <summary>AArch64: how many integer (x0, x1) and floating-point (v0-v3) registers the result arrives in.</summary>
     public int IntResults = 1, FloatResults = 1;
+    /// <summary>Exact physical writes of a proved complete ARM64 void callee; absent for ordinary/unknown calls.</summary>
+    public A64CallClobbers? Arm64Clobbers;
 }
 
 /// <summary>Turns a machine's code into SSA IR, one function at a time.</summary>

@@ -99,7 +99,8 @@ internal static class Arm64ExportHelperShapes
         }
         if (Arm64MarkOnlyWriteBarrierShape.Identify(exports, body) is { } dirty)
             found[dirty] = new HelperInfo(HelperKind.WriteBarrier, 1, false, false,
-                "one-argument mark-only GC barrier (managed-store proof required)") { ManagedStoreBarrierOnly = true };
+                "one-argument mark-only GC barrier (managed-store proof required)")
+            { ManagedStoreBarrierOnly = true, Arm64Clobbers = Arm64MarkOnlyWriteBarrierShape.Clobbers };
         for (int pass = 0; pass < 8; pass++)
         {
             int before = found.Count;

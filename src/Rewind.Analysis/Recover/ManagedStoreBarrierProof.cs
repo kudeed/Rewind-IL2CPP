@@ -27,7 +27,7 @@ internal static class ManagedStoreBarrierProof
             call.Op == Op.TailCall && !managedVoid || call.Block is not { } block ||
             witness.Store.Dead || !ReferenceEquals(witness.Store.Block, block) ||
             witness.Store.Op != Op.Store || witness.Store.In.Length != 2 ||
-            !ReferenceEquals(witness.Store.In[0], witness.Address) || !ReferenceEquals(witness.Address, address) ||
+            !ReferenceEquals(witness.Store.In[0], witness.Address) || !SameAddress(witness.Address, address) ||
             !ReferenceEquals(witness.Store.In[1], witness.StoredValue) || witness.StoredValue.Type != VT.I64 ||
             !ReferenceEquals(witness.Assignment.Target, witness.Target) ||
             !ReferenceEquals(witness.Assignment.Value, witness.Value) || !ReferenceLocation(witness.Target) ||
@@ -41,6 +41,21 @@ internal static class ManagedStoreBarrierProof
         foreach (Node n in block.Nodes)
             if (n.Op == Op.Proj && n.In.Length == 1 && ReferenceEquals(n.In[0], call) && used(n)) return false;
         return true;
+    }
+
+    // STR [base,#offset] and a separately emitted ADD base,#offset name the same slot but need
+    // not share an IR node. Compare only bounded 64-bit add/sub trees and literal bits. Reads,
+    // phis, conversions, opaque nodes and different SSA leaves are never equated by shape.
+    private static bool SameAddress(Node first, Node second, int depth = 0)
+    {
+        if (ReferenceEquals(first, second)) return true;
+        if (depth >= 12 || first.Dead || second.Dead || first.Type != VT.I64 || second.Type != VT.I64 ||
+            first.Op != second.Op) return false;
+        if (first.Op == Op.Const) return first.In.Length == 0 && second.In.Length == 0 && first.UImm == second.UImm;
+        if (first.Op is not (Op.Add or Op.Sub) || first.In.Length != 2 || second.In.Length != 2) return false;
+        bool direct = SameAddress(first.In[0], second.In[0], depth + 1) && SameAddress(first.In[1], second.In[1], depth + 1);
+        return direct || first.Op == Op.Add &&
+            SameAddress(first.In[0], second.In[1], depth + 1) && SameAddress(first.In[1], second.In[0], depth + 1);
     }
 
     private static bool SameType(TypeSig? first, TypeSig? second) =>
