@@ -574,7 +574,7 @@ public sealed class BodyEmitter
 
         private void Index(HExpr e)
         {
-            // A constant is the 32-bit number the instruction takes, whatever width the machine code had it in:
+            // Small constants fit the instruction's int32 input without losing any native index bits:
             // "new T[5] { ... }" is known by it.
             long? constant = e is HConst { Value: var value } ? value switch
             {
@@ -588,7 +588,14 @@ public sealed class BodyEmitter
                 return;
             }
             Value(e);
-            if (Bits(e.Type) == 64) _il.Emit(OpCodes.Conv_I4);
+            if (Bits(e.Type) == 64)
+            {
+                // ldelem/stelem/ldelema/newarr take native int as well as int32. Truncating a native
+                // 64-bit index can turn an out-of-range value such as 2^32 into the valid index zero.
+                if (_model.Image.PointerSize != 8)
+                    throw new CannotEmit("64-bit array index has no lossless native-width representation");
+                _il.Emit(OpCodes.Conv_I);
+            }
         }
 
         private static readonly bool WideIndexConstants = Environment.GetEnvironmentVariable("REWIND_WIDE_INDEX_CONSTANTS") != null;
