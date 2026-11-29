@@ -239,6 +239,16 @@ public sealed partial class HirBuilder
             ReferenceEquals(_block.Nodes[at], call) &&
             TestedType(old) is { Definition: { IsInterface: false, IsValueType: false } } tested &&
             UnusedReceiverProof.ClosedSignature(tested) && IsAssignable(tested, expected)) return false;
+        // An unused physical receiver may carry a loop's scratch values, even when its chosen
+        // phi local happened to be declared as this class. Check the complete receiver-only graph
+        // before that apparent type makes it look like an ordinary managed object read.
+        if (old != null && OwnReceiverHasClosedBase(expected) &&
+            UnusedReceiverPhiCycle(old, call, method, abi) && NativeReceiverUnused(method, abi))
+        {
+            receiver = new HArg(-1) { Type = expected };
+            direct = true;
+            return true;
+        }
         if (actual != null && (IsAssignable(actual, expected) || IsReferenceWrapper(actual)))
         {
             // A proved forwarding chain must keep its native direct calls internally as well. Only the
