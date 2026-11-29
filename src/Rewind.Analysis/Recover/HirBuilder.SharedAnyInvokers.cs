@@ -41,7 +41,7 @@ public sealed partial class HirBuilder
             guard.Succs.Count != 2 || guard.Succs[0] == guard.Succs[1] ||
             guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch ||
             branch.In[0] is not { In.Length: 2, Type: VT.I1, Aux: null } condition ||
-            condition.Op is not (Op.CmpLtS or Op.CmpGeS) || !condition.In[1].IsConstValue(0) ||
+            condition.Op != Op.CmpLtS || !condition.In[1].IsConstValue(0) ||
             condition.In[0] is not { Op: Op.Load, Type: VT.I32, In.Length: 1 } flags ||
             flags.Block != guard || condition.Block != guard || !SharedAnyOrdinaryRead(flags) ||
             !OnlyLiveUser(flags, condition) || !OnlyLiveUser(condition, branch) ||
@@ -152,7 +152,9 @@ public sealed partial class HirBuilder
         return true;
     }
 
-    private readonly HashSet<Node> _invokerOutputWrites = [];
+    private sealed record InvokerOutputWrite(CallInfo Info, Node[] Inputs, ArgSlot[] Slots,
+        Node Result, Block Block);
+    private readonly Dictionary<Node, InvokerOutputWrite> _invokerOutputWrites = [];
 
     // A compiler result buffer is an output even if the full-sharing callee physically receives that
     // buffer. This says nothing about retention. Keep the separate register-result proof for that.
@@ -160,7 +162,9 @@ public sealed partial class HirBuilder
     // reads through argv cannot turn an overlapping input into an apparent write-only result.
     private void RememberInvokerOutputWrite(InvokerPlan plan)
     {
-        if (plan.Result is not { Frame: int at } result || result.Type.ContainsGenericParameter ||
+        if (plan.Call.Aux is not CallInfo info || plan.Call.Block is not { } block ||
+            IntAt(plan.Call, plan.Protocol.ResultPosition) is not { } output ||
+            plan.Result is not { Frame: int at } result || result.Type.ContainsGenericParameter ||
             !RuntimeIndependentStorage(result.Type, unmanaged: true) ||
             _p.Layouts.SizeOf(result.Type) is not { Known: true, Size: > 0 } size) return;
         bool Disjoint(Node pointer, TypeSig type)
@@ -185,13 +189,17 @@ public sealed partial class HirBuilder
         if (plan.ReceiverStorage != null &&
             (IntAt(plan.Call, plan.Protocol.ReceiverPosition) is not { } receiver ||
                 !Disjoint(receiver, plan.ReceiverStorage.Type))) return;
-        _invokerOutputWrites.Add(plan.Call);
+        _invokerOutputWrites[plan.Call] = new(info, plan.Call.In.ToArray(), info.Slots.ToArray(), output, block);
     }
 
     internal bool TryInvokerOutputWrite(Node call, int input)
     {
-        if (!_invokerOutputWrites.Contains(call) || !TryInvokerVectorExtent(call, input, out int bytes) ||
+        if (call.Dead || call.Op != Op.Call || !_invokerOutputWrites.TryGetValue(call, out InvokerOutputWrite? proof) ||
+            !ReferenceEquals(call.Aux, proof.Info) || !ReferenceEquals(call.Block, proof.Block) ||
+            !proof.Block.Nodes.Contains(call) || !call.In.SequenceEqual(proof.Inputs) ||
+            !proof.Info.Slots.SequenceEqual(proof.Slots) || !TryInvokerVectorExtent(call, input, out int bytes) ||
             (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is not { } protocol ||
+            !ReferenceEquals(IntAt(call, protocol.ResultPosition), proof.Result) ||
             call.Aux is not CallInfo info || info.Slots[input] != new ArgSlot(ArgSlotKind.IntReg, protocol.ResultPosition) ||
             !_methodInfoInvokers.TryGetValue(call, out HCall? managed) ||
             !_methodInfoInvokerResults.TryGetValue(call, out HExpr? result) ||
