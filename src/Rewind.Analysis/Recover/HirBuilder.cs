@@ -1942,7 +1942,7 @@ public sealed partial class HirBuilder
                 default:
                     if (_uncheckedDelegateParts.Contains(n)) break; // private unchecked delegate protocol
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
-                    if (EmitDynamicByteBuffer(n)) break;
+                    if (EmitFixedStackAllocation(n) || EmitDynamicByteBuffer(n)) break;
                     if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
                     if (_materialize.Contains(n)) Materialize(n);
                     break;

@@ -307,7 +307,7 @@ public sealed partial class HirBuilder
     {
         if (size is not (1 or 2 or 4 or 8) || IndexedFrameAddress(address, size) is not { } pointer) return null;
         TypeSig type = TypeForBits(VTExtensions.IntOfBytes(size));
-        return new PLocation(new HDeref(new HConv(HConvKind.U, pointer) { Type = _m.Sigs.Pointer(type) }) { Type = type }, type);
+        return new PLocation(new HDeref(new HConv(HConvKind.U, pointer) { Type = _m.Sigs.Pointer(type) }) { Type = type, Unaligned = true }, type);
     }
 
     private void ShareIndexedFrameStorage()
@@ -328,7 +328,7 @@ public sealed partial class HirBuilder
                 continue;
             }
             HExpr pointer = IndexedFramePointer(buffer, new HConst((long)key.Offset, _long));
-            locations[variable] = new HDeref(new HConv(HConvKind.U, pointer) { Type = _m.Sigs.Pointer(variable.Type) }) { Type = variable.Type };
+            locations[variable] = new HDeref(new HConv(HConvKind.U, pointer) { Type = _m.Sigs.Pointer(variable.Type) }) { Type = variable.Type, Unaligned = true };
             removed.Add(key);
         }
         foreach (HBlock block in _h.Blocks)

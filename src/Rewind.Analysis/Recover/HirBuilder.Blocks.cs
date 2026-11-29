@@ -583,7 +583,7 @@ public sealed partial class HirBuilder
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead || n.Op != Op.Store || !n.In[1].IsConst || n.In[1].UImm != 0 || !_position.ContainsKey(n)) continue;
-                if (_spillStores.Contains(n) || _caughtStores.Contains(n) || _pieceMembers.Contains(n)) continue;
+                if (_spillStores.Contains(n) || _caughtStores.Contains(n) || _pieceMembers.Contains(n) || _fixedStackInitializers.Contains(n)) continue;
                 int size = n.In[1].Type.Bytes();
                 if (size <= 0) continue;
                 var (at, offset) = SplitAddress(n.In[0]);

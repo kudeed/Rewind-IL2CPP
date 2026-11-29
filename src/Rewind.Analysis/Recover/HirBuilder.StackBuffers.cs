@@ -55,6 +55,7 @@ public sealed partial class HirBuilder
             if (_stackBuffers.Any(kv => o.Offset < kv.Key + kv.Value.Size && kv.Key < o.Offset + o.Size)) continue;
             bool Inside(int at) => at >= o.Offset && at < o.Offset + o.Size;
             bool direct = false, asData = false;
+            var initializers = new HashSet<Node>();
             foreach (Block b in _fn.Blocks)
             {
                 foreach (Node n in b.Nodes)
@@ -63,6 +64,11 @@ public sealed partial class HirBuilder
                     if (n.Op is Op.Load or Op.Store && IsFrameAddress(n.In[0], out int at) && Inside(at))
                     {
                         if (n.Op == Op.Load && OnlyPassed(n)) continue;
+                        // A real stackalloc may initialize a few elements directly after its whole
+                        // clear. Admit these only after proving the separate allocation and every use.
+                        if (n.Op == Op.Store && n.In[1].IsConst && n.In[1].Type.Bytes() is 1 or 2 or 4 or 8 &&
+                            (long)at + n.In[1].Type.Bytes() <= (long)o.Offset + o.Size && OrdinaryFrameMemory(n))
+                        { initializers.Add(n); continue; }
                         direct = true;
                         break;
                     }
@@ -89,8 +95,17 @@ public sealed partial class HirBuilder
                 if (direct) break;
             }
             if (direct || !asData) continue;
+            Node? allocation = null;
+            if (initializers.Count != 0 && !ProveInitializedStackAllocation(o, initializers, out allocation)) continue;
             TypeSig pointer = _m.Sigs.Pointer(_byte);
-            _stackBuffers[o.Offset] = (o.Size, _h.NewLocal(pointer, "buffer"));
+            HVar variable = _h.NewLocal(pointer, "buffer");
+            _stackBuffers[o.Offset] = (o.Size, variable);
+            if (allocation != null)
+            {
+                var buffer = new IndexedFrameBuffer(o.Offset, o.Size, variable);
+                _indexedFrameBuffers[o.Offset] = buffer;
+                _fixedStackAllocations[allocation] = buffer;
+            }
         }
     }
 
@@ -160,6 +175,7 @@ public sealed partial class HirBuilder
         int at = 0;
         foreach (var (_, (size, variable)) in _stackBuffers.OrderBy(kv => kv.Key))
         {
+            if (_fixedStackAllocations.Values.Any(buffer => ReferenceEquals(buffer.Pointer, variable))) continue;
             var allocation = new HTypeExpr(HTypeOp.StackAlloc, _byte, new HConst(size, _int)) { Type = variable.Type };
             _h.Blocks[0].Statements.Insert(at++, new HAssign(new HLocal(variable) { Type = variable.Type }, allocation));
         }
