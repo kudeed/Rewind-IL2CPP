@@ -227,11 +227,13 @@ public sealed partial class HirBuilder
     private int InvokerInputReach(Node call, int index, IReadOnlyDictionary<Node, InvokerProtocol> protocols)
     {
         if (call.Aux is not CallInfo info || info.Slots.Count != call.In.Length) return -1;
-        if (index < 0 || index >= call.In.Length) return -1;
+        if (index < 0 || index >= call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count) return -1;
         if (BlockCopies.Access(call, index, _p.Helpers, out int bytes, out _, out _)) return bytes;
         int position = _fn.Regs.IntPositionOfSlot(info.Slots[index]);
         int Size(TypeSig type)
         {
+            if (type.ContainsGenericParameter || FullySharedAbi.RuntimeSized(_m, type) ||
+                !RuntimeIndependentStorage(type)) return -1;
             var size = _p.Layouts.SizeOf(type);
             return size.Known && size.Size > 0 ? size.Size : -1;
         }
@@ -254,7 +256,9 @@ public sealed partial class HirBuilder
             return -1;
         }
         var abis = new List<MethodAbi>();
-        if (info.Indirect)
+        if (ChosenCalls.TryGetValue(call, out var chosen) && chosen.Shift == 0 && chosen.Abi.Known)
+            abis.Add(chosen.Abi);
+        else if (info.Indirect)
         {
             // A neighboring ordinary MethodInfo.methodPointer call has its managed wrapper ABI.
             // The +8 virtual/adjustor entry and every unproved target retain unknown extent.
@@ -281,8 +285,8 @@ public sealed partial class HirBuilder
             AbiParam? parameter = abi.Params.FirstOrDefault(p => position >= p.Position &&
                 position < p.Position + (p.Pass == PassKind.IntegerPair ? Math.Max(1, p.Count) : 1));
             if (parameter == null) continue;
-            int reach = parameter.Role == ParamRole.ReturnBuffer ? abi.ReturnSize
-                : parameter.Pass == PassKind.Indirect ? parameter.Size
+            int reach = parameter.Role == ParamRole.ReturnBuffer ? (abi.ReturnSize > 0 ? abi.ReturnSize : Size(abi.ReturnType))
+                : parameter.Pass == PassKind.Indirect ? (parameter.Size > 0 ? parameter.Size : parameter.Type is { } indirect ? Size(indirect) : -1)
                 : parameter.Type is ByRefSig byRef ? Size(byRef.ElementType)
                 : parameter.Role == ParamRole.This && parameter.Type?.IsValueType == true ? Size(parameter.Type) : -1;
             if (reach <= 0) return -1;
@@ -323,6 +327,22 @@ public sealed partial class HirBuilder
                 : position == protocol.ReceiverPosition && !method.Method.IsStatic && method.Method.DeclaringType.IsValueType
                     ? classes.Length == 0 ? method.Method.DeclaringType.Sig : _m.Sigs.GenericInst(method.Method.DeclaringType, classes) : null;
             return accessed != null && ReferenceEquals(accessed, allocated);
+        }
+        // A selected direct/shared managed call can also consume this whole T. Keep the actual
+        // physical slot and its declared pointee; an open/ambiguous resolve candidate is insufficient.
+        if (ChosenCalls.TryGetValue(call, out var chosen) && chosen.Shift == 0 && chosen.Abi.Known &&
+            info.Slots.Count == call.In.Length && info.Slots.Count(slot => slot == info.Slots[inputIndex]) == 1)
+        {
+            AbiParam[] parameters = chosen.Abi.Params.Where(parameter => parameter.Position == position && parameter.Count == 1).ToArray();
+            if (parameters.Length == 1)
+            {
+                AbiParam parameter = parameters[0];
+                TypeSig? storage = parameter.Role == ParamRole.ReturnBuffer ? chosen.Abi.ReturnType
+                    : parameter.Role == ParamRole.Argument && parameter.Pass == PassKind.Indirect ? parameter.Type
+                    : parameter.Role == ParamRole.Argument && parameter.Type is ByRefSig reference ? reference.ElementType
+                    : parameter.Role == ParamRole.This && parameter.Type?.IsValueType == true ? parameter.Type : null;
+                if (storage != null && ReferenceEquals(storage, allocated)) return true;
+            }
         }
         if (!info.Indirect && _p.Helpers.At(info.Target) is { Kind: HelperKind.GetInstanceFieldDataPointer or HelperKind.WriteInstanceFieldData } &&
             IntAt(call, 1) is { } descriptor && GenericMemoryFieldInfo(descriptor) is { } field &&

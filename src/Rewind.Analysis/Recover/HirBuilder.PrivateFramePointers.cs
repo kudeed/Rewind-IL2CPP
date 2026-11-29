@@ -55,6 +55,34 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    // The result address of an exact invoker protocol is private when the managed signature itself has
+    // one fixed register result: the native callee returns those bits, then the invoker writes them.
+    // Do not infer this from substituting a generic TResult with a small logical type: the registered
+    // full-sharing body can still use an explicit return-buffer argument in that case.
+    internal bool TryInvokerRegisterResult(Node call, int input, out int bytes)
+    {
+        bytes = 0;
+        // This memory effect precedes private-vector lowering: a previous overlapping frame type
+        // may be the very reason a whole managed plan cannot yet be accepted. The stored native
+        // call/slot/input identity and exact protocol prove the output independently of that plan.
+        if (!TryInvokerVectorExtent(call, input, out int written) ||
+            (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is not { } protocol ||
+            call.Aux is not CallInfo info || info.Slots[input] != new ArgSlot(ArgSlotKind.IntReg, protocol.ResultPosition)) return false;
+        SMethod target = protocol.Method;
+        TypeSig result = target.Method.ReturnType;
+        if (result.IsVoid || result.ContainsGenericParameter || FullySharedAbi.RuntimeSized(_m, result) ||
+            !RuntimeIndependentStorage(result, unmanaged: true) ||
+            _p.Layouts.SizeOf(result) is not { Known: true, Size: > 0 } layout || layout.Size != written) return false;
+        MethodAbi abi = _p.Abi.For(target.Method, target.Inst?.ClassArguments ?? [], target.Inst?.MethodArguments ?? []);
+        // Parameter layouts may still be open. The return alone has an independent closed layout,
+        // and its own ABI classification must agree exactly; no generic-parameter size is borrowed.
+        if (abi.ReturnType.Key != result.Key || abi.ReturnSize != written || abi.ReturnBuffer != null ||
+            abi.Return is not (ReturnKind.Integer or ReturnKind.Float or ReturnKind.Double or
+                ReturnKind.StructInRegister or ReturnKind.StructInRegisterPair or ReturnKind.FloatAggregate)) return false;
+        bytes = written;
+        return true;
+    }
+
     // Called only while inspecting the same built function. This does not make arbitrary pointer
     // storage private, and it never computes a new native-callee summary. Unknown retention stays
     // unknown. The caller must propagate every returned alias Load through its own access checks.
@@ -143,7 +171,7 @@ public sealed partial class HirBuilder
                         // Even a disjoint old object can have its base retained and adjusted later
                         // into this parking cell. A forward extent is not a non-retention proof.
                         if (at < highest && !blockPointer && !PrivateVector(node, input) &&
-                            !knownNotRetained(node, input)) return false;
+                            !TryInvokerRegisterResult(node, input, out _) && !knownNotRetained(node, input)) return false;
                     }
                     else if (!TryDynamicFrameAccess(node, input, out long ceiling) || ceiling > lowest) return false;
                 }
