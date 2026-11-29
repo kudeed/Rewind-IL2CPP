@@ -1880,13 +1880,7 @@ public sealed partial class HirBuilder
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
                 if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst(a.Offset, _nint)) { Type = type };
-                TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
-                // As many bytes as are read or written, whatever the pointer says it points at: eight bytes
-                // through an "int*" are two of its ints, not one.
-                if (!NoReplicatedTypes && size is 1 or 2 or 4 or 8 && pointee is PrimitiveSig && _p.Layouts.SizeOf(pointee) is { Known: true, Size: > 0 } own && own.Size != size &&
-                    !IsFloat(pointee))
-                    pointee = TypeForBits(VTExtensions.IntOfBytes(size));
-                return new PLocation(new HDeref(p) { Type = pointee }, pointee);
+                return PointerMemoryView(a, p, pointer, size);
             }
             case ByRefSig byRef:
             {

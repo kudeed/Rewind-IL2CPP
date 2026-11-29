@@ -80,7 +80,10 @@ public sealed partial class HirBuilder
 
         // The variable part advances by whole elements. The displacement then identifies one element
         // and an offset within it, including negative constant offsets. Do not divide the live index.
-        if (a.Index == null || a.Scale > 0 && a.Scale % layout.Size == 0)
+        bool wholeIndex = a.Index == null || a.Scale > 0 && a.Scale % layout.Size == 0;
+        if (!wholeIndex && a.Index != null && a.Scale > 0)
+            wholeIndex = AlwaysMultiple(a.Index, layout.Size / Gcd(layout.Size, a.Scale), false, [], 0);
+        if (wholeIndex)
         {
             long inside = a.Offset % layout.Size;
             if (inside < 0) inside += layout.Size;
@@ -98,6 +101,8 @@ public sealed partial class HirBuilder
         // A word crossing fields, padding, or an element boundary still has exactly its native width.
         // An explicit unmanaged scalar view preserves that one access, with no invented array bounds,
         // whole-struct read, partial-field assignment, or repeated pointer/index evaluation.
+        if (!RuntimeIndependentStorage(element, unmanaged: true))
+            return new PUnknown("partial pointer access overlaps managed or unproved storage");
         TypeSig scalar = TypeForBits(VTExtensions.IntOfBytes(size));
         var raw = new HConv(HConvKind.U, ByteAddress(a.Offset)) { Type = _m.Sigs.Pointer(scalar) };
         return new PLocation(new HDeref(raw) { Type = scalar }, scalar);
