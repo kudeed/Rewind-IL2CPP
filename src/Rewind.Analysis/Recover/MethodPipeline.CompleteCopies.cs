@@ -158,6 +158,7 @@ public sealed partial class MethodPipeline
             var proven = new Dictionary<(ulong Site, ulong Target), ulong>();
             bool validDependencies = true;
             HirBuilder? finalBuilder = null;
+            List<CopyValueConstruction> valueConstructions = [];
             HMethod body;
             try
             {
@@ -190,7 +191,8 @@ public sealed partial class MethodPipeline
                             break;
                         }
                     }
-                });
+                }, beforeFolding: (builder, original) =>
+                    valueConstructions = CaptureCopyValueConstructions(builder, original, lifted.Function, originalCalls));
             }
             finally
             {
@@ -214,15 +216,20 @@ public sealed partial class MethodPipeline
             // Equal HIR cannot hide different native callees behind a broad alias or helper name.
             // Only complete, already proved dependencies selected by this very builder are mapped to
             // their exact registered entry. Every other target remains an address rejection gate.
+            // A complete leaf value constructor may be a call on one side and inline stores on
+            // the other. Its exact HIR construction remains in the ordered key; only the redundant
+            // raw call count is omitted after original-site, final-builder and retained-value proof.
+            HashSet<(ulong Site, ulong Target)> valueCalls = RetainedCopyValueConstructions(body, valueConstructions);
             var calls = new List<string>();
             foreach (Node node in lifted.Function.Blocks.SelectMany(b => b.Nodes))
             {
                 if (node.Dead || node.Op is not (Op.Call or Op.TailCall)) continue;
                 if (CompleteNativeCall.Of(node) is not { } call) return null;
-                calls.Add(call.Key(proven));
+                if (!valueCalls.Contains((call.Site, call.Target))) calls.Add(call.Key(proven));
             }
             calls.Sort(StringComparer.Ordinal);
-            string originalKey = string.Join("\n", originalCalls.Select(c => c.Key(proven)).OrderBy(s => s, StringComparer.Ordinal));
+            string originalKey = string.Join("\n", originalCalls.Where(c => !valueCalls.Contains((c.Site, c.Target)))
+                .Select(c => c.Key(proven)).OrderBy(s => s, StringComparer.Ordinal));
             return _completeCopyBodies[key] = new CompleteCopyBody(hir, string.Join("\n", calls), originalKey);
         }
         finally

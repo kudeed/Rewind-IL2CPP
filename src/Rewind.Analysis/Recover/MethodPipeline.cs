@@ -921,12 +921,13 @@ public sealed partial class MethodPipeline
     }
 
     /// <summary>Everything up to, but not including, the rewriting of private field accesses into accessor calls.</summary>
-    private HMethod BuildCore(LiftedMethod lifted, Action<HirBuilder>? completed = null)
+    private HMethod BuildCore(LiftedMethod lifted, Action<HirBuilder>? completed = null,
+        Action<HirBuilder, HMethod>? beforeFolding = null)
     {
         _program.Translations++;
         try
         {
-            return BuildCoreOf(lifted, completed);
+            return BuildCoreOf(lifted, completed, beforeFolding);
         }
         finally
         {
@@ -938,7 +939,8 @@ public sealed partial class MethodPipeline
     private static readonly bool NoAssumedReach = Environment.GetEnvironmentVariable("REWIND_NO_ASSUMED_REACH") != null;
     private static readonly bool NoUntakenInputs = Environment.GetEnvironmentVariable("REWIND_NO_UNTAKEN_INPUTS") != null;
 
-    private HMethod BuildCoreOf(LiftedMethod lifted, Action<HirBuilder>? completed = null)
+    private HMethod BuildCoreOf(LiftedMethod lifted, Action<HirBuilder>? completed = null,
+        Action<HirBuilder, HMethod>? beforeFolding = null)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
         if (builder.PromotePrivateDynamicTail())
@@ -1080,6 +1082,7 @@ public sealed partial class MethodPipeline
         // known, so that nothing says what it takes: the lifetimes were told apart on a footing that does not hold.
         if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder) && result.Problems.Count < 64)
             result.Problems.Add("a stack object handed to a call may be larger than it was taken to be");
+        beforeFolding?.Invoke(builder, result);
         FusionWeaving.Run(result);
         FinallyFolding.Run(result, _program);
         WrapperFolding.Retype(result, _program);
