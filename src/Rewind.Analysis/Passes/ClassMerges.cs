@@ -14,6 +14,9 @@ namespace Rewind.Analysis.Passes;
 public static class ClassMerges
 {
     private const int MaxNodes = 64, MaxWays = 4;
+    // A separate, stricter path for a closed finite set of value classes. These budgets apply to the
+    // whole invocation, across rounds, and do not change the historical four-way rule.
+    private const int MaxValueWays = 12, MaxValueBlocks = 24, MaxValueNodes = 512;
 
     /// <param name="isClassOrMethod">True when a metadata slot holds a class or a method (what must not travel in a variable).</param>
     /// <summary>
@@ -42,19 +45,30 @@ public static class ClassMerges
     /// When given: also undo a merge in which each way in brings the address of a metadata slot (what the
     /// metadata initializer is handed) - the same code for two string literals or two classes, kept once.
     /// </param>
-    public static bool Run(Function fn, Func<ulong, bool> isClassOrMethod, Func<ulong, bool>? isMetadataSlot = null)
+    public static bool Run(Function fn, Func<ulong, bool> isClassOrMethod, Func<ulong, bool>? isMetadataSlot = null) =>
+        Run(fn, isClassOrMethod, isMetadataSlot, null);
+
+    public static bool Run(Function fn, Func<ulong, bool> isClassOrMethod, Func<ulong, bool>? isMetadataSlot,
+        Func<ulong, bool>? isClosedValueClass)
     {
         bool changed = false;
+        int valueBlocks = 0, valueNodes = 0;
         for (int round = 0; round < 4; round++)
         {
             Dictionary<Node, List<Node>>? uses = null;
             bool any = false;
             foreach (Block j in fn.Blocks.ToList())
             {
-                if (!MergesClasses(j, isClassOrMethod) && (isMetadataSlot == null || !MergesSlotAddresses(j, isMetadataSlot))) continue;
+                bool ordinary = MergesClasses(j, isClassOrMethod) ||
+                    (isMetadataSlot != null && MergesSlotAddresses(j, isMetadataSlot));
+                if (!ordinary && (isClosedValueClass == null || !MergesClosedValues(fn, j, isClosedValueClass))) continue;
+                int extraBlocks = j.Preds.Count - 1;
+                int extraNodes = extraBlocks * j.Nodes.Count(n => !n.Dead);
+                if (!ordinary && (valueBlocks + extraBlocks > MaxValueBlocks || valueNodes + extraNodes > MaxValueNodes)) continue;
                 uses ??= DeadCode.Uses(fn);
                 if (!Separable(fn, j, uses)) continue;
                 Split(fn, j);
+                if (!ordinary) { valueBlocks += extraBlocks; valueNodes += extraNodes; }
                 uses = null;
                 any = true;
             }
@@ -81,6 +95,79 @@ public static class ClassMerges
                 if (!ReferenceEquals(input, phi.In[0]) && !(input.Op == Op.SlotValue && phi.In[0].Op == Op.SlotValue && input.Imm == phi.In[0].Imm)) differ = true;
             }
             if (all && differ && named) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A join of a bounded number of known value-class slots. This does not assign a new meaning to
+    /// memory: it only gives the existing block back to each incoming path. Its ordinary Separable proof
+    /// must still hold, and the caller must prove every named class closed with a known nonempty layout.
+    /// </summary>
+    private static bool MergesClosedValues(Function fn, Block j, Func<ulong, bool> isClosedValueClass)
+    {
+        if (j.Preds.Count < 2 || j.Preds.Count > MaxValueWays || j.Nodes.Count > MaxNodes ||
+            j.Preds.Any(p => p.Scope != j.Scope) || !CompleteEdges(j) || InCycle(j)) return false;
+        var owners = new Dictionary<Node, Block>();
+        foreach (Block b in fn.Blocks)
+            foreach (Node phi in b.Phis)
+                if (!phi.Dead && (!ReferenceEquals(phi.Block, b) || !owners.TryAdd(phi, b))) return false;
+        foreach (Node phi in j.Phis)
+        {
+            if (phi.Dead || phi.Type != VT.I64 || phi.In.Length != j.Preds.Count) continue;
+            ulong? first = null;
+            bool all = true, differ = false;
+            foreach (Node input in phi.In)
+            {
+                // A previously split block retains a one-input phi until the normalizer runs. Follow
+                // only such transparent phis, never a multi-way choice or a loop-carried value.
+                Node? slot = SinglePhiInput(input, owners);
+                if (slot is not { Op: Op.SlotValue, Type: VT.I64 } || !isClosedValueClass(slot.UImm))
+                { all = false; break; }
+                if (first is { } old && old != slot.UImm) differ = true;
+                first ??= slot.UImm;
+            }
+            if (all && differ) return true;
+        }
+        return false;
+    }
+
+    private static Node? SinglePhiInput(Node input, Dictionary<Node, Block> owners)
+    {
+        var seen = new HashSet<Node>();
+        for (int depth = 0; depth < 16; depth++)
+        {
+            if (input.Dead || input.Type != VT.I64) return null;
+            if (input.Op != Op.Phi) return input;
+            if (!seen.Add(input) || input.In.Length != 1 || !owners.TryGetValue(input, out Block? owner) ||
+                owner.Preds.Count != 1 || !CompleteEdges(owner) || InCycle(owner)) return null;
+            input = input.In[0];
+        }
+        return null;
+    }
+
+    private static bool CompleteEdges(Block block)
+    {
+        if (block.Preds.Distinct().Count() != block.Preds.Count ||
+            block.Phis.Any(phi => !phi.Dead && phi.In.Length != block.Preds.Count)) return false;
+        foreach (Block predecessor in block.Preds)
+            if (predecessor.Succs.Count(s => ReferenceEquals(s, block)) != 1) return false;
+        foreach (Block successor in block.Succs.Distinct())
+            if (successor.Preds.Count(p => ReferenceEquals(p, block)) != block.Succs.Count(s => ReferenceEquals(s, successor)) ||
+                successor.Phis.Any(phi => !phi.Dead && phi.In.Length != successor.Preds.Count)) return false;
+        return true;
+    }
+
+    private static bool InCycle(Block join)
+    {
+        var seen = new HashSet<Block>();
+        var pending = new Stack<Block>(join.Succs);
+        while (pending.Count != 0)
+        {
+            Block next = pending.Pop();
+            if (ReferenceEquals(next, join)) return true;
+            if (!seen.Add(next)) continue;
+            foreach (Block successor in next.Succs) pending.Push(successor);
         }
         return false;
     }

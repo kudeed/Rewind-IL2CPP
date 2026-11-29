@@ -382,7 +382,7 @@ public sealed class MethodPipeline
         if (LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
         CheckShape(fn, "loop values");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CLASS_SPLIT") == null && ClassMerges.Run(fn, IsClassOrMethodSlot,
-                fn.Regs.SharedPositions ? null : slot => _program.Model.ResolveUsageSlot(slot) != null))
+                fn.Regs.SharedPositions ? null : slot => _program.Model.ResolveUsageSlot(slot) != null, IsClosedValueClassSlot))
         {
             // The copies read their own slots now: those reads are the slots' values.
             _normalizer.CanonicalizeSlots(fn);
@@ -1493,6 +1493,20 @@ public sealed class MethodPipeline
     private bool IsClassOrMethodSlot(ulong slot) =>
         _program.Defaults.Slots.ContainsKey(slot) ||
         _program.Model.ResolveUsageSlot(slot) is { Kind: UsageKind.TypeInfo or UsageKind.MethodDef or UsageKind.MethodRef };
+
+    // The larger class-merge rule is for a finite set of value types, not arbitrary runtime class
+    // pointers. Unknown/open layouts keep the old conservative merge and later recovery diagnostics.
+    private bool IsClosedValueClassSlot(ulong slot)
+    {
+        TypeSig? type = _program.Defaults.Slots.TryGetValue(slot, out TypeDef? def) ? def.Sig
+            : _program.Model.ResolveUsageSlot(slot) is { Kind: UsageKind.TypeInfo, Type: { } usage } ? usage : null;
+        if (type is not { IsValueType: true } || type.ContainsGenericParameter ||
+            type is TypeDefSig { Definition.IsGenericDefinition: true } ||
+            (type is GenericInstSig instantiated && instantiated.Arguments.Length != instantiated.Definition.GenericParameters.Length))
+            return false;
+        var (size, _, known) = _program.Layouts.SizeOf(type);
+        return known && size > 0 && size <= 256;
+    }
 
     private static int? StackOffset(Node sp0, Node n)
     {
