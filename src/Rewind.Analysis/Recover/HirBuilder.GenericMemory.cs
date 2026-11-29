@@ -22,10 +22,13 @@ public sealed partial class HirBuilder
             original = original.In[0];
         if (original.Op != Op.Load || original.Type != VT.I32 || original.In.Length != 1) return null;
         if (_runtimeSizeTypes.TryGetValue(original, out TypeSig? known)) return known;
-        // LoadSem records the proof only after it has verified the exact class, metadata offset and LDR W.
-        // Eval also preserves any earlier snapshot; it never recomputes a previously materialized value.
-        Eval(original);
-        return _runtimeSizeTypes.GetValueOrDefault(original);
+        // The same immutable descriptor proof is available before block translation. Do not Eval an
+        // arbitrary load just to ask what its size means: planning must not read mutable program state.
+        if (original.Dead || !MetadataAddress(original.In[0], out Node? basis, out long offset) ||
+            MergedMetadata(basis!) is not SKlass klass)
+            return null;
+        var address = new AddressParts(basis, klass, offset, null, 0);
+        return RuntimeStackSize(original, address, klass.Type) != null ? klass.Type : null;
     }
 
     /// <summary>Either an exact closed layout size, or sizeof of this very type, including an owned T.</summary>
