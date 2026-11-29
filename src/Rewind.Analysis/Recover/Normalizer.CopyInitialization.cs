@@ -12,7 +12,7 @@ public sealed partial class Normalizer
     internal const string CopyInitializationBoundary = "rewind.class-initialization-boundary";
 
     // Keep a scheduling boundary before ordinary initialization cleanup removes the native diamond.
-    // Keep this exact user-cctor effect in ordinary recovered methods as well as in copy proofs.
+    // Keep this exact class-initialization action in ordinary methods as well as in copy proofs.
     // Two normalized bodies must never compare equal merely because both lost their initializer.
     private void PreserveCopyInitializationBoundaries()
     {
@@ -26,8 +26,7 @@ public sealed partial class Normalizer
                 load.In[0] is not { Op: Op.Add, In.Length: 2 } address ||
                 !InvariantInteger(address.In[1], out ulong offset) || offset != (ulong)program.Klass.CctorFinished ||
                 InitializationClass(address.In[0], 0, []) is not { } type ||
-                type.ContainsGenericParameter || type.Definition is not { GenericParameters.Length: 0 } definition ||
-                !definition.Methods.Any(m => m.Name == ".cctor")) continue;
+                type.ContainsGenericParameter || type.Definition is not { GenericParameters.Length: 0 }) continue;
             Block ready = guard.Succs[nonzero ? 0 : 1], slow = guard.Succs[nonzero ? 1 : 0];
             if (ready.Scope != -1 || slow.Scope != -1 || slow.Preds.Count != 1 ||
                 !ReferenceEquals(slow.Preds[0], guard) ||
@@ -47,6 +46,8 @@ public sealed partial class Normalizer
                 tested = Resolve(tested.In[0]);
             }
             if (!exact) continue;
+            // A class without a cctor still has an exact, harmless ClassInit action. Preserve it too;
+            // the raw-effect audit must not depend on merely discarding that call as metadata setup.
             // The path proof admitted exactly one ClassInit on this same klass. Retain its original
             // instruction identity before later cleanup removes it, for the raw-effect audit.
             var helpers = new List<Node>();
