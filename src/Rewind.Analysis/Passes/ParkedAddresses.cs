@@ -277,6 +277,19 @@ public static class ParkedAddresses
         if (parked.Count == 0) return false;
 
         var resolved = new Dictionary<Node, Target>();
+        // The complete early privacy proof permits ending an old object's lifetime. A call that
+        // touched these bytes before a park is not an observer of the later parked address when
+        // that call has independently been proved not to retain the pointer. Keep the actual
+        // reaching parks at every possible observer instead of treating any old call as a reason
+        // to retain every store in the function.
+        var observedParks = new HashSet<Node>();
+        void Observe(IEnumerable<Node?> reaching)
+        {
+            foreach (Node? definition in reaching)
+                if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
+        }
+        bool ReplacesWholeCell(Node write) => write.Op == Op.Store && write.In.Length == 2 &&
+            stack(write.In[0]) is int at && at <= slot && (long)at + write.In[1].Type.Bytes() >= end;
         bool ambiguous = false;
         foreach (var (b, list) in events)
         {
@@ -285,6 +298,11 @@ public static class ParkedAddresses
             {
                 if (e.IsDef)
                 {
+                    // A call may read the incoming bytes before replacing them. A partial store
+                    // also leaves bytes from the former park alive, even though this conservative
+                    // cell-level reaching-def model names the partial write as the next definition.
+                    if (exceptional != null && e.Kind == Kind.Other && !ReplacesWholeCell(e.Node))
+                        Observe(reaching);
                     reaching = [e.Node];
                     continue;
                 }
@@ -310,12 +328,16 @@ public static class ParkedAddresses
                     Trace($"slot {slot}: read at 0x{e.Node.Addr:X} sees {string.Join(", ", reaching.Select(d => d == null ? "entry" : d.Op + "@0x" + d.Addr.ToString("X")))}");
                     if (NoPartialParks) return false;
                     ambiguous = true;
+                    if (exceptional != null) Observe(reaching);
                     continue;
                 }
                 resolved[e.Node] = target.Value;
             }
         }
-        if (resolved.Count == 0 && (reachable || ambiguous)) return false;
+        Node[] removable = exceptional != null
+            ? parked.Keys.Where(store => !observedParks.Contains(store)).ToArray()
+            : !reachable && !ambiguous ? parked.Keys.ToArray() : [];
+        if (resolved.Count == 0 && removable.Length == 0) return false;
 
         // The reads become the address itself.
         var replace = new Dictionary<Node, Node>();
@@ -345,9 +367,9 @@ public static class ParkedAddresses
                     for (int i = 0; i < n.In.Length; i++)
                         if (replace.TryGetValue(n.In[i], out Node? r)) n.In[i] = r;
             }
-        // With nothing left that could read them, the parking writes do nothing.
-        if (!reachable && !ambiguous)
-            foreach (Node store in parked.Keys) store.Dead = true;
-        return replace.Count != 0 || (!reachable && !ambiguous);
+        // Only the early whole-function alias/non-retention proof can separate an old call's
+        // accesses from a later park. The late pass retains its original global reachability gate.
+        foreach (Node store in removable) store.Dead = true;
+        return replace.Count != 0 || removable.Length != 0;
     }
 }
