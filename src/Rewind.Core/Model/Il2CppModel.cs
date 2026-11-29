@@ -740,7 +740,8 @@ public sealed class Il2CppModel
                             RawRgctxEntry e = module.Rgctxs[range.Start + i];
                             items[i] = e.Kind switch
                             {
-                                RgctxKind.Type or RgctxKind.Class or RgctxKind.Array or RgctxKind.Constrained => new RgctxItem(e.Kind, TypeAt(e.Index), null),
+                                RgctxKind.Type or RgctxKind.Class or RgctxKind.Array => new RgctxItem(e.Kind, TypeAt(e.Index), null),
+                                RgctxKind.Constrained => new RgctxItem(e.Kind, TypeAt(e.Index), ConstrainedTarget(e.EncodedMethod)),
                                 RgctxKind.Method => new RgctxItem(e.Kind, null, e.Index >= 0 && e.Index < MethodInsts.Length ? MethodInsts[e.Index] : null),
                                 _ => new RgctxItem(e.Kind, null, null),
                             };
@@ -751,6 +752,15 @@ public sealed class Il2CppModel
             }
             return _rgctx.TryGetValue((imageName, token), out RgctxItem[]? found) ? found : [];
         }
+    }
+
+    // Il2CppRGCTXConstrainedData keeps the original method token, before the runtime resolves
+    // an implementation on the constrained type. Retain that identity for a CLR constrained call.
+    private MethodInst? ConstrainedTarget(uint encoded)
+    {
+        var (method, inst) = DecodeVTableEntry(encoded);
+        return method == null ? null : inst ?? new MethodInst { SpecIndex = -1, Method = method,
+            ClassArguments = [], MethodArguments = [] };
     }
 
     /// <summary>

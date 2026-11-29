@@ -1646,6 +1646,24 @@ public sealed partial class HirBuilder
             TypeSig closed = _m.Sigs.Substitute(open, context.ClassArguments, context.MethodArguments);
             return Open(closed) ? null : closed;
         }
+        SMethod? InflateTarget(MethodInst? open)
+        {
+            if (open == null) return null;
+            var classes = new TypeSig[open.ClassArguments.Length];
+            var methods = new TypeSig[open.MethodArguments.Length];
+            for (int i = 0; i < classes.Length; i++)
+            {
+                if (Inflate(open.ClassArguments[i]) is not { } closed) return null;
+                classes[i] = closed;
+            }
+            for (int i = 0; i < methods.Length; i++)
+            {
+                if (Inflate(open.MethodArguments[i]) is not { } closed) return null;
+                methods[i] = closed;
+            }
+            return new SMethod(open.Method, new MethodInst { SpecIndex = -1, Method = open.Method,
+                ClassArguments = classes, MethodArguments = methods });
+        }
         switch (item.Kind)
         {
             case Rewind.Runtime.RgctxKind.Class when Inflate(item.Type) is { } type:
@@ -1655,23 +1673,9 @@ public sealed partial class HirBuilder
             case Rewind.Runtime.RgctxKind.Array when Inflate(item.Type) is { } element:
                 return new SKlass(_m.Sigs.SzArray(element));
             case Rewind.Runtime.RgctxKind.Constrained when !NoConstrainedDescriptors && Inflate(item.Type) is { } on:
-                return new SConstrained(on);
-            case Rewind.Runtime.RgctxKind.Method when item.Method is { } open:
-            {
-                var classArguments = new TypeSig[open.ClassArguments.Length];
-                var methodArguments = new TypeSig[open.MethodArguments.Length];
-                for (int i = 0; i < classArguments.Length; i++)
-                {
-                    if (Inflate(open.ClassArguments[i]) is not { } closed) return SJunk.Instance;
-                    classArguments[i] = closed;
-                }
-                for (int i = 0; i < methodArguments.Length; i++)
-                {
-                    if (Inflate(open.MethodArguments[i]) is not { } closed) return SJunk.Instance;
-                    methodArguments[i] = closed;
-                }
-                return new SMethod(open.Method, new MethodInst { SpecIndex = -1, Method = open.Method, ClassArguments = classArguments, MethodArguments = methodArguments });
-            }
+                return new SConstrained(on, InflateTarget(item.Method));
+            case Rewind.Runtime.RgctxKind.Method:
+                return (Sem?)InflateTarget(item.Method) ?? SJunk.Instance;
             default:
                 return SJunk.Instance;
         }

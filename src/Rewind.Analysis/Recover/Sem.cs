@@ -235,7 +235,9 @@ internal sealed class SLostRegister : SJunk
 /// foreach over a struct enumerator ends): the runtime's record of that method as the type has it. No value
 /// of the program, but it says which type the call is made on.
 /// </summary>
-internal sealed class SConstrained(TypeSig on) : SJunk
+internal sealed class SConstrained(TypeSig on, SMethod? target = null) : SJunk
 {
     public TypeSig On = on;
+    // Original metadata method, not the implementation selected by the native runtime for one T.
+    public SMethod? Target = target;
 }

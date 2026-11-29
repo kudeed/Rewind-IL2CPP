@@ -179,7 +179,8 @@ public sealed partial class HirBuilder
                 Arguments(a.ClassArguments, b.ClassArguments) && Arguments(a.MethodArguments, b.MethodArguments),
             (SFieldInfo a, SFieldInfo b) => ReferenceEquals(a.Field, b.Field) &&
                 ReferenceEquals(a.DeclaringType, b.DeclaringType),
-            (SConstrained a, SConstrained b) => ReferenceEquals(a.On, b.On),
+            (SConstrained a, SConstrained b) => ReferenceEquals(a.On, b.On) &&
+                (a.Target == null && b.Target == null || a.Target != null && b.Target != null && SameMetadata(a.Target, b.Target)),
             _ => false,
         };
     }
