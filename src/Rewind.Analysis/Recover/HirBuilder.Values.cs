@@ -552,13 +552,13 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>
-    /// An operand of a comparison performed on 8 or 16 bits. Only those bits take part, so a wider expression
-    /// is cut down first (with the signedness the comparison uses).
+    /// An operand of a native integer comparison: a held float contributes its bit pattern, as it does to
+    /// integer arithmetic. At 8 or 16 bits, cut a wider expression down with the comparison's signedness.
     /// </summary>
     private HExpr CompareOperand(Node n, bool signed)
     {
         int bits = n.Type.Bits();
-        HExpr e = ScalarOf(Value(n), bits);
+        HExpr e = IntValue(n);
         if (bits is not (8 or 16)) return e;
         // A constant, as a number of the kind the other side is compared as: the byte 0xFF is 255 next to an
         // unsigned value and -1 next to a signed one. ("(byte)x != -1" is always true.)
