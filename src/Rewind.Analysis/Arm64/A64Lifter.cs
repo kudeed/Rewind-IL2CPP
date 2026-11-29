@@ -1053,8 +1053,11 @@ public sealed partial class A64Lifter : IMachineLifter
                 SetR(i.Rd, i.Is64, _b.Shift(op, R(i.Rn, i.Is64), count));
                 return;
             }
+            case A64Op.Rbit when (i.Word & 0x7FFFFC00U) == 0x5AC00000U:
+                SetR(i.Rd, i.Is64, _b.ReverseBits(R(i.Rn, i.Is64)));
+                return;
             case A64Op.Rev:
-                SetR(i.Rd, i.Is64, _b.Raw(Op.Bswap, t, R(i.Rn, i.Is64)));
+                SetR(i.Rd, i.Is64, _b.ReverseBytes(R(i.Rn, i.Is64)));
                 return;
             case A64Op.Clz:
                 SetR(i.Rd, i.Is64, _b.Raw(Op.Lzcnt, t, R(i.Rn, i.Is64)));
