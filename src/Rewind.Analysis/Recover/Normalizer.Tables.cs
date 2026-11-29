@@ -157,23 +157,41 @@ public sealed partial class Normalizer
     /// </summary>
     private bool IsSlotChoice(Node n, int depth, HashSet<Node> open)
     {
-        while (n.Op is Op.ZExt or Op.SExt && n.In.Length == 1) n = n.In[0];
-        if (n.IsConst) return IsMetadataSlot(n.UImm);
-        if (depth > 8 || !open.Add(n)) return false;
-        bool result = n.Op switch
+        // A shared error path may join more than eight literal addresses. Bound total
+        // proof work as well as depth, rather than rejecting a valid wide phi outright.
+        int budget = 2048;
+        return Visit(n, depth);
+
+        bool Visit(Node node, int level)
         {
-            Op.Select when n.Block != null => IsSlotChoice(Resolve(n.In[1]), depth + 1, open) && IsSlotChoice(Resolve(n.In[2]), depth + 1, open),
-            // A direct self-input carries the already selected address into the next iteration. It does not
-            // introduce a new address, but cannot prove a slot by itself: require a non-self entry and prove
-            // every such input. Other cycles still fail through 'open' above. SlotRead pre-registers the new
-            // value phi before visiting its inputs, so it preserves these backedges without recursion.
-            Op.Phi when n.Block is { } block && n.In.Length == block.Preds.Count && n.In.Length is >= 2 and <= 8 =>
-                n.In.Any(i => !ReferenceEquals(Resolve(i), n)) &&
-                n.In.All(i => ReferenceEquals(Resolve(i), n) || IsSlotChoice(Resolve(i), depth + 1, open)),
-            _ => false,
-        };
-        open.Remove(n);
-        return result;
+            if (--budget < 0 || level > 32) return false;
+            while (node.Op is Op.ZExt or Op.SExt && node.In.Length == 1)
+            {
+                if (--budget < 0) return false;
+                node = node.In[0];
+            }
+            if (node.IsConst) return IsMetadataSlot(node.UImm);
+            if (!open.Add(node)) return false;
+            try
+            {
+                if (node.Op == Op.Select && node.Block != null && node.In.Length == 3)
+                    return Visit(Resolve(node.In[1]), level + 1) && Visit(Resolve(node.In[2]), level + 1);
+                if (node.Op != Op.Phi || node.Block is not { } block ||
+                    node.In.Length != block.Preds.Count || node.In.Length is < 2 or > 64) return false;
+                bool anchored = false;
+                foreach (Node incoming in node.In)
+                {
+                    Node input = Resolve(incoming);
+                    if (ReferenceEquals(input, node)) continue;
+                    anchored = true;
+                    if (!Visit(input, level + 1)) return false;
+                }
+                // A self backedge carries the selected address; it cannot supply its type.
+                // Other cycles still fail through the active set before any slot is rewritten.
+                return anchored;
+            }
+            finally { open.Remove(node); }
+        }
     }
 
     /// <summary>The same choice over the slots' contents (call only when <see cref="IsSlotChoice"/> holds).</summary>
