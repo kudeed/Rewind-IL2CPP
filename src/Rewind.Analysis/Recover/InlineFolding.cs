@@ -485,7 +485,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
 
     private Template? Make(MethodDef m, HMethod? h)
     {
-        if (h == null || h.Blocks.Count != 1) return null;
+        if (h == null || h.Blocks.Count != 1 ||
+            CompleteBodyIdentity.DirectContract(m) && !CompleteBodyIdentity.ChecksReceiverFirst(h)) return null;
         List<HStmt> all = h.Blocks[0].Statements;
         if (all.Count == 0 || all.Count > 9 || all[^1] is not HReturn ret) return null;
         var statements = all.Take(all.Count - 1).ToList();
@@ -559,6 +560,9 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     private static Template? MakeFlow(MethodDef m, HMethod? h, bool discardResult = false)
     {
         if (h == null || h.Blocks.Count < 2 || h.Blocks.Count > 24 || h.TryRegions.Count != 0) return null;
+        // Reconstructing an instance call emits callvirt. A preserved native guard/body must not be
+        // swallowed by such a call when its new receiver check would precede the original effects.
+        if (CompleteBodyIdentity.DirectContract(m) && !CompleteBodyIdentity.ChecksReceiverFirst(h)) return null;
         int count = 0, returns = 0;
         bool opaque = false;
         foreach (HBlock b in h.Blocks)

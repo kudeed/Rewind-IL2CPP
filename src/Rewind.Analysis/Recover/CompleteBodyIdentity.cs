@@ -53,7 +53,7 @@ internal static class CompleteBodyIdentity
 
     private enum FirstEffect { None, ReceiverCheck, Other }
 
-    private static bool ChecksReceiverFirst(HMethod method, IReadOnlySet<MethodDef>? checkedCalls)
+    internal static bool ChecksReceiverFirst(HMethod method, IReadOnlySet<MethodDef>? checkedCalls = null)
     {
         var aliases = new HashSet<HVar>();
         bool This(HExpr? expression) => expression is HArg { Index: -1 } ||
