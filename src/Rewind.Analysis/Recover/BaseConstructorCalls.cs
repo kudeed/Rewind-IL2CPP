@@ -223,7 +223,11 @@ internal static class BaseConstructorCalls
         MethodPipeline pipeline, ProgramAnalysis program)
     {
         TypeDef owner = method.Method.DeclaringType;
-        bool plain = body.All(s => s is HAssign { Target: HField { Object: HArg { Index: < 0 } }, Value: var v } && HirBuilder.IsPure(v));
+        // A constructor whose only call is an independently proved empty base constructor still
+        // consists of plain stores. That no-op must not prevent matching derived field initializers
+        // scheduled between its base-field stores; every non-empty call retains the contiguous rule.
+        bool plain = body.All(s => s is HAssign { Target: HField { Object: HArg { Index: < 0 } }, Value: var v } && HirBuilder.IsPure(v) ||
+            IsEmptyConstructorCall(s, candidate, pipeline, program, 0));
         for (int start = 0; start < entry.Count; start++)
         {
             Bindings b = new();
