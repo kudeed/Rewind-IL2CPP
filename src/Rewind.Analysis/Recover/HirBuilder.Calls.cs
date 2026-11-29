@@ -1756,7 +1756,8 @@ public sealed partial class HirBuilder
                 {
                     if (receiverOverride == null && shift == 0 && !isVirtual && !skipFirst &&
                         !bufferFirst && fixedArguments == null && (alternatives == null || alternatives.Count == 0) &&
-                        RecoverUnusedReceiver(call, method, abi, classArgs, methodArgs, out thisExpr, out receiverUnused))
+                        (RecoverUnusedReceiver(call, method, abi, classArgs, methodArgs, out thisExpr, out receiverUnused) ||
+                         RecoverUnusedStructReceiver(call, method, abi, classArgs, methodArgs, out thisExpr)))
                         break;
                     Node? node = receiverOverride ??
                         (shift == 0 && !isVirtual ? CheckedReceiverFor(call, position, p.Type!) : null) ??
