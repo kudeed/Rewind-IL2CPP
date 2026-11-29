@@ -1711,6 +1711,9 @@ public sealed partial class HirBuilder
                 classTold = true;
             }
         }
+        if (listed && !classTold && classArgs.Any(NamesObject) &&
+            ClassIndependentCall(call, method, abi, classArgs, methodArgs, shift, isVirtual, bufferFirst))
+            classTold = true;
         // Neither said it: the code is listed under "object" because every instantiation over classes shares
         // it, and which of them is called here is not known. Written as the one over object it would read as
         // code that can be compiled and does something else (a List<Creature> is no List<object>).
