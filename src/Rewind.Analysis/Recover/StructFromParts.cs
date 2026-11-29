@@ -22,7 +22,7 @@ internal static class StructFromParts
 
     private sealed record Coalesced(HExpr Value, HExpr Otherwise);
 
-    public static bool Run(HMethod method, MethodPipeline pipeline)
+    public static bool Run(HMethod method, ProgramAnalysis program, MethodPipeline pipeline)
     {
         if (Disabled) return false;
         // Copies made of a struct's fields just stored: made of the values stored.
@@ -35,7 +35,7 @@ internal static class StructFromParts
             foreach (HBlock block in method.Blocks)
             {
                 for (int i = 0; i < block.Statements.Count && !changed; i++)
-                    changed = TryRun(method, block, i, defs, pipeline);
+                    changed = TryRun(method, block, i, defs, program, pipeline);
                 if (changed) break;
             }
             if (!changed) break;
@@ -210,7 +210,7 @@ internal static class StructFromParts
     private static bool OnlyConstructors(FieldDef f) => (f.Attrs & FieldDef.InitOnly) != 0 || AccessorIndex.IsBackingField(f);
 
     /// <summary>The run of stores into the fields of one struct place starting at the statement, if it sets every field.</summary>
-    private static bool TryRun(HMethod method, HBlock block, int i, Definitions defs, MethodPipeline pipeline)
+    private static bool TryRun(HMethod method, HBlock block, int i, Definitions defs, ProgramAnalysis program, MethodPipeline pipeline)
     {
         if (block.Statements[i] is not HAssign { Target: HField { Object: { } place } first }) return false;
         // The start of the run: the statement before writes something else.
@@ -290,10 +290,18 @@ internal static class StructFromParts
         {
             if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.Address == 0) continue;
             if (ReferenceEquals(constructor, method.Method)) continue;
+            // Matching readonly stores grants neither access to the constructor nor a
+            // contract for its arguments. A rejected earlier fold must stay rejected here.
+            if (!InlineFolding.IsAccessible(constructor, method.Method) ||
+                !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) continue;
             if (pipeline.CoreBody(constructor) is not { } body || FieldsSet(body) is not { } set) continue;
             if (set.Fields.Count != values.Count || !set.Fields.Keys.All(values.ContainsKey)) continue;
             if (isObject != set.BaseCall) continue;
             if (Arguments(constructor, set.Fields, values, defs, place) is not { } arguments) continue;
+            bool compatible = true;
+            for (int k = 0; k < arguments.Length && compatible; k++)
+                compatible = StructConstructorArguments.Compatible(method.Method, constructor.Parameters[k].Type, arguments[k], program);
+            if (!compatible) continue;
             var made = new HNewObject { Constructor = constructor, Arguments = arguments, Type = type };
             if (isObject)
             {

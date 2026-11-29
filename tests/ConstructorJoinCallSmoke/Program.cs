@@ -23,8 +23,10 @@ internal static class Program
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--opaque-struct-only"]) { OpaqueStructConstructionCases.Run(); return; }
+        if (args is ["--parts-struct-only"]) { PartsStructConstructionCases.Run(); return; }
         var context = new FixtureContext();
         using var emitted = new EmittedFixtures();
         foreach (var spec in new[]

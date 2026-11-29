@@ -1,3 +1,4 @@
+using Rewind.Analysis.X64;
 using Rewind.Binary;
 
 namespace Rewind.Analysis.Arm64;
@@ -99,9 +100,22 @@ public static class Arm64ReceiverProof
     /// A void callee which merely preserves x0 is not such a kill. No ABI
     /// caller-saved assumption, managed purity claim, or function name is used.
     /// </summary>
+    // Preserve the image-only entry point for already compiled clients.
     public static bool IsUnusedThroughCalls(NativeImage image, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool>? arglessThrow = null,
-        bool allowVoidReturn = false, bool allowIndirectStructReturn = false)
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false) =>
+        IsUnusedThroughCallsCore(image, start, end, rangeOf, null, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn);
+
+    public static bool IsUnusedThroughCalls(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false) =>
+        IsUnusedThroughCallsCore(context.Image, start, end, rangeOf, context, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn);
+
+    private static bool IsUnusedThroughCallsCore(NativeImage image, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, ICodeContext? context, Func<ulong, bool>? arglessThrow,
+        bool allowVoidReturn, bool allowIndirectStructReturn)
     {
         if (rangeOf(start) is not { } root || root.Start != start || root.End != end) return false;
         var active = new HashSet<ulong> { start };
@@ -115,18 +129,33 @@ public static class Arm64ReceiverProof
             active.Add(target);
             // Only the root may use its managed void/sret signature. A child
             // must kill x0 on every returning path, even when its result is void.
-            bool killed = IsUnused(image, range.Start, range.End, arglessThrow: arglessThrow,
+            bool killed = IsUnusedCore(image, range.Start, range.End, context, arglessThrow: arglessThrow,
                 callKillsIncoming: next => KilledBy(next, depth + 1));
             active.Remove(target);
             if (killed) proven.Add(target);
             return killed;
         }
-        return IsUnused(image, start, end, arglessThrow: arglessThrow,
+        return IsUnusedCore(image, start, end, context, arglessThrow: arglessThrow,
             allowVoidReturn: allowVoidReturn, allowIndirectStructReturn: allowIndirectStructReturn,
             callKillsIncoming: target => KilledBy(target, 1));
     }
 
+    // Without program context the original conservative proof remains available.
     public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
+        Func<ulong, bool>? callKillsIncoming = null) =>
+        IsUnusedCore(image, start, end, null, register, unaryMetadataCall, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming);
+
+    public static bool IsUnused(ICodeContext context, ulong start, ulong end, byte register = 0,
+        Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
+        Func<ulong, bool>? callKillsIncoming = null) =>
+        IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming);
+
+    private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
+        byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
         Func<ulong, bool>? callKillsIncoming = null)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
@@ -160,7 +189,10 @@ public static class Arm64ReceiverProof
                     A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon:
                     if (i.Rn == register || i.Rm == register) return false;
                     kill = i.Rd == register; break;
-                case A64Op.Ldr or A64Op.Ldp or A64Op.Str or A64Op.Stp:
+                case A64Op.Ldr:
+                case A64Op.Ldp:
+                case A64Op.Str:
+                case A64Op.Stp:
                     if (i.Rn == register || i.Mode == A64Mode.RegOffset && i.Rm == register) return false;
                     if (!i.Vector)
                     {
@@ -211,7 +243,24 @@ public static class Arm64ReceiverProof
                     if (register < 2 || unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
                     break;
                 case A64Op.B:
-                    if (i.Target <= pc || i.Target >= end) return false;
+                    if (i.Target < start || i.Target >= end)
+                    {
+                        // A detached LDR followed by B back to this B's exact
+                        // continuation is not a call. Share the CFG's original
+                        // shape, mapped/executable, function-start and LSDA gates.
+                        // Image bytes alone do not establish function boundaries.
+                        if (context == null || !context.IsFunctionStart(start)) return false;
+                        ulong nextStart = context.NextFunctionStart(start);
+                        if (nextStart != 0 && nextStart < end ||
+                            !A64Cfg.TryReturningLoadIsland(context, i, start, end, out var load, out _))
+                            return false;
+                        // Keep pc at the source B: the ordinary LDR rule resumes
+                        // at pc + 4, treats a base read as a use, and never treats
+                        // a SIMD destination v0 as an overwrite of incoming x0.
+                        i = load;
+                        goto case A64Op.Ldr;
+                    }
+                    if (i.Target <= pc) return false;
                     pending.Push(i.Target);
                     continue;
                 case A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz:

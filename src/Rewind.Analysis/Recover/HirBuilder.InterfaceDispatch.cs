@@ -48,7 +48,7 @@ public sealed partial class HirBuilder
             !RetainedInterfaceSearchProof.MethodInfo(info, search.Entry) ||
             !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
-            !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(abi) ||
+            !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(call, abi) ||
             call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info))) return false;
 
@@ -137,14 +137,14 @@ public sealed partial class HirBuilder
         return true;
     }
 
-    private bool DispatchReturnLayout(MethodAbi abi)
+    private bool DispatchReturnLayout(Node call, MethodAbi abi)
     {
         if (abi.Return != ReturnKind.StructInRegisterPair) return true;
-        // A raw physical word may observe padding. Do not silently manufacture padding bytes
-        // while assigning a newly proved signature: initially accept fully described words only.
         if (abi.ReturnSize != 16 || abi.ReturnType is not TypeDefSig { Definition.IsGenericDefinition: false } ||
             _p.Layouts.SizeOf(abi.ReturnType) is not { Size: 16, Known: true }) return false;
         var probe = new HLocal(new HVar { Type = abi.ReturnType }) { Type = abi.ReturnType };
+        int dataSize = 0;
+        bool padded = false;
         for (int word = 0; word < 2; word++)
         {
             List<Part>? leaves = StructLeaves(probe, abi.ReturnType, word * 8, 8);
@@ -155,9 +155,70 @@ public sealed partial class HirBuilder
                 if (part.Offset != end || part.Size <= 0 || part.Offset + part.Size > 8) return false;
                 end += part.Size;
             }
-            if (end != 8) return false;
+            // Only a tail of the second word may be padding. Interior holes, overlapping
+            // fields and fields crossing a word remain outside this proof.
+            if (end != 8 && word == 0) return false;
+            padded |= end != 8;
+            dataSize += end;
+        }
+        if (!padded) return true;
+
+        // Missing bytes are padding only when all recorded instance fields are known.
+        // Keep this extension flat: no omitted/open nested layout can masquerade as padding.
+        TypeLayout layout = _p.Layouts.Of(abi.ReturnType);
+        if (abi.ReturnType.Definition is not { IsValueType: true, IsEnum: false } ||
+            !layout.Known || layout.Size != 16 || layout.Align != 8 || layout.DataSize != dataSize ||
+            dataSize is <= 8 or >= 16 || layout.Fields.Any(f => f.Size <= 0 || IsStructType(f.Type) ||
+                _p.Layouts.SizeOf(f.Type) is not { Known: true } known || known.Size != f.Size))
+            return false;
+
+        // A raw physical word may observe padding; a managed return of the identical
+        // aggregate observes its fields. Prove every use before permitting FinishRegisterStruct
+        // to represent the result as fields. No arithmetic/store/call use may see synthesized
+        // padding, even when another use also returns the correct aggregate.
+        return DispatchPaddedReturnUses(call, abi);
+    }
+
+    private bool DispatchPaddedReturnUses(Node call, MethodAbi abi)
+    {
+        if (!_abi.Known || _abi.UsesFullySharedRuntime || _abi.UsesFullySharedReturnBuffer ||
+            _abi.Return != ReturnKind.StructInRegisterPair || _abi.ReturnSize != abi.ReturnSize ||
+            !SameDispatchType(_abi.ReturnType, abi.ReturnType)) return false;
+        Dictionary<int, Node> projections = Projections(call);
+        for (int word = 0; word < 2; word++)
+        {
+            int lane = word == 0 ? CallResult.IntReturn : CallResult.IntReturn2;
+            if (!projections.TryGetValue(lane, out Node? projection) ||
+                !OnlyTypedReturn(projection, word, [], [])) return false;
         }
         return true;
+
+        bool OnlyTypedReturn(Node value, int word, HashSet<Node> active, HashSet<Node> proved)
+        {
+            if (proved.Contains(value)) return true;
+            if (value.Dead || value.Type != VT.I64 || active.Count >= 64 || !active.Add(value)) return false;
+            try
+            {
+                if (!_uses.TryGetValue(value, out List<Node>? users) || users.Count == 0) return false;
+                foreach (Node user in users.Distinct())
+                {
+                    if (user.Dead) continue;
+                    if (user.Op == Op.Return)
+                    {
+                        if (user.In.Length != 2 || !ReferenceEquals(user.In[word], value) ||
+                            ReferenceEquals(user.In[1 - word], value)) return false;
+                        continue;
+                    }
+                    if (user is not { Op: Op.Phi, Type: VT.I64, Block: { } block } ||
+                        !block.Phis.Contains(user) || user.In.Length != block.Preds.Count ||
+                        block.Preds.Count == 0 || block.Preds.Distinct().Count() != block.Preds.Count ||
+                        !OnlyTypedReturn(user, word, active, proved)) return false;
+                }
+                proved.Add(value);
+                return true;
+            }
+            finally { active.Remove(value); }
+        }
     }
 
     private bool RetainedSnapshot(Node node, HashSet<Node> active)

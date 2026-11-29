@@ -227,7 +227,7 @@ public sealed class A64Cfg
     /// Do not generalize this to veneers, calls, arbitrary returning fragments, or exception regions:
     /// their register and protected-range contracts need separate proofs.
     /// </summary>
-    private static bool TryReturningLoadIsland(ICodeContext context, in A64Instruction branch,
+    internal static bool TryReturningLoadIsland(ICodeContext context, in A64Instruction branch,
         ulong start, ulong limit, out A64Instruction load, out A64Instruction back)
     {
         load = back = default;

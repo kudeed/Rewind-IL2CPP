@@ -1190,6 +1190,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 foreach (MethodDef constructor in definition.Methods)
                 {
                     if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.Address == 0 || ReferenceEquals(constructor, method.Method)) continue;
+                    if (!IsAccessible(constructor, method.Method) || !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) continue;
                     if (!Made(constructor, out Template? template))
                         template = Keep(constructor, program.Code.Get(constructor.Address) is { Instructions: <= 200 } ? MakeFlow(constructor, pipeline.CoreBody(constructor)) : null);
                     if (template == null) continue;
@@ -1234,6 +1235,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         foreach (MethodDef constructor in definition.Methods)
         {
             if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.Address == 0 || ReferenceEquals(constructor, method.Method)) continue;
+            if (!IsAccessible(constructor, method.Method) || !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) continue;
             if (!Made(constructor, out Template? template))
                 template = Keep(constructor, program.Code.Get(constructor.Address) is { Instructions: <= 200 } ? MakeFlow(constructor, pipeline.CoreBody(constructor)) : null);
             if (template == null) continue;
@@ -3408,6 +3410,20 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             if (!Valid(unifier.Arguments[p], p))
                 return Why($"argument {p} is not worth the same before");
         if (MakeCall(template, unifier) is not { } call) return Why("no call could be written");
+        if (m.IsConstructor)
+        {
+            // These calls are synthesized from a field/flow summary. Check the actual
+            // caller and operands before modifying the CFG or replacing an allocation.
+            TypeSig owner = call.DeclaringType ?? m.DeclaringType.Sig;
+            if (!IsAccessible(m, method.Method) || !PointerAggregateScalars.Nameable(owner, method.Method.DeclaringType))
+                return Why("constructor is not accessible here");
+            for (int p = 0; p < call.Arguments.Length; p++)
+            {
+                TypeSig parameter = program.Model.Sigs.Substitute(m.Parameters[p].Type, template.SiteArguments, call.MethodArguments);
+                if (!StructConstructorArguments.Compatible(method.Method, parameter, call.Arguments[p], program))
+                    return Why($"constructor argument {p} has no compatible declared type");
+            }
+        }
 
         // The first block: what was before, the call, and how it goes on.
         HBlock target = next.Block;

@@ -620,8 +620,10 @@ public sealed partial class HirBuilder
                     (IsReceiverScalar(returnType) || Environment.GetEnvironmentVariable("REWIND_NO_TYPED_UNUSED_RECEIVER") == null && IsTypedStaleReceiver(returnType)) && !IsPure(expr) && HasProvenReceiverOnlyUse(result, returnType))
                 {
                     HVar t = Temp(returnType, result.Type);
-                    Emit(new HAssign(new HLocal(t) { Type = t.Type }, expr), call.Addr);
+                    var assignment = new HAssign(new HLocal(t) { Type = t.Type }, expr);
+                    Emit(assignment, call.Addr);
                     _sem[result] = new SVal(new HLocal(t) { Type = t.Type });
+                    RecordReceiverSnapshot(call, result, t, assignment);
                 }
                 else _sem[result] = new SVal(expr); // folded into its single, immediately following consumer
                 break;
@@ -1900,6 +1902,13 @@ public sealed partial class HirBuilder
                         thisExpr = new HArg(-1) { Type = _method.DeclaringType.Sig };
                         _h.Notes.Add($"receiver-independent proven same-type stale x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
                     }
+                    else if (TryRestoreCapturedReceiver(call, node, method, classArgs, methodArgs,
+                                 isVirtual, alternatives, receiverOverride, shift, out HExpr capturedReceiver))
+                    {
+                        // Reuse the exact call-result local. The prior checked use
+                        // and this call retain their ordinary callvirt null checks.
+                        thisExpr = capturedReceiver;
+                    }
                     else
                     {
                         thisExpr = Value(node);
@@ -2444,12 +2453,12 @@ public sealed partial class HirBuilder
             _p.RangeOf(method.Address) is not { } range) return false;
         if (!_receiverProofs.TryGetValue((method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn), out bool proved))
         {
-            proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Model.Image, range.Start, range.End,
+            proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Context, range.Start, range.End,
                 arglessThrow:allowArglessThrow ? target => _p.Helpers.KindAt(target)==HelperKind.ThrowNullReference : null,
                 allowVoidReturn:allowVoidReturn && method.ReturnType.IsVoid,
                 allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
             if (!proved && Environment.GetEnvironmentVariable("REWIND_NO_TRANSITIVE_RECEIVER") == null)
-                proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnusedThroughCalls(_p.Model.Image,
+                proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnusedThroughCalls(_p.Context,
                     range.Start, range.End, _p.RangeOf,
                     arglessThrow: allowArglessThrow ? target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference : null,
                     allowVoidReturn: allowVoidReturn && method.ReturnType.IsVoid,
@@ -2540,7 +2549,7 @@ public sealed partial class HirBuilder
             classArgs.Length!=0 || methodArgs.Length!=0 || alternatives is {Count:>0} ||
             method.Address==0 || call.Aux is not CallInfo {Indirect:false, Intrinsic:null} ci ||
             ci.Target!=method.Address || _p.RangeOf(method.Address) is not {} range) return false;
-        return Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Model.Image,range.Start,range.End,
+        return Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Context,range.Start,range.End,
             (byte)position,IsUnaryMetadataService);
     }
 

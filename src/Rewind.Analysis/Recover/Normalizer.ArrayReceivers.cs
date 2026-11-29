@@ -87,7 +87,7 @@ public sealed partial class Normalizer
             if(!cfg.Dominates(owner.Block,array.Block)||!cfg.Dominates(array.Block,block)||
                 (array.Block==block&&block.Nodes.IndexOf(array)>=block.Nodes.IndexOf(call)))continue;
             if(program.RangeOf(ci.Target) is not {} range||
-                !Arm64ReceiverProof.IsUnused(program.Model.Image,range.Start,range.End))continue;
+                !Arm64ReceiverProof.IsUnused(program.Context,range.Start,range.End))continue;
             int index=ci.Slots.FindIndex(s=>s.Kind==ArgSlotKind.IntReg&&s.Index==0);
             if(index<0||index>=call.In.Length||ReferenceEquals(call.In[index],owner))continue;
             call.In[index]=owner;

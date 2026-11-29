@@ -136,7 +136,7 @@ public sealed partial class Normalizer
             methods[0] is not {IsStatic:false,IsVirtual:false,IsAbstract:false,IsConstructor:false,IsGenericDefinition:false} callee||
             !ReferenceEquals(callee.DeclaringType,owner)||
             program.RangeOf(ci.Target) is not {} range||
-            !Arm64ReceiverProof.IsUnused(program.Model.Image,range.Start,range.End))return;
+            !Arm64ReceiverProof.IsUnused(program.Context,range.Start,range.End))return;
 
         int index=ci.Slots.FindIndex(s=>s.Kind==ArgSlotKind.IntReg&&s.Index==0);
         if(index<0||index>=call.In.Length||ReferenceEquals(call.In[index],checkedObject))return;

@@ -607,7 +607,7 @@ public sealed class MethodPipeline
             StructFolding.Run(result, _program, this);
             Inline.Run(result);
         }
-        StructFromParts.Run(result, this);
+        StructFromParts.Run(result, _program, this);
         WriteBacks.Run(result, _program);
         ReadonlyPropertyAddressPhis.Run(result, _program, this);
         AccessorFolding.Run(result, _program);

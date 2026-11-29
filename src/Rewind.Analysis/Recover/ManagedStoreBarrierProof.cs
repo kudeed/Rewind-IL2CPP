@@ -17,6 +17,8 @@ internal static class ManagedStoreBarrierProof
     {
         internal Witness? Previous { get; init; }
         internal ManagedZeroFillBarrierProof.Witness? ZeroFill { get; init; }
+        internal HExpr? ByRefPointer { get; init; }
+        internal OwnerLink[]? InlineOwner { get; init; }
     }
 
     internal static Witness? Record(Node store, HAssign assignment) => RecordSequence(store, assignment, null);
@@ -24,11 +26,19 @@ internal static class ManagedStoreBarrierProof
     internal static Witness? RecordSequence(Node store, HAssign assignment, Witness? previous)
     {
         if (store is not { Op: Op.Store, Dead: false, Aux: null, In.Length: 2 }) return null;
+        OwnerLink[]? inlineOwner = InlineReferenceField(assignment.Target);
+        if (inlineOwner != null && !InlineValue(assignment.Value, assignment.Target.Type)) return null;
+        if ((assignment.Target is HDeref || inlineOwner != null) && store.In[0].Type != VT.I64) return null;
         if (!ReferenceEquals(previous?.Store.Block, store.Block)) previous = null;
         bool reference = store.In[1].Type == VT.I64 && ReferenceLocation(assignment.Target);
         // The older Record API remains reference-only. A scalar cannot start a proof chain.
         if (!reference && (previous == null || !Int32ConstantStore(store, assignment.Target, assignment.Value))) return null;
-        return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value) { Previous = previous };
+        return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
+        {
+            Previous = previous,
+            ByRefPointer = assignment.Target is HDeref dereference ? dereference.Pointer : null,
+            InlineOwner = inlineOwner,
+        };
     }
 
     internal static bool CanElide(Witness? witness, Node call, Node? address, HBlock current,
@@ -57,6 +67,13 @@ internal static class ManagedStoreBarrierProof
                 !ReferenceEquals(witness.Store.In[1], witness.StoredValue) ||
                 !ReferenceEquals(witness.Assignment.Target, witness.Target) ||
                 !ReferenceEquals(witness.Assignment.Value, witness.Value)) return false;
+            if (witness.Target is HDeref dereference && (witness.Address.Type != VT.I64 ||
+                !ReferenceEquals(dereference.Pointer, witness.ByRefPointer))) return false;
+            OwnerLink[]? inlineOwner = InlineReferenceField(witness.Target);
+            if (inlineOwner != null && (witness.Address.Type != VT.I64 ||
+                !InlineValue(witness.Value, witness.Target.Type))) return false;
+            if (witness.InlineOwner == null ? inlineOwner != null :
+                inlineOwner == null || !witness.InlineOwner.SequenceEqual(inlineOwner)) return false;
             bool reference = witness.StoredValue.Type == VT.I64 && ReferenceLocation(witness.Target);
             if (!reference && !Int32ConstantStore(witness.Store, witness.Target, witness.Value)) return false;
             int before = block.Nodes.IndexOf(witness.Store);
@@ -79,6 +96,9 @@ internal static class ManagedStoreBarrierProof
 
     private static bool CompleteSequenceStore(Witness witness)
     {
+        // A field reached through value storage is an exact last-store proof only. Crossing
+        // other stores would need a separate alias proof for its managed address root.
+        if (witness.InlineOwner != null) return false;
         HExpr value = witness.Value, target = witness.Target;
         bool compatible = value is HConst { Value: null } && ReferenceType(value.Type) ||
             SameType(StableType(value), target.Type);
@@ -91,6 +111,8 @@ internal static class ManagedStoreBarrierProof
             return (field.DeclaringType == null || SameType(field.DeclaringType, owner)) &&
                 (field.Field.IsStatic ? field.Object == null : field.Object != null && SameType(StableType(field.Object), owner));
         }
+        // Managed byref slots are deliberately single-store witnesses: crossing a different store
+        // would require a separate alias proof for the two managed pointers.
         return target is HElement; // ReferenceLocation already proved its exact array element and index types.
     }
 
@@ -145,13 +167,78 @@ internal static class ManagedStoreBarrierProof
         _ => false,
     };
 
+    // Every step is an address within value storage. Reading an object-valued field is
+    // deliberately absent: that would be another native pointer load, not an inline slot.
+    // Snapshot identities keep a later HIR rewrite from reusing the old native witness.
+    internal sealed record OwnerLink(HExpr Expression, TypeSig Type, HExpr? Owner, FieldDef? Field,
+        TypeSig? DeclaringType, int Offset, HVar? Variable, int Argument);
+
+    private static OwnerLink[]? InlineReferenceField(HExpr expression)
+    {
+        if (expression is not HField { Object: { } receiver } field ||
+            !ReferenceType(field.Type) || !ExactField(field) ||
+            !field.Field.DeclaringType.IsValueType) return null;
+        var path = new List<OwnerLink> { Link(field) };
+        return InlineOwner(receiver, field.Field.DeclaringType.Sig, path, 0) ? path.ToArray() : null;
+    }
+
+    private static bool InlineValue(HExpr value, TypeSig? target) =>
+        value is HConst { Value: null } && ReferenceType(value.Type) || SameType(StableType(value), target);
+
+    private static bool ExactField(HField field) =>
+        field.Field is { IsStatic: false, Offset: >= 0, DeclaringType: { GenericParameters.Length: 0 } owner } &&
+        (owner.Flags & TypeDef.LayoutMask) != TypeDef.ExplicitLayout &&
+        owner.Fields.Contains(field.Field) &&
+        field.Type != null && SameType(field.Type, field.Field.Type) &&
+        (field.DeclaringType == null || SameType(field.DeclaringType, owner.Sig));
+
+    private static bool InlineOwner(HExpr expression, TypeSig expected, List<OwnerLink> path, int depth)
+    {
+        if (depth >= 8 || expected is not TypeDefSig { Definition.GenericParameters.Length: 0 } ||
+            !SameType(expression.Type, expected)) return false;
+        path.Add(Link(expression));
+        switch (expression)
+        {
+            case HArg:
+                return true;
+            case HLocal local:
+                return SameType(local.Variable.Type, expected);
+            case HDeref dereference when expected.IsValueType:
+                if (StableType(dereference.Pointer) is not ByRefSig managed ||
+                    !SameType(managed.ElementType, expected)) return false;
+                path.Add(Link(dereference.Pointer));
+                return true;
+            case HField { Object: { } receiver } field when expected.IsValueType:
+                return ExactField(field) &&
+                    InlineOwner(receiver, field.Field.DeclaringType.Sig, path, depth + 1);
+            default:
+                return false;
+        }
+    }
+
+    private static OwnerLink Link(HExpr expression) => expression switch
+    {
+        HField field => new(expression, field.Type!, field.Object, field.Field,
+            field.DeclaringType, field.Field.Offset, null, 0),
+        HDeref dereference => new(expression, dereference.Type!, dereference.Pointer, null, null, 0, null, 0),
+        HArg argument => new(expression, argument.Type!, null, null, null, 0, null, argument.Index),
+        HLocal local => new(expression, local.Type!, null, null, null, 0, local.Variable, 0),
+        _ => new(expression, expression.Type!, null, null, null, 0, null, 0),
+    };
+
     private static bool ReferenceLocation(HExpr expression) => ReferenceType(expression.Type) && (expression switch
     {
+        HField f when InlineReferenceField(f) != null => true,
         // An annotation alone does not turn an integer field into a GC slot. Generic owner fields
         // need an exact substitution proof; this narrow rule leaves them unconsumed for now.
         HField f when f.Field is { DeclaringType: { GenericParameters.Length: 0 } } &&
+            (f.Field.IsStatic || !f.Field.DeclaringType.IsValueType) &&
             f.DeclaringType is not GenericInstSig && ReferenceType(f.Field.Type) && SameType(f.Field.Type, f.Type) =>
             f.Field.IsStatic ? f.Object == null : f.Object != null && ReferenceType(StableType(f.Object)),
+        // A managed byref carries an exact GC-slot element type. Native pointers, coerced
+        // integers, structs and effectful pointer expressions do not establish that contract.
+        HDeref d => StableType(d.Pointer) is ByRefSig managed && ReferenceType(managed.ElementType) &&
+            SameType(managed.ElementType, d.Type),
         HElement e => StableType(e.Array) is SzArraySig array && ReferenceType(array.ElementType) &&
             SameType(array.ElementType, e.Type) &&
             (StableType(e.Index) is PrimitiveSig { Element: Il2CppTypeEnum.I4 } ||

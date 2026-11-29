@@ -953,6 +953,9 @@ internal static class StructFolding
             bestArguments = arguments;
         }
         if (best == null || bestArguments == null) return CopyOfHeld();
+        // Recovering a constructor's stores does not grant access to name its method/type.
+        if (!InlineFolding.IsAccessible(best, method.Method) ||
+            !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) return CopyOfHeld();
 
         var final = new HExpr[best.Parameters.Length];
         for (int k = 0; k < final.Length; k++)
@@ -963,7 +966,19 @@ internal static class StructFolding
             final[k] = bestArguments[k] ?? (parameter.IsValueType || parameter is GenericParamSig
                 ? new HTypeExpr(HTypeOp.Default, parameter, null) { Type = parameter }
                 : new HConst(null, parameter));
+            // A recovered expression's annotation can differ from its local/argument/field
+            // declaration. Such a value must not become newly live as a constructor input.
+            if (!StructConstructorArguments.Compatible(method.Method, parameter, final[k], program))
+                return CopyOfHeld();
         }
+        // An unresolved operand cannot establish a constructor argument contract. In particular,
+        // folding a dead frame/undefined field store into an effectful newobj would keep that
+        // placeholder alive through DeadStores and manufacture a new throwing marker.
+        // Leave the original stores in place; their existing liveness/effect checks still apply.
+        bool unrecovered = false;
+        foreach (HExpr argument in final)
+            FinallyFolding.Visit(argument, value => unrecovered |= value is HOpaque);
+        if (unrecovered) return CopyOfHeld();
         return new HAssign(place, new HNewObject { Constructor = best, DeclaringType = type is GenericInstSig ? type : null, Arguments = final, Type = type });
     }
 

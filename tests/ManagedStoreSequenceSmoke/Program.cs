@@ -19,8 +19,11 @@ internal static class Program
     internal static void Check(bool condition, string label)
     { if (!condition) throw new InvalidOperationException(label); _checks++; }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--b11-only" })) { ByRefCases.Run(); ValueOwnerCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--byref-only" })) { ByRefCases.Run(); return; }
+        if (args.Length != 0) throw new ArgumentException("Expected --b11-only, --byref-only or no arguments");
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-callers.json")));
         JsonElement native = json.RootElement.GetProperty("candidate");
         byte[] bytes = Convert.FromHexString(native.GetProperty("bytes").GetString()!);

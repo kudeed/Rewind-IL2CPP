@@ -55,9 +55,9 @@ public sealed partial class Normalizer
         // retained-guard extension accepts only the caller's original this.
         if (retainGuard && !ReferenceEquals(call.In[index], self)) return true;
         if (program.RangeOf(ci.Target) is not { } range) return true;
-        bool unused = Arm64ReceiverProof.IsUnused(program.Model.Image, range.Start, range.End);
+        bool unused = Arm64ReceiverProof.IsUnused(program.Context, range.Start, range.End);
         if (!unused && retainGuard)
-            unused = Arm64ReceiverProof.IsUnusedThroughCalls(program.Model.Image, range.Start, range.End, program.RangeOf);
+            unused = Arm64ReceiverProof.IsUnusedThroughCalls(program.Context, range.Start, range.End, program.RangeOf);
         if (!unused) return true;
 
         // Keep the original Load node even if a write/call occurred after it.

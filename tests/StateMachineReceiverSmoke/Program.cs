@@ -12,6 +12,12 @@ internal static class Program
     internal static bool Restored(Shape shape) => shape is Shape.Captured or Shape.CommutedAddress or Shape.AlreadyCorrect;
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--snapshot-only")
+        {
+            int snapshotRuntime = CapturedReceiverCases.Run();
+            Console.WriteLine($"CAPTURED_RECEIVER_PASS checks={_checks} runtime_cases={snapshotRuntime}");
+            return 0;
+        }
         if (args.Length == 2 && args[0] == "--native-evidence")
         {
             TransitiveReceiverCases.CheckNativeEvidence(args[1]);
@@ -30,7 +36,7 @@ internal static class Program
             Console.WriteLine($"RECEIVER_COMPATIBILITY_PASS checks={_checks}");
             return 0;
         }
-        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --compatibility-only, --transitive-only or --native-evidence <path>");
+        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --snapshot-only, --compatibility-only, --transitive-only or --native-evidence <path>");
         ReceiverCompatibilityCases.Run();
         TransitiveReceiverCases.Run();
         ActualNativeProof.Check();
