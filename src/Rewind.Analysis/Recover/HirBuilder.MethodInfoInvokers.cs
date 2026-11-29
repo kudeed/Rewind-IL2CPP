@@ -53,6 +53,7 @@ public sealed partial class HirBuilder
         at = 0;
         if (node.Type == VT.I64 && _sem.TryGetValue(node, out Sem? held) && held is SFrame known)
         { at = known.Offset; return true; }
+        if (node.Type == VT.I64 && StackOffsetOf(node, 0) is int proved) { at = proved; return true; }
         if (node.Type != VT.I64 || !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp)) return false;
         var pending = new Stack<Node>(); pending.Push(node);
         long offset = 0; int bases = 0, budget = 64;

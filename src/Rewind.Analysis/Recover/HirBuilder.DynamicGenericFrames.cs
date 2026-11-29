@@ -20,62 +20,17 @@ public sealed partial class HirBuilder
     private void PlanDynamicGenericFrames()
     {
         if (_ptr != 8 || _m.Image.Arch != CpuArch.Arm64 || _m.Image.Format != ImageFormat.Elf ||
-            !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? entry)) return;
+            !_fn.Params.ContainsKey(_fn.Regs.StackPointer)) return;
         Node[] nodes = _fn.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead).ToArray();
-        var fixedOffsets = new Dictionary<Node, long?>();
-        long? Fixed(Node n, int depth = 0)
-        {
-            if (depth > 64 || n.Dead || n.Type != VT.I64) return null;
-            if (ReferenceEquals(n, entry)) return 0;
-            if (fixedOffsets.TryGetValue(n, out long? cached)) return cached;
-            long? result = null;
-            try
-            {
-                if (n.In.Length == 2 && n.Op is Op.Add or Op.Sub && n.In[1].IsConst && Fixed(n.In[0], depth + 1) is long left)
-                    result = n.Op == Op.Add ? checked(left + IrBuilder.SImm(n.In[1])) : checked(left - IrBuilder.SImm(n.In[1]));
-                else if (n.In.Length == 2 && n.Op == Op.Add && n.In[0].IsConst && Fixed(n.In[1], depth + 1) is long right)
-                    result = checked(right + IrBuilder.SImm(n.In[0]));
-            }
-            catch (OverflowException) { }
-            fixedOffsets[n] = result;
-            return result;
-        }
-        long bottom = 0;
-        foreach (Node n in nodes)
-            if (Fixed(n) is long offset) bottom = Math.Min(bottom, offset);
-        foreach (FrameObject frame in _l.Frame) bottom = Math.Min(bottom, frame.Offset);
-
-        var shapes = new Dictionary<Node, TypeSig?>();
-        TypeSig? Shape(Node address, int depth = 0)
-        {
-            if (depth > 64 || address.Dead || address.Op != Op.Sub || address.Type != VT.I64 || address.In.Length != 2) return null;
-            if (shapes.TryGetValue(address, out TypeSig? cached)) return cached;
-            shapes[address] = null; // a malformed cyclic value is not an allocation chain
-            if (AlignedRuntimeSize(address.In[1]) is not { } type) return null;
-            Node parent = address.In[0];
-            long? fixedParent = Fixed(parent);
-            if (fixedParent is long root)
-            {
-                if (root != bottom || root > 0 || (root & 15) != 0) return null;
-            }
-            else if (Shape(parent, depth + 1) == null) return null;
-            // Two distinct children of the same address may overlap or reuse one lifetime. The existing
-            // fixed-frame lifetime splitter does not prove that case, so do not create independent locals.
-            foreach (Node other in nodes)
-            {
-                if (ReferenceEquals(other, address) || other.Op != Op.Sub || other.Type != VT.I64 || other.In.Length != 2 || other.In[1].IsConst)
-                    continue;
-                bool sameParent = ReferenceEquals(other.In[0], parent) ||
-                    fixedParent is long at && Fixed(other.In[0]) == at;
-                if (sameParent) return null;
-            }
-            shapes[address] = type;
-            return type;
-        }
-        foreach (Node n in nodes) if (n.Op == Op.Sub) Shape(n);
-        var candidates = shapes.Where(pair => pair.Value != null).ToDictionary(pair => pair.Key, pair => pair.Value!);
-        if (candidates.Count == 0) return;
-        _genericFrameAddresses.UnionWith(candidates.Keys);
+        // The same native chain can alternate ordinary values with constrained-call fake-box
+        // buffers. One geometry proof must see both, otherwise a box at the chain head prevents every
+        // later ordinary T from getting storage. A box region still has a separate object header: its
+        // allocation size alone never makes the header address an SRef<T> or a managed object.
+        PlanInvokerDynamicRegions();
+        if (_invokerRegions.Count == 0) return;
+        _genericFrameAddresses.UnionWith(_invokerRegions.Keys);
+        var candidates = _invokerRegions.Where(pair => !pair.Value.Box)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Type);
         // Reuse the normal spill proof before looking for typed uses. It checks every reaching write,
         // partial overlap, call that can reach the slot, and exceptional predecessor. This associates
         // parked loads with an immutable address; it does not assign that address a managed type.
@@ -87,10 +42,21 @@ public sealed partial class HirBuilder
         foreach (int slot in parked) PlanSlot(slot);
 
         var anchored = new HashSet<Node>();
+        void Anchor(Node? address, TypeSig? type)
+        {
+            if (address != null && type != null && !type.IsVoid && Nameable(type) && !Open(type) &&
+                candidates.TryGetValue(UnparkedMemoryAddress(address), out TypeSig? allocated) && allocated.Key == type.Key)
+                anchored.Add(UnparkedMemoryAddress(address));
+        }
         var copies = new List<(Node To, Node From)>();
         foreach (Node n in nodes)
         {
             if (n.Op is not (Op.Call or Op.TailCall)) continue;
+            // An exact metadata-bound invoker signature is another independent storage anchor.
+            // Its receiver/result/packed value arguments describe actual T values, never the x2
+            // fake-box scratch. Call lowering still requires the complete vector and lifetime proof.
+            if ((MethodInfoInvoker(n) ?? RuntimeConstrainedInvoker(n)) is { } protocol)
+                AnchorInvokerFrameUses(n, protocol, Anchor);
             if (BlockCopies.Of(n, _p.Helpers, tail: true) is { IsCopy: true } copy && RuntimeSizeOf(copy.Size) is { } copied)
             {
                 Node destination = UnparkedMemoryAddress(copy.Destination), operand = UnparkedMemoryAddress(copy.Operand);
@@ -140,6 +106,44 @@ public sealed partial class HirBuilder
         }
         // PlanAddressSpills runs afterwards. Its existing reaching-definition and call-alias checks then
         // preserve any of these addresses parked in fixed stack slots, exactly as for an incoming ref T.
+    }
+
+    private void AnchorInvokerFrameUses(Node call, InvokerProtocol protocol, Action<Node?, TypeSig?> anchor)
+    {
+        SMethod target = protocol.Method;
+        TypeSig[] classes = target.Inst?.ClassArguments ?? [], methods = target.Inst?.MethodArguments ?? [];
+        TypeSig owner = classes.Length == 0 ? target.Method.DeclaringType.Sig
+            : _m.Sigs.GenericInst(target.Method.DeclaringType, classes);
+        if (!target.Method.IsStatic && (protocol.Constraint != null || InvokerValueType(owner)))
+            anchor(IntAt(call, protocol.ReceiverPosition), protocol.Constraint ?? owner);
+        TypeSig result = _m.Sigs.Substitute(target.Method.ReturnType, classes, methods);
+        if (!result.IsVoid && result is not (ByRefSig or PointerSig)) anchor(IntAt(call, protocol.ResultPosition), result);
+
+        int count = target.Method.Parameters.Length;
+        if (call.Block == null || count is <= 0 or > 64 || IntAt(call, protocol.ArgumentPosition) is not { } arguments ||
+            !InvokerFrame(arguments, out int table) || (table & 7) != 0) return;
+        var stores = new Node?[count];
+        int missing = count, position = call.Block.Nodes.IndexOf(call);
+        for (int i = position - 1; i >= 0 && missing > 0; i--)
+        {
+            Node node = call.Block.Nodes[i];
+            if (node.Dead) continue;
+            if (node.Op is Op.Call or Op.TailCall) return;
+            if (node.Op != Op.Store || node.In.Length != 2) continue;
+            if (!InvokerFrame(node.In[0], out int at)) return;
+            long offset = (long)at - table, end = offset + node.In[1].Type.Bytes();
+            if (offset >= count * _ptr || end <= 0) continue;
+            if (offset < 0 || offset % _ptr != 0 || !InvokerWordStore(node)) return;
+            int slot = (int)(offset / _ptr);
+            if (stores[slot] == null) { stores[slot] = node; missing--; }
+        }
+        if (missing != 0) return;
+        for (int i = 0; i < count; i++)
+        {
+            TypeSig type = _m.Sigs.Substitute(target.Method.Parameters[i].Type, classes, methods);
+            TypeSig? held = type is ByRefSig reference ? reference.ElementType : InvokerValueType(type) ? type : null;
+            if (held != null) anchor(stores[i]!.In[1], held);
+        }
     }
 
     /// <summary>Exact 64-bit round-up of the proved uint32 sizeof value, without 32-bit overflow.</summary>
