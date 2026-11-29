@@ -978,6 +978,14 @@ public sealed partial class MethodPipeline
                     if (result.Problems.Count < 64) result.Problems.Add("lift: " + problem);
             }
         }
+        // Keep each proved delegate/virtual protocol on its original incoming edge, with all
+        // returned and carried values joining immediately after the duplicated call prefix.
+        for (int round = 0; round < 2 && builder.MergedCallPrefixes.Count != 0; round++)
+        {
+            if (!ClassMerges.SplitCallPrefixes(lifted.Function, builder.MergedCallPrefixes)) break;
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
         // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
         for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
         {

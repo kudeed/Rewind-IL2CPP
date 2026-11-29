@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Passes;
 /// is given back to each way in, with the class that way brings; what the copies compute meets again in the
 /// blocks after them.
 /// </summary>
-public static class ClassMerges
+public static partial class ClassMerges
 {
     private const int MaxNodes = 64, MaxWays = 4;
     // A separate, stricter path for a closed finite set of value classes. These budgets apply to the

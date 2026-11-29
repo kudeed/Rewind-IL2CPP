@@ -144,7 +144,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private bool VirtualSplitBlock(Block block)
+    private bool VirtualSplitBlock(Block block, bool allowCycle = false)
     {
         if (block.Preds.Distinct().Count() != block.Preds.Count ||
             block.Preds.Any(p => p.Scope != block.Scope || p.Succs.Count(s => ReferenceEquals(s, block)) != 1) ||
@@ -158,6 +158,9 @@ public sealed partial class HirBuilder
         if (block.Nodes.Any(n => n.Aux != null && !(n.Op is Op.Call or Op.TailCall &&
                 n.Aux is CallInfo { Intrinsic: null } || n.Op == Op.Switch && n.Aux is List<Block>) ||
             n.Op == Op.Idiom || n.Op == Op.Branch && n.In.Length == 1 && Function.IsTryEntry(n.In[0]))) return false;
+        // A call in a loop body can be duplicated per incoming edge when its outputs immediately
+        // rejoin. Do not apply this new path at a loop header/backedge into the block itself.
+        if (allowCycle) return !block.Preds.Any(p => _cfg.Dominates(block, p));
         var seen = new HashSet<Block>();
         var pending = new Stack<Block>(block.Succs);
         while (pending.TryPop(out Block? next))
