@@ -14,6 +14,31 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 internal static class Arm64MetadataInitializerReturn
 {
+    // A trusted void wrapper establishes only the one physical input and the initialization
+    // effects. Return classification is always a separate, complete Proves() query below.
+    internal static HashSet<ulong> InputCores(ProgramAnalysis program)
+    {
+        var cores = new HashSet<ulong>();
+        NativeImage image = program.Model.Image;
+        if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8) return cores;
+        foreach (var (at, helper) in program.Helpers.ByAddress)
+        {
+            if (helper is not { Kind: HelperKind.MetadataInit, IntArgs: 1, FloatArgs: 0,
+                    NoReturn: false, ReturnsValue: false, BufferFirst: false } || !Code(image, at, 20) ||
+                image.U32(at) != 0xF81F0FFE || image.U32(at + 8) != 0xD5033BBF ||
+                image.U32(at + 12) != 0xF84107FE || image.U32(at + 16) != 0xD65F03C0)
+                continue;
+            A64Instruction call = A64Decoder.Decode(image.U32(at + 4), at + 4);
+            if (call.Op != A64Op.Bl || !Code(image, call.Target, 4)) continue;
+            if (program.Helpers.At(call.Target) is { } known &&
+                (known.Kind is not (HelperKind.MetadataInit or HelperKind.MetadataInitInline) ||
+                 known.IntArgs != 1 || known.FloatArgs != 0 || known.BufferFirst || known.NoReturn))
+                continue;
+            cores.Add(call.Target);
+        }
+        return cores;
+    }
+
     internal static bool Proves(ProgramAnalysis program, ulong entry)
     {
         try { return Prove(program, entry); }

@@ -32,6 +32,7 @@ public sealed class ProgramAnalysis
     public KlassLayout Klass { get; }
 
     private readonly Dictionary<ulong, CallShape?> _shapes = [];
+    private MetadataInitializerAbi? _metadataInitializerAbi;
 
     private readonly Dictionary<ulong, OutlinedCleanup?> _outlinedCleanups = [];
 
@@ -851,6 +852,10 @@ public sealed class ProgramAnalysis
                     Slots = shape.Slots?.Take(shape.Slots.Count - 1).ToList(), IntResults = shape.IntResults, FloatResults = shape.FloatResults,
                 };
         }
+        // The initializer core can have a proved integer return even where no semantic helper is
+        // installed. Keep its effects and nullable outcomes; only its physical capture changes.
+        if (shape == null && helper == null && !Context.IsManaged(address))
+            shape = (_metadataInitializerAbi ??= new MetadataInitializerAbi(this)).ShapeAt(address);
         // An invoker made for one slot: its own arguments, of the kinds it reads them as. What it returns is
         // the method's, which depends on the object it is called on.
         if (shape == null && helper == null && SlotInvokerAt(address) is { } invoker)

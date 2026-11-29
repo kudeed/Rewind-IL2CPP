@@ -58,35 +58,8 @@ public sealed partial class Normalizer
         }
     }
 
-    private HashSet<ulong> MetadataInitializerInputCores()
-    {
-        var cores = new HashSet<ulong>();
-        NativeImage image = program.Model.Image;
-        foreach (var (address, helper) in program.Helpers.ByAddress)
-        {
-            if (helper is not { Kind: HelperKind.MetadataInit, IntArgs: 1, FloatArgs: 0,
-                    NoReturn: false, ReturnsValue: false, BufferFirst: false } || !MetadataInputCode(address, 20))
-                continue;
-
-            // Exact ARM64 sequence, with no argument setup or intervening control flow:
-            // STR LR,[SP,#-16]!; BL core; DMB ISH; LDR LR,[SP],#16; RET.
-            // The trusted void wrapper has neither hidden result-buffer nor floating/stack inputs.
-            // Its one real input reaches core unchanged; the barrier and LR traffic add no inputs.
-            if (image.U32(address) != 0xF81F0FFE ||
-                !TryBranchTarget(image.U32(address + 4), address + 4, link: true, out ulong core) ||
-                image.U32(address + 8) != 0xD5033BBF || image.U32(address + 12) != 0xF84107FE ||
-                image.U32(address + 16) != 0xD65F03C0 || !MetadataInputCode(core, 4))
-                continue;
-
-            // Conflicting known signatures are not resolved by guessing which table entry is right.
-            if (program.Helpers.At(core) is { } known &&
-                (known.Kind is not (HelperKind.MetadataInit or HelperKind.MetadataInitInline) ||
-                 known.IntArgs != 1 || known.FloatArgs != 0 || known.BufferFirst || known.NoReturn))
-                continue;
-            cores.Add(core);
-        }
-        return cores;
-    }
+    private HashSet<ulong> MetadataInitializerInputCores() =>
+        Arm64MetadataInitializerReturn.InputCores(program);
 
     private bool MetadataInputCode(ulong address, int bytes)
     {
