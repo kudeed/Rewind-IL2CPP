@@ -1606,6 +1606,7 @@ public sealed partial class MethodPipeline
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
+        if (UntakenPhysicalInput(call, inputIndex, built)) return StackPromotion.NotTaken;
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
         {
             // A call that was not resolved but has the shape of a delegate's invocation takes nothing after
@@ -1621,7 +1622,9 @@ public sealed partial class MethodPipeline
             // Past the last thing the method takes: what the register or the stack slot held before the call
             // (the address handed to an earlier one, say), no argument of this one. The call reaches nothing
             // through it.
-            if (!NoUntakenInputs && built.ChosenCalls.TryGetValue(call, out var chosen) && call.Aux is CallInfo info && inputIndex < info.Slots.Count)
+            // ARM64's physical-slot proof above accounts for tails and the separate x8 result pointer.
+            // An unmatched start position is not enough to discard an ARM64 word, including adapters.
+            if (!NoUntakenInputs && fn.Regs.SharedPositions && built.ChosenCalls.TryGetValue(call, out var chosen) && call.Aux is CallInfo info && inputIndex < info.Slots.Count)
             {
                 ArgSlot slot = info.Slots[inputIndex];
                 int position = _program.Abi.Regs.IntPositionOfSlot(slot);
@@ -1662,6 +1665,7 @@ public sealed partial class MethodPipeline
     {
         asObject = false;
         if (inputIndex < 0 || inputIndex >= call.In.Length) return -1;
+        if (UntakenPhysicalInput(call, inputIndex)) return StackPromotion.NotTaken;
         if (BlockCopies.Access(call, inputIndex, _program.Helpers, out int blockBytes, out _, out _)) return blockBytes;
         if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null) return -1;
         if (inputIndex >= info.Slots.Count) return -1;
