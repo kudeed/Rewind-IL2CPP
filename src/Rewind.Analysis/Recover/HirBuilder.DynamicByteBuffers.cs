@@ -9,7 +9,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    private sealed record DynamicByteBuffer(Node Bytes, HVar Pointer);
+    private sealed record DynamicByteBuffer(Node Bytes, HVar Pointer, int UpperExclusive);
     private readonly Dictionary<Node, DynamicByteBuffer> _dynamicByteBuffers = [];
     private readonly HashSet<Node> _dynamicByteClears = [];
 
@@ -249,7 +249,7 @@ public sealed partial class HirBuilder
             if (clear == null) continue;
             TypeSig pointerType = _m.Sigs.Pointer(_byte);
             HVar variable = _h.NewLocal(pointerType, "buffer");
-            _dynamicByteBuffers[allocation] = new(count, variable);
+            _dynamicByteBuffers[allocation] = new(count, variable, bottom);
             _dynamicByteClears.Add(clear);
             _genericFrameAddresses.Add(allocation);
             _sem[allocation] = new SVal(new HLocal(variable) { Type = pointerType });

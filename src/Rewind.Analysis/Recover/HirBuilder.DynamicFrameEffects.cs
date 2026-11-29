@@ -12,6 +12,7 @@ public sealed partial class HirBuilder
     internal bool TryDynamicFrameAccess(Node user, int input, out long upperExclusive)
     {
         upperExclusive = 0;
+        if (TryDynamicByteBufferAccess(user, input, out upperExclusive)) return true;
         if (_invokerRegionCeiling is not int ceiling || user.Dead || user.Block == null ||
             !_fn.Blocks.Contains(user.Block) || !user.Block.Nodes.Contains(user) ||
             (uint)input >= (uint)user.In.Length ||
