@@ -16,11 +16,7 @@ internal static class UnusedReceiverProof
     internal static bool Accepts(Function raw, ulong address, int register, MethodAbi abi, bool hasLandingPad,
         FunctionRange? range, NativeImage image, Func<Node, int, bool>? forwardedThis)
     {
-        if (range is not { Chained: false } bound || bound.Start != address || bound.End <= address ||
-            raw.End < bound.End || raw.Blocks.Any(b => b.Start < bound.Start || b.End > bound.End) ||
-            hasLandingPad || raw.Address != address || register < 0 || !abi.Known || raw.Blocks.Count == 0 ||
-            raw.Problems.Count != 0 || raw.TryRegions.Count != 0 || raw.Blocks.Any(b => b.Scope != -1) ||
-            !ReferenceEquals(raw.Regs, RegisterModel.Arm64) || !CompleteReturnControl(raw, image)) return false;
+        if (register < 0 || !CompleteBody(raw, address, abi, hasLandingPad, range, image)) return false;
         if (!raw.Params.TryGetValue(register, out Node? entry)) return true;
 
         // A64Lifter.ReturnValues captures all possible return registers even for a void method. These are
@@ -55,6 +51,14 @@ internal static class UnusedReceiverProof
         }
         return true;
     }
+
+    internal static bool CompleteBody(Function raw, ulong address, MethodAbi abi, bool hasLandingPad,
+        FunctionRange? range, NativeImage image) =>
+        range is { Chained: false } bound && bound.Start == address && bound.End > address &&
+        raw.End >= bound.End && raw.Blocks.All(b => b.Start >= bound.Start && b.End <= bound.End) &&
+        !hasLandingPad && raw.Address == address && abi.Known && raw.Blocks.Count != 0 &&
+        raw.Problems.Count == 0 && raw.TryRegions.Count == 0 && raw.Blocks.All(b => b.Scope == -1) &&
+        ReferenceEquals(raw.Regs, RegisterModel.Arm64) && CompleteReturnControl(raw, image);
 
     // The raw lifter represents RET as ReturnValues(), without its branch register. Validate those
     // control dependencies directly before treating any raw return input as ABI-dead. Register moves

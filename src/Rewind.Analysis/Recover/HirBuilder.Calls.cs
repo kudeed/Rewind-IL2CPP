@@ -1797,7 +1797,9 @@ public sealed partial class HirBuilder
                     else
                     {
                         Node? node = IntAt(call, position);
-                        if (node == null) arg = Missing(type);
+                        if (!isVirtual && shift == 0 && UnusedStackArgument(call, method, abi, p, node) is { } unused)
+                            arg = unused;
+                        else if (node == null) arg = Missing(type);
                         else if (p.Pass == PassKind.Indirect)
                         {
                             arg = LocationOf(node, type) ?? Value(node);
