@@ -900,7 +900,11 @@ public sealed partial class HirBuilder
 
     // ---- addresses ----------------------------------------------------------------------------------------------
 
-    private abstract record Place;
+    private abstract record Place
+    {
+        public PartialScalarStore? PartialStore { get; init; }
+        public bool IsNarrowField { get; init; }
+    }
     private sealed record PLocation(HExpr Location, TypeSig Type) : Place;
     private sealed record PPair(HExpr Low, HExpr High) : Place;
     private sealed record PArrayLength(HExpr Array) : Place;
@@ -1297,6 +1301,7 @@ public sealed partial class HirBuilder
                 return new PLocation(new HField { Object = current, Field = exact.Field, DeclaringType = type, Type = exact.Type }, exact.Type);
             var field = new HField { Object = current, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             int inner = remaining - slot.Offset;
+            PartialScalarStore? partialStore = PartialScalarStoreOf(current, type, slot, remaining, size);
             bool isStruct = slot.Type.Definition is { IsValueType: true, IsEnum: false } && slot.Type is not PrimitiveSig;
             if (inner == 0 && (size < 0 || size == slot.Size || !isStruct))
             {
@@ -1313,7 +1318,8 @@ public sealed partial class HirBuilder
                 {
                     // The first bytes of a larger struct: descend.
                 }
-                else return new PLocation(field, slot.Type);
+                else return new PLocation(field, slot.Type)
+                { PartialStore = partialStore, IsNarrowField = size > 0 && size < slot.Size };
             }
             // The access starts inside this field. A struct is entered when the bytes lie within it; otherwise
             // the access covers the tail of one field and more.
@@ -1321,7 +1327,9 @@ public sealed partial class HirBuilder
             if (!isStruct)
             {
                 string why = $"offset 0x{remaining:X} is inside field {slot.Field.Name} of {type.DisplayName}";
-                return IsStructType(type) && size > 0 ? new PChunk(current, type, remaining, size, why) : new PUnknown(why);
+                PUnknown unknown = IsStructType(type) && size > 0
+                    ? new PChunk(current, type, remaining, size, why) : new PUnknown(why);
+                return unknown with { PartialStore = partialStore };
             }
             current = field;
             type = slot.Type;
@@ -2309,6 +2317,11 @@ public sealed partial class HirBuilder
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
         Place place = ResolvePlace(n.In[0], size);
+        if (place.PartialStore != null && EmitPartialScalarStore(n, place)) return;
+        // A low-byte partial write must not fall back to replacing the whole field. Leave PChunk
+        // intact: the pre-existing whole-struct CopyChunk proof can still handle a matching copy.
+        if (place is PLocation { IsNarrowField: true })
+            place = new PUnknown("partial field store lacks a proved ordinary scalar update");
         // Bytes of untyped stack memory copied into bytes of a struct: the stack memory is a copy of that struct
         // (a struct built on the stack field by field, then copied out eight bytes at a time).
         // (Only from the struct's first bytes: where just a later part of it was put together on the stack, the
