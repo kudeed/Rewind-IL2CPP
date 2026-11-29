@@ -609,7 +609,11 @@ public sealed partial class A64Lifter : IMachineLifter
     private Node LoadAt(Node address, VT type)
     {
         if (type == VT.I64 && address.Op == Op.Add && address.In[0] is { Op: Op.Param, Imm: VarTpidr } && address.In[1].IsConstValue(0x28))
-            return C(VT.I64, StackGuard);
+        {
+            Node guard = C(VT.I64, StackGuard);
+            guard.Aux = new NativeStackGuard(address.In[0], 0x28);
+            return guard;
+        }
         if (address.IsConst)
         {
             ulong va = (ulong)address.Imm;

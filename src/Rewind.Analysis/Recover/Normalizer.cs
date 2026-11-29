@@ -38,7 +38,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private IrBuilder _b = null!;
     private readonly Dictionary<Node, Node> _replace = [];
 
-    public NormalizeResult Run(Function fn)
+    public NormalizeResult Run(Function fn) => Run(fn, null);
+
+    internal NormalizeResult Run(Function fn, Func<Node, int, int>? escapeExtent)
     {
         _fn = fn;
         _b = new IrBuilder(fn);
@@ -48,6 +50,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _slotValues.Clear();
         _lazyTargets.Clear();
         if (ExpandLookupTables()) ApplyReplacements();
+        RemoveStackProtectionChecks(escapeExtent);
         NormalizeInitializationGuards();
         NormalizeMetadataInitializerInputs();
         CanonicalizeSlotLoads();
@@ -1490,7 +1493,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Block target = p.Succs[side], other = p.Succs[1 - side];
                 if (ReferenceEquals(target, other) || Function.IsTryEntry(term.In[0])) continue;
                 ThrowKind kind = ClassifyThrowBlock(target, out Node? a, out Node? b);
-                if (kind == ThrowKind.None) continue;
+                // Stack protection needs its TLS/frame provenance and comparison polarity, proved by the
+                // dedicated pass. An arbitrary branch to __stack_chk_fail is not an implicit IL check.
+                if (kind is ThrowKind.None or ThrowKind.StackCheck) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
 

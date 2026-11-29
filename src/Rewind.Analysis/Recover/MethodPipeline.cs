@@ -348,7 +348,7 @@ public sealed class MethodPipeline
         TrimReturns(fn, abi);
         OutlinedCleanups.Run(fn, _program);
         CheckShape(fn, "outlined cleanups");
-        NormalizeResult normalization = _normalizer.Run(fn);
+        NormalizeResult normalization = _normalizer.Run(fn, EscapeExtent);
         CheckShape(fn, "normalizing");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CONSTANT_DIVISIONS") == null && ConstantDivisions.Run(fn)) DeadCode.Run(fn);
         if (Environment.GetEnvironmentVariable("REWIND_NO_ARG_TRIM") == null && TrimCallArguments(fn))
@@ -1617,7 +1617,7 @@ public sealed class MethodPipeline
     private int PointeeSize(TypeSig type, MethodAbi abi)
     {
         var layout = _program.Layouts.SizeOf(type);
-        return abi.UsesFullGenericSharing && (!layout.Known || FullySharedAbi.RuntimeSized(_program.Model, type)) ? -1 : layout.Size;
+        return !layout.Known || abi.UsesFullGenericSharing && FullySharedAbi.RuntimeSized(_program.Model, type) ? -1 : layout.Size;
     }
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
@@ -1696,11 +1696,15 @@ public sealed class MethodPipeline
         }
 
         int extent = -1, objects = 0, others = 0;
+        bool unbounded = false;
         void Consider(MethodAbi abi)
         {
+            if (!abi.Known) { unbounded = true; others++; return; }
+            bool matched = false;
             foreach (AbiParam p in abi.Params)
             {
                 if (p.Position != position) continue;
+                matched = true;
                 int size = -1;
                 if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
                 else if (p.Pass == PassKind.Indirect) size = p.Size;
@@ -1713,17 +1717,20 @@ public sealed class MethodPipeline
                 }
                 else
                 {
-                    extent = int.MinValue; // some candidate gives no bound
+                    unbounded = true; // A later bounded candidate must not erase this uncertainty.
                     if (p.Role is ParamRole.This or ParamRole.Argument && p.Pass == PassKind.Integer &&
                         p.Type is { IsValueType: false } and not ByRefSig and not PointerSig && !p.Type.ContainsGenericParameter)
                         objects++;
                     else others++;
                 }
             }
+            // An unmapped physical word can belong to a multi-register value. Without proving it unused,
+            // do not borrow another candidate's pointee bound for that position.
+            if (!matched) { unbounded = true; others++; }
         }
         foreach (MethodDef m in target.Methods) Consider(_program.Abi.For(m, [], []));
         foreach (MethodInst inst in target.Insts) Consider(_program.Abi.For(inst));
         asObject = objects > 0 && others == 0;
-        return extent > 0 ? extent : -1;
+        return !unbounded && extent > 0 ? extent : -1;
     }
 }
