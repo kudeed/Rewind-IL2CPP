@@ -218,7 +218,7 @@ public sealed class A64Cfg
     }
 
     /// <summary>
-    /// A linker may move one register-relative load out of line as "ldr xN, [xN, #offset]; b site+4".
+    /// A linker may move one register-relative scalar load out of line as "ldr[b/h/sw] Rt, [Xn, #offset]; b site+4".
     /// Such a branch is not a call: it preserves every other register and resumes the same function. Accept
     /// only this complete eight-byte shape, without crossing a known function entry or following more code.
     /// </summary>
@@ -236,14 +236,15 @@ public sealed class A64Cfg
         if (section == null || !section.IsExecutable || target + 8 > section.End || !image.IsMapped(target, 8))
             return false;
         uint word = image.U32(target);
-        // Unsigned-offset LDR of one complete 64-bit general register. No literal/PC-relative access,
-        // writeback, vector transfer, stack/zero register or additional instruction is folded.
-        if ((word & 0xFFC00000) != 0xF9400000) return false;
+        // Immediate unsigned-address-offset scalar loads, including signed extension. The destination need
+        // not be the base register: these are caller register values, not arguments to a separate callee.
+        // No literal/PC-relative access, writeback, vector/atomic transfer, stack/zero register or extra code.
+        if ((word & 0x3B000000) != 0x39000000) return false;
         A64Instruction original = A64Decoder.Decode(word, target);
         A64Instruction resume = A64Decoder.Decode(image.U32(target + 4), target + 4);
-        if (original.Op != A64Op.Ldr || original.Vector || !original.Is64 || original.Signed ||
-            original.Size != 8 || original.Mode != A64Mode.Offset || original.Rd >= A64Instruction.Zr ||
-            original.Rd != original.Rn || resume.Op != A64Op.B || resume.Target != next)
+        if (original.Op != A64Op.Ldr || original.Vector || original.Size is not (1 or 2 or 4 or 8) ||
+            original.Mode != A64Mode.Offset || original.Rd >= A64Instruction.Zr || original.Rn >= A64Instruction.Zr ||
+            resume.Op != A64Op.B || resume.Target != next)
             return false;
         // This instruction has no PC-relative operand. Relocating its decoded address preserves the
         // machine effect while leaving the function extent and its exception-region addresses unchanged.
