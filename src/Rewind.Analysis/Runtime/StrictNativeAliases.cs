@@ -55,13 +55,13 @@ internal static partial class StrictNativeAliases
                 run.Outcome = ProofOutcome.DefinitiveMismatch;
                 return false;
             }
-            bool equal = SameGraph(own.Function, copy.Function, own.Frame, copy.Frame, out why);
-            run.Outcome = equal ? ProofOutcome.Match : ProofOutcome.DefinitiveMismatch;
+            run.Outcome = GraphOutcome(own.Function, copy.Function, own.Frame, copy.Frame, out why);
+            bool equal = run.Outcome == ProofOutcome.Match;
             run.Details = new
             {
                 abi_inputs = contract.Inputs.Order().ToArray(), return_lanes = contract.Returns,
                 original = DescribeProofBody(own), candidate = DescribeProofBody(copy),
-                complete_graph_equal = equal,
+                comparison_complete = run.Outcome != ProofOutcome.Unknown, complete_graph_equal = equal,
             };
             return equal;
         }

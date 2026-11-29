@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using Rewind.Analysis.Runtime;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
 
 internal static partial class Program
 {
@@ -33,6 +35,33 @@ internal static partial class Program
         }
     }
 
+    private static Function DeepPredecessor(int length)
+    {
+        var f = new Function { Regs = RegisterModel.Arm64 };
+        Block entry = new() { Id = 0 }, shortPath = new() { Id = 1 }, longHead = new() { Id = 2 },
+            longTail = new() { Id = 3 }, join = new() { Id = 4 };
+        // Ownership validation visits definitions first; the comparer discovers the short path's join
+        // before longTail in BFS order, requiring a genuinely deep predecessor-associated value comparison.
+        f.Blocks.AddRange([entry, shortPath, longHead, longTail, join]);
+        Node p = Parameter(f, 0, VT.I64);
+        Node condition = N(f, entry, Op.CmpEq, VT.I1, p, Leaf(f, Op.Const, VT.I64, 0));
+        N(f, entry, Op.Branch, VT.None, condition); Edge(entry, shortPath); Edge(entry, longHead);
+        N(f, shortPath, Op.Jump, VT.None); Edge(shortPath, join);
+        N(f, longHead, Op.Jump, VT.None); Edge(longHead, longTail);
+        Node value = p;
+        for (int i = 0; i < length; i++) value = N(f, longTail, Op.Add, VT.I64, value, Leaf(f, Op.Const, VT.I64, i + 1));
+        N(f, longTail, Op.Jump, VT.None); Edge(longTail, join);
+        Node phi = f.NewNode(Op.Phi, VT.I64, join, p, value); join.Phis.Add(phi);
+        N(f, join, Op.Return, VT.None, phi);
+        return f;
+    }
+
+    private static string Outcome(Function left, Function right)
+    {
+        object?[] args = [left, right, Array.Empty<FrameObject>(), Array.Empty<FrameObject>(), null];
+        return Invoke("GraphOutcome", args)!.ToString()!;
+    }
+
     private static void Nomination()
     {
         string Key(params string[] references) => (string)typeof(NearCopyFinder).GetMethod("StrictReferenceKey", All)!
@@ -41,6 +70,12 @@ internal static partial class Program
             "Different metadata address materialization counts do not create a false distinction");
         Check(Key("h1", "h77", "h77", "s8000") != Key("h1", "h77", "s8000"),
             "Observable helper call multiplicity is retained in the nomination key");
+
+        Function deepLeft = DeepPredecessor(270), deepRight = DeepPredecessor(270);
+        Check((bool)Invoke("ValidGraph", deepLeft, false)! && (bool)Invoke("ValidGraph", deepRight, false)!,
+            "Deep comparison fixture has complete typed ownership and an acyclic valid CFG");
+        Check(Outcome(deepLeft, deepRight) == "Unknown", "Actual graph comparison budget exhaustion must never become a definitive competitor mismatch");
+        Check(Outcome(DeepPredecessor(32), DeepPredecessor(32)) == "Match", "The same predecessor topology matches within the comparison budget");
 
         var inputs = Nominate(new Fixture(competitor: "inputs"));
         JsonElement resolution = inputs.Report.GetProperty("candidate_resolutions")[0];

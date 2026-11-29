@@ -188,11 +188,25 @@ internal static partial class StrictNativeAliases
     }
 
     internal static bool SameGraph(Function left, Function right,
+        IReadOnlyList<FrameObject> leftFrame, IReadOnlyList<FrameObject> rightFrame, out string why) =>
+        SameGraphCore(left, right, leftFrame, rightFrame, out _, out why);
+
+    private static ProofOutcome GraphOutcome(Function left, Function right,
         IReadOnlyList<FrameObject> leftFrame, IReadOnlyList<FrameObject> rightFrame, out string why)
     {
+        bool same = SameGraphCore(left, right, leftFrame, rightFrame, out bool complete, out why);
+        return !complete ? ProofOutcome.Unknown : same ? ProofOutcome.Match : ProofOutcome.DefinitiveMismatch;
+    }
+
+    private static bool SameGraphCore(Function left, Function right,
+        IReadOnlyList<FrameObject> leftFrame, IReadOnlyList<FrameObject> rightFrame, out bool comparisonComplete, out string why)
+    {
+        comparisonComplete = false;
+        why = "graph validation or its resource budget is incomplete";
+        if (!ValidGraph(left, allowUndefined: false) || !ValidGraph(right, allowUndefined: false)) return false;
+        comparisonComplete = true;
         why = "typed graph, physical input, ordered effect or predecessor mapping differs";
-        if (!ValidGraph(left, allowUndefined: false) || !ValidGraph(right, allowUndefined: false) ||
-            leftFrame.Count != rightFrame.Count) return false;
+        if (leftFrame.Count != rightFrame.Count) return false;
         var blocks = new Dictionary<Block, Block>();
         var reverseBlocks = new Dictionary<Block, Block>();
         var work = new Queue<(Block A, Block B)>();
@@ -226,9 +240,11 @@ internal static partial class StrictNativeAliases
         var frameMap = new Dictionary<int, int>();
         var reverseFrame = new Dictionary<int, int>();
         var checkedPairs = new HashSet<(Node, Node)>();
+        bool incomplete = false;
         bool Equal(Node a, Node b, int depth)
         {
-            if (depth > 256 || a.Op != b.Op || a.Type != b.Type || a.Imm != b.Imm ||
+            if (depth > 256) { incomplete = true; return false; }
+            if (a.Op != b.Op || a.Type != b.Type || a.Imm != b.Imm ||
                 a.In.Length != b.In.Length || a.Dead || b.Dead) return false;
             if (paired.TryGetValue(a, out Node? mapped) && !ReferenceEquals(mapped, b) ||
                 inverse.TryGetValue(b, out Node? back) && !ReferenceEquals(back, a)) return false;
@@ -267,7 +283,16 @@ internal static partial class StrictNativeAliases
             for (int i = 0; i < a.In.Length; i++) if (!Equal(a.In[i], b.In[i], depth + 1)) return false;
             return true;
         }
-        foreach (var (a, b) in paired) if (!Equal(a, b, 0)) return false;
+        foreach (var (a, b) in paired)
+            if (!Equal(a, b, 0))
+            {
+                if (incomplete)
+                {
+                    comparisonComplete = false;
+                    why = "typed graph comparison depth budget exhausted; unknown";
+                }
+                return false;
+            }
         if (frameMap.Count != leftFrame.Count) return false;
         why = "";
         return true;
