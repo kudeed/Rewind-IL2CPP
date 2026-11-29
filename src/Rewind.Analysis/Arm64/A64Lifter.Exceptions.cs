@@ -209,6 +209,8 @@ public sealed partial class A64Lifter
             }
         }
 
+        SettlePreservedPadSelectors(table, pads, padSelector, rawOf, blockAt);
+
         // Keep the same settled selector edges and runtime-call boundary for later native diagnostics.
         // Publish only after the complete region plan succeeds; the fallback lift carries no such proof.
         HashSet<ulong> outsideManagedFlow = CallsOutsideManagedExceptionFlow(table, pads, rawOf, blockAt);
