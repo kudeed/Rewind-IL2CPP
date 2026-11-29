@@ -105,6 +105,8 @@ public enum HelperKind
     MethodVirtualCallPointer,
     /// <summary>FieldInfo* to the address of one normal (non-thread, non-literal) static field.</summary>
     GetStaticFieldDataPointer,
+    /// <summary>ldexpf(float value, int exponent): binary scaling with a floating result.</summary>
+    ScaleB,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -279,6 +281,7 @@ public sealed class RuntimeHelpers
         if (core.StartsWith("GetAddressAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArrayGetAddressAt, 2, false, true, name);
         if (MathFunctions.TryGetValue(core, out var math))
             return new HelperInfo(HelperKind.MathFunction, 0, false, true, name) { FloatArgs = math.Args, IsDouble = math.IsDouble, MathName = math.Managed };
+        if (core == "ldexpf") return new HelperInfo(HelperKind.ScaleB, 1, false, true, name) { FloatArgs = 1, MathName = "ScaleB" };
         if (core is "modf" or "modff") return new HelperInfo(HelperKind.Modf, 2, false, true, name) { FloatArgs = 1, IsDouble = core == "modf" };
         if (core is "sincos" or "sincosf") return new HelperInfo(HelperKind.SinCos, 2, false, false, name) { FloatArgs = 1, IsDouble = core == "sincos" };
         if (core is "__stack_chk_fail") return new HelperInfo(HelperKind.StackCheckFail, 0, true, false, name);

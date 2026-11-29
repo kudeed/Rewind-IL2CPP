@@ -757,9 +757,10 @@ public sealed class ProgramAnalysis
                 Returns = CallReturn.Void,
             };
         }
-        else if (helper is { Kind: HelperKind.Modf })
+        else if (helper is { Kind: HelperKind.Modf or HelperKind.ScaleB })
         {
-            // modf(x, &whole): a floating point value, then a pointer; the fraction comes back as floating point.
+            // modf(x, &whole) / ldexpf(x, exponent): one float and one integer-bank argument,
+            // with a floating result. The exponent is not a second floating operand.
             shape = new CallShape
             {
                 Count = 2, IsFloat = [true, false, false, false], IsDouble = [helper.IsDouble, false, false, false],

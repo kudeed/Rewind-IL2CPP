@@ -2528,6 +2528,7 @@ public sealed partial class HirBuilder
 
     private void EmitHelperCall(Node call, HelperInfo helper, bool tail)
     {
+        if (EmitScaleB(call, helper, tail)) return;
         if (BindGenericVirtualMethod(call, helper, tail)) return;
         if (!tail && EmitMethodInfoInvoker(call)) return;
         Dictionary<int, Node> projs = Projections(call);
