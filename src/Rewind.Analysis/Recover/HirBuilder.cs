@@ -1375,6 +1375,8 @@ public sealed partial class HirBuilder
                 return CombineParts([new Part(0, 4, p.Low), new Part(4, 4, p.High)], 8);
             case SParts ps:
                 return CombineParts(ps.Parts, ps.Size);
+            case SChunk chunk when ScalarChunkValue(n, chunk) is { } scalarChunk:
+                return scalarChunk;
             case SHalf h when h.Part != null:
                 return h.Part;
             case SHalf h:
