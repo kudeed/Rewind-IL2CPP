@@ -55,7 +55,9 @@ public static class ParkedAddresses
 
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
     /// <param name="exceptionEdge">Only before normalization: whether this original call may enter a region's handler. Null uses the conservative whole-region model.</param>
-    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null)
+    /// <param name="doesNotRetain">Independent complete-body proof that a consumed call input neither escapes nor is returned.</param>
+    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null,
+        Func<Node, int, bool>? doesNotRetain = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -93,7 +95,7 @@ public static class ParkedAddresses
                         exceptional[call] = handlerOf.Values.Distinct().Where(region => exceptionEdge(call, region)).ToArray();
         }
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg, exceptional);
+        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg, exceptional, doesNotRetain);
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
@@ -127,10 +129,15 @@ public static class ParkedAddresses
     }
 
     private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent,
-        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional)
+        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional, Func<Node, int, bool>? doesNotRetain)
     {
         int end = slot + 8;
         bool Overlaps(int start, int size) => start < end && slot < start + size;
+
+        // Non-call aliases still need the original global privacy proof. A call may use the old
+        // value here, but only a separate non-retention proof lets a later complete park end that
+        // lifetime. A bounded access alone says nothing about a retained pointer.
+        if (exceptional != null && EscapedExceptionSlot(fn, slot, stack)) return false;
 
         // Writes and reads of the slot, in block order.
         var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, int Target)>>();
@@ -152,23 +159,24 @@ public static class ParkedAddresses
                 {
                     // A call handed a stack address may read and write the object there: as much of it as is known,
                     // else anything at and after the address.
+                    bool touches = false;
                     for (int i = 0; i < n.In.Length; i++)
                     {
                         if (stack(n.In[i]) is not int arg || arg >= end) continue;
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
                         if (extent == StackPromotion.NotTaken || extent == 0 || extent > 0 && slot >= (long)arg + extent) continue;
+                        if (exceptional != null && doesNotRetain?.Invoke(n, i) != true) return false;
+                        touches = true;
+                    }
+                    if (touches)
+                    {
                         (list ??= []).Add((n, true, Kind.Other, 0));
                         reachable = true;
-                        break;
                     }
                 }
             }
             if (list != null) events[b] = list;
         }
-
-        // An early exception proof is useful only for private parking storage. Unknown call writes
-        // and escaped addresses keep the old conservative path; an LSDA edge proves no alias bound.
-        if (exceptional != null && (reachable || EscapedExceptionSlot(fn, slot, stack))) return false;
 
         // Which writes can be the last one before each point (each write replaces the slot's content).
         var defsOut = new Dictionary<Block, HashSet<Node?>>();
@@ -218,13 +226,17 @@ public static class ParkedAddresses
                     foreach (Node node in b.Nodes)
                     {
                         if (node.Dead) continue;
-                        if (writes.Contains(node)) outSet = [node];
-                        if (!exceptional.TryGetValue(node, out int[]? entered)) continue;
-                        foreach (int region in entered)
-                        {
-                            if (!atCalls.TryGetValue(region, out var reaching)) atCalls[region] = reaching = [];
-                            reaching.UnionWith(outSet);
-                        }
+                        bool written = writes.Contains(node);
+                        if (exceptional.TryGetValue(node, out int[]? entered))
+                            foreach (int region in entered)
+                            {
+                                if (!atCalls.TryGetValue(region, out var reaching)) atCalls[region] = reaching = [];
+                                // A callee can throw before or after writing any part of the old
+                                // value. Neither exit proves a complete new definition of the cell.
+                                reaching.UnionWith(outSet);
+                                if (written) reaching.Add(node);
+                            }
+                        if (written) outSet = [node];
                     }
                     foreach (var (region, reaching) in atCalls)
                         if (!throwOut.TryGetValue((b, region), out var oldCalls) || !oldCalls.SetEquals(reaching))

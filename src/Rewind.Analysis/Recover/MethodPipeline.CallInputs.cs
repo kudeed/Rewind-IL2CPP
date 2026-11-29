@@ -5,6 +5,11 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class MethodPipeline
 {
+    private NativeArgumentCapture? _nativeArgumentCapture;
+
+    private bool DoesNotRetainArgument(Node call, int input) =>
+        (_nativeArgumentCapture ??= new NativeArgumentCapture(_program)).DoesNotRetain(call, input);
+
     /// <summary>
     /// A speculative capture of an unused physical slot is not an escape of the address left there.
     /// Checking only the last integer position misses holes before x8 (the separate result pointer),

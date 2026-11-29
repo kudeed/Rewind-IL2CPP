@@ -322,7 +322,7 @@ public sealed partial class MethodPipeline
         NativeExceptionInputs? exceptionInputs = fn.ExceptionInputs;
         if (exceptionInputs != null && Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
             ParkedAddresses.Run(fn, EscapeExtent,
-                (call, region) => exceptionInputs.MayReachHandler(fn, call, region)))
+                (call, region) => exceptionInputs.MayReachHandler(fn, call, region), DoesNotRetainArgument))
             DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
