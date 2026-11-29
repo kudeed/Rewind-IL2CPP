@@ -39,3 +39,17 @@ The combined receipt is kept with the validation evidence as MJ5_CACHE_CLEANUP_R
 ## Follow-up work policy
 
 Reuse completed evidence by exact method identity and source/binary version. Build the tool on mj8, transfer only changed outputs and preserve the input identities on mj5. Do not create another full native-input copy or a new full build tree on mj5 for each fix. Method scope exclusions are applied before subsequent recovery, and failed-only refreshes keep a journal so a timed-out method does not cause successful predecessors to be rerun.
+
+## Post-R39 measured state
+
+The completed R39 alias batch and the earlier R38/R40 batches retained the same division of work: production compilation on mj8 and bounded recovery of preserved originals on mj5. A read-only check on November 29 at 15:36–15:37 (UTC+8) found the following available space:
+
+| Filesystem | Available bytes | Available GiB |
+| --- | ---: | ---: |
+| mj5 / | 1017835520 | 0.948 |
+| mj5 /data | 1863401472 | 1.735 |
+| mj8 / | 51682217984 | 48.133 |
+
+No Rewind build/recovery worker remained on either host. This closing check performed no cleanup or process termination and did not run Unity. The earlier 2.586 GiB cleanup remains the cumulative recovered-space record; the values above are the later measured headroom.
+
+The exact observation timestamps and filesystem values are retained in batch-r39-evidence/production-attempt05/POST_RUN_SERVER_STATUS.json, SHA-256 747d8a3f5437dc64e7ec45ba1a85076d831736b9c503aac293e5e89484e56bce. See the [completed R39 checkpoint](pap-v10-r39.md).
