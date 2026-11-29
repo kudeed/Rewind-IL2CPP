@@ -1785,6 +1785,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     internal static bool SameValue(Node a, Node b, int depth = 0)
     {
         if (ReferenceEquals(a, b)) return true;
+        if (!ReferenceEquals(a.Aux, b.Aux)) return false; // semantic payloads (for example an IsInstance target) are part of the value
         if (depth > 12 || a.Op != b.Op || a.Type != b.Type || a.In.Length != b.In.Length) return false;
         switch (a.Op)
         {
