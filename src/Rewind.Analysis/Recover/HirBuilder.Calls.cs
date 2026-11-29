@@ -657,9 +657,13 @@ public sealed partial class HirBuilder
         {
             if (IntAt(call, position) is not { } handed || Peek(handed) is not SMethod named) continue;
             MethodAbi abi = named.Inst != null ? _p.Abi.For(named.Inst) : _p.Abi.For(named.Method, [], []);
-            if (abi.Params[^1].Position != position) continue;
-            if (!_p.IsCopyOf(address, named.Method, named.Inst)) continue;
-            ProvenCopyCalls[call] = (address, named.Method);
+            if (!abi.Known || abi.UsesFullGenericSharing ||
+                abi.Params.Where(p => p.Role == ParamRole.MethodInfo).ToArray() is not [var metadata] ||
+                metadata.Position != position ||
+                !CopyInitializersEstablished(call, named.Method, out Node[] boundaries) ||
+                !_p.IsCopyOf(address, named.Method, named.Inst, initializersEstablished: boundaries.Length != 0)) continue;
+            if (named.Inst is { } exact) ProvenInstantiatedCopyCalls[call] = (address, exact);
+            else ProvenCopyCalls[call] = (address, named.Method);
             _h.Notes.Add($"call target 0x{address:X} is handed the descriptor of {named.Method.FullName} and has the same recovered code: a private copy of it");
             var target = new CallTarget();
             if (named.Inst != null) target.Insts.Add(named.Inst);
@@ -1725,6 +1729,7 @@ public sealed partial class HirBuilder
         if (abi.UsesFullGenericSharing && (classArgs.Any(FullySharedAbi.IsPlaceholder) || methodArgs.Any(FullySharedAbi.IsPlaceholder)))
             Problem($"which instantiation of {method.DeclaringType.Name}.{method.Name} is called was not recovered (its body is fully shared)");
         ChosenCalls[call] = (method, abi, shift);
+        ChosenCallGenericArguments[call] = (classArgs.ToArray(), methodArgs.ToArray());
 
         HExpr? thisExpr = null;
         bool receiverUnused = false;

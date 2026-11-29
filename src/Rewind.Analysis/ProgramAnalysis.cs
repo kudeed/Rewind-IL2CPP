@@ -202,9 +202,9 @@ public sealed class ProgramAnalysis
 
     /// <summary>
     /// Whether the unlisted function at <paramref name="address"/> does what a listed method does, as far as
-    /// the recovery of both can tell (<see cref="NamedVerifier"/>). Asked where a caller names the method, and of
-    /// the code that the instantiation it names has: its own where that is listed, otherwise the code it shares
-    /// with every instantiation that differs from it in reference types only. Two functions of very different
+    /// the recovery of both can tell (<see cref="NamedVerifier"/>). A named instantiation must have its own
+    /// exact registration; shared reference-type substitutions do not establish its body or cache identity.
+    /// Two functions of very different
     /// sizes are not copies of each other; that much is told without reading them.
     /// </summary>
     public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named) =>
@@ -228,12 +228,6 @@ public sealed class ProgramAnalysis
                 contextual(at, declaration, instance, originals, initializersEstablished);
         }
         if (verifier == null) return false;
-        TypeSig Shared(TypeSig t) => t switch
-        {
-            GenericParamSig => Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.Object),
-            GenericInstSig { IsValueType: true } g => Model.Sigs.GenericInst(g.Definition!, g.Arguments.Select(Shared).ToArray()),
-            _ => t.IsValueType || t is PointerSig or ByRefSig ? t : Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.Object),
-        };
         static string KeyOf(IEnumerable<TypeSig> classArguments, IEnumerable<TypeSig> methodArguments) =>
             string.Join(",", classArguments.Select(a => a.Key)) + "|" + string.Join(",", methodArguments.Select(a => a.Key));
 
@@ -246,15 +240,13 @@ public sealed class ProgramAnalysis
         else
         {
             string exact = KeyOf(named.ClassArguments, named.MethodArguments);
-            asked = KeyOf(named.ClassArguments.Select(Shared), named.MethodArguments.Select(Shared));
+            // Closed generic copy proofs and their negative cache are specific to all actual type
+            // arguments. An object-sharing registration is not evidence for a different instantiation.
+            asked = exact;
             IReadOnlyList<MethodInst> insts = InstsOf(method);
             foreach (MethodInst inst in insts)
                 if (KeyOf(inst.ClassArguments, inst.MethodArguments) == exact && !originals.Contains(inst.Address))
                     originals.Add(inst.Address);
-            if (originals.Count == 0)
-                foreach (MethodInst inst in insts)
-                    if (KeyOf(inst.ClassArguments, inst.MethodArguments) == asked && !originals.Contains(inst.Address))
-                        originals.Add(inst.Address);
         }
         if (initializersEstablished) asked += "|class-initialization-established";
         if (receiverObserved) asked += "|receiver-observed-nonnull";

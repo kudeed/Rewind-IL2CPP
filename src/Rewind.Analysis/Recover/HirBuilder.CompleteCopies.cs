@@ -11,6 +11,8 @@ public sealed partial class HirBuilder
     // Nomination alone never enters this map. The complete dependency has already been proved,
     // and the pipeline also checks the final builder actually selected this exact declaration.
     internal Dictionary<Node, (ulong Target, MethodDef Method)> ProvenCopyCalls { get; } = [];
+    internal Dictionary<Node, (ulong Target, MethodInst Instance)> ProvenInstantiatedCopyCalls { get; } = [];
+    internal Dictionary<Node, (TypeSig[] Classes, TypeSig[] Methods)> ChosenCallGenericArguments { get; } = [];
 
     // A receiver, the lexical caller and already typed arguments can nominate declarations;
     // none identifies a target. Every survivor must match the complete registered body, with

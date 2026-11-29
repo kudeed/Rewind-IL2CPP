@@ -19,7 +19,7 @@ public sealed partial class MethodPipeline
 
     // Only completed bodies are retained. A failure while another body is visiting cannot poison
     // a later independent proof after that dependency has been established.
-    private readonly Dictionary<(ulong Address, MethodDef Method, bool ReceiverObserved, bool DirectCall), CompleteCopyBody> _completeCopyBodies = [];
+    private readonly Dictionary<(ulong Address, MethodDef Method, string Binding, bool ReceiverObserved, bool DirectCall), CompleteCopyBody> _completeCopyBodies = [];
     private readonly Dictionary<(ulong Address, MethodDef Method, bool Initialized), int> _registeredDirectFailures = [];
     private readonly HashSet<MethodDef> _completeReceiverChecks = [];
     private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyReading = [];
@@ -38,10 +38,12 @@ public sealed partial class MethodPipeline
 
     private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false, bool receiverObserved = false, bool directCall = false, bool registeredDirect = false)
     {
-        // Generic wrappers and raw full-sharing bodies have distinct ABIs. This proof currently admits
-        // ordinary registered definitions only; a descriptor does not supply missing body provenance.
-        if (named != null || !CompleteBodyIdentity.Eligible(method, initializersEstablished) ||
-            directCall && (receiverObserved || !CompleteBodyIdentity.DirectContract(method))) return false;
+        // A closed static MethodRef may nominate an exact ordinary registered instantiation. Raw
+        // full-sharing bodies and wrappers still need independent physical provenance, never a guess.
+        if (named == null ? !CompleteBodyIdentity.Eligible(method, initializersEstablished) :
+            !ReferenceEquals(named.Method, method) || directCall || receiverObserved || registeredDirect ||
+            !ClosedStaticCopy(named, initializersEstablished)) return false;
+        if (directCall && (receiverObserved || !CompleteBodyIdentity.DirectContract(method))) return false;
         if (registeredDirect && (!directCall || address != method.Address ||
             !_program.Model.MethodsByAddress.TryGetValue(address, out List<MethodDef>? exact) ||
             exact.Count != 1 || !ReferenceEquals(exact[0], method))) return false;
@@ -83,12 +85,16 @@ public sealed partial class MethodPipeline
             if (registeredDirect) return CompleteBody(address, method, false, directCall: true) != null;
             foreach (ulong original in originals)
             {
-                if (original == 0 || original == address ||
-                    !_program.Model.MethodsByAddress.TryGetValue(original, out List<MethodDef>? registered) ||
-                    !registered.Contains(method)) continue;
-                CompleteCopyBody? ownBody = CompleteBody(original, method, receiverObserved, directCall);
+                if (original == 0 || original == address) continue;
+                if (named == null)
+                {
+                    if (!_program.Model.MethodsByAddress.TryGetValue(original, out List<MethodDef>? registered) ||
+                        !registered.Contains(method)) continue;
+                }
+                else if (original != named.Address || !OrdinaryClosedCopyRegistration(original, named)) continue;
+                CompleteCopyBody? ownBody = CompleteBody(original, method, receiverObserved, directCall, named);
                 if (ownBody == null) continue;
-                CompleteCopyBody? copyBody = CompleteBody(address, method, receiverObserved, directCall);
+                CompleteCopyBody? copyBody = CompleteBody(address, method, receiverObserved, directCall, named);
                 if (!_completeCopyLimited && copyBody != null && copyBody == ownBody)
                 {
                     // Only unconditional complete proofs can teach another body's first-effect check
@@ -121,10 +127,10 @@ public sealed partial class MethodPipeline
         }
     }
 
-    private CompleteCopyBody? CompleteBody(ulong address, MethodDef method, bool receiverObserved, bool directCall)
+    private CompleteCopyBody? CompleteBody(ulong address, MethodDef method, bool receiverObserved, bool directCall, MethodInst? binding = null)
     {
         if (_completeCopyLimited) return null;
-        var key = (address, method, receiverObserved, directCall);
+        var key = (address, method, CompleteCopyBinding(binding), receiverObserved, directCall);
         if (_completeCopyBodies.TryGetValue(key, out CompleteCopyBody? kept)) return kept;
         if (!_completeCopyReading.Add((address, method))) return null;
         try
@@ -139,7 +145,7 @@ public sealed partial class MethodPipeline
             }
             _completeCopyBodyCount++;
             _completeCopyBytes += bound;
-            LiftedMethod lifted = Lift(method, [], [], address);
+            LiftedMethod lifted = Lift(method, binding?.ClassArguments ?? [], binding?.MethodArguments ?? [], address);
             if (!lifted.Abi.Known || lifted.Abi.UsesFullGenericSharing || lifted.Function.Problems.Count != 0 ||
                 lifted.Function.TryRegions.Count != 0 || !_completeRawCalls.Remove(address, out CompleteNativeCall[]? originalCalls) ||
                 originalCalls == null) return null;
@@ -169,6 +175,16 @@ public sealed partial class MethodPipeline
                             !_program.Model.MethodsByAddress.TryGetValue(proof.Method.Address, out List<MethodDef>? methods) ||
                             !methods.Contains(proof.Method) ||
                             !proven.TryAdd((node.Addr, call.Target), proof.Method.Address))
+                        {
+                            validDependencies = false;
+                            break;
+                        }
+                    }
+                    foreach (var (node, proof) in builder.ProvenInstantiatedCopyCalls)
+                    {
+                        if (node.Dead) continue;
+                        if (!SelectedClosedCopy(builder, node, proof.Target, proof.Instance, out ulong original) ||
+                            !proven.TryAdd((node.Addr, proof.Target), original))
                         {
                             validDependencies = false;
                             break;
