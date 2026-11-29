@@ -1042,8 +1042,12 @@ public sealed partial class MethodPipeline
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             long? DynamicUpper(Node user, int input) =>
                 current.TryDynamicFrameAccess(user, input, out long upper) ? upper : null;
+            Node[]? PrivatePointerStore(Node store, long canaryStart) =>
+                current.TryPrivateFramePointerStore(store, canaryStart, KnownNotRetainedArgument, out Node[] loads) ? loads : null;
+            long? ProvenFrameOffset(Node address) =>
+                current.TryProvenFrameOffset(address, out int offset) ? offset : null;
             if (_normalizer.CompleteStackProtectionChecks(fn, lifted.Normalization,
-                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper))
+                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper, PrivatePointerStore, ProvenFrameOffset))
             {
                 DeadCode.Run(fn);
                 _normalizer.Cleanup(fn);

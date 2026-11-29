@@ -13,7 +13,8 @@ public sealed partial class Normalizer
     /// This is instrumentation recognition, not forwarding an arbitrary load across a call.
     /// </summary>
     internal bool CompleteStackProtectionChecks(Function fn, NormalizeResult normalization,
-        Func<Node, int, int> escapeExtent, Func<Node, int, long?> dynamicUpperExclusive)
+        Func<Node, int, int> escapeExtent, Func<Node, int, long?> dynamicUpperExclusive,
+        Func<Node, long, Node[]?> privatePointerStore, Func<Node, long?> provenFrameOffset)
     {
         // Typed invoker/storage plans become available only after HIR has resolved the real calls.
         // Keep the first normalization's cast and initialization facts: this retry changes only a
@@ -22,11 +23,12 @@ public sealed partial class Normalizer
         _result = normalization;
         _b = new IrBuilder(fn);
         _replace.Clear();
-        return RemoveStackProtectionChecks(escapeExtent, dynamicUpperExclusive);
+        return RemoveStackProtectionChecks(escapeExtent, dynamicUpperExclusive, privatePointerStore, provenFrameOffset);
     }
 
     private bool RemoveStackProtectionChecks(Func<Node, int, int>? escapeExtent,
-        Func<Node, int, long?>? dynamicUpperExclusive = null)
+        Func<Node, int, long?>? dynamicUpperExclusive = null,
+        Func<Node, long, Node[]?>? privatePointerStore = null, Func<Node, long?>? provenFrameOffset = null)
     {
         if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !ReferenceEquals(program.Abi.Regs, _fn.Regs) ||
             !_fn.Params.TryGetValue(A64Lifter.VarTpidr, out Node? threadPointer) ||
@@ -103,29 +105,45 @@ public sealed partial class Normalizer
             return false;
         }
 
-        // Follow the whole derived address, including arithmetic that leaves the candidate slot and
-        // comes back, merges, casts, and a call's potentially aliased return. A parked frame address is
-        // rejected below at its store, so loading it later cannot hide an escape from this proof.
+        // Follow the whole derived address, including arithmetic that leaves the candidate slot
+        // and comes back, merges, casts, and a call's potentially aliased return. A late complete
+        // private parking proof can expose loads of that address: include every one in the same
+        // closure, so their eventual accesses/escapes are still checked against this saved guard.
         var uses = DeadCode.Uses(_fn);
-        var frameValues = new HashSet<Node> { stackPointer };
-        var work = new Queue<Node>();
-        work.Enqueue(stackPointer);
-        while (work.Count != 0)
+        HashSet<Node> FrameValues(long at, out HashSet<Node> privateStores)
         {
-            Node value = work.Dequeue();
-            if (!uses.TryGetValue(value, out List<Node>? users)) continue;
-            foreach (Node user in users)
+            privateStores = [];
+            var values = new HashSet<Node> { stackPointer };
+            var work = new Queue<Node>();
+            work.Enqueue(stackPointer);
+            while (work.Count != 0)
             {
-                if (user.Op is Op.Load or Op.Store || user.IsTerminator) continue;
-                if (user.Op == Op.Call)
+                Node value = work.Dequeue();
+                if (!uses.TryGetValue(value, out List<Node>? users)) continue;
+                foreach (Node user in users)
                 {
-                    bool takes = false;
-                    for (int i = 0; i < user.In.Length; i++)
-                        if (ReferenceEquals(user.In[i], value) && Reach(user, i) != StackPromotion.NotTaken) takes = true;
-                    if (!takes) continue;
+                    if (user.Dead) continue;
+                    if (user.Op == Op.Store && user.In.Length == 2 && ReferenceEquals(Resolve(user.In[1]), value) &&
+                        privatePointerStore?.Invoke(user, at) is { } aliases &&
+                        aliases.All(load => !load.Dead && load.Op == Op.Load && load.Type == VT.I64 &&
+                            load.In.Length == 1 && load.Block != null && _fn.Blocks.Contains(load.Block) && load.Block.Nodes.Contains(load)))
+                    {
+                        privateStores.Add(user);
+                        foreach (Node alias in aliases)
+                            if (values.Add(alias)) work.Enqueue(alias);
+                    }
+                    if (user.Op is Op.Load or Op.Store || user.IsTerminator) continue;
+                    if (user.Op == Op.Call)
+                    {
+                        bool takes = false;
+                        for (int i = 0; i < user.In.Length; i++)
+                            if (ReferenceEquals(user.In[i], value) && Reach(user, i) != StackPromotion.NotTaken) takes = true;
+                        if (!takes) continue;
+                    }
+                    if (values.Add(user)) work.Enqueue(user);
                 }
-                if (frameValues.Add(user)) work.Enqueue(user);
             }
+            return values;
         }
 
         // No frame-derived address may escape through an unknown span. Known calls use the same bounds
@@ -135,6 +153,7 @@ public sealed partial class Normalizer
         bool PrivateSlot(long at)
         {
             if (privateSlots.TryGetValue(at, out bool known)) return known;
+            HashSet<Node> frameValues = FrameValues(at, out HashSet<Node> privateStores);
             bool Overlap(long from, int bytes) => from < at + 8 && at < from + bytes;
             foreach (Block block in _fn.Blocks)
                 foreach (Node user in block.Nodes)
@@ -145,13 +164,21 @@ public sealed partial class Normalizer
                         Node value = Resolve(user.In[i]);
                         if (!frameValues.Contains(value)) continue;
                         bool exact = FrameOffset(value, out long address);
+                        bool direct = exact;
+                        if (!exact && provenFrameOffset?.Invoke(value) is long parked)
+                        {
+                            exact = true;
+                            address = parked;
+                        }
                         if (i == 0 && user.Op is Op.Load or Op.Store)
                         {
                             // Only this exact access may use the bound. Merely deriving an address
                             // below the fixed frame says nothing about a later write through it.
                             if (!exact && dynamicUpperExclusive?.Invoke(user, i) is long upper && upper <= at) continue;
                             int bytes = user.Op == Op.Load ? user.Type.Bytes() : user.In[1].Type.Bytes();
-                            if (!exact || bytes <= 0 || Overlap(address, bytes) && (address != at || bytes != 8))
+                            // Only direct fixed stores occur in FromSlot's complete write audit.
+                            // An alias may prove disjointness, never hide another write to the guard.
+                            if (!exact || bytes <= 0 || Overlap(address, bytes) && (!direct || address != at || bytes != 8))
                                 return privateSlots[at] = false;
                             continue;
                         }
@@ -163,6 +190,7 @@ public sealed partial class Normalizer
                             if (!exact || bytes <= 0 || Overlap(address, bytes)) return privateSlots[at] = false;
                             continue;
                         }
+                        if (user.Op == Op.Store && i == 1 && privateStores.Contains(user)) continue;
                         if (user.Op == Op.Store || user.Op == Op.Return) return privateSlots[at] = false;
                         // Pure derivations do not themselves access memory; every derived use is checked.
                     }
