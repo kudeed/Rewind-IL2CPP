@@ -79,6 +79,7 @@ internal static class Program
             if (enumeration)
             {
                 var e = AddType("Bits", true); e.IsEnum = true; e.EnumUnderlyingType = scalar;
+                e.Flags = TypeDef.Sealed | 1; // CLR enum definitions are sealed and use automatic layout.
                 e.Fields = [new FieldDef { Index = 1, DeclaringType = e, Name = "value__", Type = scalar,
                     Attrs = 0x606, Offset = 16, Token = 0x04000002 }];
                 scalar = e.Sig;
