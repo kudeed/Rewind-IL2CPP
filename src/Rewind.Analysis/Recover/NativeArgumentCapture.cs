@@ -1,5 +1,6 @@
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
 using Rewind.Binary;
 
 namespace Rewind.Analysis.Recover;
@@ -26,6 +27,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
             info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count ||
             info.Slots.Distinct().Count() != info.Slots.Count) return false;
         ArgSlot slot = info.Slots[input];
+        if (KnownHelperDoesNotRetain(info.Target, slot)) return true;
         return slot.Kind == ArgSlotKind.IntReg && slot.Index is >= 0 and <= 8 &&
             _answers.TryGetValue((info.Target, slot), out bool known) && known;
     }
@@ -41,9 +43,19 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
         // No inference about an indirect target, a shifted adapter, stack forwarding or FP-encoded
         // addresses. The callee's entry register must denote the original physical input exactly.
         ArgSlot slot = info.Slots[input];
+        if (KnownHelperDoesNotRetain(info.Target, slot)) return true;
         return slot.Kind == ArgSlotKind.IntReg && slot.Index is >= 0 and <= 8 &&
             DoesNotRetain(info.Target, slot);
     }
+
+    private bool KnownHelperDoesNotRetain(ulong address, ArgSlot slot) =>
+        // memcpy reads the source bytes but neither saves nor returns its source pointer. Its
+        // destination is deliberately excluded: the returned address must still be traced.
+        slot.Kind == ArgSlotKind.IntReg && slot.Index == 1 && program.Helpers.At(address) is
+        {
+            Kind: HelperKind.Memcpy, IntArgs: 3, FloatArgs: 0, IsDouble: false,
+            BufferFirst: false, NoReturn: false,
+        };
 
     private bool DoesNotRetain(ulong address, ArgSlot slot)
     {
