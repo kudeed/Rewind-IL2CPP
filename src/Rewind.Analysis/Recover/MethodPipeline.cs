@@ -339,10 +339,7 @@ public sealed partial class MethodPipeline
         // Before metadata/null/throw helpers disappear, a handler sees the frame at actual native calls,
         // not at the synthetic gate. Run this complete-call analysis once here; later passes must not
         // infer that a removed helper has no potentially throwing managed projection.
-        NativeExceptionInputs? exceptionInputs = fn.ExceptionInputs;
-        if (exceptionInputs != null && Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
-            ParkedAddresses.Run(fn, EscapeExtent,
-                (call, region) => exceptionInputs.MayReachHandler(fn, call, region), DoesNotRetainArgument))
+        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ResolveEarlyReferenceParks(fn, abi))
             DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);

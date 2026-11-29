@@ -23,6 +23,7 @@ public static class ParkedAddresses
     }
 
     private enum Kind { Park, Other }
+    private readonly record struct Target(int Offset, Node? EntryReference = null);
 
     /// <summary>
     /// Writes every "stack pointer + constant + constant" as one "stack pointer + constant". The builder folds
@@ -56,8 +57,9 @@ public static class ParkedAddresses
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
     /// <param name="exceptionEdge">Only before normalization: whether this original call may enter a region's handler. Null uses the conservative whole-region model.</param>
     /// <param name="doesNotRetain">Independent complete-body proof that a consumed call input neither escapes nor is returned.</param>
+    /// <param name="entryReferences">Exact own-ABI entry parameters whose reference identity must survive private parking. Only used with the early complete exception/alias proof.</param>
     public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null,
-        Func<Node, int, bool>? doesNotRetain = null)
+        Func<Node, int, bool>? doesNotRetain = null, IReadOnlySet<Node>? entryReferences = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -75,10 +77,21 @@ public static class ParkedAddresses
             return null;
         }
 
+        Target? Parked(Node value, int slot)
+        {
+            if (Stack(value) is int offset) return new Target(offset);
+            // A caller-owned byref cannot alias a private cell below the entry stack pointer. Do not
+            // apply this fact to incoming stack arguments, arbitrary native pointers, or a late load.
+            if (exceptionEdge != null && slot <= -8 && value is { Op: Op.Param, Type: VT.I64, Dead: false } &&
+                entryReferences?.Contains(value) == true && fn.Params.Values.Any(p => ReferenceEquals(p, value)))
+                return new Target(0, value);
+            return null;
+        }
+
         var slots = new HashSet<int>();
         foreach (Block b in fn.Blocks)
             foreach (Node n in b.Nodes)
-                if (!n.Dead && n.Op == Op.Store && n.In[1].Type == VT.I64 && Stack(n.In[0]) is int at && Stack(n.In[1]) is not null)
+                if (!n.Dead && n.Op == Op.Store && n.In[1].Type == VT.I64 && Stack(n.In[0]) is int at && Parked(n.In[1], at) != null)
                     slots.Add(at);
         if (slots.Count == 0) return false;
 
@@ -95,7 +108,7 @@ public static class ParkedAddresses
                         exceptional[call] = handlerOf.Values.Distinct().Where(region => exceptionEdge(call, region)).ToArray();
         }
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg, exceptional, doesNotRetain);
+        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, value => Parked(value, slot), escapeExtent, handlerOf, cfg, exceptional, doesNotRetain);
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
@@ -128,7 +141,7 @@ public static class ParkedAddresses
         return false;
     }
 
-    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent,
+    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, Target?> parkedValue, Func<Node, int, int>? escapeExtent,
         Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional, Func<Node, int, bool>? doesNotRetain)
     {
         int end = slot + 8;
@@ -140,21 +153,21 @@ public static class ParkedAddresses
         if (exceptional != null && EscapedExceptionSlot(fn, slot, stack)) return false;
 
         // Writes and reads of the slot, in block order.
-        var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, int Target)>>();
+        var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, Target Target)>>();
         bool reachable = false; // some call may touch the slot through an address it is given
         foreach (Block b in fn.Blocks)
         {
-            List<(Node, bool, Kind, int)>? list = null;
+            List<(Node, bool, Kind, Target)>? list = null;
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead) continue;
                 if (n.Op == Op.Store && stack(n.In[0]) is int at && Overlaps(at, n.In[1].Type.Bytes()))
                 {
-                    bool park = at == slot && n.In[1].Type == VT.I64 && stack(n.In[1]) is not null;
-                    (list ??= []).Add((n, true, park ? Kind.Park : Kind.Other, park ? stack(n.In[1])!.Value : 0));
+                    Target? target = at == slot && n.In[1].Type == VT.I64 ? parkedValue(n.In[1]) : null;
+                    (list ??= []).Add((n, true, target != null ? Kind.Park : Kind.Other, target ?? default));
                 }
                 else if (n.Op == Op.Load && stack(n.In[0]) is int from && Overlaps(from, n.Type.Bytes()))
-                    (list ??= []).Add((n, false, Kind.Other, 0));
+                    (list ??= []).Add((n, false, Kind.Other, default));
                 else if (n.Op is Op.Call or Op.TailCall)
                 {
                     // A call handed a stack address may read and write the object there: as much of it as is known,
@@ -170,7 +183,7 @@ public static class ParkedAddresses
                     }
                     if (touches)
                     {
-                        (list ??= []).Add((n, true, Kind.Other, 0));
+                        (list ??= []).Add((n, true, Kind.Other, default));
                         reachable = true;
                     }
                 }
@@ -256,14 +269,14 @@ public static class ParkedAddresses
         }
         if (moving) return false;
 
-        var parked = new Dictionary<Node, int>();
+        var parked = new Dictionary<Node, Target>();
         foreach (var list in events.Values)
             foreach (var e in list)
                 if (e.IsDef && e.Kind == Kind.Park)
                     parked[e.Node] = e.Target;
         if (parked.Count == 0) return false;
 
-        var resolved = new Dictionary<Node, int>();
+        var resolved = new Dictionary<Node, Target>();
         bool ambiguous = false;
         foreach (var (b, list) in events)
         {
@@ -282,12 +295,12 @@ public static class ParkedAddresses
                 }
                 if (!reaching.Any(d => d != null && parked.ContainsKey(d))) continue;
                 // A read that can see a parked address must read exactly that address, from every way in.
-                int? target = null;
+                Target? target = null;
                 bool ok = e.Node.Type == VT.I64 && stack(e.Node.In[0]) == slot;
                 foreach (Node? d in reaching)
                 {
                     if (!ok) break;
-                    if (d == null || !parked.TryGetValue(d, out int t)) { ok = false; break; }
+                    if (d == null || !parked.TryGetValue(d, out Target t)) { ok = false; break; }
                     if (target != null && target != t) ok = false;
                     target = t;
                 }
@@ -310,12 +323,16 @@ public static class ParkedAddresses
         {
             Block? home = fn.Blocks.FirstOrDefault(b => b.Nodes.Contains(load));
             if (home == null) return false;
-            Node offset = fn.NewNode(Op.Const, VT.I64, null);
-            offset.Imm = target;
-            Node address = fn.NewNode(Op.Add, VT.I64, home, sp0, offset);
-            address.Addr = load.Addr;
-            home.Nodes.Insert(home.Nodes.IndexOf(load), address);
-            replace[load] = address;
+            if (target.EntryReference is { } entry) replace[load] = entry;
+            else
+            {
+                Node offset = fn.NewNode(Op.Const, VT.I64, null);
+                offset.Imm = target.Offset;
+                Node address = fn.NewNode(Op.Add, VT.I64, home, sp0, offset);
+                address.Addr = load.Addr;
+                home.Nodes.Insert(home.Nodes.IndexOf(load), address);
+                replace[load] = address;
+            }
             load.Dead = true;
         }
         if (replace.Count != 0)
