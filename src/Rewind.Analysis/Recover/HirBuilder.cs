@@ -438,6 +438,7 @@ public sealed partial class HirBuilder
 
     private void RefineFrameTypes()
     {
+        RefineCopiedFrameTypes();
         foreach (var (offset, votes) in _frameVotes)
         {
             if (_fakeBoxes.ContainsKey(offset - _header)) continue;

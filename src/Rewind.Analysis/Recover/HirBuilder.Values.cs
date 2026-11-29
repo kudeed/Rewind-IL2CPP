@@ -2411,6 +2411,7 @@ public sealed partial class HirBuilder
         if (valueNode.Op == Op.SlotValue && IsFrameAddress(n.In[0], out int headerAt) && FrameObjectAt(headerAt) is int reused &&
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
+        ObserveFrameCopyType(n);
         Place place = UnmanagedMemoryPart(n, ResolvePlace(n.In[0], size, n));
         if (place.PartialStore != null && EmitPartialScalarStore(n, place)) return;
         // A low-byte partial write must not fall back to replacing the whole field. Leave PChunk
