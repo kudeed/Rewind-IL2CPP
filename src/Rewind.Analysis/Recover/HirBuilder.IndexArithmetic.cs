@@ -49,6 +49,19 @@ public sealed partial class HirBuilder
             }
             return InsideIndexRange(source, domain) ? source : domain;
         }
+        if (node.Op is Op.ShrU or Op.ShrS && node.In.Length == 2 && node.In[1].IsConst &&
+            node.In[1].UImm < (ulong)node.Type.Bits() && node.In[0].Type == node.Type)
+        {
+            int shift = (int)node.In[1].UImm;
+            IndexRange source = NativeIndexRange(node.In[0], node.Op == Op.ShrU, depth + 1);
+            IndexRange shifted = new(source.Low >> shift, source.High >> shift);
+            if (unsigned && shifted.High < 0)
+            {
+                BigInteger modulus = BigInteger.One << node.Type.Bits();
+                shifted = new(shifted.Low + modulus, shifted.High + modulus);
+            }
+            return InsideIndexRange(shifted, domain) ? shifted : domain;
+        }
         if (node.Op == Op.Select && node.In.Length == 3)
         {
             IndexRange a = NativeIndexRange(node.In[1], unsigned, depth + 1);
@@ -114,6 +127,18 @@ public sealed partial class HirBuilder
             case Op.Trunc:
                 if (!modulo && !InsideIndexRange(NativeIndexRange(node.In[0], unsigned, 0), IndexDomain(node, unsigned))) return false;
                 return Child(node.In[0]);
+            case Op.ShrU or Op.ShrS when node.In.Length == 2 && node.In[1].IsConst &&
+                node.In[1].UImm < (ulong)node.Type.Bits() && node.In[0].Type == node.Type:
+            {
+                // A right shift is exact division only after proving the discarded bits are zero.
+                // Preserve the original shift's signed interpretation, including unsigned consumers
+                // of arithmetic shifts: a changed integer interpretation must preserve this modulus.
+                bool sourceUnsigned = node.Op == Op.ShrU;
+                if (unsigned != sourceUnsigned && !modulo &&
+                    !InsideIndexRange(NativeIndexRange(node, sourceUnsigned, 0), IndexDomain(node, unsigned))) return false;
+                BigInteger required = (BigInteger)divisor << (int)node.In[1].UImm;
+                return required <= long.MaxValue && Child(node.In[0], (long)required, sourceUnsigned);
+            }
             case Op.Select:
                 return Child(node.In[1]) && Child(node.In[2]);
             case Op.Phi:
@@ -192,6 +217,7 @@ public sealed partial class HirBuilder
                 pending.Push((node.In[0], factor * (BigInteger.One << (int)node.In[1].UImm)));
             else coefficients[node] = coefficients.GetValueOrDefault(node) + factor;
         }
+        CombineShiftedIndexAtoms(coefficients, divisor, unsigned, assumed, depth + 1);
         if (!(constant % divisor).IsZero) return false;
         foreach (var (node, factor) in coefficients)
         {
@@ -202,6 +228,38 @@ public sealed partial class HirBuilder
             if (ReferenceEquals(node, root) || !AlwaysMultiple(node, missing, unsigned, assumed, depth + 1)) return false;
         }
         return true;
+    }
+
+    // x >> 31 and x >> 32 are related only when the exact same x has 32 zero low bits.
+    // Combine such coefficients for divisibility; emission still reads the original native sum and
+    // its saved SSA value. Separate loads, different shift signs, and unproved low bits never merge.
+    private static void CombineShiftedIndexAtoms(Dictionary<Node, BigInteger> coefficients, long divisor,
+        bool unsigned, HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
+    {
+        if (depth > 24) return;
+        var groups = coefficients.Keys.Where(node => node.Op is Op.ShrU or Op.ShrS &&
+            node.In.Length == 2 && node.In[1].IsConst && node.Type.IsInt() &&
+            node.In[0].Type == node.Type && node.In[1].UImm < (ulong)node.Type.Bits())
+            .GroupBy(node => (Source: node.In[0], Kind: node.Op)).Select(group => group.ToArray()).ToArray();
+        foreach (Node[] group in groups)
+        {
+            if (group.Length < 2) continue;
+            Node largest = group.OrderByDescending(node => node.In[1].UImm).First();
+            int shift = (int)largest.In[1].UImm;
+            if (shift >= 63) continue;
+            bool sourceUnsigned = largest.Op == Op.ShrU;
+            bool modulo = ((BigInteger.One << largest.Type.Bits()) % divisor).IsZero;
+            if (unsigned != sourceUnsigned && !modulo && group.Any(node =>
+                !InsideIndexRange(NativeIndexRange(node, sourceUnsigned, 0), IndexDomain(node, unsigned)))) continue;
+            if (!AlwaysMultiple(largest.In[0], 1L << shift, sourceUnsigned, assumed, depth + 1)) continue;
+            BigInteger combined = BigInteger.Zero;
+            foreach (Node node in group)
+            {
+                combined += coefficients[node] << (shift - (int)node.In[1].UImm);
+                coefficients.Remove(node);
+            }
+            coefficients[largest] = combined;
+        }
     }
 
 }
