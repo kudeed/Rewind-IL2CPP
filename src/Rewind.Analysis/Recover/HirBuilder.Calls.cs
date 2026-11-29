@@ -936,6 +936,9 @@ public sealed partial class HirBuilder
         if (from == null) return true;
         if (ReferenceEquals(from, to)) return true;
         if (to is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object }) return IsReference(from);
+        // ArraySig has no TypeDef of its own, but every managed array inherits the actual corlib
+        // System.Array contract. Keep its original object when calling those inherited methods.
+        if (from is ArraySig && ManagedArrayBase() is { } arrayBase) return IsAssignable(arrayBase.Sig, to);
         TypeDef? target = to.Definition;
         if (target == null) return false;
         for (TypeSig? t = from; t?.Definition != null;)
@@ -1780,6 +1783,11 @@ public sealed partial class HirBuilder
                         if (Eval(node) is SNewObject) { }
                         else if (CheckedClassHere(node) is { } checkedAs && !IsAssignable(thisExpr.Type, p.Type))
                             thisExpr = new HTypeExpr(HTypeOp.CastClass, checkedAs, thisExpr) { Type = checkedAs };
+                        else if (TestedType(node) is { Definition: { IsValueType: false, IsInterface: false } } testedAs &&
+                            ExactDispatchReference(testedAs, p.Type) && !IsAssignable(thisExpr.Type, p.Type))
+                            // The original successful type-test edge dominates this exact SSA receiver.
+                            // Narrow here, after that edge, without moving or replacing the predicate.
+                            thisExpr = new HTypeExpr(HTypeOp.CastClass, testedAs, thisExpr) { Type = testedAs };
                     }
                     break;
                 }
