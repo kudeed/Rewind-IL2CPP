@@ -230,8 +230,33 @@ public sealed partial class HirBuilder
                 foreach (HStmt s in block.Statements)
                     FinallyFolding.Visit(s, e =>
                     {
-                        if (e is not HCall call || call.Method.Parameters.Length != call.Arguments.Length) return;
+                        if (e is not HCall call) return;
                         TypeSig[] classArgs = call.DeclaringType is GenericInstSig g ? g.Arguments : [];
+                        // A value-type receiver is an address too. A slot may first hold a returned struct,
+                        // then be initialized and handed to a different struct's constructor or instance method.
+                        // The receiver is not in Arguments: without this conflict, those lifetimes stay one local.
+                        TypeSig receiverType = call.DeclaringType ?? call.Method.DeclaringType.Sig;
+                        if (!call.Method.IsStatic && call.This is { } receiver && IsStruct(receiverType) &&
+                            ReferenceEquals(receiverType.Definition, call.Method.DeclaringType) &&
+                            !receiverType.ContainsGenericParameter &&
+                            (call.Method.DeclaringType.GenericParameters.Length == 0 ||
+                             classArgs.Length == call.Method.DeclaringType.GenericParameters.Length))
+                        {
+                            HExpr place = receiver is HAddressOf { Target: var t } ? t : receiver;
+                            TypeSig? held = place.Type is ByRefSig byRef ? byRef.ElementType : place.Type;
+                            if (IsStruct(held) && !held!.ContainsGenericParameter &&
+                                (held.Definition!.GenericParameters.Length == 0 || held is GenericInstSig hg &&
+                                 hg.Arguments.Length == hg.Definition.GenericParameters.Length) && held.Key != receiverType.Key)
+                            {
+                                Problem($"a {held.ShortName} used as the receiver of {receiverType.ShortName}");
+                                if (place is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at))
+                                {
+                                    FrameConflicts.Add(at);
+                                    if (!NoAddressTargetTypes) ScalarSlotConflicts.Add(at);
+                                }
+                            }
+                        }
+                        if (call.Method.Parameters.Length != call.Arguments.Length) return;
                         for (int i = 0; i < call.Arguments.Length; i++)
                         {
                             TypeSig declared = call.Method.Parameters[i].Type;
