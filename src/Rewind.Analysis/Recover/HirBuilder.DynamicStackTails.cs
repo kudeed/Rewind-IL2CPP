@@ -83,6 +83,8 @@ public sealed partial class HirBuilder
             }
             finally { active.Remove(value); }
         }
+        var privateWords = new HashSet<Node>();
+        var argumentBytes = new Dictionary<Node, int>();
         bool accessed = false;
         foreach (Node node in nodes)
         {
@@ -91,15 +93,21 @@ public sealed partial class HirBuilder
                 if (offsets.TryGetValue(node.In[0], out int offset) && offset < 0)
                 {
                     int width = node.Op == Op.Load ? node.Type.Bytes() : node.In[1].Type.Bytes();
+                    int outgoing = node.Op == Op.Load ? PrivateStackArgumentBytes(node, offsets) : 0;
                     if (width is not (1 or 2 or 4 or 8) || (long)offset + width > 0 ||
                         !(node.Op == Op.Load ? node.Type : node.In[1].Type).IsInt() ||
-                        !PlainMemoryPartOperation(node, width) || !ReferenceDefinitionDominates(boundary, node) ||
-                        node.Op == Op.Store && !Scalar(node.In[1], [])) return false;
+                        !PlainMemoryPartOperation(node, width) && outgoing == 0 || !ReferenceDefinitionDominates(boundary, node)) return false;
+                    if (node.Op == Op.Store && !Scalar(node.In[1], []))
+                    {
+                        if (width != 8) return false;
+                        privateWords.Add(node);
+                    }
+                    if (outgoing != 0) argumentBytes[node] = outgoing;
                     accessed = true;
                 }
                 else if (!Outside(node.In[0], [])) return false;
                 // A frame pointer exported into ordinary memory could later return through an alias.
-                if (node.Op == Op.Store && HasFrame(node.In[1]) && !_spillStores.Contains(node)) return false;
+                if (node.Op == Op.Store && HasFrame(node.In[1]) && !_spillStores.Contains(node) && !privateWords.Contains(node)) return false;
             }
             if (node.Op is Op.Call or Op.TailCall)
             {
@@ -114,7 +122,7 @@ public sealed partial class HirBuilder
                 }
             }
         }
-        if (!accessed) return false;
+        if (!accessed || !PrivateStackWordsRemainWhole(nodes, offsets, privateWords, argumentBytes)) return false;
         foreach (var (address, offset) in offsets)
         {
             if (!_uses.TryGetValue(address, out List<Node>? users)) continue;
@@ -126,13 +134,15 @@ public sealed partial class HirBuilder
                     if (user.Op is Op.Load or Op.Store && input == 0) continue;
                     if (user.Op is Op.Add or Op.Sub && offsets.ContainsKey(user)) continue;
                     if (offset >= 0 && user.Op is Op.Call or Op.TailCall) continue; // checked actual role above
-                    if (offset >= 0 && user.Op == Op.Store && input == 1 && _spillStores.Contains(user)) continue;
+                    if (offset >= 0 && user.Op == Op.Store && input == 1 && (_spillStores.Contains(user) || privateWords.Contains(user))) continue;
                     // No pointer comparisons, numeric observations, returned addresses, or negative
                     // parked pointers. Such storage has an observer outside this private memory flow.
                     return false;
                 }
             }
         }
-        return StackPromotion.RunPrivateTail(_fn, boundary, offsets);
+        bool narrowed = NarrowPrivateStackArguments(argumentBytes);
+        bool promoted = StackPromotion.RunPrivateTail(_fn, boundary, offsets);
+        return narrowed || promoted;
     }
 }
