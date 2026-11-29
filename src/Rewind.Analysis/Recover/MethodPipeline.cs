@@ -1056,11 +1056,14 @@ public sealed partial class MethodPipeline
             long? DynamicUpper(Node user, int input) =>
                 current.TryDynamicFrameAccess(user, input, out long upper) ? upper : null;
             Node[]? PrivatePointerStore(Node store, long canaryStart) =>
+                current.TryPointerContainerStore(store, canaryStart, out Node[] containerAliases) ? containerAliases :
                 current.TryPrivateFramePointerStore(store, canaryStart, KnownNotRetainedArgument, out Node[] loads) ? loads : null;
+            Node[]? PointerCallAliases(Node call, int input) =>
+                current.TryPointerContainerCall(call, input, out Node[] aliases) ? aliases : null;
             long? ProvenFrameOffset(Node address) =>
                 current.TryProvenFrameOffset(address, out int offset) ? offset : null;
             if (_normalizer.CompleteStackProtectionChecks(fn, lifted.Normalization,
-                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper, PrivatePointerStore, ProvenFrameOffset))
+                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper, PrivatePointerStore, ProvenFrameOffset, PointerCallAliases))
             {
                 DeadCode.Run(fn);
                 _normalizer.Cleanup(fn);

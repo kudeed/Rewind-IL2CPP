@@ -14,7 +14,8 @@ public sealed partial class Normalizer
     /// </summary>
     internal bool CompleteStackProtectionChecks(Function fn, NormalizeResult normalization,
         Func<Node, int, int> escapeExtent, Func<Node, int, long?> dynamicUpperExclusive,
-        Func<Node, long, Node[]?> privatePointerStore, Func<Node, long?> provenFrameOffset)
+        Func<Node, long, Node[]?> privatePointerStore, Func<Node, long?> provenFrameOffset,
+        Func<Node, int, Node[]?>? pointerCallAliases = null)
     {
         // Typed invoker/storage plans become available only after HIR has resolved the real calls.
         // Keep the first normalization's cast and initialization facts: this retry changes only a
@@ -23,12 +24,13 @@ public sealed partial class Normalizer
         _result = normalization;
         _b = new IrBuilder(fn);
         _replace.Clear();
-        return RemoveStackProtectionChecks(escapeExtent, dynamicUpperExclusive, privatePointerStore, provenFrameOffset);
+        return RemoveStackProtectionChecks(escapeExtent, dynamicUpperExclusive, privatePointerStore, provenFrameOffset, pointerCallAliases);
     }
 
     private bool RemoveStackProtectionChecks(Func<Node, int, int>? escapeExtent,
         Func<Node, int, long?>? dynamicUpperExclusive = null,
-        Func<Node, long, Node[]?>? privatePointerStore = null, Func<Node, long?>? provenFrameOffset = null)
+        Func<Node, long, Node[]?>? privatePointerStore = null, Func<Node, long?>? provenFrameOffset = null,
+        Func<Node, int, Node[]?>? pointerCallAliases = null)
     {
         if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !ReferenceEquals(program.Abi.Regs, _fn.Regs) ||
             !_fn.Params.TryGetValue(A64Lifter.VarTpidr, out Node? threadPointer) ||
@@ -110,6 +112,9 @@ public sealed partial class Normalizer
         // private parking proof can expose loads of that address: include every one in the same
         // closure, so their eventual accesses/escapes are still checked against this saved guard.
         var uses = DeadCode.Uses(_fn);
+        bool LiveAlias(Node value) => !value.Dead && value.Type == VT.I64 && value.In.Length == 1 &&
+            (value.Op == Op.Load || value.Op == Op.Proj && value.In[0].Op == Op.Call) &&
+            value.Block != null && _fn.Blocks.Contains(value.Block) && value.Block.Nodes.Contains(value);
         HashSet<Node> FrameValues(long at, out HashSet<Node> privateStores)
         {
             privateStores = [];
@@ -125,8 +130,7 @@ public sealed partial class Normalizer
                     if (user.Dead) continue;
                     if (user.Op == Op.Store && user.In.Length == 2 && ReferenceEquals(Resolve(user.In[1]), value) &&
                         privatePointerStore?.Invoke(user, at) is { } aliases &&
-                        aliases.All(load => !load.Dead && load.Op == Op.Load && load.Type == VT.I64 &&
-                            load.In.Length == 1 && load.Block != null && _fn.Blocks.Contains(load.Block) && load.Block.Nodes.Contains(load)))
+                        aliases.All(load => LiveAlias(load)))
                     {
                         privateStores.Add(user);
                         foreach (Node alias in aliases)
@@ -137,7 +141,17 @@ public sealed partial class Normalizer
                     {
                         bool takes = false;
                         for (int i = 0; i < user.In.Length; i++)
-                            if (ReferenceEquals(user.In[i], value) && Reach(user, i) != StackPromotion.NotTaken) takes = true;
+                        {
+                            if (!ReferenceEquals(user.In[i], value) || Reach(user, i) == StackPromotion.NotTaken) continue;
+                            // A complete pointer-container contract distinguishes a loaded payload
+                            // pointer from its header address, and a scalar length from both. Its
+                            // exact returned aliases are already checked as independent addresses.
+                            if (pointerCallAliases?.Invoke(user, i) is { } returnedAliases && returnedAliases.All(LiveAlias))
+                            {
+                                foreach (Node alias in returnedAliases) if (values.Add(alias)) work.Enqueue(alias);
+                            }
+                            else takes = true;
+                        }
                         if (!takes) continue;
                     }
                     if (values.Add(user)) work.Enqueue(user);
