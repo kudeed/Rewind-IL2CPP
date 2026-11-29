@@ -1878,6 +1878,7 @@ public sealed partial class HirBuilder
     {
         _block = b;
         _cur = _hblock[b];
+        RefineTypeMetadataPhis(b);
         foreach (Node n in b.Nodes)
         {
             if (n.Dead) continue;
@@ -2020,6 +2021,9 @@ public sealed partial class HirBuilder
     {
         if (_sem.TryGetValue(n, out Sem? s))
         {
+            // This phi now denotes one immutable metadata component, not its provisional numeric
+            // local. Earlier real reads still keep their copies/problems; this use adds none.
+            if (_refinedTypeMetadataPhis.Contains(n)) return s;
             // A read of a freshly allocated object, for where its constructor call stands (ClaimComesFirst).
             if (_building && s is SNewObject seen && !NoClaimDominance) seen.NoteUse(_block, _nodeClock);
             if (n.Op == Op.Phi)

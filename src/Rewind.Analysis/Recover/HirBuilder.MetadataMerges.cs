@@ -20,24 +20,35 @@ public sealed partial class HirBuilder
     private Sem? MetadataMeaning(Node node, HashSet<Node> active, ref int budget, int depth)
     {
         VT pointer = _ptr == 8 ? VT.I64 : VT.I32;
-        if (--budget < 0 || depth > 64 || node.Dead || node.Type != pointer) return null;
+        if (--budget < 0 || depth > 64 || node.Dead || !node.Type.IsInt() || node.Type.Bits() < 8) return null;
         if (_metadataMergeMeanings.TryGetValue(node, out Sem? cached)) return cached;
-        if (node.Op == Op.Load && !OrdinaryMetadataPointerLoad(node)) return null;
-        if (_sem.TryGetValue(node, out Sem? bound) && MetadataIdentity(bound)) return bound;
+        bool width = node.Op is Op.ZExt or Op.SExt or Op.Trunc;
+        if (width && !DepthWidthPreserved(node)) return null;
+        if (node.Op == Op.Load && !(node.Type == pointer
+            ? OrdinaryMetadataPointerLoad(node) : OrdinaryMetadataDepthLoad(node))) return null;
+        // A depth conversion must be proved from its original byte read, even if normal translation
+        // already gave it a non-numeric meaning. In particular sign-extending bit 7 is not identity.
+        if (!width && _sem.TryGetValue(node, out Sem? bound) && MetadataIdentity(bound) &&
+            (bound is SDepth ? node.Op == Op.Load && node.Type == VT.I8 : node.Type == pointer)) return bound;
         if (!active.Add(node)) return null;
         Sem? result = null;
         try
         {
             if (node.Op == Op.Phi)
                 result = MetadataPhiMeaning(node, active, ref budget, depth);
-            else if (node.Op == Op.SlotValue && node.In.Length == 0)
+            else if (width && MetadataMeaning(node.In[0], active, ref budget, depth + 1) is SDepth depthValue)
+                result = depthValue;
+            else if (node.Op == Op.SlotValue && node.Type == pointer && node.In.Length == 0)
             {
                 Sem slot = SlotSem(node);
                 if (MetadataIdentity(slot)) result = slot;
             }
             else if (node.Op == Op.Load && MetadataAddress(node.In[0], out Node? basis, out long offset) &&
                      MetadataMeaning(basis!, active, ref budget, depth + 1) is { } descriptor)
-                result = MetadataMember(descriptor, offset);
+            {
+                Sem? member = MetadataMember(descriptor, offset);
+                if (member is SDepth ? node.Type == VT.I8 : node.Type == pointer) result = member;
+            }
         }
         finally { active.Remove(node); }
         // A failure can depend on an enclosing recursive read. Cache only complete proofs.
@@ -131,6 +142,12 @@ public sealed partial class HirBuilder
     {
         switch (descriptor)
         {
+            case SKlass klass when offset == _p.Klass.TypeHierarchyDepth:
+                return new SDepth(klass.Type, null);
+            case SObjKlass klass when offset == _p.Klass.TypeHierarchyDepth:
+                return new SDepth(null, klass.Object);
+            case SObjKlass klass when offset == _p.Klass.TypeHierarchy:
+                return new SHierarchy(klass.Object);
             case SKlass { Type: GenericInstSig { Definition: { } type } instance }
                 when offset == _p.Klass.RgctxData && instance.Arguments.Length == type.GenericParameters.Length &&
                      !Open(instance):
@@ -160,7 +177,8 @@ public sealed partial class HirBuilder
     }
 
     private static bool MetadataIdentity(Sem meaning) => meaning is
-        SKlass or SMethod or SMethodCode or SRgctx or SType or SFieldInfo or SConstrained;
+        SKlass or SMethod or SMethodCode or SRgctx or SType or SFieldInfo or SConstrained or
+        SObjKlass or SDepth or SHierarchy or SHierarchyEntry;
 
     private static bool SameMetadata(Sem left, Sem right)
     {
@@ -172,6 +190,11 @@ public sealed partial class HirBuilder
         return (left, right) switch
         {
             (SKlass a, SKlass b) => ReferenceEquals(a.Type, b.Type),
+            (SObjKlass a, SObjKlass b) => ReferenceEquals(a.Object, b.Object),
+            (SHierarchy a, SHierarchy b) => ReferenceEquals(a.Object, b.Object),
+            (SHierarchyEntry a, SHierarchyEntry b) => ReferenceEquals(a.Object, b.Object) && ReferenceEquals(a.Type, b.Type),
+            (SDepth a, SDepth b) => ReferenceEquals(a.Type, b.Type) && ReferenceEquals(a.Object, b.Object) &&
+                (a.Type != null && a.Object == null || a.Type == null && a.Object != null),
             (SType a, SType b) => ReferenceEquals(a.Type, b.Type),
             (SMethod a, SMethod b) => ReferenceEquals(a.Method, b.Method) && Inst(a.Inst, b.Inst),
             (SMethodCode a, SMethodCode b) => ReferenceEquals(a.Method, b.Method) && Inst(a.Inst, b.Inst),
