@@ -440,8 +440,9 @@ public sealed partial class HirBuilder
     {
         foreach (var (offset, votes) in _frameVotes)
         {
-            if (votes.Count != 1 || _fakeBoxes.ContainsKey(offset - _header)) continue;
-            TypeSig voted = votes.First();
+            if (_fakeBoxes.ContainsKey(offset - _header)) continue;
+            TypeSig? voted = votes.Count == 1 ? votes.First() : CommonFrameWrapper(offset, votes);
+            if (voted == null) continue;
             if (!Nameable(voted)) continue;
             if (_frameTypes.TryGetValue(offset, out TypeSig? current) && ReferenceEquals(current, voted)) continue;
             if (current == null && ReferenceEquals(voted, _long)) continue; // what an untyped slot already is
