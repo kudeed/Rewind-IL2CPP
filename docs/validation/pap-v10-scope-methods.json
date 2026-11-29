@@ -1,0 +1,516 @@
+{
+  "schema": "pap-default-game-scope-validation-index-v1",
+  "scope_revision": "R4",
+  "date": "2026-11-29",
+  "usage": "Validation record for the exact preserved PAP inputs and reviewed default configuration. This is not a universal SDK blacklist or production recovery exception.",
+  "source_queue_sha256": "206eaa5cf7f9a5add3f1f948136ec64558f791eff4ff121f01542cc608957355",
+  "review": "pap-v10-scope.md",
+  "excluded_count": 62,
+  "already_clean_overlap": 14,
+  "unresolved_methods_deferred": 48,
+  "group_counts": {
+    "optional_astar_components": 18,
+    "unconfigured_concrete_graphs": 11,
+    "ordinary_recast_instances": 10,
+    "binary_task_serialization": 5,
+    "zip_compression_and_write_paths": 18
+  },
+  "methods": [
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000122",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AILerp::MovementUpdate(float, ref UnityEngine.Vector3, ref UnityEngine.Quaternion)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000127",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AILerp::DrawGizmos()",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000142",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AIPath::OnPathComplete(Pathfinding.Path)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000188",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.RichAI::MovementUpdateInternal(float, ref UnityEngine.Vector3, ref UnityEngine.Quaternion)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000189",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.RichAI::TraverseFunnel(Pathfinding.RichFunnel, float, ref UnityEngine.Vector3, ref UnityEngine.Quaternion)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060002AC",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.GraphUpdateScene::GetGraphUpdate()",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060002AE",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.GraphUpdateScene::DrawGizmos()",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060002C9",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AstarDebugger::LateUpdate()",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060005C8",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.NavMeshGraph::CalculateTransform()",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060005CA",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.NavMeshGraph::UpdateArea(Pathfinding.GraphUpdateObject, Pathfinding.INavmeshHolder)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006C9",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph::GetNearest(UnityEngine.Vector3, ref Pathfinding.NearestNodeConstraint)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006CC",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph::CountChildren(UnityEngine.Transform)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006CD",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph::AddChildren(Pathfinding.PointNode[], ref int, UnityEngine.Transform)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006D7",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph::IsValidConnection(Pathfinding.GraphNode, Pathfinding.GraphNode, ref float)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006E1",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph/PointGraphScanPromise/<Prepare>d__3::MoveNext()",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006E6",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph/PointGraphUpdatePromise::Apply(Pathfinding.IGraphUpdateContext)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x060006EA",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.PointGraph/<ConnectNodesAsync>d__44::MoveNext()",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000700",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.RecastGraph::Resize(Pathfinding.IntRect)",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000722",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.RecastGraph/RecastMovePromise/<Prepare>d__5::MoveNext()",
+      "scope_group": "unconfigured_concrete_graphs"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x0600074F",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth::EvaluatePaths(System.Collections.Generic.List<Pathfinding.AdvancedSmooth.Turn>, System.Collections.Generic.List<UnityEngine.Vector3>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000751",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::OnTangentUpdate()",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000752",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::Prepare(int, UnityEngine.Vector3[])",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000753",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::TangentToTangent(System.Collections.Generic.List<Pathfinding.AdvancedSmooth.Turn>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000754",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::PointToTangent(System.Collections.Generic.List<Pathfinding.AdvancedSmooth.Turn>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000755",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::TangentToPoint(System.Collections.Generic.List<Pathfinding.AdvancedSmooth.Turn>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000756",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/MaxTurn::GetPath(Pathfinding.AdvancedSmooth.Turn, System.Collections.Generic.List<UnityEngine.Vector3>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000759",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/ConstantTurn::TangentToTangent(System.Collections.Generic.List<Pathfinding.AdvancedSmooth.Turn>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x0600075A",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/ConstantTurn::GetPath(Pathfinding.AdvancedSmooth.Turn, System.Collections.Generic.List<UnityEngine.Vector3>)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000770",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.AdvancedSmooth/Turn::CompareTo(Pathfinding.AdvancedSmooth.Turn)",
+      "scope_group": "optional_astar_components"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000912",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::AddMeshBuffers(Pathfinding.Collections.UnsafeSpan<UnityEngine.Vector3>, Pathfinding.Collections.UnsafeSpan<int>)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000919",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::AddNavmeshModifier(Pathfinding.RecastNavmeshModifier)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x0600091F",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::GenerateTerrainChunks(UnityEngine.Terrain, UnityEngine.Bounds, float)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000920",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::CollectTreeMeshes(UnityEngine.Terrain)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000924",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::CollectColliderMeshes()",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000926",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::ConvertColliderToGatheredMesh(UnityEngine.Collider, UnityEngine.Matrix4x4)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000929",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::RasterizeCapsuleCollider(float, float, UnityEngine.Bounds, UnityEngine.Matrix4x4)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x0600092B",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.RecastMeshGatherer::Collect2DColliderMeshes()",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000953",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.TileBuilder::CollectMeshes(UnityEngine.Bounds)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "AstarPathfindingProject",
+      "token": "0x06000955",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Graphs.Navmesh.TileBuilder::Schedule(Pathfinding.Jobs.DisposeArena)",
+      "scope_group": "ordinary_recast_instances"
+    },
+    {
+      "assembly": "BehaviorDesigner.Runtime",
+      "token": "0x06000105",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "BinaryDeserialization::Load(BehaviorDesigner.Runtime.TaskSerializationData, BehaviorDesigner.Runtime.BehaviorSource, bool)",
+      "scope_group": "binary_task_serialization"
+    },
+    {
+      "assembly": "BehaviorDesigner.Runtime",
+      "token": "0x06000107",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "BinaryDeserialization::LoadTask(BehaviorDesigner.Runtime.TaskSerializationData, BehaviorDesigner.Runtime.FieldSerializationData, ref System.Collections.Generic.List<BehaviorDesigner.Runtime.Tasks.Task>, ref BehaviorDesigner.Runtime.BehaviorSource)",
+      "scope_group": "binary_task_serialization"
+    },
+    {
+      "assembly": "BehaviorDesigner.Runtime",
+      "token": "0x0600010A",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "BinaryDeserialization::LoadField(BehaviorDesigner.Runtime.FieldSerializationData, System.Collections.Generic.Dictionary<int, int>, System.Type, string, int, BehaviorDesigner.Runtime.IVariableSource, object, System.Reflection.FieldInfo)",
+      "scope_group": "binary_task_serialization"
+    },
+    {
+      "assembly": "BehaviorDesigner.Runtime",
+      "token": "0x06000115",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "BinaryDeserialization::BytesToString(byte[], int, int)",
+      "scope_group": "binary_task_serialization"
+    },
+    {
+      "assembly": "BehaviorDesigner.Runtime",
+      "token": "0x06000124",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "BinaryDeserialization::BytesToSharedVariable(BehaviorDesigner.Runtime.FieldSerializationData, System.Collections.Generic.Dictionary<int, int>, byte[], int, BehaviorDesigner.Runtime.IVariableSource, bool, int)",
+      "scope_group": "binary_task_serialization"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000034",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zip.SharedUtilities::GetFileLength(string)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000092",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zip.ZipEntry::WriteHeader(System.IO.Stream, int)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x0600009B",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zip.ZipEntry::WriteSecurityMetadata(System.IO.Stream)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000141",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::_InitializeBlocks()",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000144",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::scan_tree(short[], int)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x0600014A",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::send_bits(int, int)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x0600014C",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::_tr_tally(int, int)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x0600014E",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::set_data_type()",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x0600014F",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::bi_flush()",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000150",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::bi_windup()",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000157",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::DeflateFast(Pathfinding.Ionic.Zlib.FlushType)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000158",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::DeflateSlow(Pathfinding.Ionic.Zlib.FlushType)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x06000160",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.DeflateManager::Deflate(Pathfinding.Ionic.Zlib.FlushType)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x060001B0",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.ParallelDeflateOutputStream::EmitPendingBuffers(bool, bool)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x060001B1",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.ParallelDeflateOutputStream::_DeflateOne(object)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x060001BE",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.Tree::DistanceCode(int)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x060001C0",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Zlib.Tree::build_tree(Pathfinding.Ionic.Zlib.DeflateManager)",
+      "scope_group": "zip_compression_and_write_paths"
+    },
+    {
+      "assembly": "Pathfinding.Ionic.Zip.Reduced",
+      "token": "0x060001F9",
+      "generic_arity": 0,
+      "type_generic_arity": 0,
+      "full_signature": "Pathfinding.Ionic.Crc.CRC32::Combine(int, int)",
+      "scope_group": "zip_compression_and_write_paths"
+    }
+  ]
+}

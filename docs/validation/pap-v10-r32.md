@@ -92,3 +92,5 @@ The reusable scope audit is in [tools/pap_scope](../../tools/pap_scope/README.md
 R26–R31 evidence was imported by exact method identity and binary/source version. Passing cases were reused, not represented as having been rerun against the new binary. The next inventory refresh excludes recorded clean methods, current frozen-binary failures and current scope exclusions; it uses a per-method journal and bounded timeout.
 
 No Unity editor, player build, new game wiring or complete gameplay acceptance is part of this checkpoint. A zero-diagnostic HIR result is a recovery observation, not a claim of full runtime equivalence.
+
+Later method-scope decisions and exact identities are recorded in the [reviewed SDK scope](pap-v10-scope.md).

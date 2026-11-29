@@ -53,3 +53,5 @@ A clean HIR result is a tool-recovery observation. It is not a claim of gameplay
 The R33 receipt SHA-256 is c1fb7951909ebdc27f0e06a71e73001c68c0f72c1a0797644fa14dfa76a8be6c. The 1,393-file mirror was hash-checked; the transfer archive was 1,854,400 bytes with SHA-256 ee7aa53295d1d0e6fbf8fab32762a71cbde7327a4e7d2262cf1463df03924c2a. The native result directory used approximately 17 MiB on mj5, whose root filesystem retained more than 1 GiB of actual available space after this run.
 
 Evidence remains under mj8:/home/admin/unity/validation/pap-v10-rewind-20261129/batch-r33-scope-refresh. CURRENT_METHOD_QUEUE.json records all 821 identities; RESIDUAL_CURRENT_INDEX_MJ8.jsonl points to all 633 saved result/HIR records and was hash-checked. DIAGNOSTIC_DELTA.json preserves full comparisons. The first preflight failure is retained separately. No original game binary, full asset payload or recovered SDK source is added to this repository.
+
+Later method-scope decisions and exact identities are recorded in the [reviewed SDK scope](pap-v10-scope.md).

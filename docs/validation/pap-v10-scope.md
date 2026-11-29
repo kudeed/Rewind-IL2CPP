@@ -2,6 +2,8 @@
 
 Date: 2026-11-29. Scope revision R4, after the R33 inventory refresh and before the subsequent exception-diagnostic fix. This is a method-level repair boundary for the current default PAP game configuration. It preserves original SDK code, type metadata, diagnostics and general Rewind defects.
 
+The [exact method index](pap-v10-scope-methods.json) lists all 62 assembly-qualified MethodDef identities and their scope groups.
+
 ## Accepted exclusions
 
 | Method family or branch | Historical problem methods excluded | Basis |
