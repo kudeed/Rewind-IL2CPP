@@ -1650,11 +1650,7 @@ public sealed partial class MethodPipeline
         // (The helper that calls a method by its slot finds the method itself: its caller hands over none.)
         if (p.Role == ParamRole.MethodInfo && !NoUntakenInputs && built.ChosenCalls.TryGetValue(call, out var through) && through.Shift > 0)
             return StackPromotion.NotTaken;
-        int size = -1;
-        if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
-        else if (p.Pass == PassKind.Indirect) size = p.Size;
-        else if (p.Type is ByRefSig byRef) size = PointeeSize(byRef.ElementType, abi);
-        else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = PointeeSize(p.Type, abi);
+        int size = ParameterStorageExtent(p, abi);
         if (size > 0) return size;
         bool asObject = p.Role is ParamRole.This or ParamRole.Argument && p.Pass == PassKind.Integer &&
                         p.Type is { IsValueType: false } and not ByRefSig and not PointerSig && !p.Type.ContainsGenericParameter;
@@ -1704,11 +1700,7 @@ public sealed partial class MethodPipeline
             {
                 if (p.Position != position) continue;
                 matched = true;
-                int size = -1;
-                if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
-                else if (p.Pass == PassKind.Indirect) size = p.Size;
-                else if (p.Type is ByRefSig byRef) size = PointeeSize(byRef.ElementType, abi);
-                else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = PointeeSize(p.Type, abi);
+                int size = ParameterStorageExtent(p, abi);
                 if (size > 0)
                 {
                     extent = Math.Max(extent, size);
