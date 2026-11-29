@@ -410,6 +410,12 @@ public sealed partial class HirBuilder
     /// <summary>The bits of a wide integer expression that belong to one part.</summary>
     private HExpr ExtractPart(HExpr wide, int offset, int size, TypeSig type)
     {
+        // StoreParts snapshots an aggregate before splitting it, so these public component reads cannot
+        // see a previous destination write. Do not duplicate an arbitrary field/call expression here.
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && wide is HArg or HLocal &&
+            ScalarAggregateProjections.Read(wide, offset, size, _p.Layouts.Of, _m.Sigs,
+                _p.Accessors.GetterOf, ProjectionArgumentType) is { } component)
+            return ReferenceEquals(component.Type, type) ? component : ValueFromBits(BitsOfValue(component, size), type, size);
         if (wide is HConst { Value: int or long } c)
         {
             long v = Convert.ToInt64(c.Value);
@@ -490,6 +496,18 @@ public sealed partial class HirBuilder
         // Read every source before writing any destination: they may be the same struct.
         var assignments = new List<(HExpr Target, HExpr Value)>();
         HExpr? wide = null;
+        // The native source register is a value snapshot. Capture it before writing separate destination
+        // fields, even when source and destination overlap. Restrict this to non-throwing local/argument
+        // reads and prove every component before adding the assignment.
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && source == null &&
+            s is SVal { Expr: HArg or HLocal } held && leaves.Count > 1 &&
+            leaves.All(leaf => ScalarAggregateProjections.Read(held.Expr, leaf.Offset, leaf.Size,
+                _p.Layouts.Of, _m.Sigs, _p.Accessors.GetterOf, ProjectionArgumentType) != null))
+        {
+            HVar snapshot = _h.NewLocal(held.Expr.Type!);
+            wide = new HLocal(snapshot) { Type = snapshot.Type };
+            Emit(new HAssign(wide, held.Expr), address);
+        }
         foreach (Part leaf in leaves)
         {
             HExpr? value = null;

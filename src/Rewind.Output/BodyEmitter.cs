@@ -407,6 +407,8 @@ public sealed class BodyEmitter
                     if (!IsVoid(e.Expression)) _il.Emit(OpCodes.Pop);
                     return false;
                 case HReturn r:
+                    if (r.Value != null && AggregateReferenceReturns.Error(r.Value, _method, _model.Sigs) is { } returnError)
+                        throw new CannotEmit(returnError);
                     if (r.Value != null && !_method.ReturnType.IsVoid) ValueAs(r.Value, _method.ReturnType);
                     else if (!_method.ReturnType.IsVoid) Default(_method.ReturnType);
                     EmitReturn();

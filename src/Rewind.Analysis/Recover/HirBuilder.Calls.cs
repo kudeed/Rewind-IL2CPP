@@ -571,6 +571,8 @@ public sealed partial class HirBuilder
                 // the struct made from it.
                 if (_abi.ReturnType is { } returned && IsStructType(returned) && expr.Type is { } given && given.Key != returned.Key)
                     expr = StructOfValue(expr, returned, call.Addr);
+                if (IsReference(_abi.ReturnType) && IsStructType(returnType))
+                    expr = TailReferenceReturn(call, expr, kind, returnType) ?? expr;
                 Emit(new HReturn(expr), call.Addr);
             }
             return;

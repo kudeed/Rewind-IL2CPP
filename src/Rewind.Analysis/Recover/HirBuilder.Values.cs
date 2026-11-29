@@ -749,6 +749,18 @@ public sealed partial class HirBuilder
         if (s is not SVal v) return s; // references and other non-numeric meanings pass through unchanged
         HExpr e = v.Expr;
         int from = inner.Type.Bits(), to = n.Type.Bits();
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && from is 8 or 16 && to > from)
+        {
+            // LDRH/STRH can copy the whole two-byte Nullable<bool>, while LDRB of a larger
+            // Nullable<T> reads only its leading flag. These are different typed operations.
+            if (ScalarAggregateProjections.WholeValue(e, from, _p.Layouts.Of, _m.Sigs, ProjectionArgumentType)) return v;
+            if (ScalarAggregateProjections.Read(e, 0, from / 8, _p.Layouts.Of, _m.Sigs,
+                _p.Accessors.GetterOf, ProjectionArgumentType) is { } component)
+            {
+                e = component;
+                v = new SVal(e);
+            }
+        }
         // A float's bytes made wider are its bits made wider. Converting the float itself would turn 60f into 60.
         if (ReferenceEquals(e.Type, _float) && from <= 32) e = FloatBits(e);
         // A constant made wider is a constant.
