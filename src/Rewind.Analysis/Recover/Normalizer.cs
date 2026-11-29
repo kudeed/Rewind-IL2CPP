@@ -1093,8 +1093,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// An interface call in tail position is compiled as the search with a jump at each end: one where the
     /// search found the interface (through the entry it found), one where it did not (through the runtime's
     /// lookup, already the InterfaceEntry idiom here). Both are the same call. When both pass the same receiver
-    /// and arguments - compared for as many positions as the interface method has parameters - the search and
-    /// its arm go; the lookup arm is the call.
+    /// and arguments in the method's actual physical ABI, and both code/MethodInfo pairs prove the same
+    /// lookup, the search and its arm go; the lookup arm is the call.
     /// </summary>
     private bool MergeInterfaceTailCalls()
     {
@@ -1104,44 +1104,37 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (!_fn.Blocks.Contains(slow) || slow.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } slowInfo } slowCall) continue;
             if (Resolve(slowCall.In[0]) is not { Op: Op.Load } entryLoad || Resolve(entryLoad.In[0]) is not { Op: Op.Idiom } idiom ||
                 (IdiomKind)idiom.Imm != IdiomKind.InterfaceEntry || !ReferenceEquals(idiom.Block, slow)) continue;
-            // How many argument positions the method uses: the receiver, then its parameters.
-            if (!idiom.In[2].IsConst) continue;
-            TypeDef? type = (idiom.Aux as TypeSig)?.Definition;
-            if (type == null && Resolve(idiom.In[1]) is { Op: Op.SlotValue } klass)
-            {
-                ulong slotAddress = (ulong)klass.Imm;
-                type = program.Defaults.Slots.TryGetValue(slotAddress, out TypeDef? known) ? known
-                    : program.Model.ResolveUsageSlot(slotAddress) is { Kind: UsageKind.TypeInfo, Type: { } sig } ? sig.Definition : null;
-            }
-            MethodDef? method = type?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == (int)idiom.In[2].UImm);
-            if (method == null) continue;
-            int positions = 1 + method.Parameters.Length;
-
+            TypeSig? interfaceType = idiom.Aux as TypeSig ?? KnownDispatchInterface(idiom.In[1]);
+            if (!TryInterfaceInputContract(idiom.In[0], interfaceType, idiom.In[2], out InterfaceInputContract contract))
+                continue;
+            HashSet<ArgSlot> slots = ProgramAnalysis.SlotsFrom(contract.Abi, _fn.Regs).Slots!.ToHashSet();
             var cfg = new Cfg(_fn);
+            var entries = new Dictionary<Node, bool>();
+            if (!InterfaceCallInputsMatch(slowCall, contract, cfg, entries)) continue;
+            ArgSlot hidden = InterfaceMethodSlot(contract.Abi);
+
             foreach (Block fast in _fn.Blocks)
             {
                 if (ReferenceEquals(fast, slow) || fast.Phis.Count != 0 ||
-                    fast.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } fastInfo } fastCall) continue;
-                if (fastCall.In.Length != slowCall.In.Length || fastInfo.Slots.Count != slowInfo.Slots.Count) continue;
-                // The same call: receiver, arguments, floating point registers and stack arguments.
+                    fast.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } fastInfo } fastCall ||
+                    !InterfaceCallInputsMatch(fastCall, contract, cfg, entries)) continue;
+                // Both native code/MethodInfo pairs were proved to be this exact lookup. Compare
+                // every other occupied physical slot, including HFA lanes, integer pairs, spills,
+                // and x8 return storage. Captured registers outside that ABI are not arguments.
                 bool same = true;
-                for (int i = 0; i < slowCall.In.Length && same; i++)
+                foreach (ArgSlot slot in slots)
                 {
-                    ArgSlot a = slowInfo.Slots[i], b = fastInfo.Slots[i];
-                    if (a != b) { same = false; break; }
-                    // Position 0 is the receiver; each parameter after it travels in the integer or the floating
-                    // point register of its position, by its type. The other register of a position holds leftovers.
-                    bool IsFloating(int position) => position >= 1 && position <= method.Parameters.Length &&
-                        method.Parameters[position - 1].Type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8 };
-                    // (Where integer and floating-point registers are counted apart, every slot is compared.)
-                    bool compared = !_fn.Regs.SharedPositions ? a.Kind != ArgSlotKind.Target : a.Kind switch
-                    {
-                        ArgSlotKind.IntReg => a.Index < positions && !IsFloating(a.Index),
-                        ArgSlotKind.FloatReg => a.Index / 4 < positions && IsFloating(a.Index / 4),
-                        ArgSlotKind.Stack => a.Index + 4 < positions,
-                        _ => false,
-                    };
-                    if (compared && !SameValue(Resolve(slowCall.In[i]), Resolve(fastCall.In[i]))) same = false;
+                    if (slot == hidden) continue;
+                    int left = slowInfo.Slots.IndexOf(slot), right = fastInfo.Slots.IndexOf(slot);
+                    if (!SameValue(Resolve(slowCall.In[left]), Resolve(fastCall.In[right]))) { same = false; break; }
+                }
+                if (!same) continue;
+                foreach (ArgSlot evidence in slowInfo.Slots.Concat(fastInfo.Slots)
+                    .Where(slot => slot.Kind == ArgSlotKind.CheckedReceiver).Distinct())
+                {
+                    int left = slowInfo.Slots.IndexOf(evidence), right = fastInfo.Slots.IndexOf(evidence);
+                    if (left < 0 || right < 0 ||
+                        !SameValue(Resolve(slowCall.In[left]), Resolve(fastCall.In[right]))) { same = false; break; }
                 }
                 if (!same) continue;
                 // Besides the jump, the arm only computes.
@@ -1173,8 +1166,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     defined.UnionWith(b.Phis);
                     defined.UnionWith(b.Nodes);
                 }
-                if (slow.Nodes.Any(n => !n.Dead && n.In.Any(input => defined.Contains(Resolve(input))))) continue;
+                if (slow.Nodes.Any(n => !n.Dead && n.In.Where((input, index) =>
+                    !ReferenceEquals(n, idiom) || index != 1).Any(input => defined.Contains(Resolve(input))))) continue;
 
+                // The original TypeInfo identity is retained in Aux; its search scratch register
+                // is no longer an input of the complete managed interface lookup.
+                idiom.In[1] = _fn.NewNode(Op.Const, VT.I64, null);
                 foreach (Block b in region.Append(fast))
                 {
                     foreach (Node n in b.Nodes) n.Dead = true;
@@ -1281,27 +1278,37 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// </summary>
     private bool CollapseInterfaceLookups()
     {
-        bool changed = false;
+        bool changed = TrimInterfaceCallInputs();
         for (int guard = 0; guard < 64; guard++)
         {
             bool rewritten = false;
-            foreach (Block slow in _fn.Blocks)
+            var lookups = _fn.Blocks.SelectMany(block => block.Nodes.Where(node => !node.Dead &&
+                (HelperOf(node) == HelperKind.InterfaceInvokeDataSlow ||
+                 node is { Op: Op.Idiom, Imm: (long)IdiomKind.InterfaceEntry, In.Length: 3, Aux: TypeSig }))
+                .Select(node => (Block: block, Node: node))).ToArray();
+            foreach (var (slow, call) in lookups)
             {
-                Node? call = null;
-                foreach (Node n in slow.Nodes)
-                    if (!n.Dead && HelperOf(n) == HelperKind.InterfaceInvokeDataSlow) { call = n; break; }
-                if (call == null) continue;
-                Node? obj = IntArg(call, 0), iface = IntArg(call, 1), slot = IntArg(call, 2);
-                Node? result = ResultOf(call);
+                bool alreadyLookup = call.Op == Op.Idiom;
+                Node? obj = alreadyLookup ? call.In[0] : IntArg(call, 0);
+                Node? iface = alreadyLookup ? call.In[1] : IntArg(call, 1);
+                Node? slot = alreadyLookup ? call.In[2] : IntArg(call, 2);
+                Node? result = alreadyLookup ? call : ResultOf(call);
                 if (obj == null || iface == null || slot == null || !slot.IsConst || result == null) continue;
 
-                Node idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
-                idiom.Imm = (long)IdiomKind.InterfaceEntry;
-                idiom.Aux = DispatchInterface(call, iface);
-                idiom.Addr = call.Addr;
+                Node idiom = call;
+                if (!alreadyLookup)
+                {
+                    idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
+                    idiom.Imm = (long)IdiomKind.InterfaceEntry;
+                    idiom.Aux = DispatchInterface(call, iface);
+                    idiom.Addr = call.Addr;
+                }
 
                 if (PrepareInterfaceSearch(slow, call, result, idiom))
                 {
+                    // New per-edge joins can expose the same complete entry to both the code and
+                    // MethodInfo reads. Drop only captures excluded by that entry's exact ABI.
+                    TrimInterfaceCallInputs();
                     rewritten = changed = true;
                     break;
                 }
@@ -1312,7 +1319,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     break;
                 }
 
-                // No inline search around it: the helper call alone is the lookup.
+                // A previous iteration can have made the helper an entry before a shared bridge
+                // was split. Keep retrying that entry; never convert or duplicate it a second time.
+                if (alreadyLookup) continue;
                 idiom.Block = slow;
                 slow.Nodes.Insert(slow.Nodes.IndexOf(call), idiom);
                 call.Dead = true;
