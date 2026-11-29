@@ -1706,6 +1706,7 @@ public sealed partial class HirBuilder
                 return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size);
             case SRef r:
             {
+                if (RuntimeArrayReferencePlace(r, a, size) is { } runtimeElement) return runtimeElement;
                 if (a.Index != null)
                     return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
                         : new PUnknown("indexed access through a reference");
@@ -1822,6 +1823,7 @@ public sealed partial class HirBuilder
                 int lengthOffset = _header + _ptr;      // { klass, monitor, bounds, max_length, elements... }
                 int dataOffset = lengthOffset + _ptr;
                 if (a.Index == null && a.Offset == lengthOffset) return new PArrayLength(e);
+                if (RuntimeArrayElementPlace(e, array.ElementType, a, size, a.Base) is { } runtimeElement) return runtimeElement;
                 var (elementSize, _, known) = _p.Layouts.SizeOf(array.ElementType);
                 if (!known || elementSize <= 0) return new PUnknown("array element size unknown");
                 if (a.Index == null && a.Offset < dataOffset) return new PInternal("array header");
@@ -1934,6 +1936,10 @@ public sealed partial class HirBuilder
                 return new SVTable(e.Object, e.Slot, a.Offset != 0) { Interface = e.Interface };
             case SKlass k when RuntimeStackSize(n, a, k.Type) is { } size:
                 return size;
+            case SKlass { Type: SzArraySig array } when RuntimeTypeSizeRead(n, a, array.ElementType, _p.Klass.ElementSize) is { } elementSize:
+                return elementSize;
+            case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
+                return observedElementSize;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.Fields && n.Type == (_ptr == 8 ? VT.I64 : VT.I32):
                 return RuntimeFieldInfo(k.Type, 0);
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:

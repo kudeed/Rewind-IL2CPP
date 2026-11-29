@@ -13,12 +13,15 @@ public sealed partial class HirBuilder
     /// or one pointer for a reference type. Keep sizeof(T) symbolic, including a method's own parameters.
     /// This recognizes the metadata read only; it does not remove class initialization or type lookup calls.
     /// </summary>
-    private SVal? RuntimeStackSize(Node node, AddressParts address, TypeSig type)
+    private SVal? RuntimeStackSize(Node node, AddressParts address, TypeSig type) =>
+        RuntimeTypeSizeRead(node, address, type, _p.Klass.StackSlotSize);
+
+    private SVal? RuntimeTypeSizeRead(Node node, AddressParts address, TypeSig type, int metadataOffset)
     {
         VT pointer = _ptr == 8 ? VT.I64 : VT.I32;
-        if (_ptr is not (4 or 8) || _p.Klass.StackSlotSize < 0 || node.Op != Op.Load || node.Type != VT.I32 ||
+        if (_ptr is not (4 or 8) || metadataOffset < 0 || node.Op != Op.Load || node.Type != VT.I32 ||
             node.In.Length != 1 || address.Base == null || address.Index != null || address.Scale < 0 ||
-            address.Offset != _p.Klass.StackSlotSize || !RuntimeSizeType(type))
+            address.Offset != metadataOffset || !RuntimeSizeType(type))
             return null;
         // The IR does not distinguish acquire/atomic loads. Only an ordinary ARM64 LDR W or LDRSW
         // may lose its metadata location here. Both read these same 32 bits; LDRSW's separate SExt

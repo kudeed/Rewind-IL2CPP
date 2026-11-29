@@ -24,11 +24,18 @@ public sealed partial class HirBuilder
         if (_runtimeSizeTypes.TryGetValue(original, out TypeSig? known)) return known;
         // The same immutable descriptor proof is available before block translation. Do not Eval an
         // arbitrary load just to ask what its size means: planning must not read mutable program state.
-        if (original.Dead || !MetadataAddress(original.In[0], out Node? basis, out long offset) ||
-            MergedMetadata(basis!) is not SKlass klass)
-            return null;
-        var address = new AddressParts(basis, klass, offset, null, 0);
-        return RuntimeStackSize(original, address, klass.Type) != null ? klass.Type : null;
+        if (original.Dead || !MetadataAddress(original.In[0], out Node? basis, out long offset)) return null;
+        Sem? meaning = MergedMetadata(basis!) ?? _sem.GetValueOrDefault(basis!);
+        var address = new AddressParts(basis, meaning, offset, null, 0);
+        if (meaning is SKlass klass)
+        {
+            if (RuntimeStackSize(original, address, klass.Type) != null) return klass.Type;
+            if (klass.Type is SzArraySig array &&
+                RuntimeTypeSizeRead(original, address, array.ElementType, _p.Klass.ElementSize) != null) return array.ElementType;
+        }
+        if (meaning is SObjKlass arrayClass && RuntimeArrayElementSize(original, address, arrayClass) != null)
+            return _runtimeSizeTypes[original];
+        return null;
     }
 
     /// <summary>Either an exact closed layout size, or sizeof of this very type, including an owned T.</summary>

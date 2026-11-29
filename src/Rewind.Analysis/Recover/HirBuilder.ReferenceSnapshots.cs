@@ -201,7 +201,7 @@ public sealed partial class HirBuilder
         };
     }
 
-    private static bool AddressIngredient(HExpr expression, int depth)
+    private bool AddressIngredient(HExpr expression, int depth)
     {
         if (depth > 64) return false;
         bool Child(HExpr child) => AddressIngredient(child, depth + 1);
@@ -209,6 +209,9 @@ public sealed partial class HirBuilder
         {
             HConst or HLocal or HArg => true,
             HUnary unary => Child(unary.Operand),
+            HBinary { Op: HBinaryOp.Div or HBinaryOp.DivUn, Right: HConv { Kind: HConvKind.U8,
+                Operand: HTypeExpr { Op: HTypeOp.SizeOf, Target: var sized, Operand: null } } } quotient =>
+                RuntimeSizeType(sized) && Child(quotient.Left), // positive sizeof: no zero or signed -1 divisor
             HBinary binary => binary.Op is not (HBinaryOp.Div or HBinaryOp.DivUn or HBinaryOp.Rem or HBinaryOp.RemUn
                 or HBinaryOp.AddOvf or HBinaryOp.AddOvfUn or HBinaryOp.SubOvf or HBinaryOp.SubOvfUn
                 or HBinaryOp.MulOvf or HBinaryOp.MulOvfUn) && Child(binary.Left) && Child(binary.Right),
