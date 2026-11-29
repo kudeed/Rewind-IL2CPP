@@ -576,7 +576,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     continue;
                 // The class: named directly, or read out of a method's record (a generic method's own class) - or
                 // a merge of such, the slot read again after the call that would have run the constructor.
-                if (!NamedClass(Resolve(address.In[0]), 0)) continue;
+                if (!NamedClass(Resolve(address.In[0]), 0))
+                {
+                    TraceInitialization("cctor-finished/unnamed-class", n, b);
+                    continue;
+                }
+                TraceInitialization("cctor-finished/proved", n, b);
                 _replace[n] = _b.Const(VT.I32, 1);
                 n.Dead = true;
             }
@@ -590,7 +595,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         if (klass.Op == Op.Load && klass.In[0] is { Op: Op.Add } from && from.In[1].IsConst && Resolve(from.In[0]).Op == Op.SlotValue) return true;
         // (A slot load the canonicalization has turned into the slot's value, not yet replaced in the merge.)
         if (klass.Op == Op.Load && klass.In[0].IsConst && IsMetadataSlot(klass.In[0].UImm)) return true;
-        if (NoMergedClasses || klass.Op != Op.Phi || depth >= 4 || klass.In.Length == 0) return false;
+        if (NoMergedClasses || klass.Op != Op.Phi || depth >= 4 || klass.In.Length == 0)
+        {
+            TraceInitialization($"named-class/rejected merged-disabled={NoMergedClasses} depth={depth} op={klass.Op} inputs={klass.In.Length}", klass);
+            return false;
+        }
         foreach (Node input in klass.In)
         {
             Node value = Resolve(input);

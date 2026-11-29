@@ -373,6 +373,11 @@ public static class AccessorFolding
                 parts.Add((part, value));
                 end++;
             }
+            // Same deliberately rejects owners reached through unsupported expressions (for example
+            // a field under an unmanaged dereference). Even the first assignment may not match. A
+            // rewrite must consume something: otherwise it inserts a getter/setter before the unchanged
+            // assignment, which the outer loop reaches again, allocating locals without making progress.
+            if (end == i) return false;
             var fieldsOf = partsType.Definition?.Fields.Where(x => !x.IsStatic).ToList() ?? [];
             bool whole = fieldsOf.Count != 0 && fieldsOf.All(x => parts.Count(p => ReferenceEquals(p.Part.Field, x)) == 1);
             HVar copy = method.NewLocal(partsType, "p");

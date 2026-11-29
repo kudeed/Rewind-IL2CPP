@@ -13,12 +13,21 @@ public sealed partial class Normalizer
     private void NormalizeInitializationGuards()
     {
         _initializationCfg = null;
+        TraceInitialization($"begin bitflags=0x{program.Klass.Bitflags:X} cctor-finished=0x{program.Klass.CctorFinished:X}");
         foreach (Block guard in _fn.Blocks)
         {
-            if (guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || guard.Succs.Count != 2 ||
-                !InitializationFlagTest(branch.In[0], out Node load, out bool nonzero, out bool lowBit)) continue;
+            if (guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || guard.Succs.Count != 2) continue;
+            if (!InitializationFlagTest(branch.In[0], out Node load, out bool nonzero, out bool lowBit))
+            {
+                TraceInitialization("flag-test/rejected", branch.In[0], guard);
+                continue;
+            }
             Block ready = guard.Succs[nonzero ? 0 : 1], slow = guard.Succs[nonzero ? 1 : 0];
-            if (ReferenceEquals(ready, slow) || slow.Preds.Count != 1 || !ReferenceEquals(slow.Preds[0], guard)) continue;
+            if (ReferenceEquals(ready, slow) || slow.Preds.Count != 1 || !ReferenceEquals(slow.Preds[0], guard))
+            {
+                TraceInitialization($"entry-shape/rejected ready={ready.Id} slow={slow.Id} slow-preds={string.Join(",", slow.Preds.Select(p => p.Id))}", load, guard);
+                continue;
+            }
 
             bool proved = false;
             if (load.Type == VT.I8 && InvariantInteger(load.In[0], out ulong flag) &&
@@ -37,7 +46,12 @@ public sealed partial class Normalizer
                 // other consumers may inspect unrelated bits, including the next byte of an LDRH.
                 proved = ClassInitializationPath(guard, slow, ready, address.In[0]);
             }
-            if (!proved) continue;
+            if (!proved)
+            {
+                TraceInitialization($"guard/not-proved load-type={load.Type} low-bit={lowBit} nonzero={nonzero}", load, guard);
+                continue;
+            }
+            TraceInitialization("guard/proved", load, guard);
             // This proof is about this control-flow use. A shared comparison may have other consumers.
             branch.In[0] = _b.Const(VT.I1, nonzero ? 1 : 0);
             _result.GuardsRemoved++;
@@ -85,27 +99,29 @@ public sealed partial class Normalizer
         for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
         {
             if (seen.Count == 8 || !seen.Add(block) || block.Preds.Count != 1 ||
-                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1) return false;
+                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1)
+                return InitializationReject($"metadata-path/nonlinear blocks={seen.Count} preds={block.Preds.Count} succs={block.Succs.Count} terminator={block.Terminator?.Op}", block.Terminator, block);
             foreach (Node node in block.Nodes)
             {
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
                 if (node.Op == Op.Load)
                 {
                     // The compiler may reload a read-only GOT entry to obtain the metadata slot address.
-                    if (!InvariantInteger(node, out _) && !InitializedPrivateStackRead(node, guard)) return false;
+                    if (!InvariantInteger(node, out _) && !InitializedPrivateStackRead(node, guard))
+                        return InitializationReject("metadata-path/unproved-load", node, block);
                 }
                 else if (node.Op == Op.Store && node.In.Length == 2 && node.In[1].Type == VT.I8 &&
                     InvariantInteger(node.In[0], out ulong destination) && destination == flag &&
                     InvariantInteger(node.In[1], out ulong one) && one == 1)
                 {
-                    if (!initializer) return false;
+                    if (!initializer) return InitializationReject("metadata-path/store-before-initializer", node, block);
                     stores.Add(node);
                 }
                 else if (stores.Count == 0 && IsMetadataInitializer(node)) initializer = true;
-                else return false;
+                else return InitializationReject($"metadata-path/unproved-effect helper={HelperOf(node)}", node, block);
             }
         }
-        return initializer && stores.Count != 0;
+        return initializer && stores.Count != 0 || InitializationReject($"metadata-path/incomplete initializer={initializer} stores={stores.Count}", block: slow);
     }
 
     private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass)
@@ -115,7 +131,8 @@ public sealed partial class Normalizer
         for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
         {
             if (seen.Count == 8 || !seen.Add(block) || block.Preds.Count != 1 ||
-                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1) return false;
+                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1)
+                return InitializationReject($"class-path/nonlinear blocks={seen.Count} preds={block.Preds.Count} succs={block.Succs.Count} terminator={block.Terminator?.Op}", block.Terminator, block);
             foreach (Node node in block.Nodes)
             {
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
@@ -124,23 +141,31 @@ public sealed partial class Normalizer
                     if (InvariantInteger(node, out _)) continue;
                     if (node.Type == VT.I64 && InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot)) continue;
                     if (InitializedPrivateStackRead(node, guard)) continue;
-                    return false;
+                    return InitializationReject("class-path/unproved-load", node, block);
                 }
-                if (initialized || HelperOf(node) != HelperKind.ClassInitSlow || IntArg(node, 0) is not { } argument ||
-                    !ReferenceEquals(Resolve(argument), Resolve(klass))) return false;
+                if (initialized) return InitializationReject("class-path/extra-effect", node, block);
+                if (HelperOf(node) != HelperKind.ClassInitSlow)
+                    return InitializationReject($"class-path/wrong-helper actual={HelperOf(node)}", node, block);
+                if (IntArg(node, 0) is not { } argument) return InitializationReject("class-path/missing-argument", node, block);
+                if (!ReferenceEquals(Resolve(argument), Resolve(klass)))
+                {
+                    TraceInitialization("class-path/expected-klass", klass, guard);
+                    return InitializationReject("class-path/klass-argument-mismatch", argument, block);
+                }
                 initialized = true;
             }
         }
-        return initialized;
+        return initialized || InitializationReject("class-path/no-initializer", block: slow);
     }
 
     private bool InitializedPrivateStackRead(Node load, Block guard)
     {
         int width = load.Type.Bytes();
         if (load.Op != Op.Load || load.In.Length != 1 || width is not (1 or 2 or 4 or 8) ||
-            !InitializationStackOffset(load.In[0], out long start) || start >= 0 || start + width > 0) return false;
+            !InitializationStackOffset(load.In[0], out long start) || start >= 0 || start + width > 0)
+            return InitializationReject("stack-read/unproved-private-range", load);
         Cfg cfg = _initializationCfg ??= new Cfg(_fn);
-        if (!cfg.IsReachable(guard)) return false;
+        if (!cfg.IsReachable(guard)) return InitializationReject("stack-read/unreachable-guard", load, guard);
         // A complete explicit store dominating the guard proves these private frame bytes are mapped.
         // This does not forward the stored value or assume it is unchanged. Only the non-observable
         // reload is admitted to an otherwise proved initializer path; ordinary stores/calls still fail.
@@ -156,7 +181,7 @@ public sealed partial class Normalizer
                 if (from <= start && start + width <= from + stored) return true;
             }
         }
-        return false;
+        return InitializationReject($"stack-read/no-dominating-cover start={start} width={width}", load, guard);
     }
 
     private bool InitializationStackOffset(Node address, out long offset)
