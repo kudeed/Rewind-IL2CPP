@@ -335,7 +335,7 @@ internal static class Program
             var unknown = new Fixture(); unknown.Analysis.Layouts.Of(unknown.Owner.Sig).Known = false;
             Reject(unknown, offset, 1, "Unknown owner layout");
         }
-        Reject(new Fixture(Il2CppTypeEnum.Boolean, adjacent: true), 0, 2, "Boolean/cross-field bytes");
+        Reject(new Fixture(Il2CppTypeEnum.Boolean), 0, 2, "Boolean plus unknown bytes");
         foreach (int offset in new[] { 0, 4 })
         {
             Reject(new Fixture(), offset, 4, "Release store STLR", 0x889FFC01);
