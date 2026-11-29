@@ -9,6 +9,7 @@ public sealed partial class HirBuilder
 {
     private sealed record InvokerRegion(TypeSig Type, bool Box);
     private readonly Dictionary<Node, InvokerRegion> _invokerRegions = [];
+    private int? _invokerRegionCeiling;
     private readonly Dictionary<Node, bool> _privateInvokerScratch = [];
 
     private InvokerProtocol? RuntimeConstrainedInvoker(Node call)
@@ -101,6 +102,7 @@ public sealed partial class HirBuilder
         }
         foreach (Node node in nodes)
             if (Shape(node) is { } shape) _invokerRegions[node] = shape;
+        if (_invokerRegions.Count != 0) _invokerRegionCeiling = bottom;
     }
 
     private bool InvokerRegionAddress(Node pointer, out Node? allocation, out long offset)
