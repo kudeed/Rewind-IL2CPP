@@ -105,6 +105,7 @@ public sealed partial class HirBuilder
         foreach (Node read in reads)
         {
             if (!ReferenceEquals(read.Block, block) || read.In.Length != 1 ||
+                !OrdinaryMetadataPointerLoad(read) || (_m.Image.U32(read.Addr) & 0xFFC00000u) != 0xF9400000u ||
                 !_uses.TryGetValue(read, out List<Node>? consumers) ||
                 consumers.Any(n => !n.Dead && !ReferenceEquals(n, call))) return false;
             int position = block.Nodes.IndexOf(read);
@@ -112,6 +113,7 @@ public sealed partial class HirBuilder
             first = Math.Min(first, position);
             Node address = read.In[0];
             if (address.Op != Op.Add || address.In.Length != 2 ||
+                _l.Normalization.CheckedArithmetic.Contains((address.Op, address.In[0], address.In[1])) ||
                 !_uses.TryGetValue(address, out List<Node>? users) ||
                 users.Any(n => !n.Dead && !reads.Contains(n))) return false;
             nodes.Add(address);
@@ -121,7 +123,10 @@ public sealed partial class HirBuilder
         for (int index = first; index < last; index++)
         {
             Node node = block.Nodes[index];
-            if (node.Dead || nodes.Contains(node)) continue;
+            if (node.Dead) continue;
+            if (node.In.Length == 2 &&
+                _l.Normalization.CheckedArithmetic.Contains((node.Op, node.In[0], node.In[1]))) return false;
+            if (nodes.Contains(node)) continue;
             if (node.IsEffect || node.Op is not (Op.Const or Op.Param or Op.Add or Op.Sub or Op.Mul or
                 Op.And or Op.Or or Op.Xor or Op.Shl or Op.ShrS or Op.ShrU or Op.Trunc or Op.SExt or Op.ZExt or
                 Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLtU or Op.CmpLeS or Op.CmpLeU)) return false;
