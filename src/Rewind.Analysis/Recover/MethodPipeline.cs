@@ -22,7 +22,7 @@ public sealed class LiftedMethod
 }
 
 /// <summary>Runs the per-method stages in order: lift, apply the calling convention, normalize, promote the stack.</summary>
-public sealed class MethodPipeline
+public sealed partial class MethodPipeline
 {
     private readonly ProgramAnalysis _program;
     private readonly IMachineLifter _lifter;
@@ -90,42 +90,9 @@ public sealed class MethodPipeline
         return string.Join("\n", used);
     }
 
-    /// <summary>
-    /// The check for a function its caller names (it hands it a method's descriptor where that method takes its
-    /// own): the caller says what the function is; what remains to be told is that it is not some other
-    /// function that happens to take a descriptor there. A copy made for one source file is compiled apart
-    /// from the original, so the two need not come out statement for statement alike. Read as the method - both
-    /// completely - they must use the same things (<see cref="Uses"/>), and something at all.
-    /// </summary>
-    private bool VerifyNamed(ulong address, ulong[] originals)
-    {
-        foreach (ulong original in originals)
-        {
-            MethodDef? method = null;
-            TypeSig[] classArgs = [], methodArgs = [];
-            if (_program.Model.MethodsByAddress.TryGetValue(original, out List<MethodDef>? defs))
-                method = defs.FirstOrDefault(m => m.DeclaringType.GenericParameters.Length == 0 && m.GenericParameters.Length == 0);
-            if (method == null && _program.Model.InstsByAddress.TryGetValue(original, out List<MethodInst>? insts) && insts.Count != 0)
-                (method, classArgs, methodArgs) = (insts[0].Method, insts[0].ClassArguments, insts[0].MethodArguments);
-            if (method == null) continue;
-            try
-            {
-                if (!_program.OwnUses.TryGetValue(original, out string? own))
-                {
-                    HMethod recovered = RecoverAt(method, classArgs, methodArgs, original);
-                    _program.OwnUses[original] = own = recovered.Problems.Count == 0 ? Uses(recovered) : null;
-                }
-                if (string.IsNullOrEmpty(own)) return false;
-                HMethod copy = RecoverAt(method, classArgs, methodArgs, address);
-                return copy.Problems.Count == 0 && Uses(copy) == own;
-            }
-            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
-            {
-                return false;
-            }
-        }
-        return false;
-    }
+    /// <summary>Compare complete bodies under the nominated declaration's ABI; mentions alone are not proof.</summary>
+    private bool VerifyNamed(ulong address, MethodDef method, MethodInst? named, ulong[] originals) =>
+        VerifyCompleteCopy(address, method, named, originals);
 
     /// <summary>For inspection: the listed method at <paramref name="original"/> recovered from its own code and from the code at <paramref name="address"/>.</summary>
     public (MethodDef? Method, HMethod? Own, HMethod? Copy, string? Error) RecoverBoth(ulong address, ulong original)
@@ -340,6 +307,7 @@ public sealed class MethodPipeline
         methodArgs ??= [];
         MethodAbi abi = _program.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
+        ObserveCompleteCopyLift(fn);
         CheckShape(fn, "lifting");
         // (Landing pads: only calls raise exceptions, so what a try statement stores before its first call is
         // stored before it.)
@@ -568,7 +536,7 @@ public sealed class MethodPipeline
     {
         // The method asked for: nothing else is being built around it.
         bool before = _program.OwnTranslation;
-        Func<ulong, ulong[], bool>? verifier = _program.NamedVerifier;
+        Func<ulong, MethodDef, MethodInst?, ulong[], bool>? verifier = _program.NamedVerifier;
         _program.OwnTranslation = _program.Building == 1;
         _program.NamedVerifier = VerifyNamed; // asked while this pipeline translates (it is not lifting then): it can do the reading
         HMethod result;

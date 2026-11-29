@@ -140,12 +140,9 @@ public sealed class ProgramAnalysis
 
     /// <summary>
     /// Set by the method pipeline: the check for a function that its caller names (it is handed a method's
-    /// descriptor): whether, read as the listed method at the given address, it uses what that method uses.
+    /// descriptor): whether both complete bodies have identical ordered operations and control flow.
     /// </summary>
-    public Func<ulong, ulong[], bool>? NamedVerifier { get; set; }
-
-    /// <summary>What listed methods use (see MethodPipeline.Uses; null: not recovered completely), by address.</summary>
-    public Dictionary<ulong, string?> OwnUses { get; } = [];
+    public Func<ulong, MethodDef, MethodInst?, ulong[], bool>? NamedVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered
@@ -242,7 +239,7 @@ public sealed class ProgramAnalysis
         {
             ulong listed = SizeBound(original);
             if (size != ulong.MaxValue && listed != ulong.MaxValue && (size > 2 * listed + 32 || listed > 2 * size + 32)) continue;
-            if (!NamedVerifier(address, [original])) continue;
+            if (!NamedVerifier(address, method, named, [original])) continue;
             same = true;
             break;
         }

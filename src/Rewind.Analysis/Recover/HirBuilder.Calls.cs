@@ -716,6 +716,7 @@ public sealed partial class HirBuilder
             return;
         }
         if (!target.IsManaged && target.Helper == null && !NoNamedCopies && NamedCopy(call, info.Target) is { } named) target = named;
+        if (!target.IsManaged && target.Helper == null && !NoNamedCopies && ReceiverBodyCopy(call, info.Target) is { } recovered) target = recovered;
         if (target.IsManaged)
         {
             EmitManagedCall(call, target, tail);
