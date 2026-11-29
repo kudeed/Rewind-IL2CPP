@@ -987,6 +987,7 @@ public sealed partial class HirBuilder
         }
 
         BindParameters();
+        PlanManagedFieldAddressPhis();
         PlanSharedAnyArguments();
         PlanDynamicGenericFrames();
         FindFakeBoxes();
@@ -1470,6 +1471,7 @@ public sealed partial class HirBuilder
         foreach (Node phi in b.Phis)
         {
             if (phi.Dead || phi.Type == VT.Flags) continue;
+            if (_managedFieldAddressPhis.Contains(phi)) continue;
             if (DeclareArrayAddressPhi(phi)) continue;
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
