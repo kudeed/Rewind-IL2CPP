@@ -65,11 +65,18 @@ public sealed partial class HirBuilder
             if (!Chain(definition, staticOwners) || staticOwners.Count > 32) return null;
         }
 
+        // An outlined vector library function can receive only FP registers, so neither r0 nor
+        // the caller's lexical owner names its declaration. A library owner is only a nomination:
+        // the complete body proof below, including initialization and ambiguity, still decides.
+        TypeDef? floatingOwner = FloatingAggregateCopyOwner(call);
         var candidates = new Dictionary<MethodDef, Node[]>();
-        foreach (TypeDef owner in receiverTypes.Concat(staticOwners).Distinct())
+        IEnumerable<TypeDef> owners = receiverTypes.Concat(staticOwners);
+        if (floatingOwner != null) owners = owners.Append(floatingOwner);
+        foreach (TypeDef owner in owners.Distinct())
         foreach (MethodDef method in owner.Methods)
         {
-            if (!(method.IsStatic ? staticOwners.Contains(owner) : receiverTypes.Contains(owner)) ||
+            bool floatingCandidate = ReferenceEquals(owner, floatingOwner) && !staticOwners.Contains(owner);
+            if (!(method.IsStatic ? staticOwners.Contains(owner) || floatingCandidate : receiverTypes.Contains(owner)) ||
                 !CompleteBodyIdentity.Eligible(method, initializersEstablished: true)) continue;
             ulong listed = _p.SizeBound(method.Address);
             // The verifier has the same absolute bound. A cheap necessary size condition avoids
@@ -77,6 +84,7 @@ public sealed partial class HirBuilder
             if (listed is 0 or > 32768 || size > 2 * listed + 32 || listed > 2 * size + 32) continue;
             MethodAbi abi = _p.Abi.For(method, [], []);
             if (!abi.Known || abi.UsesFullGenericSharing ||
+                floatingCandidate && !FloatingAggregateCopyContract(call, abi) ||
                 (!method.IsStatic && abi.This is not { Position: 0 }) || !CopyInputsPresent(call, abi)) continue;
             if (!CopyInitializersEstablished(call, method, out Node[] boundaries)) continue;
             candidates.Add(method, boundaries);
