@@ -10,7 +10,7 @@ public sealed partial class HirBuilder
     /// <summary>
     /// An integer register can hold a whole small value type. Recover its exact little-endian bits
     /// before applying native integer arithmetic; per-field arithmetic would lose carries, borrows
-    /// and signed shifts. Only fully covered, known integer layouts have a managed equivalent here.
+    /// and signed shifts. Floating fields contribute their exact IEEE bits, not a numeric conversion.
     /// </summary>
     private HExpr? PackedInteger(HExpr whole, TypeSig target)
     {
@@ -28,8 +28,8 @@ public sealed partial class HirBuilder
         foreach (Part part in parts)
         {
             if (part.Offset != end || part.Size <= 0 || part.Offset + part.Size > layout.Size ||
-                PackedIntegerWidth(part.Value.Type) != part.Size * 8)
-                return null; // Padding, overlap, references, pointers, booleans and floats stay explicit.
+                PackedFieldWidth(part.Value.Type) != part.Size * 8)
+                return null; // Padding, overlap, references, pointers and raw boolean bytes stay explicit.
             for (HExpr current = part.Value; !ReferenceEquals(current, whole);)
             {
                 if (current is not HField { Object: { } owner } ||
@@ -61,6 +61,13 @@ public sealed partial class HirBuilder
         } : HConvKind.I8;
         return new HConv(conversion, packed) { Type = target };
     }
+
+    private static int PackedFieldWidth(TypeSig? type) => type is PrimitiveSig p ? p.Element switch
+    {
+        Il2CppTypeEnum.R4 => 32,
+        Il2CppTypeEnum.R8 => 64,
+        _ => PackedIntegerWidth(type),
+    } : PackedIntegerWidth(type);
 
     private static int PackedIntegerWidth(TypeSig? type)
     {

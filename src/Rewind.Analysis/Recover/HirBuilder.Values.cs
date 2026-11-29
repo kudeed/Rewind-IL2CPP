@@ -339,6 +339,7 @@ public sealed partial class HirBuilder
 
         if (n.Op is Op.Xor or Op.And && SignOperation(n) is { } signed) return new SVal(signed);
         if (n.Op == Op.Mul && ObjectHash(n) is { } hash) return new SVal(hash);
+        if (MaskedAggregateTruth(n) is { } aggregateTruth) return new SVal(aggregateTruth);
 
         // Values that travel together, moved down by whole bytes: the ones that lay above are what is left.
         if (n.Op == Op.ShrU && n.Type == VT.I64 && n.In[1].IsConst && n.In[1].UImm is > 0 and < 64 && n.In[1].UImm % 8 == 0 && !n.In[0].IsConst &&
