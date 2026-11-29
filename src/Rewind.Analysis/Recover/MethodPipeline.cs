@@ -1745,6 +1745,9 @@ public sealed partial class MethodPipeline
 
     private bool WritesOnly(Node call, int inputIndex, HirBuilder built)
     {
+        // The exact invoker protocol writes a fixed register result only on normal return.
+        // StackSplitting retains the pre-call reaching definitions on exceptional edges.
+        if (built.TryInvokerRegisterResult(call, inputIndex, out _)) return true;
         if (!Chosen(built, call, inputIndex, out MethodDef method, out MethodAbi abi, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
         return p.Role == ParamRole.ReturnBuffer ||
                (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut) ||
