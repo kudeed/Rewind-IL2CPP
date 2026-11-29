@@ -438,6 +438,7 @@ public sealed partial class HirBuilder
     private HExpr StructAsNumber(HExpr e, TypeSig type)
     {
         if (NoStructNumbers) return e;
+        if (type is PrimitiveSig && PackedInteger(e, type) is { } packed) return packed;
         string problem = $"{e.Type!.DisplayName} used as a number";
         Problem(problem);
         return Site(new HOpaque("struct_bits", e) { Type = type }, problem);
