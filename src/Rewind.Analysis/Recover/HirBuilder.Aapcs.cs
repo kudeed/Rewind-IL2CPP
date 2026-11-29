@@ -103,10 +103,11 @@ public sealed partial class HirBuilder
         (a is HField fa && b is HField fb && ReferenceEquals(fa.Field, fb.Field) && (fa.Object == null ? fb.Object == null : fb.Object != null && SameValue(fa.Object, fb.Object)));
 
     /// <summary>The scalar fields of a struct, as locations under <paramref name="owner"/>; null when they cannot be told apart.</summary>
-    private List<Part>? StructLeaves(HExpr owner, TypeSig structType, int offset, int size)
+    private List<Part>? StructLeaves(HExpr owner, TypeSig structType, int offset, int size, bool integerWords = false)
     {
         var leaves = new List<Part>();
-        return Leaves(owner, structType, offset, size, 0, leaves) && leaves.Count != 0 ? leaves : null;
+        if (Leaves(owner, structType, offset, size, 0, leaves) && leaves.Count != 0) return leaves;
+        return integerWords ? RegisterUnionLeaves(owner, structType, offset, size) : null;
     }
 
     /// <summary>Whether the leaves fit the way the struct is carried (no field split between two values).</summary>
@@ -136,7 +137,7 @@ public sealed partial class HirBuilder
         HVar whole = _h.NewLocal(structType, "s");
         whole.AddressTaken = true;
         var target = new HLocal(whole) { Type = structType };
-        List<Part>? leaves = layout.Known && layout.Size > 0 ? StructLeaves(target, structType, 0, layout.Size) : null;
+        List<Part>? leaves = layout.Known && layout.Size > 0 ? StructLeaves(target, structType, 0, layout.Size, how == Carried.Words) : null;
         if (leaves == null || !Fits(leaves, how, nodes.Count))
         {
             _h.Locals.Remove(whole);
@@ -229,7 +230,7 @@ public sealed partial class HirBuilder
             for (int word = 0; word < 2; word++)
             {
                 if (r + word >= regs.IntArgs.Length || !_fn.Params.TryGetValue(regs.IntArgs[r + word], out Node? reg)) continue;
-                List<Part>? leaves = StructLeaves(arg, type, 8 * word, Math.Min(8, size - 8 * word));
+                List<Part>? leaves = StructLeaves(arg, type, 8 * word, Math.Min(8, size - 8 * word), integerWords: true);
                 _sem[reg] = leaves != null ? new SParts(leaves, 8) : SJunk.Instance;
             }
             return;
@@ -273,7 +274,7 @@ public sealed partial class HirBuilder
             for (int word = 0; word < 2; word++)
             {
                 if (!projs.TryGetValue(word == 0 ? CallResult.IntReturn : CallResult.IntReturn2, out Node? reg)) continue;
-                List<Part>? leaves = StructLeaves(new HLocal(t) { Type = returnType }, returnType, 8 * word, Math.Min(8, size - 8 * word));
+                List<Part>? leaves = StructLeaves(new HLocal(t) { Type = returnType }, returnType, 8 * word, Math.Min(8, size - 8 * word), integerWords: true);
                 _sem[reg] = leaves != null ? new SParts(leaves, 8) : SJunk.Instance;
             }
             return;
