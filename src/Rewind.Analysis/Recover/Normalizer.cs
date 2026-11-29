@@ -1171,6 +1171,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
                 // The original TypeInfo identity is retained in Aux; its search scratch register
                 // is no longer an input of the complete managed interface lookup.
+                idiom.Aux = contract.Interface;
                 idiom.In[1] = _fn.NewNode(Op.Const, VT.I64, null);
                 foreach (Block b in region.Append(fast))
                 {
