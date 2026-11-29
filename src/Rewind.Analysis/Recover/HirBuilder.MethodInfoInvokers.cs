@@ -428,7 +428,21 @@ public sealed partial class HirBuilder
                     // Unknown/rewritten native calls do not borrow a neighbor's handler. This store
                     // remains native unless its whole lifetime has an exact exceptional successor.
                     if (!flow.Calls.TryGetValue(node, out int region)) return false;
-                    if (region >= 0) pending.Push((flow.Regions[region], 0));
+                    if (region >= 0)
+                    {
+                        // A typed catch may decline this exception. Keep every protecting outer
+                        // handler reachable too; the exact native nearest handler is still checked
+                        // independently before replacing the invocation itself.
+                        Block first = flow.Regions[region];
+                        bool reached = false;
+                        if (!flow.Handlers.TryGetValue(point.Block, out Block[]? handlers)) return false;
+                        foreach (Block handler in handlers)
+                        {
+                            reached |= ReferenceEquals(handler, first);
+                            if (reached) pending.Push((handler, 0));
+                        }
+                        if (!reached) return false;
+                    }
                 }
                 if (node.Op is Op.Load or Op.Store && node.In.Length != 0 && InvokerFrame(node.In[0], out int at))
                 {
