@@ -1032,6 +1032,7 @@ public sealed partial class HirBuilder
         foreach (PendingCopy copy in _pendingCopies) Problem($"only part of a {copy.Type.ShortName} was copied");
         ShareIndexedFrameStorage();
         DeclareStackBuffers();
+        ProjectOverlaidScalarConstructors();
         CheckFrameVariables();
         CheckStructAssignments();
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
