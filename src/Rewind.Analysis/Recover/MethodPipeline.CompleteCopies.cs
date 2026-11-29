@@ -19,7 +19,8 @@ public sealed partial class MethodPipeline
 
     // Only completed bodies are retained. A failure while another body is visiting cannot poison
     // a later independent proof after that dependency has been established.
-    private readonly Dictionary<(ulong Address, MethodDef Method), CompleteCopyBody> _completeCopyBodies = [];
+    private readonly Dictionary<(ulong Address, MethodDef Method, bool ReceiverObserved), CompleteCopyBody> _completeCopyBodies = [];
+    private readonly HashSet<MethodDef> _completeReceiverChecks = [];
     private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyReading = [];
     private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyVisiting = [];
     private readonly Dictionary<object, int> _completeCopyMembers = new(ReferenceEqualityComparer.Instance);
@@ -34,7 +35,7 @@ public sealed partial class MethodPipeline
         _completeCopyLimited = true;
     }
 
-    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false)
+    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false, bool receiverObserved = false)
     {
         // Generic wrappers and raw full-sharing bodies have distinct ABIs. This proof currently admits
         // ordinary registered definitions only; a descriptor does not supply missing body provenance.
@@ -56,9 +57,11 @@ public sealed partial class MethodPipeline
         _completeCopyDepth++;
         var verifier = _program.NamedVerifier;
         var initializedVerifier = _program.InitializedNamedVerifier;
+        var nonNullVerifier = _program.NonNullNamedVerifier;
         // These callbacks retain the same visiting set and work budget for every dependency.
         _program.NamedVerifier = VerifyNamed;
         _program.InitializedNamedVerifier = VerifyInitializedCopy;
+        _program.NonNullNamedVerifier = VerifyNonNullCopy;
         (HashSet<GenericParam>? own, HashSet<GenericParam>? references, HashSet<GenericParam>? values) =
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
         (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
@@ -70,10 +73,18 @@ public sealed partial class MethodPipeline
                 if (original == 0 || original == address ||
                     !_program.Model.MethodsByAddress.TryGetValue(original, out List<MethodDef>? registered) ||
                     !registered.Contains(method)) continue;
-                CompleteCopyBody? ownBody = CompleteBody(original, method);
+                CompleteCopyBody? ownBody = CompleteBody(original, method, receiverObserved);
                 if (ownBody == null) continue;
-                CompleteCopyBody? copyBody = CompleteBody(address, method);
-                if (!_completeCopyLimited && copyBody != null && copyBody == ownBody) return true;
+                CompleteCopyBody? copyBody = CompleteBody(address, method, receiverObserved);
+                if (!_completeCopyLimited && copyBody != null && copyBody == ownBody)
+                {
+                    // Only unconditional complete proofs can teach another body's first-effect check
+                    // that a call of this declaration observes its receiver before doing anything else.
+                    if (!receiverObserved && !initializersEstablished && !method.IsStatic &&
+                        !method.IsVirtual && !method.DeclaringType.IsValueType)
+                        _completeReceiverChecks.Add(method);
+                    return true;
+                }
             }
             return false;
         }
@@ -88,18 +99,19 @@ public sealed partial class MethodPipeline
             ForgetOpen();
             _program.NamedVerifier = verifier;
             _program.InitializedNamedVerifier = initializedVerifier;
+            _program.NonNullNamedVerifier = nonNullVerifier;
             _completeCopyDepth--;
             _completeCopyVisiting.Remove(query);
             if (outermost) _completeRawCalls.Clear();
         }
     }
 
-    private CompleteCopyBody? CompleteBody(ulong address, MethodDef method)
+    private CompleteCopyBody? CompleteBody(ulong address, MethodDef method, bool receiverObserved)
     {
         if (_completeCopyLimited) return null;
-        var key = (address, method);
+        var key = (address, method, receiverObserved);
         if (_completeCopyBodies.TryGetValue(key, out CompleteCopyBody? kept)) return kept;
-        if (!_completeCopyReading.Add(key)) return null;
+        if (!_completeCopyReading.Add((address, method))) return null;
         try
         {
             ulong bound = _program.SizeBound(address);
@@ -164,7 +176,7 @@ public sealed partial class MethodPipeline
                 if (originalCalls.Count(c => c.Site == dependency.Site && c.Target == dependency.Target &&
                     !c.Indirect && c.Intrinsic == null) != 1) return null;
             FlagMarkers(body);
-            string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers);
+            string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers, receiverObserved, _completeReceiverChecks);
             if (hir == null) return null;
             // Equal HIR cannot hide different native callees behind a broad alias or helper name.
             // Only complete, already proved dependencies selected by this very builder are mapped to
@@ -182,7 +194,7 @@ public sealed partial class MethodPipeline
         }
         finally
         {
-            _completeCopyReading.Remove(key);
+            _completeCopyReading.Remove((address, method));
         }
     }
 

@@ -97,6 +97,9 @@ public sealed partial class MethodPipeline
     private bool VerifyInitializedCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals) =>
         VerifyCompleteCopy(address, method, named, originals, initializersEstablished: true);
 
+    private bool VerifyNonNullCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
+        VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, receiverObserved: true);
+
     /// <summary>For inspection: the listed method at <paramref name="original"/> recovered from its own code and from the code at <paramref name="address"/>.</summary>
     public (MethodDef? Method, HMethod? Own, HMethod? Copy, string? Error) RecoverBoth(ulong address, ulong original)
     {
@@ -554,9 +557,11 @@ public sealed partial class MethodPipeline
         bool before = _program.OwnTranslation;
         Func<ulong, MethodDef, MethodInst?, ulong[], bool>? verifier = _program.NamedVerifier;
         var initializedVerifier = _program.InitializedNamedVerifier;
+        var nonNullVerifier = _program.NonNullNamedVerifier;
         _program.OwnTranslation = _program.Building == 1;
         _program.NamedVerifier = VerifyNamed; // asked while this pipeline translates (it is not lifting then): it can do the reading
         _program.InitializedNamedVerifier = VerifyInitializedCopy;
+        _program.NonNullNamedVerifier = VerifyNonNullCopy;
         HMethod result;
         try
         {
@@ -567,6 +572,7 @@ public sealed partial class MethodPipeline
             _program.OwnTranslation = before;
             _program.NamedVerifier = verifier;
             _program.InitializedNamedVerifier = initializedVerifier;
+            _program.NonNullNamedVerifier = nonNullVerifier;
         }
         FoldUnkeptReceivers(result);
         // A networked property read in the middle of a struct being filled kept the stores apart (its check is a

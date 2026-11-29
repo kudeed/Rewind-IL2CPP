@@ -29,7 +29,8 @@ internal static class CompleteBodyIdentity
         }
         return true;
     }
-    public static string? Key(HMethod method, Dictionary<object, int> members)
+    public static string? Key(HMethod method, Dictionary<object, int> members, bool receiverObserved = false,
+        IReadOnlySet<MethodDef>? checkedCalls = null)
     {
         if (method.Problems.Count != 0 || method.Blocks.Count is < 1 or > 512 ||
             method.TryRegions.Count != 0 || method.Blocks.Any(b => b.Scope != -1) ||
@@ -37,14 +38,15 @@ internal static class CompleteBodyIdentity
         var writer = new Writer(method, members);
         string? key = writer.Write();
         // The existing emitter uses callvirt for a nonvirtual class instance call. It may add its
-        // null check only when the body itself checks this before any other observable action.
-        return key != null && (method.Method.IsStatic || method.Method.IsVirtual ||
-            method.Method.DeclaringType.IsValueType || ChecksReceiverFirst(method)) ? key : null;
+        // null check only when the body itself checks this before any other observable action,
+        // or the individual caller has independently preserved an earlier non-null observation.
+        return key != null && (receiverObserved || method.Method.IsStatic || method.Method.IsVirtual ||
+            method.Method.DeclaringType.IsValueType || ChecksReceiverFirst(method, checkedCalls)) ? key : null;
     }
 
     private enum FirstEffect { None, ReceiverCheck, Other }
 
-    private static bool ChecksReceiverFirst(HMethod method)
+    private static bool ChecksReceiverFirst(HMethod method, IReadOnlySet<MethodDef>? checkedCalls)
     {
         var aliases = new HashSet<HVar>();
         bool This(HExpr? expression) => expression is HArg { Index: -1 } ||
@@ -81,6 +83,24 @@ internal static class CompleteBodyIdentity
                     return input != FirstEffect.None ? input : conversion.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or
                         HConvKind.U2 or HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U
                         ? FirstEffect.None : FirstEffect.Other;
+                }
+                case HCall call when call.Method is { IsStatic: false, IsVirtual: false } target &&
+                    !target.DeclaringType.IsValueType && !call.Virtual && call.Constrained == null &&
+                    !call.ReceiverUnused && call.UnusedReceiverTarget == null && call.Alternatives.Count == 0 &&
+                    call.DeclaringType == null && call.MethodArguments.Length == 0 &&
+                    checkedCalls?.Contains(target) == true:
+                {
+                    FirstEffect first = Child(call.This);
+                    if (first != FirstEffect.None) return first;
+                    foreach (HExpr argument in call.Arguments)
+                    {
+                        first = Child(argument);
+                        if (first != FirstEffect.None) return first;
+                    }
+                    // This declaration's whole original/copy proof independently established its
+                    // early receiver observation. A name, a signature, or callvirt emission alone
+                    // never supplies the fact, and contextual non-null proofs do not seed it.
+                    return This(call.This) ? FirstEffect.ReceiverCheck : FirstEffect.Other;
                 }
                 // A select only evaluates one arm; an address alone need not read its pointee.
                 // Calls, allocation, dereferences and other reads can act or throw before this is checked.

@@ -145,6 +145,7 @@ public sealed class ProgramAnalysis
     /// </summary>
     public Func<ulong, MethodDef, MethodInst?, ulong[], bool>? NamedVerifier { get; set; }
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool>? InitializedNamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? NonNullNamedVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered
@@ -207,9 +208,16 @@ public sealed class ProgramAnalysis
     public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named) =>
         IsCopyOf(address, method, named, initializersEstablished: false);
 
-    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished)
+    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished, bool receiverObserved = false)
     {
         var verifier = initializersEstablished ? InitializedNamedVerifier : NamedVerifier;
+        if (receiverObserved)
+        {
+            var contextual = NonNullNamedVerifier;
+            if (contextual == null || method.IsStatic || method.DeclaringType.IsValueType) return false;
+            verifier = (at, declaration, instance, originals) =>
+                contextual(at, declaration, instance, originals, initializersEstablished);
+        }
         if (verifier == null) return false;
         TypeSig Shared(TypeSig t) => t switch
         {
@@ -240,6 +248,7 @@ public sealed class ProgramAnalysis
                         originals.Add(inst.Address);
         }
         if (initializersEstablished) asked += "|class-initialization-established";
+        if (receiverObserved) asked += "|receiver-observed-nonnull";
         var copyKey = (address, method.Index + ":" + asked);
         if (_copiesOf.TryGetValue(copyKey, out bool known)) return known;
         bool nested = _copiesInProgress.Count != 0;

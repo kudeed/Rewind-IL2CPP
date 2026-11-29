@@ -93,11 +93,13 @@ public sealed partial class HirBuilder
             // Never accept from a truncated set: another eligible declaration may be ambiguous.
             if (candidates.Count > 256) return null;
         }
+        bool receiverObserved = CopyReceiverObserved(call);
         MethodDef? found = null;
         long budgetVersion = _p.CopyProofBudgetVersion;
         foreach ((MethodDef method, Node[] boundaries) in candidates)
         {
-            bool same = _p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0);
+            bool same = _p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0,
+                receiverObserved: receiverObserved && !method.IsStatic && !method.DeclaringType.IsValueType);
             // Exhaustion is not a negative match; never choose from a partially checked set.
             if (_p.CopyProofBudgetVersion != budgetVersion) return null;
             if (!same) continue;
