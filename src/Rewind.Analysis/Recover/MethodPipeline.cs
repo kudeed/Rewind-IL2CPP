@@ -554,8 +554,8 @@ public sealed partial class MethodPipeline
     {
         if (NoUnkeptFolds) return;
         int marked = result.Problems.Count(p => p == HirBuilder.UnkeptReceiver);
-        // (Problems past the 64th are not kept: then it cannot be told which calls are marked.)
-        if (marked == 0 || result.Problems.Count >= 64) return;
+        // Every problem is retained, so each marked call remains accountable.
+        if (marked == 0) return;
         int folded = 0;
         HExpr? Map(HExpr e)
         {
@@ -686,8 +686,8 @@ public sealed partial class MethodPipeline
                 }
             }
         }
-        // (Not when problems were dropped for want of room: then it cannot be told which are left.)
-        if (!NoSiteProblems && method.SiteProblems.Count != 0 && method.Problems.Count < 64)
+        // Every reported site is retained; remove only sites absent from the final body.
+        if (!NoSiteProblems && method.SiteProblems.Count != 0)
             method.Problems.RemoveAll(p => method.SiteProblems.Contains(p) && !(sited?.Contains(p) ?? false));
         if (found == null || method.Problems.Count != 0) return;
         // Nothing reported this method as incomplete, yet it is.
@@ -982,7 +982,7 @@ public sealed partial class MethodPipeline
                 const string prefix = "outlined cleanup at ";
                 result.Problems.RemoveAll(p => p.StartsWith("lift: " + prefix, StringComparison.Ordinal));
                 foreach (string problem in lifted.Function.Problems.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)))
-                    if (result.Problems.Count < 64) result.Problems.Add("lift: " + problem);
+                    result.Problems.Add("lift: " + problem);
             }
         }
         // Keep each proved delegate/virtual protocol on its original incoming edge, with all
@@ -1084,11 +1084,11 @@ public sealed partial class MethodPipeline
         }
         // A bool's stack slot that still holds another number in the last build: read through the bool, that number
         // would come out as 0 or 1.
-        if (builder.BoolSlotConflicts.Count != 0 && result.Problems.Count < 64)
+        if (builder.BoolSlotConflicts.Count != 0)
             result.Problems.Add("a number kept in the stack slot of a bool");
         // A call taken to reach no more than one object that turns out to take more - or that is still not
         // known, so that nothing says what it takes: the lifetimes were told apart on a footing that does not hold.
-        if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder) && result.Problems.Count < 64)
+        if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder))
             result.Problems.Add("a stack object handed to a call may be larger than it was taken to be");
         beforeFolding?.Invoke(builder, result);
         FusionWeaving.Run(result);
@@ -1169,8 +1169,8 @@ public sealed partial class MethodPipeline
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
-        if (builder.FrameTypesRefined && result.Problems.Count < 64) result.Problems.Add("types of stack objects did not settle");
-        if (builder.ArrayAddressPhisRefined && result.Problems.Count < 64) result.Problems.Add("array address merges did not settle");
+        if (builder.FrameTypesRefined) result.Problems.Add("types of stack objects did not settle");
+        if (builder.ArrayAddressPhisRefined) result.Problems.Add("array address merges did not settle");
         return (builder, result);
     }
 

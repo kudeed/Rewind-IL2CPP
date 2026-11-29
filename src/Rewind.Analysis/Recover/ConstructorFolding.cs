@@ -153,7 +153,7 @@ internal static partial class ConstructorFolding
                     !RunsConstructorOn(method, created))
                     continue;
                 string invalid = $"the constructor of {allocation.Target.ShortName} was not put back: a constructor runs on the object allocated raw";
-                if (method.Problems.Count < 64) method.Problems.Add(invalid);
+                method.Problems.Add(invalid);
                 method.SiteProblems.Add(invalid);
                 block.Statements.Insert(i, new HEval(new HOpaque("raw_constructor") { Problem = invalid, Remark = true }) { Address = block.Statements[i].Address });
             }

@@ -61,7 +61,7 @@ internal static class BaseConstructorCalls
         }
         if (Trace) Console.Error.WriteLine($"[base-ctor] {ctor.FullName}: {baseType.FullName} not recovered");
         string problem = $"{Missing} ({baseType.Name})";
-        if (method.Problems.Count < 64) method.Problems.Add(problem);
+        method.Problems.Add(problem);
         method.SiteProblems.Add(problem);
         // (The constructor does what the original did, only IL does not accept it: the mark does not stop it.)
         entry.Insert(AfterInitializers(entry, owner), new HEval(new HOpaque("base_constructor") { Problem = problem, Remark = true }));

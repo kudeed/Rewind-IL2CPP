@@ -948,7 +948,7 @@ public sealed partial class HirBuilder
             held.Add(text);
             return;
         }
-        if (_h.Problems.Count < 64) _h.Problems.Add(text);
+        _h.Problems.Add(text);
         // Debugging aid: where a problem of this kind is raised from.
         if (ProblemTrace != null && text.Contains(ProblemTrace, StringComparison.Ordinal))
         {
