@@ -55,6 +55,12 @@ public sealed partial class HirBuilder
                 UnusedReceiverProof.ClosedSignature(klass.Type) &&
                 _m.ResolveUsageSlot(leaf.UImm) is { Kind: UsageKind.TypeInfo, Type: { } type } &&
                 ReferenceEquals(type, klass.Type)) { scratch = true; continue; }
+            // A completed managed void producer has already kept its call/effects in its own block.
+            // Its native integer projection is scratch, including when an incoming edge carries it.
+            // Never inspect or evaluate a future producer to establish this permission.
+            if (leaf is { Op: Op.Proj, Type: VT.I64, Imm: CallResult.IntReturn, In: [var completed] } &&
+                _completedVoidCalls.Contains(completed) && Peek(leaf) is SJunk)
+            { scratch = true; continue; }
             // A backedge may carry the same real call's integer result. It is independently stored,
             // so removing receiver-only copies cannot remove or move the call or its return read.
             // In particular, do not Eval a future producer from this earlier loop iteration.
