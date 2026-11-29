@@ -92,6 +92,20 @@ public sealed partial class A64Lifter
         return false;
     }
 
+    private readonly Dictionary<ulong, bool> _padResumeBodies = [];
+
+    private bool PadResumeInputsEqual(ulong target, HashSet<int> unequal)
+    {
+        if (unequal.Contains(0) || unequal.Contains(VarSp) ||
+            Enumerable.Range(19, 11).Any(unequal.Contains)) return false;
+        for (int v = 8; v < 16; v++)
+            for (int lane = 0; lane < 2; lane++)
+                if (unequal.Contains(LaneVar(v, lane))) return false;
+        if (!_padResumeBodies.TryGetValue(target, out bool known))
+            _padResumeBodies[target] = known = NativeUnwindResume.Proves(_image, target);
+        return known;
+    }
+
     // Once cleanup copies meet, incoming undefined scratch state must be killed before use. This bounded
     // straight-line suffix may reach a known no-return call (the common unwind resume) with equal ABI inputs.
     private bool PadCommonNativeTail(ulong at, HashSet<int> pending)
@@ -104,6 +118,11 @@ public sealed partial class A64Lifter
             if (i.Op == A64Op.B) { at = i.Target; continue; }
             if (i.Op == A64Op.Bl)
             {
+                // At this common physical call the exception, SP and preserved machine state
+                // must match. The authenticated libunwind entry captures volatile registers as
+                // cursor scratch; they are not additional source arguments. Never infer this
+                // contract from NoReturn alone, and never export it as a generic call shape.
+                if (PadResumeInputsEqual(i.Target, pending)) return true;
                 if (!PadCall(i, out var reads, out var writes, out _) || reads.Overlaps(pending)) return false;
                 if (_ctx.IsNoReturn(i.Target)) return true;
                 pending.ExceptWith(writes);
