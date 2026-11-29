@@ -63,16 +63,19 @@ public sealed partial class HirBuilder
 
     private bool PlainPartialStore(Node store, int size)
     {
-        // ELF input and the ARM64 decoder read little-endian words. Only a proved ordinary STR unsigned
-        // immediate is covered here. Release/exclusive/atomic stores, vectors, and synthesized stores with
-        // no native instruction retain their existing diagnostic instead of borrowing an ordinary byte-access proof.
+        // ELF input and the ARM64 decoder read little-endian words. An ordinary unsigned-offset STR
+        // or signed-offset, non-writeback STUR keeps the exact scalar width. The signed STUR offset is
+        // address displacement, not a different data conversion. Release/exclusive/atomic stores,
+        // writeback, vectors and synthesized stores do not borrow this ordinary byte-access proof.
         NativeImage image = _m.Image;
         if (image.Format != ImageFormat.Elf || image.Arch != CpuArch.Arm64 ||
             store.Addr < _fn.Address || store.Addr >= _fn.End || (_fn.End - store.Addr) < 4 ||
             (store.Addr & 3) != 0 || !image.TrySpan(store.Addr, 4, out _))
             return false;
         uint word = image.U32(store.Addr);
-        if ((word & 0x3FC00000u) != 0x39000000u || (1 << (int)(word >> 30)) != size) return false;
+        bool ordinary = (word & 0x3FC00000u) == 0x39000000u ||
+                        (word & 0x3FE00C00u) == 0x38000000u;
+        if (!ordinary || (1 << (int)(word >> 30)) != size) return false;
 
         // Older volatile lowering can pair an ordinary store with a barrier. Fail closed for a function
         // containing DMB/DSB/ISB rather than discarding the original synchronization protocol.
