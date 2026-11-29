@@ -33,7 +33,8 @@ public sealed partial class Normalizer
                 long? limit = Bound(b, index, compared);
                 if (completeBounds && (limit == null || limit >= MaxTableEntries))
                     limit = DominatingTableBound(b, index, compared, cfg ??= new Cfg(_fn));
-                if (limit is not long last || last < 0 || last >= MaxTableEntries) continue;
+                if (limit is not long last || last < 0 || last >= MaxTableEntries ||
+                    !NonNegativeTableDomain(index, last)) continue;
                 var entries = new long[last + 1];
                 if (!ReadTable(table, size, entries)) continue;
 
@@ -122,6 +123,16 @@ public sealed partial class Normalizer
             child = p;
         }
         return null;
+    }
+
+    // An unsigned bound on the source of SExt does not exclude its negative half.
+    // For example, byte <= 200 still permits a sign-extended index of -56.
+    private static bool NonNegativeTableDomain(Node index, long last)
+    {
+        if (index.Op != Op.SExt) return true;
+        if (index.In.Length != 1) return false;
+        int bits = index.In[0].Type.Bits();
+        return bits is > 0 and <= 32 && last >= 0 && last < (1L << (bits - 1));
     }
 
     /// <summary>The entries of a table that holds the same values for the life of the program.</summary>

@@ -149,7 +149,7 @@ public sealed partial class Normalizer
             Op.CmpLeU when !taken && left.IsConst && left.UImm > 0 && IsIndex(right) => left.UImm - 1,
             _ => null,
         };
-        if (last is not < MaxTableEntries) return false;
+        if (last is not < MaxTableEntries || !NonNegativeTableDomain(index, (long)last.Value)) return false;
         var entries = new long[(int)last.Value + 1];
         return ReadTable(table, 8, entries) && entries.All(entry => IsMetadataSlot(unchecked((ulong)entry)));
     }
