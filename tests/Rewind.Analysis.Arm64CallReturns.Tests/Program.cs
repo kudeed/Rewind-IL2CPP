@@ -14,6 +14,7 @@ using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
 using Rewind.Output;
+using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 internal static class Program
@@ -45,6 +46,7 @@ internal static class Program
             Sections.Add(new ImageSection("synthetic", 0x1000, 0x1000, SectionFlags.Read | SectionFlags.Execute));
             if (code != null) FunctionTable.Add(new FunctionRange(0x1000, 0x1000 + (ulong)code.Length, 0));
         }
+        public void WriteCode(ulong address, byte[] code) => code.CopyTo(Memory, checked((int)(address - MemoryBase)));
     }
     private sealed class Context(CallShape? shape = null, CallReturn fallback = CallReturn.Unknown, byte[]? code = null) : ILiftContext
     {
@@ -193,7 +195,7 @@ internal static class Program
         // This isolates late signature discovery, the same AfterCall path used by BLR. The callee
         // body is an explicit CLR test stub; only the caller goes through native recovery.
         var image = new Image(Words(0xA9BF7BFDU, 0x940001FFU, 0xA8C17BFDU, 0xD65F03C0U));
-        Words(0xD4200000U).CopyTo(image.Memory, 0x800);
+        image.WriteCode(0x1800, Words(0xD4200000U));
         image.FunctionTable.Add(new FunctionRange(0x1800, 0x1804, 0));
         var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null, [typeof(byte[]), typeof(int), typeof(int)], null)!
             .Invoke([new byte[32], 39, 3900]);
