@@ -214,7 +214,7 @@ public sealed partial class MethodPipeline
             foreach (var dependency in proven.Keys)
                 if (originalCalls.Count(c => c.Site == dependency.Site && c.Target == dependency.Target &&
                     !c.Indirect && c.Intrinsic == null) != 1) return null;
-            var linearExpansions = ExpandCompleteLinearCalls(body, linearCalls);
+            var linearExpansions = ExpandCompleteLinearCalls(body, linearCalls, finalBuilder);
             if (_completeCopyLimited) return null;
             FlagMarkers(body);
             string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers, receiverObserved, _completeReceiverChecks, directCall);

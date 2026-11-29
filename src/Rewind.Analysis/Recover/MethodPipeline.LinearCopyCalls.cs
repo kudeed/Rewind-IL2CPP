@@ -8,14 +8,14 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class MethodPipeline
 {
-    private sealed record CompleteLinearCall(HCall Call, MethodDef Method, ulong Site, ulong Target);
+    private sealed record CompleteLinearCall(HCall Call, MethodDef Method, Node Native, ulong Site, ulong Target);
     private sealed record CompleteLinearBody(HMethod Body, CompleteCopyBody Summary);
     private readonly Dictionary<(ulong Address, MethodDef Method), CompleteLinearBody> _completeLinearBodies = [];
     private int _completeLinearDepth;
 
-    private bool LinearCopyCandidate(MethodDef method)
+    private bool LinearCopyCandidate(MethodDef method, bool initializersEstablished = false)
     {
-        if (!CompleteBodyIdentity.Eligible(method) || method.IsConstructor || method.IsVirtual ||
+        if (!CompleteBodyIdentity.Eligible(method, initializersEstablished) || method.IsConstructor || method.IsVirtual ||
             !method.IsStatic && !method.DeclaringType.IsValueType ||
             method.ReturnType is ByRefSig or PointerSig ||
             !_program.Model.MethodsByAddress.TryGetValue(method.Address, out var registered) ||
@@ -40,7 +40,7 @@ public sealed partial class MethodPipeline
         foreach (HStmt statement in body.Blocks.SelectMany(b => b.Statements))
         {
             HCall? call = LinearCallExpression(statement);
-            if (call == null || !LinearCallShape(call) || !LinearCopyCandidate(call.Method) ||
+            if (call == null || !LinearCallShape(call) || !LinearCopyCandidate(call.Method, initializersEstablished: true) ||
                 !calls.TryGetValue(statement.Address, out Node[]? nodes) || nodes.Length != 1 ||
                 nodes[0].Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } native ||
                 native.Target != call.Method.Address ||
@@ -50,8 +50,9 @@ public sealed partial class MethodPipeline
                 !builder.ChosenCallGenericArguments.TryGetValue(nodes[0], out var arguments) ||
                 arguments.Classes.Length != 0 || arguments.Methods.Length != 0 ||
                 originals.Count(c => c.Site == statement.Address && c.Target == native.Target &&
-                    !c.Indirect && !c.NoReturn && c.Intrinsic == null && !c.ClassInitialization) != 1) continue;
-            result.Add(new(call, call.Method, statement.Address, native.Target));
+                    !c.Indirect && !c.NoReturn && c.Intrinsic == null && !c.ClassInitialization) != 1 ||
+                !builder.PreservesCopyInitializersBefore(body, nodes[0], call)) continue;
+            result.Add(new(call, call.Method, nodes[0], statement.Address, native.Target));
         }
         return result;
     }
@@ -77,7 +78,7 @@ public sealed partial class MethodPipeline
     private void RememberCompleteLinearBody(ulong address, MethodDef method, MethodInst? binding,
         HMethod body, CompleteCopyBody summary, CompleteNativeCall[] originals)
     {
-        if (address != method.Address || binding != null || !LinearCopyCandidate(method) ||
+        if (address != method.Address || binding != null || !LinearCopyCandidate(method, initializersEstablished: true) ||
             originals.Any(c => c.ClassInitialization) || body.Blocks.Count != 1 ||
             body.Blocks[0].Scope != -1 || body.Blocks[0].Statements.Count is < 1 or > 48 ||
             body.Blocks[0].Statements[^1] is not HReturn ||
@@ -91,14 +92,15 @@ public sealed partial class MethodPipeline
     // callee first passes the same complete native/HIR/dependency proof as a full copy. We then
     // substitute its whole straight-line body, including every downstream call and memory effect.
     private Dictionary<(ulong Site, ulong Target), CompleteCopyBody> ExpandCompleteLinearCalls(
-        HMethod body, List<CompleteLinearCall> candidates)
+        HMethod body, List<CompleteLinearCall> candidates, HirBuilder builder)
     {
         var expanded = new Dictionary<(ulong, ulong), CompleteCopyBody>();
         int budget = 32;
         foreach (CompleteLinearCall original in candidates)
         {
             if (budget == 0 || !LinearCallShape(original.Call) ||
-                !ReferenceEquals(original.Call.Method, original.Method)) continue;
+                !ReferenceEquals(original.Call.Method, original.Method) ||
+                !builder.PreservesCopyInitializersBefore(body, original.Native, original.Call)) continue;
             var occurrences = body.Blocks.SelectMany(block => block.Statements.Select(statement => (block, statement)))
                 .Where(p => ReferenceEquals(LinearCallExpression(p.statement), original.Call)).ToArray();
             if (occurrences.Length != 1) continue;

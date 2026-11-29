@@ -91,6 +91,56 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    // A comparison may expand a real small call only while every implicit class initializer
+    // is already represented by its exact, still-ordered runtime boundary in the caller.
+    internal bool PreservesCopyInitializersBefore(HMethod body, Node native, HCall call)
+    {
+        if (native.Dead || native.Op != Op.Call || native.Block == null ||
+            !_hblock.TryGetValue(native.Block, out HBlock? callBlock) || !body.Blocks.Contains(callBlock) ||
+            !CopyInitializersEstablished(native, call.Method, out Node[] boundaries)) return false;
+        var sites = callBlock.Statements.Where(statement =>
+        {
+            bool contains = false;
+            FinallyFolding.Visit(statement, expression => contains |= ReferenceEquals(expression, call));
+            return contains;
+        }).ToArray();
+        if (sites.Length != 1) return false;
+        foreach (Node marker in boundaries)
+        {
+            if (!_copyInitializations.TryGetValue(marker, out CopyInitialization? boundary) ||
+                !_l.Normalization.CopyInitializationCalls.TryGetValue(marker, out var original) ||
+                !PreservesCopyInitialization(body, original.Site, original.Target)) return false;
+            if (ReferenceEquals(boundary.Block, callBlock))
+            {
+                if (callBlock.Statements.IndexOf(boundary.Statement) >= callBlock.Statements.IndexOf(sites[0])) return false;
+                continue;
+            }
+            // Recheck final HIR dominance as well as the original CFG; later folding may change
+            // blocks, and a marker that merely survives somewhere is insufficient.
+            var pending = new Stack<HBlock>();
+            var visited = new HashSet<HBlock>();
+            pending.Push(body.Blocks[0]);
+            while (pending.TryPop(out HBlock? block))
+            {
+                if (ReferenceEquals(block, boundary.Block) || !visited.Add(block)) continue;
+                if (!body.Blocks.Contains(block) || visited.Count > 512 || ReferenceEquals(block, callBlock)) return false;
+                if (block.Statements.Count == 0) return false;
+                switch (block.Statements[^1])
+                {
+                    case HJump jump: pending.Push(jump.Target); break;
+                    case HBranch branch: pending.Push(branch.WhenTrue); pending.Push(branch.WhenFalse); break;
+                    case HSwitch choice:
+                        foreach (HBlock target in choice.Targets) pending.Push(target);
+                        pending.Push(choice.Default);
+                        break;
+                    case HReturn or HThrow: break;
+                    default: return false;
+                }
+            }
+        }
+        return true;
+    }
+
     internal bool PreservesCopyInitialization(HMethod body, ulong site, ulong target)
     {
         int found = 0;
