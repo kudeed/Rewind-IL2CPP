@@ -51,8 +51,9 @@ internal sealed class NativeConstructorWrites(ProgramAnalysis program)
     {
         if (program.Model.Image is not ElfImage { Arch: CpuArch.Arm64, PointerSize: 8 } image ||
             program.RangeOf(address) is not { Chained: false } range || range.Start != address ||
+            !image.TryGetLsdaFreeUnwindRange(address, out FunctionRange native) || native.Chained ||
+            native.Start != range.Start || native.End != range.End ||
             range.End <= address || range.End - address > 512 || (address & 3) != 0 || (range.End & 3) != 0 ||
-            image.ExceptionTableOf(address) is { HasLandingPads: true } ||
             !image.TrySpan(address, (int)(range.End - address), out _) ||
             image.SectionAt(address) is not { IsExecutable: true } section || range.End > section.End)
             return false;
