@@ -16,6 +16,20 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
     private readonly Dictionary<(ulong Address, ArgSlot Slot), bool> _answers = [];
     private readonly HashSet<(ulong Address, ArgSlot Slot)> _active = [];
 
+    // A late memory proof may reuse an already established complete-body summary without
+    // triggering another lift or resolving a new body. An unknown answer stays unknown.
+    internal bool KnownNotRetained(Node call, int input)
+    {
+        if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.Format != ImageFormat.Elf ||
+            call.Op is not (Op.Call or Op.TailCall) ||
+            call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
+            info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count ||
+            info.Slots.Distinct().Count() != info.Slots.Count) return false;
+        ArgSlot slot = info.Slots[input];
+        return slot.Kind == ArgSlotKind.IntReg && slot.Index is >= 0 and <= 8 &&
+            _answers.TryGetValue((info.Target, slot), out bool known) && known;
+    }
+
     internal bool DoesNotRetain(Node call, int input)
     {
         if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.Format != ImageFormat.Elf ||
