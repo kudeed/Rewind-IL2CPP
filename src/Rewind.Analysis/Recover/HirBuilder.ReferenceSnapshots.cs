@@ -9,17 +9,17 @@ public sealed partial class HirBuilder
     // Bind that expression to its own SSA capture, never to an unrelated later read of the same field.
     private readonly Dictionary<Node, (HExpr Before, HExpr Saved)> _capturedValues = [];
     private readonly HashSet<Node> _capturedReferences = [];
-    private readonly HashSet<HExpr> _frozenReferenceLocations = [];
 
     /// <summary>
     /// A selected address keeps its ingredients at the native definition. Taking &array[index] or &obj.field
     /// here would add an early bounds/null check, so keep the existing values of array/index/obj instead.
     /// No memory read or call is introduced by this operation.
     /// </summary>
-    private bool SnapshotReferenceAddress(Node node, SRef reference, bool looked)
+    private bool SnapshotReferenceAddress(Node node, SRef reference, bool looked, out SRef snapshot)
     {
+        snapshot = reference;
         HExpr location = reference.Location;
-        if (location is HLocal or HArg || _frozenReferenceLocations.Contains(location))
+        if (location is HLocal or HArg || _capturedReferences.Contains(node))
         {
             _capturedReferences.Add(node);
             return true;
@@ -76,18 +76,23 @@ public sealed partial class HirBuilder
         if (!Location(location, 0)) return false;
         if (components.Count == 0)
         {
-            _frozenReferenceLocations.Add(location);
             _capturedReferences.Add(node);
             return true;
         }
 
-        // Update a cached location in place so already-peeked consumers keep the capture too. A location
-        // already emitted elsewhere cannot be changed to depend on locals which are defined only now.
-        bool emitted = false;
-        foreach (HBlock block in _h.Blocks)
-            foreach (HStmt statement in block.Statements)
-                FinallyFolding.Visit(statement, expression => emitted |= ReferenceEquals(expression, location));
-        if (emitted) return false;
+        // Never mutate the shared location. A sibling may have cached this very expression too, before
+        // either branch was emitted. Only a real SSA descendant dominated by this definition may receive
+        // its new capture; independent/sibling meanings keep their own expression and capture point.
+        var cachedUsers = new List<(Node Node, Sem Meaning)>();
+        foreach (var (user, meaning) in _sem)
+        {
+            if (ReferenceEquals(user, node) || !ReferenceLocationIn(meaning, location)) continue;
+            bool? depends = DependsOnReference(user, node);
+            if (depends == null) return false;
+            if (depends == false) continue;
+            if (!ReferenceDefinitionDominates(node, user)) return false;
+            cachedUsers.Add((user, meaning));
+        }
 
         var heldComponents = new Dictionary<HExpr, HExpr>();
         HExpr Capture(HExpr expression)
@@ -116,18 +121,63 @@ public sealed partial class HirBuilder
             _ => expression, // a local/argument's storage address is stable, although its contents may change
         };
         HExpr frozen = Freeze(location);
-        switch (location)
-        {
-            case HField field: field.Object = ((HField)frozen).Object; break;
-            case HElement element:
-                element.Array = ((HElement)frozen).Array;
-                element.Index = ((HElement)frozen).Index;
-                break;
-            case HDeref dereference: dereference.Pointer = ((HDeref)frozen).Pointer; break;
-        }
-        _frozenReferenceLocations.Add(location);
+        snapshot = new SRef(frozen, reference.Type);
+        foreach (var (user, meaning) in cachedUsers)
+            _sem[user] = WithReferenceLocation(meaning, location, frozen);
         _capturedReferences.Add(node);
         return true;
+    }
+
+    private bool ReferenceDefinitionDominates(Node definition, Node use)
+    {
+        if (definition.Block == null || use.Block == null) return false;
+        if (!ReferenceEquals(definition.Block, use.Block)) return _cfg.Dominates(definition.Block, use.Block);
+        return _position.TryGetValue(definition, out int before) && _position.TryGetValue(use, out int after) && before < after;
+    }
+
+    private static bool? DependsOnReference(Node use, Node definition)
+    {
+        var visited = new HashSet<Node>();
+        var pending = new Stack<Node>(use.In);
+        int budget = 4096;
+        while (pending.Count > 0)
+        {
+            Node part = pending.Pop();
+            if (ReferenceEquals(part, definition)) return true;
+            if (!visited.Add(part)) continue;
+            if (--budget < 0) return null;
+            foreach (Node input in part.In) pending.Push(input);
+        }
+        return false;
+    }
+
+    private static bool ReferenceLocationIn(Sem meaning, HExpr location)
+    {
+        bool found = false;
+        void Check(HExpr? expression) => FinallyFolding.Visit(expression, value => found |= ReferenceEquals(value, location));
+        switch (meaning)
+        {
+            case SVal value: Check(value.Expr); break;
+            case SRef reference: Check(reference.Location); break;
+            case SHalf half: Check(half.Whole); Check(half.Part); break;
+            case SPair pair: Check(pair.Low); Check(pair.High); break;
+            case SParts parts: foreach (Part part in parts.Parts) Check(part.Value); break;
+        }
+        return found;
+    }
+
+    private static Sem WithReferenceLocation(Sem meaning, HExpr original, HExpr frozen)
+    {
+        HExpr Copy(HExpr expression) => HirCopy.Of(expression, value => ReferenceEquals(value, original) ? frozen : null);
+        return meaning switch
+        {
+            SVal value => new SVal(Copy(value.Expr)),
+            SRef reference => new SRef(Copy(reference.Location), reference.Type),
+            SHalf half => new SHalf(Copy(half.Whole), half.High, half.Part == null ? null : Copy(half.Part)),
+            SPair pair => new SPair(Copy(pair.Low), Copy(pair.High)),
+            SParts parts => new SParts(parts.Parts.Select(part => part with { Value = Copy(part.Value) }).ToList(), parts.Size),
+            _ => meaning,
+        };
     }
 
     private static bool AddressIngredient(HExpr expression, int depth)

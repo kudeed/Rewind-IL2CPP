@@ -1955,8 +1955,8 @@ public sealed partial class HirBuilder
                 break;
             }
             case SRef reference:
-                if (!SnapshotReferenceAddress(n, reference, looked)) HoldReferenceSnapshotProblem(n);
-                _sem[n] = reference;
+                if (!SnapshotReferenceAddress(n, reference, looked, out SRef snapshot)) HoldReferenceSnapshotProblem(n);
+                _sem[n] = snapshot;
                 break;
             case SPair p when n.Op == Op.Load:
             {
