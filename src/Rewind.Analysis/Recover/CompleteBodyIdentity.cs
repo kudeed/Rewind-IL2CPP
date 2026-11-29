@@ -14,7 +14,14 @@ internal static class CompleteBodyIdentity
 {
     internal static bool Eligible(MethodDef method, bool initializersEstablished = false)
     {
-        if (method.Address == 0 || method.IsAbstract || method.IsConstructor || method.Name == "Finalize" ||
+        // Calling a value-type instance constructor on existing storage has the ordinary byref
+        // this/void contract. It neither allocates an object nor invokes a class base constructor.
+        // Its complete ordered field reads/writes and nested initialization still need the same
+        // independent registered-body proof; class constructors and allocation constructors remain
+        // ineligible. The caller must nominate actual typed storage before proposing this body.
+        bool valueConstructor = method.IsConstructor && method.Name == ".ctor" && !method.IsStatic && !method.IsVirtual &&
+            method.DeclaringType.IsValueType && !method.DeclaringType.IsEnum && method.ReturnType.IsVoid;
+        if (method.Address == 0 || method.IsAbstract || method.IsConstructor && !valueConstructor || method.Name == "Finalize" ||
             (method.Flags & MethodDef.PInvokeImpl) != 0 || (method.ImplFlags & 0x1027) != 0 ||
             method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0 ||
             method.ReturnType.ContainsGenericParameter || method.Parameters.Any(p => p.Type.ContainsGenericParameter)) return false;

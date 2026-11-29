@@ -43,6 +43,11 @@ public sealed partial class HirBuilder
                 SVal { Type: { } type } when IsReference(type) => type,
                 SRef { Type: { IsValueType: true } type } => type,
                 SVal { Type: ByRefSig { ElementType: { IsValueType: true } type } } => type,
+                // Only an already established whole frame object nominates an owner. Do not
+                // create a local, vote from this unknown call, or infer a struct from its bytes.
+                SFrame frame when _frameTypes.TryGetValue(frame.Offset, out TypeSig? held) &&
+                    held.IsValueType && !FrameConflicts.Contains(frame.Offset) &&
+                    _p.Layouts.Of(held) is { Known: true, Size: > 0 } => held,
                 _ => null,
             };
             if (receiver is { ContainsGenericParameter: false, Definition: { } declaration } &&
