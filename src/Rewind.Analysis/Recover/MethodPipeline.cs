@@ -1233,9 +1233,10 @@ public sealed partial class MethodPipeline
     /// </summary>
     private int ArgumentBits(Node call, Node value)
     {
-        if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null) return 64;
+        if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null ||
+            info.Slots.Count != call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count) return 64;
         CallTarget target = _program.Resolve(info.Target);
-        if (target.Helper != null || !target.IsManaged) return 64;
+        if (target.Helper != null || !target.IsManaged || target.Forwarded) return 64;
         int bits = 0;
         for (int i = 0; i < call.In.Length && i < info.Slots.Count; i++)
         {
@@ -1248,6 +1249,11 @@ public sealed partial class MethodPipeline
                 if (!abi.Known)
                 {
                     bits = 64;
+                    return;
+                }
+                if (ReferenceEquals(_program.Abi.Regs, RegisterModel.Arm64))
+                {
+                    bits = Math.Max(bits, Arm64ArgumentWordBits(abi, slot));
                     return;
                 }
                 foreach (AbiParam p in abi.Params)
