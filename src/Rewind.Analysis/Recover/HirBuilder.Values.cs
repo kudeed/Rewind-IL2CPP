@@ -2216,7 +2216,7 @@ public sealed partial class HirBuilder
         }
         if (GenericVirtualLoad(n) is { } genericVirtual) return genericVirtual;
         if (ClassDataLoad(n) is { } classData) return classData;
-        Place place = ArrayMemoryPart(n, ResolvePlace(n.In[0], n.Type.Bytes()));
+        Place place = UnmanagedMemoryPart(n, ResolvePlace(n.In[0], n.Type.Bytes()));
         if (PartialScalarFieldRead(n, place) is { } partialField) return partialField;
         switch (place)
         {
@@ -2411,7 +2411,7 @@ public sealed partial class HirBuilder
         if (valueNode.Op == Op.SlotValue && IsFrameAddress(n.In[0], out int headerAt) && FrameObjectAt(headerAt) is int reused &&
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
-        Place place = ArrayMemoryPart(n, ResolvePlace(n.In[0], size));
+        Place place = UnmanagedMemoryPart(n, ResolvePlace(n.In[0], size));
         if (place.PartialStore != null && EmitPartialScalarStore(n, place)) return;
         // A low-byte partial write must not fall back to replacing the whole field. Leave PChunk
         // intact: the pre-existing whole-struct CopyChunk proof can still handle a matching copy.
