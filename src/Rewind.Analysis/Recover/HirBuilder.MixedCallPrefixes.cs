@@ -1,6 +1,7 @@
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -30,6 +31,8 @@ public sealed partial class HirBuilder
         var edges = new Dictionary<Block, int>();
         var methods = new HashSet<MethodDef>();
         MethodAbi? common = null;
+        bool resultUnused = !Projections(call).Values.Any(IsUsed);
+        bool discardedInteger = false;
         bool Visit(Node value)
         {
             if (--budget < 0 || value.Dead || value.Type != VT.I64 || !active.Add(value)) return false;
@@ -92,10 +95,16 @@ public sealed partial class HirBuilder
                         !ReferenceEquals(DelegateFieldObject(code, codeField), obj) ||
                         !ReferenceEquals(DelegateFieldObject(hidden, methodField), obj)) return false;
                 }
+                bool ordinaryInteger = abi.ReturnType is PrimitiveSig { Element:
+                    Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+                    Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                    Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U };
                 if (!abi.Known || abi.UsesFullGenericSharing || abi.ReturnBuffer != null ||
                     abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
-                    abi.Return != ReturnKind.Void && (!IsReference(abi.ReturnType) || abi.ReturnType.ContainsGenericParameter) ||
+                    abi.Return != ReturnKind.Void && (abi.ReturnType.ContainsGenericParameter ||
+                        !IsReference(abi.ReturnType) && !(resultUnused && ordinaryInteger)) ||
                     abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Size != _ptr || p.Position is < 0 or > 7)) return false;
+                discardedInteger |= resultUnused && abi.Return == ReturnKind.Integer && ordinaryInteger;
                 foreach (AbiParam argument in abi.Params.Where(p => p.Role == ParamRole.Argument))
                 {
                     if (argument.Type is not { } type || !IsReference(type) || type.ContainsGenericParameter ||
@@ -104,7 +113,7 @@ public sealed partial class HirBuilder
                     TypeSig? actual = Peek(node) switch { SVal v => v.Type, SNewObject n => n.Type, _ => null };
                     if (!ExactDispatchReference(actual, type) && !ExactDispatchReference(TestedType(node, value.Block), type)) return false;
                 }
-                if (common != null && (abi.Return != common.Return || abi.Params.Count != common.Params.Count ||
+                if (common != null && (!resultUnused && abi.Return != common.Return || abi.Params.Count != common.Params.Count ||
                     abi.Params.Zip(common.Params).Any(p => p.First.Role != p.Second.Role ||
                         p.First.ArgumentIndex != p.Second.ArgumentIndex || p.First.Position != p.Second.Position ||
                         p.First.Pass != p.Second.Pass || p.First.Count != p.Second.Count ||
@@ -125,7 +134,9 @@ public sealed partial class HirBuilder
             }
             return value;
         }
-        if (!Visit(target) || common == null || methods.Count < 2 || Projections(call).Values.Any(p => IsUsed(p) &&
+        // A discarded scalar return does not distinguish an interface's fast/slow protocols.
+        // Even one declaration still needs every original same-object code/MI/argument proof.
+        if (!Visit(target) || common == null || methods.Count < 2 && !discardedInteger || Projections(call).Values.Any(p => IsUsed(p) &&
             (common.Return == ReturnKind.Void || p.Imm != CallResult.IntReturn))) return false;
         int extra = (block.Preds.Count - 1) * block.Nodes.Count(n => !n.Dead);
         if (_virtualCallSplitNodes + extra > 256 || !MergedCallPrefixes.Add(call)) return false;
