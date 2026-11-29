@@ -90,6 +90,19 @@ internal sealed class SMethod(MethodDef method, MethodInst? inst) : Sem
     public MethodInst? Inst = inst;
 }
 
+/// <summary>A generic method selected from this object's virtual slot, retaining CLR virtual dispatch.</summary>
+internal sealed class SGenericVirtual(SVTable entry, SMethod prototype) : Sem
+{
+    public SVTable Entry = entry;
+    public SMethod Prototype = prototype;
+}
+
+/// <summary>The callable pointer of that exact generic virtual descriptor.</summary>
+internal sealed class SGenericVirtualCode(SGenericVirtual descriptor) : Sem
+{
+    public SGenericVirtual Descriptor = descriptor;
+}
+
 /// <summary>
 /// The code pointer read out of a method's runtime record. Unity 2021 calls from code shared between
 /// instantiations this way ("il2cpp_codegen_get_method_pointer(method)(arguments, method)"): calling it is

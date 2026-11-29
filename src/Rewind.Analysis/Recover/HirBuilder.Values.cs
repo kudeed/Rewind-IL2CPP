@@ -2180,6 +2180,7 @@ public sealed partial class HirBuilder
             HVar exception = RegionFor(region).Exception;
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
+        if (GenericVirtualLoad(n) is { } genericVirtual) return genericVirtual;
         if (ClassDataLoad(n) is { } classData) return classData;
         Place place = ResolvePlace(n.In[0], n.Type.Bytes());
         if (PartialScalarFieldRead(n, place) is { } partialField) return partialField;

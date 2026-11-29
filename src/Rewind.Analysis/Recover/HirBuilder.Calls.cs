@@ -2227,6 +2227,8 @@ public sealed partial class HirBuilder
         }
         Sem target = Eval(targetNode);
 
+        if (target is SGenericVirtualCode genericVirtual && EmitGenericVirtualCall(call, genericVirtual, tail)) return;
+
         if (target is SNativeCode native)
         {
             // The implementation takes the method's own arguments (and no trailing method descriptor).
@@ -2522,6 +2524,7 @@ public sealed partial class HirBuilder
 
     private void EmitHelperCall(Node call, HelperInfo helper, bool tail)
     {
+        if (BindGenericVirtualMethod(call, helper, tail)) return;
         if (!tail && EmitMethodInfoInvoker(call)) return;
         Dictionary<int, Node> projs = Projections(call);
         projs.TryGetValue(CallResult.IntReturn, out Node? result);
