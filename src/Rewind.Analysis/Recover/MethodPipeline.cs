@@ -348,7 +348,8 @@ public sealed class MethodPipeline
         TrimReturns(fn, abi);
         OutlinedCleanups.Run(fn, _program);
         CheckShape(fn, "outlined cleanups");
-        NormalizeResult normalization = _normalizer.Run(fn, EscapeExtent);
+        NormalizeResult normalization = _normalizer.Run(fn, EscapeExtent,
+            new Normalizer.MethodContext(method, classArgs, methodArgs, abi, bodyInstantiation));
         CheckShape(fn, "normalizing");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CONSTANT_DIVISIONS") == null && ConstantDivisions.Run(fn)) DeadCode.Run(fn);
         if (Environment.GetEnvironmentVariable("REWIND_NO_ARG_TRIM") == null && TrimCallArguments(fn))

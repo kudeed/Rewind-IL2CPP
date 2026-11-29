@@ -85,12 +85,11 @@ public sealed partial class Normalizer
             int classAt = (program.Model.Version >= MetaVersion.V29_0 ? 4 : 3) * program.Model.Image.PointerSize;
             if (klass is { Op: Op.Load, In.Length: 1 } && Resolve(klass.In[0]) is { Op: Op.Add, In.Length: 2 } address &&
                 InvariantInteger(address.In[1], out ulong offset) && offset == (ulong)classAt &&
-                MetadataPointerSlot(address.In[0], out ulong methodSlot) &&
-                program.Model.ResolveUsageSlot(methodSlot) is { Kind: UsageKind.MethodDef or UsageKind.MethodRef, Method: { } method } usage)
+                MethodMetadataOf(address.In[0], 0, []) is { } metadata)
             {
-                if (usage.MethodInst is { } instance && !ReferenceEquals(instance.Method, method)) return null;
-                TypeSig[] arguments = usage.MethodInst?.ClassArguments ?? [];
-                return arguments.Length == 0 ? method.DeclaringType.Sig : program.Model.Sigs.GenericInst(method.DeclaringType, arguments);
+                TypeSig[] arguments = metadata.ClassArguments;
+                return arguments.Length == 0 ? metadata.Method.DeclaringType.Sig :
+                    program.Model.Sigs.GenericInst(metadata.Method.DeclaringType, arguments);
             }
             if (klass is { Op: Op.Proj, In.Length: 1, Imm: CallResult.IntReturn } && ExactMetadataInitializer(klass.In[0]) &&
                 IntArg(klass.In[0], 0) is { } original)
@@ -108,12 +107,14 @@ public sealed partial class Normalizer
         finally { open.Remove(klass); }
     }
 
-    private static bool LoadedMetadataType(TypeSig type, int depth)
+    private bool LoadedMetadataType(TypeSig type, int depth)
     {
-        if (depth > 24 || type.ContainsGenericParameter || CallingConvention.IsFullySharedPlaceholder(type)) return false;
+        if (depth > 24 || CallingConvention.IsFullySharedPlaceholder(type)) return false;
         return type switch
         {
             PrimitiveSig => true,
+            // The executing generic body already has these parameters reified by its CLR caller.
+            GenericParamSig parameter => MetadataOwnParameter(parameter.Parameter),
             TypeDefSig named => named.Definition is { GenericParameters.Length: 0 },
             GenericInstSig instance => instance.Definition is { } definition &&
                 definition.GenericParameters.Length == instance.Arguments.Length &&

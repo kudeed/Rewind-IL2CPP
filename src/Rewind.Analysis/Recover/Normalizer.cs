@@ -40,9 +40,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
     public NormalizeResult Run(Function fn) => Run(fn, null);
 
-    internal NormalizeResult Run(Function fn, Func<Node, int, int>? escapeExtent)
+    internal NormalizeResult Run(Function fn, Func<Node, int, int>? escapeExtent, MethodContext? method = null)
     {
         _fn = fn;
+        _methodContext = method;
         _b = new IrBuilder(fn);
         _result = new NormalizeResult();
         _replace.Clear();
@@ -52,6 +53,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         if (ExpandLookupTables()) ApplyReplacements();
         RemoveStackProtectionChecks(escapeExtent);
         NormalizeInitializationGuards();
+        NormalizeRgctxInitializationGuards();
         NormalizeMetadataInitializerInputs();
         CanonicalizeSlotLoads();
         RemoveNoOpHelpers();
