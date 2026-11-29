@@ -938,7 +938,7 @@ public sealed partial class HirBuilder
         if (to is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object }) return IsReference(from);
         // ArraySig has no TypeDef of its own, but every managed array inherits the actual corlib
         // System.Array contract. Keep its original object when calling those inherited methods.
-        if (from is ArraySig && ManagedArrayBase() is { } arrayBase) return IsAssignable(arrayBase.Sig, to);
+        if (from is SzArraySig or ArraySig && ManagedArrayBase() is { } arrayBase) return IsAssignable(arrayBase.Sig, to);
         TypeDef? target = to.Definition;
         if (target == null) return false;
         for (TypeSig? t = from; t?.Definition != null;)
