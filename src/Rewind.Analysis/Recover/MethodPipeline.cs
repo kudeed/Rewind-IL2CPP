@@ -307,11 +307,20 @@ public sealed partial class MethodPipeline
         methodArgs ??= [];
         MethodAbi abi = _program.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
+        fn.ExceptionInputs?.Bind(fn);
         ObserveCompleteCopyLift(fn);
         CheckShape(fn, "lifting");
         // (Landing pads: only calls raise exceptions, so what a try statement stores before its first call is
         // stored before it.)
         if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn);
+        // Before metadata/null/throw helpers disappear, a handler sees the frame at actual native calls,
+        // not at the synthetic gate. Run this complete-call analysis once here; later passes must not
+        // infer that a removed helper has no potentially throwing managed projection.
+        NativeExceptionInputs? exceptionInputs = fn.ExceptionInputs;
+        if (exceptionInputs != null && Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
+            ParkedAddresses.Run(fn, EscapeExtent,
+                (call, region) => !exceptionInputs.TryHandler(fn, call, out int handler) || handler == region))
+            DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
         OutlinedCleanups.Run(fn, _program);

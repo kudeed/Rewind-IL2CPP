@@ -263,6 +263,9 @@ public sealed class Function
     /// </summary>
     public NativeExceptionFlowProof? NativeExceptionFlow { get; internal set; }
 
+    /// <summary>Original local exception inputs, bound before normalization removes throwing helper sites.</summary>
+    internal NativeExceptionInputs? ExceptionInputs { get; set; }
+
     /// <summary>Entry values of machine registers, keyed by variable number (see the lifter's register map).</summary>
     public Dictionary<int, Node> Params = [];
 

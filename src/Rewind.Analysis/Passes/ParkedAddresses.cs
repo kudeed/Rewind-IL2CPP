@@ -54,7 +54,8 @@ public static class ParkedAddresses
     }
 
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
-    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null)
+    /// <param name="exceptionEdge">Only before normalization: whether this original call may enter a region's handler. Null uses the conservative whole-region model.</param>
+    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -82,15 +83,51 @@ public static class ParkedAddresses
         var handlerOf = new Dictionary<Block, int>();
         foreach (var (gate, region) in fn.TryGates()) handlerOf[gate.Succs[0]] = region;
         var cfg = new Cfg(fn);
+        Dictionary<Node, int[]>? exceptional = null;
+        if (exceptionEdge != null)
+        {
+            exceptional = [];
+            foreach (Block block in fn.Blocks)
+                foreach (Node call in block.Nodes)
+                    if (!call.Dead && call.Op is Op.Call or Op.TailCall)
+                        exceptional[call] = handlerOf.Values.Distinct().Where(region => exceptionEdge(call, region)).ToArray();
+        }
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg);
+        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg, exceptional);
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
     }
 
+    /// <summary>
+    /// The new exceptional-edge proof does not recover aliases. An address at or below the private
+    /// parking cell may not be exported, merged, or transformed into an untracked address. Direct
+    /// accesses and call inputs are accounted for by Resolve's exact-width events and extent proof.
+    /// </summary>
+    private static bool EscapedExceptionSlot(Function fn, int slot, Func<Node, int?> stack)
+    {
+        foreach (Block block in fn.Blocks)
+        {
+            foreach (Node phi in block.Phis)
+                if (!phi.Dead && phi.In.Any(input => stack(input) is int at && at < (long)slot + 8)) return true;
+            foreach (Node node in block.Nodes)
+            {
+                if (node.Dead) continue;
+                for (int i = 0; i < node.In.Length; i++)
+                {
+                    if (stack(node.In[i]) is not int at || at >= (long)slot + 8) continue;
+                    if (node.Op is Op.Load or Op.Store && i == 0 || node.Op is Op.Call or Op.TailCall) continue;
+                    if (node.Op is Op.Add or Op.Sub && i == 0 && node.In.Length == 2 && node.In[1].IsConst && stack(node) != null) continue;
+                    if (node.Op is Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLtU or Op.CmpLeS or Op.CmpLeU) continue;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent,
-        Dictionary<Block, int> handlerOf, Cfg cfg)
+        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional)
     {
         int end = slot + 8;
         bool Overlaps(int start, int size) => start < end && slot < start + size;
@@ -117,9 +154,9 @@ public static class ParkedAddresses
                     // else anything at and after the address.
                     for (int i = 0; i < n.In.Length; i++)
                     {
-                        if (stack(n.In[i]) is not int arg || arg > slot) continue;
+                        if (stack(n.In[i]) is not int arg || arg >= end) continue;
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
-                        if (slot >= arg + (extent > 0 ? extent : 256)) continue;
+                        if (extent == StackPromotion.NotTaken || extent == 0 || extent > 0 && slot >= (long)arg + extent) continue;
                         (list ??= []).Add((n, true, Kind.Other, 0));
                         reachable = true;
                         break;
@@ -129,16 +166,33 @@ public static class ParkedAddresses
             if (list != null) events[b] = list;
         }
 
+        // An early exception proof is useful only for private parking storage. Unknown call writes
+        // and escaped addresses keep the old conservative path; an LSDA edge proves no alias bound.
+        if (exceptional != null && (reachable || EscapedExceptionSlot(fn, slot, stack))) return false;
+
         // Which writes can be the last one before each point (each write replaces the slot's content).
         var defsOut = new Dictionary<Block, HashSet<Node?>>();
+        var throwOut = new Dictionary<(Block Block, int Region), HashSet<Node?>>();
         HashSet<Node?> In(Block b)
         {
             if (ReferenceEquals(b, fn.Entry)) return [null]; // null: whatever the slot held on entry
             var set = new HashSet<Node?>();
+            bool handler = handlerOf.TryGetValue(b, out int region);
             foreach (Block p in b.Preds)
-                if (defsOut.TryGetValue(p, out HashSet<Node?>? o)) set.UnionWith(o);
-            // A handler is entered from anywhere in its region: every write there may be the last one before it.
-            if (handlerOf.TryGetValue(b, out int region))
+            {
+                bool synthetic = exceptional != null && handler && p.Terminator is { Op: Op.Branch, In.Length: 1 } gate &&
+                    Function.IsTryEntry(gate.In[0]) && (int)gate.In[0].Aux! == region &&
+                    p.Succs.Count == 2 && ReferenceEquals(p.Succs[0], b);
+                if (!synthetic && defsOut.TryGetValue(p, out HashSet<Node?>? o)) set.UnionWith(o);
+            }
+            if (handler && exceptional != null)
+            {
+                foreach (var (edge, reaching) in throwOut)
+                    if (edge.Region == region) set.UnionWith(reaching);
+                return set;
+            }
+            // Without original call-site proof every write in the region remains a possible exception input.
+            if (handler)
                 foreach (Block inside in fn.Blocks)
                 {
                     if (!fn.IsProtectedBy(inside, region)) continue;
@@ -156,7 +210,30 @@ public static class ParkedAddresses
             foreach (Block b in cfg.ReversePostOrder)
             {
                 HashSet<Node?> outSet;
-                if (events.TryGetValue(b, out var list) && list.LastOrDefault(e => e.IsDef) is { Node: not null } last) outSet = [last.Node];
+                if (exceptional != null)
+                {
+                    outSet = In(b);
+                    var atCalls = new Dictionary<int, HashSet<Node?>>();
+                    HashSet<Node> writes = events.TryGetValue(b, out var ordered) ? ordered.Where(e => e.IsDef).Select(e => e.Node).ToHashSet() : [];
+                    foreach (Node node in b.Nodes)
+                    {
+                        if (node.Dead) continue;
+                        if (writes.Contains(node)) outSet = [node];
+                        if (!exceptional.TryGetValue(node, out int[]? entered)) continue;
+                        foreach (int region in entered)
+                        {
+                            if (!atCalls.TryGetValue(region, out var reaching)) atCalls[region] = reaching = [];
+                            reaching.UnionWith(outSet);
+                        }
+                    }
+                    foreach (var (region, reaching) in atCalls)
+                        if (!throwOut.TryGetValue((b, region), out var oldCalls) || !oldCalls.SetEquals(reaching))
+                        {
+                            throwOut[(b, region)] = reaching;
+                            moving = true;
+                        }
+                }
+                else if (events.TryGetValue(b, out var list) && list.LastOrDefault(e => e.IsDef) is { Node: not null } last) outSet = [last.Node];
                 else outSet = In(b);
                 if (!defsOut.TryGetValue(b, out HashSet<Node?>? old) || !old.SetEquals(outSet))
                 {
@@ -184,6 +261,11 @@ public static class ParkedAddresses
                 if (e.IsDef)
                 {
                     reaching = [e.Node];
+                    continue;
+                }
+                if (exceptional != null && reaching.Count == 0)
+                {
+                    ambiguous = true; // No demonstrated native entry is not permission to erase its storage.
                     continue;
                 }
                 if (!reaching.Any(d => d != null && parked.ContainsKey(d))) continue;

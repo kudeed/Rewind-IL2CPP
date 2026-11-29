@@ -539,6 +539,7 @@ public sealed partial class A64Lifter
         if (_image is ElfImage image)
             _fn.NativeExceptionFlow = NativeExceptionFlowProof.Create(_fn, image, table, outsideManagedFlow,
                 new[] { _beginCatch, _endCatch, _allocateException });
+        _fn.ExceptionInputs = ExceptionInputs(table, rawOf, RegionOfCall);
         return true;
     }
 
