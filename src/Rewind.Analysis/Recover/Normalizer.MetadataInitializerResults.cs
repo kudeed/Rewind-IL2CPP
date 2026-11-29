@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Runtime;
 using Rewind.Binary;
@@ -24,7 +25,8 @@ public sealed partial class Normalizer
                     s.Kind == ArgSlotKind.FloatReg && s.Index is >= 0 and < 32 ||
                     s.Kind == ArgSlotKind.Stack && s.Index >= 0)) ||
                 IntArg(call, 0) is not { Type: VT.I64 } argument ||
-                !ResolvedStringSlotChoice(Resolve(argument), 0, []))
+                !(ResolvedInitializerSlotChoice(Resolve(argument), UsageKind.StringLiteral, 0, []) ||
+                  ResolvedInitializerSlotChoice(Resolve(argument), UsageKind.TypeInfo, 0, [])))
                 continue;
 
             cores ??= MetadataInitializerInputCores();
@@ -41,10 +43,11 @@ public sealed partial class Normalizer
 
             Node[] uses = nodes.Where(n => !n.Dead && n.In.Contains(call)).ToArray();
             if (uses.Any(n => n.Op != Op.Proj || n.In.Length != 1)) continue;
-            // Only valid string literals are in this new proof's consumption domain. Invalid usage
-            // kinds, unresolved records and the core's genuine null-result paths remain native calls.
-            // CLR literal resolution supplies the same initialized string and its publication; do
-            // not emit a second load of a native slot, or fold an arbitrary pointer into a string.
+            // Accept only a valid literal or a concrete, non-generic class-metadata record. The
+            // complete core proof covers its initialized read and published return for every kind;
+            // the slot token below ties this returned value to the independently resolved CLR record.
+            // TypeInfo resolves class metadata, not a managed .cctor. Other kinds, malformed records
+            // and the core's genuine null-result paths remain native calls. Do not add a second slot read.
             Node slot = Resolve(argument);
             Node? result = slot.IsConst ? SlotValue(slot.UImm) : SlotChoice(slot);
             if (result == null) continue;
@@ -60,7 +63,7 @@ public sealed partial class Normalizer
         foreach (Block block in _fn.Blocks) block.Nodes.RemoveAll(n => n.Dead);
     }
 
-    private bool ResolvedStringSlotChoice(Node node, int depth, HashSet<Node> open)
+    private bool ResolvedInitializerSlotChoice(Node node, UsageKind kind, int depth, HashSet<Node> open)
     {
         if (depth > 8 || node.Type != VT.I64) return false;
         if (node.IsConst)
@@ -69,25 +72,31 @@ public sealed partial class Normalizer
             ulong at = node.UImm;
             if ((at & 7) != 0 || image.SectionAt(at) is not { IsWritable: true, IsExecutable: false } section ||
                 section.End - at < 8 || !image.IsMapped(at, 8) ||
-                program.Model.ResolveUsageSlot(at) is not { Kind: UsageKind.StringLiteral, String: not null } usage)
+                program.Model.ResolveUsageSlot(at) is not { } usage || usage.Kind != kind)
                 return false;
-            // Tie the resolved managed string back to the original v27+ encoded usage, including
-            // its exact index. A malformed token or merely named writable cell is not metadata.
+            ulong encodedKind;
+            if (kind == UsageKind.StringLiteral && usage.String != null) encodedKind = 5;
+            else if (kind == UsageKind.TypeInfo &&
+                usage.Type is TypeDefSig { Definition.GenericParameters.Length: 0 } type &&
+                !FullySharedAbi.IsPlaceholder(type)) encodedKind = 1;
+            else return false;
+            // Tie the independently resolved record back to the original v27+ encoded usage,
+            // including its exact kind and index. A named writable cell is not metadata evidence.
             ulong token = image.U64(at);
-            return token <= uint.MaxValue && (token & 1) != 0 && token >> 29 == 5 &&
+            return token <= uint.MaxValue && (token & 1) != 0 && token >> 29 == encodedKind &&
                 (token & 0x1FFFFFFF) >> 1 == (ulong)usage.Index;
         }
         if (!open.Add(node)) return false;
         bool valid = node.Op switch
         {
             Op.Select when node.In.Length == 3 && node.Block != null =>
-                ResolvedStringSlotChoice(Resolve(node.In[1]), depth + 1, open) &&
-                ResolvedStringSlotChoice(Resolve(node.In[2]), depth + 1, open),
+                ResolvedInitializerSlotChoice(Resolve(node.In[1]), kind, depth + 1, open) &&
+                ResolvedInitializerSlotChoice(Resolve(node.In[2]), kind, depth + 1, open),
             Op.Phi when node.Block is { } block && node.In.Length == block.Preds.Count &&
                 node.In.Length is >= 2 and <= 8 =>
                 node.In.Any(n => !ReferenceEquals(Resolve(n), node)) &&
                 node.In.All(n => ReferenceEquals(Resolve(n), node) ||
-                    ResolvedStringSlotChoice(Resolve(n), depth + 1, open)),
+                    ResolvedInitializerSlotChoice(Resolve(n), kind, depth + 1, open)),
             _ => false,
         };
         open.Remove(node);
