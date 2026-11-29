@@ -153,11 +153,22 @@ public static partial class CopyMatcher
         foreach (ImageSection section in image.Sections) imageSpan = Math.Max(imageSpan, section.Va + section.Size - image.ImageBase);
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var descriptorHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var bodies = new Dictionary<ulong, Body?>();
         Body? BodyOf(ulong address)
         {
             if (!bodies.TryGetValue(address, out Body? body))
-                bodies[address] = body = image.Arch == CpuArch.Arm64 ? DescribeArm64(program, hash, address) : Describe(program, hash, address, imageSpan);
+            {
+                // A rejected descriptor may already have appended an instruction prefix. Its state must
+                // affect neither the next body nor KeyOf on a cached body in the next refinement round.
+                try
+                {
+                    bodies[address] = body = image.Arch == CpuArch.Arm64
+                        ? DescribeArm64(program, descriptorHash, address)
+                        : Describe(program, descriptorHash, address, imageSpan);
+                }
+                finally { descriptorHash.GetHashAndReset(); }
+            }
             return body;
         }
 
@@ -183,15 +194,19 @@ public static partial class CopyMatcher
         Span<byte> word = stackalloc byte[16];
         UInt128 KeyOf(Body body, Span<byte> scratch)
         {
-            BinaryPrimitives.WriteUInt64LittleEndian(scratch, (ulong)body.Code);
-            BinaryPrimitives.WriteUInt64LittleEndian(scratch[8..], (ulong)(body.Code >> 64));
-            hash.AppendData(scratch);
-            foreach (ulong callee in body.Callees)
+            try
             {
-                BinaryPrimitives.WriteUInt64LittleEndian(scratch, Identity(callee));
-                hash.AppendData(scratch[..8]);
+                BinaryPrimitives.WriteUInt64LittleEndian(scratch, (ulong)body.Code);
+                BinaryPrimitives.WriteUInt64LittleEndian(scratch[8..], (ulong)(body.Code >> 64));
+                hash.AppendData(scratch);
+                foreach (ulong callee in body.Callees)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(scratch, Identity(callee));
+                    hash.AppendData(scratch[..8]);
+                }
+                return Finish(hash);
             }
-            return Finish(hash);
+            finally { hash.GetHashAndReset(); }
         }
 
         for (int round = 0; round < 6; round++)
