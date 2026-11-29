@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "source_native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "candidate": {
+    "identity": "Assembly-CSharp:0x060010BE",
+    "method": "BusJam.MainLoop.States.MainLoopStateGame.ReleaseLevelConfig",
+    "start": 34325616,
+    "end": 34325712,
+    "length": 96,
+    "sha256": "95f60547c8279659ca5ec2bf2e6a45718b6204aa83ff1023928335682254efc8",
+    "bytes": "fe57bea9f44f01a995760190345e01b0a8a6553994c645f9f30300aac8000037205e01b000c445f9afc4f99728008052a8a61539810240f96002019195ec4a947f2200f97f8e03f87f0a00f9e00313aaf44f41a9e1031faafe57c2a88bc4f917"
+  },
+  "evidence_scope": "Complete native function from frozen B5 FDE range. The test decodes the real store and tail-call suffix, then separately exercises HirBuilder with explicitly supplied fixture reference field definitions. It does not claim an actual game metadata model or actual game method execution.",
+  "known_mark_only_contract": "Historical B3 Arm64ManagedStoreRegisterSmoke and exact Arm64MarkOnlyWriteBarrierShape at 0x1F2D6F8; shape and clobber tests are not rerun by this new consumer group.",
+  "actual_scalar_candidates": [
+    {
+      "token": "0x60012EF",
+      "method": "BusJam.FeverPass.FeverPassRewardItem.OnDisable",
+      "start": 34531380,
+      "end": 34531488,
+      "length": 108,
+      "sha256": "865691da347a744cd11b961dea429a1ce03feb1270879d791464fed1df95bc35",
+      "ledger_sha256": "865691da347a744cd11b961dea429a1ce03feb1270879d791464fed1df95bc35",
+      "bytes": "fe4fbfa9088840b9098040b9f30300aa1f1002391ff80079001040f90805001129050011688a00b9698200b9e00100b4e1031f2ae2031faae4989894e00313aae1031faa928c9894adf1ff977f0e09f80800801268021eb8e00313aae1031faafe4fc1a898fbf81754fcf897",
+      "identity": "Assembly-CSharp:0x060012EF",
+      "full_name": "System.Void BusJam.FeverPass.FeverPassRewardItem::OnDisable()",
+      "raw_body_json_sha256": "4ff8ec9ad84ad402aab3062e29fad61bbcad5db2743a1c438c1efa76cb3e6702",
+      "fields": [
+        {
+          "name": "m_Click",
+          "type": "System.Action`3<System.Int32,System.Boolean,UnityEngine.RectTransform>",
+          "owner_offset": 144,
+          "native_size": 8,
+          "value": "null"
+        },
+        {
+          "name": "m_Index",
+          "type": "System.Int32",
+          "owner_offset": 112,
+          "native_size": 4,
+          "value": -1
+        }
+      ],
+      "barrier_target": "&this.m_Click",
+      "native_suffix": "STR xzr,[x19,#144]!; MOV w8,#-1; STUR w8,[x19,#-32]; MOV x0,x19; ...; B 0x1F2D6F8"
+    },
+    {
+      "token": "0x600186C",
+      "method": "BusJam.Game.GameRewardADLimitModel/RewardADLimitData..ctor",
+      "start": 34999288,
+      "end": 34999340,
+      "length": 52,
+      "sha256": "33a064037366dfcbf40cd65e65944ad84237812c0aecf6f28f67d6ff4fb4253b",
+      "ledger_sha256": "33a064037366dfcbf40cd65e65944ad84237812c0aecf6f28f67d6ff4fb4253b",
+      "bytes": "fe0f1ef8f44f01a9f30301aae1031faaf40300aa9efd6d94938e01f89f821fb8e00314aae10313aaf44f41a9fe0742f8b432f717",
+      "identity": "Assembly-CSharp:0x0600186C",
+      "full_name": "System.Void BusJam.Game.GameRewardADLimitModel/RewardADLimitData::.ctor(System.Func`1<System.Int32>)",
+      "raw_body_json_sha256": "8497d4f390a78a55c0dcebbb9a37bfdeb307418b0a434b84c2f9e7c41e385296",
+      "fields": [
+        {
+          "name": "m_RewardCountLimit",
+          "type": "System.Func`1<System.Int32>",
+          "owner_offset": 24,
+          "native_size": 8,
+          "value": "arg1"
+        },
+        {
+          "name": "m_RewardCount",
+          "type": "System.Int32",
+          "owner_offset": 16,
+          "native_size": 4,
+          "value": 0
+        }
+      ],
+      "barrier_target": "&this.m_RewardCountLimit",
+      "native_suffix": "STR x19,[x20,#24]!; STUR wzr,[x20,#-8]; MOV x0,x20; ...; B 0x1F2D6F8"
+    }
+  ],
+  "actual_scalar_source": {
+    "path": "/data/projects/bus-fever/rewind-batch-06/validation/method-review/wb-baseline-methods-v8.jsonl",
+    "sha256": "37b6a0047bff0146b879d200e3b62e291190cb76d21abb2d16b334994e380117"
+  },
+  "original_candidate_correction": "060010BE is one String reference plus a two-lane BundleAssetHandle struct reset. Its width-only bytes are retained as historical evidence, not as a pure-reference positive or v8b target.",
+  "scope": "Actual 12EF/186C field signatures and offsets are tied to the frozen B5 typed IL above; complete native bytes prove their write widths, source constants/argument, and barrier target. Isolated suffix graphs use explicit fixture owner metadata and a local RectTransform stand-in, run HirBuilder -> BodyEmitter -> CLR, and do not execute the actual game methods."
+}

@@ -107,6 +107,8 @@ public enum HelperKind
     RectangularArrayGetAt,
     /// <summary>Native IsInst with COM fallback; only a proved closed managed class target may be lowered.</summary>
     ManagedClassIsInst,
+    /// <summary>Effectful interface dispatch-entry lookup; a caller proof is required before any managed replacement.</summary>
+    InterfaceInvokeDataEntry,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)

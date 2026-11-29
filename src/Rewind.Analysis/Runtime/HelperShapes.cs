@@ -79,6 +79,8 @@ public static class HelperShapes
                 // A newly proven mark-only helper carries a caller proof obligation; do not copy it
                 // through a branch prefix whose complete function may contain other behavior.
                 if (info.ManagedStoreBarrierOnly && !Arm64MarkOnlyWriteBarrierShape.HasCompleteAliasExtent(model.Image.FunctionTable, start)) continue;
+                // This effectful contract owns its complete B-only alias proof in its discovery rule.
+                if (info.Kind == HelperKind.InterfaceInvokeDataEntry) continue;
                 HelperInfo? alias = stub.Kind switch
                 {
                     // A branch is the helper itself.

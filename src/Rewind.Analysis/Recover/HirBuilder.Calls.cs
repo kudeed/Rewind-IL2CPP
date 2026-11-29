@@ -707,7 +707,10 @@ public sealed partial class HirBuilder
             EmitManagedCall(call, target, tail);
             return;
         }
-        if (target.Helper != null)
+        // The anchored interface-entry role does not prove the complete slow-path behavior or
+        // an equivalent managed dispatch. Keep the original native observation, call effect and
+        // any live secondary lane until a whole lookup-to-dispatch proof exists.
+        if (target.Helper != null && target.Helper.Kind != HelperKind.InterfaceInvokeDataEntry)
         {
             EmitHelperCall(call, target.Helper, tail);
             return;

@@ -9,3 +9,6 @@ using System.Runtime.CompilerServices;
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Arm64ManagedIsInstRegistrationSmoke")]
 [assembly: InternalsVisibleTo("Arm64ArrayAllocationHelperSmoke")]
 [assembly: InternalsVisibleTo("ConstructorJoinCallSmoke")]
+[assembly: InternalsVisibleTo("Arm64InterfaceInvokeDataSmoke")]
+[assembly: InternalsVisibleTo("Arm64InterfaceDispatchSmoke")]
+[assembly: InternalsVisibleTo("ManagedStoreSequenceSmoke")]

@@ -606,7 +606,9 @@ public sealed class ProgramAnalysis
             if (!target.IsManaged && !NoThunkCalls && Code.ThunkTarget(address) is var onward && onward != address && onward != 0)
             {
                 CallTarget beyond = Resolve(onward);
-                if (beyond.IsManaged || beyond.Helper != null) return beyond;
+                // Reachable-CFG thunk detection is not a complete native alias proof. Exact B-only
+                // aliases of an effectful entry are registered by its own discovery rule above.
+                if (beyond.Helper?.Kind != HelperKind.InterfaceInvokeDataEntry && (beyond.IsManaged || beyond.Helper != null)) return beyond;
             }
             if (!target.IsManaged && !NoNamedMath && MathByName(address) is { } math) target.Helper = math;
         }
@@ -767,7 +769,9 @@ public sealed class ProgramAnalysis
                 Count = n, IsFloat = new bool[Math.Max(4, n)], IsDouble = new bool[Math.Max(4, n)],
                 // A complete mark-only body has no result and preserves its unwritten machine registers.
                 // A name-only/older mark-only classification keeps the conservative unknown-return path.
-                Returns = helper.ManagedStoreBarrierOnly && helper.Arm64Clobbers == null
+                // An effectful entry has a logical pointer result, but unresolved physical result lanes
+                // must remain explicit until its caller proof binds or rejects the dispatch.
+                Returns = helper.Kind == HelperKind.InterfaceInvokeDataEntry || helper.ManagedStoreBarrierOnly && helper.Arm64Clobbers == null
                     ? CallReturn.Unknown : helper.ReturnsValue ? CallReturn.Integer : CallReturn.Void,
                 Arm64Clobbers = helper.Arm64Clobbers,
             };
