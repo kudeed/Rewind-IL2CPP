@@ -101,7 +101,7 @@ public sealed partial class HirBuilder
                 !body.Blocks.Contains(boundary.Block) || !boundary.Block.Statements.Contains(boundary.Statement) ||
                 boundary.Statement.Expression is not HCall call || !ReferenceEquals(call.Method, ClassConstructorRunner()) ||
                 call.This != null || call.Virtual || call.Constrained != null || call.DeclaringType != null ||
-                call.UnusedReceiverTarget != null || call.Alternatives.Count != 0 || call.Type?.IsVoid != true ||
+                call.UnusedReceiverTarget != null || call.NativeCopyTarget != null || call.Alternatives.Count != 0 || call.Type?.IsVoid != true ||
                 call.MethodArguments.Length != 0 || call.Arguments.Length != 1 ||
                 call.Arguments[0] is not HTypeExpr { Op: HTypeOp.TypeToken, Operand: null } token ||
                 !ReferenceEquals(token.Target, boundary.Type) || !ReferenceEquals(token.Type, call.Method.Parameters[0].Type))

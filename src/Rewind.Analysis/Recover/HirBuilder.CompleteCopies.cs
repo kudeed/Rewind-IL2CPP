@@ -95,20 +95,25 @@ public sealed partial class HirBuilder
         }
         bool receiverObserved = CopyReceiverObserved(call, out int receiverArgument);
         MethodDef? found = null;
+        bool directSite = DirectCopySite(call), foundDirect = false;
         long budgetVersion = _p.CopyProofBudgetVersion;
         foreach ((MethodDef method, Node[] boundaries) in candidates)
         {
+            bool direct = directSite && CompleteBodyIdentity.DirectContract(method);
             bool same = _p.IsCopyOf(address, method, null, initializersEstablished: boundaries.Length != 0,
-                receiverObserved: receiverObserved && !method.IsStatic && !method.DeclaringType.IsValueType);
+                receiverObserved: !direct && receiverObserved && !method.IsStatic && !method.DeclaringType.IsValueType,
+                directCall: direct);
             // Exhaustion is not a negative match; never choose from a partially checked set.
             if (_p.CopyProofBudgetVersion != budgetVersion) return null;
             if (!same) continue;
             if (found != null && !ReferenceEquals(found, method)) return null;
             found = method;
+            foundDirect = direct;
         }
         if (found == null) return null;
         ProvenCopyCalls[call] = (address, found);
-        if (receiverObserved && !found.IsStatic && !found.DeclaringType.IsValueType)
+        if (foundDirect) _directCopyTargets[call] = found;
+        else if (receiverObserved && !found.IsStatic && !found.DeclaringType.IsValueType)
             _copyObservedArguments[call] = receiverArgument;
         _h.Notes.Add($"call target 0x{address:X} has the complete ordered body of {found.FullName}");
         return new CallTarget { Methods = [found] };

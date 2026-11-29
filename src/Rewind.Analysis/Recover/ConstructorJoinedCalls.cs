@@ -26,7 +26,7 @@ internal static partial class ConstructorFolding
             if (statement is not HEval { Expression: HCall
                 {
                     Method: { Name: ".ctor", IsStatic: false } constructor,
-                    This: HLocal self, Virtual: false, Constrained: null, UnusedReceiverTarget: null,
+                    This: HLocal self, Virtual: false, Constrained: null, UnusedReceiverTarget: null, NativeCopyTarget: null,
                     MethodArguments.Length: 0,
                 } call } || !ReferenceEquals(self.Variable, created) ||
                 !ReferenceEquals(constructor.DeclaringType, owner) || !constructor.ReturnType.IsVoid ||

@@ -148,6 +148,13 @@ public sealed class HCall : HExpr
     public MethodDef? UnusedReceiverTarget;
     public bool ReceiverUnused => UnusedReceiverTarget != null;
     /// <summary>
+    /// This exact closed, nonvirtual declaration has the complete ordered body of the original native
+    /// entry. Both bodies and the caller retain their original explicit null guards. Emit IL call,
+    /// preserving a nullable receiver and the body's original exception order, independently of Virtual.
+    /// </summary>
+    public MethodDef? NativeCopyTarget;
+    public bool DirectNativeCopy => NativeCopyTarget != null;
+    /// <summary>
     /// Set for an interface method called on a struct where it is ("constrained."): the struct's type, by which
     /// the implementation is found. Method is then the interface's method and This the struct's location.
     /// </summary>
@@ -534,7 +541,7 @@ public static class HirPrinter
                 if (call.This is HArg { Index: -1 } && !call.Virtual && call.Method.IsVirtual && !call.Method.DeclaringType.IsValueType) target = "base";
                 string generic = call.MethodArguments.Length == 0 ? "" : "<" + string.Join(", ", call.MethodArguments.Select(a => a.ShortName)) + ">";
                 string alt = call.Alternatives.Count == 0 ? "" : $" /*or {call.Alternatives.Count} more*/";
-                string direct = call.ReceiverUnused ? " /*direct-unused-this*/" : "";
+                string direct = call.DirectNativeCopy ? " /*direct-native-copy*/" : call.ReceiverUnused ? " /*direct-unused-this*/" : "";
                 return $"{target}.{call.Method.Name}{generic}({string.Join(", ", call.Arguments.Select(a => Print(a, m)))}){alt}{direct}";
             }
             case HIndirectCall call:

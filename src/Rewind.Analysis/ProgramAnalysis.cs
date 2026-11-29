@@ -146,6 +146,7 @@ public sealed class ProgramAnalysis
     public Func<ulong, MethodDef, MethodInst?, ulong[], bool>? NamedVerifier { get; set; }
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool>? InitializedNamedVerifier { get; set; }
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? NonNullNamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? DirectCopyVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered
@@ -208,10 +209,17 @@ public sealed class ProgramAnalysis
     public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named) =>
         IsCopyOf(address, method, named, initializersEstablished: false);
 
-    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished, bool receiverObserved = false)
+    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished, bool receiverObserved = false, bool directCall = false)
     {
         var verifier = initializersEstablished ? InitializedNamedVerifier : NamedVerifier;
-        if (receiverObserved)
+        if (directCall)
+        {
+            var exact = DirectCopyVerifier;
+            if (receiverObserved || named != null || exact == null || !Recover.CompleteBodyIdentity.DirectContract(method)) return false;
+            verifier = (at, declaration, instance, originals) =>
+                exact(at, declaration, instance, originals, initializersEstablished);
+        }
+        else if (receiverObserved)
         {
             var contextual = NonNullNamedVerifier;
             if (contextual == null || method.IsStatic || method.DeclaringType.IsValueType) return false;
@@ -249,6 +257,7 @@ public sealed class ProgramAnalysis
         }
         if (initializersEstablished) asked += "|class-initialization-established";
         if (receiverObserved) asked += "|receiver-observed-nonnull";
+        if (directCall) asked += "|direct-copy-original-null-guards";
         var copyKey = (address, method.Index + ":" + asked);
         if (_copiesOf.TryGetValue(copyKey, out bool known)) return known;
         bool nested = _copiesInProgress.Count != 0;

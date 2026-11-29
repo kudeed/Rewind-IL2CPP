@@ -34,7 +34,7 @@ internal static class HirCopy
             {
                 Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments,
                 This = call.This == null ? null : Sub(call.This), Arguments = All(call.Arguments), Virtual = call.Virtual,
-                UnusedReceiverTarget = call.UnusedReceiverTarget, Constrained = call.Constrained, Alternatives = [.. call.Alternatives],
+                UnusedReceiverTarget = call.UnusedReceiverTarget, NativeCopyTarget = call.NativeCopyTarget, Constrained = call.Constrained, Alternatives = [.. call.Alternatives],
             },
             HIndirectCall call => new HIndirectCall { ParameterTypes = call.ParameterTypes, Operands = All(call.Operands) },
             HNewObject n => new HNewObject { Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = All(n.Arguments) },

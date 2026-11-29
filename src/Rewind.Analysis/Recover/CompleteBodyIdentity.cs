@@ -29,10 +29,17 @@ internal static class CompleteBodyIdentity
         }
         return true;
     }
+    // A native private entry is an ordinary direct call. This closed contract is also used by the
+    // normalizer for the independently emitted registered body, not just while proving a copy.
+    internal static bool DirectContract(MethodDef method) => !method.IsStatic && !method.IsVirtual &&
+        !method.DeclaringType.IsValueType && !method.DeclaringType.IsInterface &&
+        Eligible(method, initializersEstablished: true);
+
     public static string? Key(HMethod method, Dictionary<object, int> members, bool receiverObserved = false,
-        IReadOnlySet<MethodDef>? checkedCalls = null)
+        IReadOnlySet<MethodDef>? checkedCalls = null, bool directCall = false)
     {
-        if (method.Problems.Count != 0 || method.Blocks.Count is < 1 or > 512 ||
+        if (directCall && !DirectContract(method.Method) ||
+            method.Problems.Count != 0 || method.Blocks.Count is < 1 or > 512 ||
             method.TryRegions.Count != 0 || method.Blocks.Any(b => b.Scope != -1) ||
             method.PutBack?.Contains(method.Method) == true) return null;
         var writer = new Writer(method, members);
@@ -40,7 +47,7 @@ internal static class CompleteBodyIdentity
         // The existing emitter uses callvirt for a nonvirtual class instance call. It may add its
         // null check only when the body itself checks this before any other observable action,
         // or the individual caller has independently preserved an earlier non-null observation.
-        return key != null && (receiverObserved || method.Method.IsStatic || method.Method.IsVirtual ||
+        return key != null && (directCall || receiverObserved || method.Method.IsStatic || method.Method.IsVirtual ||
             method.Method.DeclaringType.IsValueType || ChecksReceiverFirst(method, checkedCalls)) ? key : null;
     }
 
@@ -86,7 +93,7 @@ internal static class CompleteBodyIdentity
                 }
                 case HCall call when call.Method is { IsStatic: false, IsVirtual: false } target &&
                     !target.DeclaringType.IsValueType && !call.Virtual && call.Constrained == null &&
-                    !call.ReceiverUnused && call.UnusedReceiverTarget == null && call.Alternatives.Count == 0 &&
+                    !call.ReceiverUnused && call.NativeCopyTarget == null && call.Alternatives.Count == 0 &&
                     call.DeclaringType == null && call.MethodArguments.Length == 0 &&
                     checkedCalls?.Contains(target) == true:
                 {
@@ -325,9 +332,14 @@ internal static class CompleteBodyIdentity
                 case HCompare comparison: Number((int)comparison.Op); Child(comparison.Left); Child(comparison.Right); break;
                 case HConv conversion: Number((int)conversion.Kind); Child(conversion.Operand); break;
                 case HCall call:
-                    if (call.Alternatives.Count != 0 || ReferenceEquals(call.Method, method.Method)) { _valid = false; break; }
+                    if (call.Alternatives.Count != 0 || ReferenceEquals(call.Method, method.Method) ||
+                        call.DirectNativeCopy && (!ReferenceEquals(call.NativeCopyTarget, call.Method) ||
+                            !DirectContract(call.Method) || call.ReceiverUnused || call.Virtual || call.Constrained != null ||
+                            call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                            !ReferenceEquals(call.This?.Type, call.Method.DeclaringType.Sig)))
+                    { _valid = false; break; }
                     _anchor = true; Method(call.Method); Type(call.DeclaringType); Types(call.MethodArguments);
-                    Number(call.Virtual ? 1 : 0); Type(call.Constrained); Method(call.UnusedReceiverTarget);
+                    Number(call.Virtual ? 1 : 0); Type(call.Constrained); Method(call.UnusedReceiverTarget); Method(call.NativeCopyTarget);
                     Child(call.This); Expressions(call.Arguments, depth); break;
                 case HIndirectCall call:
                     if (call.Operands.Length != call.ParameterTypes.Length + 1) { _valid = false; break; }

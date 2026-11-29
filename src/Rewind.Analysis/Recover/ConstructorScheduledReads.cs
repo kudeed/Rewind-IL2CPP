@@ -26,7 +26,7 @@ internal static partial class ConstructorFolding
             {
                 Method: { Name: ".ctor", IsStatic: false, Parameters.Length: 0,
                     DeclaringType: { BaseType: null, IsValueType: false, ReflectionName: "System.Object" } },
-                Virtual: false, Constrained: null, UnusedReceiverTarget: null, MethodArguments.Length: 0,
+                Virtual: false, Constrained: null, UnusedReceiverTarget: null, NativeCopyTarget: null, MethodArguments.Length: 0,
                 Alternatives.Count: 0, Arguments.Length: 0, This: { } self,
             } } && IsCreated(self);
         // Repeated adjacent swaps let several independent reads keep their original order while the final

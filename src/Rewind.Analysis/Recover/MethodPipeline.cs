@@ -59,7 +59,7 @@ public sealed partial class MethodPipeline
         {
             switch (e)
             {
-                case HCall call: used.Add((call.ReceiverUnused ? "direct-unused-receiver " : "call ") + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
+                case HCall call: used.Add((call.DirectNativeCopy ? "direct-native-copy " : call.ReceiverUnused ? "direct-unused-receiver " : "call ") + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
                 case HNewObject made: used.Add("new " + made.Constructor.DeclaringType.FullName + "/" + made.Constructor.Parameters.Length); break;
                 case HNewArray array: used.Add("array of " + array.ElementType.Key); break;
                 case HField field: used.Add("field " + field.Field.DeclaringType.FullName + "::" + field.Field.Name); break;
@@ -99,6 +99,9 @@ public sealed partial class MethodPipeline
 
     private bool VerifyNonNullCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
         VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, receiverObserved: true);
+
+    private bool VerifyDirectCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
+        VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, directCall: true);
 
     /// <summary>For inspection: the listed method at <paramref name="original"/> recovered from its own code and from the code at <paramref name="address"/>.</summary>
     public (MethodDef? Method, HMethod? Own, HMethod? Copy, string? Error) RecoverBoth(ulong address, ulong original)
@@ -558,10 +561,12 @@ public sealed partial class MethodPipeline
         Func<ulong, MethodDef, MethodInst?, ulong[], bool>? verifier = _program.NamedVerifier;
         var initializedVerifier = _program.InitializedNamedVerifier;
         var nonNullVerifier = _program.NonNullNamedVerifier;
+        var directCopyVerifier = _program.DirectCopyVerifier;
         _program.OwnTranslation = _program.Building == 1;
         _program.NamedVerifier = VerifyNamed; // asked while this pipeline translates (it is not lifting then): it can do the reading
         _program.InitializedNamedVerifier = VerifyInitializedCopy;
         _program.NonNullNamedVerifier = VerifyNonNullCopy;
+        _program.DirectCopyVerifier = VerifyDirectCopy;
         HMethod result;
         try
         {
@@ -573,6 +578,7 @@ public sealed partial class MethodPipeline
             _program.NamedVerifier = verifier;
             _program.InitializedNamedVerifier = initializedVerifier;
             _program.NonNullNamedVerifier = nonNullVerifier;
+            _program.DirectCopyVerifier = directCopyVerifier;
         }
         FoldUnkeptReceivers(result);
         // A networked property read in the middle of a struct being filled kept the stores apart (its check is a

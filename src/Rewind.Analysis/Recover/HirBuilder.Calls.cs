@@ -1947,6 +1947,8 @@ public sealed partial class HirBuilder
             Arguments = args,
             Virtual = virtualCall,
             UnusedReceiverTarget = receiverUnused ? method : null,
+            NativeCopyTarget = DirectCopyTarget(call, method, thisExpr, shift, declaring, methodArgs,
+                virtualCall, receiverUnused, receiverOverride != null, skipFirst, alternatives),
             Type = abi.ReturnType,
         };
         if (alternatives != null) expr.Alternatives.AddRange(alternatives);

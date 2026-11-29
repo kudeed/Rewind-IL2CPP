@@ -24,6 +24,8 @@ public sealed class NormalizeResult
     /// <summary>(operation, left, right) triples whose overflow is checked.</summary>
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
+    // Direct private-copy calls cannot rely on a future callvirt to recreate an erased null check.
+    internal bool ExplicitNullGuardsKept, NullCheckRemoved;
     internal Dictionary<Node, TypeSig> CopyInitializations { get; } = [];
     internal Dictionary<Node, (ulong Site, ulong Target)> CopyInitializationCalls { get; } = [];
 }
@@ -47,7 +49,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _fn = fn;
         _methodContext = method;
         _b = new IrBuilder(fn);
-        _result = new NormalizeResult();
+        _result = new NormalizeResult { ExplicitNullGuardsKept = KeepCopyNullGuards() };
         _replace.Clear();
 
         _slotValues.Clear();
@@ -435,6 +437,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (program.Helpers.KindAt(info.Target) is not (HelperKind.WriteBarrier or HelperKind.WriteBarrierForClass
                 or HelperKind.WriteBarrierForType or HelperKind.NullCheck or HelperKind.MetadataInit or HelperKind.ClassInit
                 or HelperKind.ArrayElementTypeCheck or HelperKind.MemoryBarrier)) continue;
+            if (program.Helpers.KindAt(info.Target) == HelperKind.NullCheck) _result.NullCheckRemoved = true;
             tail.Op = Op.Return;
             tail.Aux = null;
             tail.In = [];
@@ -462,10 +465,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     case HelperKind.WriteBarrier:
                     case HelperKind.WriteBarrierForClass:
                     case HelperKind.WriteBarrierForType:
-                    case HelperKind.NullCheck:
                     case HelperKind.ArrayElementTypeCheck:
                     case HelperKind.CheckStack:
                     case HelperKind.MemoryBarrier:
+                        break;
+                    case HelperKind.NullCheck:
+                        _result.NullCheckRemoved = true;
                         break;
                     case HelperKind.ClassInitSlow:
                     case HelperKind.RgctxInitSlow:
@@ -1515,14 +1520,18 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 // Stack protection needs its TLS/frame provenance and comparison polarity, proved by the
                 // dedicated pass. An arbitrary branch to __stack_chk_fail is not an implicit IL check.
                 if (kind is ThrowKind.None or ThrowKind.StackCheck ||
-                    kind == ThrowKind.NullReference && HasInstancePredicate(term.In[0])) continue;
+                    kind == ThrowKind.NullReference && (_result.ExplicitNullGuardsKept || HasInstancePredicate(term.In[0]))) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
 
                 if (kind == ThrowKind.InvalidCast && a != null && b != null)
                     _result.Casts.Add(new CastFact(p, PhiInputFor(a, target, p), PhiInputFor(b, target, p)));
                 if (kind == ThrowKind.Overflow) NoteOverflow(term.In[0]);
-                if (kind == ThrowKind.NullReference) ReceiverRecovery.Capture(p, side, IgnoredReceiverPosition);
+                if (kind == ThrowKind.NullReference)
+                {
+                    _result.NullCheckRemoved = true;
+                    ReceiverRecovery.Capture(p, side, IgnoredReceiverPosition);
+                }
 
                 RemoveEdge(p, target);
                 term.Op = Op.Jump;

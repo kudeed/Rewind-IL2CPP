@@ -1005,6 +1005,15 @@ public sealed class BodyEmitter
                 call.Virtual || call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
                 !ReferenceEquals(call.This?.Type, m.DeclaringType.Sig)))
                 throw new CannotEmit("unused native receiver proof no longer matches its direct closed target");
+            if (call.DirectNativeCopy && (!ReferenceEquals(call.NativeCopyTarget, m) || call.ReceiverUnused ||
+                m.Address == 0 || m.IsAbstract || m.IsStatic || m.IsVirtual || m.IsConstructor || m.Name == "Finalize" ||
+                (m.Flags & MethodDef.PInvokeImpl) != 0 || (m.ImplFlags & 0x1027) != 0 ||
+                m.DeclaringType.IsValueType || m.DeclaringType.IsInterface ||
+                m.GenericParameters.Length != 0 || m.DeclaringType.GenericParameters.Length != 0 ||
+                m.ReturnType.ContainsGenericParameter || m.Parameters.Any(p => p.Type.ContainsGenericParameter) ||
+                call.Virtual || call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                call.Alternatives.Count != 0 || !ReferenceEquals(call.This?.Type, m.DeclaringType.Sig)))
+                throw new CannotEmit("native copy proof no longer matches its direct closed target");
             MethodReference target = Instantiate(_e.ImportMethod(_module, m, call.DeclaringType), call.MethodArguments);
             if (call.Constrained != null)
             {
@@ -1038,7 +1047,7 @@ public sealed class BodyEmitter
 
             // Calls on objects check the receiver for null, as "callvirt" does; a direct "call" is for struct
             // methods, constructors, and "base.Method()".
-            bool direct = call.ReceiverUnused || m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
+            bool direct = call.DirectNativeCopy || call.ReceiverUnused || m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
             _il.Emit(direct ? OpCodes.Call : OpCodes.Callvirt, target);
         }
 
