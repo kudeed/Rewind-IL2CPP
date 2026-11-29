@@ -177,7 +177,7 @@ public sealed partial class HirBuilder
                 return new SVal(new HBinary(HBinaryOp.Or, left, right) { Type = x.Type });
             }
             case Op.AddOvfS or Op.AddOvfU or Op.SubOvfS or Op.SubOvfU or Op.MulOvfS or Op.MulOvfU:
-                return new SVal(new HOpaque("overflows_" + n.Op.ToString()[..3].ToLowerInvariant(), IntValue(n.In[0]), IntValue(n.In[1])) { Type = _bool });
+                return new SVal(OverflowPredicate(n) ?? new HOpaque("overflows_" + n.Op.ToString()[..3].ToLowerInvariant(), IntValue(n.In[0]), IntValue(n.In[1])) { Type = _bool });
             default:
                 Problem($"operation {n.Op} has no translation yet");
                 return new SVal(new HOpaque(n.Op.ToString().ToLowerInvariant(), n.In.Select(Value).ToArray()) { Type = TypeForBits(n.Type) });
