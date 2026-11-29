@@ -2225,6 +2225,7 @@ public sealed partial class HirBuilder
                 return;
             }
         }
+        RequestVirtualCallSplit(call, targetNode);
         Sem target = Eval(targetNode);
 
         if (target is SGenericVirtualCode genericVirtual && EmitGenericVirtualCall(call, genericVirtual, tail)) return;
