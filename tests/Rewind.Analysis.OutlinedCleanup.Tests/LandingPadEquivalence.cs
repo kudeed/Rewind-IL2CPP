@@ -395,8 +395,8 @@ internal static partial class Program
         var lifter = new A64Lifter(f.Context);
         var owner = new Function { Address = Fixture.Caller, End = Fixture.Caller + 0x1000, Regs = RegisterModel.Arm64 };
         Set(lifter, "_fn", owner);
-        var left = new Block { Start = Fixture.Caller }, right = new Block { Start = Fixture.Caller + 0x400 };
-        var rawLeft = new A64Block { Start = left.Start }, rawRight = new A64Block { Start = right.Start };
+        Block left = new() { Start = Fixture.Caller }, right = new() { Start = Fixture.Caller + 0x400 };
+        A64Block rawLeft = new() { Start = left.Start }, rawRight = new() { Start = right.Start };
         for (int k = 0; k < 129; k++)
         {
             ulong a = left.Start + (ulong)(k * 4), b = right.Start + (ulong)(k * 4);
