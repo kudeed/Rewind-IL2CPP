@@ -20,19 +20,15 @@ The last published R42 queue contains 821 mutually exclusive methods:
 
 R43 has independently reviewed 37 additional methods on its frozen earlier binaries, awaiting batch publication. They are excluded from redundant work. The remaining implementation scope is **514 methods**. These are counts within the tracked Rewind failure scope, not completion percentages for the playable game.
 
-Five of those 514 methods have a reviewed source repair for their sole known semantic hold, but have not been executed on the new production binary. The other 509 still have unresolved implementation requirements at this checkpoint. A method with multiple problems remains unresolved until every required repair is linked to an actual implementation and evidence. Shared fixes may satisfy requirements in many methods.
+At this checkpoint, **365 of those 514 methods** have integrated implementations linked to all their known source faults; **149 methods** still have unresolved source requirements. These source changes have not been built or executed on a new production binary. A method with multiple problems remains unresolved until every required repair is linked to an actual implementation and evidence. Shared fixes may satisfy requirements in many methods.
 
 ## Active sources and boundaries
 
-The integration source checkpoint before this note is `f31a77725447dbad63eb521592745ae1476e4375`. It contains the following unvalidated additions beyond the frozen R43 attempt 03 production:
+The integration source checkpoint before this note is `ce202ab` (2026-11-29 UTC). The current source includes shared repairs for aggregate and full-sharing ABIs, complete call input capture, typed and bounded memory views, copies and clears, independent frame lifetimes, runtime metadata and class initialization, exact private-copy identity, exception bookkeeping, original receiver use, and correlated virtual/delegate dispatch.
 
-- Preserve materialized integer index conversions during address recovery, including correct arithmetic width.
-- Retain every physical input register occupied by an aggregate parameter.
-- Require a replacement SSA definition to be available at each surviving use before removing a phi merge.
-- Reinterpret held floating values as bits when the native operation is an integer comparison.
-- Interpret an exact, proved runtime class stack-size load as symbolic `sizeof(T)`.
+The latest integrated changes include complete native exception-path proofs for unused receivers, unmanaged array byte fragments with explicit unaligned accesses, and splitting correlated void virtual calls while preserving each incoming path's original typed arguments. These new shared paths are not automatically whole-method coverage; the authoritative ledger still requires a binding for every known fault in each method.
 
-These additions have been statically reviewed. They have **not** been built or run on the original game. Do not confuse commits or fixture source files with test acceptance.
+All additions after the frozen attempt 03 binary are **source only, pending unified validation**. There have been no new builds, fixture executions, MakeProgram, Lift, Recover, or native runs under the full-scope hold. Do not confuse commits or source coverage with clean/native acceptance.
 
 The final job started before the user's explicit full-scope freeze was `jo765xk3hy`. It finished at 11:07:31 UTC on 2026-11-29. Only the new aggregate-parameter and phi-path groups executed against the previous frozen binary and reproduced failures. The index group's source identity guard stopped it before compilation because its source commit changed. There is no successful index baseline execution to count. No R43 attempt 04 production build or native regression has started.
 
@@ -71,20 +67,8 @@ The attempt 04 selection and runner are preparatory only. The stored selection s
 - mj5 remains an original-input/native-analysis host; build production on mj8 only after the full-scope implementation condition is satisfied.
 - The previously reported 2.586 GiB mj5 cleanup is historical and must not be counted again.
 
-## Source integration checkpoint: 2026-11-29, after 2e1ae4d
+## Current source coverage
 
-The source snapshot `2e1ae4d2d44b8d721b5d4efd73a2ebbb969d7454` additionally includes:
+The current totals are maintained only in `batch-r43-evidence/ALL_REMAINING_IMPLEMENTATION_QUEUE.json`; any older checkpoint stating 5 or 39 repaired methods is superseded. All 514 rows remain in that ledger, including partially repaired methods and the exact remaining problems. Source coverage never increments formal native acceptance.
 
-- Registered full-sharing body ABI, distinct runtime-sized arguments/result buffers, and correct hidden MethodInfo placement.
-- Runtime-sized generic copies and distinct dynamic frame storage with independently typed anchors.
-- Metadata phi identity and ordinary paired pointer load recognition.
-- Ordinary signed-word runtime sizeof loads with the original signed extension retained.
-- SSA-owned reference address snapshots, with no mutation of shared expression trees or early null/bounds checks.
-- Dedicated TLS stack-protector recognition, full derived-address range checks, and sticky unknown bounds across call candidates.
-- The independent five-input MethodInfo invoker ABI, exact argument-vector lifetimes, and separate class-object versus reference-slot receiver rules.
-
-The authoritative 514-method implementation ledger now has **39 methods whose known source faults have matching integrated implementations**, and **475 still needing source work**. The 39 include the five prior semantic holds, ten runtime-size cases, twenty earlier FP/aggregate parameter repairs now linked to their exact retained failure sites, and four metadata-merge methods. Exact descriptor and behavior checks remain explicit preconditions for the eventual unified validation. This is a source progress count, not native clean or test acceptance.
-
-No build, fixture execution, MakeProgram, Lift, or Recover was started for this checkpoint. Earlier accepted results stay unchanged. All three workers continue implementation: runtime element strides and address arithmetic; constrained-call metadata/dispatch; remaining undefined/aggregate causes. In particular, the constrained RGCTX target encoded method was found to be dropped during model construction and is being repaired with the six-argument runtime helper contract.
-
-The 24 stack-protector and 220 shared-body numbers are source-pattern candidates, not completed-method counts. Keep failed or uncertain proof cases visible. The previous attempt 04 scripts and selection remain held and superseded by the full-scope instruction.
+The final validation must cover the complete remaining failure scope against the exact final source and binary identities. The old attempt 04 selection of 39 methods is stale and must not run. Preserve the explicit full-scope hold until every known source requirement is implemented. Continue three parallel implementation workers; root reviews and integrates their changes and performs the eventual unified regression.
