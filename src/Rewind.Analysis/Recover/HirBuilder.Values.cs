@@ -1561,6 +1561,10 @@ public sealed partial class HirBuilder
             if (a.Index == null && offset == 0 && (size < 0 || size == extent.Size)) return null;
             if (IsFixedBuffer(type, out FieldSlot element))
             {
+                // The raw view's unmanaged proof covers only these buffer bytes, never a following
+                // managed field. Constant displacements must fit; one indexed access cannot exceed
+                // the entire buffer even when its starting element is chosen at runtime.
+                if (size > 0 && (size > extent.Size || a.Index == null && size > extent.Size - offset)) return null;
                 int elementSize = element.Size;
                 bool aligned = offset % elementSize == 0 && (a.Index == null || a.Scale % elementSize == 0 ||
                     AlwaysMultiple(a.Index, elementSize / Gcd(elementSize, a.Scale), false, [], 0));
