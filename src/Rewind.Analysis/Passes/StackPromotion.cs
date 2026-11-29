@@ -143,12 +143,34 @@ public static class StackPromotion
     /// </param>
     public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null)
     {
+        if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return [];
+        return RunAt(fn, sp0, escapeExtent, stackArguments, lowHalfOnly, null);
+    }
+
+    // A late metadata proof can identify the end of a runtime-sized allocation chain. Negative,
+    // constant offsets below that boundary are ordinary private spills/outgoing arguments too. The
+    // caller proves their provenance and non-escape; reuse the same byte-cell SSA, not a zeroed buffer.
+    internal static bool RunPrivateTail(Function fn, Node boundary, IReadOnlyDictionary<Node, int> addresses)
+    {
+        Node[] accesses = fn.Blocks.SelectMany(block => block.Nodes).Where(node => !node.Dead &&
+            node.Op is Op.Load or Op.Store && node.In.Length > 0 &&
+            addresses.TryGetValue(node.In[0], out int offset) && offset < 0).ToArray();
+        if (accesses.Length == 0) return false;
+        RunAt(fn, boundary, null, null, null, addresses);
+        return accesses.Any(node => node.Dead);
+    }
+
+    private static List<FrameObject> RunAt(Function fn, Node sp0, Func<Node, int, int>? escapeExtent,
+        IReadOnlyDictionary<int, int>? stackArguments, Func<Node, int, bool>? lowHalfOnly,
+        IReadOnlyDictionary<Node, int>? privateAddresses)
+    {
         var frameObjects = new List<FrameObject>();
-        if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return frameObjects;
-        if (Environment.GetEnvironmentVariable("REWIND_NO_SMALL_ARGUMENTS") == null) ForwardSmallArguments(fn, sp0);
+        if (privateAddresses == null && Environment.GetEnvironmentVariable("REWIND_NO_SMALL_ARGUMENTS") == null)
+            ForwardSmallArguments(fn, sp0);
 
         bool IsStackAddress(Node n, out int offset)
         {
+            if (privateAddresses != null) return privateAddresses.TryGetValue(n, out offset);
             if (ReferenceEquals(n, sp0))
             {
                 offset = 0;
@@ -216,11 +238,13 @@ public static class StackPromotion
                 for (int i = 0; i < n.In.Length; i++)
                 {
                     if (!IsStackAddress(n.In[i], out int offset)) continue;
+                    if (privateAddresses != null && i == 0 && n.Op is Op.Load or Op.Store && offset >= 0) continue;
                     if (n.Op == Op.Load && i == 0 && seesException && !argumentLoads.Contains(n)) exceptionLoads.Add((offset, n.Type.Bytes()));
                     if (n.Op == Op.Store && i == 0 && isProtected) protectedStores.Add((offset, n.In[1].Type.Bytes()));
                     if (n.Op == Op.Load && i == 0) accesses.Add(new Access(n, offset, n.Type.Bytes(), false));
                     else if (n.Op == Op.Store && i == 0) accesses.Add(new Access(n, offset, n.In[1].Type.Bytes(), true));
                     else if (n.Op == Op.Add && i == 0 && n.In[1].IsConst) { } // another canonical stack address
+                    else if (privateAddresses != null && n.Op is Op.Add or Op.Sub && privateAddresses.ContainsKey(n)) { }
                     else if (n.Op is Op.Call or Op.TailCall)
                     {
                         // (An input the call does not take - what the slot held before - is no use of the address.)
@@ -507,8 +531,17 @@ public static class StackPromotion
 
         // 5. SSA renaming of the promoted cells. A cell read before any write holds whatever the caller left
         // there: for offsets above the return address, a stack-passed argument.
+        var privateEntries = new Dictionary<int, Node>();
         Node EntryValue(int cell)
         {
+            // This is not the entry SP namespace: it has no incoming argument at the same numeric
+            // offset. Keep unwritten padding undefined; a later exact ABI consumer may discard it.
+            if (privateAddresses != null)
+            {
+                if (!privateEntries.TryGetValue(cell, out Node? unwritten))
+                    privateEntries[cell] = unwritten = fn.NewNode(Op.Undef, cellType[cell], null);
+                return unwritten;
+            }
             int offset = cellOffset[cell];
             if (!fn.StackParams.TryGetValue(offset, out Node? param))
             {

@@ -943,6 +943,13 @@ public sealed partial class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted, Action<HirBuilder>? completed = null)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        if (builder.PromotePrivateDynamicTail())
+        {
+            DeadCode.Run(lifted.Function);
+            _normalizer.Cleanup(lifted.Function);
+            CheckShape(lifted.Function, "private dynamic stack tail");
+            (builder, result) = BuildRounds(lifted);
+        }
         // HIR resolution can prove the exact ABI of virtual/interface calls whose captured registers
         // previously kept an outlined cleanup opaque. Revisit the still-explicit frame once, using the
         // same lifted function and call nodes. Never move a cast fact's recorded check boundary.
