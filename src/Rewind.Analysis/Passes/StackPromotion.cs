@@ -380,7 +380,7 @@ public static class StackPromotion
             else regions.Add((a.Offset, a.Offset + a.Size, [a]));
         }
 
-        // 4. Decide per region: one variable, 4-byte cells, or leave in memory.
+        // 4. Decide per region: one variable, independent integer cells, or leave in memory.
         var cellOf = new Dictionary<int, int>();          // frame offset -> variable index
         var cellType = new List<VT>();
         var cellOffset = new List<int>();
@@ -414,11 +414,25 @@ public static class StackPromotion
                 foreach (Access a in items) promoted.Add(a.User);
                 continue;
             }
-            // Mixed 4- and 8-byte accesses on 4-byte boundaries: split into 4-byte cells.
+            // Mixed 4- and 8-byte accesses on 4-byte boundaries: keep the usual 4-byte cells.
             bool splittable = (start & 3) == 0 && ((end - start) & 3) == 0 &&
                               items.All(a => a.Size is 4 or 8 && ((a.Offset - start) & 3) == 0);
-            if (!splittable) continue;
-            for (int o = start; o < end; o += 4) NewCell(o, VT.I32);
+            int cellBytes = 4;
+            if (!splittable)
+            {
+                // A packed copy can spill an 8-byte tail two bytes into another 8-byte piece. These
+                // are one private byte range, not overlapping long locals. Select a common smaller
+                // cell width so each load observes precisely the last writes to its constituent bytes.
+                // Existing escape and exceptional-observation gates above still apply. Caller argument
+                // storage is not subdivided here: its physical entry slots have a separate ABI contract.
+                if (start >= 0 || end > 0 || items.Any(a => a.Size is not (1 or 2 or 4 or 8) ||
+                        !(a.IsStore ? a.User.In[1].Type : a.User.Type).IsInt())) continue;
+                cellBytes = ((end - start) & 1) == 0 &&
+                    items.All(a => (a.Size & 1) == 0 && ((a.Offset - start) & 1) == 0) ? 2 : 1;
+                if ((end - start) / cellBytes > 64) continue;
+            }
+            VT cellKind = VTExtensions.IntOfBytes(cellBytes);
+            for (int o = start; o < end; o += cellBytes) NewCell(o, cellKind);
             foreach (Access a in items) promoted.Add(a.User);
         }
 
@@ -529,22 +543,35 @@ public static class StackPromotion
                 if (n.Op == Op.Load)
                 {
                     Node value;
-                    int cell = cellOf[offset];
-                    if (cellType[cell].Bytes() == n.Type.Bytes()) value = ssa.Read(cell, block);
-                    else value = builder.Concat(ssa.Read(cellOf[offset + 4], block), ssa.Read(cell, block)); // 8-byte read of two cells
+                    int cell = cellOf[offset], cellBytes = cellType[cell].Bytes();
+                    if (cellBytes == n.Type.Bytes()) value = ssa.Read(cell, block);
+                    else if (cellBytes == 4) value = builder.Concat(ssa.Read(cellOf[offset + 4], block), ssa.Read(cell, block));
+                    else
+                    {
+                        // Memory is little-endian. Zero-extension before each shift preserves every
+                        // cell's bits; signed source values never fill a neighbouring cell with ones.
+                        value = builder.ZExt(ssa.Read(cell, block), n.Type);
+                        for (int from = cellBytes; from < n.Type.Bytes(); from += cellBytes)
+                        {
+                            Node part = builder.ZExt(ssa.Read(cellOf[offset + from], block), n.Type);
+                            part = builder.Shift(Op.Shl, part, builder.Const(VT.I8, 8 * from));
+                            value = builder.Binary(Op.Or, value, part);
+                        }
+                    }
                     replace[n] = value;
                 }
                 else
                 {
                     Node value = n.In[1];
-                    int cell = cellOf[offset];
-                    if (cellType[cell].Bytes() == value.Type.Bytes()) ssa.Write(cell, block, value);
+                    int cell = cellOf[offset], cellBytes = cellType[cell].Bytes();
+                    if (cellBytes == value.Type.Bytes()) ssa.Write(cell, block, value);
                     else
-                    {
-                        ssa.Write(cell, block, builder.Trunc(value, VT.I32));
-                        ssa.Write(cellOf[offset + 4], block,
-                            builder.Trunc(builder.Shift(Op.ShrU, value, builder.Const(VT.I8, 32)), VT.I32));
-                    }
+                        for (int from = 0; from < value.Type.Bytes(); from += cellBytes)
+                        {
+                            Node part = from == 0 ? value : builder.Shift(Op.ShrU, value, builder.Const(VT.I8, 8 * from));
+                            int target = cellOf[offset + from];
+                            ssa.Write(target, block, builder.Trunc(part, cellType[target]));
+                        }
                 }
                 n.Dead = true;
             }
