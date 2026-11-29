@@ -50,7 +50,10 @@ public sealed partial class Normalizer
             foreach (Node input in node.In) pending.Push(input);
         }
 
-        foreach (var group in candidates.GroupBy(c => (c.Flag, c.Ready)))
+        // Several original diamonds may guard the same private byte at different joins. They
+        // must be proved together: treating one diamond alone would leave the others' real
+        // reads/stores outside the closed protocol. Each join still keeps its own edge proof.
+        foreach (var group in candidates.GroupBy(c => c.Flag))
         {
             MetadataFlagGuard[] guards = group.ToArray();
             var region = guards.SelectMany(c => c.Slow).ToHashSet();
@@ -67,7 +70,7 @@ public sealed partial class Normalizer
                 if (!region.Contains(predecessor) &&
                     !guards.Any(c => ReferenceEquals(c.Guard, predecessor) && ReferenceEquals(c.Slow[0], block)))
                     closed = false;
-            if (!closed || guards.Any(c => !SameSharedMetadataJoin(c))) continue;
+            if (!closed || guards.Any(c => !SameSharedMetadataJoin(c, values))) continue;
 
             // Values defined on a removed path may leave only through the matching ready-phi edge.
             // A helper result or a slow-only definition used directly after the join blocks removal.
@@ -79,8 +82,9 @@ public sealed partial class Normalizer
                     Node input = Resolve(node.In[i]);
                     if (input.Block == null || !region.Contains(input.Block) ||
                         node.Block != null && region.Contains(node.Block)) continue;
-                    if (node.Op != Op.Phi || !ReferenceEquals(node.Block, group.Key.Ready) ||
-                        node.In.Length != group.Key.Ready.Preds.Count || !region.Contains(group.Key.Ready.Preds[i]))
+                    if (node.Op != Op.Phi || !guards.Any(candidate =>
+                        ReferenceEquals(node.Block, candidate.Ready) && node.In.Length == candidate.Ready.Preds.Count &&
+                        candidate.Slow.Contains(candidate.Ready.Preds[i]) && candidate.Slow.Contains(input.Block)))
                         closed = false;
                 }
             }
@@ -97,7 +101,7 @@ public sealed partial class Normalizer
                 {
                     int width = node.Op == Op.Load ? node.Type.Bytes() :
                         node.In.Length == 2 ? node.In[1].Type.Bytes() : 0;
-                    if (width > 0 && address <= group.Key.Flag && group.Key.Flag - address < (ulong)width &&
+                    if (width > 0 && address <= group.Key && group.Key - address < (ulong)width &&
                         !(node.Op == Op.Load && values.Contains(node) || node.Op == Op.Store && stores.Contains(node)))
                         closed = false;
                 }
@@ -105,7 +109,7 @@ public sealed partial class Normalizer
                     uses.Any(use => live.Contains(use) && !values.Contains(use) && !branches.Contains(use)))
                     closed = false;
             }
-            if (!closed || !PrivateMetadataFlagAddress(group.Key.Flag, values, stores, live, users)) continue;
+            if (!closed || !PrivateMetadataFlagAddress(group.Key, values, stores, live, users)) continue;
 
             foreach (MetadataFlagGuard candidate in guards)
             {
@@ -141,13 +145,21 @@ public sealed partial class Normalizer
         nonzero = condition.Op == Op.CmpNe;
         var found = new HashSet<Node> { condition };
         var open = new HashSet<Node>();
+        var flagGraph = new HashSet<Node>();
+        var grounded = new HashSet<Node>();
         ulong? address = null;
         bool Visit(Node raw, int depth)
         {
             Node node = Resolve(raw);
             if (depth > 32 || found.Count > 128 || !node.Type.IsInt() || node.Type.Bits() < 8 || node.Dead) return false;
+            // A completed slow path may carry its literal one around a loop. Cyclic phis
+            // are grounded only by this literal and real reads of one identical private byte;
+            // address.HasValue below still requires an actual flag load, and every other leaf
+            // is rejected. Keep shared literal nodes out of the private protocol's use set.
+            flagGraph.Add(node);
+            if (node.IsConstValue(1)) { grounded.Add(node); return true; }
             found.Add(node);
-            if (!open.Add(node)) return false;
+            if (!open.Add(node)) return node.Op == Op.Phi;
             try
             {
                 if (node.Op is Op.ZExt or Op.SExt or Op.Trunc && node.In.Length == 1 &&
@@ -162,6 +174,7 @@ public sealed partial class Normalizer
                     !OrdinaryMetadataFlagAccess(node, store: false) || !InvariantInteger(node.In[0], out ulong slot) ||
                     address.HasValue && address.Value != slot) return false;
                 address = slot;
+                grounded.Add(node);
                 return true;
             }
             finally { open.Remove(node); }
@@ -177,6 +190,17 @@ public sealed partial class Normalizer
             value = a.IsConstValue(1) ? b : a;
         }
         if (!Visit(value, 0) || !address.HasValue) return false;
+        // Every cyclic component needs its own reachable real flag/one leaf. One unrelated
+        // grounded branch must not give an otherwise seedless Phi cycle a concrete value.
+        bool grew = true;
+        while (grew)
+        {
+            grew = false;
+            foreach (Node node in flagGraph)
+                if (!grounded.Contains(node) && node.In.Any(input => grounded.Contains(Resolve(input))))
+                    grew |= grounded.Add(node);
+        }
+        if (flagGraph.Any(node => !grounded.Contains(node))) return false;
         flag = address.Value;
         NativeImage image = program.Model.Image;
         if (image.SectionAt(flag) is not { IsWritable: true, IsExecutable: false } section ||
@@ -232,7 +256,7 @@ public sealed partial class Normalizer
         return initialized && stores.Count != 0;
     }
 
-    private bool SameSharedMetadataJoin(MetadataFlagGuard candidate)
+    private bool SameSharedMetadataJoin(MetadataFlagGuard candidate, HashSet<Node> protocolValues)
     {
         Block ready = candidate.Ready;
         int fast = ready.Preds.IndexOf(candidate.Guard), slow = ready.Preds.IndexOf(candidate.Slow[^1]);
@@ -261,6 +285,13 @@ public sealed partial class Normalizer
             Node? x = Project(a), y = Project(b);
             if (x == null || y == null || x.Dead || y.Dead || depth > 32) return false;
             if (ReferenceEquals(x, y)) return true;
+            // On the ready edge this protocol's byte is one: either the original test was
+            // nonzero or its slow path wrote one. Only values in the fully closed flag proof
+            // may compare equal to that literal; comparisons and arbitrary data stay distinct.
+            bool ReadyByte(Node value) => value.IsConstValue(1) ||
+                protocolValues.Contains(value) && value.Type.IsInt() && value.Type.Bits() >= 8 &&
+                value.Op is Op.Load or Op.Phi or Op.ZExt or Op.SExt or Op.Trunc or Op.And;
+            if (x.Type == y.Type && ReadyByte(x) && ReadyByte(y)) return true;
             if (x.Op != y.Op || x.Type != y.Type || x.Imm != y.Imm || !ReferenceEquals(x.Aux, y.Aux) ||
                 x.In.Length != y.In.Length || x.IsEffect || y.IsEffect ||
                 x.Op is Op.Phi or Op.Proj or Op.Param or Op.Undef) return false;
