@@ -9,6 +9,9 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    // An immutable stack address is safe to park even before its independent managed type is known.
+    private readonly HashSet<Node> _genericFrameAddresses = [];
+
     /// <summary>
     /// A fully shared generic local is allocated below the fixed frame by subtracting align16(sizeof(T)).
     /// Its address is not a constant frame offset. Give it storage only when a typed use independently
@@ -72,6 +75,16 @@ public sealed partial class HirBuilder
         foreach (Node n in nodes) if (n.Op == Op.Sub) Shape(n);
         var candidates = shapes.Where(pair => pair.Value != null).ToDictionary(pair => pair.Key, pair => pair.Value!);
         if (candidates.Count == 0) return;
+        _genericFrameAddresses.UnionWith(candidates.Keys);
+        // Reuse the normal spill proof before looking for typed uses. It checks every reaching write,
+        // partial overlap, call that can reach the slot, and exceptional predecessor. This associates
+        // parked loads with an immutable address; it does not assign that address a managed type.
+        var parked = new HashSet<int>();
+        foreach (Node n in nodes)
+            if (n.Op == Op.Store && n.In.Length == 2 && _genericFrameAddresses.Contains(n.In[1]) &&
+                StackOffsetOf(n.In[0], 0) is int at)
+                parked.Add(at);
+        foreach (int slot in parked) PlanSlot(slot);
 
         var anchored = new HashSet<Node>();
         var copies = new List<(Node To, Node From)>();
@@ -80,11 +93,12 @@ public sealed partial class HirBuilder
             if (n.Op is not (Op.Call or Op.TailCall)) continue;
             if (BlockCopies.Of(n, _p.Helpers, tail: true) is { IsCopy: true } copy && RuntimeSizeOf(copy.Size) is { } copied)
             {
-                bool to = candidates.TryGetValue(copy.Destination, out TypeSig? target) && target.Key == copied.Key;
-                bool from = candidates.TryGetValue(copy.Operand, out TypeSig? source) && source.Key == copied.Key;
-                if (to && from) copies.Add((copy.Destination, copy.Operand));
-                else if (to && ProvenMemoryType(copy.Operand)?.Key == copied.Key) anchored.Add(copy.Destination);
-                else if (from && ProvenMemoryType(copy.Destination)?.Key == copied.Key) anchored.Add(copy.Operand);
+                Node destination = UnparkedMemoryAddress(copy.Destination), operand = UnparkedMemoryAddress(copy.Operand);
+                bool to = candidates.TryGetValue(destination, out TypeSig? target) && target.Key == copied.Key;
+                bool from = candidates.TryGetValue(operand, out TypeSig? source) && source.Key == copied.Key;
+                if (to && from) copies.Add((destination, operand));
+                else if (to && ProvenMemoryType(operand)?.Key == copied.Key) anchored.Add(destination);
+                else if (from && ProvenMemoryType(destination)?.Key == copied.Key) anchored.Add(operand);
             }
             if (n.Aux is not CallInfo { Indirect: false, Intrinsic: null } call ||
                 _p.Helpers.At(call.Target) is not { } helper ||
@@ -92,11 +106,13 @@ public sealed partial class HirBuilder
                 IntAt(n, 1) is not { } descriptor || GenericMemoryFieldInfo(descriptor) is not { } field)
                 continue;
             TypeSig owner = field.DeclaringType ?? field.Field.DeclaringType.Sig;
-            if (IntAt(n, 0) is { } receiver && candidates.TryGetValue(receiver, out TypeSig? held) && owner.Key == held.Key)
+            Node? receiver = IntAt(n, 0) is { } given ? UnparkedMemoryAddress(given) : null;
+            if (receiver != null && candidates.TryGetValue(receiver, out TypeSig? held) && owner.Key == held.Key)
                 anchored.Add(receiver);
             // The non-template writer's source is a buffer, not the scalar value of the template overload.
             if (helper.Name == "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j" && helper.IntArgs == 4 &&
-                IntAt(n, 2) is { } data && candidates.TryGetValue(data, out TypeSig? payload) &&
+                IntAt(n, 2) is { } rawData && UnparkedMemoryAddress(rawData) is { } data &&
+                candidates.TryGetValue(data, out TypeSig? payload) &&
                 IntAt(n, 3) is { } width && RuntimeFieldType(field).Key == payload.Key && SizeMatchesWholeType(width, payload))
                 anchored.Add(data);
         }
@@ -116,7 +132,7 @@ public sealed partial class HirBuilder
             // Whole-size block operations and metadata field accesses do not take this unsafe shortcut.
             if (type.ContainsGenericParameter && (type is GenericParamSig || type.IsValueType) &&
                 nodes.Any(n => n.Op is Op.Load or Op.Store && n.In.Length > 0 &&
-                    MetadataAddress(n.In[0], out Node? basis, out _) && ReferenceEquals(basis, address)))
+                    MetadataAddress(n.In[0], out Node? basis, out _) && ReferenceEquals(UnparkedMemoryAddress(basis!), address)))
                 continue;
             HVar variable = _h.NewLocal(type, "generic");
             variable.AddressTaken = true;
@@ -140,9 +156,17 @@ public sealed partial class HirBuilder
         return RuntimeSizeOf(size);
     }
 
+    private Node UnparkedMemoryAddress(Node address)
+    {
+        var seen = new HashSet<Node>();
+        while (seen.Add(address) && _refLoads.TryGetValue(address, out Node? source)) address = source;
+        return address;
+    }
+
     /// <summary>Metadata names a buffer's storage type without evaluating a call or reading program data.</summary>
     private TypeSig? ProvenMemoryType(Node address)
     {
+        address = UnparkedMemoryAddress(address);
         if (_sem.TryGetValue(address, out Sem? bound))
         {
             if (bound is SRef reference) return reference.Type;

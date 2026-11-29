@@ -24,7 +24,8 @@ public sealed partial class HirBuilder
     /// before translation. The method's own descriptor is one too: code of a generic class that has a try
     /// statement keeps it in the frame, and reads what it calls on its type arguments through the copy.
     /// </summary>
-    private bool IsBoundReference(Node n) => _sem.TryGetValue(n, out Sem? s) && (s is SRef || (s is SMethod && !NoParkedDescriptors));
+    private bool IsBoundReference(Node n) => _genericFrameAddresses.Contains(n) ||
+        _sem.TryGetValue(n, out Sem? s) && (s is SRef || (s is SMethod && !NoParkedDescriptors));
 
     private const long ReferenceTargets = 1L << 40;
 
@@ -313,6 +314,8 @@ public sealed partial class HirBuilder
                 }
             }
         }
+        // A partial fixed point cannot prove which address a load sees on every incoming path.
+        if (changed) return;
 
         var spillTarget = new Dictionary<Node, long>();
         foreach (var list in events.Values)

@@ -965,6 +965,7 @@ public sealed partial class HirBuilder
         // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
         // neither a cast type nor a place.
         var reach = new Cfg(_fn);
+        _cfg = reach;
         foreach (CastFact cast in _l.Normalization.Casts)
         {
             if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
