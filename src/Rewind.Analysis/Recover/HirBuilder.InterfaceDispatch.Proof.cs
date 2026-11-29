@@ -15,12 +15,12 @@ internal static class RetainedInterfaceSearchProof
 
     internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind)
     {
-        if (dispatch is not { Op: Op.Call, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
+        if (dispatch is not { Dead: false, Op: Op.Call, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
             dispatch.In.Length == 0 || ci.Slots.Count != dispatch.In.Length ||
             ci.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
             ci.Slots[0].Kind != ArgSlotKind.Target ||
-            dispatch.In[0] is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } pointer ||
-            pointer.In[0] is not { Op: Op.Phi, Type: VT.I64, In.Length: 2, Block: { } owner } entry ||
+            dispatch.In[0] is not { Dead: false, Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } pointer ||
+            pointer.In[0] is not { Dead: false, Op: Op.Phi, Type: VT.I64, In.Length: 2, Block: { } owner } entry ||
             !ReferenceEquals(owner, join) || !join.Phis.Contains(entry) || join.Preds.Count != 2 ||
             layout.InterfaceOffsets != 0xB0 || layout.InterfaceOffsetsCount != 0x12E ||
             layout.VTable != 0x138 || layout.VTableEntrySize != 16) return null;
@@ -28,8 +28,8 @@ internal static class RetainedInterfaceSearchProof
         for (int arm = 0; arm < 2; arm++)
         {
             Node result = entry.In[arm];
-            if (result is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
-                result.In[0] is not { Op: Op.Call, Block: { } slow, Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } lookupInfo } lookup ||
+            if (result is not { Dead: false, Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
+                result.In[0] is not { Dead: false, Op: Op.Call, Block: { } slow, Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } lookupInfo } lookup ||
                 kind(lookupInfo.Target) != HelperKind.InterfaceInvokeDataEntry ||
                 !ReferenceEquals(join.Preds[arm], slow) || !JumpTo(slow, join) ||
                 lookupInfo.Slots.Count != 3 || lookup.In.Length != 3 ||
@@ -60,23 +60,37 @@ internal static class RetainedInterfaceSearchProof
                 !Remaining(latch, header, slow, out Node remaining) ||
                 !ReferenceEquals(remaining.Block, header) || !header.Phis.Contains(remaining) ||
                 !header.Preds.Contains(latch)) continue;
-            Block start = header.Preds.Single(p => !ReferenceEquals(p, latch));
-            Node? count = PhiInput(remaining, start), step = PhiInput(remaining, latch);
-            if (count == null || step == null || count.Type != remaining.Type || !ReferenceEquals(step.Block, latch) || !Increment(step, remaining, -1) ||
-                !NotEqualBranch(start, count, 0, header, slow) ||
-                !SameSet(slow.Preds, [start, latch]) ||
+            Block preheader = header.Preds.Single(p => !ReferenceEquals(p, latch));
+            Node? count = PhiInput(remaining, preheader), step = PhiInput(remaining, latch);
+            if (count == null || step == null || count.Type != remaining.Type ||
+                count.Type is not (VT.I32 or VT.I64) || !ReferenceEquals(step.Block, latch) ||
+                !Increment(step, remaining, -1)) continue;
+
+            // Some compilers defer the table load until the count is known nonzero.
+            // Accept exactly that single-entry, single-successor preheader; do not walk
+            // through arbitrary blocks or move either load across the count branch.
+            Block start = preheader;
+            if (!NotEqualBranch(start, count, 0, header, slow))
+            {
+                if (preheader.Preds.Count != 1 || !JumpTo(preheader, header)) continue;
+                start = preheader.Preds[0];
+                if (!NotEqualBranch(start, count, 0, preheader, slow)) continue;
+            }
+            bool split = !ReferenceEquals(start, preheader);
+            if (!SameSet(slow.Preds, [start, latch]) ||
                 !UnsignedCount(count, klass, layout.InterfaceOffsetsCount, out Node countLoad) ||
                 !ReferenceEquals(countLoad.Block, start) || !ReferenceEquals(klass.Block, start) ||
-                !Cursor(cursor, header, start, latch, klass, layout.InterfaceOffsets, out Node table)) continue;
-            if (!ReferenceEquals(table.Block, start) ||
-                new[] { start, header, latch, fast, slow, join }.Distinct().Count() != 6 ||
-                new[] { start, header, latch, fast, slow }.Any(b => b.Scope != join.Scope)) continue;
+                !Cursor(cursor, header, preheader, latch, klass, layout.InterfaceOffsets, out Node table) ||
+                !ReferenceEquals(table.Block, preheader)) continue;
+            Block[] region = split ? [start, preheader, header, latch, fast, slow, join] :
+                [start, header, latch, fast, slow, join];
+            if (region.Distinct().Count() != region.Length || region.Any(b => b.Scope != join.Scope)) continue;
 
             // Keep an immutable search snapshot: no call, store or other effect is accepted
             // between the object's class read and dispatch, except the original miss helper.
             if (!OnlySearch(header) || !OnlySearch(latch) || !OnlySearch(fast) ||
                 !OnlySearch(slow, lookup) || !PureSlice(start, klass, null) ||
-                !PureSlice(join, null, dispatch) ||
+                (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch) ||
                 !ReferenceEquals(pointer.Block, join) || join.Nodes.IndexOf(pointer) < 0 ||
                 join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch)) continue;
             return new Match(receiver, iface, slot, entry, lookup, pointer, header, start, latch, fast);
@@ -132,19 +146,38 @@ internal static class RetainedInterfaceSearchProof
             LoadAt(pointer, klass, tableOffset, VT.I64))
         { table = pointer; return true; }
 
-        // LoopValues may express the same pointer induction as base + 8 + index*16.
-        if (!WithoutConstant(cursor, 8, out Node sum)) return false;
-        if (sum is not { Op: Op.Add, Type: VT.I64, In.Length: 2 }) return false;
-        for (int side = 0; side < 2; side++)
+        // LoopValues may associate the same pointer induction either as
+        // (table + index*16) + 8 or as (table + 8) + index*16. Match those exact
+        // 64-bit expressions without stripping a sign extension or narrowing cast.
+        if (!IndexedCursor(cursor, out Node loopPointer, out Node index) ||
+            !LoadAt(loopPointer, klass, tableOffset, VT.I64)) return false;
+        if (index is { Op: Op.ZExt, Type: VT.I64, In.Length: 1 } && index.In[0].Type == VT.I32)
+            index = index.In[0];
+        else if (index.Type != VT.I64) return false;
+        if (index.Op != Op.Phi || index.Type is not (VT.I32 or VT.I64) ||
+            !ReferenceEquals(index.Block, header) || PhiInput(index, start) is not { IsConst: true, UImm: 0 } initialIndex ||
+            initialIndex.Type != index.Type || PhiInput(index, latch) is not { } advancedIndex ||
+            !ReferenceEquals(advancedIndex.Block, latch) || !Increment(advancedIndex, index, 1)) return false;
+        table = loopPointer; return true;
+    }
+
+    private static bool IndexedCursor(Node cursor, out Node table, out Node index)
+    {
+        table = index = null!;
+        if (cursor is not { Op: Op.Add, Type: VT.I64, In.Length: 2 }) return false;
+        if (WithoutConstant(cursor, 8, out Node sum) &&
+            sum is { Op: Op.Add, Type: VT.I64, In.Length: 2 })
         {
-            Node loopPointer = sum.In[side];
-            if (!LoadAt(loopPointer, klass, tableOffset, VT.I64) || !Scaled16(sum.In[1 - side], out Node index)) continue;
-            if (index is { Op: Op.ZExt, Type: VT.I64, In.Length: 1 }) index = index.In[0];
-            if (index.Op != Op.Phi || index.Type is not (VT.I32 or VT.I64) ||
-                !ReferenceEquals(index.Block, header) || PhiInput(index, start) is not { IsConst: true, UImm: 0 } ||
-                PhiInput(index, latch) is not { } advancedIndex || !ReferenceEquals(advancedIndex.Block, latch) || !Increment(advancedIndex, index, 1)) continue;
-            table = loopPointer; return true;
+            for (int side = 0; side < 2; side++)
+                if (sum.In[side] is { Op: Op.Load, Type: VT.I64 } pointer &&
+                    Scaled16(sum.In[1 - side], out index))
+                { table = pointer; return true; }
         }
+        for (int side = 0; side < 2; side++)
+            if (cursor.In[side] is { Op: Op.Add, Type: VT.I64 } baseWithBias &&
+                WithoutConstant(baseWithBias, 8, out Node pointer) &&
+                Scaled16(cursor.In[1 - side], out index))
+            { table = pointer; return true; }
         return false;
     }
 

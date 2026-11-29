@@ -1144,6 +1144,13 @@ public sealed partial class HirBuilder
                 offset += k * IrBuilder.SImm(n);
                 continue;
             }
+            // A previously emitted element pointer is the native SSA snapshot. Expanding it again
+            // would reread its pointer/index producers after intervening stores or calls.
+            if (k == 1 && HasPointerElementSnapshot(n))
+            {
+                Term(n, k);
+                continue;
+            }
             // Multiples are followed inward only through full-width arithmetic: a 32-bit product wraps before
             // it is widened, so what is inside it does not distribute.
             bool wide = n.Type == VT.I64 && budget > 0;
@@ -1972,8 +1979,23 @@ public sealed partial class HirBuilder
                 HExpr p = e;
                 if (a.Index != null)
                 {
-                    HExpr scaled = IntValue(StripExtension(a.Index));
-                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    HExpr scaled;
+                    if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && a.Index.Type == VT.I64)
+                    {
+                        // Native pointer arithmetic uses the extended index. Narrowing before the
+                        // multiply changes its address when an Int32 product overflows.
+                        scaled = DeclaredPointerIndex(IntValue(a.Index));
+                        if (scaled.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
+                            return new PUnknown("pointer index has no exact 64-bit integer meaning");
+                        if (a.Scale != 1)
+                            scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, scaled.Type)) { Type = scaled.Type };
+                    }
+                    else
+                    {
+                        scaled = IntValue(StripExtension(a.Index));
+                        if (a.Scale != 1)
+                            scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    }
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
                 if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
@@ -2670,7 +2692,11 @@ public sealed partial class HirBuilder
             switch (place)
             {
                 case PLocation loc:
-                    if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig) return new SVal(pointer);
+                    if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig pointerType)
+                    {
+                        RecordPointerElementSnapshot(n, a, pointerType);
+                        return new SVal(pointer);
+                    }
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
                     return new SUnboxed(u.Object);

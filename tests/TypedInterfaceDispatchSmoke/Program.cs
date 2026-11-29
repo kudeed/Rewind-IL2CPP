@@ -7,11 +7,13 @@ using Rewind.Runtime;
 internal static class Program
 {
     private static int _checks;
+    internal static int Checks => _checks;
     internal static void Check(bool value, string message)
     { _checks++; if (!value) throw new InvalidOperationException(message); }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();
         HMethod pairBody = Accepted(pair, "pair"); positive++;

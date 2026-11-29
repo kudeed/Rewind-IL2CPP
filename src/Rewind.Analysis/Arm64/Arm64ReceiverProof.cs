@@ -175,6 +175,12 @@ public static class Arm64ReceiverProof
                 case A64Op.Ubfm or A64Op.Sbfm:
                     if (i.Rn == register) return false;
                     kill = i.Rd == register; break;
+                // These fully decoded moves touch only the FP/SIMD bank.
+                // A v0/s0/d0 destination does not overwrite incoming GP x0.
+                // Keep scanning until an actual GP kill; do not allow the
+                // catch-all Vector operation or any unknown encoding here.
+                case A64Op.VMov or A64Op.Movi or A64Op.FMov or A64Op.FMovImm:
+                    break;
                 // GP -> SIMD copies/conversions read Rn, never GP Rd.
                 // SIMD register numbers overlap GP numbers; treating a vector
                 // destination as a GP write would falsely prove a kill.

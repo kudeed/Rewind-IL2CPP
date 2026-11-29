@@ -11,7 +11,7 @@ using Rewind.Runtime;
 using Rewind.Binary;
 using Rewind.Metadata;
 
-internal enum TailShape { Simple, Transitive, AlreadyCorrect, ReadsThis, WrongTransfer, EffectfulReceiver, Store, Call, Protected, NotTail }
+internal enum TailShape { Simple, Transitive, AlreadyCorrect, ReadsThis, WrongTransfer, EffectfulReceiver, Store, Call, Protected, NotTail, SimdCopies, SimdGpRead }
 
 internal static class Program
 {
@@ -19,13 +19,24 @@ internal static class Program
     internal static void Check(bool condition, string message)
     { _checks++; if (!condition) throw new InvalidOperationException(message); }
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--simd-native-evidence")
+        {
+            SimdReceiverCases.CheckNativeEvidence(args[1]);
+            Console.WriteLine($"SIMD_RECEIVER_NATIVE_PASS checks={_checks}");
+            return 0;
+        }
+        bool simdOnly = args.Length is 1 or 2 && args[0] == "--simd-only";
+        if (args.Length != 0 && !simdOnly) throw new ArgumentException("Expected no arguments, --simd-only [native-evidence-path] or --simd-native-evidence <path>");
+        SimdReceiverCases.Run();
+        if (simdOnly && args.Length == 2) SimdReceiverCases.CheckNativeEvidence(args[1]);
+        TailShape[] shapes = simdOnly ? [TailShape.SimdCopies, TailShape.SimdGpRead] : Enum.GetValues<TailShape>();
         int runtime = 0;
-        foreach (TailShape kind in Enum.GetValues<TailShape>())
+        foreach (TailShape kind in shapes)
         {
             var test = new TailFixture(kind);
-            bool restored = kind is TailShape.Simple or TailShape.Transitive or TailShape.AlreadyCorrect;
+            bool restored = kind is TailShape.Simple or TailShape.Transitive or TailShape.AlreadyCorrect or TailShape.SimdCopies;
             Node original = test.Call.In[0];
             for (int pass = 0; pass < 2; pass++)
             {
@@ -48,7 +59,7 @@ internal static class Program
             using var emitted = new TailEmission(test, body);
             runtime += emitted.Run();
         }
-        Console.WriteLine($"RETAINED_GUARD_TAIL_PASS checks={_checks} shapes={Enum.GetValues<TailShape>().Length} runtime_cases={runtime}");
+        Console.WriteLine($"{(simdOnly ? "SIMD_RECEIVER" : "RETAINED_GUARD_TAIL")}_PASS checks={_checks} shapes={shapes.Length} runtime_cases={runtime}");
         return 0;
     }
 }
@@ -110,6 +121,13 @@ internal sealed class TailFixture
             Put(ReceiverFixture.Target + 4, 0xD65F03C0u);
             Put(0x2500, 0xD2800000u); Put(0x2504, 0xD65F03C0u);
             f.Image.FunctionTable.Add(new FunctionRange(0x2500, 0x2508, 0));
+        }
+        if (kind is TailShape.SimdCopies or TailShape.SimdGpRead)
+        {
+            Put(ReceiverFixture.Target, 0x4EA01C08u); // mov v8.16b, v0.16b
+            Put(ReceiverFixture.Target + 4, kind == TailShape.SimdGpRead ? 0x9E670008u : 0x6F00E400u);
+            Put(ReceiverFixture.Target + 8, 0xD2800000u); // actual x0 overwrite
+            Put(ReceiverFixture.Target + 12, 0xD65F03C0u);
         }
         if (kind == TailShape.Protected)
         { Guard.Scope = 0; Continuation.Scope = 0; f.Function.TryRegions.Add(new TryRegionInfo { Index = 0 }); }

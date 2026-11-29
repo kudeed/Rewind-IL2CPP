@@ -707,6 +707,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         private readonly InlineFolding _owner;
         /// <summary>Where the site statement being compared stands in the block, and the method's statement it is compared with.</summary>
         public int At, Position;
+        private int _pointerAddressDepth;
 
         public Unifier(InlineFolding owner, Template template, List<HStmt> site, Counts counts)
         {
@@ -731,6 +732,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             Given = Given,
             At = At,
             Position = Position,
+            _pointerAddressDepth = _pointerAddressDepth,
             Loose = Loose,
             Working = Working,
             Order = [.. Order],
@@ -906,6 +908,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         {
             if (method == null || site == null) return method == null && site == null;
             if (Given != null && site is HLocal { Variable: var named } && Given.TryGetValue(named, out HExpr? standing)) return Expression(method, standing);
+            if (_pointerAddressDepth != 0 && _owner._currentHir is { } caller &&
+                InlinePointerIndexes.Argument(method, site, _method, caller, Site, At, _owner.Model.Sigs) is { } index &&
+                method is HConv { Operand: HArg parameter })
+                return Expression(parameter, index);
             switch (method)
             {
                 case HArg { Index: < 0 }:
@@ -985,7 +991,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HAddressOf addr:
                     return site is HAddressOf sa && Expression(addr.Target, sa.Target);
                 case HDeref d:
-                    return site is HDeref sd && Expression(d.Pointer, sd.Pointer);
+                    if (site is not HDeref sd) return false;
+                    _pointerAddressDepth++;
+                    try { return Expression(d.Pointer, sd.Pointer); }
+                    finally { _pointerAddressDepth--; }
                 case HUnary u:
                     return site is HUnary su && u.Op == su.Op && Expression(u.Operand, su.Operand);
                 case HBinary b:
@@ -1065,8 +1074,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         if (Disabled) return;
         MethodDef current = method.Method;
         MethodDef? outer = _current;
+        HMethod? outerHir = _currentHir;
         HashSet<MethodDef>? outerBarred = _barred;
         _current = current;
+        _currentHir = method;
         _barred = pipeline.BarredFor(current);
         try
         {
@@ -1076,12 +1087,14 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         finally
         {
             _current = outer;
+            _currentHir = outerHir;
             _barred = outerBarred;
         }
     }
 
     /// <summary>The method whose statements are being looked at (null outside Run).</summary>
     private MethodDef? _current;
+    private HMethod? _currentHir;
     /// <summary>The methods that one must not be written as a call of.</summary>
     private HashSet<MethodDef>? _barred;
     private static readonly bool NoStoredBehind = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_STORED_BEHIND") != null;

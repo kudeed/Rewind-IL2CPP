@@ -1894,6 +1894,7 @@ public sealed partial class HirBuilder
                 if (v.Expr is HField) _fieldTemps[t] = (HField)v.Expr;
                 var assign = new HAssign(new HLocal(t) { Type = t.Type }, v.Expr);
                 Emit(assign, n.Addr);
+                RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
                 _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
                 break;

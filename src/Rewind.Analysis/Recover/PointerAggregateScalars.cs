@@ -108,7 +108,7 @@ public sealed partial class HirBuilder
         {
             // Retain the actual 64-bit index, including signed/unsigned extension.
             // Multiplying its stripped Int32 form would wrap before pointer addition.
-            HExpr index = Value(address.Index);
+            HExpr index = DeclaredPointerIndex(Value(address.Index));
             if (index.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 }) return null;
             HExpr bytes = new HBinary(HBinaryOp.Mul, index, new HConst(address.Scale, index.Type)) { Type = index.Type };
             at = new HBinary(HBinaryOp.Add, at, bytes) { Type = type };
