@@ -81,6 +81,7 @@ public sealed partial class A64Lifter : IMachineLifter
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
         _gates.Clear();
+        _nativeCallBlock = null;
         _landings.Clear();
         _decided.Clear();
         _deferredConditions.Clear();
@@ -685,7 +686,7 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private const int SpeculativeStackSlots = 4;
 
-    private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget)
+    private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget, in A64Instruction instruction)
     {
         var inputs = new List<Node>();
         if (indirectTarget != null)
@@ -718,6 +719,7 @@ public sealed partial class A64Lifter : IMachineLifter
             Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4 + 1));
         }
         for (int s = 0; s < SpeculativeStackSlots; s++) Add(new ArgSlot(ArgSlotKind.Stack, s));
+        foreach (int s in WrittenOutgoingStackWords(instruction)) Add(new ArgSlot(ArgSlotKind.Stack, s));
         return inputs.ToArray();
     }
 
@@ -778,7 +780,7 @@ public sealed partial class A64Lifter : IMachineLifter
             info.Indirect = true;
             indirect = X(i.Rn);
         }
-        Node[] inputs = CaptureArguments(info, shape, indirect);
+        Node[] inputs = CaptureArguments(info, shape, indirect, i);
         Node call = _b.Raw(tail ? Op.TailCall : Op.Call, VT.None, inputs);
         call.Aux = info;
         if (!tail) AfterCall(call, shape, returns);
@@ -795,6 +797,7 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private void LiftBlock(Block block, A64Block raw)
     {
+        _nativeCallBlock = (block, raw);
         int count = raw.Instructions.Count;
         for (int k = 0; k < count; k++)
         {
