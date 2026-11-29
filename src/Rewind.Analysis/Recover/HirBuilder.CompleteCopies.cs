@@ -7,36 +7,75 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    // A receiver can nominate declarations; neither its type nor a signature/size match accepts one.
-    // Every survivor is checked against the entire registered body before the call target changes.
-    private CallTarget? ReceiverBodyCopy(Node call, ulong address)
+    // A receiver, the lexical caller and already typed arguments can nominate declarations;
+    // none identifies a target. Every survivor must match the complete registered body, with
+    // initialization/null-check gates and all ambiguous matches rejected by the same proof.
+    private CallTarget? NominalBodyCopy(Node call, ulong address)
     {
         if (_m.Image.Arch != CpuArch.Arm64 || !_p.OwnTranslation || _p.Translations != 1 ||
-            _p.CheckingCopies || _p.NamedVerifier == null || IntAt(call, 0) is not { } first) return null;
-        TypeSig? receiver = Peek(first) switch
+            _p.CheckingCopies || _p.NamedVerifier == null) return null;
+        ulong size = _p.SizeBound(address);
+        if (size is 0 or > 32768) return null;
+        var receiverTypes = new HashSet<TypeDef>();
+        var staticOwners = new HashSet<TypeDef>();
+        bool Chain(TypeDef? first, HashSet<TypeDef> into)
         {
-            SVal { Type: { } type } when IsReference(type) => type,
-            SRef { Type: { IsValueType: true } type } => type,
-            SVal { Type: ByRefSig { ElementType: { IsValueType: true } type } } => type,
-            _ => null,
-        };
-        if (receiver?.Definition is not { } declaration || receiver.ContainsGenericParameter ||
-            declaration.GenericParameters.Length != 0) return null;
-
-        var candidates = new List<MethodDef>();
-        var seen = new HashSet<TypeDef>();
-        for (TypeDef? type = declaration; type != null; type = type.BaseType?.Definition)
-        {
-            if (!seen.Add(type) || seen.Count > 16 || type.GenericParameters.Length != 0) return null;
-            foreach (MethodDef method in type.Methods)
+            var seen = new HashSet<TypeDef>();
+            for (TypeDef? type = first; type != null; type = type.BaseType?.Definition)
             {
-                if (method.IsStatic || !CompleteBodyIdentity.Eligible(method)) continue;
-                MethodAbi abi = _p.Abi.For(method, [], []);
-                if (!abi.Known || abi.This is not { Position: 0 } || !CopyInputsPresent(call, abi)) continue;
-                candidates.Add(method);
-                // A truncated candidate set could conceal another equally valid declaration.
-                if (candidates.Count > 64) return null;
+                if (!seen.Add(type) || seen.Count > 16 || type.GenericParameters.Length != 0) return false;
+                into.Add(type);
             }
+            return true;
+        }
+        if (IntAt(call, 0) is { } first)
+        {
+            TypeSig? receiver = Peek(first) switch
+            {
+                SVal { Type: { } type } when IsReference(type) => type,
+                SRef { Type: { IsValueType: true } type } => type,
+                SVal { Type: ByRefSig { ElementType: { IsValueType: true } type } } => type,
+                _ => null,
+            };
+            if (receiver is { ContainsGenericParameter: false, Definition: { } declaration } &&
+                declaration.GenericParameters.Length == 0 && !Chain(declaration, receiverTypes)) return null;
+        }
+        staticOwners.UnionWith(receiverTypes);
+        // A copied static helper has no receiver. In particular its first argument can be another
+        // class or the first word of a struct: looking only at r0's instance methods loses it entirely.
+        var lexical = new HashSet<TypeDef>();
+        for (TypeDef? type = _method.DeclaringType; type != null; type = type.DeclaringType)
+        {
+            if (!lexical.Add(type) || lexical.Count > 8) return null;
+            if (type.GenericParameters.Length == 0 && !Chain(type, staticOwners)) return null;
+        }
+        for (int position = 0; position < _fn.Regs.IntArgs.Length; position++)
+        {
+            if (IntAt(call, position) is not { } input) continue;
+            TypeSig? type = Peek(input) switch { SVal value => value.Type, SRef reference => reference.Type, _ => null };
+            if (type is ByRefSig referenceType) type = referenceType.ElementType;
+            if (type is PointerSig pointer) type = pointer.ElementType;
+            if (type is PrimitiveSig || type is not { ContainsGenericParameter: false, Definition: { } definition } ||
+                definition.GenericParameters.Length != 0) continue;
+            if (!Chain(definition, staticOwners) || staticOwners.Count > 32) return null;
+        }
+
+        var candidates = new HashSet<MethodDef>();
+        foreach (TypeDef owner in receiverTypes.Concat(staticOwners).Distinct())
+        foreach (MethodDef method in owner.Methods)
+        {
+            if (!(method.IsStatic ? staticOwners.Contains(owner) : receiverTypes.Contains(owner)) ||
+                !CompleteBodyIdentity.Eligible(method)) continue;
+            ulong listed = _p.SizeBound(method.Address);
+            // The verifier has the same absolute bound. A cheap necessary size condition avoids
+            // scheduling whole-body questions for large unrelated methods in a nominated owner.
+            if (listed is 0 or > 32768 || size > 2 * listed + 32 || listed > 2 * size + 32) continue;
+            MethodAbi abi = _p.Abi.For(method, [], []);
+            if (!abi.Known || abi.UsesFullGenericSharing ||
+                (!method.IsStatic && abi.This is not { Position: 0 }) || !CopyInputsPresent(call, abi)) continue;
+            candidates.Add(method);
+            // Never accept from a truncated set: another eligible declaration may be ambiguous.
+            if (candidates.Count > 256) return null;
         }
         MethodDef? found = null;
         foreach (MethodDef method in candidates)
