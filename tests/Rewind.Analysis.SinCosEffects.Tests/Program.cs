@@ -14,9 +14,9 @@ using Rewind.Model;
 using HostRuntime = System.Runtime.CompilerServices.RuntimeHelpers;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
-// Exercises the actual private effect callbacks and the existing byte-range splitter. No lifter, HIR builder,
-// native recovery, Unity or historical test suite is invoked. The memory oracle only interprets this fixture's IR.
-internal static class Program
+// Exercises the actual private effect callbacks and byte-range passes. The incremental Modf group also
+// checks tiny CALL+RET fixtures through the real lifters. No game recovery, Unity or historical suite is invoked.
+internal static partial class Program
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private const ulong SinF = 0x1000, SinD = 0x1010, UnknownKind = 0x1020, UnknownTarget = 0x1030;
@@ -38,12 +38,13 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.SequenceEqual(["--guard-child"])) return GuardChild();
+        if (args.SequenceEqual(["--modf-guard-child"])) return ModfGuardChild();
         string? report = null;
         var selected = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] is not ("--group" or "--report" or "--journal") || i + 1 >= args.Length)
-                throw new ArgumentException("Usage: sincos-effects [--group effects,stack,cfg,aliases,reject,disabled] [--report file] [--journal jsonl]");
+                throw new ArgumentException("Usage: sincos-effects [--group effects,stack,cfg,aliases,reject,disabled,modf-effects] [--report file] [--journal jsonl]");
             string option = args[i], value = args[++i];
             if (option == "--group") selected.UnionWith(value.Split(',', StringSplitOptions.RemoveEmptyEntries));
             else if (option == "--report") report = value;
@@ -53,7 +54,8 @@ internal static class Program
         var groups = new (string Id, Action Run)[]
         {
             ("effects", EffectMap), ("stack", StackLifetime), ("cfg", BranchLifetimes),
-            ("aliases", OutputAliases), ("reject", ConservativeBoundaries), ("disabled", DisabledGate)
+            ("aliases", OutputAliases), ("reject", ConservativeBoundaries), ("disabled", DisabledGate),
+            ("modf-effects", ModfEffects)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown --group name");
         if (Environment.GetEnvironmentVariable("REWIND_NO_HELPER_EXTENTS") != null)
@@ -76,7 +78,7 @@ internal static class Program
         {
             suite = "sincos-output-effects", run_id = RunId, assertions, groups = results,
             analysis_binary_sha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(typeof(MethodPipeline).Assembly.Location))),
-            scope = "Only SinCos effect/stack fixtures; no historical suites, Unity, or native recovery. Group journal appends across retries."
+            scope = "Selected scalar-output effect/stack fixtures and tiny synthetic Modf lifter cases; no game recovery, Unity, or historical suite reruns. Group journal appends across retries."
         };
         string json = JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true });
         Console.WriteLine(json);
@@ -112,6 +114,7 @@ internal static class Program
     private sealed class Effects
     {
         public MethodPipeline Pipeline { get; }
+        public ProgramAnalysis Analysis { get; }
         public AbiCase Abi { get; }
         public Effects(AbiCase abi)
         {
@@ -124,9 +127,14 @@ internal static class Program
             var helpers = new Helpers();
             helpers.Add(SinF, Helpers.Classify("sincosf")!);
             helpers.Add(SinD, Helpers.Classify("sincos")!);
+            helpers.Add(ModF, Helpers.Classify("modff")!);
+            helpers.Add(ModD, Helpers.Classify("modf")!);
+            helpers.Add(ModUnknownPrecision, new HelperInfo(HelperKind.Modf, 2, false, true, "unknown-precision"));
             helpers.Add(UnknownKind, new HelperInfo(HelperKind.None, 0, false, false, "unclassified"));
             var layouts = new LayoutCalculator(model);
             var analysis = (ProgramAnalysis)HostRuntime.GetUninitializedObject(typeof(ProgramAnalysis));
+            Analysis = analysis;
+            Set(analysis, "_shapes", new Dictionary<ulong, CallShape?>());
             Backing(analysis, "Model", model); Backing(analysis, "Helpers", helpers); Backing(analysis, "Layouts", layouts);
             Backing(analysis, "Abi", abi.Registers == RegisterModel.Arm64 ? (CallingConvention)new Aapcs64Abi(model, layouts) : new Win64Abi(model, layouts));
             // A cached empty resolution exercises the real unknown-target callback without loading an ELF or

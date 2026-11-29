@@ -51,3 +51,11 @@ dotnet tests/Rewind.Analysis.SinCosEffects.Tests/bin/Release/net10.0/Rewind.Anal
 ```
 
 After the new suite passes, the integrator recovers only `AssetKits.ParticleImage.ParticleData::Simulate` once, using the already archived pre-change output for comparison. The native check must verify a Vector3 argument at `Internal_FromEulerRad`, preserved Quaternion/HFA returns, and no new method problems. This runner does not perform that recovery or claim it has passed.
+
+## Incremental Modf effects group
+
+`--group modf-effects` selects only the new Modf regression (153 assertions expected); it does not rerun the historical SinCos groups. Build this project with `-p:RewindBinaryDir=<central CLI output>` and run the resulting DLL with a new `--report`/`--journal` path. The same production output must supply `Rewind.Analysis.dll`, `Rewind.Core.dll`, and `Iced.dll`; no project reference rebuilds production.
+
+The group checks the real `ProgramAnalysis.ShapeOf` and A64/X64 lifters on four tiny CALL+RET fixtures (float/double on each ABI), then tests the shared extent/write-only proof with reordered captured slots. It exercises `StackPromotion` on an output immediately below four saved registers: the old unbounded callback retains a 36/40-byte frame, while the proven output retains only its 4/8-byte local and preserves the four restored values and helper output read.
+
+Negative cases keep wrong integer positions, stack slots, narrow pointers, missing precision metadata, contradictory widths, duplicate/missing lanes or slots, extra unproven integer inputs, indirect/unknown targets, and intrinsics unbounded. A fresh child process checks `REWIND_NO_HELPER_EXTENTS`. No game `MakeProgram`/`Recover`, alias registration, Unity run, or older test group is performed. The independently scheduled two-body native diagnostic remains the integration owner's responsibility.

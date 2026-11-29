@@ -11,5 +11,6 @@
   <ItemGroup>
     <Reference Include="Rewind.Analysis"><HintPath>$(RewindBinaryDir)/Rewind.Analysis.dll</HintPath></Reference>
     <Reference Include="Rewind.Core"><HintPath>$(RewindBinaryDir)/Rewind.Core.dll</HintPath></Reference>
+    <Reference Include="Iced"><HintPath>$(RewindBinaryDir)/Iced.dll</HintPath></Reference>
   </ItemGroup>
 </Project>

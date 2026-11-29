@@ -1221,7 +1221,8 @@ public sealed class MethodPipeline
         if (position < 0) return false;
         CallTarget target = _program.Resolve(info.Target);
         if (target.Helper != null)
-            return SinCosOutputExtent(call, info, inputIndex, target.Helper, out bool separateOutputs) > 0 && separateOutputs;
+            return (SinCosOutputExtent(call, info, inputIndex, target.Helper, out bool separateOutputs) > 0 && separateOutputs) ||
+                   ModfOutputExtent(call, info, inputIndex, target.Helper) > 0;
         if (!target.IsManaged) return false;
         bool all = true, any = false;
         void Consider(MethodDef method, MethodAbi abi)
@@ -1238,6 +1239,38 @@ public sealed class MethodPipeline
         foreach (MethodDef m in target.Methods) Consider(m, _program.Abi.For(m, [], []));
         foreach (MethodInst inst in target.Insts) Consider(inst.Method, _program.Abi.For(inst));
         return any && all;
+    }
+
+    /// <summary>
+    /// modf[f](x, &whole) writes exactly one scalar without reading the output memory. Win64 shares argument
+    /// positions, so its pointer is r1; AArch64 allocates the floating argument independently, leaving r0.
+    /// Require a complete scalar signature and its matching captured lanes: a default/missing precision,
+    /// stale integer register, duplicate slot or incomplete call cannot grant a bounded memory effect.
+    /// </summary>
+    private int ModfOutputExtent(Node call, CallInfo info, int inputIndex, HelperInfo helper)
+    {
+        if (NoHelperExtents || helper.Kind != HelperKind.Modf || helper.FloatArgs != 1 || helper.IntArgs != 2 ||
+            !helper.ReturnsValue || helper.NoReturn || info.Indirect || info.Intrinsic != null ||
+            call.Op is not (Op.Call or Op.TailCall) || inputIndex < 0 || inputIndex >= call.In.Length ||
+            info.Slots.Count != call.In.Length)
+            return -1;
+        int pointer = _program.Abi.Regs.SharedPositions ? 1 : 0;
+        int lanes = helper.IsDouble ? 2 : 1;
+        if (call.In.Length != lanes + 1 ||
+            info.Slots[inputIndex] != new ArgSlot(ArgSlotKind.IntReg, pointer) || call.In[inputIndex].Type != VT.I64)
+            return -1;
+        int seen = 0;
+        for (int i = 0; i < call.In.Length; i++)
+        {
+            if (i == inputIndex) continue;
+            ArgSlot slot = info.Slots[i];
+            if (slot.Kind != ArgSlotKind.FloatReg || slot.Index < 0 || slot.Index >= lanes || call.In[i].Type != VT.I32)
+                return -1;
+            int bit = 1 << slot.Index;
+            if ((seen & bit) != 0) return -1;
+            seen |= bit;
+        }
+        return seen == (1 << lanes) - 1 ? lanes * 4 : -1;
     }
 
     /// <summary>
@@ -1614,10 +1647,8 @@ public sealed class MethodPipeline
         {
             int written = SinCosOutputExtent(call, info, inputIndex, target.Helper, out _);
             if (written > 0) return written;
-            // modf(x, &whole) writes the whole part there, one number as wide as x, and nothing else. (Without a
-            // bound, the address of a pasted Math.Round's local reached the whole frame, and nothing on the stack
-            // became a value: the registers a catch handler saves stayed stores, of what it cannot know.)
-            if (!NoHelperExtents && target.Helper.Kind == HelperKind.Modf && position == 1) return target.Helper.IsDouble ? 8 : 4;
+            written = ModfOutputExtent(call, info, inputIndex, target.Helper);
+            if (written > 0) return written;
             return HelperReads(call, info, target.Helper.Kind, position);
         }
 
