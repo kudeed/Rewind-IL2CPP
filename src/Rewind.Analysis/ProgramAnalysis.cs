@@ -732,7 +732,7 @@ public sealed class ProgramAnalysis
     public CallShape? ShapeOf(ulong address)
     {
         if (_shapes.TryGetValue(address, out CallShape? cached)) return cached;
-        CallShape? shape = null;
+        CallShape? shape = null, candidateCapture = null;
         HelperInfo? helper = Helpers.At(address);
         if (helper is { Kind: HelperKind.MathFunction })
         {
@@ -790,6 +790,8 @@ public sealed class ProgramAnalysis
         else
         {
             bool conflict = false;
+            var candidateSlots = new HashSet<ArgSlot>();
+            int candidateCount = 0;
             void Merge(MethodAbi abi)
             {
                 if (!abi.Known)
@@ -798,6 +800,8 @@ public sealed class ProgramAnalysis
                     return;
                 }
                 CallShape s = ShapeFrom(abi);
+                if (s.Slots != null) candidateSlots.UnionWith(s.Slots);
+                candidateCount = Math.Max(candidateCount, s.Count);
                 if (shape == null) shape = s;
                 else if (!SameShape(shape, s)) conflict = true;
                 else if (shape.Returns != s.Returns) shape.Returns = CallReturn.Unknown;
@@ -805,7 +809,11 @@ public sealed class ProgramAnalysis
             CallTarget target = Resolve(address);
             foreach (MethodDef m in target.Methods) Merge(Abi.For(m, [], []));
             foreach (MethodInst inst in target.Insts) Merge(Abi.For(inst));
-            if (conflict) shape = null;
+            if (conflict)
+            {
+                shape = null;
+                candidateCapture = AmbiguousArm64Capture(candidateSlots, candidateCount);
+            }
             // The implementation of an internal call takes no trailing MethodInfo.
             else if (shape != null && target.Forwarded && shape.Count > 0)
                 shape = new CallShape
@@ -822,9 +830,35 @@ public sealed class ProgramAnalysis
             shape = new CallShape { Count = invoker.Count, IsFloat = new bool[count], IsDouble = new bool[count], Returns = CallReturn.Unknown };
             for (int k = 0; k < 4; k++) shape.IsFloat[k] = shape.IsDouble[k] = invoker.FloatIn[k];
         }
+        shape ??= candidateCapture;
         if (shape != null && shape.Slots == null && !Abi.Regs.SharedPositions) shape = SeparateCounters(shape);
         _shapes[address] = shape;
         return shape;
+    }
+
+    /// <summary>
+    /// Conflicting signatures do not justify choosing an ABI, but their known stack locations still
+    /// have to survive lifting. The ordinary unknown-target capture stops after four stack words.
+    /// Keep its full register/return capture and add every stack word any known candidate needs.
+    /// </summary>
+    private CallShape? AmbiguousArm64Capture(HashSet<ArgSlot> candidates, int count)
+    {
+        if (!ReferenceEquals(Abi.Regs, RegisterModel.Arm64) ||
+            !candidates.Any(s => s.Kind == ArgSlotKind.Stack && s.Index >= 4)) return null;
+        var slots = new List<ArgSlot>();
+        for (int r = 0; r <= 8; r++) slots.Add(new ArgSlot(ArgSlotKind.IntReg, r));
+        for (int v = 0; v < 8; v++)
+        {
+            slots.Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4));
+            slots.Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4 + 1));
+        }
+        for (int i = 0; i < 4; i++) candidates.Add(new ArgSlot(ArgSlotKind.Stack, i));
+        slots.AddRange(candidates.Where(s => s.Kind == ArgSlotKind.Stack && s.Index >= 0).OrderBy(s => s.Index));
+        return new CallShape
+        {
+            Count = count, Slots = slots, Returns = CallReturn.Unknown,
+            IntResults = 2, FloatResults = 4,
+        };
     }
 
     /// <summary>
