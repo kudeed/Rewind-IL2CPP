@@ -300,6 +300,7 @@ public sealed partial class HirBuilder
     private Sem BinarySem(Node n)
     {
         if (ArrayAddressArithmetic(n) is { } arrayArithmetic) return arrayArithmetic;
+        if (ReferenceOrTruth(n) is { } referenceTruth) return referenceTruth;
         HBinaryOp op = n.Op switch
         {
             Op.Add => HBinaryOp.Add,
@@ -619,9 +620,9 @@ public sealed partial class HirBuilder
         if (n.Op is Op.CmpEq or Op.CmpNe)
         {
             if (IsBool(right.Type) && left is HConst) (left, right) = (right, left);
-            if (IsBool(left.Type) && right is HConst { Value: int zeroOrOne } && zeroOrOne is 0 or 1)
+            if (IsBool(left.Type) && right is HConst { Value: 0 or 1 or 0L or 1L } truthConstant)
             {
-                bool wantTrue = (n.Op == Op.CmpNe) == (zeroOrOne == 0);
+                bool wantTrue = (n.Op == Op.CmpNe) == (truthConstant.Value is 0 or 0L);
                 return new SVal(wantTrue ? left : new HUnary(HUnaryOp.LogicalNot, left) { Type = _bool });
             }
         }

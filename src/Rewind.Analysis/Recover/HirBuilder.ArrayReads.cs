@@ -15,6 +15,9 @@ public sealed partial class HirBuilder
     private Sem WideArrayRead(Node load, HElement first, TypeSig elementType, int elementSize)
     {
         int size = load.Type.Bytes();
+        // A pre-build peek may discover the complete range before the ordinary use-count plan.
+        // Selection here is safe only before emission or at this native load, never at a later use.
+        if (!_building || ReferenceEquals(_node, load)) _materialize.Add(load);
         string? why = null;
         if (first.Array.Type is not SzArraySig array || array.ElementType.Key != elementType.Key ||
             first.Type?.Key != elementType.Key)
@@ -29,7 +32,8 @@ public sealed partial class HirBuilder
         else if (!_materialize.Contains(load))
             why = "wide array read has no planned complete snapshot";
         else if (!RepeatableArrayOperand(first.Array) || !RepeatableArrayOperand(first.Index) ||
-                 first.Index.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 })
+                 first.Index.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                     Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U })
             why = "wide array read would repeat an unproved address computation";
         if (why != null)
         {
@@ -42,14 +46,46 @@ public sealed partial class HirBuilder
         for (int offset = 0; offset < size; offset += elementSize)
         {
             int next = offset / elementSize;
-            // HBinary.Add emits ordinary unchecked integer addition. Keep index+1 in the array access;
-            // no clamp, mask, fallback or swallowed null/bounds exception is introduced.
+            // Keep the native index width, including a saved 64-bit displacement. Every lane is read
+            // now; no clamp, masked index, or swallowed null/bounds exception is introduced.
+            TypeSig indexType = first.Index.Type!;
+            HExpr step = BitsOf(indexType) == 64 ? new HConst((long)next, indexType) : new HConst(next, indexType);
             HExpr index = next == 0 ? first.Index
-                : new HBinary(HBinaryOp.Add, first.Index, new HConst(next, _int)) { Type = _int };
+                : new HBinary(HBinaryOp.Add, first.Index, step) { Type = indexType };
             parts.Add(new Part(offset, elementSize,
                 new HElement { Array = first.Array, Index = index, Type = elementType }));
         }
         return new SParts(parts, size);
+    }
+
+    // At the native load, an already bound array base identifies a complete primitive range even
+    // when the load has just one immediate consumer. Do not evaluate unknown descriptors/loads while
+    // deciding: this only selects the existing materializer, and LoadSem still proves the full address.
+    private bool NeedsCompleteArraySnapshot(Node load)
+    {
+        if (load.Op != Op.Load || load.In.Length != 1 || _materialize.Contains(load) || !IsUsed(load) ||
+            load.Type.Bytes() is not (2 or 4 or 8)) return false;
+        var seen = new HashSet<Node>();
+        TypeSig? Element(Node value, int depth)
+        {
+            if (depth > 24 || !seen.Add(value)) return null;
+            if (_sem.TryGetValue(value, out Sem? bound))
+                return bound switch
+                {
+                    SArrayAddress address => address.ArrayType.ElementType,
+                    SVal { Type: SzArraySig array } => array.ElementType,
+                    SNewObject { Type: SzArraySig array } => array.ElementType,
+                    _ => null,
+                };
+            if (value.Type != VT.I64 || value.Op is not (Op.Add or Op.Sub) || value.In.Length != 2) return null;
+            return Element(value.In[0], depth + 1) ?? Element(value.In[1], depth + 1);
+        }
+        TypeSig? element = Element(load.In[0], 0);
+        if (element is not PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+                Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.Char or Il2CppTypeEnum.I4 or
+                Il2CppTypeEnum.U4 or Il2CppTypeEnum.R4 } ||
+            _p.Layouts.SizeOf(element) is not { Known: true, Size: 1 or 2 or 4 } size) return false;
+        return load.Type.Bytes() > size.Size && load.Type.Bytes() % size.Size == 0;
     }
 
     /// <summary>
