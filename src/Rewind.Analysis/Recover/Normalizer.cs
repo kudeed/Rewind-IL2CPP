@@ -58,6 +58,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         NormalizeInitializationGuards();
         NormalizeRgctxInitializationGuards();
         NormalizeMetadataInitializerInputs();
+        NormalizeMetadataInitializerResults();
         CanonicalizeSlotLoads();
         ApplyReplacements();
         // GOT/metadata addressing may only now be literal. Retry before structural folding erases
