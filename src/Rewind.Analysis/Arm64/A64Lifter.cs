@@ -39,11 +39,23 @@ public sealed partial class A64Lifter : IMachineLifter
 
     public IReadOnlyDictionary<string, int> UnsupportedCounts => _unsupported;
 
-    public A64Lifter(ILiftContext context)
+    private readonly bool _captureAbiState;
+
+    public A64Lifter(ILiftContext context) : this(context, captureAbiState: false) { }
+
+    // An equivalence check observes the preserved machine state before applying any managed signature.
+    // Ordinary recovery retains the original return shape and does not create these extra SSA reads.
+    internal A64Lifter(ILiftContext context, bool captureAbiState)
     {
         _ctx = context;
         _image = context.Image;
+        _captureAbiState = captureAbiState;
     }
+
+    internal static readonly int[] AbiPreservedVariables =
+        [VarSp, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+         VarV + 32, VarV + 33, VarV + 36, VarV + 37, VarV + 40, VarV + 41, VarV + 44, VarV + 45,
+         VarV + 48, VarV + 49, VarV + 52, VarV + 53, VarV + 56, VarV + 57, VarV + 60, VarV + 61];
 
     /// <summary>The flags a conditional compare leaves: the inner comparison's when Cond held, the immediate nzcv otherwise.</summary>
     private sealed record CondFlags(Node Cond, Node Inner, int Nzcv);
@@ -799,11 +811,15 @@ public sealed partial class A64Lifter : IMachineLifter
         }
     }
 
-    private Node[] ReturnValues() =>
-    [
-        Var(0), Lane(0, 0), Lane(0, 1),
-        Var(1), Lane(1, 0), Lane(1, 1), Lane(2, 0), Lane(2, 1), Lane(3, 0), Lane(3, 1),
-    ];
+    private Node[] ReturnValues()
+    {
+        Node[] values =
+        [
+            Var(0), Lane(0, 0), Lane(0, 1),
+            Var(1), Lane(1, 0), Lane(1, 1), Lane(2, 0), Lane(2, 1), Lane(3, 0), Lane(3, 1),
+        ];
+        return _captureAbiState ? [..values, ..AbiPreservedVariables.Select(Var)] : values;
+    }
 
     private bool LiftTerminator(in A64Instruction ins, A64Block raw, Block block)
     {
