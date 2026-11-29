@@ -8,6 +8,10 @@ public sealed partial class A64Lifter
 {
     private const int PadProofBudget = 256, PadJoinBudget = 128, PadProofBlocks = 48;
     private readonly record struct PadPosition(Block Block, int Index);
+    private readonly record struct PadCopyValue(int Source, bool Low32, ulong Constant)
+    {
+        public PadCopyValue Narrow() => Source < 0 ? this with { Constant = (uint)Constant } : this with { Low32 = true };
+    }
 
     /// <summary>
     /// Two complete landing-pad prefixes implement the same transition to their shared handler.
@@ -116,10 +120,49 @@ public sealed partial class A64Lifter
             finally { active.Remove(pair); }
         }
 
-        // The unwinder supplies the wrapper and selector. Other scratch registers and NZCV are not inputs.
+        // The unwinder supplies the wrapper and the exact positive LSDA selector. Different pads may
+        // copy these to preserved registers in a different order, or copy that selector with W rather
+        // than X registers. Compare the resulting register states before the first observable effect.
+        // This does not commute loads, calls or arithmetic and does not discard a live register value.
         var initial = PadCallClobbers();
         initial.Remove(0); initial.Remove(1);
-        if (!Compare(new(primary, 0), new(alternate, 0), initial)) return false;
+        PadCopyValue Seed(int register, bool other) => register == 1
+            ? new(-1, false, (ulong)primarySelector)
+            : new(register + (other && initial.Contains(register) ? 64 : 0), false, 0);
+        bool Prefix(ref PadPosition at, bool other, HashSet<Block> visited, Dictionary<int, PadCopyValue> values)
+        {
+            while (true)
+            {
+                if (!Normalize(ref at, visited)) return false;
+                A64Instruction instruction = rawOf[at.Block].Instructions[at.Index];
+                byte source;
+                if (instruction.SetFlags || instruction.Rd >= A64Instruction.Zr) return true;
+                if (instruction.Op == A64Op.Orr && instruction.Rn == A64Instruction.Zr &&
+                    instruction.Shift == A64Shift.Lsl && instruction.Amount == 0)
+                    source = instruction.Rm;
+                else if (instruction.Op == A64Op.AddImm && instruction.Imm == 0)
+                    source = instruction.Rn;
+                else return true;
+                if (source == A64Instruction.Sp) return true;
+                PadCopyValue value = source == A64Instruction.Zr ? new(-1, false, 0)
+                    : values.TryGetValue(source, out var copied) ? copied : Seed(source, other);
+                values[instruction.Rd] = instruction.Is64 ? value : value.Narrow();
+                at = at with { Index = at.Index + 1 };
+            }
+        }
+        var leftCopies = new Dictionary<int, PadCopyValue>();
+        var rightCopies = new Dictionary<int, PadCopyValue>();
+        var leftStart = new PadPosition(primary, 0);
+        var rightStart = new PadPosition(alternate, 0);
+        if (!Prefix(ref leftStart, false, leftSeen, leftCopies) ||
+            !Prefix(ref rightStart, true, rightSeen, rightCopies)) return false;
+        for (int register = 0; register < A64Instruction.Zr; register++)
+        {
+            PadCopyValue left = leftCopies.TryGetValue(register, out var a) ? a : Seed(register, false);
+            PadCopyValue right = rightCopies.TryGetValue(register, out var b) ? b : Seed(register, true);
+            if (left == right) initial.Remove(register); else initial.Add(register);
+        }
+        if (!Compare(leftStart, rightStart, initial)) return false;
         // No unmatched private effects may hide behind a successfully compared partial prefix.
         return primaryReach.Except(alternateReach).All(leftSeen.Contains) &&
                alternateReach.Except(primaryReach).All(rightSeen.Contains);
