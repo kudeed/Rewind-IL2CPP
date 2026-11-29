@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -39,7 +40,7 @@ internal static class Program
                 case "--group": selected.UnionWith(args[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries)); break;
                 case "--journal": journal = args[i + 1]; break;
                 case "--report": report = args[i + 1]; break;
-                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics --journal file.jsonl --report file.json");
+                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics,metadata-derived-delta --journal file.jsonl --report file.json");
             }
         }
         if (journal == null) throw new ArgumentException("--journal is required; successful groups are never rerun for the same binaries/fixture.");
@@ -53,7 +54,8 @@ internal static class Program
         string key = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
         var groups = new (string Id, Action Run)[]
         {
-            ("raw-proof", RawProof), ("receiver-selection", ReceiverSelection), ("call-semantics", CallSemantics)
+            ("raw-proof", RawProof), ("receiver-selection", ReceiverSelection), ("call-semantics", CallSemantics),
+            ("metadata-derived-delta", MetadataDerivedDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var passed = new HashSet<string>();
@@ -152,7 +154,7 @@ internal static class Program
         public TypeSig Bool => Model.Sigs.Primitive(Il2CppTypeEnum.Boolean);
         public TypeSig Void => Model.Sigs.Primitive(Il2CppTypeEnum.Void);
 
-        public Fixture(bool staticCaller = false, bool otherCaller = false)
+        public Fixture(bool staticCaller = false, bool otherCaller = false, bool derivedCaller = false)
         {
             var md = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null, [typeof(byte[]), typeof(int), typeof(int)], null)!
                 .Invoke([new byte[32], 39, 3900]);
@@ -167,7 +169,9 @@ internal static class Program
             Forwarder = Method(Owner, "Forwarder", 0x1300, Int); Image.Code(0x1300, 0x17ffffc0); // b ReadsThis, forwarding x0
             BranchReads = Method(Owner, "BranchReads", 0x1400, Int); Image.Code(0x1400, 0x34000061, 0x528000e0, 0xd65f03c0, 0xd65f03c0);
             Unknown = Method(Owner, "Unknown", 0x1500, Int); Image.Code(0x1500, 0xffffffff, 0xd65f03c0);
-            Caller = Method(otherCaller ? Other : Owner, "Caller", 0x1600, Int, staticCaller); Image.Code(0x1600, 0x52800020, 0xd65f03c0);
+            TypeDef callerType = derivedCaller ? Type("Derived") : otherCaller ? Other : Owner;
+            if (derivedCaller) callerType.BaseType = Owner.Sig;
+            Caller = Method(callerType, "Caller", 0x1600, Int, staticCaller); Image.Code(0x1600, 0x52800020, 0xd65f03c0);
             SideEffect = Method(Owner, "SideEffect", 0x1700, Int, true); Image.Code(0x1700, 0x52800060, 0xd65f03c0);
             VoidIgnored = Method(Owner, "VoidIgnored", 0x1800, Void); Image.Code(0x1800, 0xd65f03c0); // untouched x0 is not a void return
             CheckedCaller = Method(Owner, "CheckedCaller", 0x1900, Int); Image.Code(0x1900, 0x52800040, 0xd65f03c0);
@@ -201,7 +205,8 @@ internal static class Program
                 Analysis.Abi.For(method, [], []), landingPad, range ?? Analysis.RangeOf(method.Address), Image)!;
         public bool Closed(CallTarget target, MethodDef? method = null) => (bool)Invoke(null, Proof, "ClosedTarget", target, method ?? Ignored)!;
 
-        public (HMethod H, HBlock Block, HCall Call, HirBuilder Builder, Node NativeCall, HExpr? CheckedOwner) Build(HExpr stale, MethodDef? target = null, bool checkedReceiver = false, bool heldLocal = false)
+        public (HMethod H, HBlock Block, HCall Call, HirBuilder Builder, Node NativeCall, HExpr? CheckedOwner) Build(HExpr stale, MethodDef? target = null, bool checkedReceiver = false, bool heldLocal = false,
+            Action<Function, Node, IDictionary>? setup = null)
         {
             target ??= Ignored;
             var fn = new Function { Address = Caller.Address, End = Caller.Address + 8, Regs = RegisterModel.Arm64 };
@@ -222,6 +227,7 @@ internal static class Program
             var meanings = (IDictionary)Get(builder, "_sem")!;
             object Sem(HExpr expression) => Activator.CreateInstance(SVal, All, null, [expression], null)!;
             meanings[old] = Sem(stale);
+            setup?.Invoke(fn, old, meanings);
             var h = (HMethod)Get(builder, "_h")!;
             var hb = new HBlock { Id = 0 }; h.Blocks.Add(hb);
             HExpr? checkedOwner = null;
@@ -246,6 +252,87 @@ internal static class Program
             HCall result = hb.Statements.OfType<HEval>().Select(e => e.Expression).OfType<HCall>().Last();
             return (h, hb, result, builder, call, checkedOwner);
         }
+    }
+
+    private static void MetadataDerivedDelta()
+    {
+        var klass = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.SKlass")!;
+        (HMethod H, HBlock Block, HCall Call, HirBuilder Builder, Node NativeCall, HExpr? CheckedOwner) Build(
+            Fixture f, MethodDef? target = null, bool checkedReceiver = false, Op kind = Op.SlotValue,
+            bool resolved = true, bool mismatch = false, TypeSig? metadataType = null)
+        {
+            TypeSig type = metadataType ?? f.Owner.Sig;
+            return f.Build(new HConst(17, f.Int), target, checkedReceiver, setup: (function, node, meanings) =>
+            {
+                node.Op = kind; node.Imm = 0x1080;
+                if (kind == Op.Load) node.In = [function.NewNode(Op.Param, VT.I64, null)];
+                if (resolved)
+                    ((ConcurrentDictionary<ulong, MetadataUsage?>)Get(f.Model, "_usageCache")!)[0x1080] =
+                        new MetadataUsage(UsageKind.TypeInfo, type.Definition?.Index ?? 0) { Type = mismatch ? f.Other.Sig : type };
+                meanings[node] = Activator.CreateInstance(klass, All, null, [type], null)!;
+            });
+        }
+
+        var derived = new Fixture(derivedCaller: true); var result = Build(derived);
+        Check(result.Call.ReceiverUnused && ReferenceEquals(result.Call.UnusedReceiverTarget, derived.Ignored) &&
+            result.Call.This is HArg { Index: -1 } own && ReferenceEquals(own.Type, derived.Owner.Sig) && result.H.Problems.Count == 0,
+            "Exact metadata capture plus a closed derived this uses the original nonvirtual target without manufacturing a class-pointer receiver");
+        Check(result.NativeCall.In[0].Op == Op.SlotValue && result.NativeCall.In[0].Imm == 0x1080 &&
+            result.Block.Statements.OfType<HEval>().Count() == 1,
+            "The native metadata capture remains intact and introduces no extra managed evaluation");
+
+        var deeper = new Fixture(derivedCaller: true);
+        TypeDef middle = deeper.Type("Middle"); middle.BaseType = deeper.Owner.Sig; deeper.Caller.DeclaringType.BaseType = middle.Sig;
+        Check(Build(deeper).Call.ReceiverUnused, "Each actual closed base edge supports a transitive widening");
+        var same = new Fixture(); Check(Build(same).Call.ReceiverUnused, "A verified metadata slot also works with the already-supported exact current class");
+        var zero = new Fixture(derivedCaller: true);
+        Check(zero.Build(new HConst(null, zero.Model.Sigs.Primitive(Il2CppTypeEnum.Object))).Call.ReceiverUnused,
+            "The same closed derived-this proof also fixes zeroed receiver captures in the affected caller family");
+
+        void Reject(Fixture f, string why, MethodDef? target = null, Op kind = Op.SlotValue,
+            bool resolved = true, bool mismatch = false, TypeSig? metadataType = null)
+        {
+            var refused = Build(f, target, kind: kind, resolved: resolved, mismatch: mismatch, metadataType: metadataType);
+            Check(!refused.Call.ReceiverUnused && refused.H.Problems.Count != 0, why);
+        }
+        Reject(new Fixture(derivedCaller: true), "A class-looking SlotValue without metadata resolution keeps its gap", resolved: false);
+        Reject(new Fixture(derivedCaller: true), "Cached semantic class and independently resolved metadata type must be identical", mismatch: true);
+        Reject(new Fixture(derivedCaller: true), "A potentially throwing class load is not discarded as a constant metadata capture", kind: Op.Load);
+        var reads = new Fixture(derivedCaller: true);
+        Reject(reads, "The newly admitted metadata capture still needs the full native unused-this proof", target: reads.ReadsThis);
+        Reject(new Fixture(otherCaller: true), "An unrelated current this cannot stand in for the target's declaring class");
+        Reject(new Fixture(staticCaller: true, derivedCaller: true), "A static caller has no current this to widen");
+        var cyclic = new Fixture(derivedCaller: true);
+        cyclic.Caller.DeclaringType.BaseType = cyclic.Other.Sig; cyclic.Other.BaseType = cyclic.Caller.DeclaringType.Sig;
+        Reject(cyclic, "A cyclic base chain cannot establish a path to the target class");
+        var generic = new Fixture(derivedCaller: true);
+        TypeDef open = generic.Type("GenericBase`1"); open.GenericParameters = [new GenericParam { Position = 0, Name = "T", OwnerType = open }];
+        open.BaseType = generic.Owner.Sig; generic.Caller.DeclaringType.BaseType = generic.Model.Sigs.GenericInst(open, [generic.Int]);
+        Reject(generic, "This narrow widening does not infer through a generic base substitution");
+        var openSlot = new Fixture(derivedCaller: true);
+        TypeDef openClass = openSlot.Type("OpenClass`1"); openClass.GenericParameters = [new GenericParam { Position = 0, Name = "T", OwnerType = openClass }];
+        Reject(openSlot, "A bare generic TypeInfo is not a closed metadata capture", metadataType: openClass.Sig);
+        var checkedCase = new Fixture(derivedCaller: true); var checkedResult = Build(checkedCase, checkedReceiver: true);
+        Check(!checkedResult.Call.ReceiverUnused && ReferenceEquals(checkedResult.Call.This, checkedResult.CheckedOwner),
+            "A real checked receiver still takes precedence over the newly recognized stale metadata slot");
+
+        var emitter = new AssemblyEmitter(derived.Model); emitter.Build();
+        var bodyEmitter = new BodyEmitter(emitter, derived.Model);
+        Check(bodyEmitter.Emit(derived.Ignored, Body(derived.Ignored, new HReturn(new HConst(7, derived.Int)))) == null &&
+            bodyEmitter.Emit(derived.Caller, Body(derived.Caller, new HReturn(result.Call))) == null,
+            "The exact-base HArg annotation emits a valid derived caller through the existing proof contract");
+        var instructions = emitter[derived.Caller].Body.Instructions;
+        Check(instructions.Count(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference m && m.Name == "Ignored") == 1 &&
+            !instructions.Any(i => i.OpCode == OpCodes.Callvirt || i.OpCode == OpCodes.Castclass || i.OpCode == OpCodes.Newobj),
+            "Derived this widens without a runtime cast, allocation or added callvirt null check");
+        var bridge = new MethodDefinition("InvokeDerivedOnNull", CMethodAttributes.Public | CMethodAttributes.Static,
+            emitter[derived.Caller].Module.TypeSystem.Int32);
+        emitter[derived.Caller.DeclaringType].Methods.Add(bridge);
+        var il = bridge.Body.GetILProcessor(); il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Call, emitter[derived.Caller]); il.Emit(OpCodes.Ret);
+        using var stream = new MemoryStream(); emitter.Assemblies[derived.AssemblyModel].Write(stream);
+        var loaded = System.Reflection.Assembly.Load(stream.ToArray());
+        Check((int)loaded.GetType("Fixture.Derived", true)!.GetMethod("InvokeDerivedOnNull")!.Invoke(null, null)! == 7,
+            "The emitted derived-to-base direct chain preserves the proved no-read behavior even with null this");
     }
 
     private static void RawProof()

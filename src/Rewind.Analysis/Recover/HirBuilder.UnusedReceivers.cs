@@ -147,7 +147,7 @@ public sealed partial class HirBuilder
 
     /// <summary>
     /// A stale non-object in the this register is not the receiver of an instance method. For an exact,
-    /// closed direct target, an unused entry register permits a receiver of the same declaring class to
+    /// closed direct target, an unused entry register permits a receiver of that class or a closed subclass to
     /// stand in its place. The current managed this is such a value even when null, because the resulting
     /// HCall explicitly retains the native direct-call semantics. Existing checked receivers take priority.
     /// </summary>
@@ -167,6 +167,13 @@ public sealed partial class HirBuilder
         Sem? meaning = old == null ? null : Peek(old);
         HExpr? oldValue = meaning switch { SVal v => v.Expr, SHalf h => h.Whole, _ => null };
         TypeSig? actual = oldValue?.Type;
+        // The compiler can leave a statics-initialization class pointer in the unused this register.
+        // Accept only a normalized, exactly resolved metadata slot: a runtime header/heap load may throw
+        // or have other observations and cannot be discarded merely because it also denotes a class.
+        bool metadata = old is { Op: Op.SlotValue, Type: VT.I64 } && meaning is SKlass klass &&
+            UnusedReceiverProof.ClosedSignature(klass.Type) &&
+            _m.ResolveUsageSlot(old.UImm) is { Kind: UsageKind.TypeInfo, Type: { } slotType } &&
+            ReferenceEquals(klass.Type, slotType);
         // Ordinary typed receivers, wrapper objects and independently checked casts keep the existing policy.
         if (actual != null && (IsAssignable(actual, expected) || IsReferenceWrapper(actual))) return false;
         if (old != null && CheckedClassHere(old) is { } checkedType && IsAssignable(checkedType, expected)) return false;
@@ -177,19 +184,16 @@ public sealed partial class HirBuilder
             ReferenceEquals(_block.Nodes[at], call) &&
             TestedType(old) is { Definition: { IsInterface: false, IsValueType: false } } tested &&
             UnusedReceiverProof.ClosedSignature(tested) && IsAssignable(tested, expected)) return false;
-        if (actual == null && old is not null && old.Op != Op.Undef && !old.IsConstValue(0)) return false;
+        if (actual == null && old is not null && old.Op != Op.Undef && !old.IsConstValue(0) && !metadata) return false;
 
         bool unused = NativeReceiverUnused(method, abi);
-        bool ownClass = !_method.IsStatic && _method.Name != ".ctor" &&
-            _method.GenericParameters.Length == 0 && _l.ClassArguments.Length == 0 && _l.MethodArguments.Length == 0 &&
-            ReferenceEquals(_method.DeclaringType, method.DeclaringType) &&
-            ReferenceEquals(_abi.This?.Type, expected);
+        bool ownClass = OwnReceiverHasClosedBase(expected);
         // Atoms were already evaluated. A pending ordinary call/allocation can be retained explicitly.
         // Other deferred expressions (notably nullable field/pointer reads) are not silently discarded;
         // existing generic "pure" folding is too broad to guarantee their exceptional effects here.
         bool atom = oldValue is HConst or HArg or HLocal;
         bool effect = meaning is SVal && (oldValue is HCall or HNewObject or HNewArray) && !IsPure(oldValue);
-        bool noValue = old == null || old.Op == Op.Undef || old.IsConstValue(0);
+        bool noValue = old == null || old.Op == Op.Undef || old.IsConstValue(0) || metadata;
         if (!unused || !ownClass || !(atom || effect || noValue))
         {
             Problem(UnkeptReceiver);
@@ -203,8 +207,28 @@ public sealed partial class HirBuilder
         // Keep a pending call/allocation before the managed arguments, exactly where evaluating the old
         // receiver would have executed it. Already materialized atoms need no extra evaluation statement.
         if (effect) Emit(new HEval(Value(old!)), call.Addr);
+        // Widen the existing this to its proved base class. This needs no runtime cast or allocation,
+        // and keeps the exact declaring type required by the direct-call proof's output contract.
         receiver = new HArg(-1) { Type = expected };
         direct = true;
         return true;
+    }
+
+    private bool OwnReceiverHasClosedBase(TypeSig expected)
+    {
+        if (_method.IsStatic || _method.Name == ".ctor" || _method.GenericParameters.Length != 0 ||
+            _l.ClassArguments.Length != 0 || _l.MethodArguments.Length != 0 ||
+            !ReferenceEquals(_abi.This?.Type, _method.DeclaringType.Sig)) return false;
+        if (ReferenceEquals(_abi.This?.Type, expected)) return true; // keep the existing exact-class case
+        // Only nongeneric class definitions along the actual base chain establish this widening.
+        // Interface compatibility, open substitutions and malformed cyclic chains do not suffice.
+        var seen = new HashSet<TypeDef>();
+        for (TypeSig? type = _abi.This?.Type; type is TypeDefSig named && seen.Count < 32; type = named.Definition.BaseType)
+        {
+            TypeDef definition = named.Definition;
+            if (!seen.Add(definition) || definition.IsValueType || definition.IsInterface || definition.GenericParameters.Length != 0) return false;
+            if (ReferenceEquals(type, expected)) return true;
+        }
+        return false;
     }
 }

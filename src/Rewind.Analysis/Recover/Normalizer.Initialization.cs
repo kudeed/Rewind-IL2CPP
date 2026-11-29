@@ -1,0 +1,231 @@
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
+using Rewind.Binary;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class Normalizer
+{
+    // This runs while the original initializer calls are still present. A loop-carried address or one
+    // is not yet a literal when RemoveInitFlagStores runs; later scalar cleanup exposes it too late.
+    private void NormalizeInitializationGuards()
+    {
+        foreach (Block guard in _fn.Blocks)
+        {
+            if (guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || guard.Succs.Count != 2 ||
+                !InitializationFlagTest(branch.In[0], out Node load, out bool nonzero, out bool lowBit)) continue;
+            Block ready = guard.Succs[nonzero ? 0 : 1], slow = guard.Succs[nonzero ? 1 : 0];
+            if (ReferenceEquals(ready, slow) || slow.Preds.Count != 1 || !ReferenceEquals(slow.Preds[0], guard)) continue;
+
+            bool proved = false;
+            if (load.Type == VT.I8 && InvariantInteger(load.In[0], out ulong flag) &&
+                program.Model.Image.SectionAt(flag) is { IsWritable: true, IsExecutable: false } section &&
+                (section.Flags & SectionFlags.ZeroFill) != 0 && program.Model.Image.IsMapped(flag, 1) &&
+                program.Model.Image.U8(flag) == 0 && program.Model.ResolveUsageSlot(flag) == null &&
+                MetadataInitializationPath(slow, ready, flag, out List<Node> stores))
+            {
+                foreach (Node store in stores) store.Dead = true;
+                proved = true;
+            }
+            else if (lowBit && load.Type is VT.I8 or VT.I16 && load.In[0] is { Op: Op.Add, In.Length: 2 } address &&
+                InvariantInteger(address.In[1], out ulong offset) && offset == (ulong)program.Klass.Bitflags)
+            {
+                // Bit zero is initialized_and_no_error. Do not replace the whole packed flag load:
+                // other consumers may inspect unrelated bits, including the next byte of an LDRH.
+                proved = ClassInitializationPath(slow, ready, address.In[0]);
+            }
+            if (!proved) continue;
+            // This proof is about this control-flow use. A shared comparison may have other consumers.
+            branch.In[0] = _b.Const(VT.I1, nonzero ? 1 : 0);
+            _result.GuardsRemoved++;
+        }
+        foreach (Block block in _fn.Blocks) block.Nodes.RemoveAll(n => n.Dead);
+    }
+
+    private bool InitializationFlagTest(Node condition, out Node load, out bool nonzero, out bool lowBit)
+    {
+        load = null!; nonzero = false; lowBit = false;
+        condition = Resolve(condition);
+        if (condition.Op is not (Op.CmpEq or Op.CmpNe) || condition.In.Length != 2) return false;
+        Node value;
+        if (condition.In[1].IsConstValue(0)) value = condition.In[0];
+        else if (condition.In[0].IsConstValue(0)) value = condition.In[1];
+        else return false;
+        nonzero = condition.Op == Op.CmpNe;
+        value = StripInitializationWidth(value);
+        if (value.Op == Op.And && value.In.Length == 2)
+        {
+            if (value.In[1].IsConstValue(1)) value = value.In[0];
+            else if (value.In[0].IsConstValue(1)) value = value.In[1];
+            else return false;
+            lowBit = true;
+        }
+        value = StripInitializationWidth(value);
+        if (value.Op != Op.Load || value.In.Length != 1) return false;
+        load = value;
+        return true;
+    }
+
+    private Node StripInitializationWidth(Node value)
+    {
+        value = Resolve(value);
+        for (int n = 0; n < 8 && value.Op is Op.ZExt or Op.SExt or Op.Trunc && value.In.Length == 1; n++)
+            value = Resolve(value.In[0]);
+        return value;
+    }
+
+    private bool MetadataInitializationPath(Block slow, Block ready, ulong flag, out List<Node> stores)
+    {
+        stores = [];
+        bool initializer = false;
+        var seen = new HashSet<Block>();
+        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        {
+            if (seen.Count == 8 || !seen.Add(block) || block.Preds.Count != 1 ||
+                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1) return false;
+            foreach (Node node in block.Nodes)
+            {
+                if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
+                if (node.Op == Op.Load)
+                {
+                    // The compiler may reload a read-only GOT entry to obtain the metadata slot address.
+                    if (!InvariantInteger(node, out _)) return false;
+                }
+                else if (node.Op == Op.Store && node.In.Length == 2 && node.In[1].Type == VT.I8 &&
+                    InvariantInteger(node.In[0], out ulong destination) && destination == flag &&
+                    InvariantInteger(node.In[1], out ulong one) && one == 1)
+                {
+                    if (!initializer) return false;
+                    stores.Add(node);
+                }
+                else if (stores.Count == 0 && IsMetadataInitializer(node)) initializer = true;
+                else return false;
+            }
+        }
+        return initializer && stores.Count != 0;
+    }
+
+    private bool ClassInitializationPath(Block slow, Block ready, Node klass)
+    {
+        bool initialized = false;
+        var seen = new HashSet<Block>();
+        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        {
+            if (seen.Count == 8 || !seen.Add(block) || block.Preds.Count != 1 ||
+                block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1) return false;
+            foreach (Node node in block.Nodes)
+            {
+                if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
+                if (node.Op == Op.Load)
+                {
+                    if (InvariantInteger(node, out _)) continue;
+                    if (node.Type == VT.I64 && InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot)) continue;
+                    return false;
+                }
+                if (initialized || HelperOf(node) != HelperKind.ClassInitSlow || IntArg(node, 0) is not { } argument ||
+                    !ReferenceEquals(Resolve(argument), Resolve(klass))) return false;
+                initialized = true;
+            }
+        }
+        return initialized;
+    }
+
+    // A direct self phi preserves a constant supplied on a real incoming edge. Arithmetic through a cycle,
+    // unequal entries, unknown leaves and mutually recursive phis are deliberately not proved here.
+    private bool InvariantInteger(Node value, out ulong result) => InvariantInteger(value, 0, [], out result);
+
+    private bool InvariantInteger(Node value, int depth, HashSet<Node> open, out ulong result)
+    {
+        result = 0;
+        value = Resolve(value);
+        if (!value.Type.IsInt() || depth > 24) return false;
+        if (value.IsConst) { result = value.UImm; return true; }
+        if (!open.Add(value)) return false;
+        try
+        {
+            if (value.Op == Op.Phi && value.Block is { } block && value.In.Length == block.Preds.Count && value.In.Length is >= 2 and <= 16)
+            {
+                bool seeded = false;
+                foreach (Node input in value.In)
+                {
+                    Node entry = Resolve(input);
+                    if (ReferenceEquals(entry, value)) continue;
+                    if (entry.Type != value.Type || !InvariantInteger(entry, depth + 1, open, out ulong incoming)) return false;
+                    if (seeded && result != incoming) return false;
+                    result = incoming; seeded = true;
+                }
+                return seeded;
+            }
+            if (value.Op is Op.ZExt or Op.SExt or Op.Trunc && value.In.Length == 1 &&
+                InvariantInteger(value.In[0], depth + 1, open, out ulong narrow))
+            {
+                int bits = value.In[0].Type.Bits();
+                if (value.Op == Op.SExt && bits > 0 && bits < 64 && (narrow & (1UL << (bits - 1))) != 0)
+                    narrow |= ~value.In[0].Type.Mask();
+                result = narrow & value.Type.Mask();
+                return true;
+            }
+            if (value.Op == Op.Add && value.In.Length == 2 &&
+                InvariantInteger(value.In[0], depth + 1, open, out ulong left) &&
+                InvariantInteger(value.In[1], depth + 1, open, out ulong right))
+            {
+                result = unchecked(left + right) & value.Type.Mask();
+                return true;
+            }
+            if (value.Op == Op.Load && value.In.Length == 1 && value.Type.Bytes() is 1 or 2 or 4 or 8 &&
+                InvariantInteger(value.In[0], depth + 1, open, out ulong address))
+            {
+                NativeImage image = program.Model.Image;
+                int bytes = value.Type.Bytes();
+                if (image.SectionAt(address) is not { IsExecutable: false } section || !image.IsMapped(address, bytes) ||
+                    section.End - address < (ulong)bytes || section.IsWritable && !image.IsReadOnlyAfterLoad(address)) return false;
+                result = bytes switch { 1 => image.U8(address), 2 => image.U16(address), 4 => image.U32(address), _ => image.U64(address) };
+                return true;
+            }
+            return false;
+        }
+        finally { open.Remove(value); }
+    }
+
+    private HashSet<ulong>? _metadataInitializerCores;
+
+    private bool IsMetadataInitializer(Node call)
+    {
+        if (call.Op != Op.Call || call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            IntArg(call, 0) is not { } argument || !InvariantInteger(argument, out ulong slot) || !IsMetadataSlot(slot)) return false;
+        if (HelperOf(call) is HelperKind.MetadataInit or HelperKind.MetadataInitInline) return true;
+        NativeImage image = program.Model.Image;
+        if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8) return false;
+        _metadataInitializerCores ??= MetadataInitializerCores();
+        if (_metadataInitializerCores.Contains(info.Target)) return true;
+        return image.SectionAt(info.Target) is { IsExecutable: true } && image.TrySpan(info.Target, 4, out _) &&
+            TryBranchTarget(image.U32(info.Target), info.Target, link: false, out ulong target) &&
+            _metadataInitializerCores.Contains(target);
+    }
+
+    private HashSet<ulong> MetadataInitializerCores()
+    {
+        var cores = new HashSet<ulong>();
+        NativeImage image = program.Model.Image;
+        foreach (var (address, helper) in program.Helpers.ByAddress)
+        {
+            if (helper.Kind != HelperKind.MetadataInit || helper.IntArgs != 1 || helper.NoReturn || !image.TrySpan(address, 20, out _)) continue;
+            // A trusted one-argument metadata wrapper: save LR; BL core; DMB ISH; restore LR; RET.
+            // x0 and the core's result pass through unchanged. A tail branch to that exact core is the
+            // same initializer without the wrapper's barrier, not an arbitrary call handed a pointer.
+            if (image.U32(address) == 0xF81F0FFE && TryBranchTarget(image.U32(address + 4), address + 4, link: true, out ulong core) &&
+                image.U32(address + 8) == 0xD5033BBF && image.U32(address + 12) == 0xF84107FE && image.U32(address + 16) == 0xD65F03C0)
+                cores.Add(core);
+        }
+        return cores;
+    }
+
+    private static bool TryBranchTarget(uint word, ulong address, bool link, out ulong target)
+    {
+        target = 0;
+        if ((word & 0xFC000000U) != (link ? 0x94000000U : 0x14000000U)) return false;
+        long displacement = ((long)(int)(word << 6) >> 6) << 2;
+        target = unchecked((ulong)((long)address + displacement));
+        return true;
+    }
+}

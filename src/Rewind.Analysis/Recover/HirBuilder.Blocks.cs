@@ -174,6 +174,122 @@ public sealed partial class HirBuilder
     private HExpr DefaultOf(TypeSig type) =>
         IsReference(type) ? new HConst(null, type) : new HTypeExpr(HTypeOp.Default, type, null) { Type = type };
 
+    private static bool ClosedBlockType(TypeSig type) =>
+        !type.ContainsGenericParameter && type is not ByRefSig &&
+        type is not TypeDefSig { Definition: { IsGenericDefinition: true } };
+
+    /// <summary>
+    /// Named values covering a constant stack range. A compiler may copy a prefix of one job from several
+    /// adjacent locals; resolving only the first local loses the rest of that range. Every byte here must
+    /// belong to a known stack object, including any padding within that object's recorded layout.
+    /// </summary>
+    private bool FrameBlockParts(Node address, int size, out List<Part> parts)
+    {
+        parts = [];
+        if (size <= 0 || StackOffsetOf(address, 0) is not int offset || (long)offset + size > int.MaxValue) return false;
+        int end = offset + size, covered = offset;
+        foreach (var (start, type) in _frameTypes.OrderBy(kv => kv.Key))
+        {
+            var (width, _, known) = _p.Layouts.SizeOf(type);
+            long limit = (long)start + Math.Max(1, width);
+            if (start >= end || limit <= offset) continue;
+            int first = Math.Max(offset, start), last = (int)Math.Min(end, limit);
+            // A gap is untyped storage, and overlapping stack objects are competing interpretations.
+            // Neither can be repaired by assigning the fields of just one interpretation.
+            if (!known || !ClosedBlockType(type) || width <= 0 || first != covered ||
+                !BlockPartsIn(new HLocal(FrameVar(start, type)) { Type = type }, type,
+                    first - start, last - first, first - offset, parts, 0)) return false;
+            covered = last;
+        }
+        return covered == end && parts.Count != 0;
+    }
+
+    /// <summary>Whole values inside a known range, keeping matching nested structs intact.</summary>
+    private bool BlockPartsIn(HExpr owner, TypeSig type, int offset, int size, int relative,
+        List<Part> parts, int depth)
+    {
+        var (width, _, known) = _p.Layouts.SizeOf(type);
+        if (depth > 8 || !known || !ClosedBlockType(type) || size <= 0 || offset < 0 ||
+            (long)offset + size > width) return false;
+        if (offset == 0 && size == width)
+        {
+            parts.Add(new Part(relative, size, owner));
+            return true;
+        }
+        if (!BlockFields(type, out FieldSlot[] fields)) return false;
+        int count = parts.Count;
+        foreach (FieldSlot slot in fields)
+        {
+            int first = Math.Max(offset, slot.Offset), last = Math.Min(offset + size, slot.Offset + slot.Size);
+            if (first >= last) continue;
+            var field = new HField { Object = owner, Field = slot.Field, DeclaringType = type, Type = slot.Type };
+            if (!BlockPartsIn(field, slot.Type, first - slot.Offset, last - first,
+                    relative + first - offset, parts, depth + 1)) return false;
+        }
+        return parts.Count != count;
+    }
+
+    private bool BlockFields(TypeSig type, out FieldSlot[] fields)
+    {
+        fields = [];
+        if (!IsStructType(type) || !ClosedBlockType(type)) return false;
+        TypeLayout layout = _p.Layouts.Of(type);
+        if (!layout.Known) return false;
+        fields = layout.Fields.OrderBy(f => f.Offset).ToArray();
+        int end = 0;
+        foreach (FieldSlot slot in fields)
+        {
+            var (width, _, known) = _p.Layouts.SizeOf(slot.Type);
+            if (!known || !ClosedBlockType(slot.Type) || width != slot.Size || slot.Size <= 0 ||
+                slot.Offset < end || (long)slot.Offset + slot.Size > layout.Size) return false;
+            end = slot.Offset + slot.Size;
+        }
+        return fields.Length != 0;
+    }
+
+    /// <summary>Refine one aggregate only when the other side needs to name its fields separately.</summary>
+    private bool SplitBlockPart(List<Part> parts, int index)
+    {
+        Part part = parts[index];
+        if (part.Value.Type is not { } type || !BlockFields(type, out FieldSlot[] fields)) return false;
+        parts.RemoveAt(index);
+        parts.InsertRange(index, fields.Select(slot => new Part(part.Offset + slot.Offset, slot.Size,
+            new HField { Object = part.Value, Field = slot.Field, DeclaringType = type, Type = slot.Type })));
+        return true;
+    }
+
+    private bool TryEmitFrameCopy(Node to, Node from, int size, ulong address)
+    {
+        if (!FrameBlockParts(to, size, out List<Part> targets) || !FrameBlockParts(from, size, out List<Part> sources)) return false;
+        int at = 0, refinements = 0;
+        while (at < targets.Count && at < sources.Count)
+        {
+            Part target = targets[at], source = sources[at];
+            if (target.Offset == source.Offset && target.Size == source.Size && target.Value.Type!.Key == source.Value.Type!.Key)
+            {
+                at++;
+                continue;
+            }
+            if (++refinements > 1024) return false;
+            bool splitTarget = SplitBlockPart(targets, at), splitSource = SplitBlockPart(sources, at);
+            if (!splitTarget && !splitSource) return false;
+        }
+        // Matching occupied ranges also proves that padding on either side is padding on the other.
+        if (at != targets.Count || at != sources.Count) return false;
+        var saved = new List<HExpr>(sources.Count);
+        foreach (Part source in sources)
+        {
+            HVar variable = _h.NewLocal(source.Value.Type!, "s");
+            var local = new HLocal(variable) { Type = variable.Type };
+            Emit(new HAssign(local, source.Value), address);
+            saved.Add(local);
+        }
+        // memcpy and memmove share the helper classification. Reading all sources first preserves both
+        // overlap directions; every location here is a field of a stack value, so no new null/bounds access.
+        for (int i = 0; i < targets.Count; i++) Emit(new HAssign(targets[i].Value, saved[i]), address);
+        return true;
+    }
+
     private void NoteFrameMisfit(Node address)
     {
         if (Eval(address) is SFrame f) FrameConflicts.Add(FrameObjectAt(f.Offset) ?? f.Offset);
@@ -203,6 +319,11 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitFill(Node toAddress, int size, ulong address, bool quiet)
     {
+        if (FrameBlockParts(toAddress, size, out List<Part> parts))
+        {
+            foreach (Part part in parts) Emit(new HAssign(part.Value, DefaultOf(part.Value.Type!)), address);
+            return true;
+        }
         Place? target = BlockPlace(toAddress, size, null);
         if (target == null)
         {
@@ -236,6 +357,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitCopy(Node toAddress, Node fromAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitFrameCopy(toAddress, fromAddress, size, address)) return true;
         Place? to = BlockPlace(toAddress, size, null), from = BlockPlace(fromAddress, size, null);
         if (to == null && from is PLocation { Type: var known } && CopiesWhole(known, size)) to = BlockPlace(toAddress, size, known);
         else if (from == null && to is PLocation { Type: var known2 } && CopiesWhole(known2, size)) from = BlockPlace(fromAddress, size, known2);
