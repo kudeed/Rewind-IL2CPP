@@ -1655,7 +1655,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private void BuildCall(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, bool isVirtual, bool tail,
         List<MethodDef>? alternatives, bool skipFirst, Node? receiverOverride = null, int shift = 0, bool listed = false, bool bufferFirst = false,
-        IReadOnlyDictionary<int, long>? fixedArguments = null)
+        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null)
     {
         MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
         bool classTold = false, methodTold = false;
@@ -1766,6 +1766,10 @@ public sealed partial class HirBuilder
                     else
                     {
                         thisExpr = Value(node);
+                        // A merged dispatch arm proves this same receiver against its own virtual slot on
+                        // every incoming edge. The common receiver local can have a wider static type.
+                        if (provedReceiverContract != null && !IsAssignable(thisExpr.Type, provedReceiverContract))
+                            thisExpr = new HTypeExpr(HTypeOp.CastClass, provedReceiverContract, thisExpr) { Type = provedReceiverContract };
                         // A struct wrapping the object (see IsReferenceWrapper): the receiver is the object.
                         if (thisExpr.Type is { } held && IsReferenceWrapper(held)) thisExpr = Coerce(thisExpr, p.Type);
                         if (Eval(node) is SNewObject) { }
@@ -2039,10 +2043,67 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>
+    /// A used scalar result of different virtual calls can be merged only when the native code pointer,
+    /// receiver and MethodInfo travel together on every edge. Their common receiver local may be object,
+    /// but the selected arm still has exactly the receiver from which that arm read its virtual slot.
+    /// </summary>
+    private bool MergedResultDispatch(Node call, Node phi, MethodDef[] ways, out Node? result, out TypeSig? returnType)
+    {
+        result = null;
+        returnType = null;
+        if (call.Op != Op.Call || call.Dead || call.Block == null || phi.Op != Op.Phi ||
+            !ReferenceEquals(phi.Block, call.Block) || phi.In.Length != ways.Length ||
+            ways.Length < 2 || ways.Length > 16 || call.Block.Preds.Count != ways.Length ||
+            !_cfg.IsReachable(call.Block) || call.Aux is not CallInfo { Indirect: true, Target: 0, Intrinsic: null, NoReturn: false } info ||
+            info.Slots.Count != call.In.Length || info.Slots.Count == 0 || info.Slots[0].Kind != ArgSlotKind.Target ||
+            info.Slots.Distinct().Count() != info.Slots.Count ||
+            info.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
+            !_uses.TryGetValue(phi, out List<Node>? users) || users.Any(u => !ReferenceEquals(u, call)) ||
+            MergedVirtualTargets(phi) is not { } resolved || !resolved.SequenceEqual(ways)) return false;
+
+        // Converting the pointer Phi into a method number is valid only for this proved call.
+        // Nested/unrelated merges, pointers/byrefs, buffers and multi-register results remain native.
+        Node? Way(Node? value, int edge) => value is { Op: Op.Phi } merge &&
+            ReferenceEquals(merge.Block, phi.Block) && merge.In.Length == ways.Length ? merge.In[edge] : value;
+        MethodAbi? first = null;
+        for (int edge = 0; edge < ways.Length; edge++)
+        {
+            MethodDef method = ways[edge];
+            if (method.DeclaringType.IsValueType || method.GenericParameters.Length != 0 ||
+                method.DeclaringType.GenericParameters.Length != 0 ||
+                Peek(phi.In[edge]) is not SVTable { MethodInfo: false } target) return false;
+            MethodAbi abi = _p.Abi.For(method, [], []);
+            if (!abi.Known || abi.Return != ReturnKind.Integer || abi.ReturnCount != 1 ||
+                abi.ReturnSize is < 1 or > 8 || abi.ReturnBuffer != null || abi.This?.Position != 0 ||
+                !ProvenCallAbi.ClosedSignature(abi.ReturnType) ||
+                !(IsReference(abi.ReturnType) || abi.ReturnType is PrimitiveSig) ||
+                abi.Params.Any(p => p.Type != null && !ProvenCallAbi.ClosedSignature(p.Type)) ||
+                !ReferenceEquals(Way(IntAt(call, 0), edge), target.Object)) return false;
+            AbiParam? descriptor = abi.Params.FirstOrDefault(p => p.Role == ParamRole.MethodInfo);
+            Node? hidden = descriptor == null ? null : Way(IntAt(call, descriptor.Position), edge);
+            if (hidden == null || Peek(hidden) is not SVTable { MethodInfo: true } named ||
+                !ReferenceEquals(named.Object, target.Object) || named.Slot != target.Slot ||
+                named.Interface?.Key != target.Interface?.Key) return false;
+            if (first != null && (abi.ReturnType.Key != first.ReturnType.Key || abi.ReturnSize != first.ReturnSize ||
+                abi.Params.Count != first.Params.Count || abi.Params.Zip(first.Params).Any(pair =>
+                    pair.First.Role != pair.Second.Role || pair.First.Pass != pair.Second.Pass ||
+                    pair.First.Position != pair.Second.Position || pair.First.Count != pair.Second.Count ||
+                    pair.First.Size != pair.Second.Size || pair.First.IsDouble != pair.Second.IsDouble ||
+                    pair.First.Role != ParamRole.This && pair.First.Type?.Key != pair.Second.Type?.Key))) return false;
+            first ??= abi;
+        }
+        var used = Projections(call).Where(p => IsUsed(p.Value)).ToArray();
+        if (used.Length != 1 || used[0].Key != CallResult.IntReturn || !used[0].Value.Type.IsInt()) return false;
+        result = used[0].Value;
+        returnType = first!.ReturnType;
+        return true;
+    }
+
+    /// <summary>
     /// The call of a merged code pointer whose ways in each picked a virtual method: a branch (or a switch) on the
     /// number of the method, each arm calling its method with the call's arguments, all meeting again after it.
     /// </summary>
-    private void EmitDispatch(Node call, HVar which, MethodDef[] methods, bool tail)
+    private void EmitDispatch(Node call, HVar which, MethodDef[] methods, bool tail, Node? result = null, TypeSig? returnType = null)
     {
         // The number is read here: the copies into it stay (see SettlePhis).
         _phiRead.Add(call.In[0]);
@@ -2055,14 +2116,34 @@ public sealed partial class HirBuilder
         }
         HBlock[] arms = methods.Select(_ => NewBlock()).ToArray();
         HBlock? join = tail ? null : NewBlock();
+        HVar? merged = result == null ? null : Temp(returnType!, result.Type);
+        bool forceResult = result != null && _materialize.Add(result);
         var chosen = new HLocal(which) { Type = _int };
         if (arms.Length == 2) Emit(new HBranch(new HCompare(HCompareOp.Eq, chosen, new HConst(0, _int)) { Type = _bool }, arms[0], arms[1]), call.Addr);
         else Emit(new HSwitch(chosen, arms[..^1], arms[^1]), call.Addr);
         for (int j = 0; j < arms.Length; j++)
         {
             _cur = arms[j];
-            BuildCall(call, methods[j], [], [], isVirtual: true, tail, null, skipFirst: false);
+            if (result != null) _sem.Remove(result);
+            BuildCall(call, methods[j], [], [], isVirtual: true, tail, null, skipFirst: false,
+                provedReceiverContract: result == null ? null : methods[j].DeclaringType.Sig);
+            if (result != null)
+            {
+                // FinishCall materializes the selected arm before its join assignment. A throwing arm
+                // never writes the result or reaches the join; no call is folded into both consumers.
+                HExpr returned = Value(result);
+                Emit(new HAssign(new HLocal(merged!) { Type = returnType }, returned), call.Addr);
+            }
             if (join != null) Emit(new HJump(join), call.Addr);
+        }
+        if (forceResult) _materialize.Remove(result!);
+        if (result != null)
+        {
+            _sem[result] = new SVal(new HLocal(merged!) { Type = returnType });
+            // This native instruction represents several methods. Do not let the last emitted arm
+            // masquerade as a single chosen callee in subsequent native-frame/effect proofs.
+            ChosenCalls.Remove(call);
+            ProvenIndirectCalls.Remove(call);
         }
         if (join != null) _cur = join;
     }
@@ -2101,8 +2182,17 @@ public sealed partial class HirBuilder
         {
             if (_dispatch.TryGetValue(targetNode, out var known))
             {
-                EmitDispatch(call, known.Which, known.Distinct, tail);
-                return;
+                if (!Projections(call).Values.Any(IsUsed))
+                {
+                    EmitDispatch(call, known.Which, known.Distinct, tail);
+                    return;
+                }
+                if (!tail && MergedResultDispatch(call, targetNode, known.Ways, out Node? result, out TypeSig? returnType))
+                {
+                    EmitDispatch(call, known.Which, known.Distinct, tail, result, returnType);
+                    return;
+                }
+                Problem("merged virtual result lost its receiver or ABI proof");
             }
             if (MergedVirtualTargets(targetNode) is { } ways)
             {
@@ -2111,8 +2201,10 @@ public sealed partial class HirBuilder
                     BuildCall(call, ways[0], [], [], isVirtual: true, tail, null, skipFirst: false);
                     return;
                 }
-                // (The calls return nothing that is used: one result made of several calls' is not built yet.)
-                if (!Projections(call).Values.Any(IsUsed))
+                // Used integer/reference results require correlated receiver/MethodInfo edges and a
+                // single compatible ABI. Other result layouts retain the conservative native fallback.
+                if (!Projections(call).Values.Any(IsUsed) ||
+                    !tail && MergedResultDispatch(call, targetNode, ways, out _, out _))
                 {
                     DispatchPhis[targetNode] = ways;
                     DispatchRefined = true;
