@@ -311,6 +311,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         changed |= RefoldTruncations();
         changed |= RejoinSplitMerges();
         changed |= UseKnownZeros();
+        changed |= FoldGuardedFrameChoices();
         changed |= FoldKnownBranches();
         changed |= RemoveUnreachable();
         DeadCode.Run(_fn);
