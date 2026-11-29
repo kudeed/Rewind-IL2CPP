@@ -11,7 +11,7 @@ public sealed partial class HirBuilder
     // all its consumers independently prove unused are left unread by the managed builder.
     private bool UnusedReceiverPhiCycle(Node root, Node at, MethodDef method, MethodAbi abi)
     {
-        if (!abi.Known || root is not { Op: Op.Phi, Type: VT.I64 } ||
+        if (!abi.Known || root.Type != VT.I64 || !IntegerFlow(root) ||
             abi.This is not { Pass: PassKind.Integer, Size: 8, Count: 1, Position: var position } ||
             abi.UsesFullGenericSharing) return false;
         int slot = _fn.Regs.IntRegisterOf(position);
