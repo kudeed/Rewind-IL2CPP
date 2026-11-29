@@ -168,7 +168,7 @@ internal static class Program
                 Node bits = Append(Function, entry, Op.And, VT.I64, flagValue, Const(Function, 1));
                 Node condition = Append(Function, entry, Op.CmpNe, VT.I1, bits, Const(Function, 0));
                 Append(Function, entry, Op.Branch, VT.None, condition);
-                Call(Function, slow, 0x1100, [Const(Function, 0x1800)], new(ArgSlotKind.IntReg, 0));
+                Call(Function, slow, 0x1100, [Const(Function, 0x1800)], new ArgSlot(ArgSlotKind.IntReg, 0));
                 Append(Function, slow, Op.Store, VT.None, Const(Function, 0x1900), Const(Function, invalidGuard ? 2 : 1, VT.I8));
                 Append(Function, slow, Op.Jump, VT.None);
                 capture = Function.NewNode(Op.Phi, VT.I64, body, flagValue, Const(Function, 1));
