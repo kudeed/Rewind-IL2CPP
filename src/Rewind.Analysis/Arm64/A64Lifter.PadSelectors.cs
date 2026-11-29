@@ -39,8 +39,11 @@ public sealed partial class A64Lifter
                         break;
                     case A64Op.Bl:
                     {
+                        if (instruction.Target == 0) break;
                         bool noReturn = NativeNoReturn.Proves(_ctx, _image, instruction.Target);
-                        if (!noReturn && (instruction.Target != _endCatch || _endCatch == 0)) break;
+                        // This is only reachability of selector facts. An ordinary direct call may
+                        // return and may throw: follow BOTH original continuations below. No argument,
+                        // memory-effect, no-throw, or call-equivalence fact follows from this check.
                         var sites = table.CallSites.Where(site => site.Start < instruction.NextAddress && instruction.Address < site.End).ToList();
                         if (sites.Count > 1 || sites.Count == 1 &&
                             (sites[0].Start > instruction.Address || sites[0].End < instruction.NextAddress)) break;
