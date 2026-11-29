@@ -95,8 +95,11 @@ public sealed partial class HirBuilder
             _ptr != 8 || node.Type != VT.I64 || node.Addr < _fn.Address || node.Addr >= _fn.End ||
             _fn.End - node.Addr < 4 || (node.Addr & 3) != 0 || !image.TrySpan(node.Addr, 4, out _))
             return false;
-        // Ordinary LDR X (unsigned immediate). IR Load alone does not prove a non-atomic read.
-        return (image.U32(node.Addr) & 0xFFC00000u) == 0xF9400000u;
+        // Ordinary LDR X or either full-width result of an offset-mode LDP X. Both pair results
+        // remain independent IR reads; only the one proved to name metadata receives this meaning.
+        // Exclude non-temporal, writeback and acquire/atomic forms: IR Load alone does not say which.
+        uint opcode = image.U32(node.Addr) & 0xFFC00000u;
+        return opcode is 0xF9400000u or 0xA9400000u;
     }
 
     private bool MetadataAddress(Node address, out Node? basis, out long offset)

@@ -210,13 +210,16 @@ internal static class Program
             };
             Check(s.Proof(s.Phi(s.Root(a), s.Root(b))) == null, "No identity invented across " + kind);
         }
-        foreach (string kind in new[] { "ordinary", "partial", "acquire", "invoker", "negative",
+        foreach (string kind in new[] { "ordinary", "ordinary-pair", "non-temporal-pair", "writeback-pair", "partial", "acquire", "invoker", "negative",
             "indexed", "overflow", "unknown-address", "dead-load", "missing-address" })
         {
             var f = new Fixture(); var s = new Scene(f); Node basis = s.Root(f.MethodSem());
             Node a = s.Read(s.Left, basis, 32), b = s.Read(s.Right, basis, 32);
             switch (kind)
             {
+                case "ordinary-pair": f.Image.Instruction(b.Addr, 0xA9400400u); break;
+                case "non-temporal-pair": f.Image.Instruction(b.Addr, 0xA8400400u); break;
+                case "writeback-pair": f.Image.Instruction(b.Addr, 0xA9C00400u); break;
                 case "partial": b.Type = VT.I32; break;
                 case "acquire": f.Image.Instruction(b.Addr, 0xC8DFFC00u); break;
                 case "invoker": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, basis, s.Constant(16)); break;
@@ -232,7 +235,7 @@ internal static class Program
             Node phi = s.Phi(a, b);
             int semantics = ((IDictionary)Get(s.Builder, "_sem")).Count;
             int nodes = s.Function.Blocks.Sum(x => x.Nodes.Count), problems = s.Hir.Problems.Count;
-            Check((s.Proof(phi) != null) == (kind == "ordinary"), "Only a full ordinary proved metadata member is merged: " + kind);
+            Check((s.Proof(phi) != null) == (kind is "ordinary" or "ordinary-pair"), "Only a full ordinary proved metadata member is merged: " + kind);
             Check(((IDictionary)Get(s.Builder, "_sem")).Count == semantics && s.Hir.Problems.Count == problems &&
                 s.Function.Blocks.Sum(x => x.Nodes.Count) == nodes && s.Hir.Blocks.Count == 0,
                 "Proof does not evaluate ordinary data, emit, remove loads, or add diagnostics: " + kind);
