@@ -726,7 +726,10 @@ public sealed partial class A64Lifter : IMachineLifter
             return p;
         }
         bool any = returns == CallReturn.Unknown;
-        int ints = shape?.IntResults ?? 1, floats = shape?.FloatResults ?? 1;
+        int ints = shape?.IntResults ?? 1;
+        // A late-resolved signature may return an HFA in v0-v3. Capture fresh low/high lanes
+        // for all four possible members; a known return convention still captures only its exact shape.
+        int floats = any ? 4 : shape?.FloatResults ?? 1;
         SetVar(0, any || returns == CallReturn.Integer ? Proj(CallResult.IntReturn, VT.I64) : _b.Undef(VT.I64));
         // An indirect call's signature is resolved later. Its result may be a 9-16 byte struct in x0/x1:
         // keep both possible result projections until that signature says which ones have meaning.
