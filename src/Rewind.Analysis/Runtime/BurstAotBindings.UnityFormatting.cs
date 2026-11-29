@@ -54,7 +54,8 @@ internal static partial class BurstAotBindings
             assign[39].Target != append[51].Target ||
             Body(image, assign[39].Target, UnityStringGrow) is not { } grow ||
             !Imported(image, append[24].Target, "memcpy") ||
-            !Imported(image, assign[43].Target, "memcpy") || assign[60].Target != assign[43].Target ||
+            !Imported(image, assign[43].Target, "memcpy") ||
+            !Imported(image, assign[60].Target, "memmove") ||
             !Imported(image, grow[55].Target, "memcpy") || grow[71].Target != grow[55].Target)
             return false;
         if (format[78].Target != format[118].Target || type[50].Target != format[141].Target ||
