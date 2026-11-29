@@ -713,6 +713,7 @@ public sealed partial class HirBuilder
             return;
         }
         CallTarget target = _p.Resolve(info.Target);
+        if (!target.IsManaged && target.Helper == null && TryEmitNativeFloatLength(call, info.Target, tail)) return;
         if (!target.IsManaged && target.Helper == null && TryEmitArm64InterfaceInvoker(call, info.Target, tail)) return;
         if (!target.IsManaged && target.Helper == null && InvokerShape(info.Target) is { } invoker)
         {
