@@ -60,6 +60,7 @@ internal static partial class ConstructorFolding
     {
         TypeDef? definition = type.Definition;
         if (definition == null || definition.IsValueType) return false;
+        if (TryFoldDirectConstructor(block, at, target, type)) return true;
         TypeSig[] classArguments = type is GenericInstSig g ? g.Arguments : [];
         List<HStmt> site = block.Statements;
         HVar created = target.Variable;
@@ -460,10 +461,11 @@ internal static partial class ConstructorFolding
         {
             var move = (HAssign)s[i];
             HVar to = ((HLocal)move.Target).Variable;
-            // (One move reading what another gives: the order would matter.)
-            if (move.Value is HLocal from && map.ContainsKey(from.Variable)) return null;
             if (map.ContainsKey(to)) return null;
-            map[to] = move.Value;
+            // Model the sequential copies in terms of values from before this run of moves.
+            // Do not recursively substitute later: in t=a; a=b; b=t, t must keep the old a.
+            map[to] = move.Value is HLocal from && map.TryGetValue(from.Variable, out HExpr? earlier)
+                ? earlier : move.Value;
         }
         var copies = new List<HStmt>();
         var sources = new HashSet<HVar>(map.Values.OfType<HLocal>().Select(l => l.Variable));
