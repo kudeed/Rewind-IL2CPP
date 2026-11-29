@@ -11,6 +11,7 @@ public sealed partial class HirBuilder
     /// An integer register can hold a whole small value type. Recover its exact little-endian bits
     /// before applying native integer arithmetic; per-field arithmetic would lose carries, borrows
     /// and signed shifts. Floating fields contribute their exact IEEE bits, not a numeric conversion.
+    /// Boolean fields are read through their byte storage so noncanonical representations stay exact.
     /// </summary>
     private HExpr? PackedInteger(HExpr whole, TypeSig target)
     {
@@ -28,8 +29,9 @@ public sealed partial class HirBuilder
         foreach (Part part in parts)
         {
             if (part.Offset != end || part.Size <= 0 || part.Offset + part.Size > layout.Size ||
-                PackedFieldWidth(part.Value.Type) != part.Size * 8)
-                return null; // Padding, overlap, references, pointers and raw boolean bytes stay explicit.
+                PackedFieldWidth(part.Value.Type) != part.Size * 8 &&
+                (NoBitCasts || part.Size != 1 || !IsBool(part.Value.Type)))
+                return null; // Padding, overlap, references and pointers are not inferred from bits.
             for (HExpr current = part.Value; !ReferenceEquals(current, whole);)
             {
                 if (current is not HField { Object: { } owner } ||
@@ -47,6 +49,17 @@ public sealed partial class HirBuilder
         var held = new List<Part>();
         if (!Leaves(new HLocal(snapshot) { Type = type }, type, 0, layout.Size, 0, held))
             throw new InvalidOperationException("A verified integer layout changed while taking its snapshot.");
+        for (int i = 0; i < held.Count; i++)
+        {
+            Part part = held[i];
+            if (!IsBool(part.Value.Type)) continue;
+            // ldfld bool followed by a truth conversion would normalize any nonzero byte. Read the
+            // snapshot's actual field storage as U1 instead: 0x02 stays 0x02 under an AND with 0x01.
+            // The address remains a managed byref and never escapes this immediate one-byte load.
+            snapshot.AddressTaken = true;
+            var address = new HAddressOf(part.Value) { Type = _m.Sigs.ByRef(part.Value.Type!) };
+            held[i] = new Part(part.Offset, part.Size, new HDeref(address) { Type = _byte });
+        }
         HExpr packed = CombineParts(held, layout.Size);
         HConvKind conversion = target is PrimitiveSig p ? p.Element switch
         {
