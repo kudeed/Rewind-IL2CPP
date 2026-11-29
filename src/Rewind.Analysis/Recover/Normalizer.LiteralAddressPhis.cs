@@ -10,7 +10,8 @@ public sealed partial class Normalizer
     private bool SpecializeLiteralAddressPhis()
     {
         if (_fn.TryRegions.Count != 0 || _fn.Blocks.Count is < 1 or > 2048 ||
-            _fn.Blocks.Any(block => block.Scope != -1) || _result.Casts.Count != 0) return false;
+            _fn.Blocks.Any(block => block.Scope != -1) || _result.Casts.Count != 0 ||
+            HasTableAddressArithmeticChecks()) return false;
         bool changed = false;
         int budget = 16;
         foreach (Block block in _fn.Blocks)

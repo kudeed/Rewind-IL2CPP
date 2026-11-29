@@ -12,7 +12,7 @@ public sealed partial class Normalizer
     {
         if (program.Model.Image.Arch != CpuArch.Arm64 || _fn.TryRegions.Count != 0 ||
             _fn.Blocks.Count is < 1 or > 2048 || _fn.Blocks.Any(block => block.Scope != -1) ||
-            _result.Casts.Count != 0) return false;
+            _result.Casts.Count != 0 || HasTableAddressArithmeticChecks()) return false;
         bool changed = false;
         int budget = 8;
         foreach (Block block in _fn.Blocks.ToArray())
@@ -116,6 +116,13 @@ public sealed partial class Normalizer
         }
         return changed;
     }
+
+    // Early normalization has not yet recorded all overflow guards. Keep both the
+    // already-recorded checks and any original overflow predicates outside this rewrite;
+    // cloning their operands could otherwise detach the later checked-operator proof.
+    private bool HasTableAddressArithmeticChecks() => _result.CheckedArithmetic.Count != 0 ||
+        _fn.Blocks.SelectMany(block => block.Nodes).Any(node => !node.Dead && node.Op is
+            Op.AddOvfS or Op.AddOvfU or Op.SubOvfS or Op.SubOvfU or Op.MulOvfS or Op.MulOvfU);
 
     private bool SafeSelectedLoadPart(Node node)
     {
