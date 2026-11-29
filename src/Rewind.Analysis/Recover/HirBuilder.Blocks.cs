@@ -353,9 +353,13 @@ public sealed partial class HirBuilder
             return true;
         }
         var fields = new List<HExpr>();
-        if (RunOf(target) is { } run && FieldsIn(run.Owner, run.Type, run.Offset, size, fields))
+        if (RunOf(target) is { } run && FieldsIn(run.Owner, run.Type, run.Offset, size, fields) &&
+            BlockStorageCanBeCaptured(run.Owner))
         {
-            foreach (HExpr field in fields) Emit(new HAssign(field, DefaultOf(field.Type!)), address);
+            HExpr owner = CaptureBlockStorage(run.Owner, address);
+            foreach (HExpr field in fields)
+                Emit(new HAssign(HirCopy.Of(field, value => ReferenceEquals(value, run.Owner) ? owner : null),
+                    DefaultOf(field.Type!)), address);
             return true;
         }
         if (TryEmitUnmanagedByteFill(toAddress, size, address)) return true;
@@ -396,14 +400,8 @@ public sealed partial class HirBuilder
         }
         if (RunOf(to) is { } toRun && RunOf(from) is { } fromRun && toRun.Type.Key == fromRun.Type.Key && toRun.Offset == fromRun.Offset)
         {
-            var targets = new List<HExpr>();
-            var sources = new List<HExpr>();
-            if (FieldsIn(toRun.Owner, toRun.Type, toRun.Offset, size, targets) && FieldsIn(fromRun.Owner, fromRun.Type, fromRun.Offset, size, sources) &&
-                targets.Count == sources.Count)
-            {
-                for (int i = 0; i < targets.Count; i++) Emit(new HAssign(targets[i], sources[i]), address);
-                return true;
-            }
+            if (TryEmitFieldBlockCopy(toRun.Owner, toRun.Type, toRun.Offset,
+                fromRun.Owner, fromRun.Type, fromRun.Offset, size, address)) return true;
             if (to is PChunk toChunk && from is PChunk fromChunk && toChunk.Size == fromChunk.Size &&
                 !BlockLayoutHasHole(toRun.Type, toRun.Offset, size))
             {
