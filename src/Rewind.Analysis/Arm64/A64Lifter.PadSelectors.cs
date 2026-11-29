@@ -39,7 +39,7 @@ public sealed partial class A64Lifter
                         break;
                     case A64Op.Bl:
                     {
-                        bool noReturn = _ctx.IsNoReturn(instruction.Target);
+                        bool noReturn = NativeNoReturn.Proves(_ctx, _image, instruction.Target);
                         if (!noReturn && (instruction.Target != _endCatch || _endCatch == 0)) break;
                         var sites = table.CallSites.Where(site => site.Start < instruction.NextAddress && instruction.Address < site.End).ToList();
                         if (sites.Count > 1 || sites.Count == 1 &&

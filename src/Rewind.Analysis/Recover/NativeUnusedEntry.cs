@@ -127,21 +127,7 @@ internal static class NativeUnusedEntry
     }
 
     private static bool DoesNotReturn(ProgramAnalysis program, ElfImage image, ulong target)
-    {
-        if (program.Context.IsNoReturn(target)) return true;
-        static bool Ends(string symbol) => symbol is "abort" or "__cxa_throw" or "__cxa_rethrow" or "_ZSt9terminatev";
-        if (image.ImportStubs.TryGetValue(target, out string? imported)) return Ends(imported);
-        // clang's terminate-on-unwind thunk is a complete three-instruction function: save LR,
-        // begin the current catch, call std::terminate. Recognize actual import identities and its
-        // LSDA-free FDE, rather than assuming the last BL of an arbitrary function cannot return.
-        if (!image.TryGetLsdaFreeUnwindRange(target, out FunctionRange range) || range.End - range.Start != 12 ||
-            !image.TrySpan(target, 12, out _) || image.U32(target) != 0xF81F0FFE) return false;
-        A64Instruction begin = A64Decoder.Decode(image.U32(target + 4), target + 4);
-        A64Instruction terminate = A64Decoder.Decode(image.U32(target + 8), target + 8);
-        return begin.Op == A64Op.Bl && terminate.Op == A64Op.Bl &&
-            image.ImportStubs.TryGetValue(begin.Target, out string? begins) && begins == "__cxa_begin_catch" &&
-            image.ImportStubs.TryGetValue(terminate.Target, out string? ends) && ends == "_ZSt9terminatev";
-    }
+        => NativeNoReturn.Proves(program.Context, image, target);
 
     // Scalar instruction whitelist with every GP source made explicit. A value copied from x0,
     // even to a register later overwritten, is deliberately rejected rather than tracked imprecisely.
