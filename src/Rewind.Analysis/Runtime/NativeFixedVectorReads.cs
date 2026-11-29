@@ -44,9 +44,25 @@ internal static class NativeFixedVectorReads
     // pointers loaded from the input objects: their contents are used only as numeric lanes. All
     // input/output addresses have constant offsets; no input address is returned or stored outside
     // the leaf's own register-save area. Output buffers may alias inputs, without enlarging a window.
-    internal static bool WithinAuxiliary(ElfImage image, ulong entry, int inputRegister, int bytes) =>
-        inputRegister is >= 0 and < 8 && bytes >= ProjectedBounds[inputRegister] &&
-        BurstAotBindings.Body(image, entry, ProjectedAot) != null;
+    internal static bool WithinAuxiliary(ElfImage image, ulong entry, int inputRegister, int bytes)
+    {
+        if (inputRegister < 0 || bytes <= 0) return false;
+        return inputRegister < ProjectedBounds.Length && bytes >= ProjectedBounds[inputRegister] &&
+                AuxiliaryBody(image, entry, 0) ||
+            inputRegister < TriangleBounds.Length && bytes >= TriangleBounds[inputRegister] &&
+                AuxiliaryBody(image, entry, 1) ||
+            inputRegister < RectBounds.Length && bytes >= RectBounds[inputRegister] &&
+                AuxiliaryBody(image, entry, 2);
+    }
+
+    private static bool AuxiliaryBody(ElfImage image, ulong entry, int variant) =>
+        BurstAotBindings.Body(image, entry, variant switch
+        {
+            0 => ProjectedAot,
+            1 => TriangleAot,
+            2 => RectAot,
+            _ => throw new ArgumentOutOfRangeException(nameof(variant)),
+        }) != null;
 
     private static int[]? Prove(ProgramAnalysis program, ulong target)
     {
@@ -96,11 +112,10 @@ internal static class NativeFixedVectorReads
             _ => false,
         };
         if (!managed) return null;
-        // The currently proved AOT leaf is the eight-reference projected operation. Other
-        // dispatcher variants deliberately remain unavailable until the actual returned pointer
-        // has an independently proved implementation; absence from .dynsym is never sufficient.
-        if (variant != 0 || !Enumerable.Range(0, bounds.Length)
-                .All(i => WithinAuxiliary(binding.Image, binding.Entry, i, bounds[i]))) return null;
+        // A direct short-hash export is just as eligible as a registered PLT thunk, but only the
+        // independently bound actual returned entry is checked. The three complete AOT leaves
+        // have the same per-input windows as their managed counterparts and no external calls.
+        if (!AuxiliaryBody(binding.Image, binding.Entry, variant)) return null;
         return bounds;
     }
 
@@ -397,4 +412,41 @@ internal static class NativeFixedVectorReads
         0x1E202248u,0x54FFFE8Bu,0x1E202228u,0x54FFFE48u,0x1E3228F0u,0x1E3018F0u,0x1E2E1007u,0x1E3038F1u,
         0x6F00E407u,0x6E0C0627u,0x6E140607u,0x17FFFF46u,
     ], [], [57,87,244], [58,88,245]);
+
+    private static readonly BurstAotBindings.Pattern TriangleAot = new(
+    [
+        0xA9BF7BFDu,0x910003FDu,0xFD400021u,0xFD400000u,0x91002028u,0xFD400070u,0x91002009u,0x9100206Au,
+        0x4D408101u,0x4D408120u,0xFD400044u,0x4D408150u,0x91002048u,0x4D408104u,0x4EA0D422u,0x4EA0D605u,
+        0x4EA0D483u,0x6E25DC46u,0x6E25DC65u,0x7E30D8C7u,0x5E1404C6u,0x1E2728C7u,0x7E30D8A6u,0x5E1404A5u,
+        0x1E2628A5u,0x1E2020E8u,0x54000128u,0x1E2020A8u,0x540000E8u,0x2A1F03E0u,0x91002088u,0xFD000080u,
+        0x4D008100u,0xA8C17BFDu,0xD65F03C0u,0x4EA1D606u,0x6E26DC51u,0x6E26DC66u,0x7E30DA32u,0x5E140631u,
+        0x7E30D8D3u,0x5E1404C6u,0x1E322A31u,0x1E3328D2u,0x1E202228u,0x1E31A642u,0x54000289u,0x1E3208E6u,
+        0x1E250A33u,0x1E2020E8u,0x1E3338C6u,0x540002CBu,0x1E202228u,0x54000288u,0x1E2020C8u,0x54000248u,
+        0x1E3138E1u,0x1E2118E1u,0x4F819041u,0x4E21D400u,0x2A1F03E0u,0x91002088u,0xFD000080u,0x4D008100u,
+        0xA8C17BFDu,0xD65F03C0u,0x2A1F03E0u,0x4EA11C20u,0x91002088u,0xFD000080u,0x4D008100u,0xA8C17BFDu,
+        0xD65F03C0u,0x4EA4D610u,0x6E30DC73u,0x6E30DC50u,0x7E30DA74u,0x5E140673u,0x7E30DA15u,0x5E140616u,
+        0x1E342A70u,0x1E352AD3u,0x1E202208u,0x1E30A662u,0x540001C9u,0x1E250A74u,0x1E3008E7u,0x1E2020A8u,
+        0x1E273A87u,0x5400020Bu,0x1E202208u,0x540001C8u,0x1E2020E8u,0x54000188u,0x1E3038A1u,0x1E2118A1u,
+        0x4F819061u,0x17FFFFDAu,0x2A1F03E0u,0x4EA41C80u,0x91002088u,0xFD000080u,0x4D008100u,0xA8C17BFDu,
+        0xD65F03C0u,0x1E300A34u,0x1E320A75u,0x1E313A45u,0x1E353A91u,0x1E2020A8u,0x5400022Au,0x1E272A21u,
+        0x1E2E1004u,0x52800020u,0x1E2128C1u,0x1E211881u,0x1E2108E4u,0x1E2108C1u,0x4F849042u,0x4F819061u,
+        0x4E22D400u,0x4E20D420u,0x91002088u,0xFD000080u,0x4D008100u,0xA8C17BFDu,0xD65F03C0u,0x1E303A70u,
+        0x1E202208u,0x54FFFDCBu,0x1E202228u,0x54FFFD88u,0x1E3028A0u,0x4EA1D482u,0x1E2018A0u,0x4F809040u,
+        0x4E20D420u,0x2A1F03E0u,0x91002088u,0xFD000080u,0x4D008100u,0xA8C17BFDu,0xD65F03C0u,
+    ], [], [], []);
+
+    private static readonly BurstAotBindings.Pattern RectAot = new(
+    [
+        0xA9BF7BFDu,0x910003FDu,0xFD400020u,0x3940C408u,0x0E21D800u,0x34000248u,0xFD400421u,0x52824DE8u,
+        0xFD400043u,0x72A75068u,0x0E040D02u,0x0E21D821u,0x91002048u,0x0D409103u,0x2E22DC21u,0x2E22DC00u,
+        0x0EA3C421u,0x0E20C420u,0x0EA3D400u,0x2E20DC00u,0x7E30D800u,0xA8C17BFDu,0xD65F03C0u,0x6F00E401u,
+        0xFD400042u,0x91002048u,0x2D411023u,0x6F00E405u,0x4D408102u,0x52824DE8u,0x72A75068u,0x6E040401u,
+        0x5E21D863u,0x5E21D884u,0x6EA0F842u,0x4E040D07u,0x4EA11C26u,0x6E040465u,0x6E140481u,0x4EA21C43u,
+        0x4EA21C50u,0x4EA21C51u,0x6E142406u,0x4E27CC30u,0x4E27CCC3u,0x4EA51CA6u,0x6E142405u,0x6D400400u,
+        0x6E140486u,0x0F839004u,0x4E27CCA2u,0x0FB09025u,0x4E27CCD1u,0x6D414807u,0x0FA31024u,0x0FA29026u,
+        0x0F901005u,0x0FB19021u,0x0F8318E4u,0x0F9018E5u,0x0F821006u,0x0F911001u,0x0E853880u,0x0F8218E6u,
+        0x0E857882u,0x0F9118E1u,0x6E1804C0u,0x0E0C04C3u,0x6E1C0420u,0x6E180462u,0x1E214243u,0x4FB29000u,
+        0x6E1C2422u,0x4F831040u,0x2F00E402u,0x6E30C801u,0x6EB0C800u,0x1E227821u,0x1E206820u,0x1E200800u,
+        0xA8C17BFDu,0xD65F03C0u,
+    ], [], [], []);
 }
