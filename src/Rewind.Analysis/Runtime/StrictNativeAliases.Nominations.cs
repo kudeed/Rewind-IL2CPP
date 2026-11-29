@@ -1,4 +1,5 @@
 using Rewind.Model;
+using Rewind.Binary;
 
 namespace Rewind.Analysis.Runtime;
 
@@ -7,7 +8,10 @@ internal static partial class StrictNativeAliases
     internal const int MaxCompetitors = 8;
 
     internal static Dictionary<ulong, List<ulong>> Find(ProgramAnalysis program,
-        IReadOnlyList<Candidate> copies, IReadOnlyList<Candidate> listed) => FindWithBudget(program, copies, listed, MaxPairs);
+        IReadOnlyList<Candidate> copies, IReadOnlyList<Candidate> listed) =>
+        // The production admission route requires the positively checked ELF unwind metadata below.
+        // Other image formats retain their existing copy-discovery rules.
+        program.Model.Image is ElfImage ? FindWithBudget(program, copies, listed, MaxPairs) : [];
 
     // A candidate is registered only after its entire bounded nomination pool has a determinate result.
     // The test-only budget parameter cannot raise the production limit or permit a partial pool to win.

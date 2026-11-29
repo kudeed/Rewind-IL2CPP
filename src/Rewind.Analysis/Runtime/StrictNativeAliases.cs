@@ -151,11 +151,13 @@ internal static partial class StrictNativeAliases
     {
         why = "native boundary/ABI preflight";
         string body = original ? "original" : "candidate";
-        if (!NativePreflight(program, address, out Dictionary<ulong, long>? stackAt))
+        if (!NativePreflight(program, address, out Dictionary<ulong, long>? stackAt, out NativePreflightTrace preflight))
         {
-            run.Observe(new { body, stage = "native preflight", address = $"0x{address:X}", passed = false });
+            why = "native preflight: " + preflight.reason;
+            run.Observe(new { body, stage = "native preflight", address = $"0x{address:X}", passed = false, preflight });
             return null;
         }
+        run.Observe(new { body, stage = "native preflight", address = $"0x{address:X}", passed = true, preflight });
         ModelCodeContext context = program.Context.Fork();
         context.ShapeProvider = program.ShapeOf;
         // Nothing is inlined into an alias proof. The complete original call is an observable effect.
@@ -191,6 +193,14 @@ internal static partial class StrictNativeAliases
             ret.In = [..contract.Returns.Select(i => ret.In[i]), ..ret.In.Skip(10)];
         }
         DeadCode.Run(fn);
+        // Unobserved caller-saved return lanes have now been sliced away. A still-live undefined value
+        // must not disappear merely because an initializer guard is later normalized to its ready edge.
+        if (!ValidGraph(fn, allowUndefined: false))
+        {
+            why = "observable raw graph is incomplete or reads an undefined value before initialization normalization";
+            run.Observe(new { body, stage = "observable raw graph validation", passed = false });
+            return null;
+        }
         foreach (Block block in fn.Blocks)
             foreach (Node n in block.Nodes)
                 if (!n.Dead && n.Op == Op.Call && !KnownCall(program, n, allowInitialization: true))
@@ -199,6 +209,8 @@ internal static partial class StrictNativeAliases
                     run.Observe(new { body, stage = "call ABI/effects", node = DescribeNode(n), passed = false });
                     return null;
                 }
+        run.Observe(new { body, stage = "initialization inputs", evidence = DescribeInitializationInputs(program,
+            rawLoads.Select(load => load.Node)) });
         var normalizer = new Normalizer(program);
         var initializationReads = new HashSet<Node>();
         List<AliasInitialization>? initialization = normalizer.NormalizeAliasInitialization(fn, initializationReads);
@@ -208,6 +220,9 @@ internal static partial class StrictNativeAliases
             run.Observe(new { body, stage = "initialization", passed = false });
             return null;
         }
+        run.Observe(new { body, stage = "initialization identities", passed = true,
+            identities = initialization.Select(i => new { kind = i.Kind.ToString(), target = $"0x{i.Target:X}", slot = $"0x{i.Slot:X}" }).ToArray(),
+            claimed_raw_reads = initializationReads.Count });
         if (rawLoads.Any(load => !load.Safe && !initializationReads.Contains(load.Node)))
         {
             why = "raw load is outside private memory and the exact initialization proof";
@@ -285,6 +300,27 @@ internal static partial class StrictNativeAliases
         return new Prepared(fn, frame, initialization, native);
     }
 
+    private static object DescribeInitializationInputs(ProgramAnalysis program, IEnumerable<Node> rawLoads)
+    {
+        var slots = new List<object>();
+        foreach (ulong slot in rawLoads.Where(n => n.Type == VT.I64 && n.In.Length == 1 &&
+                n.In[0] is { Op: Op.Const, Type: VT.I64 }).Select(n => n.In[0].UImm).Distinct().Take(8))
+        {
+            try
+            {
+                var usage = program.Model.ResolveUsageSlot(slot);
+                program.Defaults.Slots.TryGetValue(slot, out var known);
+                slots.Add(new { slot = $"0x{slot:X}", usage_kind = usage?.Kind.ToString(), usage_type = usage?.Type?.ToString(),
+                    default_type_index = known?.Index, default_type_name = known?.FullName });
+            }
+            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
+            {
+                slots.Add(new { slot = $"0x{slot:X}", observation_error = e.GetType().Name });
+            }
+        }
+        return new { cctor_finished_offset = program.Klass.CctorFinished, bitflags_offset = program.Klass.Bitflags, slots };
+    }
+
     private static object DescribeNode(Node node) => new
     {
         id = node.Id, address = $"0x{node.Addr:X}", operation = node.Op.ToString(), type = node.Type.ToString(), immediate = node.Imm,
@@ -355,10 +391,14 @@ internal static partial class StrictNativeAliases
                 new ArgSlot(ArgSlotKind.FloatReg, r * 4 + l))).SequenceEqual(call.Slots) &&
                 node.In.All(n => n.Type == VT.I32);
         }
-        return allowInitialization && (helper.Kind is HelperKind.MetadataInit or HelperKind.MetadataInitInline or HelperKind.ClassInitSlow) &&
-            helper.IntArgs == 1 && helper.FloatArgs == 0 && node.In.Length == 1 && node.In[0].Type == VT.I64 &&
+        return allowInitialization && InitializationHelperContract(helper) && node.In.Length == 1 && node.In[0].Type == VT.I64 &&
             call.Slots.SequenceEqual([new ArgSlot(ArgSlotKind.IntReg, 0)]);
     }
+
+    private static bool InitializationHelperContract(HelperInfo helper) =>
+        (helper.Kind is HelperKind.MetadataInit or HelperKind.MetadataInitInline or HelperKind.ClassInit or HelperKind.ClassInitSlow) &&
+        helper.IntArgs == 1 && helper.FloatArgs == 0 && !helper.IsDouble && !helper.NoReturn && !helper.BufferFirst &&
+        helper.ReturnsValue == (helper.Kind is HelperKind.MetadataInitInline or HelperKind.ClassInitSlow);
 
     private static int ModfExtent(ProgramAnalysis program, Node node, int input)
     {

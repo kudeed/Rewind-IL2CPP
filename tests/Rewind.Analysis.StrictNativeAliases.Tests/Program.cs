@@ -66,6 +66,7 @@ internal static partial class Program
             FunctionTable.Add(new FunctionRange(end, end + 4, 0));
         }
         public void Byte(ulong at, byte value) => Memory[(int)at] = value;
+        public void Word64(ulong at, ulong value) => BitConverter.GetBytes(value).CopyTo(Memory, (int)at);
     }
 
     private sealed class Fixture
@@ -74,7 +75,7 @@ internal static partial class Program
         public readonly Il2CppModel Model;
         public readonly MethodDef Method;
         public readonly ProgramAnalysis Analysis;
-        public Fixture(uint[]? original = null, uint[]? candidate = null, string? competitor = null)
+        public Fixture(uint[]? original = null, uint[]? candidate = null, string? competitor = null, HelperInfo? classHelper = null)
         {
             Image.Function(0x1000, original ?? [Add(0, 0, 1), Ret]);
             Image.Function(0x2000, candidate ?? [Add(9, 0, 1), Mov(0, 9), Ret]);
@@ -90,6 +91,8 @@ internal static partial class Program
             Image.Function(0x7000, [Ret]);
             Image.Function(0x7100, [Ret]);
             Image.Function(0x7300, [Ret]);
+            Image.Function(0x7400, [Ret]);
+            Image.Function(0x7500, [Ret]);
             var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
                 [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
             var binary = (Il2CppBinary)typeof(Il2CppBinary).GetConstructor(All, null,
@@ -117,7 +120,9 @@ internal static partial class Program
             var helpers = new Helpers();
             helpers.Add(0x7000, new HelperInfo(HelperKind.Modf, 2, false, true, "modf") { FloatArgs = 1, IsDouble = true });
             helpers.Add(0x7100, new HelperInfo(HelperKind.MetadataInit, 1, false, false, "metadata"));
-            helpers.Add(0x7300, new HelperInfo(HelperKind.ClassInitSlow, 1, false, true, "classinit"));
+            helpers.Add(0x7300, classHelper ?? new HelperInfo(HelperKind.ClassInitSlow, 1, false, true, "classinit"));
+            helpers.Add(0x7400, new HelperInfo(HelperKind.ClassInitSlow, 1, false, true, "alternate-slow"));
+            helpers.Add(0x7500, new HelperInfo(HelperKind.ClassInit, 1, false, false, "alternate-void"));
             Analysis = new ProgramAnalysis(Model, helpers);
             Analysis.Defaults.Slots[0x8000] = type;
             Analysis.Defaults.Slots[0x8008] = type;
@@ -485,7 +490,8 @@ internal static partial class Program
             else throw new ArgumentException("--group names --report file");
         }
         var groups = new Dictionary<string, Action> { ["physical-abi"] = PhysicalAbi, ["complete-graph"] = CompleteGraph,
-            ["private-frame"] = PrivateFrame, ["initialization-proof"] = InitializationProof, ["nomination"] = Nomination };
+            ["private-frame"] = PrivateFrame, ["initialization-proof"] = InitializationProof, ["nomination"] = Nomination,
+            ["class-init-void"] = ClassInitVoid, ["unwind-evidence"] = UnwindEvidence };
         var rows = new List<object>(); bool failed = false;
         foreach (string id in groupsText.Split(',').Distinct())
         {

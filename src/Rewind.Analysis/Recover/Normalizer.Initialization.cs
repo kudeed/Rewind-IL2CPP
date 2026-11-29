@@ -134,9 +134,11 @@ public sealed partial class Normalizer
         return initializer && stores.Count != 0 || InitializationReject($"metadata-path/incomplete initializer={initializer} stores={stores.Count}", block: slow);
     }
 
-    private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass, out Block? preservedExit)
+    private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass, out Block? preservedExit,
+        HelperKind acceptedKind = HelperKind.ClassInitSlow)
     {
         preservedExit = null;
+        if (acceptedKind is not (HelperKind.ClassInit or HelperKind.ClassInitSlow)) return false;
         bool initialized = false;
         Block first = slow;
         int region = -1;
@@ -165,8 +167,8 @@ public sealed partial class Normalizer
                     return InitializationReject("class-path/unproved-load", node, block);
                 }
                 if (initialized) return InitializationReject("class-path/extra-effect", node, block);
-                if (HelperOf(node) != HelperKind.ClassInitSlow)
-                    return InitializationReject($"class-path/wrong-helper actual={HelperOf(node)}", node, block);
+                if (HelperOf(node) != acceptedKind)
+                    return InitializationReject($"class-path/wrong-helper actual={HelperOf(node)} expected={acceptedKind}", node, block);
                 if (region >= 0 && block.Scope != 2 * region)
                     return InitializationReject("class-path/helper-outside-region", node, block);
                 if (IntArg(node, 0) is not { } argument) return InitializationReject("class-path/missing-argument", node, block);

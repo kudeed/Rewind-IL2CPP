@@ -54,10 +54,11 @@ public sealed partial class Normalizer
                 ((lowBit && (load.Type is VT.I8 or VT.I16) && offset == (ulong)program.Klass.Bitflags) ||
                  (!lowBit && load.Type == VT.I32 && program.Klass.CctorFinished > 0 &&
                   offset == (ulong)program.Klass.CctorFinished)) &&
-                AliasClassSlot(address.In[0], out classSlot) &&
-                ClassInitializationPath(guard, slow, ready, address.In[0], out Block? kept) && kept == null)
+                AliasClassSlot(address.In[0], out classSlot) && AliasClassInitializerKind(slow, ready, out HelperKind classKind) &&
+                (classKind != HelperKind.ClassInit || !lowBit && load.Type == VT.I32) &&
+                ClassInitializationPath(guard, slow, ready, address.In[0], out Block? kept, classKind) && kept == null)
             {
-                role = HelperKind.ClassInitSlow;
+                role = classKind;
             }
             else continue;
 
@@ -78,15 +79,15 @@ public sealed partial class Normalizer
                     if (role == HelperKind.MetadataInit && (!IsMetadataInitializer(node) ||
                         !InvariantInteger(node.In[0], out slot) || !IsMetadataSlot(slot)))
                         return null;
-                    if (role == HelperKind.ClassInitSlow && HelperOf(node) != HelperKind.ClassInitSlow)
+                    if ((role is HelperKind.ClassInit or HelperKind.ClassInitSlow) && HelperOf(node) != role)
                         return null;
                     calls.Add(node);
-                    identity.Add(new AliasInitialization(role, ci.Target, slot));
+                    identity.Add(new AliasInitialization(HelperOf(node), ci.Target, slot));
                 }
             }
             if (calls.Count == 0) return null;
             var reads = new List<Node> { load };
-            if (role == HelperKind.ClassInitSlow && load.In[0].In[0] is { Op: Op.Load } classRead) reads.Add(classRead);
+            if ((role is HelperKind.ClassInit or HelperKind.ClassInitSlow) && load.In[0].In[0] is { Op: Op.Load } classRead) reads.Add(classRead);
             accepted.Add((guard, ready, nonzero, calls, stores, identity, reads));
         }
 
@@ -121,6 +122,29 @@ public sealed partial class Normalizer
         DeadCode.Run(fn);
         Cleanup(fn);
         return result;
+    }
+
+    // Select the real, already identified helper contract without changing the normalizer's default Slow
+    // path. The shared path recognizer still proves the complete guard, same klass argument and all effects.
+    private bool AliasClassInitializerKind(Block slow, Block ready, out HelperKind kind)
+    {
+        kind = HelperKind.None;
+        var seen = new HashSet<Block>();
+        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        {
+            if (!seen.Add(block) || seen.Count > 8 || block.Succs.Count != 1) return false;
+            foreach (Node node in block.Nodes.Where(n => !n.Dead && n.Op == Op.Call))
+            {
+                if (kind != HelperKind.None || node.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } call ||
+                    program.Helpers.At(call.Target) is not { IntArgs: 1, FloatArgs: 0, IsDouble: false, NoReturn: false, BufferFirst: false } helper ||
+                    helper.Kind is not (HelperKind.ClassInit or HelperKind.ClassInitSlow) ||
+                    helper.ReturnsValue != (helper.Kind == HelperKind.ClassInitSlow) ||
+                    node.In.Length != 1 || node.In[0].Type != VT.I64 ||
+                    !call.Slots.SequenceEqual([new ArgSlot(ArgSlotKind.IntReg, 0)])) return false;
+                kind = helper.Kind;
+            }
+        }
+        return kind != HelperKind.None;
     }
 
     private bool AliasClassSlot(Node value, out ulong slot)
