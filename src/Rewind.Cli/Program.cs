@@ -34,6 +34,8 @@ internal static class Program
           --state-machines       decompile: write iterators and async methods as the classes the compiler made of
                                  them (no "yield return" or "await")
           --signatures <path>    decompile: signature file or folder for recognizing runtime functions
+          --burst-image <file>   decompile: original ARM64 ELF Burst AOT dependency (requires --burst-sha256)
+          --burst-sha256 <hash>  decompile: complete SHA-256 of that exact dependency
           --threads <n>          decompile: recover method bodies on this many threads (default: one per processor,
                                  or REWIND_THREADS). The output is the same for any number; 1 keeps the debugging
                                  traces of one method together
@@ -43,7 +45,7 @@ internal static class Program
     private sealed class Options
     {
         public string Command = "";
-        public string? Input, OutDir, Metadata, Binary, Abi, Unity, Signatures, CSharp;
+        public string? Input, OutDir, Metadata, Binary, Abi, Unity, Signatures, CSharp, BurstImage, BurstSha256;
         public bool StateMachines;
         public int Threads;
         public List<string> Assemblies = [];
@@ -133,6 +135,17 @@ internal static class Program
                 case "--abi": o.Abi = Next(); break;
                 case "--unity": o.Unity = Next(); break;
                 case "--signatures": o.Signatures = Next(); break;
+                case "--burst-image" or "--burst-sha256":
+                    string? value = Next();
+                    if (string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal) ||
+                        (a == "--burst-image" ? o.BurstImage != null : o.BurstSha256 != null))
+                    {
+                        Console.Error.WriteLine($"error: {a} requires one value and may be specified only once");
+                        return null;
+                    }
+                    if (a == "--burst-image") o.BurstImage = value;
+                    else o.BurstSha256 = value;
+                    break;
                 case "--csharp": o.CSharp = Next(); break;
                 case "--state-machines": o.StateMachines = true; break;
                 case "--threads":
@@ -163,6 +176,17 @@ internal static class Program
         if (o.Input == null)
         {
             Console.Error.WriteLine("error: no input given");
+            return null;
+        }
+        if ((o.BurstImage == null) != (o.BurstSha256 == null) ||
+            o.BurstImage != null && o.Command != "decompile")
+        {
+            Console.Error.WriteLine("error: --burst-image and --burst-sha256 must be supplied together for decompile");
+            return null;
+        }
+        if (o.BurstSha256 != null && (o.BurstSha256.Length != 64 || !o.BurstSha256.All(char.IsAsciiHexDigit)))
+        {
+            Console.Error.WriteLine("error: --burst-sha256 requires a complete SHA-256");
             return null;
         }
         return o;
@@ -213,6 +237,8 @@ internal static class Program
     {
         var (_, image, model) = Load(o);
         string outDir = Path.GetFullPath(o.OutDir ?? "rewind-out");
+        if (o.BurstImage != null && image is not ElfImage { Arch: CpuArch.Arm64, PointerSize: 8 })
+            throw new NotSupportedException("Burst auxiliary inputs require an ARM64 ELF program.");
 
         Rewind.Analysis.ProgramAnalysis? program = null;
         if (image.Arch is CpuArch.X64 or CpuArch.Arm64)
@@ -228,6 +254,11 @@ internal static class Program
             else if (!found.ExactVersion)
                 Console.WriteLine("note:     no signature library for exactly this Unity version; the closest one was used.");
             program = new Rewind.Analysis.ProgramAnalysis(model, found.Helpers, found.Context);
+            if (o.BurstImage != null)
+            {
+                var identity = program.BindBurstImage(o.BurstImage, o.BurstSha256!);
+                Console.WriteLine($"burst:    {identity.Path}, {identity.Bytes} bytes, SHA-256 {identity.Sha256}");
+            }
         }
         else
         {
