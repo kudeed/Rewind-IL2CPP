@@ -57,12 +57,17 @@ public sealed partial class HirBuilder
     {
         if (depth > 8) return null;
         if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0) && ReferenceEquals(n, sp0)) return 0;
+        static int? Offset(int start, long delta) => delta >= int.MinValue - (long)start && delta <= int.MaxValue - (long)start
+            ? (int)(start + delta) : null;
         if (n.Op == Op.Add && n.In.Length == 2)
         {
-            if (n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int a) return a + (int)IrBuilder.SImm(n.In[1]);
-            if (n.In[0].IsConst && StackOffsetOf(n.In[1], depth + 1) is int b) return b + (int)IrBuilder.SImm(n.In[0]);
+            if (n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int a) return Offset(a, IrBuilder.SImm(n.In[1]));
+            if (n.In[0].IsConst && StackOffsetOf(n.In[1], depth + 1) is int b) return Offset(b, IrBuilder.SImm(n.In[0]));
         }
-        if (n.Op == Op.Sub && n.In.Length == 2 && n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int c) return c - (int)IrBuilder.SImm(n.In[1]);
+        if (n.Op == Op.Sub && n.In.Length == 2 && n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int c &&
+            IrBuilder.SImm(n.In[1]) is var amount && amount != long.MinValue) return Offset(c, -amount);
+        if (DisjointAddressOr(n, out Node aligned, out long bits) && StackOffsetOf(aligned, depth + 1) is int frame)
+            return Offset(frame, bits);
         return null;
     }
 

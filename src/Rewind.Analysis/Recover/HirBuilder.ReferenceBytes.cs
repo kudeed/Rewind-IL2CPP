@@ -34,6 +34,7 @@ public sealed partial class HirBuilder
         if (!Nameable(type) || Open(type) || type.IsVoid || type is ByRefSig or OpaqueSig ||
             type is TypeDefSig { Definition.IsGenericDefinition: true })
             return new PUnknown("reference element type is not available");
+        if (MergedFrameReferencePlace(parts, pointer, size) is { } mergedField) return mergedField;
         TypeSig reference = _m.Sigs.ByRef(type);
         HExpr ByteAddress(long offset)
         {
@@ -106,7 +107,7 @@ public sealed partial class HirBuilder
         if (_refLoads.TryGetValue(node, out Node? original)) return ReferenceNamesLocalStorage(original, visited, depth + 1);
         if (IsFrameAddress(node, out _)) return true;
         if (node.Op == Op.Load && node.In.Length == 1) return IsFrameAddress(node.In[0], out _);
-        if (node.Op is Op.Phi or Op.Add or Op.Sub)
+        if (node.Op is Op.Phi or Op.Add or Op.Sub or Op.Or)
             foreach (Node input in node.In)
                 if (ReferenceNamesLocalStorage(input, visited, depth + 1)) return true;
         return false;

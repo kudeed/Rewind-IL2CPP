@@ -98,6 +98,7 @@ public sealed partial class HirBuilder
             case Op.Proj: return SJunk.Instance; // set when the call is processed
             case Op.Load: return LoadSem(n);
             case Op.Add: return AddSem(n);
+            case Op.Or when DisjointAddressOr(n, out _, out _): return AddSem(n);
             case Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.DivS or Op.DivU or Op.RemS or Op.RemU
                 or Op.Shl or Op.ShrU or Op.ShrS:
                 return BinarySem(n);
@@ -1082,6 +1083,11 @@ public sealed partial class HirBuilder
             {
                 pending.Push((n.In[0], k));
                 pending.Push((n.In[1], unchecked(-k)));
+            }
+            else if (wide && DisjointAddressOr(n, out Node aligned, out long bits))
+            {
+                pending.Push((aligned, k));
+                offset = unchecked(offset + k * bits);
             }
             else if (wide && n.Op == Op.Mul && (n.In[0].IsConst || n.In[1].IsConst))
             {

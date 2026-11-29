@@ -119,15 +119,9 @@ public sealed partial class HirBuilder
 
     private bool IsFrameAddress(Node n, out int offset)
     {
-        offset = 0;
-        if (!_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0)) return false;
-        if (ReferenceEquals(n, sp0)) return true;
-        if (n.Op == Op.Add && ReferenceEquals(n.In[0], sp0) && n.In[1].IsConst)
-        {
-            offset = (int)IrBuilder.SImm(n.In[1]);
-            return true;
-        }
-        return false;
+        int? found = StackOffsetOf(n, 0);
+        offset = found ?? 0;
+        return found != null;
     }
 
     private static readonly bool NoWiderPointees = Environment.GetEnvironmentVariable("REWIND_NO_WIDER_POINTEES") != null;
