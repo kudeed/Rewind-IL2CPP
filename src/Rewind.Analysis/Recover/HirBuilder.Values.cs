@@ -1041,7 +1041,7 @@ public sealed partial class HirBuilder
             for (int i = 0; i < terms.Count; i++)
                 if (ReferenceEquals(terms[i].Node, n))
                 {
-                    terms[i] = (n, terms[i].Scale + scale);
+                    terms[i] = (n, unchecked(terms[i].Scale + scale));
                     return;
                 }
             terms.Add((n, scale));
@@ -1053,57 +1053,59 @@ public sealed partial class HirBuilder
         while (pending.Count > 0)
         {
             var (n, k) = pending.Pop();
-            // A saved typed address belongs to its original definition. Expanding its arithmetic again
-            // would bypass the capture and could reread an owner or index after a call/store changed it.
-            if (_capturedReferences.Contains(n) || (_capturedValues.TryGetValue(n, out var captured) &&
-                captured.Saved.Type is Rewind.Model.PointerSig or Rewind.Model.ByRefSig))
+            // Every selected SSA value, including a numeric byte offset, belongs to its native
+            // definition. Keep it as one term even during an early peek, before the capture is emitted.
+            // Decomposing the address currently being defined still has to inspect its own operation.
+            if (_capturedReferences.Contains(n) || _capturedValues.ContainsKey(n) ||
+                !ReferenceEquals(n, address) && _materialize.Contains(n))
             {
                 Term(n, k);
                 continue;
             }
             if (n.IsConst)
             {
-                offset += k * IrBuilder.SImm(n);
+                offset = unchecked(offset + k * IrBuilder.SImm(n));
                 continue;
             }
-            // Multiples are followed inward only through full-width arithmetic: a 32-bit product wraps before
-            // it is widened, so what is inside it does not distribute.
-            bool wide = n.Type == VT.I64 && budget > 0;
-            if (n.Op == Op.Add && budget-- > 0)
+            // Only full-width arithmetic distributes over a native address. A 32-bit add, product or
+            // shift wraps before widening, and must stay inside its original extension as one value.
+            bool wide = n.Type == VT.I64 && budget-- > 0;
+            if (wide && n.Op == Op.Add)
             {
                 pending.Push((n.In[0], k));
                 pending.Push((n.In[1], k));
             }
-            else if (wide && n.Op == Op.Sub && n.In[1].IsConst)
+            else if (wide && n.Op == Op.Sub)
             {
                 pending.Push((n.In[0], k));
-                offset -= k * IrBuilder.SImm(n.In[1]);
+                pending.Push((n.In[1], unchecked(-k)));
             }
-            else if (n.Op == Op.Mul && n.In[1].IsConst)
+            else if (wide && n.Op == Op.Mul && (n.In[0].IsConst || n.In[1].IsConst))
             {
-                if (wide) pending.Push((n.In[0], k * IrBuilder.SImm(n.In[1])));
-                else Term(n.In[0], k * IrBuilder.SImm(n.In[1]));
+                int constant = n.In[1].IsConst ? 1 : 0;
+                pending.Push((n.In[1 - constant], unchecked(k * IrBuilder.SImm(n.In[constant]))));
             }
-            else if (n.Op == Op.Shl && n.In[1].IsConst && n.In[1].UImm < 32)
-            {
-                if (wide) pending.Push((n.In[0], k << (int)n.In[1].UImm));
-                else Term(n.In[0], k << (int)n.In[1].UImm);
-            }
+            else if (wide && n.Op == Op.Shl && n.In[1].IsConst && n.In[1].UImm < 64)
+                pending.Push((n.In[0], unchecked(k << (int)n.In[1].UImm)));
             else Term(n, k);
         }
         terms.RemoveAll(t => t.Scale == 0);
 
         Node? baseNode = null;
         Sem? baseSem = null;
+        long baseOffset = 0;
         foreach (var (node, scale) in terms)
         {
             if (scale != 1) continue;
+            // A non-distributed narrow Add is an integer value, not a self-recursive address candidate.
+            if (ReferenceEquals(node, address) && node.Op == Op.Add && !_sem.ContainsKey(node)) continue;
             Sem s;
+            long entryOffset = 0;
             if (node.Op == Op.Phi && MergedObjKlass(node) is { } merged) s = merged;
             else if (node.Op == Op.Phi && MergedObjKlassEntry(node) is ({ } entryOf, var past))
             {
                 s = entryOf;
-                offset += past;
+                entryOffset = past;
             }
             else s = Eval(node);
             // An aggregate passed or returned in integer registers keeps each word as its fields. A word
@@ -1120,10 +1122,20 @@ public sealed partial class HirBuilder
             if (s is SVal wrapped && node.Type.IsInt() && node.Type.Bytes() == _ptr &&
                 PointerWrapperValue(wrapped.Expr) is { } pointer) s = new SVal(pointer);
             if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
+            bool numeric = s is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } };
+            if (baseNode != null)
+            {
+                bool priorNumeric = baseSem is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } };
+                // Native integers may be byte offsets. Prefer the independently typed storage base;
+                // adding two distinct managed/typed storage identities has no such single-base proof.
+                if (!numeric && !priorNumeric) return new AddressParts(null, null, offset, null, -1);
+                if (numeric || !priorNumeric) continue;
+            }
             baseNode = node;
             baseSem = s;
-            break;
+            baseOffset = entryOffset;
         }
+        offset = unchecked(offset + baseOffset);
         Node? index = null;
         long indexScale = 0;
         foreach (var (node, scale) in terms)
@@ -1133,11 +1145,15 @@ public sealed partial class HirBuilder
             index = node;
             indexScale = scale;
         }
+        // A negative coefficient is a valid subscript, not the unresolved-address sentinel. Represent
+        // it in the full-width index expression and keep a positive byte scale for the location lookup.
+        if (index != null && indexScale < 0) return CombinedIndex(address, baseNode, baseSem, offset, terms);
         return new AddressParts(baseNode, baseSem, offset, index, indexScale);
     }
 
     private static readonly bool NoCombinedIndex = Environment.GetEnvironmentVariable("REWIND_NO_COMBINED_INDEX") != null;
-    private readonly Dictionary<Node, Node?> _combinedIndexes = [];
+    private sealed record CombinedIndexValue(Node Base, long Unit, (Node Node, long Scale)[] Terms, Node Sum);
+    private readonly Dictionary<Node, CombinedIndexValue> _combinedIndexes = [];
 
     /// <summary>
     /// An address with several terms besides its base: "grid + (row + col) * 4", which the expansion above takes
@@ -1153,25 +1169,42 @@ public sealed partial class HirBuilder
         // (Full-width terms only: what they add up to is then the same as the address computes.)
         if (indexTerms.Any(t => t.Node.Type != VT.I64)) return parts;
         long unit = 0;
-        foreach (var (_, scale) in indexTerms) unit = Gcd(unit, Math.Abs(scale));
-        if (unit is <= 0 or > 4096) return parts;
-        if (!_combinedIndexes.TryGetValue(address, out Node? sum))
+        foreach (var (_, scale) in indexTerms)
         {
-            sum = null;
-            foreach (var (node, scale) in indexTerms)
-            {
-                Node term = node;
-                if (scale != unit)
-                {
-                    Node factor = _fn.NewNode(Op.Const, VT.I64, null);
-                    factor.Imm = scale / unit;
-                    term = _fn.NewNode(Op.Mul, VT.I64, null, node, factor);
-                }
-                sum = sum == null ? term : _fn.NewNode(Op.Add, VT.I64, null, sum, term);
-            }
-            _combinedIndexes[address] = sum;
+            // The minimum signed coefficient is a valid modulo-64-bit displacement, but Math.Abs
+            // cannot represent its magnitude. A byte-unit sum remains exact for it and large strides.
+            if (scale == long.MinValue) { unit = 1; break; }
+            unit = Gcd(unit, Math.Abs(scale));
         }
-        return sum == null ? parts : new AddressParts(baseNode, baseSem, offset, sum, unit);
+        if (unit <= 0) return parts;
+        if (unit > 4096) unit = 1;
+        if (_combinedIndexes.TryGetValue(address, out CombinedIndexValue? existing) &&
+            ReferenceEquals(existing.Base, baseNode) && existing.Unit == unit && existing.Terms.SequenceEqual(indexTerms))
+            return new AddressParts(baseNode, baseSem, offset, existing.Sum, unit);
+
+        Node Synthetic(Op operation, params Node[] inputs)
+        {
+            // Synthetic arithmetic executes at this address's use. Keep that context for rebinding a
+            // value peeked before its native snapshot; it does not become a new scheduled IR operation.
+            Node made = _fn.NewNode(operation, VT.I64, address.Block, inputs);
+            if (_position.TryGetValue(address, out int position)) _position[made] = position;
+            return made;
+        }
+        Node? sum = null;
+        foreach (var (node, scale) in indexTerms)
+        {
+            Node term = node;
+            if (scale != unit)
+            {
+                Node factor = Synthetic(Op.Const);
+                factor.Imm = scale / unit;
+                term = Synthetic(Op.Mul, node, factor);
+            }
+            sum = sum == null ? term : Synthetic(Op.Add, sum, term);
+        }
+        if (sum == null) return parts;
+        _combinedIndexes[address] = new CombinedIndexValue(baseNode, unit, indexTerms.ToArray(), sum);
+        return new AddressParts(baseNode, baseSem, offset, sum, unit);
     }
 
     private static readonly bool NoMergedKlass = Environment.GetEnvironmentVariable("REWIND_NO_MERGED_KLASS") != null;
@@ -1878,11 +1911,11 @@ public sealed partial class HirBuilder
                 HExpr p = e;
                 if (a.Index != null)
                 {
-                    HExpr scaled = IntValue(StripExtension(a.Index));
-                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = IndexArithmeticType(scaled) };
+                    HExpr scaled = IntValue(a.Index);
+                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, _nint)) { Type = _nint };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
-                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
+                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst(a.Offset, _nint)) { Type = type };
                 TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
                 // As many bytes as are read or written, whatever the pointer says it points at: eight bytes
                 // through an "int*" are two of its ints, not one.
