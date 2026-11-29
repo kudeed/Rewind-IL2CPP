@@ -14,7 +14,7 @@ public sealed class A64Block
 }
 
 /// <summary>Decodes one A64 function by following control flow and splits it into basic blocks.</summary>
-public sealed class A64Cfg
+public sealed partial class A64Cfg
 {
     public ulong Start;
     public ulong Limit;
@@ -133,7 +133,7 @@ public sealed class A64Cfg
                     }
                     case A64Op.Br:
                     {
-                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit);
+                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit, extraRoots, extraLeaders);
                         if (table == null) ends[ip] = (BlockEnd.IndirectTailCall, []);
                         else
                         {
@@ -265,7 +265,8 @@ public sealed class A64Cfg
     ///   br   xD
     /// </code>
     /// </summary>
-    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit)
+    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit,
+        IEnumerable<ulong>? extraRoots, IEnumerable<ulong>? extraLeaders)
     {
         // The straight-line code before the jump, nearest first.
         var before = new List<A64Instruction>();
@@ -326,6 +327,7 @@ public sealed class A64Cfg
 
         // The bound: "cmp wI, #n" followed by a branch away when above.
         int bound = -1;
+        bool recomputedIndex = false;
         for (int k = loadAt + 1; k < before.Count; k++)
         {
             A64Instruction c = before[k];
@@ -334,7 +336,15 @@ public sealed class A64Cfg
                 bound = (int)c.Imm + 1;
                 break;
             }
-            if (Writes(c, indexReg)) break;
+            if (Writes(c, indexReg))
+            {
+                if (load.Extend is A64Extend.Uxtx or A64Extend.Uxtw)
+                {
+                    bound = RecomputedMaskedIndexBound(image, before, k, indexReg, start, limit, jumpAddress, extraRoots, extraLeaders);
+                    recomputedIndex = bound > 0;
+                }
+                break;
+            }
         }
         if (bound <= 0 || bound > 4096) return null;
 
@@ -343,6 +353,10 @@ public sealed class A64Cfg
         {
             ulong slot = table.Value + (ulong)(k * load.Size);
             if (!image.IsMapped(slot, load.Size)) return null;
+            if (recomputedIndex)
+                for (int byteOffset = 0; byteOffset < load.Size; byteOffset++)
+                    if (image.SectionAt(slot + (ulong)byteOffset) is not { IsWritable: false } &&
+                        !image.IsReadOnlyAfterLoad(slot + (ulong)byteOffset)) return null;
             long entry = load.Size switch
             {
                 1 => load.Signed ? (sbyte)image.U8(slot) : image.U8(slot),
