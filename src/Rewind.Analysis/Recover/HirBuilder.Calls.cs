@@ -466,7 +466,8 @@ public sealed partial class HirBuilder
         int wanted = _p.Layouts.SizeOf(expected).Size;
         HExpr current = location;
         TypeSig type = held;
-        for (int depth = 0; depth < 8 && IsStructType(type) && !Open(type); depth++)
+        for (int depth = 0; depth < 8 && IsStructType(type) && !Open(type) &&
+             (!type.ContainsGenericParameter || RuntimeIndependentStorage(type)); depth++)
         {
             // (In a union, the field of the wanted size is the one meant.)
             FieldSlot? first = _p.Layouts.FieldExactly(type, 0, wanted) is { } exact && exact.Type.Key == expected.Key ? exact : _p.Layouts.FieldAt(type, 0);
@@ -539,6 +540,8 @@ public sealed partial class HirBuilder
                 return AtStart(new HDeref(v.Expr) { Type = byRef.ElementType }, byRef.ElementType, expected);
             case SVal { Type: PointerSig pointerType } v:
                 return AtStart(new HDeref(v.Expr) { Type = pointerType.ElementType }, pointerType.ElementType, expected);
+            case SVal v when PointerWrapperValue(v.Expr) is { Type: PointerSig wrapped } address:
+                return AtStart(new HDeref(address) { Type = wrapped.ElementType }, wrapped.ElementType, expected);
             default:
                 return null;
         }

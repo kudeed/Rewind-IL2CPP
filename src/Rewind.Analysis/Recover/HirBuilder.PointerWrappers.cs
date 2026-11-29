@@ -18,7 +18,7 @@ public sealed partial class HirBuilder
         for (int depth = 0; depth < 8; depth++)
         {
             if (current.Type is not { } type || !IsStructType(type) ||
-                !UnusedReceiverProof.ClosedSignature(type) ||
+                !Nameable(type) || Open(type) || type is TypeDefSig { Definition.IsGenericDefinition: true } ||
                 _p.Layouts.Of(type) is not { Known: true, Size: 8, DataSize: 8, Fields.Length: 1 } layout ||
                 layout.Fields[0] is not { Offset: 0, Size: 8 } slot)
                 return null;
@@ -26,7 +26,9 @@ public sealed partial class HirBuilder
             FieldDef[] fields = type.Definition!.Fields.Where(f => !f.IsStatic).ToArray();
             if (fields.Length != 1 || !ReferenceEquals(fields[0], slot.Field)) return null;
             TypeSig declared = _m.Sigs.Substitute(slot.Field.Type, type is GenericInstSig g ? g.Arguments : [], []);
-            if (declared.Key != slot.Type.Key || !UnusedReceiverProof.ClosedSignature(slot.Type)) return null;
+            if (declared.Key != slot.Type.Key || !Nameable(slot.Type) || Open(slot.Type)) return null;
+            // Owned type parameters behind a pointer do not change its storage width. Each enclosing
+            // value still has to prove the complete, single-pointer layout; an inline T never qualifies.
             current = new HField { Object = current, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             if (slot.Type is PointerSig) return current;
             // Managed references, byrefs and untyped integers are not interchangeable with native pointers.

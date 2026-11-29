@@ -1911,7 +1911,8 @@ public sealed partial class HirBuilder
         // A cached meaning is not necessarily a value saved at its native definition: planning or a
         // peek can have resolved a field/dereference before this node is reached. Honor the existing
         // materialization decision using that meaning, without recomputing it or its side effects.
-        // A local, constant or argument already has its value; a reference keeps its address ingredients.
+        // Locals/arguments normally name a value, but a native load reads their current storage and may
+        // need a snapshot before a later mutation. A reference keeps its address ingredients.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
@@ -1943,7 +1944,7 @@ public sealed partial class HirBuilder
     {
         switch (s)
         {
-            case SVal v when v.Expr is not (HConst or HLocal or HArg):
+            case SVal v when v.Expr is not HConst && (n.Op == Op.Load || v.Expr is not (HLocal or HArg)):
             {
                 HVar t = Temp(v.Type, n.Type);
                 if (_uses.TryGetValue(n, out List<Node>? users) && users.Count == 1) _singleUseTemps.Add(t);

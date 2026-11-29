@@ -2163,7 +2163,13 @@ public sealed partial class HirBuilder
     private Sem LoadSem(Node n)
     {
         if (_spillLoads.TryGetValue(n, out int parked)) return new SFrame(parked);
-        if (_refLoads.TryGetValue(n, out Node? reference)) return Eval(reference);
+        if (_refLoads.TryGetValue(n, out Node? reference))
+        {
+            Sem referred = Eval(reference);
+            // A loaded value has its own SSA identity even when forwarding a parked value. Do not let
+            // capturing one load replace another load which happens to read the same HIR expression.
+            return referred is SVal value ? new SVal(HirCopy.Of(value.Expr)) : referred;
+        }
         // The catch object is Il2CppExceptionWrapper&: its first field is the managed exception. (Reading the
         // reference itself out of the catch object slot stands for the same thing: it is only read through.)
         int region = -1;
@@ -2181,7 +2187,7 @@ public sealed partial class HirBuilder
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
                 // Reading through a selected address is selecting between the two values.
-                return new SVal(new HSelect(either.Condition, first.Target, second.Target) { Type = picked.Type });
+                return new SVal(new HSelect(HirCopy.Of(either.Condition), HirCopy.Of(first.Target), HirCopy.Of(second.Target)) { Type = picked.Type });
             case PLocation loc:
             {
                 // A scalar array element names the start of the access, not necessarily all its bytes.
@@ -2189,7 +2195,10 @@ public sealed partial class HirBuilder
                 if (loc.Location is HElement element && _p.Layouts.SizeOf(loc.Type) is { Known: true, Size: > 0 } layout &&
                     n.Type.Bytes() > layout.Size)
                     return WideArrayRead(n, element, loc.Type, layout.Size);
-                HExpr read = loc.Location is { Type: null } ? WithType(loc.Location, loc.Type) : loc.Location;
+                // A storage expression may be shared by many native loads. Copy the read syntax, keeping
+                // the same variables/fields, so a later snapshot rebinds only this native value's users.
+                HExpr read = HirCopy.Of(loc.Location);
+                read.Type ??= loc.Type;
                 // The low half of a 64-bit integer ("(int)l" read as the first four bytes of a long field): the
                 // field cut to what was read, as the register holds it (32 bits, compared or extended as the code says).
                 if (!NoNarrowReads && n.Type == VT.I32 && loc.Type is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
