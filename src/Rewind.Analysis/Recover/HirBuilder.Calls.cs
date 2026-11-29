@@ -2198,6 +2198,7 @@ public sealed partial class HirBuilder
 
     private void EmitIndirectCall(Node call, bool tail)
     {
+        if (EmitUncheckedDelegateView(call, tail)) return;
         if (EmitBurstDirectCall(call, tail)) return;
         if (!tail && EmitMethodInfoInvoker(call)) return;
         Node targetNode = call.In[0];

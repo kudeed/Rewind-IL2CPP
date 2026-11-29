@@ -27,6 +27,7 @@ public sealed class NormalizeResult
     // Direct private-copy calls cannot rely on a future callvirt to recreate an erased null check.
     internal bool ExplicitNullGuardsKept, NullCheckRemoved;
     internal Dictionary<Node, TypeSig> CopyInitializations { get; } = [];
+    internal HashSet<MethodInst> ReferenceReinterpretations { get; } = [];
     internal Dictionary<Node, ulong> DeferredMetadataFlagStores { get; } = [];
     internal Dictionary<Node, (ulong Site, ulong Target)> CopyInitializationCalls { get; } = [];
 }
@@ -55,6 +56,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
         _slotValues.Clear();
         _lazyTargets.Clear();
+        RememberReferenceReinterpretations();
         if (ExpandLookupTables()) ApplyReplacements();
         RemoveStackProtectionChecks(escapeExtent);
         _initializationCfg = null;

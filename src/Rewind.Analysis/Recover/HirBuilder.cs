@@ -1008,6 +1008,7 @@ public sealed partial class HirBuilder
         PlanTypedFrameAddressPhis();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanMethodInfoInvokers();
+        PlanUncheckedDelegateViews();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
@@ -1925,6 +1926,7 @@ public sealed partial class HirBuilder
                 case Op.Proj:
                     break; // given a meaning when its call is processed
                 default:
+                    if (_uncheckedDelegateParts.Contains(n)) break; // private unchecked delegate protocol
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
                     if (EmitDynamicByteBuffer(n)) break;
                     if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
