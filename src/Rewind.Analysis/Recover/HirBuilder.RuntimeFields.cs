@@ -71,7 +71,7 @@ public sealed partial class HirBuilder
             helper.NoReturn || helper.ReturnsValue || helper.BufferFirst ||
             call.Op is not (Op.Call or Op.TailCall) ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
-            info.Slots.Count != call.In.Length || field.Type is not { } type || !RuntimeSizeType(type))
+            info.Slots.Count != call.In.Length || field.Type is not { } type)
             return false;
         var inputs = new Node?[4];
         for (int i = 0; i < info.Slots.Count; i++)

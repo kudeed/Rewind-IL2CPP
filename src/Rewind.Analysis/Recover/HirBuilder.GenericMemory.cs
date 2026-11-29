@@ -31,11 +31,11 @@ public sealed partial class HirBuilder
     /// <summary>Either an exact closed layout size, or sizeof of this very type, including an owned T.</summary>
     private bool SizeMatchesWholeType(Node size, TypeSig type)
     {
-        if (!RuntimeSizeType(type) || size.Type is not (VT.I32 or VT.I64)) return false;
+        if (size.Type is not (VT.I32 or VT.I64)) return false;
         if (size.IsConst)
             return !Open(type) && _p.Layouts.SizeOf(type) is { Known: true, Size: > 0 } layout &&
                 IrBuilder.SImm(size) == layout.Size;
-        return RuntimeSizeOf(size) is { } sized && sized.Key == type.Key;
+        return RuntimeSizeType(type) && RuntimeSizeOf(size) is { } sized && sized.Key == type.Key;
     }
 
     /// <summary>
