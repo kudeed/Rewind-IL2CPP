@@ -71,8 +71,7 @@ public sealed partial class HirBuilder
             helper.NoReturn || helper.ReturnsValue || helper.BufferFirst ||
             call.Op is not (Op.Call or Op.TailCall) ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
-            info.Slots.Count != call.In.Length || field.Type is not { } type || Open(type) ||
-            _p.Layouts.SizeOf(type) is not { Known: true, Size: > 0 } width)
+            info.Slots.Count != call.In.Length || field.Type is not { } type || !RuntimeSizeType(type))
             return false;
         var inputs = new Node?[4];
         for (int i = 0; i < info.Slots.Count; i++)
@@ -85,11 +84,11 @@ public sealed partial class HirBuilder
         VT pointer = _ptr == 8 ? VT.I64 : VT.I32;
         if (inputs.Any(n => n == null) || inputs[0]!.Type != pointer || inputs[1]!.Type != pointer ||
             inputs[2] is not { } sourceAddress || sourceAddress.Type != pointer ||
-            inputs[3] is not { IsConst: true, Type: VT.I32 or VT.I64 } size || IrBuilder.SImm(size) != width.Size)
+            inputs[3] is not { } size || !SizeMatchesWholeType(size, type))
             return false;
         // No expected type is supplied: an unknown frame location must not acquire the field's type merely
         // because a copy wants it. Native scalar-as-value and buffer-as-address inputs cannot be conflated.
-        Rewind.Analysis.Hir.HExpr? source = LocationOf(sourceAddress, null);
+        Rewind.Analysis.Hir.HExpr? source = size.IsConst ? LocationOf(sourceAddress, null) : WholeMemoryLocation(sourceAddress, type);
         if (source is not { Type: { } sourceType } || sourceType.Key != type.Key) return false;
         Emit(new Rewind.Analysis.Hir.HAssign(field, source), call.Addr);
         return true;

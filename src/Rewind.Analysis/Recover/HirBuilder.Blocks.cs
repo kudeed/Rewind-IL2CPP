@@ -307,12 +307,13 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>
-    /// Translates a memcpy or memset of constant size into assignments. False (with nothing emitted) when the
+    /// Translates a memcpy or memset of constant or proved runtime type size into assignments. False (with nothing emitted) when the
     /// bytes are not a struct or a run of whole fields, or the two sides of a copy are not the same thing.
     /// </summary>
     private bool TryEmitBlockOp(Node call)
     {
-        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op || op.Bytes < 0) return false;
+        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
+        if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
         if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
         int size = op.Bytes;
         if (!op.IsCopy)

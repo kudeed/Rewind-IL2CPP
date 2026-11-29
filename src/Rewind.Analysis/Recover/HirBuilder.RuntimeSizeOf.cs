@@ -43,6 +43,7 @@ public sealed partial class HirBuilder
             return part.Op == Op.Add && part.In.Length == 2 && Exact(part.In[0]) && Exact(part.In[1]);
         }
         if (!Exact(node.In[0]) || bases != 1 || offset != address.Offset) return null;
+        _runtimeSizeTypes[node] = type;
         return new SVal(new HTypeExpr(HTypeOp.SizeOf, type, null) { Type = _uint });
     }
 
