@@ -1895,13 +1895,17 @@ public sealed partial class HirBuilder
 
     private void Materialize(Node n)
     {
-        if (_sem.ContainsKey(n)) return;
+        // A cached meaning is not necessarily a value saved at its native definition: planning or a
+        // peek can have resolved a field/dereference before this node is reached. Honor the existing
+        // materialization decision using that meaning, without recomputing it or its side effects.
+        // A local, constant, argument, or reference keeps its existing representation below.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
         bool looked = OnlyMerged(n);
         Sem s;
-        if (looked)
+        if (_sem.TryGetValue(n, out Sem? cached)) s = cached;
+        else if (looked)
         {
             Node? outer = _computing, subject = _peekSubject;
             _peeking++;

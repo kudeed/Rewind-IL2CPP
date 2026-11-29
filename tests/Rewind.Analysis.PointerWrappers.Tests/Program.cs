@@ -16,7 +16,7 @@ using Rewind.Output;
 using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private static int assertions;
@@ -61,6 +61,13 @@ internal static class Program
                 "alias" => [0xF9400002, 0xF9000001, 0xB9400840, 0xD65F03C0], // old=*slot; *slot=replacement; read old+8
                 "field-alias" => [0xF9400802, 0xF9000801, 0xB9400840, 0xD65F03C0], // old=holder.Value; replace it; read old pointer
                 "getter" => [0xA9BF7BFD, 0x940001FF, 0xB9400800, 0xA8C17BFD, 0xD65F03C0],
+                "snapshot" or "snapshot-raw" or "snapshot-wide" =>
+                    [0xA9BE7BFD, 0xA90153F3, 0xAA0003F3,
+                     operation == "snapshot-wide" ? 0xB9800814U : 0xB9400814U,
+                     0x34000062, 0x940001FB, 0x14000002, 0xB9000A61,
+                     operation == "snapshot-wide" ? 0xAA1403E0U : 0x2A1403E0U,
+                     0xA94153F3, 0xA8C27BFD, 0xD65F03C0],
+                // Save Length, branch to a mutating call or an aliased store, and return the saved value.
                 _ => [0xD65F03C0],
             };
             var image = new Image(code);
@@ -113,6 +120,8 @@ internal static class Program
             TypeSig[] args = operation switch
             {
                 "getter" => [],
+                "snapshot" or "snapshot-wide" => [WrapperType, i4, i4],
+                "snapshot-raw" => [Model.Sigs.Pointer(i4), i4, i4],
                 "store" => [WrapperType, i4],
                 "bits" => [WrapperType, Primitive(Il2CppTypeEnum.U8)],
                 "alias" => [Model.Sigs.ByRef(WrapperType), WrapperType],
@@ -121,10 +130,16 @@ internal static class Program
             };
             Run = new MethodDef { Index = 0, DeclaringType = Owner, Name = "Run", Address = 0x1000,
                 Flags = MethodDef.Static | 6, ImplFlags = 8, Slot = MethodDef.InvalidSlot, Token = 0x06000001,
-                ReturnType = Primitive(operation == "store" ? Il2CppTypeEnum.Void : operation == "bits" ? Il2CppTypeEnum.U8 : Il2CppTypeEnum.I4),
+                ReturnType = Primitive(operation == "store" ? Il2CppTypeEnum.Void : operation == "bits" ? Il2CppTypeEnum.U8 :
+                    operation == "snapshot-wide" ? Il2CppTypeEnum.I8 : Il2CppTypeEnum.I4),
                 Parameters = args.Select((t, i) => new ParamDef { Position = i, Index = i, Name = "v" + i, Type = t }).ToArray() };
             Producer = new MethodDef { Index = 1, DeclaringType = Owner, Name = "Produce", Address = 0x1800,
                 Flags = MethodDef.Static | 6, ImplFlags = 8, Slot = MethodDef.InvalidSlot, Token = 0x06000002, ReturnType = WrapperType };
+            if (operation.StartsWith("snapshot", StringComparison.Ordinal))
+            {
+                Producer.Name = "Mutate"; Producer.ReturnType = Primitive(Il2CppTypeEnum.Void);
+                Producer.Parameters = args.Take(2).Select((t, i) => new ParamDef { Position = i, Index = i + 3, Name = "v" + i, Type = t }).ToArray();
+            }
             Owner.Methods = [Run, Producer]; Model.Methods = Owner.Methods; Model.Types = types.ToArray();
             Model.Fields = types.SelectMany(t => t.Fields).ToArray();
             Model.MethodsByAddress[Run.Address] = [Run]; Model.MethodsByAddress[Producer.Address] = [Producer];
@@ -154,9 +169,9 @@ internal static class Program
         }
     }
     private sealed record Compiled(Fixture Fixture, MethodInfo Run, Type Wrapper, Type Owner, HMethod Hir);
-    private static Compiled Compile(Fixture f)
+    private static Compiled Compile(Fixture f, HMethod? prepared = null)
     {
-        HMethod hir = new MethodPipeline(f.Analysis).Recover(f.Run);
+        HMethod hir = prepared ?? new MethodPipeline(f.Analysis).Recover(f.Run);
         Console.WriteLine($"Fixture operation={f.Operation}, generic={f.Generic}, fields={string.Join(",", f.Wrapper.Fields.Select(x => x.Name))}");
         Console.WriteLine(HirPrinter.Print(hir));
         Check(hir.Problems.Count == 0, "Complete pointer recovery has no diagnostics: " + string.Join("; ", hir.Problems));
@@ -182,7 +197,8 @@ internal static class Program
         var il = body.GetILProcessor();
         il.Append(il.Create(OpCodes.Ldsfld, emitter[f.Calls])); il.Append(il.Create(OpCodes.Ldc_I4_1));
         il.Append(il.Create(OpCodes.Add)); il.Append(il.Create(OpCodes.Stsfld, emitter[f.Calls]));
-        il.Append(il.Create(OpCodes.Ldsfld, emitter[f.Source])); il.Append(il.Create(OpCodes.Ret));
+        if (f.Operation.StartsWith("snapshot", StringComparison.Ordinal)) EmitSnapshotMutator(f, emitter, il);
+        else { il.Append(il.Create(OpCodes.Ldsfld, emitter[f.Source])); il.Append(il.Create(OpCodes.Ret)); }
         using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
         var assembly = System.Reflection.Assembly.Load(stream.ToArray());
         Type owner = assembly.GetType("Fixture.Operations", true)!, wrapper = assembly.GetType(f.Generic ? "Fixture.Wrapper`1" : "Fixture.Wrapper", true)!;
@@ -313,9 +329,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|field-capture-clr|all> and/or --report <file>.");
+            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|field-capture-clr|header-snapshot-clr|all> and/or --report <file>.");
         }
-        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections, ["field-capture-clr"] = FieldCaptureClr };
+        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections, ["field-capture-clr"] = FieldCaptureClr, ["header-snapshot-clr"] = HeaderSnapshotClr };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
