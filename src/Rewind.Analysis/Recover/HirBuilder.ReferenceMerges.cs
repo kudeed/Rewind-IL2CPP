@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -107,7 +108,18 @@ public sealed partial class HirBuilder
             {
                 long offset;
                 try { offset = checked(at + relative); } catch (OverflowException) { return false; }
-                if (!ExactField(root.Type, offset, read.Type)) return false;
+                if (ExactField(root.Type, offset, read.Type)) continue;
+                // Recovery can already prove a native-width byte view spanning adjacent fields
+                // (for example the first eight bytes of float3). Do not turn that established byref
+                // into an integer merely because the whole width is not one declared field. Each
+                // incoming frame target must independently contain all bytes and contain no GC refs.
+                if (!read.Unaligned || read.Type is not PrimitiveSig { Element:
+                        Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                        Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } ||
+                    !RuntimeIndependentStorage(root.Type, unmanaged: true) ||
+                    _p.Layouts.SizeOf(root.Type) is not { Known: true, Size: > 0 } extent ||
+                    _p.Layouts.SizeOf(read.Type) is not { Known: true, Size: > 0 and <= 8 } width ||
+                    offset < 0 || offset > extent.Size - width.Size) return false;
             }
             return true;
         }

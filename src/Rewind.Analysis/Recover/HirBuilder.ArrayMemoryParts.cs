@@ -97,8 +97,11 @@ public sealed partial class HirBuilder
             _p.Layouts.SizeOf(type) is not { Known: true, Size: > 0 } extent ||
             inside < 0 || inside > extent.Size || size > extent.Size - inside) return null;
         TypeSig scalar = TypeForBits(VTExtensions.IntOfBytes(size));
-        HExpr pointer = new HBinary(HBinaryOp.Add,
-            new HAddressOf(owner) { Type = _m.Sigs.ByRef(type) }, new HConst(inside, _nint))
+        // &*p is the same already evaluated managed address. Keeping an artificial address-taking
+        // layer would make a proved reference-phi consumer appear to export the pointer itself.
+        HExpr origin = owner is HDeref dereference && dereference.Pointer.Type is ByRefSig reference &&
+            reference.ElementType.Key == type.Key ? dereference.Pointer : new HAddressOf(owner) { Type = _m.Sigs.ByRef(type) };
+        HExpr pointer = new HBinary(HBinaryOp.Add, origin, new HConst(inside, _nint))
             { Type = _m.Sigs.ByRef(scalar) };
         return new PLocation(new HDeref(pointer) { Type = scalar, Unaligned = true }, scalar);
     }
