@@ -224,8 +224,15 @@ internal static class Program
                 for (int i = 0; i < fields.Length; i++) large.GetField(f.Large.Fields[i].Name)!.SetValue(source, fields[i]);
                 owner.GetField("Source")!.SetValue(null, source); owner.GetField("MakeCalls")!.SetValue(null, 0);
                 owner.GetField("ConstructorCalls")!.SetValue(null, 0); owner.GetField("BeforeConstructor")!.SetValue(null, -1);
-                Check((int)run.Invoke(null, null)! == unchecked(first + last + 11),
-                    "The old large value is observed before the new small receiver overwrites its bytes");
+                int actual = (int)run.Invoke(null, null)!, expected = unchecked(first + last + 11);
+                if (actual != expected)
+                {
+                    Console.Error.WriteLine($"Receiver case generic={generic}, first={first}, last={last}, actual={actual}, expected={expected}");
+                    Console.Error.WriteLine(HirPrinter.Print(hir));
+                    foreach (var instruction in emitter[f.Run].Body.Instructions) Console.Error.WriteLine(instruction);
+                }
+                Check(actual == expected,
+                    $"The old large value is observed before the new small receiver overwrites its bytes (generic={generic}, actual={actual}, expected={expected})");
                 Check((int)owner.GetField("BeforeConstructor")!.GetValue(null)! == 0,
                     "The explicit complete zero initialization reaches the read/write constructor");
                 Check((int)owner.GetField("MakeCalls")!.GetValue(null)! == 1 &&
