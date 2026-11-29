@@ -57,6 +57,7 @@ public sealed partial class HirBuilder
             // fake-box scratch. Call lowering still requires the complete vector and lifetime proof.
             if ((MethodInfoInvoker(n) ?? RuntimeConstrainedInvoker(n)) is { } protocol)
                 AnchorInvokerFrameUses(n, protocol, Anchor);
+            AnchorDirectManagedFrameUses(n, Anchor);
             if (BlockCopies.Of(n, _p.Helpers, tail: true) is { IsCopy: true } copy && RuntimeSizeOf(copy.Size) is { } copied)
             {
                 Node destination = UnparkedMemoryAddress(copy.Destination), operand = UnparkedMemoryAddress(copy.Operand);
