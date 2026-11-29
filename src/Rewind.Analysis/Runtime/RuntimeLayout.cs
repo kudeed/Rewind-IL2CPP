@@ -21,6 +21,9 @@ public sealed class KlassLayout
     /// <summary>FieldInfo: name, type, parent pointers, followed by offset and token.</summary>
     public int FieldInfoSize;
 
+    /// <summary>Il2CppClass.stack_slot_size, or -1 when this runtime has no such field.</summary>
+    public int StackSlotSize = -1;
+
     /// <summary>
     /// Unity before 2021.2 guards a static constructor with two tests, "has_cctor &amp;&amp; !cctor_finished": the byte
     /// that holds the has_cctor bit and the bit's mask. 0 where generated code makes one test only
@@ -108,7 +111,7 @@ public sealed class KlassLayout
         Field(8, 8);                    // cctor_thread (ALIGN_TYPE(8) size_t)
         Ptr();                          // genericContainerHandle
         k.InstanceSize = U32();
-        if (shape.StackSlotSize) U32(); // stack_slot_size
+        if (shape.StackSlotSize) k.StackSlotSize = U32();
         U32();                          // actualSize
         k.ElementSize = U32();
         U32();                          // native_size

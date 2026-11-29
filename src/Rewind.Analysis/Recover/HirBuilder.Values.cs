@@ -1918,6 +1918,8 @@ public sealed partial class HirBuilder
         {
             case SInterfaceEntry e when a.Index == null && a.Offset is 0 or 8 && (a.Offset == 0 || a.Offset == _ptr):
                 return new SVTable(e.Object, e.Slot, a.Offset != 0) { Interface = e.Interface };
+            case SKlass k when RuntimeStackSize(n, a, k.Type) is { } size:
+                return size;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.Fields && n.Type == (_ptr == 8 ? VT.I64 : VT.I32):
                 return RuntimeFieldInfo(k.Type, 0);
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
