@@ -107,6 +107,8 @@ public enum HelperKind
     GetStaticFieldDataPointer,
     /// <summary>ldexpf(float value, int exponent): binary scaling with a floating result.</summary>
     ScaleB,
+    /// <summary>Queries the sole method type argument for managed references, including nested value fields.</summary>
+    IsReferenceOrContainsReferences,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -182,6 +184,7 @@ public sealed class RuntimeHelpers
         ("il2cpp_codegen_get_generic_virtual_method_internal", HelperKind.GetGenericVirtualMethod, 2, false, true),
         ("il2cpp_codegen_get_virtual_call_method_pointer", HelperKind.MethodVirtualCallPointer, 1, false, true),
         ("il2cpp_codegen_runtime_constrained_call", HelperKind.RuntimeConstrainedCall, 6, false, false),
+        ("il2cpp_codegen_is_reference_or_contains_references", HelperKind.IsReferenceOrContainsReferences, 1, false, true),
         ("il2cpp_codegen_static_fields_for", HelperKind.StaticFieldsFor, 1, false, true),
         ("il2cpp_codegen_get_thread_static_data", HelperKind.ThreadStaticData, 1, false, true),
         ("il2cpp_codegen_resolve_icall", HelperKind.ResolveICall, 1, false, true),

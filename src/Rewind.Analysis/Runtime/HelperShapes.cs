@@ -26,6 +26,8 @@ public static class HelperShapes
                 found.Add($"{fields} static field address accessors");
             if (!NoArm64Thunks && AddArm64Thunks(model, context, helpers) is > 0 and var thunks)
                 found.Add($"{thunks} thunks of support functions");
+            if (Arm64RuntimeTypeQueries.Identify(model, context, helpers) is > 0 and var queries)
+                found.Add($"{queries} reference-containing type queries");
             if (!NoArm64Exceptions && Arm64ExceptionFactories.Identify(context, context.FunctionStarts, model.Types,
                     helpers, context.IsManaged, address => model.Image is ElfImage elf &&
                         elf.ExceptionTableOf(address)?.HasLandingPads == true) is > 0 and var factories)
