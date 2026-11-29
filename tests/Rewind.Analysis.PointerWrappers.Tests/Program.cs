@@ -157,12 +157,15 @@ internal static class Program
     private static Compiled Compile(Fixture f)
     {
         HMethod hir = new MethodPipeline(f.Analysis).Recover(f.Run);
+        Console.WriteLine($"Fixture operation={f.Operation}, generic={f.Generic}, fields={string.Join(",", f.Wrapper.Fields.Select(x => x.Name))}");
+        Console.WriteLine(HirPrinter.Print(hir));
         Check(hir.Problems.Count == 0, "Complete pointer recovery has no diagnostics: " + string.Join("; ", hir.Problems));
         var emitter = new AssemblyEmitter(f.Model); emitter.Build();
         foreach (TypeDef type in f.Model.Types)
             emitter[type].BaseType = emitter[type].Module.ImportReference(type.IsValueType ? typeof(ValueType) : typeof(object));
         string? issue = new BodyEmitter(emitter, f.Model).Emit(f.Run, hir);
         Check(issue == null, "BodyEmitter accepts the recovered pointer expressions: " + issue);
+        foreach (var instruction in emitter[f.Run].Body.Instructions) Console.WriteLine(instruction);
         var body = new Mono.Cecil.Cil.MethodBody(emitter[f.Producer]); emitter[f.Producer].Body = body;
         var il = body.GetILProcessor();
         il.Append(il.Create(OpCodes.Ldsfld, emitter[f.Calls])); il.Append(il.Create(OpCodes.Ldc_I4_1));
@@ -203,15 +206,18 @@ internal static class Program
                 foreach (int value in new[] { 0, 1, -1, int.MinValue, int.MaxValue, 0x12345678 })
                 {
                     Marshal.WriteInt32(first, 8, value); Marshal.WriteInt32(second, 8, ~value);
-                    Check((int)read.Run.Invoke(null, [Value(read.Wrapper, first)])! == value,
-                        "A complete pointer wrapper retains the pointee field and byte offset");
+                    int observed = (int)read.Run.Invoke(null, [Value(read.Wrapper, first)])!;
+                    Check(observed == value,
+                        $"A complete pointer wrapper retains the pointee field and byte offset (generic={generic}, shape={shape}, actual={observed}, expected={value})");
                     object?[] arguments = [Value(alias.Wrapper, first), Value(alias.Wrapper, second)];
-                    Check((int)alias.Run.Invoke(null, arguments)! == value && PointerOf(arguments[0]!) == second,
-                        "A pointer captured before an aliased wrapper write still addresses the old allocation");
+                    observed = (int)alias.Run.Invoke(null, arguments)!;
+                    Check(observed == value && PointerOf(arguments[0]!) == second,
+                        $"A pointer captured before an aliased wrapper write still addresses the old allocation (generic={generic}, shape={shape}, actual={observed}, expected={value})");
                     object shared = Value(write.Wrapper, first);
                     write.Run.Invoke(null, [shared, ~value]);
-                    Check((int)read.Run.Invoke(null, [Value(read.Wrapper, first)])! == ~value,
-                        "Copied wrappers retain the same native pointee and preserve store aliasing");
+                    observed = (int)read.Run.Invoke(null, [Value(read.Wrapper, first)])!;
+                    Check(observed == ~value,
+                        $"Copied wrappers retain the same native pointee and preserve store aliasing (generic={generic}, shape={shape}, actual={observed}, expected={~value})");
                 }
                 foreach (ulong mask in new[] { 0UL, ulong.MaxValue, 0xFFFF0000FFFF0000UL })
                     Check((ulong)bits.Run.Invoke(null, [Value(bits.Wrapper, first), mask])! ==
@@ -239,7 +245,7 @@ internal static class Program
                     field.SetValue(holder, Value(compiled.Wrapper, first));
                     int actual = (int)compiled.Run.Invoke(null, [holder, Value(compiled.Wrapper, second)])!;
                     Check(actual == value && PointerOf(field.GetValue(holder)!) == second,
-                        "A whole wrapper loaded from a mutable object field retains its original pointer after that field changes");
+                        $"A whole wrapper loaded from a mutable object field retains its original pointer after that field changes (shape={shape}, actual={actual}, expected={value})");
                 }
             }
             finally { Marshal.FreeHGlobal(first); Marshal.FreeHGlobal(second); }
