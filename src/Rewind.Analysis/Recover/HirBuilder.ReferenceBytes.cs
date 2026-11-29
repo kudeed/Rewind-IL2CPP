@@ -107,6 +107,11 @@ public sealed partial class HirBuilder
         if (_refLoads.TryGetValue(node, out Node? original)) return ReferenceNamesLocalStorage(original, visited, depth + 1);
         if (IsFrameAddress(node, out _)) return true;
         if (node.Op == Op.Load && node.In.Length == 1) return IsFrameAddress(node.In[0], out _);
+        // CSEL chooses one of the two addresses. A cached managed byref must keep the storage
+        // boundary of either local; the condition is a value, not part of that address provenance.
+        if (node.Op == Op.Select && node.In.Length == 3)
+            return ReferenceNamesLocalStorage(node.In[1], visited, depth + 1) ||
+                   ReferenceNamesLocalStorage(node.In[2], visited, depth + 1);
         if (node.Op is Op.Phi or Op.Add or Op.Sub or Op.Or)
             foreach (Node input in node.In)
                 if (ReferenceNamesLocalStorage(input, visited, depth + 1)) return true;

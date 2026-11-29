@@ -1002,6 +1002,7 @@ public sealed partial class HirBuilder
         PlanCaughtSlots();
         FindPieceCopies();
         FindPieceFills();
+        PlanTypedFrameAddressPhis();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanMethodInfoInvokers();
         _building = true;
