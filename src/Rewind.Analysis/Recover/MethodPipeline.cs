@@ -150,35 +150,42 @@ public sealed class MethodPipeline
     }
 
     /// <summary>Lifts and builds the method from the code at <paramref name="address"/>.</summary>
-    private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address)
+    private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address, MethodInst? bodyInstantiation = null)
     {
-        // A definition's own type parameters as the arguments: the body its reference-type instantiations share
-        // is being read, and there each of them stands for a reference type.
+        classArgs ??= []; methodArgs ??= [];
+        bodyInstantiation = bodyInstantiation?.BodyInstantiation ?? bodyInstantiation;
         HashSet<GenericParam>? own = null;
-        foreach (TypeSig argument in (classArgs ?? []).Concat(methodArgs ?? []))
+        foreach (TypeSig argument in classArgs.Concat(methodArgs))
             if (argument is GenericParamSig parameter)
                 (own ??= []).Add(parameter.Parameter);
-        // (None of its own: none at all - also where this recovery was started from within such a one.)
-        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts) = (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters);
-        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (own, own);
+        // An open template's parameters are nameable, but only a reference-shared body makes all
+        // of them pointer-sized references. Full sharing keeps its runtime-sized values symbolic.
+        bool fullyShared = FullySharedAbi.IsBodyFor(method, bodyInstantiation);
+        HashSet<GenericParam>? references = fullyShared
+            ? FullySharedAbi.ReferenceParameters(classArgs, methodArgs, bodyInstantiation!) : own;
+        HashSet<GenericParam>? runtimeValues = fullyShared && own != null
+            ? own.Where(p => !references!.Contains(p)).ToHashSet() : null;
+        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts, HashSet<GenericParam>? values) =
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
+        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (own, references, runtimeValues);
         ForgetOpen();
         long started = RecoveryStats.Begin();
         try
         {
-            HMethod built = Build(Lift(method, classArgs, methodArgs, address));
+            HMethod built = Build(Lift(method, classArgs, methodArgs, address, bodyInstantiation));
             // Written as nothing but a call of a method that is itself nothing but such a call: see TwinOf.
             for (int round = 0; round < 8 && !NoTwins && !_probing && (TwinOf(built, address != 0 ? address : method.Address) ?? CallerPutBack(built)) is { } twin; round++)
             {
                 if (!_barred.TryGetValue(method, out HashSet<MethodDef>? barred)) _barred[method] = barred = [];
                 if (!barred.Add(twin)) break;
-                built = Build(Lift(method, classArgs, methodArgs, address));
+                built = Build(Lift(method, classArgs, methodArgs, address, bodyInstantiation));
             }
             return built;
         }
         finally
         {
             RecoveryStats.End(RecoveryStats.Kind.Method, started);
-            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (builder, layouts);
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (builder, layouts, values);
             ForgetOpen();
         }
     }
@@ -229,8 +236,9 @@ public sealed class MethodPipeline
         if (method.Address == 0 || method.DeclaringType.GenericParameters.Length != 0 || method.GenericParameters.Length != 0) return null;
         _passesOn[method] = null; // asked again while it is being read: no
         MethodDef? passes = null;
-        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts) = (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters);
-        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (null, null);
+        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts, HashSet<GenericParam>? values) =
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
+        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
         ForgetOpen();
         bool probing = _probing;
         _probing = true;
@@ -251,7 +259,7 @@ public sealed class MethodPipeline
             RecoveryStats.End(RecoveryStats.Kind.Passing, started);
             _program.Auxiliary--;
             _probing = probing;
-            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (builder, layouts);
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (builder, layouts, values);
             ForgetOpen();
         }
         return _passesOn[method] = passes;
@@ -323,11 +331,14 @@ public sealed class MethodPipeline
         return false;
     }
 
-    public LiftedMethod Lift(MethodDef method, TypeSig[]? classArgs = null, TypeSig[]? methodArgs = null, ulong address = 0)
+    public LiftedMethod Lift(MethodDef method, TypeSig[]? classArgs = null, TypeSig[]? methodArgs = null, ulong address = 0) =>
+        Lift(method, classArgs, methodArgs, address, null);
+
+    public LiftedMethod Lift(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address, MethodInst? bodyInstantiation)
     {
         classArgs ??= [];
         methodArgs ??= [];
-        MethodAbi abi = _program.Abi.For(method, classArgs, methodArgs);
+        MethodAbi abi = _program.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
         CheckShape(fn, "lifting");
         // (Landing pads: only calls raise exceptions, so what a try statement stores before its first call is
@@ -452,7 +463,7 @@ public sealed class MethodPipeline
         Dictionary<int, int>? result = null;
         foreach (AbiParam p in abi.Params)
         {
-            if (p.Role != ParamRole.Argument || !regs.IsStackPosition(p.Position)) continue;
+            if (!regs.IsStackPosition(p.Position) || p.Role != ParamRole.Argument && !abi.UsesFullGenericSharing) continue;
             int bytes = p.Pass switch
             {
                 PassKind.Indirect => 8,
@@ -500,7 +511,7 @@ public sealed class MethodPipeline
     public HMethod Recover(MethodDef method) => RecoverAt(method, null, null, 0);
 
     /// <summary>Recovers the body compiled for one instantiation of a generic method (or method of a generic type).</summary>
-    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address);
+    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst);
 
     private GuardedAccessorFolding? _guardedAccessors;
     private InlineFolding? _inlineFolding;
@@ -818,11 +829,12 @@ public sealed class MethodPipeline
                     if (form == 1 && wanted.SequenceEqual(classArguments)) break;
                     foreach (MethodInst inst in _program.InstsOf(constructor))
                     {
-                        if (inst.Address == 0 || inst.MethodArguments.Length != 0 || inst.ClassArguments.Length != wanted.Length) continue;
+                        if (inst.Address == 0 || inst.MethodArguments.Length != 0 || inst.ClassArguments.Length != wanted.Length ||
+                            FullySharedAbi.IsBodyFor(inst.Method, inst.BodyInstantiation ?? inst)) continue;
                         bool same = true;
                         for (int i = 0; i < wanted.Length && same; i++) same = ReferenceEquals(inst.ClassArguments[i], wanted[i]);
                         if (!same) continue;
-                        lifted = Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address);
+                        lifted = Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst);
                         break;
                     }
                 }
@@ -860,14 +872,16 @@ public sealed class MethodPipeline
     /// </summary>
     internal HMethod? CoreBody(MethodInst inst)
     {
-        if (inst.Address == 0) return null;
+        if (inst.Address == 0 || FullySharedAbi.IsBodyFor(inst.Method, inst.BodyInstantiation ?? inst)) return null;
+        // Full-sharing bodies have a separate runtime-layout context. They are recovered as their own
+        // methods, not speculatively inlined under a caller's reference-only layout assumptions.
         bool open = false;
         foreach (TypeSig argument in inst.ClassArguments) open |= argument.ContainsGenericParameter;
         foreach (TypeSig argument in inst.MethodArguments) open |= argument.ContainsGenericParameter;
         IDictionary<(MethodInst Key, int Left), RecoveryCache.Body> kept = open ? _openInstances : Kept.Instances;
         return Ask(kept, inst, RecoveryStats.Kind.Body, () =>
         {
-            HMethod h = BuildCore(Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address));
+            HMethod h = BuildCore(Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst));
             if (h.Problems.Count != 0) return null;
             if (!inst.Method.IsConstructor && inst.Method.Name != ".cctor") Inline.WholeParameters(h);
             return h;
@@ -1093,6 +1107,7 @@ public sealed class MethodPipeline
             switch (abi.Return)
             {
                 case ReturnKind.Void:
+                case ReturnKind.Buffer when abi.ExplicitReturnBuffer:
                     ret.In = [];
                     break;
                 case ReturnKind.Float:
@@ -1599,6 +1614,12 @@ public sealed class MethodPipeline
         return last;
     }
 
+    private int PointeeSize(TypeSig type, MethodAbi abi)
+    {
+        var layout = _program.Layouts.SizeOf(type);
+        return abi.UsesFullGenericSharing && (!layout.Known || FullySharedAbi.RuntimeSized(_program.Model, type)) ? -1 : layout.Size;
+    }
+
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
@@ -1634,8 +1655,8 @@ public sealed class MethodPipeline
         int size = -1;
         if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
         else if (p.Pass == PassKind.Indirect) size = p.Size;
-        else if (p.Type is ByRefSig byRef) size = _program.Layouts.SizeOf(byRef.ElementType).Size;
-        else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = _program.Layouts.SizeOf(p.Type).Size;
+        else if (p.Type is ByRefSig byRef) size = PointeeSize(byRef.ElementType, abi);
+        else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = PointeeSize(p.Type, abi);
         if (size > 0) return size;
         bool asObject = p.Role is ParamRole.This or ParamRole.Argument && p.Pass == PassKind.Integer &&
                         p.Type is { IsValueType: false } and not ByRefSig and not PointerSig && !p.Type.ContainsGenericParameter;
@@ -1683,8 +1704,8 @@ public sealed class MethodPipeline
                 int size = -1;
                 if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
                 else if (p.Pass == PassKind.Indirect) size = p.Size;
-                else if (p.Type is ByRefSig byRef) size = _program.Layouts.SizeOf(byRef.ElementType).Size;
-                else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = _program.Layouts.SizeOf(p.Type).Size;
+                else if (p.Type is ByRefSig byRef) size = PointeeSize(byRef.ElementType, abi);
+                else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = PointeeSize(p.Type, abi);
                 if (size > 0)
                 {
                     extent = Math.Max(extent, size);

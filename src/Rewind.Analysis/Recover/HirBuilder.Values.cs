@@ -1697,7 +1697,9 @@ public sealed partial class HirBuilder
                 if (a.Index != null)
                     return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
                         : new PUnknown("indexed access through a reference");
-                var (refSize, _, _) = _p.Layouts.SizeOf(r.Type);
+                var (refSize, _, refKnown) = _p.Layouts.SizeOf(r.Type);
+                if (_abi.UsesFullGenericSharing && size >= 0 && r.Type.ContainsGenericParameter && !refKnown)
+                    return new PUnknown("fixed-width access to a runtime-sized generic value");
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
                 if (a.Offset == 0 && (!isStruct || size < 0 || size == refSize)) return new PLocation(r.Location, r.Type);
                 if (isStruct) return FieldPlace(r.Location, r.Type, (int)a.Offset, size);

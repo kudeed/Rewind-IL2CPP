@@ -1265,11 +1265,12 @@ public sealed partial class HirBuilder
     };
 
     /// <summary>
-    /// The type parameters of the generic definition being recovered from the body its reference-type
-    /// instantiations share: there, each stands for a reference type. (Of the recovery under way on this
-    /// thread: each thread recovers its own methods.)
+    /// The own type parameters that remain nameable while recovering an open generic template.
+    /// Reference-only sharing and full sharing use different physical layouts for these parameters.
     /// </summary>
     [ThreadStatic] internal static HashSet<GenericParam>? OwnParameters;
+    /// <summary>Own parameters whose selected full-sharing body does not prove a reference layout.</summary>
+    [ThreadStatic] internal static HashSet<GenericParam>? RuntimeValueParameters;
 
     /// <summary>
     /// Whether nothing can be known of a type because it names a type parameter - other than the own ones of the
@@ -1296,7 +1297,8 @@ public sealed partial class HirBuilder
     /// </summary>
     internal static TypeSig Declared(TypeSig type)
     {
-        if (type is not GenericParamSig p || OwnParameters == null || !OwnParameters.Contains(p.Parameter)) return type;
+        if (type is not GenericParamSig p || OwnParameters == null || !OwnParameters.Contains(p.Parameter) ||
+            RuntimeValueParameters?.Contains(p.Parameter) == true) return type;
         foreach (TypeSig constraint in p.Parameter.Constraints)
             if (constraint is not GenericParamSig && constraint.Definition is { IsInterface: false, IsValueType: false })
                 return constraint;
@@ -1306,7 +1308,8 @@ public sealed partial class HirBuilder
     private static bool IsReference(TypeSig? t) => t switch
     {
         null => false,
-        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter),
+        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter) &&
+            RuntimeValueParameters?.Contains(own.Parameter) != true,
         PrimitiveSig p => p.Element is Il2CppTypeEnum.String or Il2CppTypeEnum.Object,
         SzArraySig or ArraySig => true,
         TypeDefSig or GenericInstSig => !t.IsValueType,

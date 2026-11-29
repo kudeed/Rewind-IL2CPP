@@ -48,6 +48,9 @@ public sealed class MethodAbi
     public TypeSig ReturnType = null!;
     public int ReturnSize;
     public bool Known = true;
+    public bool UsesFullGenericSharing;
+    /// <summary>Codegen's final result argument; the native function itself returns void.</summary>
+    public bool ExplicitReturnBuffer;
 
     /// <summary>FloatAggregate returns: how many members, and whether they are doubles.</summary>
     public int ReturnCount = 1;
@@ -68,7 +71,24 @@ public abstract class CallingConvention
     /// </summary>
     public abstract MethodAbi For(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs);
 
-    public MethodAbi For(MethodInst inst) => For(inst.Method, inst.ClassArguments, inst.MethodArguments);
+    /// <summary>The two official IL2CPP types that identify a registered full-sharing body.</summary>
+    public static bool IsFullySharedPlaceholder(TypeSig type) => FullySharedAbi.IsPlaceholder(type);
+
+    protected abstract Il2CppModel Model { get; }
+    private readonly Dictionary<(MethodDef, string), MethodAbi> _fullyShared = [];
+
+    public MethodAbi For(MethodInst inst) =>
+        ForBody(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.BodyInstantiation ?? inst);
+
+    public MethodAbi ForBody(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, MethodInst? body)
+    {
+        body = body?.BodyInstantiation ?? body;
+        if (!FullySharedAbi.IsBodyFor(method, body)) return For(method, classArgs, methodArgs);
+        string key = string.Join(",", classArgs.Select(t => t.Key)) + "|" + string.Join(",", methodArgs.Select(t => t.Key)) +
+            "|" + string.Join(",", body!.ClassArguments.Select(t => t.Key)) + "|" + string.Join(",", body.MethodArguments.Select(t => t.Key));
+        if (_fullyShared.TryGetValue((method, key), out MethodAbi? found)) return found;
+        return _fullyShared[(method, key)] = FullySharedAbi.Create(this, Model, method, classArgs, methodArgs, body);
+    }
 
     /// <summary>The convention for code of this image's machine.</summary>
     public static CallingConvention Of(Il2CppModel model, LayoutCalculator layouts) =>
@@ -83,6 +103,7 @@ public abstract class CallingConvention
 public sealed class Win64Abi(Il2CppModel model, LayoutCalculator layouts) : CallingConvention
 {
     public override RegisterModel Regs => RegisterModel.Win64;
+    protected override Il2CppModel Model => model;
 
     private readonly Dictionary<(MethodDef, string), MethodAbi> _cache = [];
 
@@ -179,6 +200,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
     private readonly Dictionary<(MethodDef, string), MethodAbi> _cache = [];
 
     public override RegisterModel Regs => RegisterModel.Arm64;
+    protected override Il2CppModel Model => model;
 
     private const int Registers = 8;
     private const int ReturnBufferPosition = 8;

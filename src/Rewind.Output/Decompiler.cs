@@ -206,25 +206,26 @@ public static partial class Decompiler
     private static MethodInst? SharedBody(Il2CppModel model, ProgramAnalysis program, MethodDef method)
     {
         static bool IsObject(TypeSig t) => t is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object };
-        static bool IsFullyShared(TypeSig t) => t is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } d }
-            && d.Name.StartsWith("__Il2CppFullyShared", StringComparison.Ordinal);
-        ulong fullyShared = 0;
+        static bool IsFullyShared(TypeSig t) => Rewind.Analysis.Abi.CallingConvention.IsFullySharedPlaceholder(t);
+        MethodInst? fullyShared = null;
         foreach (MethodInst inst in program.InstsOf(method))
         {
-            if (inst.Address == 0) continue;
-            if (inst.ClassArguments.All(IsObject) && inst.MethodArguments.All(IsObject)) return Open(inst.Address);
-            if (fullyShared == 0 && Environment.GetEnvironmentVariable("REWIND_NO_FULLY_SHARED_BODIES") == null
+            if (inst.Address == 0 || inst.ClassArguments.Length != method.DeclaringType.GenericParameters.Length ||
+                inst.MethodArguments.Length != method.GenericParameters.Length) continue;
+            if (inst.ClassArguments.All(IsObject) && inst.MethodArguments.All(IsObject)) return Open(inst);
+            if (fullyShared == null && Environment.GetEnvironmentVariable("REWIND_NO_FULLY_SHARED_BODIES") == null
                 && inst.ClassArguments.Concat(inst.MethodArguments).All(a => IsObject(a) || IsFullyShared(a)))
-                fullyShared = inst.Address;
+                fullyShared = inst;
         }
-        return fullyShared == 0 ? null : Open(fullyShared);
+        return fullyShared == null ? null : Open(fullyShared);
 
-        MethodInst Open(ulong address) => new MethodInst
+        MethodInst Open(MethodInst body) => new MethodInst
         {
             Method = method,
             ClassArguments = method.DeclaringType.GenericParameters.Select(p => (TypeSig)model.Sigs.GenericParam(p)).ToArray(),
             MethodArguments = method.GenericParameters.Select(p => (TypeSig)model.Sigs.GenericParam(p)).ToArray(),
-            Address = address,
+            Address = body.Address,
+            BodyInstantiation = body,
         };
     }
 

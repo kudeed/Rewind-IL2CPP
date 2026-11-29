@@ -670,6 +670,7 @@ public sealed class ProgramAnalysis
     private static CallReturn ReturnFrom(MethodAbi abi) => abi.Return switch
     {
         ReturnKind.Void => CallReturn.Void,
+        ReturnKind.Buffer when abi.ExplicitReturnBuffer => CallReturn.Void,
         ReturnKind.Float => CallReturn.Float,
         ReturnKind.Double => CallReturn.Double,
         ReturnKind.FloatAggregate => abi.ReturnIsDouble ? CallReturn.Double : CallReturn.Float,

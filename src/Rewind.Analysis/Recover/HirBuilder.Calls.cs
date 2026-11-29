@@ -1075,7 +1075,7 @@ public sealed partial class HirBuilder
 
     private int ScoreCore(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, MethodInst? inst)
     {
-        MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
+        MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, inst?.BodyInstantiation ?? inst);
         int score = 0;
         foreach (AbiParam p in abi.Params)
         {
@@ -1396,7 +1396,8 @@ public sealed partial class HirBuilder
             }
             Problem($"call to code shared only by methods this assembly cannot reach ({best.DeclaringType.Name}.{best.Name})");
         }
-        BuildCall(call, best, bestInst?.ClassArguments ?? [], bestInst?.MethodArguments ?? [], isVirtual: false, tail, ties, skipFirst: false, listed: bestInst != null);
+        BuildCall(call, best, bestInst?.ClassArguments ?? [], bestInst?.MethodArguments ?? [], isVirtual: false, tail, ties, skipFirst: false,
+            listed: bestInst != null, bodyInstantiation: bestInst?.BodyInstantiation ?? bestInst);
     }
 
     private readonly Dictionary<ulong, bool?> _sumFunctions = [];
@@ -1655,9 +1656,9 @@ public sealed partial class HirBuilder
     /// </summary>
     private void BuildCall(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, bool isVirtual, bool tail,
         List<MethodDef>? alternatives, bool skipFirst, Node? receiverOverride = null, int shift = 0, bool listed = false, bool bufferFirst = false,
-        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null)
+        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null, MethodInst? bodyInstantiation = null)
     {
-        MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
+        MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         bool classTold = false, methodTold = false;
 
         // One compiled body serves every instantiation that differs only in reference types, so the callee's
@@ -1672,7 +1673,7 @@ public sealed partial class HirBuilder
             {
                 classArgs = named.ClassArguments;
                 methodArgs = named.MethodArguments;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = methodTold = true;
             }
             // A call through a constraint is handed the record of the method as the constrained type has it:
@@ -1681,7 +1682,7 @@ public sealed partial class HirBuilder
                      DeclaringArguments(on, method.DeclaringType) is { } constrained && !constrained.Any(Open))
             {
                 classArgs = constrained;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = true;
             }
         }
@@ -1701,7 +1702,7 @@ public sealed partial class HirBuilder
             if (DeclaringArguments(receiverType, method.DeclaringType) is { } exact)
             {
                 classArgs = exact;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = true;
             }
         }
@@ -1710,6 +1711,8 @@ public sealed partial class HirBuilder
         // code that can be compiled and does something else (a List<Creature> is no List<object>).
         if (listed && !NoUnknownInstantiations && ((!classTold && classArgs.Any(NamesObject)) || (!methodTold && methodArgs.Any(NamesObject))))
             Problem($"which instantiation of {method.DeclaringType.Name}.{method.Name} is called was not recovered (its code is shared by every instantiation over classes)");
+        if (abi.UsesFullGenericSharing && (classArgs.Any(FullySharedAbi.IsPlaceholder) || methodArgs.Any(FullySharedAbi.IsPlaceholder)))
+            Problem($"which instantiation of {method.DeclaringType.Name}.{method.Name} is called was not recovered (its body is fully shared)");
         ChosenCalls[call] = (method, abi, shift);
 
         HExpr? thisExpr = null;
@@ -1935,8 +1938,8 @@ public sealed partial class HirBuilder
         {
             if (returnLocation != null) Emit(new HAssign(returnLocation, expr), call.Addr);
             else Emit(new HEval(expr), call.Addr);
-            // The function also returns the buffer address.
-            if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? address) && returnLocation != null)
+            // A codegen explicit result parameter belongs to a void native function, not a returned pointer.
+            if (!abi.ExplicitReturnBuffer && Projections(call).TryGetValue(CallResult.IntReturn, out Node? address) && returnLocation != null)
                 _sem[address] = new SRef(returnLocation, abi.ReturnType);
             if (tail)
             {
