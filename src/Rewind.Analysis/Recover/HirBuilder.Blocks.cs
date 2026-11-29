@@ -315,7 +315,6 @@ public sealed partial class HirBuilder
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
         if (_dynamicByteClears.Contains(call)) return true; // proved first initialization of this localloc buffer
         if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
-        if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
         int size = op.Bytes;
         if (!op.IsCopy)
         {
@@ -332,6 +331,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitFill(Node toAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitStackBufferFill(toAddress, size, address)) return true;
         if (FrameBlockParts(toAddress, size, out List<Part> parts) && CompleteBlockParts(parts, size))
         {
             foreach (Part part in parts) Emit(new HAssign(part.Value, DefaultOf(part.Value.Type!)), address);

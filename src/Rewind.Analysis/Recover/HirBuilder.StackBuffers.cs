@@ -125,10 +125,33 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    /// <summary>Whether a block operation is the zeroing of a whole stack buffer (which stackalloc did already).</summary>
-    private bool ZeroesStackBuffer(BlockOp op) =>
-        !op.IsCopy && op.Operand.IsConstValue(0) && IsFrameAddress(op.Destination, out int at) &&
-        _stackBuffers.TryGetValue(at, out var buffer) && buffer.Size == op.Bytes;
+    /// <summary>
+    /// Clear a proved byte-buffer extent at the original operation, including its first initialization.
+    /// Entry localloc zeroing does not replace a later reset, and a branch or loop may execute the same
+    /// memset after another use has changed the bytes. Keep every native clear rather than infer that
+    /// an operation is the first observable initialization from its address and size alone.
+    /// </summary>
+    private bool TryEmitStackBufferFill(Node destination, int size, ulong address)
+    {
+        if (size <= 0 || !IsFrameAddress(destination, out int at)) return false;
+        foreach (var (start, (extent, variable)) in _stackBuffers)
+        {
+            long inside = (long)at - start;
+            if (extent is <= 0 or > 1 << 16 || inside < 0 || inside + size > extent) continue;
+            HExpr pointer = new HLocal(variable) { Type = variable.Type };
+            // Byte stores preserve the full cleared range, including padding. They need no alignment
+            // assumption and do not create typed locals that could separate aliases of this buffer.
+            for (int i = 0; i < size; i++)
+            {
+                long offset = inside + i;
+                HExpr target = offset == 0 ? pointer : new HBinary(HBinaryOp.Add, pointer,
+                    new HConst(offset, _nint)) { Type = variable.Type };
+                Emit(new HAssign(new HDeref(target) { Type = _byte }, new HConst((byte)0, _byte)), address);
+            }
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>Each buffer's "stackalloc byte[n]", first thing in the method.</summary>
     private void DeclareStackBuffers()
