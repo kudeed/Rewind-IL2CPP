@@ -14,7 +14,7 @@ using Rewind.Runtime;
 using HostRuntime = System.Runtime.CompilerServices.RuntimeHelpers;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private static int assertions;
@@ -31,7 +31,7 @@ internal static class Program
             if (key == "--group") selected.UnionWith(value.Split(',', StringSplitOptions.RemoveEmptyEntries));
             else if (key == "--report") report = value;
             else if (key == "--journal") journal = value;
-            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta,indirect-abi-delta,bounded-array-delta --report file --journal jsonl");
+            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta,indirect-abi-delta,bounded-array-delta,managed-eh-boundary-delta --report file --journal jsonl");
         }
         journal ??= report == null ? null : report + ".groups.jsonl";
         string analysisHash = Hash(typeof(OutlinedCleanup).Assembly.Location), coreHash = Hash(typeof(Il2CppModel).Assembly.Location);
@@ -51,7 +51,8 @@ internal static class Program
         {
             ("shape", Shape), ("identity", Identity), ("frame", Frame), ("eh", Exceptions), ("order", Order),
             ("boolean-projection-delta", BooleanProjectionDelta),
-            ("indirect-abi-delta", IndirectAbiDelta), ("bounded-array-delta", BoundedArrayDelta)
+            ("indirect-abi-delta", IndirectAbiDelta), ("bounded-array-delta", BoundedArrayDelta),
+            ("managed-eh-boundary-delta", ManagedExceptionBoundaryDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var results = new List<object>();

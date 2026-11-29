@@ -42,3 +42,16 @@ runtime equivalence. A zero diagnostics count would not be runtime acceptance.
 The production change intentionally keeps an unproved caller as an opaque native call. In this batch the
 real AddToTaskList normal cleanup has the direct-sret proof. BinaryDeserialization's complete copied-sret
 initialization is supported, but its unresolved indirect calls still block the lifetime-effects proof.
+
+## Managed exception boundary delta
+
+For this change, select only `--group managed-eh-boundary-delta`. It uses the real ARM64 CFG/lifter on small
+in-memory ELF functions and then invokes the production omitted-cleanup scanner. It does not recover game
+methods or rerun the prior cleanup groups. The fixture covers two selectors/helper families, the retained
+normal cleanup, unchanged execution IR, and loss of the original diagnostic only while the native proof is
+current. Ordinary/catch-all managed entries, mixed `__cxa_end_catch` plus ordinary calls, missing/ambiguous
+LSDA, unknown indirect jumps, external/intermediate canonical-pad hops, changed native bytes/LSDA/imports,
+cloned functions and changed function
+extents are rejection cases. The existing catch-all expansion guard is also called on a represented normal
+entry. The proof describes native normal plus modeled managed-EH flow; it makes no claim that the original
+foreign C++ exception/destructor paths are unreachable in native execution.

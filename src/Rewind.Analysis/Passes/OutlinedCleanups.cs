@@ -91,6 +91,10 @@ public static class OutlinedCleanups
             program.RangeOf(fn.Address) is not { } range) return;
         var represented = fn.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead && n.Op is Op.Call or Op.TailCall)
             .Select(n => n.Addr).ToHashSet();
+        // The lifter alone proves its managed exception boundary. An omitted native call without that
+        // current, function-owned proof still gets a diagnostic, even when its helper is otherwise known.
+        IReadOnlySet<ulong>? outsideManagedFlow = range.Start == fn.Address && range.End == fn.End &&
+            fn.NativeExceptionFlow is { } proof && proof.IsCurrentFor(fn, image, table) ? proof.UnreachableCalls : null;
         var reported = new HashSet<ulong>();
         foreach (CallSite site in table.CallSites)
         {
@@ -100,7 +104,8 @@ public static class OutlinedCleanups
             {
                 if (!image.TrySpan(at, 4, out _)) break;
                 A64Instruction i = A64Decoder.Decode(image.U32(at), at);
-                if (i.Op == A64Op.Bl && targets.Contains(i.Target) && !represented.Contains(at) && reported.Add(at))
+                if (i.Op == A64Op.Bl && targets.Contains(i.Target) && !represented.Contains(at) &&
+                    outsideManagedFlow?.Contains(at) != true && reported.Add(at))
                 {
                     string problem = $"outlined cleanup exception edge at 0x{at:X} is not represented by the lifter (catch-all landing pad 0x{site.LandingPad:X})";
                     if (!fn.Problems.Contains(problem)) fn.Problems.Add(problem);

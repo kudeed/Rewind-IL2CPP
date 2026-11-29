@@ -255,6 +255,12 @@ public sealed class Function
     public int NextId;
     public List<string> Problems = [];
 
+    /// <summary>
+    /// Native calls proved unreachable under the lifter's managed exception model. The proof is tied to
+    /// this Function and its unchanged native input; it is not copied to another lifted/inline function.
+    /// </summary>
+    public NativeExceptionFlowProof? NativeExceptionFlow { get; internal set; }
+
     /// <summary>Entry values of machine registers, keyed by variable number (see the lifter's register map).</summary>
     public Dictionary<int, Node> Params = [];
 

@@ -55,15 +55,20 @@ public sealed partial class A64Lifter
     private readonly HashSet<Block> _decided = [];
 
     /// <summary>The code a landing pad leads to: clang gives calls separate pads that only jump to one shared handler.</summary>
-    internal ulong CanonicalPad(ulong pad)
+    internal ulong CanonicalPad(ulong pad, bool requireCurrentFunction = false)
     {
-        for (int hop = 0; hop < 4 && _image.IsMapped(pad, 4); hop++)
+        bool InFunction(ulong at) => (at & 3) == 0 && at >= _fn.Address && at < _fn.End && _fn.End - at >= 4;
+        for (int hop = 0; hop < 4; hop++)
         {
+            // The proof hashes this function only. Do not depend on an external trampoline even when it
+            // eventually jumps back to an internal pad. The ordinary lifter keeps its existing behavior.
+            if (requireCurrentFunction && !InFunction(pad)) return 0;
+            if (!_image.IsMapped(pad, 4)) return requireCurrentFunction ? 0 : pad;
             A64Instruction first = A64Decoder.Decode(_image.U32(pad), pad);
-            if (first.Op != A64Op.B) break;
+            if (first.Op != A64Op.B) return pad;
             pad = first.Target;
         }
-        return pad;
+        return requireCurrentFunction && !InFunction(pad) ? 0 : pad;
     }
 
     /// <summary>
@@ -203,6 +208,10 @@ public sealed partial class A64Lifter
                 b = b.Succs[0];
             }
         }
+
+        // Keep the same settled selector edges and runtime-call boundary for later native diagnostics.
+        // Publish only after the complete region plan succeeds; the fallback lift carries no such proof.
+        HashSet<ulong> outsideManagedFlow = CallsOutsideManagedExceptionFlow(table, pads, rawOf, blockAt);
 
         // Pads whose code meets belong to one try region: clang gives calls pads of their own where the registers
         // need different fixing up before the shared handler.
@@ -494,7 +503,71 @@ public sealed partial class A64Lifter
             _landings[landing] = (t, selector[t], lost.ToList());
         }
         foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
+        if (_image is ElfImage image)
+            _fn.NativeExceptionFlow = NativeExceptionFlowProof.Create(_fn, image, table, outsideManagedFlow,
+                new[] { _beginCatch, _endCatch, _allocateException });
         return true;
+    }
+
+    /// <summary>
+    /// Calls outside the managed projection of this exact native CFG. This uses the selector edges already
+    /// settled above and the same IsUnwindCall rule as ProtectsProgramCalls. Ordinary calls are never assumed
+    /// not to throw: every reachable one needs an unambiguous LSDA record and either no local pad or a typed
+    /// pad already represented by this plan. A catch-all/cleanup-only entry could carry a different selector,
+    /// so it invalidates the proof rather than being walked with the settled typed-catch edges.
+    /// </summary>
+    private HashSet<ulong> CallsOutsideManagedExceptionFlow(ItaniumExceptionTable table, List<ulong> pads,
+        Dictionary<Block, A64Block> rawOf, Dictionary<ulong, Block> blockAt)
+    {
+        if (_fn.Problems.Count != 0 || _decided.Count == 0 || rawOf.Count == 0 || _fn.End <= _fn.Address ||
+            (_fn.Address & 3) != 0 || (_fn.End & 3) != 0) return [];
+        // Bind every instruction and canonical-pad read to the range the proof snapshots. A substituted
+        // out-of-line veneer instruction is not the original word at its attributed address and fails closed.
+        foreach (A64Instruction ins in rawOf.Values.SelectMany(raw => raw.Instructions))
+            if ((ins.Address & 3) != 0 || ins.Address < _fn.Address || ins.Address >= _fn.End ||
+                _fn.End - ins.Address < 4 || !_image.TrySpan(ins.Address, 4, out _) || _image.U32(ins.Address) != ins.Word) return [];
+        foreach (CallSite site in table.CallSites)
+        {
+            if (site.Start < _fn.Address || site.End > _fn.End || site.End <= site.Start ||
+                (site.Start & 3) != 0 || (site.End & 3) != 0) return [];
+            if (site.Catches && ProtectsProgramCalls(site) && CanonicalPad(site.LandingPad, requireCurrentFunction: true) == 0) return [];
+        }
+        var reachable = new HashSet<Block>();
+        var work = new Stack<Block>();
+        work.Push(_fn.Blocks[0]);
+        foreach (ulong pad in pads)
+        {
+            if (!blockAt.TryGetValue(pad, out Block? block)) return [];
+            work.Push(block);
+        }
+        while (work.Count > 0)
+        {
+            Block block = work.Pop();
+            if (!reachable.Add(block)) continue;
+            if (!rawOf.TryGetValue(block, out A64Block? raw) || raw.End == BlockEnd.IndirectTailCall ||
+                raw.Successors.Any(a => !blockAt.ContainsKey(a))) return [];
+            foreach (Block successor in block.Succs) work.Push(successor);
+            foreach (A64Instruction ins in raw.Instructions)
+            {
+                if (!ins.IsCall) continue;
+                List<CallSite> sites = table.CallSites.Where(s => s.Start < ins.NextAddress && ins.Address < s.End).ToList();
+                if (sites.Count != 1 || sites[0].Start > ins.Address || sites[0].End < ins.NextAddress) return [];
+                CallSite site = sites[0];
+                // Only the same C++ handler scaffolding excluded by the region planner is outside this model.
+                // A site containing another ordinary call is still checked on that call's own instruction.
+                if (IsUnwindCall(ins)) continue;
+                if (site.LandingPad == 0)
+                {
+                    if (site.Action != 0 || site.CatchAll) return [];
+                    continue;
+                }
+                ulong pad = CanonicalPad(site.LandingPad, requireCurrentFunction: true);
+                if (!site.Catches || !pads.Contains(pad) || !blockAt.TryGetValue(pad, out Block? handler)) return [];
+                work.Push(handler);
+            }
+        }
+        return rawOf.Where(pair => !reachable.Contains(pair.Key)).SelectMany(pair => pair.Value.Instructions)
+            .Where(ins => ins.IsCall).Select(ins => ins.Address).ToHashSet();
     }
 
     /// <summary>A branch whose way was settled before lifting: a plain jump to the one successor left.</summary>
