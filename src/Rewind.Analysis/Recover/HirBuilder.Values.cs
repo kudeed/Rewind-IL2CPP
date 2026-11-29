@@ -299,6 +299,7 @@ public sealed partial class HirBuilder
 
     private Sem BinarySem(Node n)
     {
+        if (ArrayAddressArithmetic(n) is { } arrayArithmetic) return arrayArithmetic;
         HBinaryOp op = n.Op switch
         {
             Op.Add => HBinaryOp.Add,
@@ -589,6 +590,7 @@ public sealed partial class HirBuilder
 
     private Sem CompareSem(Node n)
     {
+        if (ArrayAddressComparison(n) is { } arrayComparison) return arrayComparison;
         HCompareOp op = n.Op switch
         {
             Op.CmpEq => HCompareOp.Eq,
@@ -1682,6 +1684,9 @@ public sealed partial class HirBuilder
                 return ValuePlace(a, v, size);
             case SNewObject o:
                 return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size);
+            case SArrayAddress array:
+                return DeferredArrayAddress(a) is { } combined ? DeferredArrayPlace(combined, size)
+                    : new PUnknown("array address index has no exact element stride");
             case SRef r:
             {
                 if (RuntimeArrayReferencePlace(r, a, size) is { } runtimeElement) return runtimeElement;
@@ -2276,6 +2281,11 @@ public sealed partial class HirBuilder
     /// <summary>The value of a node as something assignable to a location of the given type.</summary>
     private HExpr ValueFor(Node n, TypeSig target)
     {
+        // A ref consumer is the point at which this native address is actually required. Array arithmetic
+        // and merges before it kept ordinary owner/index values, with no early ldelema observation.
+        if (target is ByRefSig reference && Eval(n) is SArrayAddress &&
+            LocationOf(n, reference.ElementType) is { } arrayLocation && arrayLocation.Type?.Key == reference.ElementType.Key)
+            return new HAddressOf(arrayLocation) { Type = target };
         // Skip widening that only filled a register: the store or call narrows again.
         int bits = BitsOf(target);
         // What takes 32 bits or fewer of a slot made of two halves takes the low half; the high half - what the
@@ -2556,6 +2566,7 @@ public sealed partial class HirBuilder
     private Sem AddSem(Node n)
     {
         AddressParts a = Decompose(n);
+        if (DeferredArrayAddress(a) is { } array) return array;
         if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
         if (a.Base != null && a.Scale >= 0)
         {

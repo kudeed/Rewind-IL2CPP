@@ -924,7 +924,7 @@ public sealed class MethodPipeline
         // HIR resolution can prove the exact ABI of virtual/interface calls whose captured registers
         // previously kept an outlined cleanup opaque. Revisit the still-explicit frame once, using the
         // same lifted function and call nodes. Never move a cast fact's recorded check boundary.
-        if (builder.ProvenIndirectCalls.Count != 0 && !builder.PhiTypesRefined && !builder.FrameTypesRefined && !builder.DispatchRefined)
+        if (builder.ProvenIndirectCalls.Count != 0 && !builder.PhiTypesRefined && !builder.FrameTypesRefined && !builder.DispatchRefined && !builder.ArrayAddressPhisRefined)
         {
             if (OutlinedCleanups.RunWithCallProofs(lifted.Function, _program, builder.ProvenIndirectCalls,
                     call => !lifted.Normalization.Casts.Any(c => ReferenceEquals(c.At, call.Block))))
@@ -1078,14 +1078,19 @@ public sealed class MethodPipeline
         HMethod result = builder.Build();
         // Types of merged values and of stack objects are discovered while building; when any was, build
         // again knowing them.
-        for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined); round++)
+        for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined || builder.ArrayAddressPhisRefined); round++)
         {
-            builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis) { MergedAddresses = mergedAddresses };
+            builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis)
+            {
+                MergedAddresses = mergedAddresses,
+                KnownArrayAddressPhis = builder.ArrayAddressPhis,
+            };
             result = builder.Build();
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
         if (builder.FrameTypesRefined && result.Problems.Count < 64) result.Problems.Add("types of stack objects did not settle");
+        if (builder.ArrayAddressPhisRefined && result.Problems.Count < 64) result.Problems.Add("array address merges did not settle");
         return (builder, result);
     }
 

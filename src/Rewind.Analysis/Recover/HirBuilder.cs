@@ -874,6 +874,8 @@ public sealed partial class HirBuilder
             unread.Clear();
             foreach (var (phi, variable) in _phiVar)
                 if (!_phiRead.Contains(phi)) unread.Add(variable);
+            foreach (var (phi, owner) in _arrayPhiOwners)
+                if (!_phiRead.Contains(phi)) unread.Add(owner);
         }
         FindUnread();
         // (To be sure of it: a temporary that a statement which stays still names stays as well, and what was
@@ -996,6 +998,7 @@ public sealed partial class HirBuilder
         _building = false;
         SettleNewObjects();
         SettlePhis();
+        RefineArrayAddressPhis();
         RefineFloatPhis();
         RefinePhiJoins();
         RefinePhiStructs();
@@ -1319,7 +1322,7 @@ public sealed partial class HirBuilder
 
     private static bool IsPointerLike(Sem s) => s switch
     {
-        SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
+        SRef or SArrayAddress or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
         SMethod or SRgctx or SFieldInfo => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
@@ -1451,6 +1454,7 @@ public sealed partial class HirBuilder
         foreach (Node phi in b.Phis)
         {
             if (phi.Dead || phi.Type == VT.Flags) continue;
+            if (DeclareArrayAddressPhi(phi)) continue;
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
             {
@@ -1551,6 +1555,7 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            if (CopyArrayAddressPhi(phi, input, index, copies)) continue;
             // "a?.b": on the way in where a was just found to be null, the merged value is given a itself -
             // which there is null, whatever a's type. It says nothing about the merged value's type.
             if (ZeroOnEdge(from, to, input))
@@ -1596,6 +1601,7 @@ public sealed partial class HirBuilder
             try
             {
                 s = Eval(input);
+                RememberArrayAddressInput(phi, index, s);
                 if (s is SJunk) continue;
                 // A copy of an object no constructor has run on yet (see SNewObject.CopiedEarly).
                 if (!NoEarlyCopiedObjects && s is SNewObject { Constructed: false } raw) raw.CopiedEarly = true;
@@ -1959,6 +1965,9 @@ public sealed partial class HirBuilder
                 _sem[n] = new SVal(saved);
                 break;
             }
+            case SArrayAddress array:
+                _sem[n] = SnapshotArrayAddress(n, array, looked);
+                break;
             case SRef reference:
                 if (!SnapshotReferenceAddress(n, reference, looked, out SRef snapshot)) HoldReferenceSnapshotProblem(n);
                 _sem[n] = snapshot;

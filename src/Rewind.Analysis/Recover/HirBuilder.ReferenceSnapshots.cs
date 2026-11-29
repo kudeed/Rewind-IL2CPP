@@ -179,6 +179,7 @@ public sealed partial class HirBuilder
         switch (meaning)
         {
             case SVal value: Check(value.Expr); break;
+            case SArrayAddress array: Check(array.Array); Check(array.Index); break;
             case SRef reference: Check(reference.Location); break;
             case SHalf half: Check(half.Whole); Check(half.Part); break;
             case SPair pair: Check(pair.Low); Check(pair.High); break;
@@ -193,6 +194,7 @@ public sealed partial class HirBuilder
         return meaning switch
         {
             SVal value => new SVal(Copy(value.Expr)),
+            SArrayAddress array => new SArrayAddress(Copy(array.Array), array.ArrayType, Copy(array.Index), array.Offset, array.OwnerNode, array.OwnerIdentity),
             SRef reference => new SRef(Copy(reference.Location), reference.Type),
             SHalf half => new SHalf(Copy(half.Whole), half.High, half.Part == null ? null : Copy(half.Part)),
             SPair pair => new SPair(Copy(pair.Low), Copy(pair.High)),
