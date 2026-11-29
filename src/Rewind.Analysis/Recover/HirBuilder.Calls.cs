@@ -1087,7 +1087,13 @@ public sealed partial class HirBuilder
     private int ScoreCore(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, MethodInst? inst)
     {
         MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, inst?.BodyInstantiation ?? inst);
-        int score = 0;
+        bool receiverTold = RefineCandidateReceiver(call, method, classArgs, methodArgs, inst, abi, out MethodAbi refined);
+        if (receiverTold) abi = refined;
+        int score = receiverTold ? 8 : 0;
+        // A typed reference getter and its object-returning override can be the same native body.
+        // The proved generic receiver names the precise result; prefer that usable contract.
+        if (receiverTold && method.ReturnType is GenericParamSig &&
+            IsReference(abi.ReturnType) && !ReferenceEquals(abi.ReturnType, _object)) score += 2;
         foreach (AbiParam p in abi.Params)
         {
             if (p.Role == ParamRole.MethodInfo)
@@ -1103,7 +1109,7 @@ public sealed partial class HirBuilder
                 }
                 // A call to a method of an instantiation always hands it that method's descriptor; a call that
                 // hands none (a null written out) is to a method that is no instantiation and shares the code.
-                else if (inst != null && !NoNullDescriptors && mi.IsConstValue(0)) score -= 60;
+                else if (inst != null && !receiverTold && !NoNullDescriptors && mi.IsConstValue(0)) score -= 60;
                 continue;
             }
             if (p.Pass == PassKind.Float || p.Type == null) continue;
@@ -1159,6 +1165,8 @@ public sealed partial class HirBuilder
                 SFrame f when p.Role == ParamRole.This && StoredStruct(f.Offset) is { } held => held,
                 _ => null,
             };
+            if (p.Role == ParamRole.This && actual != null && IsReference(actual))
+                actual = VirtualReceiverType(node, actual, call);
             if (actual == null) continue;
             TypeSig expected = p.Type is ByRefSig byRef ? byRef.ElementType : p.Type;
             if (p.Role == ParamRole.ReturnBuffer) expected = abi.ReturnType;
@@ -1708,9 +1716,8 @@ public sealed partial class HirBuilder
                 SRef r => r.Type,
                 _ => null,
             };
-            if (receiverNode != null && receiverType != null && DeclaringArguments(receiverType, method.DeclaringType) == null &&
-                _castTypes.TryGetValue(receiverNode, out List<TypeSig>? receiverCasts) && receiverCasts.Count == 1)
-                receiverType = receiverCasts[0];
+            if (receiverNode != null && receiverType != null && IsReference(receiverType))
+                receiverType = VirtualReceiverType(receiverNode, receiverType, call);
             if (DeclaringArguments(receiverType, method.DeclaringType) is { } exact)
             {
                 classArgs = exact;
