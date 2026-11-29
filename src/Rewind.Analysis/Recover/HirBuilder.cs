@@ -1649,6 +1649,12 @@ public sealed partial class HirBuilder
                 _peeking--;
             }
             if (value is HLocal l && ReferenceEquals(l.Variable, variable)) continue;
+            // A successful instance test also holds on its outgoing edge when the target has several
+            // predecessors. Preserve that cast on the edge before joining reference types.
+            if (value is HLocal or HArg && IsReference(value.Type) &&
+                TestedClassOnEdge(input, from, to) is { } edgeType &&
+                IsAssignable(edgeType, value.Type!) && !IsAssignable(value.Type!, edgeType))
+                value = new HTypeExpr(HTypeOp.CastClass, edgeType, value) { Type = edgeType };
             // Adopt a more specific type once a typed input shows up.
             if (value.Type != null && IsWeakType(variable.Type) && !IsWeakType(value.Type))
             {
@@ -2134,6 +2140,7 @@ public sealed partial class HirBuilder
                 if (b.Succs.Count == 2 && InstanceTestOf(term.In[0]) is var (tested, testedType, whenTrue))
                 {
                     Block instanceSide = b.Succs[whenTrue ? 0 : 1];
+                    RememberInstanceEdge(b, instanceSide, tested, testedType);
                     if (instanceSide.Preds.Count == 1 && !ReferenceEquals(instanceSide, b))
                     {
                         if (!_typeFacts.TryGetValue(instanceSide, out List<(Node Object, TypeSig Type)>? facts)) _typeFacts[instanceSide] = facts = [];
