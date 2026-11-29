@@ -342,6 +342,8 @@ public sealed partial class HirBuilder
             else if (checkedOps.Contains((map.Unsigned, n.In[0], n.In[1]))) op = map.U;
         }
 
+        if (NativePointerArithmetic(n, op) is { } nativePointer) return nativePointer;
+
         // A boolean combination of comparisons stays boolean.
         if (n.Type == VT.I1)
         {
@@ -898,6 +900,7 @@ public sealed partial class HirBuilder
     private Sem ConcatSem(Node n)
     {
         Sem hi = Eval(n.In[0]), lo = Eval(n.In[1]);
+        if (RejoinedNativePointer(n, hi, lo) is { } pointer) return pointer;
         if (hi is SHalf { High: true } h && lo is SHalf { High: false } l && ReferenceEquals(h.Whole, l.Whole))
             return _halvedRefs.TryGetValue(h.Whole, out SRef? reference) ? reference : new SVal(h.Whole);
         if (hi is SVal hv && lo is SVal lv)
