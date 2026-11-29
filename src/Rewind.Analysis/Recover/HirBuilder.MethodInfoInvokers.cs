@@ -478,7 +478,11 @@ public sealed partial class HirBuilder
         var protocols = new Dictionary<Node, InvokerProtocol>();
         foreach (Block block in _fn.Blocks)
             foreach (Node call in block.Nodes)
-                if (!call.Dead && (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is { } protocol) protocols[call] = protocol;
+                if (!call.Dead && (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is { } protocol)
+                {
+                    protocols[call] = protocol;
+                    RememberInvokerVectorExtent(call, protocol);
+                }
         if (protocols.Count == 0) return;
         PlanInvokerDynamicRegions();
         var plans = new Dictionary<Node, InvokerPlan>();

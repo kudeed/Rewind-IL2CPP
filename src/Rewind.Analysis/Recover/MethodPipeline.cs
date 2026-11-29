@@ -1617,6 +1617,9 @@ public sealed partial class MethodPipeline
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
+        // The generated invoker consumes its exact pointer vector, not every higher frame
+        // slot. Keep pointee/receiver effects separate; no byref-retention or write-only fact follows.
+        if (built.TryInvokerVectorExtent(call, inputIndex, out int vectorBytes)) return vectorBytes;
         if (UntakenPhysicalInput(call, inputIndex, built)) return StackPromotion.NotTaken;
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
         {
