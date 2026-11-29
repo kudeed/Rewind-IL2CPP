@@ -46,6 +46,13 @@ public sealed partial class Normalizer
                 // Bit zero is initialized_and_no_error. Do not replace the whole packed flag load:
                 // other consumers may inspect unrelated bits, including the next byte of an LDRH.
                 proved = ClassInitializationPath(guard, slow, ready, address.In[0], out preservedExit);
+                if (!proved && ClassMetadataReadyPath(guard, slow, ready, address.In[0]))
+                {
+                    // CLR metadata readiness is separate from either path's ordinary data values. Select
+                    // the already-ready edge; do not rewrite a reload, phi input or the packed class flags.
+                    TraceInitialization("class-metadata/ready-projection", load, guard);
+                    proved = true;
+                }
             }
             if (!proved)
             {
