@@ -57,6 +57,25 @@ internal sealed class NativeExceptionInputs
         return true;
     }
 
+    /// <summary>
+    /// Conservative observation edges: an unmatched typed catch can propagate to its protected outer
+    /// handlers. This does not change the exact nearest native identity returned by TryHandler.
+    /// </summary>
+    internal bool MayReachHandler(Function owner, Node call, int region)
+    {
+        if (!TryHandler(owner, call, out int nearest)) return true;
+        if (nearest < 0) return false;
+        int scope = 2 * nearest;
+        for (int depth = 0; scope >= 0 && depth < 64; depth++)
+        {
+            int index = scope >> 1;
+            if ((uint)index >= (uint)owner.TryRegions.Count) return true;
+            if ((scope & 1) == 0 && index == region) return true;
+            scope = owner.TryRegions[index].Outer;
+        }
+        return scope >= 0; // An unbounded/invalid scope chain is not an exclusion proof.
+    }
+
     /// <summary>Original PCs, including helpers later removed. Enumeration does not locate their managed projections.</summary>
     internal IReadOnlyDictionary<ulong, Call>? CallsFor(Function owner) => Current(owner) ? _calls : null;
 }
