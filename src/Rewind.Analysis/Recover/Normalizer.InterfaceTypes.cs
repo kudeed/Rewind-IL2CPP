@@ -14,6 +14,7 @@ public sealed partial class Normalizer
     private void RememberInterfaceDispatchTypes()
     {
         _interfaceDispatchTypes.Clear();
+        _interfaceBridgeBudget = 16;
         foreach (Block block in _fn.Blocks)
         foreach (Node call in block.Nodes)
         {

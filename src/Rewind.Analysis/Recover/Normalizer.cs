@@ -1105,10 +1105,14 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (Resolve(slowCall.In[0]) is not { Op: Op.Load } entryLoad || Resolve(entryLoad.In[0]) is not { Op: Op.Idiom } idiom ||
                 (IdiomKind)idiom.Imm != IdiomKind.InterfaceEntry || !ReferenceEquals(idiom.Block, slow)) continue;
             // How many argument positions the method uses: the receiver, then its parameters.
-            if (Resolve(idiom.In[1]) is not { Op: Op.SlotValue } klass || !idiom.In[2].IsConst) continue;
-            ulong slotAddress = (ulong)klass.Imm;
-            TypeDef? type = program.Defaults.Slots.TryGetValue(slotAddress, out TypeDef? known) ? known
-                : program.Model.ResolveUsageSlot(slotAddress) is { Kind: UsageKind.TypeInfo, Type: { } sig } ? sig.Definition : null;
+            if (!idiom.In[2].IsConst) continue;
+            TypeDef? type = (idiom.Aux as TypeSig)?.Definition;
+            if (type == null && Resolve(idiom.In[1]) is { Op: Op.SlotValue } klass)
+            {
+                ulong slotAddress = (ulong)klass.Imm;
+                type = program.Defaults.Slots.TryGetValue(slotAddress, out TypeDef? known) ? known
+                    : program.Model.ResolveUsageSlot(slotAddress) is { Kind: UsageKind.TypeInfo, Type: { } sig } ? sig.Definition : null;
+            }
             MethodDef? method = type?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == (int)idiom.In[2].UImm);
             if (method == null) continue;
             int positions = 1 + method.Parameters.Length;
@@ -1296,6 +1300,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 idiom.Aux = DispatchInterface(call, iface);
                 idiom.Addr = call.Addr;
 
+                if (PrepareInterfaceSearch(slow, call, result, idiom))
+                {
+                    rewritten = changed = true;
+                    break;
+                }
+
                 if (TryCollapseRegion(slow, call, result, idiom))
                 {
                     rewritten = changed = true;
@@ -1384,19 +1394,13 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         var fromRegion = new List<int>();
         for (int i = 0; i < join.Preds.Count; i++)
             (region.Contains(join.Preds[i]) || ReferenceEquals(join.Preds[i], start) ? fromRegion : keep).Add(i);
+        // A lookup cannot lend one branch's ordinary data to another branch. Preserve every
+        // live non-entry value only when the complete set of incoming edges agrees and that
+        // value is available before the search. Partitioned joins make the same rule local.
+        if (keep.Count != 0 || !InterfaceRegionValues(start, join, entry, idiom, defined,
+                fromRegion, out Dictionary<Node, Node> values)) return false;
         foreach (Node phi in join.Phis)
-        {
-            Node? outside = null;
-            foreach (int i in fromRegion)
-            {
-                Node input = Resolve(phi.In[i]);
-                if (!defined.Contains(input) && input.Op != Op.Undef) outside ??= input;
-            }
-            var inputs = new List<Node>();
-            foreach (int i in keep) inputs.Add(phi.In[i]);
-            inputs.Add(ReferenceEquals(phi, entry) ? idiom : outside ?? _fn.NewNode(Op.Undef, phi.Type, null));
-            phi.In = inputs.ToArray();
-        }
+            phi.In = [values[phi]];
         var preds = new List<Block>();
         foreach (int i in keep) preds.Add(join.Preds[i]);
         preds.Add(start);
