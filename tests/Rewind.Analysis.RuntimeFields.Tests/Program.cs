@@ -18,6 +18,7 @@ using Rewind.Runtime;
 internal static class Program
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+    private const string RawWriter = "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j";
     private static int assertions;
     private static readonly List<string> passed = [], failed = [];
     private static void Check(bool value, string reason)
@@ -52,7 +53,7 @@ internal static class Program
         public readonly MethodDef Read, Write;
         public readonly ProgramAnalysis Analysis;
         public readonly bool Generic;
-        public Fixture(bool generic)
+        public Fixture(bool generic, Il2CppTypeEnum valueKind = Il2CppTypeEnum.I4)
         {
             Generic = generic;
             var image = new Image();
@@ -66,7 +67,7 @@ internal static class Program
             Owner = new TypeDef { Index = 0, Token = 0x02000001, Assembly = Assembly, Namespace = "Fixture",
                 Name = generic ? "Box`1" : "Box", Flags = TypeDef.Sealed | 1 };
             Owner.Sig = Model.Sigs.TypeDef(Owner);
-            ValueType = Primitive(Il2CppTypeEnum.I4);
+            ValueType = Primitive(valueKind);
             if (generic)
             {
                 var parameter = new GenericParam { Index = 0, Position = 0, Name = "T", OwnerType = Owner };
@@ -149,9 +150,16 @@ internal static class Program
         public object? FieldAddition(Node node, object parts) => Invoke(Builder, "AddedRuntimeFieldInfo", node, parts);
         public void Emit(bool write)
         {
+            if (write)
+            {
+                var width = Fixture.Analysis.Layouts.SizeOf(Fixture.ValueType);
+                if (!width.Known || width.Size <= 0) throw new InvalidOperationException("Raw fixture requires a known complete field size");
+                Seed(Input, Sem("SRef", new HArg(0) { Type = Fixture.ValueType }, Fixture.ValueType));
+                Call.In[3] = Constant(width.Size);
+            }
             Invoke(Builder, "EmitHelperCall", Call,
                 new HelperInfo(write ? HelperKind.WriteInstanceFieldData : HelperKind.GetInstanceFieldDataPointer,
-                    write ? 4 : 2, false, !write, "fixture"), false);
+                    write ? 4 : 2, false, !write, write ? RawWriter : "fixture-getter"), false);
             if (write) Output.Statements.Add(new HReturn(null));
             else
             {
@@ -164,18 +172,17 @@ internal static class Program
         }
     }
 
-    private static void RuntimeFieldsClr()
+
+    private static void RuntimeFieldsGetterClr()
     {
         foreach (bool generic in new[] { false, true })
         {
             var f = new Fixture(generic);
-            Scene read = f.Scene(), write = f.Scene(write: true); read.Emit(false); write.Emit(true);
-            Check(write.Output.Statements.Count(s => s is HAssign) == 1,
-                "Writing an instance field remains exactly one managed assignment");
+            Scene read = f.Scene(); read.Emit(false);
+            f.Owner.Methods = [f.Read]; f.Model.Methods = [f.Read];
             var emitter = new AssemblyEmitter(f.Model); emitter.Build();
             emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(typeof(object));
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, read.Hir) == null, "Getter emits");
-            Check(new BodyEmitter(emitter, f.Model).Emit(f.Write, write.Hir) == null, "Setter emits");
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             var assembly = System.Reflection.Assembly.Load(stream.ToArray());
             Type definition = assembly.GetType(generic ? "Fixture.Box`1" : "Fixture.Box", true)!;
@@ -189,15 +196,79 @@ internal static class Program
                 object instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
                 type.GetField("Prefix")!.SetValue(instance, 0x1122334455667788L);
                 type.GetField("Suffix")!.SetValue(instance, -197);
-                type.GetMethod("Write")!.Invoke(instance, [sample.Value]);
+                type.GetField("Value")!.SetValue(instance, sample.Value);
                 Check(Equals(type.GetMethod("Read")!.Invoke(instance, null), sample.Value),
-                    "The original generic or scalar field value round-trips through recovered helpers");
+                    "The recovered getter reads the independently initialized scalar or generic field");
                 Check((long)type.GetField("Prefix")!.GetValue(instance)! == 0x1122334455667788L &&
-                    (int)type.GetField("Suffix")!.GetValue(instance)! == -197,
-                    "Neighboring fields remain unchanged");
-                Check(Equals(type.GetField("Value")!.GetValue(instance), sample.Value),
-                    "The setter updates the field visible to independent CLR reflection");
+                    (int)type.GetField("Suffix")!.GetValue(instance)! == -197, "Getter leaves neighbors unchanged");
+                Check(Equals(type.GetField("Value")!.GetValue(instance), sample.Value), "Getter retains the field value");
             }
+        }
+    }
+
+    private static void RuntimeFieldsBufferWriteAbi()
+    {
+        foreach (Il2CppTypeEnum kind in new[] { Il2CppTypeEnum.I4, Il2CppTypeEnum.I8, Il2CppTypeEnum.String })
+        {
+            var f = new Fixture(false, kind);
+            Scene read = f.Scene(), write = f.Scene(write: true); read.Emit(false); write.Emit(true);
+            Check(write.Output.Statements.Count(s => s is HAssign) == 1, "The complete buffer writes the field once");
+            var emitter = new AssemblyEmitter(f.Model); emitter.Build();
+            emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(typeof(object));
+            Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, read.Hir) == null, "Buffer fixture getter emits");
+            Check(new BodyEmitter(emitter, f.Model).Emit(f.Write, write.Hir) == null, "Buffer fixture setter emits");
+            using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
+            Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Box", true)!;
+            object?[] values = kind == Il2CppTypeEnum.I4 ? [0, -1, int.MinValue, int.MaxValue]
+                : kind == Il2CppTypeEnum.I8 ? [0L, -1L, long.MinValue, long.MaxValue]
+                : ["field reference", null];
+            foreach (object? value in values)
+            {
+                object instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+                type.GetField("Prefix")!.SetValue(instance, 0x1122334455667788L);
+                type.GetField("Suffix")!.SetValue(instance, -197);
+                type.GetMethod("Write")!.Invoke(instance, [value]);
+                Check(Equals(type.GetField("Value")!.GetValue(instance), value), "Buffer payload, not its address, is stored");
+                Check(Equals(type.GetMethod("Read")!.Invoke(instance, null), value), "Typed value and reference survive a complete raw copy");
+                Check((long)type.GetField("Prefix")!.GetValue(instance)! == 0x1122334455667788L &&
+                    (int)type.GetField("Suffix")!.GetValue(instance)! == -197, "Buffer write does not touch neighboring fields");
+            }
+        }
+        foreach (string shape in new[] { "scalar-in-buffer-call", "wrong-size", "zero-size", "dynamic-size",
+            "unknown-source", "missing-size", "duplicate-slot", "three-value-arguments", "unqualified-name", "open-field" })
+        {
+            var f = new Fixture(shape == "open-field"); Scene s = f.Scene(write: true);
+            s.Seed(s.Input, Sem("SRef", new HArg(0) { Type = f.ValueType }, f.ValueType));
+            s.Call.In[3] = s.Constant(4);
+            string name = RawWriter; int arguments = 4;
+            if (shape == "scalar-in-buffer-call")
+                s.Seed(s.Input, Sem("SVal", new HArg(0) { Type = f.ValueType }));
+            if (shape == "wrong-size") s.Call.In[3] = s.Constant(3);
+            if (shape == "zero-size") s.Call.In[3] = s.Constant(0);
+            if (shape == "dynamic-size")
+            {
+                Node dynamic = s.Add(Op.Param, VT.I64); s.Seed(dynamic, Sem("SVal", new HArg(0) { Type = f.ValueType }));
+                s.Call.In[3] = dynamic;
+            }
+            if (shape == "unknown-source") s.Seed(s.Input, Sem("SVal", new HConst(0L, f.Primitive(Il2CppTypeEnum.I8))));
+            if (shape == "missing-size" || shape == "three-value-arguments")
+            {
+                s.Call.In = s.Call.In.Take(3).ToArray();
+                ((CallInfo)s.Call.Aux!).Slots.RemoveAt(3);
+            }
+            if (shape == "duplicate-slot") ((CallInfo)s.Call.Aux!).Slots[3] = new ArgSlot(ArgSlotKind.IntReg, 2);
+            if (shape == "three-value-arguments")
+            {
+                name = "_Z40il2cpp_codegen_write_instance_field_dataIiEvPvP9FieldInfoT_"; arguments = 3;
+                s.Seed(s.Input, Sem("SVal", new HArg(0) { Type = f.ValueType }));
+            }
+            if (shape == "unqualified-name") name = "il2cpp_codegen_write_instance_field_data";
+            Invoke(s.Builder, "EmitHelperCall", s.Call,
+                new HelperInfo(HelperKind.WriteInstanceFieldData, arguments, false, false, name), false);
+            Check(s.Hir.Problems.Any(p => p.Contains("runtime helper WriteInstanceFieldData not translated")),
+                "Unproved writer retains its helper diagnostic: " + shape);
+            Check(!s.Output.Statements.Any(st => st is HAssign { Target: HField }),
+                "An unproved ABI or payload cannot become a clean typed field assignment: " + shape);
         }
     }
 
@@ -279,11 +350,12 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <runtime-fields-clr|runtime-fields-boundaries|all> and/or --report.");
+            else throw new ArgumentException("Expected --group <runtime-fields-getter-clr|runtime-fields-buffer-write-abi|runtime-fields-boundaries|all> and/or --report.");
         }
         var groups = new Dictionary<string, Action>
         {
-            ["runtime-fields-clr"] = RuntimeFieldsClr,
+            ["runtime-fields-getter-clr"] = RuntimeFieldsGetterClr,
+            ["runtime-fields-buffer-write-abi"] = RuntimeFieldsBufferWriteAbi,
             ["runtime-fields-boundaries"] = RuntimeFieldsBoundaries,
         };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
@@ -299,7 +371,7 @@ internal static class Program
             analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location),
             core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location),
             output_sha256 = Hash(typeof(BodyEmitter).Assembly.Location),
-            scope = "Exact class.fields metadata pointers and constant FieldInfo indexing; existing instance-field helpers; generic/scalar CLR values and rejection/no-eager-evaluation boundaries.",
+            scope = "Exact class.fields metadata pointers and constant FieldInfo indexing; typed getter results; exact raw-buffer writer ABI and full source/size; generic/scalar CLR values and strict rejection boundaries.",
         }, new JsonSerializerOptions { WriteIndented = true });
         Console.WriteLine(json); if (report != null) File.WriteAllText(report, json + Environment.NewLine);
         return failed.Count == 0 ? 0 : 1;
