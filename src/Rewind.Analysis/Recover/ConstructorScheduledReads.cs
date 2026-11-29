@@ -13,7 +13,8 @@ internal static partial class ConstructorFolding
     private static bool TryFoldWithScheduledReads(HBlock block, int at, HLocal target, TypeSig type,
         ProgramAnalysis program, MethodPipeline pipeline)
     {
-        if (NoAround || type.Definition is not { IsValueType: false } || target.Variable.AddressTaken) return false;
+        if (NoAround || type.Definition is not { IsValueType: false } || target.Variable.AddressTaken ||
+            !ConstructorTypeHasNoFinalizer(type)) return false;
         HVar created = target.Variable;
         var statements = new List<HStmt>(block.Statements);
         bool changed = false;
@@ -61,5 +62,18 @@ internal static partial class ConstructorFolding
             !TryFoldAround(trial, at, target, type, program, pipeline)) return false;
         block.Statements = trial.Statements;
         return true;
+    }
+
+    /// <summary>A failing read must not expose newly advanced initialization to a user finalizer.</summary>
+    private static bool ConstructorTypeHasNoFinalizer(TypeSig type)
+    {
+        var seen = new HashSet<TypeDef>();
+        for (TypeDef? definition = type.Definition; definition != null && seen.Add(definition);
+             definition = definition.BaseType?.Definition)
+        {
+            if (definition is { ReflectionName: "System.Object", BaseType: null, IsValueType: false }) return true;
+            if (definition.HasFinalizer || definition.Methods.Any(m => m.Name == "Finalize" && !m.IsStatic)) return false;
+        }
+        return false; // An unresolved or cyclic base chain does not prove absence of finalization.
     }
 }
