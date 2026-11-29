@@ -52,6 +52,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _lazyTargets.Clear();
         if (ExpandLookupTables()) ApplyReplacements();
         RemoveStackProtectionChecks(escapeExtent);
+        NormalizeSharedMetadataFlags();
         NormalizeInitializationGuards();
         NormalizeRgctxInitializationGuards();
         NormalizeMetadataInitializerInputs();
