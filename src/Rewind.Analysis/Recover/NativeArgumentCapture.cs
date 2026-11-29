@@ -51,11 +51,20 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
     private bool KnownHelperDoesNotRetain(ulong address, ArgSlot slot) =>
         // memcpy reads the source bytes but neither saves nor returns its source pointer. Its
         // destination is deliberately excluded: the returned address must still be traced.
-        slot.Kind == ArgSlotKind.IntReg && slot.Index == 1 && program.Helpers.At(address) is
+        slot.Kind == ArgSlotKind.IntReg &&
+        (slot.Index == 1 && program.Helpers.At(address) is
         {
             Kind: HelperKind.Memcpy, IntArgs: 3, FloatArgs: 0, IsDouble: false,
             BufferFirst: false, NoReturn: false,
-        };
+        } ||
+        // The destination slot is reported only to native GC bookkeeping, which the existing CLR
+        // write-barrier projection replaces. This is not a managed escape of the slot address.
+        // The value in r1 is published by the store and must never inherit this contract.
+        slot.Index == 0 && program.Helpers.At(address) is
+        {
+            Kind: HelperKind.WriteBarrier, IntArgs: 2, FloatArgs: 0, IsDouble: false,
+            BufferFirst: false, NoReturn: false, ReturnsValue: false,
+        });
 
     private bool DoesNotRetain(ulong address, ArgSlot slot)
     {
