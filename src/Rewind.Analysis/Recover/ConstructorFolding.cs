@@ -38,7 +38,8 @@ internal static partial class ConstructorFolding
                 if (TryFold(block, i, target, allocation.Target, program, pipeline) || TryFoldChain(method, block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldAround(block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldWithArgumentSetup(block, i, target, allocation.Target, program, pipeline) ||
-                    TryFoldWithScheduledReads(block, i, target, allocation.Target, program, pipeline))
+                    TryFoldWithScheduledReads(block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldAlternativeConstructors(method, block, i, target, allocation.Target, program, pipeline))
                 {
                     if (again)
                     {
