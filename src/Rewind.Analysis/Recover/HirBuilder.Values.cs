@@ -1538,7 +1538,8 @@ public sealed partial class HirBuilder
         TypeLayout layout = _p.Layouts.Of(type);
         if (!layout.Known || layout.Fields.Length != 1 || layout.Fields[0].Field.Name != "FixedElementField" || layout.Fields[0].Offset != 0) return false;
         element = layout.Fields[0];
-        return element.Size > 0;
+        return element.Size > 0 && layout.Size >= element.Size && layout.Size % element.Size == 0 &&
+            RuntimeIndependentStorage(element.Type, unmanaged: true);
     }
 
     /// <summary>
@@ -1548,31 +1549,45 @@ public sealed partial class HirBuilder
     /// </summary>
     private Place? FixedBufferPlace(HExpr owner, TypeSig type, AddressParts a, int size)
     {
+        if (a.Index != null && a.Scale <= 0) return null;
         long offset = a.Offset;
         HExpr at = owner;
-        for (int depth = 0; depth < 6; depth++)
+        for (int depth = 0; depth < 12; depth++)
         {
-            if (!IsStructType(type) || offset < 0 || _p.Layouts.FieldAt(type, (int)offset) is not { } slot) return null;
-            var field = new HField { Object = at, Field = slot.Field, DeclaringType = type, Type = slot.Type };
-            if (IsFixedBuffer(slot.Type, out FieldSlot element))
+            if (!Nameable(type) || Open(type) || offset < 0 ||
+                _p.Layouts.SizeOf(type) is not { Known: true, Size: > 0 } extent || offset >= extent.Size) return null;
+            // Preserve an existing whole-object/whole-field view. The fallback can still name that
+            // value; fixed-buffer indexing only handles accesses within it or an actual variable index.
+            if (a.Index == null && offset == 0 && (size < 0 || size == extent.Size)) return null;
+            if (IsFixedBuffer(type, out FieldSlot element))
             {
                 int elementSize = element.Size;
-                long inside = offset - slot.Offset;
-                if (inside % elementSize != 0 || (size > 0 && size != elementSize) || IsStructType(element.Type)) return null;
-                HExpr? index = a.Scale == elementSize ? WideIndexValue(a.Index!) : ScaledIndex(a.Index!, a.Scale, elementSize);
-                if (index == null) return null;
-                if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst(inside / elementSize, _long)) { Type = index.Type };
-                // (A reference to the first element moved on by the offset: what C# makes of "bits[i]".)
-                TypeSig pointerType = _m.Sigs.ByRef(element.Type);
-                var first = new HField { Object = field, Field = element.Field, DeclaringType = slot.Type, Type = element.Type };
-                // (The offset as a native integer, as pointer arithmetic takes it: "(nint)i * 8".)
-                HExpr wide = new HConv(HConvKind.I, index) { Type = _nint };
-                HExpr bytes = elementSize == 1 ? wide : new HBinary(HBinaryOp.Mul, wide, new HConst(elementSize, _int)) { Type = _nint };
-                var pointer = new HBinary(HBinaryOp.Add, new HAddressOf(first) { Type = pointerType }, bytes) { Type = pointerType };
-                return new PLocation(new HDeref(pointer) { Type = element.Type }, element.Type);
+                bool aligned = offset % elementSize == 0 && (a.Index == null || a.Scale % elementSize == 0 ||
+                    AlwaysMultiple(a.Index, elementSize / Gcd(elementSize, a.Scale), false, [], 0));
+                TypeSig view;
+                if (aligned && (size < 0 || size == elementSize)) view = element.Type;
+                else if (size < 0) view = _byte;
+                else if (size is 1 or 2 or 4 or 8) view = TypeForBits(VTExtensions.IntOfBytes(size));
+                else return null;
+                var first = new HField { Object = at, Field = element.Field, DeclaringType = type, Type = element.Type };
+                HExpr address = new HAddressOf(first) { Type = _m.Sigs.ByRef(element.Type) };
+                if (a.Index != null)
+                {
+                    // Do not divide back to an earlier index producer: the original byte displacement
+                    // may be a saved read before a mutation. Keep all arithmetic at native width.
+                    HExpr bytes = new HConv(HConvKind.I, IntValue(a.Index)) { Type = _nint };
+                    if (a.Scale != 1) bytes = new HBinary(HBinaryOp.Mul, bytes, new HConst(a.Scale, _nint)) { Type = _nint };
+                    address = new HBinary(HBinaryOp.Add, address, bytes) { Type = _m.Sigs.ByRef(element.Type) };
+                }
+                // The buffer has independently known unmanaged storage. Retagging this derived byref
+                // preserves the GC root and one native-width access, including a word spanning elements.
+                if (offset != 0 || view.Key != element.Type.Key)
+                    address = new HBinary(HBinaryOp.Add, address, new HConst(offset, _nint)) { Type = _m.Sigs.ByRef(view) };
+                return new PLocation(new HDeref(address) { Type = view }, view);
             }
-            if (!IsStructType(slot.Type)) return null;
-            at = field;
+            if (!IsStructType(type) || offset > int.MaxValue ||
+                _p.Layouts.FieldAt(type, (int)offset) is not { } slot || !IsStructType(slot.Type)) return null;
+            at = new HField { Object = at, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             type = slot.Type;
             offset -= slot.Offset;
         }
@@ -1697,9 +1712,9 @@ public sealed partial class HirBuilder
             case SRef r:
             {
                 if (RuntimeArrayReferencePlace(r, a, size) is { } runtimeElement) return runtimeElement;
+                if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
                 if (a.Index != null)
                 {
-                    if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
                     return r.Location is HDeref
                         ? ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size)
                             ?? new PUnknown("indexed access through a reference")
@@ -1711,6 +1726,7 @@ public sealed partial class HirBuilder
                     return bytes;
                 if (_abi.UsesFullGenericSharing && size >= 0 && r.Type.ContainsGenericParameter && !refKnown)
                     return new PUnknown("fixed-width access to a runtime-sized generic value");
+                if (a.Offset is < int.MinValue or > int.MaxValue) return new PUnknown("reference field offset exceeds layout range");
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
                 if (a.Offset == 0 && (!isStruct || size < 0 || size == refSize)) return new PLocation(r.Location, r.Type);
                 if (isStruct) return FieldPlace(r.Location, r.Type, (int)a.Offset, size);
@@ -1764,10 +1780,24 @@ public sealed partial class HirBuilder
                 return new PUnknown($"no static field at offset 0x{a.Offset:X} of {st.Type.DisplayName}");
             }
             case SUnboxed u:
+                if (a.Index != null || a.Offset is < int.MinValue or > int.MaxValue)
+                    return new PUnknown("unboxed value offset has no exact layout view");
                 return new PUnboxed(u.Object, (int)a.Offset, u.Type);
             case SFrame f:
-                if (a.Index != null) return new PUnknown("indexed stack access");
-                return FramePlace(f.Offset + (int)a.Offset, size);
+            {
+                if (a.Offset < int.MinValue - (long)f.Offset || a.Offset > int.MaxValue - (long)f.Offset)
+                    return new PUnknown("stack address exceeds fixed frame range");
+                long offset = (long)f.Offset + a.Offset;
+                if (a.Index != null)
+                {
+                    if (!NoFixedBuffers && FrameObjectAt((int)offset) is int enclosing && !FrameConflicts.Contains(enclosing) &&
+                        _frameTypes.TryGetValue(enclosing, out TypeSig? held) &&
+                        FixedBufferPlace(new HLocal(FrameVar(enclosing, held)) { Type = held }, held,
+                            a with { Offset = offset - enclosing }, size) is { } element) return element;
+                    return new PUnknown("indexed stack access");
+                }
+                return FramePlace((int)offset, size);
+            }
             default:
                 return new PUnknown("unsupported base");
         }
@@ -1846,8 +1876,9 @@ public sealed partial class HirBuilder
                 }
                 else
                 {
-                    index = new HConst((int)(rel / elementSize), _int);
-                    inside = rel % elementSize;
+                    long whole = Math.DivRem(rel, elementSize, out inside);
+                    if (inside < 0) { inside += elementSize; whole--; }
+                    index = new HConst(whole, _long);
                 }
                 var element = new HElement { Array = e, Index = index, Type = array.ElementType };
                 bool isStruct = array.ElementType.Definition is { IsValueType: true, IsEnum: false } && array.ElementType is not PrimitiveSig;
@@ -1885,7 +1916,7 @@ public sealed partial class HirBuilder
             case ByRefSig byRef:
             {
                 var target = new HDeref(e) { Type = byRef.ElementType };
-                if (a.Index != null && !NoFixedBuffers && FixedBufferPlace(target, byRef.ElementType, a, size) is { } fixedElement)
+                if (!NoFixedBuffers && FixedBufferPlace(target, byRef.ElementType, a, size) is { } fixedElement)
                     return fixedElement;
                 if (ReferenceBytesPlace(a, e, byRef.ElementType, size) is { } bytes) return bytes;
                 bool isStruct = byRef.ElementType.Definition is { IsValueType: true, IsEnum: false } && byRef.ElementType is not PrimitiveSig;
@@ -1901,6 +1932,7 @@ public sealed partial class HirBuilder
             if (a.Index != null && !NoStringChars && StringChar(e, type, a, size) is { } character) return character;
             if (a.Index != null) return new PUnknown($"indexed access into {type.DisplayName}");
             if (a.Offset == 0) return new PObjKlass(a.Base!);
+            if (a.Offset is < int.MinValue or > int.MaxValue) return new PUnknown("object field offset exceeds layout range");
             Place direct = FieldPlace(e, type, (int)a.Offset, size);
             // Not a field of the static type: a type test on the way here may have shown the object to be more.
             if (direct is PUnknown && TestedType(a.Base!) is { } tested && !ReferenceEquals(tested, type) && IsReference(tested))
@@ -2583,7 +2615,9 @@ public sealed partial class HirBuilder
         if (a.Base != null && a.Scale >= 0)
         {
             // An interior address used as a value: the address of a field, element or local.
-            if (a.BaseSem is SFrame f && a.Index == null) return new SFrame(f.Offset + (int)a.Offset);
+            if (a.BaseSem is SFrame f && a.Index == null &&
+                a.Offset >= int.MinValue - (long)f.Offset && a.Offset <= int.MaxValue - (long)f.Offset)
+                return new SFrame((int)(f.Offset + a.Offset));
             // &klass->byval_arg: the class's own type record, which is what a type handle holds (typeof(T)).
             if (a.BaseSem is SKlass ofClass && a.Index == null && a.Offset == _p.Klass.ByvalArg) return new SType(ofClass.Type);
             if (a.BaseSem is SObjKlass or SKlass or SStatics)
@@ -2705,6 +2739,8 @@ public sealed partial class HirBuilder
             if (offset == start && (!isStruct || size < 0 || size == typeSize)) return new PLocation(local, type);
             if (isStruct)
             {
+                if (!NoFixedBuffers && FixedBufferPlace(local, type,
+                    new AddressParts(null, null, (long)offset - start, null, 0), size) is { } fixedElement) return fixedElement;
                 Place inside = FieldPlace(local, type, offset - start, size);
                 // Bytes of a typed stack struct that are no field of it: often other data in a reused slot.
                 if (inside is PUnknown and not PChunk) FrameConflicts.Add(start);
