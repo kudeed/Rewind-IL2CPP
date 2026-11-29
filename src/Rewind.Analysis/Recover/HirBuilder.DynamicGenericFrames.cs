@@ -107,7 +107,7 @@ public sealed partial class HirBuilder
                 continue;
             TypeSig owner = field.DeclaringType ?? field.Field.DeclaringType.Sig;
             Node? receiver = IntAt(n, 0) is { } given ? UnparkedMemoryAddress(given) : null;
-            if (receiver != null && candidates.TryGetValue(receiver, out TypeSig? held) && owner.Key == held.Key)
+            if (receiver != null && owner.IsValueType && candidates.TryGetValue(receiver, out TypeSig? held) && owner.Key == held.Key)
                 anchored.Add(receiver);
             // The non-template writer's source is a buffer, not the scalar value of the template overload.
             if (helper.Name == "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j" && helper.IntArgs == 4 &&
