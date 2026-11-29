@@ -6,7 +6,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    // Interior bytes of a class's integral field are a shifted, narrowed read of that field.
+    // Interior bytes of a class's integral field retain their exact native access width.
     // Keep struct chunks intact: their byte provenance is also used to reconstruct aggregate copies.
     private Sem? PartialScalarFieldRead(Node load, Place place)
     {
@@ -35,10 +35,11 @@ public sealed partial class HirBuilder
         for (ulong at = _fn.Address; at < _fn.End; at += 4)
             if ((image.U32(at) & 0xFFFFF01Fu) == 0xD503301Fu) return null;
 
-        var wide = part.FieldSize == 8 ? _ulong : _uint;
-        HExpr bits = new HConv(part.FieldSize == 8 ? HConvKind.U8 : HConvKind.U4, part.Field) { Type = wide };
-        bits = new HBinary(HBinaryOp.ShrUn, bits, new HConst(part.Shift * 8, _int)) { Type = wide };
-        HConvKind narrow = part.Size switch { 1 => HConvKind.U1, 2 => HConvKind.I2, _ => HConvKind.I4 };
-        return new SVal(new HConv(narrow, bits) { Type = TypeForBits(load.Type) });
+        var view = TypeForBits(load.Type);
+        HExpr address = new HAddressOf(part.Field) { Type = _m.Sigs.ByRef(part.Field.Type!) };
+        HExpr pointer = PartialScalarAddress(address, view, part.Shift);
+        // One native-width load of the proved bytes; no read of the rest of the field and no
+        // pointer-to-integer conversion that could discard the object's managed root.
+        return new SVal(new HDeref(pointer) { Type = view });
     }
 }

@@ -65,7 +65,7 @@ public sealed partial class HirBuilder
     {
         // ELF input and the ARM64 decoder read little-endian words. Only a proved ordinary STR unsigned
         // immediate is covered here. Release/exclusive/atomic stores, vectors, and synthesized stores with
-        // no native instruction retain their existing diagnostic instead of becoming a wider RMW.
+        // no native instruction retain their existing diagnostic instead of borrowing an ordinary byte-access proof.
         NativeImage image = _m.Image;
         if (image.Format != ImageFormat.Elf || image.Arch != CpuArch.Arm64 ||
             store.Addr < _fn.Address || store.Addr >= _fn.End || (_fn.End - store.Addr) < 4 ||
@@ -75,7 +75,7 @@ public sealed partial class HirBuilder
         if ((word & 0x3FC00000u) != 0x39000000u || (1 << (int)(word >> 30)) != size) return false;
 
         // Older volatile lowering can pair an ordinary store with a barrier. Fail closed for a function
-        // containing DMB/DSB/ISB rather than weakening that synchronization to a plain field assignment.
+        // containing DMB/DSB/ISB rather than discarding the original synchronization protocol.
         if (_fn.End <= _fn.Address || _fn.End - _fn.Address > 1_048_576 ||
             (_fn.Address & 3) != 0 || (_fn.End & 3) != 0 ||
             !image.TrySpan(_fn.Address, (int)(_fn.End - _fn.Address), out _))
@@ -131,6 +131,10 @@ public sealed partial class HirBuilder
             Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 };
     }
 
+    private HExpr PartialScalarAddress(HExpr fieldAddress, TypeSig view, int displacement) =>
+        new HBinary(HBinaryOp.Add, fieldAddress, new HConst(displacement, _nint))
+        { Type = _m.Sigs.ByRef(view) };
+
     private bool EmitPartialScalarStore(Node store, Place place)
     {
         if (place.PartialStore is not { } part || store.In.Length < 2 ||
@@ -144,44 +148,26 @@ public sealed partial class HirBuilder
         // ValueFor would not prove their raw bits. Only an already integral expression (including a proved
         // bit-cast result or enum backing value) enters this rule; other meanings retain their diagnostics.
         TypeSig fieldType = part.Field.Type!;
-        TypeSig wide = part.FieldSize == 8 ? _ulong : _uint;
-        HConvKind wideKind = part.FieldSize == 8 ? HConvKind.U8 : HConvKind.U4;
+        TypeSig view = TypeForBits(store.In[1].Type);
         TypeSig reference = _m.Sigs.ByRef(fieldType);
 
-        // Evaluate the receiver's ingredients once and the RHS once, in that order. Only afterwards
-        // may the field address fault or its old bits be read. RHS changes to the same field survive in
-        // the untouched bytes, and replacing a reference variable does not retarget this store.
+        // Evaluate the receiver's ingredients and the RHS once, in native order. Only then form
+        // the field byref, so its null check cannot move before an RHS call or throwing read.
         HExpr stableOwner = CapturePartialOwner(owner, store.Addr);
-        HExpr incoming = ValueFor(store.In[1], TypeForBits(store.In[1].Type));
-        var value = _h.NewLocal(wide, "fieldBits");
-        Emit(new HAssign(new HLocal(value) { Type = wide },
-            new HConv(wideKind, incoming) { Type = wide }), store.Addr);
+        var value = _h.NewLocal(view, "fieldBits");
+        Emit(new HAssign(new HLocal(value) { Type = view }, ValueFor(store.In[1], view)), store.Addr);
         var address = _h.NewLocal(reference, "fieldAddress");
         var field = new HField { Object = stableOwner, Field = part.Field.Field,
             DeclaringType = part.Field.DeclaringType, Type = fieldType };
         Emit(new HAssign(new HLocal(address) { Type = reference },
             new HAddressOf(field) { Type = reference }), store.Addr);
 
-        ulong mask = (1UL << (part.Size * 8)) - 1;
-        ulong fieldMask = part.FieldSize == 8 ? ulong.MaxValue : (1UL << (part.FieldSize * 8)) - 1;
-        ulong keep = fieldMask & ~(mask << (part.Shift * 8));
-        HExpr Constant(ulong bits) => part.FieldSize == 8
-            ? new HConst(unchecked((long)bits), wide) : new HConst(unchecked((int)(uint)bits), wide);
-        HExpr Pointer() => new HLocal(address) { Type = reference };
-        HExpr old = new HConv(wideKind, new HDeref(Pointer()) { Type = fieldType }) { Type = wide };
-        HExpr retained = new HBinary(HBinaryOp.And, old, Constant(keep)) { Type = wide };
-        HExpr inserted = new HBinary(HBinaryOp.And, new HLocal(value) { Type = wide }, Constant(mask)) { Type = wide };
-        if (part.Shift != 0)
-            inserted = new HBinary(HBinaryOp.Shl, inserted, new HConst(part.Shift * 8, _int)) { Type = wide };
-        HExpr merged = new HBinary(HBinaryOp.Or, retained, inserted) { Type = wide };
-        HConvKind fieldKind = ((PrimitiveSig)part.Scalar).Element switch
-        {
-            Il2CppTypeEnum.I2 => HConvKind.I2, Il2CppTypeEnum.I4 => HConvKind.I4,
-            Il2CppTypeEnum.I8 => HConvKind.I8, Il2CppTypeEnum.U8 => HConvKind.U8,
-            Il2CppTypeEnum.U2 or Il2CppTypeEnum.Char => HConvKind.U2, _ => HConvKind.U4
-        };
-        Emit(new HAssign(new HDeref(Pointer()) { Type = fieldType },
-            new HConv(fieldKind, merged) { Type = fieldType }), store.Addr);
+        // The proved interval is wholly inside this integral field. Keep the native store width:
+        // widening it to a read/modify/write would touch other bytes and lose concurrent updates
+        // to them even when neither access is volatile. Byte arithmetic retains the managed root.
+        HExpr pointer = PartialScalarAddress(new HLocal(address) { Type = reference }, view, part.Shift);
+        Emit(new HAssign(new HDeref(pointer) { Type = view },
+            new HLocal(value) { Type = view }), store.Addr);
         return true;
     }
 }
