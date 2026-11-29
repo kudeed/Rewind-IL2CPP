@@ -99,7 +99,8 @@ public sealed partial class HirBuilder
             // Whole-size block operations and metadata field accesses do not take this unsafe shortcut.
             if (type.ContainsGenericParameter && (type is GenericParamSig || type.IsValueType) &&
                 nodes.Any(n => n.Op is Op.Load or Op.Store && n.In.Length > 0 &&
-                    MetadataAddress(n.In[0], out Node? basis, out _) && ReferenceEquals(UnparkedMemoryAddress(basis!), address)))
+                    MetadataAddress(n.In[0], out Node? basis, out _) && ReferenceEquals(UnparkedMemoryAddress(basis!), address) &&
+                    !SharedAnyInvokerRead(n, address, type)))
                 continue;
             HVar variable = _h.NewLocal(type, "generic");
             variable.AddressTaken = true;
@@ -144,6 +145,7 @@ public sealed partial class HirBuilder
             TypeSig type = _m.Sigs.Substitute(target.Method.Parameters[i].Type, classes, methods);
             TypeSig? held = type is ByRefSig reference ? reference.ElementType : InvokerValueType(type) ? type : null;
             if (held != null) anchor(stores[i]!.In[1], held);
+            else if (SharedAnyInvokerSource(call, stores[i]!, type) is { } any) anchor(any, type);
         }
     }
 

@@ -80,8 +80,8 @@ public sealed partial class HirBuilder
         if (node.Addr < _fn.Address || node.Addr >= _fn.End || _fn.End - node.Addr < 4 ||
             (node.Addr & 3) != 0 || !_m.Image.IsMapped(node.Addr, 4)) return false;
         uint word = _m.Image.U32(node.Addr);
-        return (word & 0xFFC00000u) == 0xF9000000u ||
-               (word & 0xFFE00C00u) == 0xF8000000u; // STR X or non-writeback STUR X
+        return (word & 0xFFC00000u) is 0xF9000000u or 0xA9000000u ||
+               (word & 0xFFE00C00u) == 0xF8000000u; // STR/STP X or non-writeback STUR X
     }
 
     private bool SharedAnyPrivateSpill(Node[] nodes, Node select, int slot, Node input, out Node? spill)
@@ -102,6 +102,9 @@ public sealed partial class HirBuilder
             !_cfg.IsReachable(spill.Block) || !_cfg.Dominates(spill.Block, select.Block) ||
             ReferenceEquals(spill.Block, select.Block) && _position[spill] >= _position[select]) return false;
         var protocols = new Dictionary<Node, InvokerProtocol>();
+        foreach (Node call in nodes)
+            if (!call.Dead && (MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is { } protocol)
+                protocols[call] = protocol;
         // Follow every fixed-frame address, including bases below this word. A derived address,
         // stored pointer, phi or unknown call cannot silently become an alias to the parked value.
         foreach (Node address in nodes)

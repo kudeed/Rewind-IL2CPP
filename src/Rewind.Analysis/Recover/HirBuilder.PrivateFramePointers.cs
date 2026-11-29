@@ -37,7 +37,8 @@ public sealed partial class HirBuilder
                 proof.Call.Dead || proof.Call.Block == null || !proof.Call.Block.Nodes.Contains(proof.Call) ||
                 !_methodInfoInvokers.ContainsKey(proof.Call) || !ReferenceEquals(proof.Call.Aux, proof.Info) ||
                 !proof.Call.In.SequenceEqual(proof.Inputs) || !proof.Info.Slots.SequenceEqual(proof.Slots)) return false;
-            Node address = UnparkedMemoryAddress(proof.Value);
+            Node address = _sharedAnyPacking.TryGetValue((proof.Call, store), out SharedAnyPacking? packing) &&
+                ReferenceEquals(packing.Word, proof.Value) ? packing.Address : UnparkedMemoryAddress(proof.Value);
             TypeSig type = proof.Storage.Type;
             if (InvokerFrame(address, out int at))
             {

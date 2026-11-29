@@ -212,7 +212,11 @@ public sealed partial class HirBuilder
             InvokerStorage? storage = byRef ? InvokerStorageOf(value, ((ByRefSig)type).ElementType)
                 : InvokerValueType(type) ? InvokerStorageOf(value, type) : null;
             HExpr? reference = !byRef && InvokerReferenceType(type) ? InvokerReferenceValue(value, type) : null;
-            if (storage == null && reference == null) return null;
+            bool referenceNode = reference != null || !byRef && InvokerReferenceType(type) &&
+                ProvedInvokerReferenceArgument(value, type);
+            if (!byRef && storage == null && !referenceNode && SharedAnyInvokerSource(call, store, type) is { } any)
+                storage = InvokerStorageOf(any, type);
+            if (storage == null && !referenceNode) return null;
             // The callee may write through a byref or to the result. It must not overwrite its own vector.
             if (storage?.Frame is int frame && _p.Layouts.SizeOf(storage.Type) is { Known: true, Size: > 0 } size &&
                 (long)frame < (long)table + count * _ptr && (long)frame + size.Size > table) return null;
@@ -605,6 +609,8 @@ public sealed partial class HirBuilder
                 MethodArguments = methods, This = plan.ReceiverStorage != null ? Place(plan.ReceiverStorage) : plan.ReceiverValue,
                 Arguments = arguments, Virtual = plan.Protocol.Constraint != null, Constrained = plan.Protocol.Constraint, Type = type };
             if (plan.Result != null) _methodInfoInvokerResults[plan.Call] = Place(plan.Result);
+            ConsumeSharedAnyPacking(plan);
+            RememberInvokerOutputWrite(plan);
             RememberPrivateInvokerPointers(plan);
         }
     }
