@@ -1,0 +1,152 @@
+using System.Numerics;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    // Index arithmetic happens in the native address domain. In particular, retain the original
+    // extension and any saved value before normalizing the IL stack to an explicit 64-bit integer.
+    private HExpr WideIndexValue(Node node)
+    {
+        HExpr value = IntValue(node);
+        bool unsigned = IsUnsigned(value.Type);
+        return new HConv(unsigned ? HConvKind.U8 : HConvKind.I8, value) { Type = unsigned ? _ulong : _long };
+    }
+
+    private readonly record struct IndexRange(BigInteger Low, BigInteger High);
+
+    private static IndexRange IndexDomain(Node node, bool unsigned)
+    {
+        int bits = node.Type.IsInt() ? node.Type.Bits() : 64;
+        if (unsigned || bits == 1) return new(BigInteger.Zero, (BigInteger.One << bits) - 1);
+        BigInteger half = BigInteger.One << (bits - 1);
+        return new(-half, half - 1);
+    }
+
+    private static bool InsideIndexRange(IndexRange value, IndexRange domain) =>
+        value.Low >= domain.Low && value.High <= domain.High;
+
+    // Only a bounded proof is needed here. An unknown value or loop keeps its entire native domain;
+    // it never supplies a guessed bound to justify cancellation of an overflowing multiplication.
+    private static IndexRange NativeIndexRange(Node node, bool unsigned, int depth)
+    {
+        IndexRange domain = IndexDomain(node, unsigned);
+        if (depth > 12 || !node.Type.IsInt()) return domain;
+        if (node.IsConst)
+        {
+            BigInteger value = unsigned || node.Type == VT.I1 ? new(node.UImm) : new(IrBuilder.SImm(node));
+            return new(value, value);
+        }
+        if (node.Op is Op.ZExt or Op.SExt or Op.Trunc && node.In.Length == 1)
+        {
+            IndexRange source = NativeIndexRange(node.In[0], node.Op == Op.ZExt || node.Op == Op.Trunc && unsigned, depth + 1);
+            if (node.Op == Op.SExt && unsigned && source.High < 0)
+            {
+                BigInteger modulus = BigInteger.One << node.Type.Bits();
+                source = new(source.Low + modulus, source.High + modulus);
+            }
+            return InsideIndexRange(source, domain) ? source : domain;
+        }
+        if (node.Op == Op.Select && node.In.Length == 3)
+        {
+            IndexRange a = NativeIndexRange(node.In[1], unsigned, depth + 1);
+            IndexRange b = NativeIndexRange(node.In[2], unsigned, depth + 1);
+            return new(BigInteger.Min(a.Low, b.Low), BigInteger.Max(a.High, b.High));
+        }
+        return UnwrappedIndexRange(node, unsigned, depth, out IndexRange range) && InsideIndexRange(range, domain)
+            ? range : domain;
+    }
+
+    private static bool UnwrappedIndexRange(Node node, bool unsigned, int depth, out IndexRange range)
+    {
+        range = default;
+        if (depth > 12 || !node.Type.IsInt() || node.In.Length == 0) return false;
+        if (node.Op is not (Op.Add or Op.Sub or Op.Mul or Op.Neg or Op.Shl)) return false;
+        IndexRange a = NativeIndexRange(node.In[0], unsigned, depth + 1);
+        if (node.Op == Op.Neg) { range = new(-a.High, -a.Low); return true; }
+        if (node.In.Length != 2) return false;
+        if (node.Op == Op.Shl)
+        {
+            if (!node.In[1].IsConst || node.In[1].UImm >= (ulong)node.Type.Bits()) return false;
+            BigInteger factor = BigInteger.One << (int)node.In[1].UImm;
+            range = new(a.Low * factor, a.High * factor);
+            return true;
+        }
+        IndexRange b = NativeIndexRange(node.In[1], unsigned, depth + 1);
+        switch (node.Op)
+        {
+            case Op.Add: range = new(a.Low + b.Low, a.High + b.High); return true;
+            case Op.Sub: range = new(a.Low - b.High, a.High - b.Low); return true;
+            case Op.Mul:
+            {
+                BigInteger aa = a.Low * b.Low, ab = a.Low * b.High, ba = a.High * b.Low, bb = a.High * b.High;
+                range = new(BigInteger.Min(BigInteger.Min(aa, ab), BigInteger.Min(ba, bb)),
+                    BigInteger.Max(BigInteger.Max(aa, ab), BigInteger.Max(ba, bb)));
+                return true;
+            }
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// Divisibility of the actual native value, after its original-width wrapping. A factor survives
+    /// wrapping only when it divides the native modulus, or when the operation cannot wrap.
+    /// </summary>
+    private static bool AlwaysMultiple(Node node, long divisor, bool unsigned, HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
+    {
+        if (depth > 24 || divisor <= 0 || !node.Type.IsInt()) return false;
+        if (divisor == 1) return true;
+        if (node.IsConst) return unsigned ? node.UImm % (ulong)divisor == 0 : IrBuilder.SImm(node) % divisor == 0;
+        bool modulo = ((BigInteger.One << node.Type.Bits()) % divisor).IsZero;
+        bool Child(Node child, long factor = 0, bool? sign = null) =>
+            AlwaysMultiple(child, factor == 0 ? divisor : factor, sign ?? unsigned, assumed, depth + 1);
+        switch (node.Op)
+        {
+            case Op.ZExt:
+                if (!unsigned && !modulo &&
+                    NativeIndexRange(node.In[0], true, 0).High > IndexDomain(node, false).High) return false;
+                return Child(node.In[0], sign: true);
+            case Op.SExt:
+                if (unsigned && !modulo && NativeIndexRange(node.In[0], false, 0).Low < 0) return false;
+                return Child(node.In[0], sign: false);
+            case Op.Trunc:
+                if (!modulo && !InsideIndexRange(NativeIndexRange(node.In[0], unsigned, 0), IndexDomain(node, unsigned))) return false;
+                return Child(node.In[0]);
+            case Op.Select:
+                return Child(node.In[1]) && Child(node.In[2]);
+            case Op.Phi:
+            {
+                if (node.In.Length == 0) return false;
+                var claim = (node, divisor, unsigned);
+                if (assumed.Contains(claim)) return true;
+                var before = new HashSet<(Node Node, long Divisor, bool Unsigned)>(assumed);
+                assumed.Add(claim);
+                foreach (Node input in node.In)
+                    if (!Child(input)) { assumed.IntersectWith(before); return false; }
+                return true;
+            }
+        }
+        if (!modulo && (!UnwrappedIndexRange(node, unsigned, 0, out IndexRange result) ||
+            !InsideIndexRange(result, IndexDomain(node, unsigned)))) return false;
+        switch (node.Op)
+        {
+            case Op.Neg: return Child(node.In[0]);
+            case Op.Add or Op.Sub: return Child(node.In[0]) && Child(node.In[1]);
+            case Op.Mul:
+                for (int side = 0; side < 2; side++)
+                    if (node.In[side].IsConst)
+                    {
+                        BigInteger factor = unsigned ? new(node.In[side].UImm) : new(IrBuilder.SImm(node.In[side]));
+                        long shared = (long)BigInteger.GreatestCommonDivisor(divisor, BigInteger.Abs(factor));
+                        return Child(node.In[1 - side], divisor / shared);
+                    }
+                return Child(node.In[0]) || Child(node.In[1]);
+            case Op.Shl when node.In[1].IsConst && node.In[1].UImm < (ulong)node.Type.Bits():
+                long sharedShift = (long)BigInteger.GreatestCommonDivisor(divisor, BigInteger.One << (int)node.In[1].UImm);
+                return Child(node.In[0], divisor / sharedShift);
+            default: return false;
+        }
+    }
+}

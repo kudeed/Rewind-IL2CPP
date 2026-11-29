@@ -1493,22 +1493,26 @@ public sealed partial class HirBuilder
     /// </summary>
     private HExpr? ScaledIndex(Node index, long scale, long elementSize)
     {
-        HExpr Times(HExpr e, long k) => k == 1 ? e : new HBinary(HBinaryOp.Mul, e, new HConst((int)k, _int)) { Type = IndexArithmeticType(e) };
-        if (scale > elementSize && scale % elementSize == 0)
-            return Times(IntValue(StripExtension(index)), scale / elementSize);
-        if (scale < elementSize && Multiple(StripExtension(index)) is ({ } x, var factor) && factor > 0 && factor * scale % elementSize == 0)
-            return Times(IntValue(StripExtension(x)), factor * scale / elementSize);
-        // An index the compiler keeps already multiplied (a loop counter stepping by 3 for 12-byte elements,
-        // an offset stepping by the element size): always a multiple of what it is missing, so the element
-        // index is that exact quotient.
-        if (scale > 0 && scale < elementSize && !NoProvenMultiples)
+        if (scale <= 0 || elementSize <= 0) return null;
+        HExpr Times(HExpr value, long factor) => factor == 1 ? value :
+            new HBinary(HBinaryOp.Mul, value, new HConst(factor, _long)) { Type = value.Type };
+        if (scale >= elementSize && scale % elementSize == 0)
+            return Times(WideIndexValue(index), scale / elementSize);
+        // Read the original SSA value, including a captured multiplication or widening. Cancelling its
+        // factors by going back to an operand can reread memory and can also ignore native overflow.
+        if (scale < elementSize && !NoProvenMultiples)
         {
-            long g = Gcd(scale, elementSize), missing = elementSize / g;
-            if (missing > 1 && missing < 1 << 20 && AlwaysMultiple(index, missing, [], 0))
+            long shared = Gcd(scale, elementSize), missing = elementSize / shared;
+            if (missing is > 1 and < (1 << 20))
             {
-                HExpr numerator = IntValue(StripExtension(index));
-                var quotient = new HBinary(HBinaryOp.Div, numerator, new HConst((int)missing, _int)) { Type = IndexArithmeticType(numerator) };
-                return Times(quotient, scale / g);
+                HExpr numerator = WideIndexValue(index);
+                bool unsigned = IsUnsigned(numerator.Type);
+                if (AlwaysMultiple(index, missing, unsigned, [], 0))
+                {
+                    var quotient = new HBinary(unsigned ? HBinaryOp.DivUn : HBinaryOp.Div,
+                        numerator, new HConst(missing, _long)) { Type = numerator.Type };
+                    return Times(quotient, scale / shared);
+                }
             }
         }
         return null;
@@ -1546,9 +1550,9 @@ public sealed partial class HirBuilder
                 int elementSize = element.Size;
                 long inside = offset - slot.Offset;
                 if (inside % elementSize != 0 || (size > 0 && size != elementSize) || IsStructType(element.Type)) return null;
-                HExpr? index = a.Scale == elementSize ? IntValue(StripExtension(a.Index!)) : ScaledIndex(a.Index!, a.Scale, elementSize);
+                HExpr? index = a.Scale == elementSize ? WideIndexValue(a.Index!) : ScaledIndex(a.Index!, a.Scale, elementSize);
                 if (index == null) return null;
-                if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst((int)(inside / elementSize), _int)) { Type = IndexArithmeticType(index) };
+                if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst(inside / elementSize, _long)) { Type = index.Type };
                 // (A reference to the first element moved on by the offset: what C# makes of "bits[i]".)
                 TypeSig pointerType = _m.Sigs.ByRef(element.Type);
                 var first = new HField { Object = field, Field = element.Field, DeclaringType = slot.Type, Type = element.Type };
@@ -1566,71 +1570,11 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    /// <summary>
-    /// Whether <paramref name="n"/> is a multiple of <paramref name="k"/> however it is reached: constants,
-    /// products and shifts with a multiple, sums and differences of multiples, and selects and phis of them (a
-    /// phi met again on its own cycle is taken to be one; every way into the cycle must then show it).
-    /// </summary>
-    private static bool AlwaysMultiple(Node n, long k, HashSet<Node> assumed, int depth)
-    {
-        if (depth > 24) return false;
-        if (n.IsConst) return IrBuilder.SImm(n) % k == 0;
-        if (Multiple(n) is ({ } of, var factor) && factor != 0 && (factor % k == 0 || AlwaysMultiple(of, k / Gcd(k, factor), assumed, depth + 1)))
-            return true;
-        switch (n.Op)
-        {
-            case Op.ZExt or Op.SExt or Op.Neg:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1);
-            case Op.Add or Op.Sub:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1) && AlwaysMultiple(n.In[1], k, assumed, depth + 1);
-            case Op.Mul:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1) || AlwaysMultiple(n.In[1], k, assumed, depth + 1);
-            case Op.Select:
-                return AlwaysMultiple(n.In[1], k, assumed, depth + 1) && AlwaysMultiple(n.In[2], k, assumed, depth + 1);
-            case Op.Phi:
-            {
-                if (assumed.Contains(n)) return true;
-                // (What is shown while this phi is assumed rests on it: if it fails, so does all of that.)
-                var before = new HashSet<Node>(assumed);
-                assumed.Add(n);
-                foreach (Node input in n.In)
-                    if (!AlwaysMultiple(input, k, assumed, depth + 1))
-                    {
-                        assumed.IntersectWith(before);
-                        return false;
-                    }
-                return true;
-            }
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>
-    /// A value that is another times a constant: "x * c", "x &lt;&lt; s", and the sums "lea" makes of them
-    /// ("x + x * 2" is x * 3).
-    /// </summary>
-    private static (Node? Of, long Factor) Multiple(Node n)
-    {
-        static (Node?, long) Simple(Node m) =>
-            m.Op == Op.Mul && m.In[1].IsConst ? (m.In[0], IrBuilder.SImm(m.In[1]))
-            : m.Op == Op.Shl && m.In[1].IsConst && m.In[1].Imm < 31 ? (m.In[0], 1L << (int)m.In[1].Imm)
-            : (null, 0);
-        if (Simple(n) is ({ } x, var k)) return (x, k);
-        if (n.Op == Op.Add)
-        {
-            if (ReferenceEquals(n.In[0], n.In[1])) return (n.In[0], 2);
-            for (int side = 0; side < 2; side++)
-                if (Simple(n.In[side]) is ({ } y, var c) && ReferenceEquals(y, n.In[1 - side])) return (y, c + 1);
-        }
-        return (null, 0);
-    }
-
     private HExpr IndexValue(Node index, long constant)
     {
-        HExpr e = IntValue(StripExtension(index));
+        HExpr e = WideIndexValue(index);
         if (constant == 0) return e;
-        return new HBinary(HBinaryOp.Add, e, new HConst((int)constant, _int)) { Type = IndexArithmeticType(e) };
+        return new HBinary(HBinaryOp.Add, e, new HConst(constant, _long)) { Type = e.Type };
     }
 
     /// <summary>An index that takes one of two constant values: a conditional move of two constants, or a condition used as 0 or 1.</summary>
@@ -1878,7 +1822,7 @@ public sealed partial class HirBuilder
                     }
                     index = scaled == null ? IndexValue(a.Index, whole)
                         : whole == 0 ? scaled
-                        : new HBinary(HBinaryOp.Add, scaled, new HConst((int)whole, _int)) { Type = IndexArithmeticType(scaled) };
+                        : new HBinary(HBinaryOp.Add, scaled, new HConst(whole, _long)) { Type = scaled.Type };
                 }
                 else
                 {
@@ -1911,7 +1855,7 @@ public sealed partial class HirBuilder
                 HExpr p = e;
                 if (a.Index != null)
                 {
-                    HExpr scaled = IntValue(a.Index);
+                    HExpr scaled = new HConv(HConvKind.I, IntValue(a.Index)) { Type = _nint };
                     if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, _nint)) { Type = _nint };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }

@@ -209,6 +209,8 @@ public sealed partial class HirBuilder
         {
             HConst or HLocal or HArg => true,
             HUnary unary => Child(unary.Operand),
+            HBinary { Op: HBinaryOp.Div or HBinaryOp.DivUn, Right: HConst { Value: long divisor } } quotient
+                when divisor > 0 => Child(quotient.Left), // exact-index quotient: no zero or signed -1 divisor
             HBinary { Op: HBinaryOp.Div or HBinaryOp.DivUn, Right: HConv { Kind: HConvKind.U8,
                 Operand: HTypeExpr { Op: HTypeOp.SizeOf, Target: var sized, Operand: null } } } quotient =>
                 RuntimeSizeType(sized) && Child(quotient.Left), // positive sizeof: no zero or signed -1 divisor

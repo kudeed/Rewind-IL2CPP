@@ -66,7 +66,7 @@ public sealed partial class HirBuilder
             {
                 // Keep the original index width and extension. In particular, a 64-bit byte offset must
                 // not be converted to int merely because a typed pointer is being recovered.
-                HExpr scaled = IntValue(a.Index);
+                HExpr scaled = new HConv(HConvKind.I, IntValue(a.Index)) { Type = _nint };
                 if (a.Scale != 1)
                     scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, _nint)) { Type = _nint };
                 address = new HBinary(HBinaryOp.Add, address, scaled) { Type = pointerType };
