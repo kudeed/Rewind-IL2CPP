@@ -1964,7 +1964,8 @@ public sealed partial class HirBuilder
                 Place refined = FieldPlace(cast, tested, (int)a.Offset, size);
                 if (refined is not PUnknown) return refined;
             }
-            if (direct is PUnknown && JoinedTestedField(e, a.Base!, (int)a.Offset, size, memoryOperation) is { } selectedField)
+            if (direct is PUnknown && (JoinedTestedField(e, a.Base!, (int)a.Offset, size, memoryOperation) ??
+                ChosenTestedField(e, a.Base!, (int)a.Offset, size, memoryOperation)) is { } selectedField)
                 return selectedField;
             // Past the object header of an object known to be a boxed value: the value inside (an unbox whose
             // class check the compiler dropped, since a test on the way here settled it).

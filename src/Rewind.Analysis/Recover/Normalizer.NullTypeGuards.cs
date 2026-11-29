@@ -31,7 +31,7 @@ public sealed partial class Normalizer
                     break;
                 }
                 if (!HierarchyDepthTest(condition, failureSide, out obj, out Node objectClass, out Node targetClass,
-                        out Node targetDepth, out type, out HashSet<Node> reads) ||
+                        out Node targetDepth, out type, out ClassChoice? choice, out HashSet<Node> reads) ||
                     next.Preds.Count != 1 || !ReferenceEquals(next.Preds[0], guard) || next.Phis.Count != 0 ||
                     next.Terminator is not { Op: Op.Branch, In.Length: 1 } membership || next.Succs.Count != 2)
                     continue;
@@ -55,7 +55,7 @@ public sealed partial class Normalizer
 
                 // The intervening block only reads the proven metadata chain. A sibling class takes
                 // the same original failure, with no user work or handler save moved across it.
-                ReplaceNullTypeGuard(guard, branch, obj, type, next, failure);
+                ReplaceNullTypeGuard(guard, branch, obj, type, next, failure, choice);
                 RemoveEdge(next, failure);
                 MakeJump(next, success);
                 changed = true;
@@ -65,7 +65,7 @@ public sealed partial class Normalizer
         return changed;
     }
 
-    private void ReplaceNullTypeGuard(Block guard, Node branch, Node obj, TypeSig type, Block success, Block failure)
+    private void ReplaceNullTypeGuard(Block guard, Node branch, Node obj, TypeSig type, Block success, Block failure, ClassChoice? choice = null)
     {
         Node predicate = _fn.NewNode(Op.Idiom, VT.I1, guard, obj);
         predicate.Imm = (long)IdiomKind.IsInstance;
@@ -73,7 +73,7 @@ public sealed partial class Normalizer
         predicate.Addr = branch.Addr;
         // NewNode does not append itself to the block's ordered instruction list.
         guard.Nodes.Insert(guard.Nodes.Count - 1, predicate);
-        branch.In = [predicate];
+        branch.In = [choice == null ? predicate : ChosenInstancePredicate(guard, obj, predicate, choice)];
         guard.Succs[0] = success;
         guard.Succs[1] = failure;
     }
@@ -98,10 +98,11 @@ public sealed partial class Normalizer
     }
 
     private bool HierarchyDepthTest(Node condition, int failureSide, out Node obj, out Node objectClass,
-        out Node targetClass, out Node targetDepth, out TypeSig type, out HashSet<Node> reads)
+        out Node targetClass, out Node targetDepth, out TypeSig type, out ClassChoice? choice, out HashSet<Node> reads)
     {
         obj = objectClass = targetClass = targetDepth = null!;
         type = null!;
+        choice = null;
         reads = [];
         if (condition.In.Length != 2) return false;
         Node have, need;
@@ -112,9 +113,14 @@ public sealed partial class Normalizer
         need = UnsignedDepth(need);
         if (!ByteField(have, program.Klass.TypeHierarchyDepth, out objectClass) ||
             !ObjectClassLoad(objectClass, out obj) ||
-            !ByteField(need, program.Klass.TypeHierarchyDepth, out targetClass) ||
-            MetadataClassType(targetClass, 0, []) is not { } known ||
-            known.Definition is not { IsValueType: false, IsInterface: false } || !LoadedMetadataType(known, 0)) return false;
+            !ByteField(need, program.Klass.TypeHierarchyDepth, out targetClass)) return false;
+        TypeSig? known = MetadataClassType(targetClass, 0, []);
+        if (known == null)
+        {
+            choice = MetadataClassChoice(targetClass, condition.Block);
+            known = choice?.Types[0];
+        }
+        if (known?.Definition is not { IsValueType: false, IsInterface: false } || !LoadedMetadataType(known, 0)) return false;
         targetDepth = need;
         type = known;
         reads.UnionWith([have, need, objectClass, targetClass]);

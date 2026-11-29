@@ -44,26 +44,6 @@ public sealed partial class HirBuilder
                 type.ContainsGenericParameter || type.Definition is not { IsValueType: false, IsInterface: false }) return null;
             if (!types.Any(t => t.Key == type.Key)) types.Add(type);
         }
-        if (types.Count == 0) return null;
-        var places = new List<PLocation>();
-        foreach (TypeSig type in types)
-        {
-            var cast = new HTypeExpr(HTypeOp.CastClass, type, receiver) { Type = type };
-            if (FieldPlace(cast, type, offset, size) is not PLocation { Location: HField } place ||
-                Open(place.Type) || place.Type is ByRefSig ||
-                _p.Layouts.SizeOf(place.Type) is not { Known: true } width || width.Size != size ||
-                places.Count != 0 && places[0].Type.Key != place.Type.Key) return null;
-            places.Add(place);
-        }
-        TypeSig valueType = places[0].Type;
-        TypeSig reference = _m.Sigs.ByRef(valueType);
-        HExpr address = new HAddressOf(places[^1].Location) { Type = reference };
-        for (int i = places.Count - 2; i >= 0; i--)
-        {
-            var test = new HTypeExpr(HTypeOp.IsInst, types[i], receiver) { Type = types[i] };
-            var condition = new HCompare(HCompareOp.Ne, test, new HConst(null, types[i])) { Type = _bool };
-            address = new HSelect(condition, new HAddressOf(places[i].Location) { Type = reference }, address) { Type = reference };
-        }
-        return new PLocation(new HDeref(address) { Type = valueType }, valueType);
+        return PossibleTypeField(receiver, types, offset, size);
     }
 }

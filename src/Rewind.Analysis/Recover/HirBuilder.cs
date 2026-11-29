@@ -2137,6 +2137,7 @@ public sealed partial class HirBuilder
             }
             case Op.Branch:
             {
+                RememberChosenInstanceTypes(b, term.In[0]);
                 if (b.Succs.Count == 2 && InstanceTestOf(term.In[0]) is var (tested, testedType, whenTrue))
                 {
                     Block instanceSide = b.Succs[whenTrue ? 0 : 1];
