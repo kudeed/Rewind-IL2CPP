@@ -1482,8 +1482,16 @@ public sealed class MethodPipeline
         if (abi.Known)
         {
             var taken = new HashSet<int>();
-            foreach (AbiParam p in abi.Params)
-                if (p.Pass != PassKind.Float && regs.IntRegisterOf(p.Position) is int r and >= 0) taken.Add(r);
+            if (!regs.SharedPositions && ProgramAnalysis.SlotsFrom(abi, regs).Slots is { } slots)
+            {
+                // A parameter can occupy several physical registers. Its trailing word is just as much
+                // an entry value as the first; clearing it as a leftover silently loses struct fields.
+                foreach (ArgSlot slot in slots)
+                    if (slot.Kind == ArgSlotKind.IntReg) taken.Add(slot.Index);
+            }
+            else
+                foreach (AbiParam p in abi.Params)
+                    if (p.Pass != PassKind.Float && regs.IntRegisterOf(p.Position) is int r and >= 0) taken.Add(r);
             for (int position = 0; position < regs.IntArgs.Length; position++)
                 if (!taken.Contains(position)) Add(regs.IntArgs[position]);
         }
