@@ -177,8 +177,15 @@ public static class NearCopyFinder
         if (requireAnchors && (slots.Count < 2 || references.Count < 3)) return null;
         references.Sort(StringComparer.Ordinal);
         return new Print(string.Join(",", references), count, slots.Count, references.Count,
-            string.Join(",", references.Distinct(StringComparer.Ordinal)));
+            StrictReferenceKey(references));
     }
+
+    // A GOT versus direct metadata address may be materialized a different number of times. Helper calls
+    // are observable effects, so their multiplicity remains part of the additional proof's nomination key.
+    private static string StrictReferenceKey(IEnumerable<string> references) => string.Join(",",
+        references.Where(r => r.StartsWith("h", StringComparison.Ordinal)).Concat(
+            references.Where(r => r.StartsWith("s", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal))
+        .Order(StringComparer.Ordinal));
 
     private const int MostAlike = 8;
 

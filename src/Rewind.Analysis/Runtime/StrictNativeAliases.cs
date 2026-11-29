@@ -21,77 +21,17 @@ internal static partial class StrictNativeAliases
     internal sealed record Candidate(ulong Address, string Key, int Instructions);
     private sealed record NativeIdentity(ulong Start, ulong End, string Sha256);
     private sealed record Prepared(Function Function, List<FrameObject> Frame, List<AliasInitialization> Initialization, NativeIdentity Native);
+    private enum ProofOutcome { Unknown, Match, DefinitiveMismatch }
     private sealed class ProofRun
     {
         public int Lifts;
         public NativeIdentity? Original, Candidate;
         public object? Details;
+        public ProofOutcome Outcome;
+        public readonly List<object> Observations = [];
+        public void Observe(object observation) { if (Observations.Count < 24) Observations.Add(observation); }
     }
     private sealed record Contract(HashSet<int> Inputs, int[] Returns);
-
-    internal static Dictionary<ulong, List<ulong>> Find(ProgramAnalysis program,
-        IReadOnlyList<Candidate> copies, IReadOnlyList<Candidate> listed)
-    {
-        var result = new Dictionary<ulong, List<ulong>>();
-        var eligible = listed.Where(x => program.Model.MethodsByAddress.TryGetValue(x.Address, out List<MethodDef>? defs) &&
-            defs.Count == 1 && ContractOf(program, defs[0]) != null).ToArray();
-        var byKey = eligible.GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.ToArray());
-        var trace = new List<object>();
-        int pairs = 0, lifts = 0, omittedNominations = 0;
-        // Actual proof records are always kept (at most 16); exploratory nomination rows are bounded too.
-        void Nomination(object row)
-        {
-            if (trace.Count < 48) trace.Add(row);
-            else omittedNominations++;
-        }
-        foreach (Candidate copy in copies.OrderByDescending(c => c.Key.Length).ThenBy(c => c.Address))
-        {
-            if (!byKey.TryGetValue(copy.Key, out Candidate[]? methods) ||
-                methods.Select(m => m.Address).Distinct().Count() != 1)
-            {
-                Nomination(new { candidate = $"0x{copy.Address:X}", copy.Key, status = "no unique numeric nomination" });
-                continue;
-            }
-            Candidate original = methods[0];
-            if (copy.Instructions > MaxInstructions || original.Instructions > MaxInstructions ||
-                !NativePreflight(program, copy.Address, out _) || !NativePreflight(program, original.Address, out _))
-            {
-                Nomination(new { candidate = $"0x{copy.Address:X}", original = $"0x{original.Address:X}", copy.Key,
-                    status = "native preflight rejected before Lift" });
-                continue;
-            }
-            // No full-table Lift or pairwise search: at most 16 nominated pairs, two fresh lifts each.
-            if (pairs == MaxPairs)
-            {
-                Nomination(new { candidate = $"0x{copy.Address:X}", original = $"0x{original.Address:X}", copy.Key,
-                    status = "proof budget exhausted; unknown" });
-                continue;
-            }
-            pairs++;
-            MethodDef method = program.Model.MethodsByAddress[original.Address][0];
-            var run = new ProofRun();
-            bool accepted = TryProveCore(program, method, copy.Address, run, out string why);
-            lifts += run.Lifts;
-            trace.Add(new { candidate = $"0x{copy.Address:X}", original = $"0x{original.Address:X}", copy.Key,
-                method_index = method.Index, method_token = $"0x{method.Token:X8}",
-                candidate_native_sha256 = run.Candidate?.Sha256, original_native_sha256 = run.Original?.Sha256,
-                attempt = pairs, actual_lifts = run.Lifts, proof_version = "numeric-graph-v1", accepted,
-                status = accepted ? "proved" : "proof rejected", reason = why, details = run.Details });
-            if (accepted) result[copy.Address] = [original.Address];
-            else if (Environment.GetEnvironmentVariable("REWIND_STRICT_COPIES_TRACE") != null)
-                Console.WriteLine($"strict copies: 0x{copy.Address:X} -> 0x{original.Address:X}: {why}");
-        }
-        if (Environment.GetEnvironmentVariable("REWIND_STRICT_COPIES_REPORT") is { Length: > 0 } report)
-            File.WriteAllText(report, System.Text.Json.JsonSerializer.Serialize(new
-            {
-                schema = "rewind.strict-numeric-alias.v1", nominations = copies.Count, eligible_methods = eligible.Length,
-                attempted_pairs = pairs, actual_lifts = lifts, maximum_pairs = MaxPairs, maximum_lifts = MaxPairs * 2,
-                analysis_sha256 = FileHash(typeof(StrictNativeAliases).Assembly.Location),
-                core_sha256 = FileHash(typeof(Il2CppModel).Assembly.Location),
-                accepted = result.Count, omitted_nomination_rows = omittedNominations, trace,
-            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-        return result;
-    }
 
     internal static bool TryProve(ProgramAnalysis program, MethodDef method, ulong candidate, out string why) =>
         TryProveCore(program, method, candidate, new ProofRun(), out why);
@@ -112,9 +52,11 @@ internal static partial class StrictNativeAliases
             if (!own.Initialization.SequenceEqual(copy.Initialization))
             {
                 why = "initialization identity/order differs";
+                run.Outcome = ProofOutcome.DefinitiveMismatch;
                 return false;
             }
             bool equal = SameGraph(own.Function, copy.Function, own.Frame, copy.Frame, out why);
+            run.Outcome = equal ? ProofOutcome.Match : ProofOutcome.DefinitiveMismatch;
             run.Details = new
             {
                 abi_inputs = contract.Inputs.Order().ToArray(), return_lanes = contract.Returns,
@@ -125,6 +67,7 @@ internal static partial class StrictNativeAliases
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
+            run.Outcome = ProofOutcome.Unknown;
             why = "proof rejected: " + e.GetType().Name;
             return false;
         }
@@ -207,7 +150,12 @@ internal static partial class StrictNativeAliases
         bool original, out string why)
     {
         why = "native boundary/ABI preflight";
-        if (!NativePreflight(program, address, out Dictionary<ulong, long>? stackAt)) return null;
+        string body = original ? "original" : "candidate";
+        if (!NativePreflight(program, address, out Dictionary<ulong, long>? stackAt))
+        {
+            run.Observe(new { body, stage = "native preflight", address = $"0x{address:X}", passed = false });
+            return null;
+        }
         ModelCodeContext context = program.Context.Fork();
         context.ShapeProvider = program.ShapeOf;
         // Nothing is inlined into an alias proof. The complete original call is an observable effect.
@@ -217,9 +165,17 @@ internal static partial class StrictNativeAliases
         var native = new NativeIdentity(address, fn.End,
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(program.Model.Image.Span(address, (int)(fn.End - address)))));
         if (original) run.Original = native; else run.Candidate = native;
+        run.Observe(new { body, stage = "raw lift", address = $"0x{address:X}", end = $"0x{fn.End:X}",
+            blocks = fn.Blocks.Count, nodes = fn.Blocks.Sum(b => b.Nodes.Count + b.Phis.Count),
+            abi_inputs = contract.Inputs.Order().ToArray(), return_lanes = contract.Returns,
+            physical_entry = fn.Params.Keys.Order().ToArray(), problems = fn.Problems.Take(8).ToArray(),
+            unsupported = lifter.UnsupportedCounts.Take(8).Select(p => new { instruction = p.Key.ToString(), count = p.Value }).ToArray() });
         if (!ValidGraph(fn, allowUndefined: true) || lifter.UnsupportedCounts.Count != 0)
         {
             why = "raw graph has a problem, unknown auxiliary data or incomplete CFG";
+            run.Observe(new { body, stage = "raw graph validation", passed = false,
+                suspicious_nodes = fn.Blocks.SelectMany(b => b.Nodes.Concat(b.Phis)).Where(n => !n.Dead &&
+                    (n.Block == null || n.Aux != null && n.Aux is not CallInfo)).Take(8).Select(DescribeNode).ToArray() });
             return null;
         }
         // Snapshot all raw loads before DCE. DCE treats an unused load as pure, which alone is not enough
@@ -240,6 +196,7 @@ internal static partial class StrictNativeAliases
                 if (!n.Dead && n.Op == Op.Call && !KnownCall(program, n, allowInitialization: true))
                 {
                     why = "unknown call effect or incomplete ABI slots";
+                    run.Observe(new { body, stage = "call ABI/effects", node = DescribeNode(n), passed = false });
                     return null;
                 }
         var normalizer = new Normalizer(program);
@@ -248,15 +205,23 @@ internal static partial class StrictNativeAliases
         if (initialization == null)
         {
             why = "initialization has no complete matching proof";
+            run.Observe(new { body, stage = "initialization", passed = false });
             return null;
         }
         if (rawLoads.Any(load => !load.Safe && !initializationReads.Contains(load.Node)))
         {
             why = "raw load is outside private memory and the exact initialization proof";
+            run.Observe(new { body, stage = "raw read accounting", passed = false,
+                unproved = rawLoads.Where(load => !load.Safe && !initializationReads.Contains(load.Node))
+                    .Take(8).Select(load => DescribeNode(load.Node)).ToArray() });
             return null;
         }
         DeadCode.Run(fn);
-        if (!PrivateMemory(program, fn, stackAt!, out why)) return null;
+        if (!PrivateMemory(program, fn, stackAt!, out why))
+        {
+            run.Observe(new { body, stage = "private memory before promotion", passed = false });
+            return null;
+        }
         List<FrameObject> frame = StackPromotion.Run(fn, (n, i) => ModfExtent(program, n, i));
         DeadCode.Run(fn);
         normalizer.Cleanup(fn);
@@ -271,6 +236,8 @@ internal static partial class StrictNativeAliases
                     !SameIncoming(ret.In[contract.Returns.Length + i], incoming, []))
                 {
                     why = $"callee state v{variable} not restored on every return";
+                    run.Observe(new { body, stage = "preserved exit state", variable, passed = false,
+                        value = DescribeNode(ret.In[contract.Returns.Length + i]) });
                     return null;
                 }
             }
@@ -278,23 +245,53 @@ internal static partial class StrictNativeAliases
         }
         DeadCode.Run(fn);
         normalizer.Cleanup(fn);
-        if (!ValidGraph(fn, allowUndefined: false) || !PrivateMemory(program, fn, stackAt!, out why)) return null;
+        if (!ValidGraph(fn, allowUndefined: false))
+        {
+            why = "prepared graph has incomplete typed ownership, CFG or undefined values";
+            run.Observe(new { body, stage = "prepared graph validation", passed = false });
+            return null;
+        }
+        if (!PrivateMemory(program, fn, stackAt!, out why))
+        {
+            run.Observe(new { body, stage = "private memory after promotion", passed = false });
+            return null;
+        }
         var used = DeadCode.Uses(fn);
-        foreach (var (variable, parameter) in fn.Params)
-            if (used.ContainsKey(parameter) && variable != A64Lifter.VarSp && !contract.Inputs.Contains(variable))
-            {
-                why = $"live physical input v{variable} is outside the registered ABI";
-                return null;
-            }
         if (fn.StackParams.Any(p => used.ContainsKey(p.Value)))
         {
             why = "unproved incoming stack argument";
             return null;
         }
-        if (!FrameIsPrivateAndInitialized(program, fn, frame, out why)) return null;
+        if (!FrameIsPrivateAndInitialized(program, fn, frame, out why))
+        {
+            run.Observe(new { body, stage = "frame initialization/escape", passed = false,
+                frame = frame.Select(f => new { offset = f.Offset, size = f.Size }).ToArray() });
+            return null;
+        }
+        foreach (var (variable, parameter) in fn.Params)
+            if (used.ContainsKey(parameter) && variable != A64Lifter.VarSp && !contract.Inputs.Contains(variable))
+            {
+                why = $"live physical input v{variable} is outside the registered ABI";
+                // The complete independently prepared candidate observes a physical input this registered
+                // signature cannot supply. Unsupported preparation remains Unknown, never a mismatch.
+                if (!original) run.Outcome = ProofOutcome.DefinitiveMismatch;
+                run.Observe(new { body, stage = "physical input compatibility", variable, passed = false,
+                    allowed = contract.Inputs.Order().ToArray(), live = fn.Params.Where(p => used.ContainsKey(p.Value)).Select(p => p.Key).Order().ToArray() });
+                return null;
+            }
+        run.Observe(new { body, stage = "body prepared", passed = true,
+            frame = frame.Select(f => new { offset = f.Offset, size = f.Size }).ToArray() });
         why = "";
         return new Prepared(fn, frame, initialization, native);
     }
+
+    private static object DescribeNode(Node node) => new
+    {
+        id = node.Id, address = $"0x{node.Addr:X}", operation = node.Op.ToString(), type = node.Type.ToString(), immediate = node.Imm,
+        inputs = node.In.Take(8).Select(n => new { id = n.Id, operation = n.Op.ToString(), type = n.Type.ToString(), immediate = n.Imm }).ToArray(),
+        call = node.Aux is CallInfo ci ? new { target = $"0x{ci.Target:X}", ci.Indirect, ci.Intrinsic, ci.NoReturn,
+            slots = ci.Slots.Select(s => new { kind = s.Kind.ToString(), index = s.Index }).ToArray() } : null,
+    };
 
     private static string FileHash(string path) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));

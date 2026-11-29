@@ -16,7 +16,7 @@ using Rewind.Model;
 using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
     private static readonly Type ProofType = typeof(CopyMatcher).Assembly.GetType("Rewind.Analysis.Runtime.StrictNativeAliases", true)!;
@@ -74,10 +74,19 @@ internal static class Program
         public readonly Il2CppModel Model;
         public readonly MethodDef Method;
         public readonly ProgramAnalysis Analysis;
-        public Fixture(uint[]? original = null, uint[]? candidate = null)
+        public Fixture(uint[]? original = null, uint[]? candidate = null, string? competitor = null)
         {
             Image.Function(0x1000, original ?? [Add(0, 0, 1), Ret]);
             Image.Function(0x2000, candidate ?? [Add(9, 0, 1), Mov(0, 9), Ret]);
+            if (competitor != null)
+                Image.Function(0x3000, competitor switch
+                {
+                    "inputs" => [0x9E660000, Ret], // fmov x0,d0: closed double input, integer bits result
+                    "match" => [Add(0, 0, 1), Ret],
+                    "graph" => [Add(0, 0, 2), Ret],
+                    "unknown" => [0x02000000, Ret],
+                    _ => throw new ArgumentException("Unknown competitor fixture")
+                });
             Image.Function(0x7000, [Ret]);
             Image.Function(0x7100, [Ret]);
             Image.Function(0x7300, [Ret]);
@@ -93,11 +102,18 @@ internal static class Program
             Method = new MethodDef { Index = 0, DeclaringType = type, Name = "Increment", Address = 0x1000,
                 Flags = MethodDef.Static | 6, Slot = MethodDef.InvalidSlot, ReturnType = u8,
                 Parameters = [new ParamDef { Index = 0, Position = 0, Name = "value", Type = u8 }] };
-            type.Methods = [Method]; assembly.Types.Add(type);
-            Model.Types = [type]; Model.Methods = [Method]; Model.Parameters = Method.Parameters; Model.Assemblies = [assembly];
+            var definitions = new List<MethodDef> { Method };
+            if (competitor != null)
+                definitions.Add(new MethodDef { Index = 1, DeclaringType = type, Name = "Competitor", Address = 0x3000,
+                    Flags = MethodDef.Static | 6, Slot = MethodDef.InvalidSlot, ReturnType = u8,
+                    Parameters = [new ParamDef { Index = 1, Position = 0, Name = "value",
+                        Type = competitor == "inputs" ? Model.Sigs.Primitive(Il2CppTypeEnum.R8) : u8 }] });
+            type.Methods = definitions.ToArray(); assembly.Types.Add(type);
+            Model.Types = [type]; Model.Methods = type.Methods;
+            Model.Parameters = definitions.SelectMany(d => d.Parameters).ToArray(); Model.Assemblies = [assembly];
             // The public model owns real initialized caches; only the address table is populated directly.
             typeof(Il2CppModel).GetField("<MethodsByAddress>k__BackingField", All)!.SetValue(Model,
-                new Dictionary<ulong, List<MethodDef>> { [0x1000] = [Method] });
+                definitions.ToDictionary(d => d.Address, d => new List<MethodDef> { d }));
             var helpers = new Helpers();
             helpers.Add(0x7000, new HelperInfo(HelperKind.Modf, 2, false, true, "modf") { FloatArgs = 1, IsDouble = true });
             helpers.Add(0x7100, new HelperInfo(HelperKind.MetadataInit, 1, false, false, "metadata"));
@@ -469,7 +485,7 @@ internal static class Program
             else throw new ArgumentException("--group names --report file");
         }
         var groups = new Dictionary<string, Action> { ["physical-abi"] = PhysicalAbi, ["complete-graph"] = CompleteGraph,
-            ["private-frame"] = PrivateFrame, ["initialization-proof"] = InitializationProof };
+            ["private-frame"] = PrivateFrame, ["initialization-proof"] = InitializationProof, ["nomination"] = Nomination };
         var rows = new List<object>(); bool failed = false;
         foreach (string id in groupsText.Split(',').Distinct())
         {
