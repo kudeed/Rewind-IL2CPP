@@ -164,6 +164,9 @@ internal static class EnumeratorLoops
             case HNewArray na: na.Length = Rewrite(na.Length, map); break;
             case HTypeExpr t: if (t.Operand != null) t.Operand = Rewrite(t.Operand, map); break;
             case HSelect s: s.Condition = Rewrite(s.Condition, map); s.WhenTrue = Rewrite(s.WhenTrue, map); s.WhenFalse = Rewrite(s.WhenFalse, map); break;
+            case HIndirectCall o:
+                for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Rewrite(o.Operands[i], map);
+                break;
             case HOpaque o:
                 for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Rewrite(o.Operands[i], map);
                 break;

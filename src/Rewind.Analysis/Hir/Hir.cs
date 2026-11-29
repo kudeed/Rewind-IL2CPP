@@ -153,6 +153,13 @@ public sealed class HCall : HExpr
     public List<MethodDef> Alternatives = [];
 }
 
+/// <summary>A proved unmanaged Cdecl calli. Operands are the arguments, then the function pointer, in IL evaluation order.</summary>
+public sealed class HIndirectCall : HExpr
+{
+    public TypeSig[] ParameterTypes = [];
+    public HExpr[] Operands = [];
+}
+
 public sealed class HNewObject : HExpr
 {
     public MethodDef Constructor = null!;
@@ -527,6 +534,8 @@ public static class HirPrinter
                 string direct = call.ReceiverUnused ? " /*direct-unused-this*/" : "";
                 return $"{target}.{call.Method.Name}{generic}({string.Join(", ", call.Arguments.Select(a => Print(a, m)))}){alt}{direct}";
             }
+            case HIndirectCall call:
+                return $"calli.cdecl<{call.Type?.ShortName}({string.Join(", ", call.ParameterTypes.Select(t => t.ShortName))})>({string.Join(", ", call.Operands.Select(a => Print(a, m)))})";
             case HNewObject n:
                 return $"new {(n.DeclaringType ?? n.Constructor.DeclaringType.Sig).ShortName}({string.Join(", ", n.Arguments.Select(a => Print(a, m)))})";
             case HNewArray na: return $"new {na.ElementType.ShortName}[{Print(na.Length, m)}]";

@@ -501,6 +501,7 @@ public sealed class BodyEmitter
         private static bool IsVoid(HExpr e) => e switch
         {
             HCall c => c.Type == null ? c.Method.ReturnType.IsVoid : c.Type.IsVoid,
+            HIndirectCall c => c.Type?.IsVoid == true,
             _ => false,
         };
 
@@ -795,6 +796,9 @@ public sealed class BodyEmitter
                         HConvKind.OvfU4 => OpCodes.Conv_Ovf_U4, HConvKind.OvfI8 => OpCodes.Conv_Ovf_I8, _ => OpCodes.Conv_Ovf_U8,
                     });
                     return;
+                case HIndirectCall call:
+                    IndirectCall(call);
+                    return;
                 case HCall call:
                     Call(call);
                     return;
@@ -955,6 +959,28 @@ public sealed class BodyEmitter
                 if (parameter is ByRefSig && a is not HAddressOf && a.Type is not ByRefSig && IsAddressable(a)) Address(a);
                 else ValueAs(a, parameter);
             }
+        }
+
+        private void IndirectCall(HIndirectCall call)
+        {
+            if (call.Type == null || call.Type.ContainsGenericParameter ||
+                call.Operands.Length != call.ParameterTypes.Length + 1 ||
+                call.ParameterTypes.Any(t => t.IsVoid || t.ContainsGenericParameter) ||
+                call.Operands[^1].Type is not PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U })
+                throw new CannotEmit("unmanaged indirect call lost its closed signature or function pointer");
+            var signature = new CallSite(Ref(call.Type)) { CallingConvention = MethodCallingConvention.C };
+            for (int i = 0; i < call.ParameterTypes.Length; i++)
+            {
+                TypeSig parameter = call.ParameterTypes[i];
+                signature.Parameters.Add(new ParameterDefinition(Ref(parameter)));
+                HExpr argument = call.Operands[i];
+                if (parameter is ByRefSig && argument is not HAddressOf &&
+                    argument.Type is not ByRefSig && IsAddressable(argument)) Address(argument);
+                else ValueAs(argument, parameter);
+            }
+            Value(call.Operands[^1]);
+            _il.Emit(OpCodes.Conv_I);
+            _il.Emit(OpCodes.Calli, signature);
         }
 
         private void Call(HCall call)

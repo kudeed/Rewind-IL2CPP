@@ -189,6 +189,7 @@ public static class HirCleanup
                     case HNewArray na: Read(na.Length); return;
                     case HTypeExpr t: Read(t.Operand); return;
                     case HSelect s: Read(s.Condition); Read(s.WhenTrue); Read(s.WhenFalse); return;
+                    case HIndirectCall o: foreach (HExpr a in o.Operands) Read(a); return;
                     case HOpaque o: foreach (HExpr a in o.Operands) Read(a); return;
                 }
             }

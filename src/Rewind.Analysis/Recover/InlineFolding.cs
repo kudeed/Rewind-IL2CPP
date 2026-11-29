@@ -1175,7 +1175,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     private static bool HasCall(HExpr? e)
     {
         bool found = false;
-        FinallyFolding.Visit(e, x => found |= x is HCall or HOpaque or HCachedDelegate || x is HNewObject { Constructor.DeclaringType.IsValueType: false } or HNewArray ||
+        FinallyFolding.Visit(e, x => found |= x is HCall or HIndirectCall or HOpaque or HCachedDelegate || x is HNewObject { Constructor.DeclaringType.IsValueType: false } or HNewArray ||
                                         x is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box });
         return found;
     }
@@ -1624,6 +1624,9 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             case HTypeExpr t: yield return t.Operand; break;
             case HCachedDelegate cached: yield return cached.Creation; break;
             case HSelect s: yield return s.Condition; yield return s.WhenTrue; yield return s.WhenFalse; break;
+            case HIndirectCall o:
+                foreach (HExpr a in o.Operands) yield return a;
+                break;
             case HOpaque o:
                 foreach (HExpr a in o.Operands) yield return a;
                 break;
@@ -2384,7 +2387,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         var effects = new Effects();
         bool calls = false;
-        FinallyFolding.Visit(s, e => calls |= e is HCall or HOpaque or HCachedDelegate or HNewObject);
+        FinallyFolding.Visit(s, e => calls |= e is HCall or HIndirectCall or HOpaque or HCachedDelegate or HNewObject);
         effects.Calls = calls;
         if (s is HAssign { Target: var target })
             switch (target)

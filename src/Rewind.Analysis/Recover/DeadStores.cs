@@ -95,6 +95,9 @@ internal static class DeadStores
                 case HTypeExpr t: Walk(t.Operand, false); return;
                 case HCachedDelegate cached: Walk(cached.Creation, false); return;
                 case HSelect sel: Walk(sel.Condition, false); Walk(sel.WhenTrue, false); Walk(sel.WhenFalse, false); return;
+                case HIndirectCall o:
+                    foreach (HExpr a in o.Operands) Walk(a, false);
+                    return;
                 case HOpaque o:
                     foreach (HExpr a in o.Operands) Walk(a, false);
                     return;

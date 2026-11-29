@@ -99,6 +99,9 @@ internal static class FusionWeaving
             case HTypeExpr t: Collect(t.Operand, into); return;
             case HCachedDelegate cached: Collect(cached.Creation, into); return;
             case HSelect s: Collect(s.Condition, into); Collect(s.WhenTrue, into); Collect(s.WhenFalse, into); return;
+            case HIndirectCall o:
+                foreach (HExpr a in o.Operands) Collect(a, into);
+                return;
             case HOpaque o:
                 foreach (HExpr a in o.Operands) Collect(a, into);
                 return;

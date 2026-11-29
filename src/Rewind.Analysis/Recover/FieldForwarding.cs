@@ -183,6 +183,9 @@ internal static class FieldForwarding
                     if (root is HLocal { Variable: var v }) Forget(v);
                     break;
                 }
+                case HIndirectCall:
+                    calls = true;
+                    break;
                 case HCall c when !(c.Method.Name.StartsWith("get_", StringComparison.Ordinal) && c.Arguments.Length == 0):
                 {
                     calls = true;

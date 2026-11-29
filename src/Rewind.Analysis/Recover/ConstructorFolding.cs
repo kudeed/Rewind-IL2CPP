@@ -655,6 +655,7 @@ internal static partial class ConstructorFolding
                 case HNewArray na: Walk(na.Length); break;
                 case HTypeExpr t: Walk(t.Operand); break;
                 case HCachedDelegate cd: Walk(cd.Creation); break;
+                case HIndirectCall o: foreach (HExpr x in o.Operands) Walk(x); break;
                 case HOpaque o: foreach (HExpr x in o.Operands) Walk(x); break;
             }
         }
@@ -702,6 +703,7 @@ internal static partial class ConstructorFolding
         HNewArray na => Mentions(na.Length, variable),
         HTypeExpr t => Mentions(t.Operand, variable),
         HSelect s => Mentions(s.Condition, variable) || Mentions(s.WhenTrue, variable) || Mentions(s.WhenFalse, variable),
+        HIndirectCall o => o.Operands.Any(a => Mentions(a, variable)),
         HOpaque o => o.Operands.Any(a => Mentions(a, variable)),
         HCachedDelegate cd => Mentions(cd.Creation, variable),
         _ => false,

@@ -336,6 +336,9 @@ public static class AccessorFolding
                 case HNewArray na: na.Length = Read(na.Length); return na;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); return t;
                 case HSelect s: s.Condition = Read(s.Condition); s.WhenTrue = Read(s.WhenTrue); s.WhenFalse = Read(s.WhenFalse); return s;
+                case HIndirectCall o:
+                    for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Read(o.Operands[i]);
+                    return o;
                 case HOpaque o:
                     for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Read(o.Operands[i]);
                     return o;

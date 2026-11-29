@@ -168,6 +168,7 @@ internal static class DelegateFolding
         HNewArray na => MentionsDelegateField(na.Length, variable),
         HTypeExpr t => MentionsDelegateField(t.Operand, variable),
         HSelect s => MentionsDelegateField(s.Condition, variable) || MentionsDelegateField(s.WhenTrue, variable) || MentionsDelegateField(s.WhenFalse, variable),
+        HIndirectCall o => o.Operands.Any(a => MentionsDelegateField(a, variable)),
         HOpaque o => o.Operands.Any(a => MentionsDelegateField(a, variable)),
         _ => false,
     };

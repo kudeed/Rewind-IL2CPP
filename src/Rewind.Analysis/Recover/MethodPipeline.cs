@@ -638,6 +638,7 @@ public sealed class MethodPipeline
                 case HBinary b: Visit(b.Left); Visit(b.Right); return;
                 case HCompare c: Visit(c.Left); Visit(c.Right); return;
                 case HConv c: Visit(c.Operand); return;
+                case HIndirectCall call: foreach (HExpr a in call.Operands) Visit(a); return;
                 case HCall call: Visit(call.This); foreach (HExpr a in call.Arguments) Visit(a); return;
                 case HNewObject n: foreach (HExpr a in n.Arguments) Visit(a); return;
                 case HNewArray na: Visit(na.Length); return;

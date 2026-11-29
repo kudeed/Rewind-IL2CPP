@@ -246,7 +246,7 @@ public sealed partial class HirBuilder
         // Other deferred expressions (notably nullable field/pointer reads) are not silently discarded;
         // existing generic "pure" folding is too broad to guarantee their exceptional effects here.
         bool atom = oldValue is HConst or HArg or HLocal;
-        bool effect = meaning is SVal && (oldValue is HCall or HNewObject or HNewArray) && !IsPure(oldValue);
+        bool effect = meaning is SVal && (oldValue is HCall or HIndirectCall or HNewObject or HNewArray) && !IsPure(oldValue);
         bool noValue = old == null || old.Op == Op.Undef || old.IsConstValue(0) || metadata;
         if (!unused || !ownClass || !(atom || effect || noValue))
         {

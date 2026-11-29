@@ -1762,6 +1762,7 @@ public sealed partial class HirBuilder
             case HNewArray na: return Mentions(na.Length, v);
             case HTypeExpr t: return t.Operand != null && Mentions(t.Operand, v);
             case HSelect s: return Mentions(s.Condition, v) || Mentions(s.WhenTrue, v) || Mentions(s.WhenFalse, v);
+            case HIndirectCall o: return o.Operands.Any(a => Mentions(a, v));
             case HOpaque o: return o.Operands.Any(a => Mentions(a, v));
             default: return false;
         }
