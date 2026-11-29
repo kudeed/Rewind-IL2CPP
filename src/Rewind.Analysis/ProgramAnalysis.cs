@@ -19,7 +19,7 @@ public sealed class CallTarget
 }
 
 /// <summary>Everything about one loaded program that per-function analysis needs.</summary>
-public sealed class ProgramAnalysis
+public sealed partial class ProgramAnalysis
 {
     public Il2CppModel Model { get; }
     public ModelCodeContext Context { get; }
@@ -550,6 +550,8 @@ public sealed class ProgramAnalysis
 
     private ProgramAnalysis(ProgramAnalysis source)
     {
+        _burstInput = source.FrozenBurstInput();
+        _burstInputSealed = true;
         Model = source.Model;
         Helpers = source.Helpers;
         Kept = source.Kept;
