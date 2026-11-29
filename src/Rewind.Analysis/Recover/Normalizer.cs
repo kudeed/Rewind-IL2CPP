@@ -56,6 +56,14 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         NormalizeRgctxInitializationGuards();
         NormalizeMetadataInitializerInputs();
         CanonicalizeSlotLoads();
+        ApplyReplacements();
+        // GOT/metadata addressing may only now be literal. Retry before structural folding erases
+        // the branch that supplies a lookup table's exact unsigned bound.
+        if (ExpandLookupTables(completeBounds: true))
+        {
+            ApplyReplacements();
+            CanonicalizeSlotLoads();
+        }
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();

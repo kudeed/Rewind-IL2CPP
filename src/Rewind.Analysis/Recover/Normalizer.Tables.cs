@@ -15,20 +15,25 @@ public sealed partial class Normalizer
     /// known, the read becomes that choice (selects comparing x with each index). Its entries are often the
     /// addresses of metadata slots (string literals), which the slot reads then follow.
     /// </summary>
-    private bool ExpandLookupTables()
+    private bool ExpandLookupTables(bool completeBounds = false)
     {
         bool changed = false;
+        Cfg? cfg = null;
         foreach (Block b in _fn.Blocks)
         {
             for (int i = 0; i < b.Nodes.Count; i++)
             {
                 Node load = b.Nodes[i];
-                if (load.Dead || load.Op != Op.Load || !load.Type.IsInt()) continue;
+                if (load.Dead || load.Op != Op.Load || !load.Type.IsInt() ||
+                    (completeBounds && !OrdinaryTableRead(load))) continue;
                 int size = load.Type.Bytes();
                 if (!TableRead(load.In[0], size, out ulong table, out Node index)) continue;
                 // The value compared with the bound: the index itself or what was widened into it.
                 Node compared = index.Op is Op.ZExt or Op.SExt ? index.In[0] : index;
-                if (Bound(b, index, compared) is not long last || last >= MaxTableEntries) continue;
+                long? limit = Bound(b, index, compared);
+                if (completeBounds && (limit == null || limit >= MaxTableEntries))
+                    limit = DominatingTableBound(b, index, compared, cfg ??= new Cfg(_fn));
+                if (limit is not long last || last < 0 || last >= MaxTableEntries) continue;
                 var entries = new long[last + 1];
                 if (!ReadTable(table, size, entries)) continue;
 
@@ -123,12 +128,15 @@ public sealed partial class Normalizer
     private bool ReadTable(ulong table, int size, long[] entries)
     {
         NativeImage image = program.Model.Image;
+        if (entries.Length == 0 || size is not (1 or 2 or 4 or 8) ||
+            table > ulong.MaxValue - (ulong)(entries.Length * size)) return false;
         for (int e = 0; e < entries.Length; e++)
         {
             ulong va = table + (ulong)(e * size);
             ImageSection? section = image.SectionAt(va);
-            if (section == null || section.IsExecutable || !image.IsMapped(va, size)) return false;
-            if (section.IsWritable && !(size == 8 && image.IsReadOnlyAfterLoad(va))) return false;
+            if (section == null || section.IsExecutable || section.End - va < (ulong)size || !image.IsMapped(va, size)) return false;
+            if (section.IsWritable && !(size == 8 && image.IsReadOnlyAfterLoad(va) &&
+                image.IsReadOnlyAfterLoad(va + (ulong)size - 1))) return false;
             entries[e] = size switch
             {
                 1 => image.U8(va),
@@ -219,5 +227,13 @@ public sealed partial class Normalizer
         _replace.Clear();
         CanonicalizeSlotLoads();
         ApplyReplacements();
+        // Stack/address simplification can expose a readonly table after the first normalization.
+        // Its original guard must still prove the complete domain; unknown select arms stay unknown.
+        if (ExpandLookupTables(completeBounds: true))
+        {
+            ApplyReplacements();
+            CanonicalizeSlotLoads();
+            ApplyReplacements();
+        }
     }
 }
