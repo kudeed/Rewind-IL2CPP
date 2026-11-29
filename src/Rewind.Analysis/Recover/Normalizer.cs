@@ -56,6 +56,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         RemoveStackProtectionChecks(escapeExtent);
         NormalizeSharedMetadataFlags();
         NormalizeInitializationGuards();
+        NormalizeMergedClassMetadataGuards();
         NormalizeRgctxInitializationGuards();
         NormalizeMetadataInitializerInputs();
         NormalizeMetadataInitializerResults();
