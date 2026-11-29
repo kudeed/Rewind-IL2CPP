@@ -54,7 +54,7 @@ A read-only cross-review checked six short native functions (72 bytes, matching 
 
 ## SDK and optional component boundary
 
-A library's presence in the game dependency graph does not make every method in that library a required game recovery task. The default game queue now excludes these eighteen historical problem methods:
+A library's presence in the game dependency graph does not make every method in that library a required game recovery task. The R32 scope, before the subsequent failure-only refresh, excludes these 23 historical problem methods (updated after the initial eighteen-component checkpoint):
 
 | Optional component family | Methods |
 | --- | ---: |
@@ -64,21 +64,26 @@ A library's presence in the game dependency graph does not make every method in 
 | AIPath | 1 |
 | RichAI | 2 |
 | GraphUpdateScene | 2 |
+| BinaryDeserialization binary task format | 5 |
 
-The scope decision uses the complete original script-binding inventory (18,414 rows), current compiled assemblies and dynamic construction checks. The original Astar bindings consist of AstarPath, Seeker and RaycastModifier, two each. The excluded families have no original component binding and no current compiled type, call or construction entry. The main assembly's 38 AddComponent calls use concrete generic types; none constructs an excluded family.
+The Astar component-family scope decision uses the complete original script-binding inventory (18,414 rows), current compiled assemblies and dynamic construction checks. The original Astar bindings consist of AstarPath, Seeker and RaycastModifier, two each. These six Astar families have no original component binding and no current compiled type, call or construction entry. The main assembly's 38 AddComponent calls use concrete generic types; none constructs an excluded family.
 
 This is an explicit boundary for the current default game, not a proof of global native or reflective unreachability. Original code, diagnostics and the general Rewind backlog are retained. A new serialized component, compiled reference or demonstrated dynamic/virtual entry reopens the relevant family. MaxTurn follow-up repair and tests were canceled for this game.
 
-Seven of these eighteen methods already had historical clean results. The net reduction in the outstanding queue is therefore eleven, not eighteen. At this checkpoint the old 821-row baseline is partitioned as:
+Seven of these 23 methods already had historical clean results. The net reduction in the outstanding queue is therefore sixteen. Before the subsequent refresh, the old 821-row baseline is partitioned as:
 
-- 18 excluded by the current default game scope;
+- 23 excluded by the current default game scope;
 - 60 remaining in scope with recorded clean evidence;
 - 2 remaining in scope with failures already measured on the frozen R32 binary;
-- 741 not yet refreshed on that binary.
+- 736 not yet refreshed on that binary.
 
 The last category is not a count of game-required defects. It still needs scope and recovery classification. Globally there are 67 recorded clean results, including seven now outside the game scope.
 
 BehaviorDesigner has an actual game entry: BehaviorTreeAIController.SetProfile assigns ExternalBehavior, sets variables and enables the behavior. Original game wrapper and tree-configuration bindings are present. Its required runtime chain must be preserved while unused serialization or other features are considered separately.
+
+The five binary-format exclusions are BinaryDeserialization.Load(TaskSerializationData, BehaviorSource, bool), LoadTask, LoadField, BytesToString and BytesToSharedVariable (MethodDef tokens 0x06000105, 0x06000107, 0x0600010A, 0x06000115 and 0x06000124). All have zero overlap with recorded clean methods. The current BotProfileConfiguration selects only Defense_First: its preserved JSON is 10,108 UTF-8 bytes, while all six binary arrays are empty. The audit covered 5,285 serialized asset, prefab and scene files without a size-based omission, and found no BehaviorDesignerGlobalVariables resource or original binding.
+
+An independent read-only review of the original ARM64 input checked the format gate, rather than relying only on recovered C#. BehaviorSource.CheckForSerialization at 0x4363A5C loads the JSON field, calls System.String.IsNullOrEmpty at 0x6B7AA58 and branches to JSONDeserialization.Load at 0x437BF2C for the nonempty string. BinaryDeserialization.Load at 0x4373C78 is selected for the empty/null case. The seven-instruction IsNullOrEmpty body was also checked against its original metadata identity and native string-length test. This supports a current-configuration exclusion; it does not prove arbitrary future binary assets or dynamic calls impossible. Adding a binary tree, an empty JSON payload, a global-variable resource or an explicit runtime binary call reopens these five methods. The JSON loader, BehaviorManager and actual task execution stay in scope.
 
 The reusable scope audit is in [tools/pap_scope](../../tools/pap_scope/README.md). It records assembly, metadata token and generic arity, checks the compiled assembly identities and original bindings, and preserves unresolved references as unknown. It does not equate a missing direct reference with global unreachability.
 
