@@ -13,6 +13,7 @@ public sealed partial class HirBuilder
     private SVal? RuntimeArrayElementSize(Node node, AddressParts address, SObjKlass klass)
     {
         if (address.Base is not { Op: Op.Load, In.Length: 1 } classRead || classRead.Type.Bytes() != _ptr ||
+            !OrdinaryMetadataPointerLoad(classRead) ||
             !MetadataAddress(classRead.In[0], out Node? objectBase, out long classOffset) || classOffset != 0 ||
             !ReferenceEquals(objectBase, klass.Object) ||
             !_sem.TryGetValue(klass.Object, out Sem? value) || value is not SVal array ||
