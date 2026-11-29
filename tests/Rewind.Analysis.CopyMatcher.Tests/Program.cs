@@ -120,7 +120,9 @@ internal static class Program
         {
             var fixture = new Fixture(arch);
             byte[] good = Constant(arch, 1);
-            byte[] bad = arch == CpuArch.Arm64 ? Words(0x52800020, 0xFFFFFFFF) : [0xB8, 1, 0, 0, 0, 0x0F, 0x04];
+            // Major encoding 0001 is unallocated and stays Invalid. 0xFFFFFFFF enters the decoder's
+            // broad SIMD fallback (Vector), so it cannot exercise DescribeArm64's early-null boundary.
+            byte[] bad = arch == CpuArch.Arm64 ? Words(0x52800020, 0x02000000) : [0xB8, 1, 0, 0, 0, 0x0F, 0x04];
             fixture.Function(0x1000, good, true);
             fixture.Function(0x1100, good, true); // equal listed twins force a subsequent round with cached Bodies
             fixture.Function(0x2000, bad, true); // failed descriptor after hashing a nonempty prefix
