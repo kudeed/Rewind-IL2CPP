@@ -134,11 +134,11 @@ public sealed partial class A64Lifter
             A64Op.AddReg or A64Op.SubReg or A64Op.And or A64Op.Orr or A64Op.Eor) ||
             !PadReadsWrites(instruction, out _, out var writes) || writes.Count == 0 || writes.Contains(VarSp))
             return false;
-        return PadJoinReadsAreEqual(after, writes, rawOf);
+        return PadJoinReadsAreEqual(after, writes, rawOf, stopAtCalls: true);
     }
 
     /// <summary>True only if the common code overwrites every differing live-in before observing it.</summary>
-    private bool PadJoinReadsAreEqual(PadPosition start, HashSet<int> unequal, Dictionary<Block, A64Block> rawOf)
+    private bool PadJoinReadsAreEqual(PadPosition start, HashSet<int> unequal, Dictionary<Block, A64Block> rawOf, bool stopAtCalls = false)
     {
         int budget = PadJoinBudget;
         var active = new HashSet<PadPosition>();
@@ -157,6 +157,9 @@ public sealed partial class A64Lifter
                 if (!PadInstructionAt(i.Address, out A64Instruction current) || current.Word != i.Word || current.Op != i.Op) return false;
                 if (i.Op == A64Op.Bl)
                 {
+                    // For removal of a pad-local write, its value may remain observable by an outer
+                    // catch if this call throws. Ordinary successors cannot prove that value dead.
+                    if (stopAtCalls) return false;
                     if (!PadCall(i, out var reads, out var writes, out _) || reads.Overlaps(pending)) return false;
                     // Only incoming differences are tracked here. The two paths now execute this same
                     // physical call with equal ABI inputs and memory, including its common return address.
