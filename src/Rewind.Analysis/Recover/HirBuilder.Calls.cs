@@ -2498,16 +2498,18 @@ public sealed partial class HirBuilder
             fieldType = _m.Sigs.Substitute(fieldType, generic.Arguments, []);
         // Field identity alone does not prove that a dynamic stack address is a struct value. Do not
         // invent its storage type from the wanted field, or use a numeric address as the HField receiver.
-        HExpr? target = LocationOf(obj, null);
+        HExpr? target;
         if (owner.IsValueType)
         {
+            target = LocationOf(obj, null);
             if (target?.Type is not { } held) return null;
             target = AtStart(target, held, owner);
             if (target.Type?.Key != owner.Key) return null;
         }
         else
         {
-            target ??= Value(obj);
+            // A class field helper receives the object value, never the address of a reference slot.
+            target = Value(obj);
             if (!IsReference(target.Type)) return null;
         }
         return new HField { Object = target, Field = field, DeclaringType = owner, Type = fieldType };

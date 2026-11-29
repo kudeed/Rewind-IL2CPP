@@ -130,9 +130,9 @@ public sealed partial class HirBuilder
         // struct receiver from a number or untyped/dynamic stack address.
         HExpr? target = receiver switch
         {
-            SRef r when ReferenceEquals(r.Type, owner) => r.Location,
+            SRef r when InvokerValueType(owner) && ReferenceEquals(r.Type, owner) => r.Location,
             SVal v when InvokerReferenceType(owner) && ReferenceEquals(v.Type, owner) => v.Expr,
-            SVal { Type: ByRefSig byRef } v when ReferenceEquals(byRef.ElementType, owner) => new HDeref(v.Expr) { Type = owner },
+            SVal { Type: ByRefSig byRef } v when InvokerValueType(owner) && ReferenceEquals(byRef.ElementType, owner) => new HDeref(v.Expr) { Type = owner },
             _ => null,
         };
         return target == null ? null : new HField { Object = target, Field = field.Field, DeclaringType = owner, Type = type };
