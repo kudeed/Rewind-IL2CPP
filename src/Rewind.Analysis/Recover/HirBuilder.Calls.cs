@@ -2487,6 +2487,7 @@ public sealed partial class HirBuilder
             return null;
         }
         FieldDef field = info.Field;
+        if (field.IsStatic || field.IsLiteral) return null;
         TypeSig owner = info.DeclaringType ?? field.DeclaringType.Sig;
         TypeSig fieldType = field.Type;
         if (owner is GenericInstSig generic && ReferenceEquals(generic.Definition, field.DeclaringType))

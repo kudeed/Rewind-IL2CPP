@@ -1314,7 +1314,7 @@ public sealed partial class HirBuilder
     private static bool IsPointerLike(Sem s) => s switch
     {
         SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
-        SMethod or SRgctx => true,
+        SMethod or SRgctx or SFieldInfo => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
     };
