@@ -8,17 +8,27 @@ public sealed record NativeInputIdentity(string Path, long Bytes, string Sha256)
 
 public sealed partial class ProgramAnalysis
 {
-    internal sealed record BurstInput(NativeInputIdentity Identity, ElfImage Image);
-    private readonly object _burstInputLock = new();
-    private BurstInput? _burstInput;
-    private bool _burstInputSealed;
+    internal sealed record NativeDependency(NativeInputIdentity Identity, ElfImage Image);
+    private readonly object _nativeInputLock = new();
+    private NativeDependency? _burstInput, _unityInput;
+    private bool _nativeInputsSealed;
 
     /// <summary>
-    /// Bind an original Burst AOT image before creating pipelines or forks. This only reads bytes;
-    /// it never loads a library or executes its code. A missing image never enables a memory proof.
-    /// Rebinding the identical path/hash is idempotent; any different binding is rejected.
+    /// Bind an original Burst AOT image before creating pipelines or forks. This reads and verifies
+    /// bytes without loading a library or executing code. Missing dependencies never enable a proof.
     /// </summary>
-    public NativeInputIdentity BindBurstImage(string path, string expectedSha256)
+    public NativeInputIdentity BindBurstImage(string path, string expectedSha256) =>
+        BindNativeImage(path, expectedSha256, ref _burstInput, "Burst AOT");
+
+    /// <summary>
+    /// Bind the original Unity runtime used to resolve the Burst request and registration protocol.
+    /// This input is explicit and independently hashed; it is never inferred from a neighbouring file.
+    /// </summary>
+    public NativeInputIdentity BindUnityImage(string path, string expectedSha256) =>
+        BindNativeImage(path, expectedSha256, ref _unityInput, "Unity runtime");
+
+    private NativeInputIdentity BindNativeImage(string path, string expectedSha256,
+        ref NativeDependency? dependency, string kind)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
@@ -26,41 +36,50 @@ public sealed partial class ProgramAnalysis
         if (expectedSha256.Length != 64 || !expectedSha256.All(char.IsAsciiHexDigit))
             throw new ArgumentException("A complete SHA-256 is required.", nameof(expectedSha256));
         string expected = expectedSha256.ToLowerInvariant();
-        lock (_burstInputLock)
+        lock (_nativeInputLock)
         {
-            if (_burstInput != null)
+            if (dependency != null)
             {
-                if (_burstInput.Identity.Path == fullPath && _burstInput.Identity.Sha256 == expected)
-                    return _burstInput.Identity;
-                throw new InvalidOperationException("This program already has a different frozen Burst input.");
+                if (dependency.Identity.Path == fullPath && dependency.Identity.Sha256 == expected)
+                    return dependency.Identity;
+                throw new InvalidOperationException($"This program already has a different frozen {kind} input.");
             }
-            if (_burstInputSealed)
-                throw new InvalidOperationException("Bind native inputs before creating forks or requesting native proofs.");
+            if (_nativeInputsSealed)
+                throw new InvalidOperationException("Bind all native inputs before creating forks or requesting native proofs.");
             if (Model.Image is not ElfImage { Arch: CpuArch.Arm64, PointerSize: 8 })
-                throw new NotSupportedException("The Burst dependency proof currently supports ARM64 ELF programs.");
+                throw new NotSupportedException("The native dependency proof currently supports ARM64 ELF programs.");
             var file = new FileInfo(fullPath);
             if (file.Length is < 64 or > 128 * 1024 * 1024)
                 throw new InvalidDataException("The auxiliary native image has an unsupported size.");
             byte[] bytes = File.ReadAllBytes(fullPath);
-            if (bytes.LongLength is < 64 or > 128 * 1024 * 1024)
-                throw new InvalidDataException("The auxiliary native image has an unsupported size.");
+            if (bytes.Length is < 64 or > 128 * 1024 * 1024)
+                throw new InvalidDataException("The actual auxiliary native image has an unsupported size.");
             string actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
             if (actual != expected) throw new InvalidDataException("The auxiliary native input SHA-256 does not match.");
             var image = new ElfImage(bytes, fullPath);
             if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8)
                 throw new InvalidDataException("The auxiliary native input has a different ABI.");
             var identity = new NativeInputIdentity(fullPath, bytes.LongLength, actual);
-            _burstInput = new(identity, image);
+            dependency = new(identity, image);
             return identity;
         }
     }
 
-    internal BurstInput? FrozenBurstInput()
+    internal NativeDependency? FrozenBurstInput()
     {
-        lock (_burstInputLock)
+        lock (_nativeInputLock)
         {
-            _burstInputSealed = true;
+            _nativeInputsSealed = true;
             return _burstInput;
+        }
+    }
+
+    internal NativeDependency? FrozenUnityInput()
+    {
+        lock (_nativeInputLock)
+        {
+            _nativeInputsSealed = true;
+            return _unityInput;
         }
     }
 }

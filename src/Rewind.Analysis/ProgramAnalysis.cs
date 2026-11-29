@@ -551,7 +551,8 @@ public sealed partial class ProgramAnalysis
     private ProgramAnalysis(ProgramAnalysis source)
     {
         _burstInput = source.FrozenBurstInput();
-        _burstInputSealed = true;
+        _unityInput = source.FrozenUnityInput();
+        _nativeInputsSealed = true;
         Model = source.Model;
         Helpers = source.Helpers;
         Kept = source.Kept;

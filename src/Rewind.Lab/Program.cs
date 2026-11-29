@@ -23,7 +23,7 @@ internal static partial class Program
         if (args.Length == 0)
         {
             Console.WriteLine("usage: rewind-lab probe <binary> <global-metadata.dat> [symbols.tsv]");
-            Console.WriteLine("analysis commands also accept --burst-image <original ELF> --burst-sha256 <complete SHA-256>");
+            Console.WriteLine("analysis commands accept --burst-image <ELF> --burst-sha256 <SHA-256> and --unity-image <ELF> --unity-sha256 <SHA-256>");
             return 2;
         }
         // REWIND_RECOVERY_STATS=live: the same every ten seconds while it runs (what is it doing so long?).
