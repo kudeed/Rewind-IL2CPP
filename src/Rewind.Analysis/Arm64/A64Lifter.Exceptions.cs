@@ -477,11 +477,11 @@ public sealed partial class A64Lifter
         foreach (var (b, regions) in callRegions)
             foreach (int r in regions)
                 if (r >= 0 && b.Scope != 2 * r) return Fail("a protected call outside its try region");
-        bool Encloses(int region, int scope)
+        int NearestProtectedScope(int scope)
         {
             for (int s = scope, guard = 0; s >= 0 && guard < 64; guard++, s = _fn.TryRegions[s >> 1].Outer)
-                if (s == 2 * region) return true;
-            return false;
+                if ((s & 1) == 0) return s;
+            return -1;
         }
         // A call in handler code is either in a try carved out of that handler, or protected by a region
         // outside the handler itself. Do not accept an ancestor try for a call placed inside another try: that
@@ -490,7 +490,7 @@ public sealed partial class A64Lifter
         {
             if (block.Scope == 2 * region) continue;
             if (block.Scope >= 0 && (block.Scope & 1) != 0 &&
-                Encloses(region, _fn.TryRegions[block.Scope >> 1].Outer)) continue;
+                NearestProtectedScope(_fn.TryRegions[block.Scope >> 1].Outer) == 2 * region) continue;
             return Fail("try inside a catch clause could not be reconstructed");
         }
 
