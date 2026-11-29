@@ -28,7 +28,9 @@ public sealed partial class ElfImage
             ulong cieEnd = checked(cie + cieLength + 4);
             // This proof intentionally accepts only canonical one-byte encodings. The general ELF
             // readers tolerate malformed/unterminated LEB values; absence of LSDA may not rely on that.
-            if (cieEnd > fde || U8(cie + 12) is 0 or > 127 || U8(cie + 13) != 0x78 ||
+            // The data-alignment factor scales CFA offsets, independently of the 8-byte pointer width.
+            // ARM64 producers use both canonical -4 and -8 factors.
+            if (cieEnd > fde || U8(cie + 12) is 0 or > 127 || U8(cie + 13) is not (0x7C or 0x78) ||
                 U8(cie + 14) != 30 || U8(cie + 15) != 1 || U8(cie + 16) != 0x1B) return false;
             ulong q = fde + 8;
             if (!ReadEncoded(ref q, 0x1B, out ulong begin) || begin != start ||
