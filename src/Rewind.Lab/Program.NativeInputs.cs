@@ -29,7 +29,7 @@ internal static partial class Program
             bool hasPath = inputs.TryGetValue(prefix + suffix, out string? path);
             bool hasHash = inputs.TryGetValue(prefix + "-sha256", out string? hash);
             if (hasPath != hasHash)
-                throw new ArgumentException(prefix + "-image and " + prefix + "-sha256 must be supplied together.");
+                throw new ArgumentException(prefix + suffix + " and " + prefix + "-sha256 must be supplied together.");
             if (!hasPath) return null;
             if (hash!.Length != 64 || !hash.All(char.IsAsciiHexDigit))
                 throw new ArgumentException(prefix + "-sha256 requires a complete SHA-256.");

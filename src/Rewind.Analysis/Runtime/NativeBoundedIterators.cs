@@ -101,7 +101,7 @@ internal static partial class NativeBoundedIterators
         foreach (int i in new[] {437,442,449,461,471,476})
             if (!MetadataValue(program, code[i].Target)) return false;
         foreach (int i in new[] {438,462,472})
-            if (!BurstAotBindings.Helper(program, code[i], HelperKind.NewObject, 1)) return false;
+            if (!BurstAotBindings.Helper(program, code[i], HelperKind.ObjectNew, 1)) return false;
         foreach (int i in new[] {452,468})
             if (!BurstAotBindings.Helper(program, code[i], HelperKind.Throw, 2) ||
                 program.Helpers.At(code[i].Target) is not { NoReturn: true }) return false;
