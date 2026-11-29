@@ -358,7 +358,9 @@ internal static partial class Program
         Reject("different SP effect", f => f.W(0x138, 0x910043FF), oldFailure);
         Reject("unsupported SIMD instruction", f => f.W(0x138, 0x4EA01C00), oldFailure);
         Reject("unmodeled system side effect", f => f.W(0x138, 0xD5033BBF), oldFailure);
-        Reject("private CFG cycle", f => f.W(0x154, PadFixture.B(0x154, 0x120)), oldFailure);
+        // Keep the successful branch's common join, so the pads still form one region. A loop that
+        // removes their only shared successor would instead form two unrelated handlers and test no merge.
+        Reject("private CFG cycle", f => f.W(0x17C, PadFixture.B(0x17C, 0x160)), oldFailure);
         Reject("ordinary incoming handler edge", f => f.W(0x14, PadFixture.B(0x14, 0x120)));
         Reject("different entry selector", f =>
         {
