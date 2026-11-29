@@ -707,6 +707,9 @@ public sealed partial class HirBuilder
     /// <summary>When a branch condition is a type test: the object, the type, and which way means "is an instance".</summary>
     private (Node Object, TypeSig Type, bool WhenTrue)? InstanceTestOf(Node condition)
     {
+        if (condition is { Op: Op.Idiom, In.Length: 1, Aux: TypeSig tested } &&
+            condition.Imm == (long)IdiomKind.IsInstance && Value(condition.In[0]).Type is { } actual && IsReference(actual))
+            return (condition.In[0], tested, true);
         if (condition.Op is not (Op.CmpEq or Op.CmpNe)) return null;
         bool equal = condition.Op == Op.CmpEq;
         Node x = condition.In[0], y = condition.In[1];

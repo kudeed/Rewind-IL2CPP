@@ -99,6 +99,8 @@ public enum IdiomKind
     LostRegister,
     /// <summary>PInvokeTarget(cache slot): the native function a P/Invoke declaration imports, resolved on first use and cached in the slot.</summary>
     PInvokeTarget,
+    /// <summary>IsInstance(object): the exact class membership predicate of a preserved native type guard; Aux = target TypeSig.</summary>
+    IsInstance,
 }
 
 public static class CallResult

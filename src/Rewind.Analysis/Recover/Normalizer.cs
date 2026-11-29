@@ -64,7 +64,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         bool changed = true;
         for (int round = 0; changed && round < 16; round++)
         {
-            changed = RemoveGuards();
+            changed = NormalizeNullTypeGuards();
+            changed |= RemoveGuards();
             changed |= RemoveInlineBarriers();
             changed |= Structure();
             changed |= CollapseInterfaceLookups();
@@ -1497,7 +1498,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 ThrowKind kind = ClassifyThrowBlock(target, out Node? a, out Node? b);
                 // Stack protection needs its TLS/frame provenance and comparison polarity, proved by the
                 // dedicated pass. An arbitrary branch to __stack_chk_fail is not an implicit IL check.
-                if (kind is ThrowKind.None or ThrowKind.StackCheck) continue;
+                if (kind is ThrowKind.None or ThrowKind.StackCheck ||
+                    kind == ThrowKind.NullReference && HasInstancePredicate(term.In[0])) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
 

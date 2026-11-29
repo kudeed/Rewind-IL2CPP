@@ -62,6 +62,13 @@ public sealed partial class HirBuilder
             case Op.Param: return ParamSem(n);
             case Op.SlotValue: return SlotSem(n);
             case Op.Phi: return SJunk.Instance; // declared phis already have a meaning; others are flag merges
+            case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.IsInstance:
+            {
+                if (n.In.Length == 1 && n.Aux is TypeSig tested && Value(n.In[0]).Type is { } actual && IsReference(actual))
+                    return new SVal(InstanceTest(n.In[0], tested, true));
+                Problem("a type guard's object has no reference type");
+                return new SVal(new HOpaque("instance_test", n.In.Select(Value).ToArray()) { Type = _bool });
+            }
             case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.InternalCall:
             {
                 MethodDef? method = _p.InternalCallNamed((ulong)n.In[0].Imm, out string name);
