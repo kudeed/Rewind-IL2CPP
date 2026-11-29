@@ -253,6 +253,16 @@ public sealed partial class A64Lifter
             padLost[t] = [];
             HashSet<Block> main = reach[primary[t]];
             var others = Enumerable.Range(0, pads.Count).Where(i => regionOfPad[i] == t && i != primary[t]).ToList();
+            var regionReach = new HashSet<Block>(main);
+            foreach (int other in others) regionReach.UnionWith(reach[other]);
+            if (others.Count != 0 && others.All(other => EquivalentLandingPads(blockAt[pads[primary[t]]], blockAt[pads[other]],
+                    padSelector[primary[t]], padSelector[other], regionReach, main, reach[other], rawOf, EndsCatch, table)))
+            {
+                foreach (int other in others)
+                    foreach (Block b in reach[other])
+                        if (!main.Contains(b)) dropped.Add(b);
+                continue;
+            }
             var mainOwn = new HashSet<Block>(main);
             foreach (int other in others) mainOwn.ExceptWith(reach[other]);
             var mainWrites = new Dictionary<int, uint>();

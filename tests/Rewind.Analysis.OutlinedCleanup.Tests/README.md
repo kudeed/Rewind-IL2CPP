@@ -55,3 +55,16 @@ cloned functions and changed function
 extents are rejection cases. The existing catch-all expansion guard is also called on a represented normal
 entry. The proof describes native normal plus modeled managed-EH flow; it makes no claim that the original
 foreign C++ exception/destructor paths are unreachable in native execution.
+
+
+## Landing-pad equivalence increment
+
+Run only the new groups against the centrally built production binaries:
+
+```sh
+dotnet run --no-build --project tests/Rewind.Analysis.OutlinedCleanup.Tests -- --group landing-pad-equivalence,landing-pad-rejections --report landing-pads.json
+```
+
+The positive group uses a synthetic ELF and original LSDA through the actual ARM64 lifter. Two full catch prefixes have displaced calls, inverse TBZ/TBNZ edges, and duplicate cleanup-only pads. An independent bounded instruction executor runs both original pads (with different scratch-register contents) and follows their original exceptional cleanup edges. A separate SSA executor runs the actual merged function through its prologue and catch gate. It compares ordered program calls, memory reads/writes, observable join state, and exception identity for matching/nonmatching catch tests and throws from either called helper. Runtime begin/end/allocate bookkeeping is checked between the two native paths; the SSA side uses the lifter's existing catch idioms. This is interpreter-level execution, not a claim of CLR EH emission or hardware ARM execution.
+
+The rejection group covers register dependencies, different memory effects/PC-relative identities/call targets, incomplete or unknown ABI slots, undefined caller-saved/FP/NZCV inputs, SP changes, unknown effects, normal entries, selectors, cycles, whole-prefix budget, and LSDA cleanup differences. Different typed/catch-all paths or cleanup code with an extra ordinary call are rejected. Original EH diagnostics remain on rejection. Historical groups are not part of this increment.

@@ -31,7 +31,7 @@ internal static partial class Program
             if (key == "--group") selected.UnionWith(value.Split(',', StringSplitOptions.RemoveEmptyEntries));
             else if (key == "--report") report = value;
             else if (key == "--journal") journal = value;
-            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta,indirect-abi-delta,bounded-array-delta,managed-eh-boundary-delta --report file --journal jsonl");
+            else throw new ArgumentException("--group shape,identity,frame,eh,order,boolean-projection-delta,indirect-abi-delta,bounded-array-delta,managed-eh-boundary-delta,landing-pad-equivalence,landing-pad-rejections --report file --journal jsonl");
         }
         journal ??= report == null ? null : report + ".groups.jsonl";
         string analysisHash = Hash(typeof(OutlinedCleanup).Assembly.Location), coreHash = Hash(typeof(Il2CppModel).Assembly.Location);
@@ -52,7 +52,8 @@ internal static partial class Program
             ("shape", Shape), ("identity", Identity), ("frame", Frame), ("eh", Exceptions), ("order", Order),
             ("boolean-projection-delta", BooleanProjectionDelta),
             ("indirect-abi-delta", IndirectAbiDelta), ("bounded-array-delta", BoundedArrayDelta),
-            ("managed-eh-boundary-delta", ManagedExceptionBoundaryDelta)
+            ("managed-eh-boundary-delta", ManagedExceptionBoundaryDelta),
+            ("landing-pad-equivalence", LandingPadEquivalenceDelta), ("landing-pad-rejections", LandingPadRejectionsDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var results = new List<object>();
