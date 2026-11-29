@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using Rewind.Analysis.Arm64;
 using Rewind.Binary;
@@ -72,7 +71,7 @@ internal static partial class BurstAotBindings
 
         A64Instruction[]? code = Body(primary, getter, Getter);
         if (code == null || new[] {10,13,16,19,22,25}.Any(i => !Helper(program, code[i], HelperKind.MetadataInit, 1)) ||
-            !Helper(program, code[35], HelperKind.NewObject, 1) ||
+            !Helper(program, code[35], HelperKind.ObjectNew, 1) ||
             !Helper(program, code[47], HelperKind.ClassInit, 1) ||
             Usage(program, code[3], code[6])?.Type?.Key != wrapper.Sig.Key ||
             Usage(program, code[17], code[18])?.Type?.Key != wrapper.Sig.Key ||
@@ -111,29 +110,15 @@ internal static partial class BurstAotBindings
             method.Parameters.Length == 3 && method.Parameters[1].Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean } &&
             method.Parameters[2].Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean })) return null;
 
-        string? signature = ExportSignature(program, invoke);
-        if (signature == null) return null;
-        string ending = " from " + AssemblyName(wrapper.Assembly);
-        var exports = auxiliary.Exports.Where(pair => pair.Key.StartsWith(signature + "_", StringComparison.Ordinal) &&
-            pair.Key.EndsWith(ending, StringComparison.Ordinal)).Where(pair =>
-        {
-            int start = signature.Length + 1;
-            int length = pair.Key.Length - ending.Length - start;
-            return length == 32 && pair.Key.AsSpan(start, length).ToArray().All(char.IsAsciiHexDigit);
-        }).ToArray();
-        if (exports.Length != 1 || !auxiliary.IsCodeAddress(exports[0].Value)) return null;
-        // The registration name is a different exported symbol. Its complete thunk must resolve
-        // through this image's actual relocation to the exact long-signature export, not merely
-        // to a function with the same name or a nearby entry address.
-        var registrations = auxiliary.Exports.Where(pair => pair.Key.Length == 32 &&
-            pair.Key.All(char.IsAsciiHexDigit)).Where(pair =>
-        {
-            A64Instruction[]? thunk = Body(auxiliary, pair.Value, RegistrationThunk);
-            return thunk != null && PltTarget(auxiliary, thunk[3].Target, out string? symbol, out ulong target) &&
-                symbol == exports[0].Key && target == exports[0].Value;
-        }).ToArray();
-        return registrations.Length == 1
-            ? new(auxiliary, exports[0].Value, registrations[0].Value, requested, managed[0]) : null;
+        if (!TryUnityRegistration(program, requested, delegateType, compile[25].Target, out string requestId) ||
+            !auxiliary.Exports.TryGetValue(requestId, out ulong registration) ||
+            !auxiliary.IsCodeAddress(registration)) return null;
+        // A short registration can either be the full body, or an authenticated local PLT thunk.
+        // Human-readable long names are not used to select the request, and absence is not fallback.
+        ulong entry = registration;
+        if (Body(auxiliary, registration, RegistrationThunk) is { } thunk &&
+            !PltTarget(auxiliary, thunk[3].Target, out _, out entry)) return null;
+        return new(auxiliary, entry, registration, requested, managed[0]);
     }
 
     internal static bool PltTarget(ElfImage image, ulong stub, out string? symbol, out ulong target)
@@ -192,51 +177,4 @@ internal static partial class BurstAotBindings
         call.Op == A64Op.Bl && program.Helpers.At(call.Target) is { FloatArgs: 0 } helper &&
         helper.Kind == kind && helper.IntArgs == inputs;
 
-    private static string AssemblyName(AssemblyModel assembly)
-    {
-        Span<byte> bytes = stackalloc byte[8];
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes, assembly.PublicKeyToken);
-        string token = assembly.PublicKeyToken == 0 ? "null" : Convert.ToHexString(bytes).ToLowerInvariant();
-        return assembly.Name + ", Version=" + assembly.Version + ", Culture=" +
-            (string.IsNullOrEmpty(assembly.Culture) ? "neutral" : assembly.Culture) + ", PublicKeyToken=" + token;
-    }
-
-    private static string? TypeName(ProgramAnalysis program, TypeSig type)
-    {
-        string suffix = "";
-        if (type is ByRefSig byRef) { suffix = "&"; type = byRef.ElementType; }
-        else if (type is PointerSig pointer) { suffix = "*"; type = pointer.ElementType; }
-        if (type.ContainsGenericParameter || type is GenericInstSig || type is ByRefSig or PointerSig) return null;
-        TypeDef? definition = type.Definition;
-        if (definition == null && type is PrimitiveSig primitive)
-        {
-            string? name = primitive.Element switch
-            {
-                Il2CppTypeEnum.Void => "Void", Il2CppTypeEnum.Boolean => "Boolean", Il2CppTypeEnum.I4 => "Int32",
-                Il2CppTypeEnum.U4 => "UInt32", Il2CppTypeEnum.I8 => "Int64", Il2CppTypeEnum.U8 => "UInt64",
-                Il2CppTypeEnum.R4 => "Single", Il2CppTypeEnum.R8 => "Double",
-                _ => null,
-            };
-            TypeDef[] matches = name == null ? [] : program.Model.Types.Where(t => t.Namespace == "System" &&
-                t.Name == name && t.Assembly.Name is "mscorlib" or "System.Private.CoreLib").ToArray();
-            if (matches.Length != 1) return null;
-            definition = matches[0];
-        }
-        return definition == null ? null : definition.ReflectionName.Replace('/', '+') + suffix + ", " +
-            AssemblyName(definition.Assembly);
-    }
-
-    private static string? ExportSignature(ProgramAnalysis program, MethodDef method)
-    {
-        string? owner = TypeName(program, method.DeclaringType.Sig), returns = TypeName(program, method.ReturnType);
-        var parameters = new List<string>();
-        foreach (var parameter in method.Parameters)
-        {
-            string? type = TypeName(program, parameter.Type);
-            if (type == null || parameter.Name.Length == 0) return null;
-            parameters.Add(type + " " + parameter.Name);
-        }
-        return owner == null || returns == null ? null :
-            owner + "." + method.Name + "(" + string.Join(", ", parameters) + ") -> " + returns;
-    }
 }
