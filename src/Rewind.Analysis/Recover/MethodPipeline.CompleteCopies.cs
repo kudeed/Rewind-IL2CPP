@@ -20,6 +20,7 @@ public sealed partial class MethodPipeline
     // Only completed bodies are retained. A failure while another body is visiting cannot poison
     // a later independent proof after that dependency has been established.
     private readonly Dictionary<(ulong Address, MethodDef Method, bool ReceiverObserved, bool DirectCall), CompleteCopyBody> _completeCopyBodies = [];
+    private readonly Dictionary<(ulong Address, MethodDef Method, bool Initialized), int> _registeredDirectFailures = [];
     private readonly HashSet<MethodDef> _completeReceiverChecks = [];
     private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyReading = [];
     private readonly HashSet<(ulong Address, MethodDef Method)> _completeCopyVisiting = [];
@@ -35,12 +36,15 @@ public sealed partial class MethodPipeline
         _completeCopyLimited = true;
     }
 
-    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false, bool receiverObserved = false, bool directCall = false)
+    private bool VerifyCompleteCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initializersEstablished = false, bool receiverObserved = false, bool directCall = false, bool registeredDirect = false)
     {
         // Generic wrappers and raw full-sharing bodies have distinct ABIs. This proof currently admits
         // ordinary registered definitions only; a descriptor does not supply missing body provenance.
         if (named != null || !CompleteBodyIdentity.Eligible(method, initializersEstablished) ||
             directCall && (receiverObserved || !CompleteBodyIdentity.DirectContract(method))) return false;
+        if (registeredDirect && (!directCall || address != method.Address ||
+            !_program.Model.MethodsByAddress.TryGetValue(address, out List<MethodDef>? exact) ||
+            exact.Count != 1 || !ReferenceEquals(exact[0], method))) return false;
         bool outermost = _completeCopyDepth == 0;
         if (outermost)
         {
@@ -60,17 +64,23 @@ public sealed partial class MethodPipeline
         var initializedVerifier = _program.InitializedNamedVerifier;
         var nonNullVerifier = _program.NonNullNamedVerifier;
         var directCopyVerifier = _program.DirectCopyVerifier;
+        var registeredDirectVerifier = _program.RegisteredDirectVerifier;
         // These callbacks retain the same visiting set and work budget for every dependency.
         _program.NamedVerifier = VerifyNamed;
         _program.InitializedNamedVerifier = VerifyInitializedCopy;
         _program.NonNullNamedVerifier = VerifyNonNullCopy;
         _program.DirectCopyVerifier = VerifyDirectCopy;
+        _program.RegisteredDirectVerifier = VerifyRegisteredDirect;
         (HashSet<GenericParam>? own, HashSet<GenericParam>? references, HashSet<GenericParam>? values) =
             (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
         (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
         ForgetOpen();
         try
         {
+            // Identity here comes from one exact original registration, not a body compared to itself.
+            // Its entire body must still recover independently with original null guards, no gaps and
+            // every nested direct call discharged under these same budgets and visiting guards.
+            if (registeredDirect) return CompleteBody(address, method, false, directCall: true) != null;
             foreach (ulong original in originals)
             {
                 if (original == 0 || original == address ||
@@ -104,6 +114,7 @@ public sealed partial class MethodPipeline
             _program.InitializedNamedVerifier = initializedVerifier;
             _program.NonNullNamedVerifier = nonNullVerifier;
             _program.DirectCopyVerifier = directCopyVerifier;
+            _program.RegisteredDirectVerifier = registeredDirectVerifier;
             _completeCopyDepth--;
             _completeCopyVisiting.Remove(query);
             if (outermost) _completeRawCalls.Clear();

@@ -147,6 +147,7 @@ public sealed class ProgramAnalysis
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool>? InitializedNamedVerifier { get; set; }
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? NonNullNamedVerifier { get; set; }
     internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? DirectCopyVerifier { get; set; }
+    internal Func<ulong, MethodDef, bool, bool>? RegisteredDirectVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered

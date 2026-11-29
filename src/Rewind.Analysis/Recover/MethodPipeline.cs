@@ -59,7 +59,7 @@ public sealed partial class MethodPipeline
         {
             switch (e)
             {
-                case HCall call: used.Add((call.DirectNativeCopy ? "direct-native-copy " : call.ReceiverUnused ? "direct-unused-receiver " : "call ") + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
+                case HCall call: used.Add((call.DirectNativeCopy ? "direct-native-body " : call.ReceiverUnused ? "direct-unused-receiver " : "call ") + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
                 case HNewObject made: used.Add("new " + made.Constructor.DeclaringType.FullName + "/" + made.Constructor.Parameters.Length); break;
                 case HNewArray array: used.Add("array of " + array.ElementType.Key); break;
                 case HField field: used.Add("field " + field.Field.DeclaringType.FullName + "::" + field.Field.Name); break;
@@ -102,6 +102,20 @@ public sealed partial class MethodPipeline
 
     private bool VerifyDirectCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
         VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, directCall: true);
+
+    private bool VerifyRegisteredDirect(ulong address, MethodDef method, bool initialized)
+    {
+        bool outermost = _completeCopyDepth == 0;
+        var key = (address, method, initialized);
+        // A failure within a visiting dependency is contextual. Only an independent failure may
+        // suppress repeated work, and any newly completed body allows it to be considered again.
+        if (outermost && _registeredDirectFailures.TryGetValue(key, out int generation) &&
+            generation == _completeCopyBodies.Count) return false;
+        bool result = VerifyCompleteCopy(address, method, null, [], initializersEstablished: initialized,
+            directCall: true, registeredDirect: true);
+        if (outermost && !result && !_completeCopyLimited) _registeredDirectFailures[key] = _completeCopyBodies.Count;
+        return result;
+    }
 
     /// <summary>For inspection: the listed method at <paramref name="original"/> recovered from its own code and from the code at <paramref name="address"/>.</summary>
     public (MethodDef? Method, HMethod? Own, HMethod? Copy, string? Error) RecoverBoth(ulong address, ulong original)
@@ -567,11 +581,13 @@ public sealed partial class MethodPipeline
         var initializedVerifier = _program.InitializedNamedVerifier;
         var nonNullVerifier = _program.NonNullNamedVerifier;
         var directCopyVerifier = _program.DirectCopyVerifier;
+        var registeredDirectVerifier = _program.RegisteredDirectVerifier;
         _program.OwnTranslation = _program.Building == 1;
         _program.NamedVerifier = VerifyNamed; // asked while this pipeline translates (it is not lifting then): it can do the reading
         _program.InitializedNamedVerifier = VerifyInitializedCopy;
         _program.NonNullNamedVerifier = VerifyNonNullCopy;
         _program.DirectCopyVerifier = VerifyDirectCopy;
+        _program.RegisteredDirectVerifier = VerifyRegisteredDirect;
         HMethod result;
         try
         {
@@ -584,6 +600,7 @@ public sealed partial class MethodPipeline
             _program.InitializedNamedVerifier = initializedVerifier;
             _program.NonNullNamedVerifier = nonNullVerifier;
             _program.DirectCopyVerifier = directCopyVerifier;
+            _program.RegisteredDirectVerifier = registeredDirectVerifier;
         }
         FoldUnkeptReceivers(result);
         // A networked property read in the middle of a struct being filled kept the stores apart (its check is a
