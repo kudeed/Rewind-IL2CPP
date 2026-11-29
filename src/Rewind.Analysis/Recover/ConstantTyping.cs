@@ -167,6 +167,7 @@ internal static class ConstantTyping
                 case HConv c: Walk(c.Operand); return;
                 case HTypeExpr t: Walk(t.Operand); return;
                 case HNewArray na: Walk(na.Length); return;
+                case HMethodPointer p: Walk(p.VirtualOn); return;
                 case HCachedDelegate cached: Walk(cached.Creation); return;
                 case HIndirectCall o:
                     foreach (HExpr operand in o.Operands) Walk(operand);

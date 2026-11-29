@@ -334,6 +334,7 @@ public static class AccessorFolding
                     Arguments(n.Constructor, n.Arguments);
                     return n;
                 case HNewArray na: na.Length = Read(na.Length); return na;
+                case HMethodPointer p: if (p.VirtualOn != null) p.VirtualOn = Read(p.VirtualOn); return p;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); return t;
                 case HSelect s: s.Condition = Read(s.Condition); s.WhenTrue = Read(s.WhenTrue); s.WhenFalse = Read(s.WhenFalse); return s;
                 case HIndirectCall o:

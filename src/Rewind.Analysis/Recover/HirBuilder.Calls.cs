@@ -2183,7 +2183,10 @@ public sealed partial class HirBuilder
     /// </summary>
     private HExpr? VirtualPointer(SVTable entry, Node readAt)
     {
-        if (Value(entry.Object) is not HArg receiver) return null;
+        // A method pointer must keep the object already read from the native SSA value. Do not
+        // turn an uncaptured field/getter into a second read when the delegate is constructed.
+        HExpr receiver = Value(entry.Object);
+        if (receiver is not (HArg or HLocal) || receiver.Type == null || !IsReference(receiver.Type)) return null;
         MethodDef? method;
         TypeSig? declaring = null;
         if (entry.Interface is { } iface)

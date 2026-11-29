@@ -375,6 +375,7 @@ internal sealed class GuardedAccessorFolding(MethodPipeline pipeline)
             case HCall call: Walk(call.This, visit); foreach (HExpr a in call.Arguments) Walk(a, visit); break;
             case HNewObject n: foreach (HExpr a in n.Arguments) Walk(a, visit); break;
             case HNewArray na: Walk(na.Length, visit); break;
+            case HMethodPointer p: Walk(p.VirtualOn, visit); break;
             case HTypeExpr t: Walk(t.Operand, visit); break;
             case HSelect s: Walk(s.Condition, visit); Walk(s.WhenTrue, visit); Walk(s.WhenFalse, visit); break;
             case HIndirectCall o: foreach (HExpr a in o.Operands) Walk(a, visit); break;
@@ -471,6 +472,7 @@ internal sealed class GuardedAccessorFolding(MethodPipeline pipeline)
                         if (n.Arguments[i] != null) n.Arguments[i] = Read(n.Arguments[i]);
                     break;
                 case HNewArray na: na.Length = Read(na.Length); break;
+                case HMethodPointer p: if (p.VirtualOn != null) p.VirtualOn = Read(p.VirtualOn); break;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); break;
                 case HSelect s: s.Condition = Read(s.Condition); s.WhenTrue = Read(s.WhenTrue); s.WhenFalse = Read(s.WhenFalse); break;
                 case HIndirectCall o:

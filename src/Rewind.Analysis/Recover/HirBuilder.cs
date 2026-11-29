@@ -1381,7 +1381,7 @@ public sealed partial class HirBuilder
 
     internal static bool IsPure(HExpr e) => e switch
     {
-        HConst or HLocal or HArg or HMethodPointer or HMemberToken => true,
+        HConst or HLocal or HArg or HMemberToken or HMethodPointer { VirtualOn: null } => true,
         HField f => f.Object == null || IsPure(f.Object),
         HArrayLength l => IsPure(l.Array),
         HAddressOf a => IsPure(a.Target),
@@ -1792,6 +1792,7 @@ public sealed partial class HirBuilder
             case HCall call: return (call.This != null && Mentions(call.This, v)) || call.Arguments.Any(a => Mentions(a, v));
             case HNewObject n: return n.Arguments.Any(a => Mentions(a, v));
             case HNewArray na: return Mentions(na.Length, v);
+            case HMethodPointer p: return p.VirtualOn != null && Mentions(p.VirtualOn, v);
             case HTypeExpr t: return t.Operand != null && Mentions(t.Operand, v);
             case HSelect s: return Mentions(s.Condition, v) || Mentions(s.WhenTrue, v) || Mentions(s.WhenFalse, v);
             case HIndirectCall o: return o.Operands.Any(a => Mentions(a, v));

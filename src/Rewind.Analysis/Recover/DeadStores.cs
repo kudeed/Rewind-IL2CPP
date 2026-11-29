@@ -92,6 +92,7 @@ internal static class DeadStores
                 case HCompare c: Walk(c.Left, false); Walk(c.Right, false); return;
                 case HConv c: Walk(c.Operand, false); return;
                 case HNewArray na: Walk(na.Length, false); return;
+                case HMethodPointer p: Walk(p.VirtualOn, false); return;
                 case HTypeExpr t: Walk(t.Operand, false); return;
                 case HCachedDelegate cached: Walk(cached.Creation, false); return;
                 case HSelect sel: Walk(sel.Condition, false); Walk(sel.WhenTrue, false); Walk(sel.WhenFalse, false); return;

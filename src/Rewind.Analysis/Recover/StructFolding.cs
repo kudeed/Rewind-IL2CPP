@@ -273,6 +273,7 @@ internal static class StructFolding
                 case HCall call: Visit(call.This); foreach (HExpr arg in call.Arguments) Visit(arg); return;
                 case HNewObject n: foreach (HExpr arg in n.Arguments) Visit(arg); return;
                 case HNewArray na: Visit(na.Length); return;
+                case HMethodPointer p: Visit(p.VirtualOn); return;
                 case HIndirectCall o: foreach (HExpr arg in o.Operands) Visit(arg); return;
                 case HOpaque o: foreach (HExpr arg in o.Operands) Visit(arg); return;
             }

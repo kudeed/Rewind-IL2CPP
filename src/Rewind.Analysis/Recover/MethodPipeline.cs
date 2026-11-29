@@ -664,6 +664,7 @@ public sealed partial class MethodPipeline
                 case HCall call: Visit(call.This); foreach (HExpr a in call.Arguments) Visit(a); return;
                 case HNewObject n: foreach (HExpr a in n.Arguments) Visit(a); return;
                 case HNewArray na: Visit(na.Length); return;
+                case HMethodPointer p: Visit(p.VirtualOn); return;
                 case HTypeExpr t: Visit(t.Operand); return;
                 case HSelect s: Visit(s.Condition); Visit(s.WhenTrue); Visit(s.WhenFalse); return;
             }

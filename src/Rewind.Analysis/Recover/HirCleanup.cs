@@ -187,6 +187,7 @@ public static class HirCleanup
                     case HCall call: Read(call.This); foreach (HExpr a in call.Arguments) Read(a); return;
                     case HNewObject n: foreach (HExpr a in n.Arguments) Read(a); return;
                     case HNewArray na: Read(na.Length); return;
+                    case HMethodPointer p: Read(p.VirtualOn); return;
                     case HTypeExpr t: Read(t.Operand); return;
                     case HSelect s: Read(s.Condition); Read(s.WhenTrue); Read(s.WhenFalse); return;
                     case HIndirectCall o: foreach (HExpr a in o.Operands) Read(a); return;

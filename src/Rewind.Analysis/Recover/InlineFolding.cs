@@ -1151,7 +1151,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                     return site is HNewArray sna && Types(na.ElementType, sna.ElementType) && Expression(na.Length, sna.Length);
                 case HMethodPointer p:
                     return site is HMethodPointer sp && ReferenceEquals(p.Method, sp.Method) && SameTypes(p.MethodArguments, sp.MethodArguments) &&
-                           p.VirtualOn?.Index == sp.VirtualOn?.Index;
+                           Types(p.DeclaringType, sp.DeclaringType) && Expression(p.VirtualOn, sp.VirtualOn);
                 case HMemberToken m:
                     return site is HMemberToken sm && ReferenceEquals(m.Method, sm.Method) && ReferenceEquals(m.Field, sm.Field);
                 case HCachedDelegate cached:
@@ -1180,7 +1180,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         bool found = false;
         FinallyFolding.Visit(e, x => found |= x is HCall or HIndirectCall or HOpaque or HCachedDelegate || x is HNewObject { Constructor.DeclaringType.IsValueType: false } or HNewArray ||
-                                        x is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box });
+                                        x is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box } or HMethodPointer { VirtualOn: not null });
         return found;
     }
 
@@ -1625,6 +1625,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 foreach (HExpr a in n.Arguments) yield return a;
                 break;
             case HNewArray na: yield return na.Length; break;
+            case HMethodPointer p: yield return p.VirtualOn; break;
             case HTypeExpr t: yield return t.Operand; break;
             case HCachedDelegate cached: yield return cached.Creation; break;
             case HSelect s: yield return s.Condition; yield return s.WhenTrue; yield return s.WhenFalse; break;
@@ -2459,7 +2460,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         switch (e)
         {
-            case null or HConst or HArg or HMethodPointer or HMemberToken:
+            case null or HConst or HArg or HMemberToken:
+                return;
+            case HMethodPointer p:
+                Scan(p.VirtualOn, false, s);
                 return;
             case HLocal l:
                 if (!place && l.Variable.AddressTaken) s.Taken = true;

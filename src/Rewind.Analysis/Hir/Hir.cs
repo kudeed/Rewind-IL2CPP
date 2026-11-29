@@ -208,9 +208,10 @@ public sealed class HMethodPointer : HExpr
     public TypeSig[] MethodArguments = [];
     /// <summary>
     /// Set for "ldvirtftn": the code is what this object's class fills the virtual method's slot with (a
-    /// delegate made from a virtual method). Only ever an argument of the method ("this" included).
+    /// delegate made from a virtual method). The builder supplies a captured argument or local;
+    /// later copies and substitutions must preserve this operand like any other object read.
     /// </summary>
-    public HArg? VirtualOn;
+    public HExpr? VirtualOn;
 }
 
 /// <summary>The runtime handle of a method or field, as "ldtoken" produces it.</summary>

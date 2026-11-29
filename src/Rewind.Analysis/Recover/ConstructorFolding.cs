@@ -580,7 +580,11 @@ internal static partial class ConstructorFolding
                 return new HTypeExpr(t.Op, t.Target, inner) { Type = t.Type };
             }
             case HMethodPointer p:
-                return new HMethodPointer { Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments, VirtualOn = p.VirtualOn, Type = p.Type };
+            {
+                HExpr? receiver = null;
+                if (p.VirtualOn != null && (receiver = Copy(p.VirtualOn, map)) == null) return null;
+                return new HMethodPointer { Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments, VirtualOn = receiver, Type = p.Type };
+            }
             case HMemberToken m:
                 return new HMemberToken { Method = m.Method, Field = m.Field, DeclaringType = m.DeclaringType, MethodArguments = m.MethodArguments, Type = m.Type };
             default:
@@ -655,6 +659,7 @@ internal static partial class ConstructorFolding
                 case HCall call: Walk(call.This); foreach (HExpr x in call.Arguments) Walk(x); break;
                 case HNewObject n: foreach (HExpr x in n.Arguments) Walk(x); break;
                 case HNewArray na: Walk(na.Length); break;
+                case HMethodPointer p: Walk(p.VirtualOn); break;
                 case HTypeExpr t: Walk(t.Operand); break;
                 case HCachedDelegate cd: Walk(cd.Creation); break;
                 case HIndirectCall o: foreach (HExpr x in o.Operands) Walk(x); break;
@@ -703,6 +708,7 @@ internal static partial class ConstructorFolding
         HCall call => Mentions(call.This, variable) || call.Arguments.Any(a => Mentions(a, variable)),
         HNewObject n => n.Arguments.Any(a => Mentions(a, variable)),
         HNewArray na => Mentions(na.Length, variable),
+        HMethodPointer p => Mentions(p.VirtualOn, variable),
         HTypeExpr t => Mentions(t.Operand, variable),
         HSelect s => Mentions(s.Condition, variable) || Mentions(s.WhenTrue, variable) || Mentions(s.WhenFalse, variable),
         HIndirectCall o => o.Operands.Any(a => Mentions(a, variable)),
@@ -721,6 +727,7 @@ internal static partial class ConstructorFolding
         HCompare c => ReadsMemory(c.Left) || ReadsMemory(c.Right),
         HConv c => ReadsMemory(c.Operand),
         HTypeExpr t => ReadsMemory(t.Operand),
+        HMethodPointer { VirtualOn: not null } => true,
         HSelect s => ReadsMemory(s.Condition) || ReadsMemory(s.WhenTrue) || ReadsMemory(s.WhenFalse),
         _ => false,
     };
@@ -1074,7 +1081,7 @@ internal static partial class ConstructorFolding
                     return site is HNewArray sna && ReferenceEquals(na.ElementType, sna.ElementType) && Expression(na.Length, sna.Length);
                 case HMethodPointer p:
                     return site is HMethodPointer sp && ReferenceEquals(p.Method, sp.Method) && SameTypes(p.MethodArguments, sp.MethodArguments) &&
-                           p.VirtualOn?.Index == sp.VirtualOn?.Index;
+                           ReferenceEquals(p.DeclaringType, sp.DeclaringType) && Expression(p.VirtualOn, sp.VirtualOn);
                 case HMemberToken m:
                     return site is HMemberToken sm && ReferenceEquals(m.Method, sm.Method) && ReferenceEquals(m.Field, sm.Field);
                 case HCachedDelegate cached:

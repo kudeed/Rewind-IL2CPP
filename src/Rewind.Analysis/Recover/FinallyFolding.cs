@@ -156,6 +156,7 @@ internal static class FinallyFolding
                 foreach (HExpr a in n.Arguments) Visit(a, visit);
                 break;
             case HNewArray na: Visit(na.Length, visit); break;
+            case HMethodPointer p: Visit(p.VirtualOn, visit); break;
             case HTypeExpr t: Visit(t.Operand, visit); break;
             case HCachedDelegate cached: Visit(cached.Creation, visit); break;
             case HSelect s: Visit(s.Condition, visit); Visit(s.WhenTrue, visit); Visit(s.WhenFalse, visit); break;
@@ -193,7 +194,7 @@ internal static class FinallyFolding
         {
             if (s is not (HAssign or HJump or HBranch or HSwitch)) return false;
             Visit(s, e => calls |= e is HCall or HIndirectCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
-                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny });
+                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny } or HMethodPointer { VirtualOn: not null });
         }
         return !calls && block.Statements.Count != 0;
     }

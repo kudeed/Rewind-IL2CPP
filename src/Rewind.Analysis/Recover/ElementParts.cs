@@ -221,6 +221,8 @@ internal static class ElementParts
                 return made.Arguments.All(a => Explained(a, x, set));
             case HNewArray array:
                 return Explained(array.Length, x, set);
+            case HMethodPointer methodPointer:
+                return Explained(methodPointer.VirtualOn, x, set);
             case HTypeExpr typed:
                 return Explained(typed.Operand, x, set);
             case HSelect select:

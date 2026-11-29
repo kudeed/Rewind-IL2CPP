@@ -43,7 +43,7 @@ internal static class HirCopy
             HMethodPointer p => new HMethodPointer
             {
                 Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments,
-                VirtualOn = p.VirtualOn == null ? null : new HArg(p.VirtualOn.Index) { Type = p.VirtualOn.Type },
+                VirtualOn = p.VirtualOn == null ? null : Sub(p.VirtualOn),
             },
             HMemberToken m => new HMemberToken { Method = m.Method, Field = m.Field, DeclaringType = m.DeclaringType, MethodArguments = m.MethodArguments },
             HCachedDelegate d => new HCachedDelegate((HField)Of(d.Cache), (HNewObject)Of(d.Creation)),

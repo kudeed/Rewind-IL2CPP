@@ -66,7 +66,7 @@ internal static class DelegateFolding
                 for (int k = i + 1; k < block.Statements.Count && k <= i + 6; k++)
                 {
                     if (!ConstructorFolding.Mentions(block.Statements[k], temp)) continue;
-                    if (block.Statements[k] is HAssign { Value: HNewObject { Arguments: [HLocal { Variable: var given }, HMethodPointer] } made } &&
+                    if (block.Statements[k] is HAssign { Value: HNewObject { Arguments: [HLocal { Variable: var given }, HMethodPointer { VirtualOn: null }] } made } &&
                         ReferenceEquals(given, temp) && made.Type != null && IsDelegate(made.Type))
                     {
                         made.Arguments[0] = instance;
@@ -166,6 +166,7 @@ internal static class DelegateFolding
         HCall call => MentionsDelegateField(call.This, variable) || call.Arguments.Any(a => MentionsDelegateField(a, variable)),
         HNewObject n => n.Arguments.Any(a => MentionsDelegateField(a, variable)),
         HNewArray na => MentionsDelegateField(na.Length, variable),
+        HMethodPointer p => MentionsDelegateField(p.VirtualOn, variable),
         HTypeExpr t => MentionsDelegateField(t.Operand, variable),
         HSelect s => MentionsDelegateField(s.Condition, variable) || MentionsDelegateField(s.WhenTrue, variable) || MentionsDelegateField(s.WhenFalse, variable),
         HIndirectCall o => o.Operands.Any(a => MentionsDelegateField(a, variable)),
