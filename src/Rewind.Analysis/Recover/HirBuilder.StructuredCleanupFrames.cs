@@ -77,8 +77,14 @@ public sealed partial class HirBuilder
                 !StructuredCleanupInitialized(stores.Append(ownerStore!).Append(pendingInitial).ToArray(), calls, pendingReads, flow)) continue;
             // Every call observing this table has the same complete proof. No partially accepted
             // group may erase a word still read by an untranslated native call.
-            foreach (var item in group)
-                _structuredCleanupFrames[item.Call] = new(item.Context, cells[0], cells[1], cells[2], cells[3], owner);
+            var frames = group.Select(item => (item.Call, Frame: new StructuredCleanupFrame(
+                item.Context, cells[0], cells[1], cells[2], cells[3], owner))).ToArray();
+            if (frames.Any(item => !PrepareStructuredCleanup(item.Call, item.Frame))) continue;
+            foreach (var item in frames)
+            {
+                _structuredCleanupFrames[item.Call] = item.Frame;
+                RememberStructuredCleanupLocations(item.Call, item.Frame);
+            }
             foreach (Node store in stores) _spillStores.Add(store);
         }
     }

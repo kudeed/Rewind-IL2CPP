@@ -824,7 +824,7 @@ public sealed class ProgramAnalysis
                 Returns = helper.ReturnsValue ? CallReturn.Integer : CallReturn.Void,
             };
         }
-        else if (OutlinedCleanupAt(address) != null)
+        else if (OutlinedCleanupAt(address) != null || NativeStructuredCleanup.At(this, address) != null)
         {
             // Its only input is the cleanup frame. Keep possible result projections until the caller proof
             // rejects their use; no unproved call site loses a captured result merely from body recognition.
