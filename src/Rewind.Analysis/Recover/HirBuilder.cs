@@ -227,7 +227,14 @@ public sealed partial class HirBuilder
                 if (s is not HAssign { Target: var target, Value: var value } || !IsStruct(target.Type) || !IsStruct(value.Type) ||
                     target.Type!.Key == value.Type!.Key) continue;
                 Problem($"a {value.Type.ShortName} stored where a {target.Type.ShortName} is");
-                if (target is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at)) FrameConflicts.Add(at);
+                if (target is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at))
+                {
+                    FrameConflicts.Add(at);
+                    // Hidden return buffers and whole struct copies can start a new lifetime too.
+                    // As for typed arguments/register returns, only loads whose every consumer is
+                    // independently proved untaken may stop joining otherwise separate lifetimes.
+                    ScalarSlotConflicts.Add(at);
+                }
             }
         // The same for a call handed one struct where it takes another (a Vector3 where a Quaternion is taken).
         if (!NoArgumentConflicts)
