@@ -151,7 +151,9 @@ public sealed partial class HirBuilder
             // changes no callee statements or exception scopes; only the unused incoming value is proved.
             unused = range.HasValue && (table is { HasLandingPads: true }
                 ? NativeUnusedEntry.Accepts(_p, method.Address, register, abi, range.Value, table)
-                : UnusedReceiverProof.Accepts(_p.NewLifter().Lift(method.Address),
+                : _m.Image is ElfImage plain && plain.TryGetLsdaFreeUnwindRange(method.Address, out FunctionRange native) &&
+                  !native.Chained && native.Start == range.Value.Start && native.End == range.Value.End &&
+                  UnusedReceiverProof.Accepts(_p.NewLifter().Lift(method.Address),
                     method.Address, register, abi, false, range, _m.Image, ForwardedReceiverUnused));
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)

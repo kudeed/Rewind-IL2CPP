@@ -88,7 +88,8 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
         if (range is not { Chained: false } bound || bound.Start != address || bound.End <= address ||
             bound.End - address > 16384 ||
             program.Model.Image is not ElfImage elf ||
-            elf.ExceptionTableOf(address) is { } table && table.CallSites.Any(c => c.LandingPad != 0))
+            !elf.TryGetLsdaFreeUnwindRange(address, out FunctionRange native) || native.Chained ||
+            native.Start != bound.Start || native.End != bound.End)
             return null;
         Function raw = program.NewLifter().Lift(address);
         if (!UnusedReceiverProof.CompleteBody(raw, address, abi, false, range, program.Model.Image))
