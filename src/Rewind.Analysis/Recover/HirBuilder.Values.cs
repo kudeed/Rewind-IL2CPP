@@ -1015,9 +1015,11 @@ public sealed partial class HirBuilder
         return _object;
     }
 
-    private static Node StripExtension(Node n)
+    private Node StripExtension(Node n)
     {
-        while (n.Op is Op.SExt or Op.ZExt) n = n.In[0];
+        // An index may have been captured at this widening before a later call or store. Going back
+        // to its original load would read mutable memory again instead of using that saved value.
+        while (n.Op is Op.SExt or Op.ZExt && !_materialize.Contains(n)) n = n.In[0];
         return n;
     }
 
@@ -1446,7 +1448,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private HExpr? ScaledIndex(Node index, long scale, long elementSize)
     {
-        HExpr Times(HExpr e, long k) => k == 1 ? e : new HBinary(HBinaryOp.Mul, e, new HConst((int)k, _int)) { Type = _int };
+        HExpr Times(HExpr e, long k) => k == 1 ? e : new HBinary(HBinaryOp.Mul, e, new HConst((int)k, _int)) { Type = e.Type ?? _int };
         if (scale > elementSize && scale % elementSize == 0)
             return Times(IntValue(StripExtension(index)), scale / elementSize);
         if (scale < elementSize && Multiple(StripExtension(index)) is ({ } x, var factor) && factor > 0 && factor * scale % elementSize == 0)
@@ -1459,7 +1461,8 @@ public sealed partial class HirBuilder
             long g = Gcd(scale, elementSize), missing = elementSize / g;
             if (missing > 1 && missing < 1 << 20 && AlwaysMultiple(index, missing, [], 0))
             {
-                var quotient = new HBinary(HBinaryOp.Div, IntValue(StripExtension(index)), new HConst((int)missing, _int)) { Type = _int };
+                HExpr numerator = IntValue(StripExtension(index));
+                var quotient = new HBinary(HBinaryOp.Div, numerator, new HConst((int)missing, _int)) { Type = numerator.Type ?? _int };
                 return Times(quotient, scale / g);
             }
         }
@@ -1500,7 +1503,7 @@ public sealed partial class HirBuilder
                 if (inside % elementSize != 0 || (size > 0 && size != elementSize) || IsStructType(element.Type)) return null;
                 HExpr? index = a.Scale == elementSize ? IntValue(StripExtension(a.Index!)) : ScaledIndex(a.Index!, a.Scale, elementSize);
                 if (index == null) return null;
-                if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst((int)(inside / elementSize), _int)) { Type = _int };
+                if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst((int)(inside / elementSize), _int)) { Type = index.Type ?? _int };
                 // (A reference to the first element moved on by the offset: what C# makes of "bits[i]".)
                 TypeSig pointerType = _m.Sigs.ByRef(element.Type);
                 var first = new HField { Object = field, Field = element.Field, DeclaringType = slot.Type, Type = element.Type };
@@ -1582,11 +1585,11 @@ public sealed partial class HirBuilder
     {
         HExpr e = IntValue(StripExtension(index));
         if (constant == 0) return e;
-        return new HBinary(HBinaryOp.Add, e, new HConst((int)constant, _int)) { Type = _int };
+        return new HBinary(HBinaryOp.Add, e, new HConst((int)constant, _int)) { Type = e.Type ?? _int };
     }
 
     /// <summary>An index that takes one of two constant values: a conditional move of two constants, or a condition used as 0 or 1.</summary>
-    private static (Node Condition, long WhenTrue, long WhenFalse)? TwoWay(Node index)
+    private (Node Condition, long WhenTrue, long WhenFalse)? TwoWay(Node index)
     {
         Node n = StripExtension(index);
         if (n.Op == Op.Select && n.In[1].IsConst && n.In[2].IsConst) return (n.In[0], IrBuilder.SImm(n.In[1]), IrBuilder.SImm(n.In[2]));
@@ -1822,7 +1825,7 @@ public sealed partial class HirBuilder
                     }
                     index = scaled == null ? IndexValue(a.Index, whole)
                         : whole == 0 ? scaled
-                        : new HBinary(HBinaryOp.Add, scaled, new HConst((int)whole, _int)) { Type = _int };
+                        : new HBinary(HBinaryOp.Add, scaled, new HConst((int)whole, _int)) { Type = scaled.Type ?? _int };
                 }
                 else
                 {
@@ -1856,7 +1859,7 @@ public sealed partial class HirBuilder
                 if (a.Index != null)
                 {
                     HExpr scaled = IntValue(StripExtension(a.Index));
-                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = scaled.Type ?? _int };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
                 if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };

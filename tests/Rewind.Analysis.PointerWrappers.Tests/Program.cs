@@ -68,6 +68,12 @@ internal static partial class Program
                      operation == "snapshot-wide" ? 0xAA1403E0U : 0x2A1403E0U,
                      0xA94153F3, 0xA8C27BFD, 0xD65F03C0],
                 // Save Length, branch to a mutating call or an aliased store, and return the saved value.
+                "snapshot-index-signed" or "snapshot-index-unsigned" =>
+                    [0xA9BE7BFD, 0xA90153F3, 0xAA0003F3,
+                     operation == "snapshot-index-signed" ? 0xB9800814U : 0xB9400814U,
+                     0x34000062, 0x940001FB, 0x14000002, 0xB9000A61,
+                     0xF9400263, 0x8B140863, 0xB9400060, 0xA94153F3, 0xA8C27BFD, 0xD65F03C0],
+                // The same capture, then ldr x3,[x19]; add x3,x3,x20,lsl #2; ldr w0,[x3].
                 _ => [0xD65F03C0],
             };
             var image = new Image(code);
@@ -120,7 +126,7 @@ internal static partial class Program
             TypeSig[] args = operation switch
             {
                 "getter" => [],
-                "snapshot" or "snapshot-wide" => [WrapperType, i4, i4],
+                "snapshot" or "snapshot-wide" or "snapshot-index-signed" or "snapshot-index-unsigned" => [WrapperType, i4, i4],
                 "snapshot-raw" => [Model.Sigs.Pointer(i4), i4, i4],
                 "store" => [WrapperType, i4],
                 "bits" => [WrapperType, Primitive(Il2CppTypeEnum.U8)],
@@ -329,9 +335,9 @@ internal static partial class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|field-capture-clr|header-snapshot-clr|all> and/or --report <file>.");
+            else throw new ArgumentException("Expected --group <native-pointer-clr|getter-and-rejections|field-capture-clr|header-snapshot-clr|header-index-snapshot-clr|all> and/or --report <file>.");
         }
-        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections, ["field-capture-clr"] = FieldCaptureClr, ["header-snapshot-clr"] = HeaderSnapshotClr };
+        var groups = new Dictionary<string, Action> { ["native-pointer-clr"] = NativePointerClr, ["getter-and-rejections"] = GetterAndRejections, ["field-capture-clr"] = FieldCaptureClr, ["header-snapshot-clr"] = HeaderSnapshotClr, ["header-index-snapshot-clr"] = HeaderIndexSnapshotClr };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
