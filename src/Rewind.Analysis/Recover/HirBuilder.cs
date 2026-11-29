@@ -1465,6 +1465,12 @@ public sealed partial class HirBuilder
                 _sem[phi] = boundSem;
                 continue;
             }
+            // Runtime descriptors keep their exact identity when every incoming path names the same one.
+            if (MergedMetadata(phi) is { } metadata)
+            {
+                _sem[phi] = metadata;
+                continue;
+            }
             // One class's static data whichever way in: the compiler merged the paths after each read the
             // pointer (tail merging), and the field reads after the merge are of that class's statics.
             if (!NoMergedStatics && MergedStatics(phi) is { } statics)
