@@ -324,6 +324,12 @@ internal static class Program
             Check(!fixture.Block.Statements.OfType<HAssign>().Any(x => x.Target is HDeref),
                 name + " emits no widened memory store");
         }
+        // The native integer register width alone does not establish an integral HIR value. In
+        // particular, narrowing a float numerically is not the low byte of its IEEE representation.
+        var floatLane = new Fixture();
+        floatLane.Emit(floatLane.Store(1, 1, new HConst(1.5f, floatLane.Model.Sigs.Primitive(Il2CppTypeEnum.R4))));
+        Check(floatLane.Method.Problems.Count != 0 && !floatLane.Block.Statements.OfType<HAssign>().Any(x => x.Target is HDeref),
+            "Float semantics hidden in an integer native lane cannot acquire scalar RMW meaning");
         Reject(new Fixture(Il2CppTypeEnum.U4, adjacent: true), 2, 4, "Cross-field access");
         foreach (int offset in new[] { 0, 3 })
         {

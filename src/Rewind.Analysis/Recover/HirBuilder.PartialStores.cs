@@ -108,14 +108,26 @@ public sealed partial class HirBuilder
         };
     }
 
+    private static bool PartialStoreInteger(TypeSig type)
+    {
+        if (type.Definition is { IsEnum: true, EnumUnderlyingType: { } underlying }) type = underlying;
+        return type is PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+            Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.Char or
+            Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 };
+    }
+
     private bool EmitPartialScalarStore(Node store, Place place)
     {
         if (place.PartialStore is not { } part || store.In.Length < 2 ||
             !store.In[1].Type.IsInt() || store.In[1].Type.Bytes() != part.Size ||
             part.Field.Object is not { } owner || !CanCapturePartialOwner(owner) ||
-            !PlainPartialStore(store, part.Size))
+            !PlainPartialStore(store, part.Size) ||
+            Eval(store.In[1]) is not SVal { Type: { } inputType } || !PartialStoreInteger(inputType))
             return false;
 
+        // Integer IR lanes can still carry floating/aggregate/reference semantics. Narrowing those with
+        // ValueFor would not prove their raw bits. Only an already integral expression (including a proved
+        // bit-cast result or enum backing value) enters this rule; other meanings retain their diagnostics.
         TypeSig fieldType = part.Field.Type!;
         TypeSig wide = part.FieldSize == 8 ? _ulong : _uint;
         HConvKind wideKind = part.FieldSize == 8 ? HConvKind.U8 : HConvKind.U4;

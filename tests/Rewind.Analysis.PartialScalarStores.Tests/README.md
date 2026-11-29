@@ -7,6 +7,8 @@ Groups:
 - `evaluation-order-clr`: one receiver call and one RHS call; the RHS changes untouched bits and reassigns the source reference; null destinations still execute the RHS, and an RHS exception precedes the destination fault.
 - `rejections`: cross-field, overlapping, reference, pointer, native-size, float, bool/cross-field, unknown layout, release/exclusive stores, wrong instruction width, missing/misaligned source, and DMB barriers. Low-byte rejected accesses cannot replace the complete field.
 
+The RHS must already have fixed-width integer or enum semantics; integer IR storage alone is insufficient for a float/reference/aggregate. Explicit integral bit-cast results remain eligible.
+
 Only ordinary unsigned-immediate ARM64 STR in known little-endian ELF input is supported. The complete fixed-width containing field must have a unique known layout. Class receiver values and struct location ingredients are captured before the RHS; field address calculation and reading the old value follow the RHS. Unsupported locations retain diagnostics. Existing read and PChunk copy semantics are preserved.
 
 Build this fixture against the integrator's single production output:
