@@ -112,8 +112,19 @@ public sealed partial class Normalizer
                 candidate.Branch.In[0] = _b.Const(VT.I1, candidate.Nonzero ? 1 : 0);
                 _result.GuardsRemoved++;
             }
-            // Keep every original store/call until ordinary unreachable-block cleanup removes the
-            // now inaccessible slow region. No value replacement or whole-function flag assumption.
+            // Each ordinary byte read is now used only by these replaced tests or dead scalar
+            // bookkeeping. Loads are effects in the IR, so leaving one alive would still emit an
+            // opaque native flag read even after its whole closed protocol was proved. Rewrite only
+            // these proved original reads in place; the deferred completion path uses no replacement
+            // pass. Keep all stores/calls until unreachable-block cleanup removes the slow region.
+            foreach (Node value in values)
+            {
+                if (value.Op != Op.Load) continue;
+                value.Op = Op.Const;
+                value.In = [];
+                value.Imm = 1;
+                value.Aux = null;
+            }
         }
     }
 
