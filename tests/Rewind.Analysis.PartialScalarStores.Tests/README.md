@@ -5,7 +5,7 @@ This delta suite verifies the shared partial-store recovery rule through the rea
 Groups:
 - `integral-clr`: signed/unsigned/char fields of 2/4/8 bytes, low/interior/high subwords, class and byref struct destinations, plus signed/unsigned enum backing fields. An independent byte-array oracle checks every preserved byte.
 - `evaluation-order-clr`: one receiver call and one RHS call; the RHS changes untouched bits and reassigns the source reference; null destinations still execute the RHS, and an RHS exception precedes the destination fault.
-- `rejections`: cross-field, overlapping, reference, pointer, native-size, float, bool/cross-field, unknown layout, release/exclusive stores, wrong instruction width, missing/misaligned source, and DMB barriers. Low-byte rejected accesses cannot replace the complete field.
+- `rejections`: cross-field, overlapping, reference, pointer, native-size, float, boolean RHS in an integer native lane, unknown layout, release/exclusive stores, wrong instruction width, missing/misaligned source, and DMB barriers. Low-byte rejected accesses cannot replace the complete field.
 
 The RHS must already have fixed-width integer or enum semantics; integer IR storage alone is insufficient for a float/reference/aggregate. Explicit integral bit-cast results remain eligible.
 

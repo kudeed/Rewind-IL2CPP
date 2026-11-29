@@ -341,7 +341,14 @@ internal static class Program
             var unknown = new Fixture(); unknown.Analysis.Layouts.Of(unknown.Owner.Sig).Known = false;
             Reject(unknown, offset, 1, "Unknown owner layout");
         }
-        Reject(new Fixture(Il2CppTypeEnum.Boolean), 0, 2, "Boolean plus unknown bytes");
+        // A bool occupies one complete byte. A wider write can legitimately use existing StoreParts
+        // for whole fields while ignoring non-field bytes; it is not a partial-bool RMW to reject.
+        // The new rule does reject a non-integral RHS meaning carried in a narrow native integer lane.
+        var boolLane = new Fixture();
+        boolLane.Emit(boolLane.Store(1, 1, new HConst(true, boolLane.Model.Sigs.Primitive(Il2CppTypeEnum.Boolean))));
+        Check(boolLane.Method.Problems.Count != 0, "Boolean RHS is outside proved integral partial updates");
+        Check(!boolLane.Block.Statements.OfType<HAssign>().Any(x => x.Target is HDeref),
+            "Rejected Boolean RHS emits no widened memory store");
         foreach (int offset in new[] { 0, 4 })
         {
             Reject(new Fixture(), offset, 4, "Release store STLR", 0x889FFC01);
