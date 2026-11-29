@@ -1052,6 +1052,14 @@ public sealed partial class HirBuilder
         while (pending.Count > 0)
         {
             var (n, k) = pending.Pop();
+            // A saved typed address belongs to its original definition. Expanding its arithmetic again
+            // would bypass the capture and could reread an owner or index after a call/store changed it.
+            if (_capturedReferences.Contains(n) || (_capturedValues.TryGetValue(n, out var captured) &&
+                captured.Saved.Type is Rewind.Model.PointerSig or Rewind.Model.ByRefSig))
+            {
+                Term(n, k);
+                continue;
+            }
             if (n.IsConst)
             {
                 offset += k * IrBuilder.SImm(n);

@@ -1909,7 +1909,7 @@ public sealed partial class HirBuilder
         // A cached meaning is not necessarily a value saved at its native definition: planning or a
         // peek can have resolved a field/dereference before this node is reached. Honor the existing
         // materialization decision using that meaning, without recomputing it or its side effects.
-        // A local, constant, argument, or reference keeps its existing representation below.
+        // A local, constant or argument already has its value; a reference keeps its address ingredients.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
@@ -1949,9 +1949,15 @@ public sealed partial class HirBuilder
                 var assign = new HAssign(new HLocal(t) { Type = t.Type }, v.Expr);
                 Emit(assign, n.Addr);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
-                _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
+                HExpr saved = new HLocal(t) { Type = t.Type };
+                _capturedValues[n] = (v.Expr, saved);
+                _sem[n] = new SVal(saved);
                 break;
             }
+            case SRef reference:
+                if (!SnapshotReferenceAddress(n, reference, looked)) HoldReferenceSnapshotProblem(n);
+                _sem[n] = reference;
+                break;
             case SPair p when n.Op == Op.Load:
             {
                 // Read both halves now so later stores cannot change what they mean.
