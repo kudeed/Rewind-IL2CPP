@@ -291,9 +291,11 @@ public sealed partial class HirBuilder
         return extent;
     }
 
-    private bool InvokerDynamicRangeIsDisjoint(Node call, int inputIndex, IReadOnlyDictionary<Node, InvokerProtocol> protocols)
+    private bool InvokerDynamicRangeIsDisjoint(Node call, int inputIndex, IReadOnlyDictionary<Node, InvokerProtocol> protocols,
+        Node? provenSource = null)
     {
-        Node address = UnparkedMemoryAddress(call.In[inputIndex]);
+        Node original = UnparkedMemoryAddress(call.In[inputIndex]);
+        Node address = UnparkedMemoryAddress(provenSource ?? original);
         // A constrained-call fake box is private scratch in the same monotonic allocation chain.
         // Only its actual x2 role accesses that region; another role of the same SSA is independent.
         if (_invokerRegions.TryGetValue(address, out InvokerRegion? region) && region.Box)
@@ -308,8 +310,8 @@ public sealed partial class HirBuilder
             allocated = AlignedRuntimeSize(address.In[1]);
         if (allocated == null) return false;
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is { } copy && SizeMatchesWholeType(copy.Size, allocated) &&
-            (inputIndex == copy.DestinationInput && ReferenceEquals(UnparkedMemoryAddress(copy.Destination), address) ||
-             copy.IsCopy && inputIndex == copy.OperandInput && ReferenceEquals(UnparkedMemoryAddress(copy.Operand), address))) return true;
+            (inputIndex == copy.DestinationInput && ReferenceEquals(UnparkedMemoryAddress(copy.Destination), original) ||
+             copy.IsCopy && inputIndex == copy.OperandInput && ReferenceEquals(UnparkedMemoryAddress(copy.Operand), original))) return true;
         if (call.Aux is not CallInfo info || inputIndex >= info.Slots.Count) return false;
         int position = _fn.Regs.IntPositionOfSlot(info.Slots[inputIndex]);
         if (protocols.TryGetValue(call, out InvokerProtocol? protocol))

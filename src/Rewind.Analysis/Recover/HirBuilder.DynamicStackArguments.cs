@@ -67,6 +67,28 @@ public sealed partial class HirBuilder
         return bytes;
     }
 
+    private static Dictionary<Node, Node> PrivateStackWordSources(Node[] nodes, IReadOnlyDictionary<Node, int> offsets)
+    {
+        var sources = new Dictionary<Node, Node>();
+        foreach (Node load in nodes)
+        {
+            if (load.Op != Op.Load || load.Type != VT.I64 || load.In.Length != 1 || load.Block == null ||
+                !offsets.TryGetValue(load.In[0], out int start) || start >= 0) continue;
+            for (int i = load.Block.Nodes.IndexOf(load) - 1; i >= 0; i--)
+            {
+                Node store = load.Block.Nodes[i];
+                if (store.Dead || store.Op != Op.Store || store.In.Length != 2 ||
+                    !offsets.TryGetValue(store.In[0], out int at) || at >= (long)start + 8 ||
+                    start >= (long)at + store.In[1].Type.Bytes()) continue;
+                // Any later partial overwrite breaks this exact identity. Calls and other memory
+                // aliases are independently checked against the whole tail before it is promoted.
+                if (at == start && store.In[1].Type == VT.I64) sources[load] = store.In[1];
+                break;
+            }
+        }
+        return sources;
+    }
+
     private bool PrivateStackWordsRemainWhole(Node[] nodes, IReadOnlyDictionary<Node, int> offsets,
         IReadOnlySet<Node> words, IReadOnlyDictionary<Node, int> argumentBytes)
     {

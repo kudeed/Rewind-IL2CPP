@@ -42,8 +42,38 @@ public sealed partial class HirBuilder
         var protocols = new Dictionary<Node, InvokerProtocol>();
         foreach (Node call in nodes.Where(node => node.Op is Op.Call or Op.TailCall))
             if ((MethodInfoInvoker(call) ?? RuntimeConstrainedInvoker(call)) is { } protocol) protocols[call] = protocol;
+        // Synthetic stack-argument loads can contain a parked address. Follow the proven latest
+        // complete word before asking about its provenance; an ordinary Load is not itself evidence
+        // that the value is independent of this frame.
+        var wordSources = PrivateStackWordSources(nodes, offsets);
         var carries = new Dictionary<Node, bool>();
-        bool HasFrame(Node value) => InvokerCarriesFrame(value, carries, []);
+        var originalCarries = new Dictionary<Node, bool>();
+        bool HasFrame(Node value) => Frame(value, []);
+        bool Frame(Node value, HashSet<Node> active)
+        {
+            if (carries.TryGetValue(value, out bool held)) return held;
+            if (active.Count >= 128 || !active.Add(value)) return true;
+            Node source = UnparkedMemoryAddress(value);
+            bool found;
+            if (!ReferenceEquals(source, value)) found = Frame(source, active);
+            else if (wordSources.TryGetValue(value, out Node? stored)) found = Frame(stored, active);
+            else if (InvokerCarriesFrame(value, originalCarries, [])) found = true;
+            else found = value.Op is not (Op.Load or Op.Param or Op.Const or Op.SlotValue or Op.Proj or Op.Idiom) &&
+                value.In.Any(input => Frame(input, active));
+            active.Remove(value); carries[value] = found; return found;
+        }
+        Node Source(Node value)
+        {
+            var seen = new HashSet<Node>();
+            while (seen.Count < 64 && seen.Add(value))
+            {
+                Node original = UnparkedMemoryAddress(value);
+                if (!ReferenceEquals(original, value)) { value = original; continue; }
+                if (wordSources.TryGetValue(value, out Node? stored)) { value = stored; continue; }
+                break;
+            }
+            return value;
+        }
 
         // Exclude an alias reconstructed through another, unproved frame arithmetic path. Real fixed
         // frame addresses and the independently proved allocation regions all lie above this tail.
@@ -53,7 +83,7 @@ public sealed partial class HirBuilder
             if (depth > 32 || !active.Add(original)) return false;
             try
             {
-                value = UnparkedMemoryAddress(value);
+                value = Source(value);
                 if (!HasFrame(value)) return true;
                 if (InvokerFrame(value, out _)) return true;
                 if (InvokerRegionAddress(value, out _, out long displacement)) return displacement >= 0;
@@ -68,13 +98,38 @@ public sealed partial class HirBuilder
             }
             finally { active.Remove(original); }
         }
+        bool CallOutside(Node call, int input, Node value, int reach, HashSet<Node> active)
+        {
+            if (active.Count >= 64 || !active.Add(value)) return false;
+            Node original = value;
+            try
+            {
+                value = Source(value);
+                if (!HasFrame(value)) return true;
+                // A fixed pointer lies above the dynamic tail only for a known forward extent. An
+                // unknown callee may reach below it, retain it or reinterpret the entire stack.
+                if (InvokerFrame(value, out _)) return reach > 0;
+                if (InvokerRegionAddress(value, out _, out long displacement))
+                    return displacement == 0 && InvokerDynamicRangeIsDisjoint(call, input, protocols, value);
+                if (value.Op == Op.Phi && value.In.Length > 0)
+                {
+                    Node[] inputs = value.In.Where(part => !ReferenceEquals(part, value)).ToArray();
+                    return inputs.Length > 0 && inputs.All(part => CallOutside(call, input, part, reach, active));
+                }
+                return value.Op == Op.Select && value.In.Length == 3 &&
+                    CallOutside(call, input, value.In[1], reach, active) &&
+                    CallOutside(call, input, value.In[2], reach, active);
+            }
+            finally { active.Remove(original); }
+        }
         bool Scalar(Node value, HashSet<Node> active)
         {
             if (!active.Add(value) || active.Count > 32) return false;
             try
             {
                 if (value.Op == Op.Load && value.In.Length == 1 && offsets.TryGetValue(value.In[0], out int offset) &&
-                    offset < 0 && (long)offset + value.Type.Bytes() <= 0) return true;
+                    offset < 0 && (long)offset + value.Type.Bytes() <= 0)
+                    return wordSources.TryGetValue(value, out Node? stored) && Scalar(stored, active);
                 if (IndexedFrameScalar(value, 0, 0, value, [], 0)) return true;
                 return value.Op is Op.ZExt or Op.SExt or Op.Trunc or Op.BitsToF or Op.FToBits or Op.FExt or Op.FTrunc or
                     Op.SIntToF or Op.UIntToF or Op.FToSInt or Op.FToUInt or Op.Add or Op.Sub or Op.Mul or Op.And or Op.Or or
@@ -116,9 +171,9 @@ public sealed partial class HirBuilder
                 {
                     Node value = node.In[input];
                     if (!HasFrame(value)) continue;
-                    if (InvokerInputReach(node, input, protocols) == 0) continue;
-                    if (!Outside(value, [])) return false;
-                    if (InvokerRegionAddress(value, out _, out _) && !InvokerDynamicRangeIsDisjoint(node, input, protocols)) return false;
+                    int reach = InvokerInputReach(node, input, protocols);
+                    if (reach == 0) continue;
+                    if (!CallOutside(node, input, value, reach, [])) return false;
                 }
             }
         }
