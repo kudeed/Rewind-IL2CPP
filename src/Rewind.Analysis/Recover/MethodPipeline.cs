@@ -349,13 +349,17 @@ public sealed partial class MethodPipeline
             CheckShape(fn, "block copies");
         }
         if (Environment.GetEnvironmentVariable("REWIND_NO_LEAVE_TARGETS") == null && LeaveTargets.Run(fn)) _normalizer.Cleanup(fn);
-        if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null && ExceptionStacks.Run(fn, _program.Helpers)) _normalizer.Cleanup(fn);
+        if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null && ExceptionStacks.Run(fn, _program.Helpers, EscapeExtent, DoesNotRetainArgument)) _normalizer.Cleanup(fn);
         CheckShape(fn, "exception stacks");
         Dictionary<int, int> boxes = InPlaceBoxes(fn);
         if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes)))
         {
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
+            // Removing an address parking cell can finish the privacy proof for a spilled exception
+            // count. Revisit only this changed graph, before promotion erases explicit counter loads.
+            if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null &&
+                ExceptionStacks.Run(fn, _program.Helpers, EscapeExtent, DoesNotRetainArgument)) _normalizer.Cleanup(fn);
         }
         CheckShape(fn, "parked addresses");
         ParkedAddresses.Canonicalize(fn);
