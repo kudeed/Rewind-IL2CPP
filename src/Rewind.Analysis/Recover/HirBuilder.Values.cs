@@ -2001,18 +2001,6 @@ public sealed partial class HirBuilder
         return new HCompare(wanted ? HCompareOp.Ne : HCompareOp.Eq, test, new HConst(null, type)) { Type = _bool };
     }
 
-    /// <summary>
-    /// A class that nothing can derive from is tested by comparing class pointers; for any other class the
-    /// comparison means "exactly this class", which "is" does not express.
-    /// </summary>
-    private bool ExactClassIsInstance(TypeSig type)
-    {
-        if (type is SzArraySig or ArraySig || type.IsValueType) return true;
-        if (type.Definition is { } definition && (definition.IsSealed || definition.IsValueType)) return true;
-        Problem($"exact class comparison with {type.ShortName}, which can be derived from");
-        return true;
-    }
-
     private static readonly bool NoUnboxedWords = Environment.GetEnvironmentVariable("REWIND_NO_UNBOXED_WORDS") != null;
     private static readonly bool NoTestedUnboxes = Environment.GetEnvironmentVariable("REWIND_NO_TESTED_UNBOXES") != null;
 
@@ -2064,8 +2052,10 @@ public sealed partial class HirBuilder
         if (n.Op is Op.CmpEq or Op.CmpNe)
         {
             bool equal = n.Op == Op.CmpEq;
-            if (a is SObjKlass oa && b is SKlass kb && ExactClassIsInstance(kb.Type)) return new SVal(InstanceTest(oa.Object, kb.Type, equal));
-            if (b is SObjKlass ob && a is SKlass ka && ExactClassIsInstance(ka.Type)) return new SVal(InstanceTest(ob.Object, ka.Type, equal));
+            if (a is SObjKlass oa && b is SKlass kb &&
+                ExactRuntimeClassTest(n.In[0], oa.Object, kb.Type, equal, n) is { } first) return new SVal(first);
+            if (b is SObjKlass ob && a is SKlass ka &&
+                ExactRuntimeClassTest(n.In[1], ob.Object, ka.Type, equal, n) is { } second) return new SVal(second);
             if (a is SHierarchyEntry ea && b is SKlass kc && ReferenceEquals(ea.Type, kc.Type)) return new SVal(InstanceTest(ea.Object, ea.Type, equal));
             if (b is SHierarchyEntry eb && a is SKlass kd && ReferenceEquals(eb.Type, kd.Type)) return new SVal(InstanceTest(eb.Object, eb.Type, equal));
         }
@@ -2094,7 +2084,8 @@ public sealed partial class HirBuilder
         else if (a is SHierarchyEntry ea && b is SKlass kc && ReferenceEquals(ea.Type, kc.Type)) (obj, type) = (ea.Object, ea.Type);
         else if (b is SHierarchyEntry eb && a is SKlass kd && ReferenceEquals(eb.Type, kd.Type)) (obj, type) = (eb.Object, eb.Type);
         if (obj == null || type == null || !ReferenceEquals(obj, whenSame)) return null;
-        if (a is SObjKlass || b is SObjKlass) ExactClassIsInstance(type);
+        if (a is SObjKlass || b is SObjKlass)
+            return ExactRuntimeClassSelect(a is SObjKlass ? condition.In[0] : condition.In[1], obj, type, n);
         return new SVal(new HTypeExpr(HTypeOp.IsInst, type, Value(obj)) { Type = type });
     }
 
