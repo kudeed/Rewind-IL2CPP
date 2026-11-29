@@ -11,7 +11,7 @@ public sealed partial class HirBuilder
     internal bool KeepProvenReferenceMerge(HMethod method, HVar variable)
     {
         if (_ptr != 8 || !MergedAddressVariables.Contains(variable) || variable.AddressTaken ||
-            variable.Type is not ByRefSig reference || !IsStructType(reference.ElementType) ||
+            variable.Type is not ByRefSig reference ||
             reference.ElementType.ContainsGenericParameter || !Nameable(reference.ElementType) ||
             !RuntimeIndependentStorage(reference.ElementType, unmanaged: true) ||
             _p.Layouts.SizeOf(reference.ElementType) is not { Known: true, Size: > 0 and <= 4096 } ||
@@ -23,8 +23,9 @@ public sealed partial class HirBuilder
             FinallyFolding.Visit(expression, part => found |= part is HLocal local && ReferenceEquals(local.Variable, variable));
             return found;
         }
-        bool FrameTarget(HExpr location)
+        bool FrameTarget(HExpr location, out (HVar Root, long Offset) target)
         {
+            target = default;
             if (location.Type?.Key != reference.ElementType.Key) return false;
             long offset = 0;
             int depth = 0;
@@ -45,8 +46,71 @@ public sealed partial class HirBuilder
                 !RuntimeIndependentStorage(root.Type, unmanaged: true) ||
                 _p.Layouts.SizeOf(root.Type) is not { Known: true, Size: > 0 } extent ||
                 offset < 0 || offset + _p.Layouts.SizeOf(reference.ElementType).Size > extent.Size) return false;
-            return _frameVars.Any(pair => ReferenceEquals(pair.Value, root.Variable) &&
-                pair.Key.TypeKey == root.Type.Key && pair.Key.Offset < 0 && (long)pair.Key.Offset + extent.Size <= 0);
+            if (!_frameVars.Any(pair => ReferenceEquals(pair.Value, root.Variable) &&
+                pair.Key.TypeKey == root.Type.Key && pair.Key.Offset < 0 && (long)pair.Key.Offset + extent.Size <= 0)) return false;
+            target = (root.Variable, offset);
+            return true;
+        }
+        var definitions = new HashSet<HStmt>();
+        var targets = new List<(HVar Root, long Offset)>();
+        foreach (HStmt statement in method.Blocks.SelectMany(block => block.Statements))
+        {
+            if (statement is not HAssign { Target: HLocal target } || !ReferenceEquals(target.Variable, variable)) continue;
+            if (statement is not HAssign { Value: HAddressOf address } || !FrameTarget(address.Target, out var frame)) return false;
+            definitions.Add(statement);
+            targets.Add(frame);
+        }
+        if (definitions.Count < 2) return false;
+        bool Offset(HExpr pointer, out long offset, int depth = 0)
+        {
+            offset = 0;
+            if (depth > 16 || pointer.Type is not ByRefSig) return false;
+            if (pointer is HLocal local) return ReferenceEquals(local.Variable, variable) && local.Type?.Key == variable.Type.Key;
+            if (pointer is not HBinary { Op: HBinaryOp.Add or HBinaryOp.Sub, Right: HConst constant } sum ||
+                constant.Value is not (int or long) || !Offset(sum.Left, out long prior, depth + 1)) return false;
+            try
+            {
+                long step = Convert.ToInt64(constant.Value);
+                offset = sum.Op == HBinaryOp.Add ? checked(prior + step) : checked(prior - step);
+                return true;
+            }
+            catch (OverflowException) { return false; }
+        }
+        bool ExactField(TypeSig owner, long offset, TypeSig wanted, int depth = 0)
+        {
+            if (depth > 16 || offset < 0 || !RuntimeIndependentStorage(owner, unmanaged: true) ||
+                _p.Layouts.SizeOf(owner) is not { Known: true, Size: > 0 } extent ||
+                _p.Layouts.SizeOf(wanted) is not { Known: true, Size: > 0 } size || offset > extent.Size - size.Size) return false;
+            if (offset == 0 && owner.Key == wanted.Key) return true;
+            if (!IsStructType(owner) || _p.Layouts.Of(owner) is not { Known: true } layout) return false;
+            FieldSlot[] fields = layout.Fields.Where(field => field.Offset <= offset &&
+                field.Offset >= 0 && field.Size > 0 && offset + size.Size <= (long)field.Offset + field.Size).ToArray();
+            return fields.Length == 1 && ExactField(fields[0].Type, offset - fields[0].Offset, wanted, depth + 1);
+        }
+        bool ReadThrough(HDeref read)
+        {
+            if (read.Type == null || read.Pointer.Type is not ByRefSig pointer || pointer.ElementType.Key != read.Type.Key ||
+                !Offset(read.Pointer, out long relative)) return false;
+            foreach (var (root, at) in targets)
+            {
+                long offset;
+                try { offset = checked(at + relative); } catch (OverflowException) { return false; }
+                if (!ExactField(root.Type, offset, read.Type)) return false;
+            }
+            return true;
+        }
+        bool Receiver(HCall call)
+        {
+            if (!Names(call.This)) return true;
+            // The receiver remains an actual field location in every selected frame object. CIL can
+            // pass this managed byref directly; no value copy, boxing, or earlier field read is needed.
+            if (call.Method.IsStatic || !call.Method.DeclaringType.IsValueType || call.This?.Type is not { } held ||
+                held is ByRefSig or PointerSig || !ReferenceEquals(held.Definition, call.Method.DeclaringType) ||
+                call.DeclaringType != null && call.DeclaringType.Key != held.Key ||
+                call.This is not (HDeref or HField)) return false;
+            TypeSig result = _m.Sigs.Substitute(call.Method.ReturnType,
+                call.DeclaringType is GenericInstSig generic ? generic.Arguments : [], call.MethodArguments);
+            return result is not (ByRefSig or PointerSig) && !result.ContainsGenericParameter;
         }
         bool ValueArguments(MethodDef target, TypeSig? declaring, TypeSig[] arguments, HExpr[] values)
         {
@@ -60,26 +124,20 @@ public sealed partial class HirBuilder
             }
             return true;
         }
-        var definitions = new HashSet<HStmt>();
         var mentions = new HashSet<HStmt>();
-        int assignments = 0, used = 0;
+        int used = 0;
         foreach (HBlock block in method.Blocks)
         foreach (HStmt statement in block.Statements)
         {
-            bool definition = statement is HAssign { Target: HLocal target } && ReferenceEquals(target.Variable, variable);
-            if (definition)
-            {
-                if (statement is not HAssign { Value: HAddressOf address } || !FrameTarget(address.Target)) return false;
-                definitions.Add(statement); assignments++;
-            }
+            bool definition = definitions.Contains(statement);
             int named = 0, readThrough = 0;
             bool valid = true;
             FinallyFolding.Visit(statement, expression =>
             {
                 if (expression is HLocal local && ReferenceEquals(local.Variable, variable)) named++;
-                if (expression is HDeref { Pointer: HLocal pointer } dereference && ReferenceEquals(pointer.Variable, variable))
+                if (expression is HDeref dereference && Names(dereference.Pointer))
                 {
-                    if (pointer.Type?.Key != variable.Type.Key || dereference.Type?.Key != reference.ElementType.Key) valid = false;
+                    if (!ReadThrough(dereference)) valid = false;
                     readThrough++;
                 }
                 if (expression is HField { Object: HLocal owner } field && ReferenceEquals(owner.Variable, variable))
@@ -92,7 +150,7 @@ public sealed partial class HirBuilder
                 }
                 if (expression is HAddressOf taken && Names(taken.Target)) valid = false;
                 if (expression is HOpaque or HIndirectCall && Names(expression)) valid = false;
-                if (expression is HCall call && (Names(call.This) ||
+                if (expression is HCall call && (!Receiver(call) ||
                     !ValueArguments(call.Method, call.DeclaringType, call.MethodArguments, call.Arguments))) valid = false;
                 if (expression is HNewObject creation &&
                     !ValueArguments(creation.Constructor, creation.DeclaringType, [], creation.Arguments)) valid = false;
@@ -100,7 +158,7 @@ public sealed partial class HirBuilder
             if (!valid || named != readThrough + (definition ? 1 : 0)) return false;
             if (readThrough != 0) { mentions.Add(statement); used += readThrough; }
         }
-        if (assignments < 2 || used == 0) return false;
+        if (used == 0) return false;
 
         var all = method.Blocks.ToHashSet();
         var predecessors = method.Blocks.ToDictionary(block => block, _ => new HashSet<HBlock>());
