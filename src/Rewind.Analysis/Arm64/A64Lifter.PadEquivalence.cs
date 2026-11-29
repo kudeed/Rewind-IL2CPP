@@ -76,6 +76,16 @@ public sealed partial class A64Lifter
             {
                 A64Block aRaw = rawOf[left.Block], bRaw = rawOf[right.Block];
                 A64Instruction a = aRaw.Instructions[left.Index], b = bRaw.Instructions[right.Index];
+                if (!PadSameInstruction(a, b) || PadReadsWrites(a, out var initialReads, out _) && initialReads.Overlaps(unequal))
+                {
+                    // Register allocation can leave a dead scratch setup in just one landing pad. It is
+                    // not an observable transition: prove every written register is overwritten before
+                    // any read on that pad's complete continuation, then align the remaining effects.
+                    if (PadDeadRegisterSetup(a, left with { Index = left.Index + 1 }, rawOf))
+                        return Compare(left with { Index = left.Index + 1 }, right, unequal);
+                    if (PadDeadRegisterSetup(b, right with { Index = right.Index + 1 }, rawOf))
+                        return Compare(left, right with { Index = right.Index + 1 }, unequal);
+                }
                 if (PadBranch(a, out uint aTest, out bool aInverse) || PadBranch(b, out _, out _))
                 {
                     if (!PadBranch(a, out aTest, out aInverse) || !PadBranch(b, out uint bTest, out bool bInverse) ||
@@ -113,6 +123,18 @@ public sealed partial class A64Lifter
         // No unmatched private effects may hide behind a successfully compared partial prefix.
         return primaryReach.Except(alternateReach).All(leftSeen.Contains) &&
                alternateReach.Except(primaryReach).All(rightSeen.Contains);
+    }
+
+    private bool PadDeadRegisterSetup(A64Instruction instruction, PadPosition after, Dictionary<Block, A64Block> rawOf)
+    {
+        // No memory access, call, division, vector operation or SP adjustment is discarded. NZCV is a
+        // register too: a flag-setting integer instruction is dead only when no later branch observes it.
+        if (instruction.Op is not (A64Op.Adr or A64Op.Adrp or A64Op.MovZ or A64Op.MovN or A64Op.MovK or
+            A64Op.AddImm or A64Op.SubImm or A64Op.AndImm or A64Op.OrrImm or A64Op.EorImm or
+            A64Op.AddReg or A64Op.SubReg or A64Op.And or A64Op.Orr or A64Op.Eor) ||
+            !PadReadsWrites(instruction, out _, out var writes) || writes.Count == 0 || writes.Contains(VarSp))
+            return false;
+        return PadJoinReadsAreEqual(after, writes, rawOf);
     }
 
     /// <summary>True only if the common code overwrites every differing live-in before observing it.</summary>
