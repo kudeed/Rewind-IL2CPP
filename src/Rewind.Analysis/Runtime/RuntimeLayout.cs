@@ -306,7 +306,7 @@ public sealed class KlassLayout
 /// The runtime's table of well-known classes (il2cpp_defaults). Generated code reads classes such as
 /// System.Int32 from fixed slots of this table instead of going through a metadata usage slot.
 /// </summary>
-public sealed class DefaultsTable
+public sealed partial class DefaultsTable
 {
     /// <summary>Slot address to the type whose class pointer the slot holds.</summary>
     public Dictionary<ulong, TypeDef> Slots { get; } = [];
@@ -428,6 +428,7 @@ public sealed class DefaultsTable
                     if (constant[r] != null && Arm64.A64Cfg.Writes(ins, r)) constant[r] = null;
             }
         }
+        LocateArm64FromName(model, table);
         return table;
     }
 
