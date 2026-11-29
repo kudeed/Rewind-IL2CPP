@@ -1086,6 +1086,16 @@ public sealed partial class HirBuilder
                 offset += past;
             }
             else s = Eval(node);
+            // An aggregate passed or returned in integer registers keeps each word as its fields. A word
+            // that is exactly one complete, already typed pointer/reference is still that address. Do not
+            // reinterpret partial fields, packed words, padding or numeric bits as a pointer, and keep the
+            // original parts and expression intact for all other consumers of this register.
+            if (s is SParts parts && node.Type.IsInt() && node.Type.Bytes() == _ptr &&
+                parts.Size == _ptr && parts.Parts.Count == 1 &&
+                parts.Parts[0] is { Offset: 0, Size: var width, Value: var whole } && width == _ptr &&
+                whole.Type is { } wholeType && (wholeType is PointerSig or ByRefSig || IsReference(wholeType)) &&
+                UnusedReceiverProof.ClosedSignature(wholeType))
+                s = new SVal(whole);
             if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
             baseNode = node;
             baseSem = s;
@@ -1828,6 +1838,7 @@ public sealed partial class HirBuilder
                         ReplicatedPlace(e, type, kept, (int)a.Offset, size) is { } typed)
                         return typed;
                 }
+                if (PointerStructPart(a, e, pointer, size) is { } part) return part;
                 HExpr p = e;
                 if (a.Index != null)
                 {

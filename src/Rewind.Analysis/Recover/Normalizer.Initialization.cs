@@ -6,10 +6,13 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class Normalizer
 {
+    private Cfg? _initializationCfg;
+
     // This runs while the original initializer calls are still present. A loop-carried address or one
     // is not yet a literal when RemoveInitFlagStores runs; later scalar cleanup exposes it too late.
     private void NormalizeInitializationGuards()
     {
+        _initializationCfg = null;
         foreach (Block guard in _fn.Blocks)
         {
             if (guard.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || guard.Succs.Count != 2 ||
@@ -22,7 +25,7 @@ public sealed partial class Normalizer
                 program.Model.Image.SectionAt(flag) is { IsWritable: true, IsExecutable: false } section &&
                 (section.Flags & SectionFlags.ZeroFill) != 0 && program.Model.Image.IsMapped(flag, 1) &&
                 program.Model.Image.U8(flag) == 0 && program.Model.ResolveUsageSlot(flag) == null &&
-                MetadataInitializationPath(slow, ready, flag, out List<Node> stores))
+                MetadataInitializationPath(guard, slow, ready, flag, out List<Node> stores))
             {
                 foreach (Node store in stores) store.Dead = true;
                 proved = true;
@@ -32,7 +35,7 @@ public sealed partial class Normalizer
             {
                 // Bit zero is initialized_and_no_error. Do not replace the whole packed flag load:
                 // other consumers may inspect unrelated bits, including the next byte of an LDRH.
-                proved = ClassInitializationPath(slow, ready, address.In[0]);
+                proved = ClassInitializationPath(guard, slow, ready, address.In[0]);
             }
             if (!proved) continue;
             // This proof is about this control-flow use. A shared comparison may have other consumers.
@@ -74,7 +77,7 @@ public sealed partial class Normalizer
         return value;
     }
 
-    private bool MetadataInitializationPath(Block slow, Block ready, ulong flag, out List<Node> stores)
+    private bool MetadataInitializationPath(Block guard, Block slow, Block ready, ulong flag, out List<Node> stores)
     {
         stores = [];
         bool initializer = false;
@@ -89,7 +92,7 @@ public sealed partial class Normalizer
                 if (node.Op == Op.Load)
                 {
                     // The compiler may reload a read-only GOT entry to obtain the metadata slot address.
-                    if (!InvariantInteger(node, out _)) return false;
+                    if (!InvariantInteger(node, out _) && !InitializedPrivateStackRead(node, guard)) return false;
                 }
                 else if (node.Op == Op.Store && node.In.Length == 2 && node.In[1].Type == VT.I8 &&
                     InvariantInteger(node.In[0], out ulong destination) && destination == flag &&
@@ -105,7 +108,7 @@ public sealed partial class Normalizer
         return initializer && stores.Count != 0;
     }
 
-    private bool ClassInitializationPath(Block slow, Block ready, Node klass)
+    private bool ClassInitializationPath(Block guard, Block slow, Block ready, Node klass)
     {
         bool initialized = false;
         var seen = new HashSet<Block>();
@@ -120,6 +123,7 @@ public sealed partial class Normalizer
                 {
                     if (InvariantInteger(node, out _)) continue;
                     if (node.Type == VT.I64 && InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot)) continue;
+                    if (InitializedPrivateStackRead(node, guard)) continue;
                     return false;
                 }
                 if (initialized || HelperOf(node) != HelperKind.ClassInitSlow || IntArg(node, 0) is not { } argument ||
@@ -128,6 +132,48 @@ public sealed partial class Normalizer
             }
         }
         return initialized;
+    }
+
+    private bool InitializedPrivateStackRead(Node load, Block guard)
+    {
+        int width = load.Type.Bytes();
+        if (load.Op != Op.Load || load.In.Length != 1 || width is not (1 or 2 or 4 or 8) ||
+            !InitializationStackOffset(load.In[0], out long start) || start >= 0 || start + width > 0) return false;
+        Cfg cfg = _initializationCfg ??= new Cfg(_fn);
+        if (!cfg.IsReachable(guard)) return false;
+        // A complete explicit store dominating the guard proves these private frame bytes are mapped.
+        // This does not forward the stored value or assume it is unchanged. Only the non-observable
+        // reload is admitted to an otherwise proved initializer path; ordinary stores/calls still fail.
+        foreach (Block block in _fn.Blocks)
+        {
+            if (!cfg.Dominates(block, guard)) continue;
+            foreach (Node store in block.Nodes)
+            {
+                if (store.Dead || store.Op != Op.Store || store.In.Length != 2 || store.Aux is HandlerSave ||
+                    !InitializationStackOffset(store.In[0], out long from)) continue;
+                int stored = store.In[1].Type.Bytes();
+                if (stored is not (1 or 2 or 4 or 8) || from >= 0 || from + stored > 0) continue;
+                if (from <= start && start + width <= from + stored) return true;
+            }
+        }
+        return false;
+    }
+
+    private bool InitializationStackOffset(Node address, out long offset)
+    {
+        offset = 0;
+        if (!_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp)) return false;
+        for (int depth = 0; depth < 8; depth++)
+        {
+            address = Resolve(address);
+            if (ReferenceEquals(address, sp)) return offset is > -0x4000000 and < 0;
+            if (address.Op is not (Op.Add or Op.Sub) || address.In.Length != 2 || !address.In[1].IsConst) return false;
+            long part = IrBuilder.SImm(address.In[1]);
+            if (part is < -0x4000000 or > 0x4000000) return false;
+            offset += address.Op == Op.Add ? part : -part;
+            address = address.In[0];
+        }
+        return false;
     }
 
     // A direct self phi preserves a constant supplied on a real incoming edge. Arithmetic through a cycle,
