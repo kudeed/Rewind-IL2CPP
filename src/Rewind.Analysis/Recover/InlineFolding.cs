@@ -1117,7 +1117,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HSelect s:
                     return site is HSelect ss && Expression(s.Condition, ss.Condition) && Expression(s.WhenTrue, ss.WhenTrue) && Expression(s.WhenFalse, ss.WhenFalse);
                 case HTypeExpr t:
-                    return site is HTypeExpr st && t.Op == st.Op && t.Op != HTypeOp.Allocate && Types(t.Target, st.Target) && Expression(t.Operand, st.Operand);
+                    return site is HTypeExpr st && t.Op == st.Op && t.Op is not (HTypeOp.Allocate or HTypeOp.StackAlloc) && Types(t.Target, st.Target) && Expression(t.Operand, st.Operand);
                 case HCall call:
                     return site is HCall sc4 &&
                            (ReferenceEquals(call.Method, sc4.Method) ||

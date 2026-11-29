@@ -990,6 +990,7 @@ public sealed partial class HirBuilder
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
+        PlanDynamicByteBuffers();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -1915,6 +1916,7 @@ public sealed partial class HirBuilder
                     break; // given a meaning when its call is processed
                 default:
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
+                    if (EmitDynamicByteBuffer(n)) break;
                     if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
                     if (_materialize.Contains(n)) Materialize(n);
                     break;

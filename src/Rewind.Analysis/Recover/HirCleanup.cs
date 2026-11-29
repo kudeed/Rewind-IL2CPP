@@ -26,7 +26,7 @@ public static class HirCleanup
             case HBinary x: return x.Op == ((HBinary)b).Op && Same(x.Left, ((HBinary)b).Left) && Same(x.Right, ((HBinary)b).Right);
             case HCompare x: return x.Op == ((HCompare)b).Op && Same(x.Left, ((HCompare)b).Left) && Same(x.Right, ((HCompare)b).Right);
             case HConv x: return x.Kind == ((HConv)b).Kind && Same(x.Operand, ((HConv)b).Operand);
-            case HTypeExpr x: return x.Op != HTypeOp.Allocate && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && Same(x.Operand, ((HTypeExpr)b).Operand);
+            case HTypeExpr x: return x.Op is not (HTypeOp.Allocate or HTypeOp.StackAlloc) && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && Same(x.Operand, ((HTypeExpr)b).Operand);
             case HDeref x: return Same(x.Pointer, ((HDeref)b).Pointer);
             case HAddressOf x: return Same(x.Target, ((HAddressOf)b).Target);
             default: return false; // calls and allocations are never "the same"

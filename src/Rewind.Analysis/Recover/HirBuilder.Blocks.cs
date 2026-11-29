@@ -313,6 +313,7 @@ public sealed partial class HirBuilder
     private bool TryEmitBlockOp(Node call)
     {
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
+        if (_dynamicByteClears.Contains(call)) return true; // proved first initialization of this localloc buffer
         if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
         if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
         int size = op.Bytes;
