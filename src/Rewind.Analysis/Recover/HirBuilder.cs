@@ -1016,6 +1016,7 @@ public sealed partial class HirBuilder
         PlanMemoryAddressSplits();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanMethodInfoInvokers();
+        PlanStructuredCleanupFrames();
         PlanUncheckedDelegateViews();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
