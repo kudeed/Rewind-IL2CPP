@@ -210,6 +210,7 @@ public sealed partial class HirBuilder
         return expression switch
         {
             HConst or HLocal or HArg => true,
+            HAddressOf address => StableStorageAddress(address.Target, depth + 1),
             HUnary unary => Child(unary.Operand),
             HBinary { Op: HBinaryOp.Div or HBinaryOp.DivUn, Right: HConst { Value: long divisor } } quotient
                 when divisor > 0 => Child(quotient.Left), // exact-index quotient: no zero or signed -1 divisor

@@ -10,7 +10,7 @@ public sealed partial class HirBuilder
     /// Storage whose width and field offsets do not depend on an owned generic value's runtime layout.
     /// T* and references occupy a pointer; an inline T is deliberately not proved by reference sharing.
     /// </summary>
-    private bool RuntimeIndependentStorage(TypeSig type)
+    private bool RuntimeIndependentStorage(TypeSig type, bool unmanaged = false)
     {
         var visiting = new HashSet<TypeSig>();
         return Known(type, 0);
@@ -20,6 +20,8 @@ public sealed partial class HirBuilder
             if (depth > 32 || !Nameable(current) || Open(current) || current is GenericParamSig or OpaqueSig ||
                 current is TypeDefSig { Definition.IsGenericDefinition: true } ||
                 _p.Layouts.SizeOf(current) is not { Known: true, Size: > 0 }) return false;
+            if (unmanaged && (IsReference(current) || current is ByRefSig or SzArraySig or ArraySig ||
+                current is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.TypedByRef })) return false;
             if (current is PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig ||
                 current.Definition is { IsValueType: false }) return true;
             if (current.Definition is not { } owner) return false;

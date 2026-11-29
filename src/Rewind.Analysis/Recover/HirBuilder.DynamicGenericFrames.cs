@@ -170,6 +170,7 @@ public sealed partial class HirBuilder
         if (RuntimeStaticFieldProjection(address) is { Type: { } staticType }) return staticType;
         if (_sem.TryGetValue(address, out Sem? bound))
         {
+            if (bound is SArrayAddress array && DeferredArrayPlace(array, -1) is PLocation element) return element.Type;
             if (bound is SRef reference) return reference.Type;
             if (bound is SVal { Type: ByRefSig byRef }) return byRef.ElementType;
             if (bound is SVal { Type: PointerSig pointer }) return pointer.ElementType;

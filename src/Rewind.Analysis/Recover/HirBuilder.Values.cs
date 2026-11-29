@@ -1691,9 +1691,17 @@ public sealed partial class HirBuilder
             {
                 if (RuntimeArrayReferencePlace(r, a, size) is { } runtimeElement) return runtimeElement;
                 if (a.Index != null)
-                    return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
-                        : new PUnknown("indexed access through a reference");
+                {
+                    if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
+                    return r.Location is HDeref
+                        ? ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size)
+                            ?? new PUnknown("indexed access through a reference")
+                        : new PUnknown("indexed reference has no proved contiguous storage");
+                }
                 var (refSize, _, refKnown) = _p.Layouts.SizeOf(r.Type);
+                if (r.Location is HDeref && !IsStructType(r.Type) && (a.Offset != 0 || refKnown && size > 0 && size != refSize) &&
+                    ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size) is { } bytes)
+                    return bytes;
                 if (_abi.UsesFullGenericSharing && size >= 0 && r.Type.ContainsGenericParameter && !refKnown)
                     return new PUnknown("fixed-width access to a runtime-sized generic value");
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
@@ -1876,6 +1884,9 @@ public sealed partial class HirBuilder
             case ByRefSig byRef:
             {
                 var target = new HDeref(e) { Type = byRef.ElementType };
+                if (a.Index != null && !NoFixedBuffers && FixedBufferPlace(target, byRef.ElementType, a, size) is { } fixedElement)
+                    return fixedElement;
+                if (ReferenceBytesPlace(a, e, byRef.ElementType, size) is { } bytes) return bytes;
                 bool isStruct = byRef.ElementType.Definition is { IsValueType: true, IsEnum: false } && byRef.ElementType is not PrimitiveSig;
                 if (a.Index == null && a.Offset == 0 && !isStruct) return new PLocation(target, byRef.ElementType);
                 if (a.Index == null && isStruct) return FieldPlace(target, byRef.ElementType, (int)a.Offset, size);

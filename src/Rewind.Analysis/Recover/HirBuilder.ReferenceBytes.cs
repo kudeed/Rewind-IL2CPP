@@ -1,0 +1,137 @@
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Model;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    private bool RuntimeReferenceElementOffset(AddressParts address, TypeSig type)
+    {
+        if (address.Offset != 0) return false;
+        if (address.Index == null) return true;
+        if (address.Scale is > 0 and <= uint.MaxValue && RuntimeSizeOf(address.Index) is { } stride && stride.Key == type.Key)
+            return true;
+        if (address.Scale != 1 || address.Index is not { Op: Op.Mul, Type: VT.I64, In.Length: 2 } product) return false;
+        for (int side = 0; side < 2; side++)
+        {
+            if (RuntimeSizeOf(product.In[side]) is not { } size || size.Key != type.Key) continue;
+            Node index = product.In[1 - side];
+            // sizeof is uint32; these signed/unsigned 32-bit indices cannot overflow its 64-bit product.
+            if (index.Op is Op.ZExt or Op.SExt && index.Type == VT.I64 && index.In[0].Type == VT.I32) return true;
+            if (index.IsConst && IrBuilder.SImm(index) is >= int.MinValue and <= uint.MaxValue) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Exact byte arithmetic on an already established managed reference. Keep a managed byref on the
+    /// IL stack, so an interior reference remains visible to the GC; never turn it into a native integer.
+    /// </summary>
+    private Place? ReferenceBytesPlace(AddressParts parts, HExpr pointer, TypeSig type, int size)
+    {
+        if (_ptr != 8) return null;
+        if (!Nameable(type) || Open(type) || type.IsVoid || type is ByRefSig or OpaqueSig ||
+            type is TypeDefSig { Definition.IsGenericDefinition: true })
+            return new PUnknown("reference element type is not available");
+        TypeSig reference = _m.Sigs.ByRef(type);
+        HExpr ByteAddress(long offset)
+        {
+            HExpr address = pointer;
+            if (parts.Index != null)
+            {
+                HExpr bytes = new HConv(HConvKind.I, IntValue(parts.Index)) { Type = _nint };
+                if (parts.Scale != 1) bytes = new HBinary(HBinaryOp.Mul, bytes, new HConst(parts.Scale, _nint)) { Type = _nint };
+                address = new HBinary(HBinaryOp.Add, address, bytes) { Type = reference };
+            }
+            if (offset != 0) address = new HBinary(HBinaryOp.Add, address, new HConst(offset, _nint)) { Type = reference };
+            return address;
+        }
+
+        bool fixedLayout = (!type.ContainsGenericParameter || RuntimeIndependentStorage(type)) &&
+            _p.Layouts.SizeOf(type) is { Known: true, Size: > 0 };
+        if (!fixedLayout)
+        {
+            if (parts.Base is { } runtimeSource && ReferenceNamesLocalStorage(runtimeSource, [], 0) &&
+                (parts.Index != null || parts.Offset != 0))
+                return new PUnknown("runtime-sized local reference has no proved contiguous storage");
+            return size < 0 && RuntimeSizeType(type) && RuntimeReferenceElementOffset(parts, type)
+                ? new PLocation(new HDeref(ByteAddress(0)) { Type = type }, type)
+                : new PUnknown("fixed-width or unproved offset through a runtime-sized reference");
+        }
+        int width = _p.Layouts.SizeOf(type).Size;
+        if (parts.Base is { } source && ReferenceNamesLocalStorage(source, [], 0) &&
+            (parts.Index != null || parts.Offset < 0 || parts.Offset >= width || size > 0 && parts.Offset + size > width))
+            return new PUnknown("reference access exceeds its proved local storage");
+        bool aligned = parts.Index == null || parts.Scale > 0 && parts.Scale % width == 0;
+        if (!aligned && parts.Index != null && parts.Scale > 0)
+        {
+            long missing = width / Gcd(width, parts.Scale);
+            aligned = AlwaysMultiple(parts.Index, missing, false, [], 0);
+        }
+        if (aligned)
+        {
+            long inside = parts.Offset % width;
+            if (inside < 0) inside += width;
+            if (inside == 0 && (size < 0 || size == width))
+                return new PLocation(new HDeref(ByteAddress(parts.Offset)) { Type = type }, type);
+            if (IsStructType(type) && (size < 0 || inside + size <= width))
+            {
+                var owner = new HDeref(ByteAddress(unchecked(parts.Offset - inside))) { Type = type };
+                if (FieldPlace(owner, type, (int)inside, size) is PLocation field &&
+                    (size < 0 || _p.Layouts.SizeOf(field.Type) is { Known: true } fieldSize && fieldSize.Size == size)) return field;
+            }
+        }
+        // A raw width is justified only by independently known unmanaged storage. A partial managed
+        // reference or unknown T must not become integer bits, nor acquire a guessed whole-value type.
+        if (!RuntimeIndependentStorage(type, unmanaged: true) || size >= 0 && size is not (1 or 2 or 4 or 8))
+            return new PUnknown("reference byte access has no exact typed or unmanaged view");
+        TypeSig scalar = size < 0 ? _byte : TypeForBits(VTExtensions.IntOfBytes(size));
+        HExpr view = new HBinary(HBinaryOp.Add, ByteAddress(parts.Offset), new HConst(0L, _nint))
+            { Type = _m.Sigs.ByRef(scalar) };
+        return new PLocation(new HDeref(view) { Type = scalar }, scalar);
+    }
+
+    private bool ReferenceNamesLocalStorage(Node node, HashSet<Node> visited, int depth)
+    {
+        if (depth > 32) return true;
+        if (!visited.Add(node)) return false;
+        if (_sem.TryGetValue(node, out Sem? meaning))
+        {
+            if (meaning is SRef { Location: HLocal or HArg } || meaning is SFrame) return true;
+            if (meaning is SVal { Expr: HLocal local } && MergedAddressVariables.Contains(local.Variable)) return true;
+            if (meaning is SRef { Location: HDeref { Pointer: HArg } } || meaning is SVal { Expr: HArg }) return false;
+            if (meaning is SVal { Type: not (ByRefSig or PointerSig) }) return false;
+        }
+        if (_refLoads.TryGetValue(node, out Node? original)) return ReferenceNamesLocalStorage(original, visited, depth + 1);
+        if (IsFrameAddress(node, out _)) return true;
+        if (node.Op == Op.Load && node.In.Length == 1) return IsFrameAddress(node.In[0], out _);
+        if (node.Op is Op.Phi or Op.Add or Op.Sub)
+            foreach (Node input in node.In)
+                if (ReferenceNamesLocalStorage(input, visited, depth + 1)) return true;
+        return false;
+    }
+
+    // Taking the address of a local/argument, including its inline value-type fields, performs no
+    // null/bounds/static-initializer check. Array elements and fields of reference objects do not qualify.
+    private bool StableStorageAddress(HExpr location, int depth)
+    {
+        if (depth > 32) return false;
+        bool InlineSlot(HExpr value, int level) => level <= 32 && (value switch
+        {
+            HLocal => true,
+            HArg { Index: >= 0 } => true,
+            HField { Object: { } owner } when IsStructType(owner.Type) => InlineSlot(owner, level + 1),
+            _ => false,
+        });
+        return location switch
+        {
+            HLocal or HArg => true,
+            HField { Object: { } owner } when IsStructType(owner.Type) => InlineSlot(owner, depth + 1),
+            // &*p emits p itself. A field reached through *p or a possibly-null struct receiver is not
+            // admitted by InlineSlot: forming that field address could otherwise observe null early.
+            HDeref dereference => AddressIngredient(dereference.Pointer, depth + 1),
+            _ => false,
+        };
+    }
+}
