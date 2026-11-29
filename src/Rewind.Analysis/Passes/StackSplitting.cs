@@ -364,6 +364,7 @@ public static class StackSplitting
                 .ToDictionary(g => g.Key, g => g.OrderBy(a => a.Path != null ? int.MaxValue : a.Where.Block!.Nodes.IndexOf(a.Where)).ToList());
             var cfg = new Cfg(fn);
             var outSets = new Dictionary<Block, HashSet<int>[]>();
+            var entrySets = new Dictionary<Block, HashSet<int>[]>();
             HashSet<int>[] In(Block b)
             {
                 var sets = new HashSet<int>[pieces];
@@ -377,6 +378,12 @@ public static class StackSplitting
                     foreach (Block inside in fn.Blocks)
                     {
                         if (!fn.IsProtectedBy(inside, region)) continue;
+                        // A write-only call establishes its whole output only on normal return.
+                        // An exception can expose incoming bytes beside any prefix it wrote. Keep
+                        // the block's entering definitions as well as all its writes: a handler
+                        // that observes either version must still tie those lifetimes together.
+                        if (entrySets.TryGetValue(inside, out HashSet<int>[]? entering))
+                            for (int p = 0; p < pieces; p++) sets[p].UnionWith(entering[p]);
                         if (outSets.TryGetValue(inside, out HashSet<int>[]? o))
                             for (int p = 0; p < pieces; p++) sets[p].UnionWith(o[p]);
                         if (!byBlock.TryGetValue(inside, out List<Access>? written)) continue;
@@ -406,6 +413,12 @@ public static class StackSplitting
                 foreach (Block b in cfg.ReversePostOrder)
                 {
                     HashSet<int>[] sets = In(b);
+                    if (!entrySets.TryGetValue(b, out HashSet<int>[]? before) ||
+                        !Enumerable.Range(0, pieces).All(p => before[p].SetEquals(sets[p])))
+                    {
+                        entrySets[b] = sets.Select(set => new HashSet<int>(set)).ToArray();
+                        changed = true;
+                    }
                     if (byBlock.TryGetValue(b, out List<Access>? list))
                         foreach (Access a in list) Step(a, sets, record: false);
                     if (!outSets.TryGetValue(b, out HashSet<int>[]? old) || !Enumerable.Range(0, pieces).All(p => old[p].SetEquals(sets[p])))

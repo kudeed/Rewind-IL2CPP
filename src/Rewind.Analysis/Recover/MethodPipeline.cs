@@ -1682,9 +1682,10 @@ public sealed partial class MethodPipeline
 
     private bool WritesOnly(Node call, int inputIndex, HirBuilder built)
     {
-        if (!Chosen(built, call, inputIndex, out MethodDef method, out _, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
+        if (!Chosen(built, call, inputIndex, out MethodDef method, out MethodAbi abi, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
         return p.Role == ParamRole.ReturnBuffer ||
-               (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut);
+               (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut) ||
+               (p.Role == ParamRole.This && ConstructorWritesReceiver(call, inputIndex, method, abi, built));
     }
 
     /// <param name="asObject">Set when every method the call may reach takes an object reference in that position.</param>
