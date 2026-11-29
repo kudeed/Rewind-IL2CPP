@@ -18,7 +18,7 @@ public sealed partial class HirBuilder
             method.DeclaringType.IsInterface || classes.Length == 0 ||
             classes.Length != method.DeclaringType.GenericParameters.Length ||
             classes.Any(type => !IsReference(type) || !UnusedReceiverProof.ClosedSignature(type)) ||
-            methods.Any(type => !UnusedReceiverProof.ClosedSignature(type)) || !original.Known ||
+            method.GenericParameters.Length != 0 || methods.Length != 0 || !original.Known ||
             original.UsesFullGenericSharing ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info || info.Target != inst.Address ||
             !ReferenceEquals(inst.Method, method) ||
