@@ -12,16 +12,18 @@ public sealed partial class HirBuilder
     private readonly Dictionary<Node, TypeSig> _runtimeSizeTypes = [];
 
     /// <summary>
-    /// The exact managed value whose size this node denotes. Only the proved uint32 stack_slot_size load
-    /// and its lossless unsigned widening qualify; a guessed layout, signed cast or arithmetic does not.
+    /// The exact managed value whose size this node denotes. The metadata word and lossless widening
+    /// qualify; signed widening additionally needs an independent positive int32 range proof.
     /// </summary>
     private TypeSig? RuntimeSizeOf(Node size)
     {
         Node original = size;
-        if (original.Op == Op.ZExt && original.Type == VT.I64 && original.In.Length == 1 && original.In[0].Type == VT.I32)
+        bool signed = original.Op == Op.SExt;
+        if (original.Op is Op.ZExt or Op.SExt && original.Type == VT.I64 && original.In.Length == 1 && original.In[0].Type == VT.I32)
             original = original.In[0];
         if (original.Op != Op.Load || original.Type != VT.I32 || original.In.Length != 1) return null;
-        if (_runtimeSizeTypes.TryGetValue(original, out TypeSig? known)) return known;
+        TypeSig? Proved(TypeSig type) => !signed || RuntimeSignedSizeIsPositive(original, size, type) ? type : null;
+        if (_runtimeSizeTypes.TryGetValue(original, out TypeSig? known)) return Proved(known);
         // The same immutable descriptor proof is available before block translation. Do not Eval an
         // arbitrary load just to ask what its size means: planning must not read mutable program state.
         if (original.Dead || !MetadataAddress(original.In[0], out Node? basis, out long offset)) return null;
@@ -29,13 +31,40 @@ public sealed partial class HirBuilder
         var address = new AddressParts(basis, meaning, offset, null, 0);
         if (meaning is SKlass klass)
         {
-            if (RuntimeStackSize(original, address, klass.Type) != null) return klass.Type;
+            if (RuntimeStackSize(original, address, klass.Type) != null) return Proved(klass.Type);
             if (klass.Type is SzArraySig array &&
-                RuntimeTypeSizeRead(original, address, array.ElementType, _p.Klass.ElementSize) != null) return array.ElementType;
+                RuntimeTypeSizeRead(original, address, array.ElementType, _p.Klass.ElementSize) != null) return Proved(array.ElementType);
         }
         if (meaning is SObjKlass arrayClass && RuntimeArrayElementSize(original, address, arrayClass) != null)
-            return _runtimeSizeTypes[original];
+            return Proved(_runtimeSizeTypes[original]);
         return null;
+    }
+
+    // LDRSW reads an int32 bit pattern, not a uint32 value. A valid small closed layout or a proved
+    // reference slot has its high bit clear. For an unknown generic value layout, require a native
+    // strictly-positive signed test of this very metadata read before the widening definition. Do not
+    // erase the sign extension merely because the descriptor names some T.
+    private bool RuntimeSignedSizeIsPositive(Node read, Node widened, TypeSig type)
+    {
+        if (_p.Layouts.SizeOf(type) is { Known: true, Size: > 0 } || InvokerReferenceType(type)) return true;
+        if (widened.Block == null) return false;
+        bool SignedWord(Node node) => ReferenceEquals(node, read) || node is { Op: Op.SExt, Type: VT.I64, In.Length: 1 } &&
+            ReferenceEquals(node.In[0], read);
+        foreach (Block block in _fn.Blocks)
+        {
+            if (ReferenceEquals(block, widened.Block) || !_cfg.IsReachable(block) ||
+                block.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || block.Succs.Count != 2 ||
+                ReferenceEquals(block.Succs[0], block.Succs[1]) ||
+                branch.In[0] is not { In.Length: 2 } comparison) continue;
+            int way;
+            if (comparison.Op == Op.CmpLtS && comparison.In[0].IsConstValue(0) && SignedWord(comparison.In[1])) way = 0;
+            else if (comparison.Op == Op.CmpLeS && SignedWord(comparison.In[0]) && comparison.In[1].IsConstValue(0)) way = 1;
+            else continue;
+            Block positive = block.Succs[way];
+            if (positive.Preds.Count == 1 && ReferenceEquals(positive.Preds[0], block) &&
+                _cfg.Dominates(positive, widened.Block)) return true;
+        }
+        return false;
     }
 
     /// <summary>Either an exact closed layout size, or sizeof of this very type, including an owned T.</summary>

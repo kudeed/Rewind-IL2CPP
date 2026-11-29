@@ -106,7 +106,7 @@ public sealed partial class HirBuilder
             Node stride = product.In[side], index = product.In[1 - side];
             if (stride.Type != VT.I64 || index.Type != VT.I64 ||
                 RuntimeSizeOf(stride) is not { } sized || sized.Key != elementType.Key) continue;
-            Node sizeRead = stride.Op == Op.ZExt ? stride.In[0] : stride;
+            Node sizeRead = stride.Op is Op.ZExt or Op.SExt ? stride.In[0] : stride;
             Node? guardedArray = arrayNode;
             if (guardedArray == null && _runtimeArraySizeOwners.TryGetValue(sizeRead, out Node? owner) &&
                 _sem.TryGetValue(owner, out Sem? meaning) && meaning is SVal original &&
