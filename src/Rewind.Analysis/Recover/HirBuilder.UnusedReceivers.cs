@@ -253,7 +253,10 @@ public sealed partial class HirBuilder
 
         // Even an HLocal can still hold deferred phi bookkeeping. Commit that read before replacing it;
         // Eval avoids manufacturing integer bits from a SHalf whose already-materialized whole is a struct.
-        if (old != null && (atom || effect)) _ = Eval(old);
+        // A metadata/empty merge captured only as this by this already-proved call has no managed data
+        // read to commit. Leave any earlier real phi reads intact; SettlePhis decides whether its copies stay.
+        bool unreadMetadataPhi = old != null && atom && UnusedMetadataReceiverPhi(old, call, position);
+        if (old != null && (atom || effect) && !unreadMetadataPhi) _ = Eval(old);
         // Keep a pending call/allocation before the managed arguments, exactly where evaluating the old
         // receiver would have executed it. Already materialized atoms need no extra evaluation statement.
         if (effect) Emit(new HEval(Value(old!)), call.Addr);
@@ -262,6 +265,45 @@ public sealed partial class HirBuilder
         receiver = new HArg(-1) { Type = expected };
         direct = true;
         return true;
+    }
+
+    private bool UnusedMetadataReceiverPhi(Node phi, Node call, int position)
+    {
+        if (phi.Op != Op.Phi || phi.Type != VT.I64 || call.Aux is not CallInfo info ||
+            info.Slots.Count != call.In.Length || !_uses.TryGetValue(phi, out List<Node>? uses) ||
+            uses.Count == 0 || uses.Any(user => !ReferenceEquals(user, call))) return false;
+        int register = _fn.Regs.IntRegisterOf(position);
+        if (register < 0 || register >= _fn.Regs.IntArgs.Length) return false;
+        int occurrences = 0;
+        for (int i = 0; i < call.In.Length; i++)
+            if (ReferenceEquals(call.In[i], phi))
+            {
+                if (info.Slots[i] is not { Kind: ArgSlotKind.IntReg } slot || slot.Index != _fn.Regs.IntArgs[register]) return false;
+                occurrences++;
+            }
+        if (occurrences != 1) return false;
+
+        bool metadata = false;
+        int budget = 32;
+        var open = new HashSet<Node>();
+        bool EmptyOrMetadata(Node value)
+        {
+            if (--budget < 0 || value.Type != VT.I64) return false;
+            if (value.Op == Op.Undef || value.IsConstValue(0)) return true;
+            if (value.Op == Op.SlotValue && Peek(value) is SKlass klass &&
+                UnusedReceiverProof.ClosedSignature(klass.Type) &&
+                _m.ResolveUsageSlot(value.UImm) is { Kind: UsageKind.TypeInfo, Type: { } type } && ReferenceEquals(type, klass.Type))
+            {
+                metadata = true;
+                return true;
+            }
+            if (value.Op != Op.Phi || value.Block == null || value.In.Length < 2 ||
+                value.In.Length != value.Block.Preds.Count || !open.Add(value)) return false;
+            bool result = value.In.All(EmptyOrMetadata);
+            open.Remove(value);
+            return result;
+        }
+        return EmptyOrMetadata(phi) && metadata;
     }
 
     private bool OwnReceiverHasClosedBase(TypeSig expected)

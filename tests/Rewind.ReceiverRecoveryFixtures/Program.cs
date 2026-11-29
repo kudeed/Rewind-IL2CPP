@@ -40,7 +40,7 @@ internal static class Program
                 case "--group": selected.UnionWith(args[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries)); break;
                 case "--journal": journal = args[i + 1]; break;
                 case "--report": report = args[i + 1]; break;
-                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics,metadata-derived-delta,forwarded-receiver-delta --journal file.jsonl --report file.json");
+                default: throw new ArgumentException("Use --group raw-proof,receiver-selection,call-semantics,metadata-derived-delta,forwarded-receiver-delta,metadata-phi-delta --journal file.jsonl --report file.json");
             }
         }
         if (journal == null) throw new ArgumentException("--journal is required; successful groups are never rerun for the same binaries/fixture.");
@@ -55,7 +55,8 @@ internal static class Program
         var groups = new (string Id, Action Run)[]
         {
             ("raw-proof", RawProof), ("receiver-selection", ReceiverSelection), ("call-semantics", CallSemantics),
-            ("metadata-derived-delta", MetadataDerivedDelta), ("forwarded-receiver-delta", ForwardedReceiverDelta)
+            ("metadata-derived-delta", MetadataDerivedDelta), ("forwarded-receiver-delta", ForwardedReceiverDelta),
+            ("metadata-phi-delta", MetadataPhiDelta)
         };
         if (selected.Except(groups.Select(g => g.Id)).Any()) throw new ArgumentException("Unknown group");
         var passed = new HashSet<string>();
@@ -253,6 +254,111 @@ internal static class Program
             HCall result = hb.Statements.OfType<HEval>().Select(e => e.Expression).OfType<HCall>().Last();
             return (h, hb, result, builder, call, checkedOwner);
         }
+    }
+
+    private static void MetadataPhiDelta()
+    {
+        (HMethod H, HCall Call, Node Phi, HVar Variable, bool Read, bool Pending, string Text) Run(string mode)
+        {
+            var f = new Fixture(configure: x => x.Caller.Parameters = [new ParamDef { Name = "choose", Type = x.Bool }]);
+            var fn = new Function { Address = f.Caller.Address, End = f.Caller.Address + 32, Regs = RegisterModel.Arm64 };
+            Block entry = new() { Id = 0 }, left = new() { Id = 1 }, right = new() { Id = 2 }, join = new() { Id = 3 };
+            fn.Blocks.AddRange([entry, left, right, join]);
+            entry.Succs.AddRange([left, right]); left.Preds.Add(entry); right.Preds.Add(entry);
+            left.Succs.Add(join); right.Succs.Add(join); join.Preds.AddRange([left, right]);
+            Node condition = fn.NewNode(Op.Param, VT.I1, null);
+            entry.Nodes.Add(fn.NewNode(Op.Branch, VT.None, entry, condition));
+            Node slot = fn.NewNode(mode == "load" ? Op.Load : Op.SlotValue, VT.I64, left);
+            slot.Imm = 0x1080;
+            if (mode == "load") slot.In = [fn.NewNode(Op.Param, VT.I64, null)];
+            left.Nodes.Add(slot);
+            Node empty = fn.NewNode(mode == "undef" ? Op.Undef : Op.Const, VT.I64, right);
+            empty.Imm = mode == "nonzero" ? 1 : 0;
+            right.Nodes.Add(empty);
+            if (mode == "effect")
+            {
+                Node producer = fn.NewNode(Op.Call, VT.None, right);
+                producer.Aux = new CallInfo { Target = f.SideEffect.Address };
+                right.Nodes.Add(producer);
+                empty = fn.NewNode(Op.Proj, VT.I64, right, producer);
+                empty.Imm = CallResult.IntReturn; right.Nodes.Add(empty);
+            }
+            Node phi = fn.NewNode(Op.Phi, VT.I64, join, slot, empty); join.Phis.Add(phi);
+            if (mode == "cycle") phi.In[1] = phi;
+            Node metadata = fn.NewNode(Op.Const, VT.I64, null); metadata.Imm = 0;
+            Node call = fn.NewNode(Op.Call, VT.None, join, phi, mode == "other-argument" ? phi : metadata);
+            MethodDef target = mode == "receiver-read" ? f.ReadsThis : f.Ignored;
+            call.Aux = new CallInfo { Target = target.Address, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+            join.Nodes.Add(call);
+            join.Nodes.Add(fn.NewNode(Op.Return, VT.None, join, mode == "data" ? phi : metadata));
+            left.Nodes.Add(fn.NewNode(Op.Jump, VT.None, left)); right.Nodes.Add(fn.NewNode(Op.Jump, VT.None, right));
+            var lifted = new LiftedMethod { Function = fn, Method = f.Caller, Abi = f.Analysis.Abi.For(f.Caller, [], []), Normalization = new NormalizeResult() };
+            var builder = new HirBuilder(f.Analysis, lifted);
+            var h = (HMethod)Get(builder, "_h")!;
+            HBlock hentry = new() { Id = 0 }, hleft = new() { Id = 1 }, hright = new() { Id = 2 }, hjoin = new() { Id = 3 };
+            h.Blocks.AddRange([hentry, hleft, hright, hjoin]);
+            foreach (var (block, hb) in new[] { (entry, hentry), (left, hleft), (right, hright), (join, hjoin) })
+                ((Dictionary<Block, HBlock>)Get(builder, "_hblock")!)[block] = hb;
+            hentry.Statements.Add(new HBranch(new HArg(0) { Type = f.Bool }, hleft, hright));
+            var meanings = (IDictionary)Get(builder, "_sem")!;
+            ((ConcurrentDictionary<ulong, MetadataUsage?>)Get(f.Model, "_usageCache")!)[0x1080] =
+                new MetadataUsage(UsageKind.TypeInfo, f.Owner.Index) { Type = mode == "mismatch" ? f.Other.Sig : f.Owner.Sig };
+            Type klass = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.SKlass")!;
+            meanings[slot] = Activator.CreateInstance(klass, All, null, [f.Owner.Sig], null)!;
+            if (mode == "effect") meanings[empty] = Activator.CreateInstance(SVal, All, null,
+                [new HCall { Method = f.SideEffect, Arguments = [], Type = f.Int }], null)!;
+            Set(builder, "_cfg", new Cfg(fn)); Set(builder, "_block", join); Set(builder, "_cur", hjoin);
+            Invoke(builder, "DeclarePhis", join);
+            HVar variable = ((Dictionary<Node, HVar>)Get(builder, "_phiVar")!)[phi];
+            // Keep the normal I64 register-local type explicit, as after phi type refinement in production.
+            ((HLocal)Get(meanings[phi]!, "Expr")!).Type = variable.Type;
+            foreach (var (from, block) in new[] { (left, hleft), (right, hright) })
+            {
+                Set(builder, "_block", from); Set(builder, "_cur", block);
+                foreach (HAssign copy in (IEnumerable<HAssign>)Invoke(builder, "PhiCopies", from, join)!) block.Statements.Add(copy);
+                block.Statements.Add(new HJump(hjoin));
+            }
+            bool pending = HirPrinter.Print(h).Contains("__klass()") && h.Problems.Count == 0;
+            Set(builder, "_block", join); Set(builder, "_cur", hjoin); Set(builder, "_node", call);
+            ((Dictionary<Node, int>)Get(builder, "_position")!)[call] = 0;
+            if (mode == "already-read") Invoke(builder, "Eval", phi);
+            Invoke(builder, "BuildCall", call, target, Array.Empty<TypeSig>(), Array.Empty<TypeSig>(), false, false,
+                null, false, null, 0, false, false, null);
+            HCall recovered = hjoin.Statements.OfType<HEval>().Select(e => e.Expression).OfType<HCall>().Last();
+            if (mode == "data")
+                hjoin.Statements.Add(new HReturn(new HConv(HConvKind.I4, (HExpr)Invoke(builder, "Value", phi)!) { Type = f.Int }));
+            else hjoin.Statements.Add(new HReturn(new HConst(0, f.Int)));
+            Invoke(builder, "SettlePhis"); HirCleanup.Run(h);
+            return (h, recovered, phi, variable, ((HashSet<Node>)Get(builder, "_phiRead")!).Contains(phi), pending, HirPrinter.Print(h));
+        }
+
+        var exact = Run("zero");
+        Check(exact.Pending, "the fixture exercises a real held Klass-to-data copy from PhiCopies before settlement");
+        Check(exact.Call.ReceiverUnused && !exact.Read && exact.H.Problems.Count == 0,
+            "a metadata/zero phi used only by the proved receiver does not commit a data read");
+        Check(!exact.Text.Contains("__klass()") && !exact.H.Locals.Contains(exact.Variable),
+            "SettlePhis and HirCleanup actually remove the unread copy and its marker");
+        var undefined = Run("undef");
+        Check(undefined.Call.ReceiverUnused && !undefined.Read && undefined.H.Problems.Count == 0 && !undefined.Text.Contains("__klass()"),
+            "a metadata/undefined phi also remains non-data after the real settlement path");
+        var used = Run("data");
+        Check(used.Read && used.H.Problems.Any(p => p.Contains("Klass value used as data")) && used.Text.Contains("__klass()"),
+            "a mixed real data use keeps its phi read and unresolved metadata data conversion");
+        var prior = Run("already-read");
+        Check(prior.Read && prior.H.Problems.Any(p => p.Contains("Klass value used as data")) && prior.Text.Contains("__klass()"),
+            "an earlier phi read is never cleared by unused-receiver recovery");
+        foreach (string mode in new[] { "other-argument", "mismatch", "load", "nonzero", "cycle" })
+        {
+            var rejected = Run(mode);
+            Check(rejected.Read && rejected.H.Problems.Any(p => p.Contains("Klass value used as data")),
+                "the phi keeps normal bookkeeping for rejected boundary " + mode);
+        }
+        var effect = Run("effect");
+        Check(effect.Read && effect.Text.Split("SideEffect(").Length == 2,
+            "a real deferred call feeding the unused receiver remains evaluated exactly once");
+        var observed = Run("receiver-read");
+        Check(!observed.Call.ReceiverUnused && observed.H.Problems.Any(p => p.Contains("object the code did not keep")),
+            "metadata-phi handling cannot bypass the native receiver-use proof");
     }
 
     private static MethodDef ReceiverForwarder(Fixture f, string name, ulong address, ulong target,
