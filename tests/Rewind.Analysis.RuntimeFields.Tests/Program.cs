@@ -53,7 +53,7 @@ internal static class Program
         public readonly MethodDef Read, Write;
         public readonly ProgramAnalysis Analysis;
         public readonly bool Generic;
-        public Fixture(bool generic, Il2CppTypeEnum valueKind = Il2CppTypeEnum.I4)
+        public Fixture(bool generic, Il2CppTypeEnum valueKind = Il2CppTypeEnum.I4, bool valueOwner = false)
         {
             Generic = generic;
             var image = new Image();
@@ -65,7 +65,8 @@ internal static class Program
             string name = "RuntimeFieldsFixture" + Guid.NewGuid().ToString("N");
             Assembly = new AssemblyModel { Name = name, ImageName = name + ".dll" };
             Owner = new TypeDef { Index = 0, Token = 0x02000001, Assembly = Assembly, Namespace = "Fixture",
-                Name = generic ? "Box`1" : "Box", Flags = TypeDef.Sealed | 1 };
+                Name = generic ? "Box`1" : "Box", IsValueType = valueOwner,
+                Flags = TypeDef.Sealed | 1 | (valueOwner ? TypeDef.SequentialLayout : 0) };
             Owner.Sig = Model.Sigs.TypeDef(Owner);
             ValueType = Primitive(valueKind);
             if (generic)
@@ -133,7 +134,9 @@ internal static class Program
             Set(Builder, "_block", Block); Set(Builder, "_cur", Output);
             ((Dictionary<Node, int>)Get(Builder, "_position"))[Call] = Block.Nodes.IndexOf(Call);
             Seed(Klass, Sem("SKlass", fixture.OwnerType));
-            Seed(Object, Sem("SVal", new HArg(-1) { Type = fixture.OwnerType }));
+            Seed(Object, fixture.Owner.IsValueType
+                ? Sem("SRef", new HArg(-1) { Type = fixture.OwnerType }, fixture.OwnerType)
+                : Sem("SVal", new HArg(-1) { Type = fixture.OwnerType }));
             Seed(Input, Sem("SVal", new HArg(0) { Type = fixture.ValueType }));
         }
         public Node Constant(long value, VT type = VT.I64)
@@ -343,6 +346,88 @@ internal static class Program
         }
     }
 
+    private static void RuntimeFieldsReceiverProof()
+    {
+        // Exercise the complete getter emission for a class and a struct. A struct this is a proved location,
+        // while a class this is a reference value; both must continue to read the actual field in the CLR.
+        foreach (bool valueOwner in new[] { false, true })
+        {
+            var f = new Fixture(false, valueOwner: valueOwner); Scene s = f.Scene(); s.Emit(false);
+            f.Owner.Methods = [f.Read]; f.Model.Methods = [f.Read];
+            var emitter = new AssemblyEmitter(f.Model); emitter.Build();
+            emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(valueOwner ? typeof(ValueType) : typeof(object));
+            Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, s.Hir) == null, "A proved class/struct receiver emits");
+            using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
+            Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Box", true)!;
+            foreach (int value in new[] { int.MinValue, 0, int.MaxValue })
+            {
+                object instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+                type.GetField("Value")!.SetValue(instance, value);
+                Check((int)type.GetMethod("Read")!.Invoke(instance, null)! == value,
+                    "The typed receiver retains the exact independently initialized field value");
+            }
+        }
+
+        foreach (string shape in new[] { "numeric-stack", "numeric-location", "unknown-frame", "byte-pointer",
+            "wrong-struct", "foreign-instantiation", "numeric-class", "unknown-class", "unknown-frame-class" })
+        {
+            bool generic = shape == "foreign-instantiation", valueOwner = !shape.EndsWith("class", StringComparison.Ordinal);
+            var f = new Fixture(generic, valueOwner: valueOwner); Scene s = f.Scene();
+            TypeSig numeric = f.Primitive(Il2CppTypeEnum.U8);
+            var local = new HVar { Name = "dynamicAddress", Type = numeric };
+            HExpr address = new HLocal(local) { Type = numeric };
+            if (shape is "numeric-stack" or "numeric-class") s.Seed(s.Object, Sem("SVal", address));
+            if (shape == "numeric-location") s.Seed(s.Object, Sem("SRef", address, numeric));
+            if (shape is "unknown-frame" or "unknown-frame-class") s.Seed(s.Object, Sem("SFrame", -128));
+            if (shape == "byte-pointer")
+                s.Seed(s.Object, Sem("SVal", new HArg(0) { Type = f.Model.Sigs.Pointer(f.Primitive(Il2CppTypeEnum.U1)) }));
+            if (shape == "wrong-struct")
+            {
+                var other = new TypeDef { Index = 90, Assembly = f.Assembly, Name = "Other", IsValueType = true };
+                other.Sig = f.Model.Sigs.TypeDef(other);
+                s.Seed(s.Object, Sem("SRef", new HArg(0) { Type = other.Sig }, other.Sig));
+            }
+            if (shape == "foreign-instantiation")
+            {
+                TypeSig closed = f.Model.Sigs.GenericInst(f.Owner, [f.Primitive(Il2CppTypeEnum.I8)]);
+                s.Seed(s.Object, Sem("SRef", new HArg(0) { Type = closed }, closed));
+            }
+            if (shape == "unknown-class") s.Seed(s.Object, Sem("SVal", new HArg(0)));
+            Check(Invoke(s.Builder, "InstanceField", s.Object, s.Descriptor) == null,
+                "Field identity does not prove receiver storage: " + shape);
+            Invoke(s.Builder, "EmitHelperCall", s.Call,
+                new HelperInfo(HelperKind.GetInstanceFieldDataPointer, 2, false, true, "fixture-getter"), false);
+            Check(s.Hir.Problems.Any(p => p.Contains("GetInstanceFieldDataPointer not translated", StringComparison.Ordinal)),
+                "The rejected receiver keeps the helper diagnostic: " + shape);
+            Check(!s.Semantics.Contains(s.Result) || s.Semantics[s.Result]!.GetType().Name != "SRef",
+                "No typed field address is synthesized for the rejected receiver: " + shape);
+            if (shape is "unknown-frame" or "unknown-frame-class")
+                Check(!((Dictionary<int, TypeSig>)Get(s.Builder, "_frameTypes")).Values.Any(t => t.Key == f.OwnerType.Key),
+                    "The field's wanted owner never supplies an unknown frame's type");
+        }
+
+        {
+            var f = new Fixture(false, valueOwner: true); Scene s = f.Scene();
+            // A known pointer to the struct already proves its pointee; it is not a bare integer address.
+            s.Seed(s.Object, Sem("SVal", new HArg(0) { Type = f.Model.Sigs.Pointer(f.OwnerType) }));
+            Check(Invoke(s.Builder, "InstanceField", s.Object, s.Descriptor) is HField { Object: HDeref },
+                "A pointer with the exact known struct pointee remains usable");
+        }
+        {
+            var f = new Fixture(false, valueOwner: true); Scene s = f.Scene();
+            var wrapper = new TypeDef { Index = 91, Assembly = f.Assembly, Name = "Wrapper", IsValueType = true,
+                Flags = TypeDef.SequentialLayout | TypeDef.Sealed | 1 };
+            wrapper.Sig = f.Model.Sigs.TypeDef(wrapper);
+            var payload = new FieldDef { Index = 91, DeclaringType = wrapper, Name = "Payload",
+                Type = f.OwnerType, Offset = 16, Attrs = 6 };
+            wrapper.Fields = [payload];
+            s.Seed(s.Object, Sem("SRef", new HArg(0) { Type = wrapper.Sig }, wrapper.Sig));
+            Check(Invoke(s.Builder, "InstanceField", s.Object, s.Descriptor) is HField { Object: HField view } &&
+                ReferenceEquals(view.Field, payload) && view.Type?.Key == f.OwnerType.Key,
+                "An exact first-field view of existing typed storage is preserved");
+        }
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -350,13 +435,14 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <runtime-fields-getter-clr|runtime-fields-buffer-write-abi|runtime-fields-boundaries|all> and/or --report.");
+            else throw new ArgumentException("Expected --group <runtime-fields-getter-clr|runtime-fields-buffer-write-abi|runtime-fields-receiver-proof|runtime-fields-boundaries|all> and/or --report.");
         }
         var groups = new Dictionary<string, Action>
         {
             ["runtime-fields-getter-clr"] = RuntimeFieldsGetterClr,
             ["runtime-fields-buffer-write-abi"] = RuntimeFieldsBufferWriteAbi,
             ["runtime-fields-boundaries"] = RuntimeFieldsBoundaries,
+            ["runtime-fields-receiver-proof"] = RuntimeFieldsReceiverProof,
         };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
