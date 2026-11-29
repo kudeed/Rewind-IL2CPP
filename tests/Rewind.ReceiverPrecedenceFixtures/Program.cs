@@ -208,11 +208,11 @@ internal static class Program
             // These are existing successful type-test facts. The production CFG decides whether the
             // success block dominates this call; the delta does not retest type-test recognition itself.
             ((Dictionary<Block, List<(Node Object, TypeSig Type)>>)Get(builder, "_typeFacts")!)[fact] = [(owner, related ? Parent.Sig : Other.Sig)];
-            MethodInfo build = typeof(HirBuilder).GetMethods(All).Single(m => m.Name == "BuildCall" && m.GetParameters().Length == 13);
+            MethodInfo build = typeof(HirBuilder).GetMethods(All).Single(m => m.Name == "BuildCall" && m.GetParameters().Length == 14);
             try
             {
                 build.Invoke(builder, [call, AddChild, Array.Empty<TypeSig>(), Array.Empty<TypeSig>(), false, false,
-                    null, false, null, 0, false, false, null]);
+                    null, false, null, 0, false, false, null, null]);
             }
             catch (TargetInvocationException e) when (e.InnerException != null)
             {
