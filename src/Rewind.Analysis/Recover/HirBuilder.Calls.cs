@@ -2277,6 +2277,7 @@ public sealed partial class HirBuilder
                  ((target as SVal)!.Expr is HField direct ? direct.Object : _fieldTemps[((HLocal)((SVal)target).Expr).Variable].Object) is { } del)
         {
             // Delegate invocation: invoke_impl(method_code, args..., method). The managed call is Invoke(args).
+            del = TestedDelegateReceiver(call, targetNode, del) ?? del;
             TypeDef? delegateType = del.Type?.Definition;
             MethodDef? invoke = delegateType?.Methods.FirstOrDefault(m => m.Name == "Invoke");
             if (invoke != null && delegateType != null)
