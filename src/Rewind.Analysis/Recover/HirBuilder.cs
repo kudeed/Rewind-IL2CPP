@@ -1023,6 +1023,7 @@ public sealed partial class HirBuilder
         CheckStructAssignments();
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
         HirCleanup.Run(_h);
+        CheckCopyReceiverObservations();
         if (HirCleanup.CheckTryRegions(_h) is { } broken) Problem("exception handling not reconstructed: " + broken);
         return _h;
     }

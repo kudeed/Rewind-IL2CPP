@@ -7,12 +7,17 @@ public sealed partial class HirBuilder
 {
     // A context-dependent copy may omit an early receiver check only where this exact incoming
     // receiver has already been observed non-null. No fact is inferred from an instance signature.
-    private bool CopyReceiverObserved(Node call)
+    private readonly Dictionary<Node, int> _copyObservedArguments = [];
+
+    private bool CopyReceiverObserved(Node call, out int argumentIndex)
     {
+        argumentIndex = int.MinValue;
         if (_cfg == null || call.Block == null || !_cfg.IsReachable(call.Block) ||
             _fn.TryRegions.Count != 0 || _fn.Blocks.Any(b => b.Scope != -1) ||
-            IntAt(call, 0) is not { } receiver || !_sem.TryGetValue(receiver, out Sem? meaning) ||
+            IntAt(call, 0) is not { Op: Op.Param } receiver || !_fn.Params.Values.Contains(receiver) ||
+            !_sem.TryGetValue(receiver, out Sem? meaning) ||
             meaning is not SVal { Expr: HArg argument, Type: { } type } || !IsReference(type)) return false;
+        argumentIndex = argument.Index;
         bool Same(HExpr? expression) => expression is HArg other && other.Index == argument.Index &&
             other.Type?.Key == type.Key;
         // Keep the correspondence between the native SSA parameter and the emitted argument.
@@ -71,6 +76,29 @@ public sealed partial class HirBuilder
             }
         }
         return false;
+    }
+
+    private void CheckCopyReceiverObservations()
+    {
+        if (_copyObservedArguments.Count == 0) return;
+        var invalid = new HashSet<int>();
+        foreach (HBlock block in _h.Blocks)
+        foreach (HStmt statement in block.Statements)
+        {
+            if (statement is HAssign { Target: HArg assigned }) invalid.Add(assigned.Index);
+            FinallyFolding.Visit(statement, expression =>
+            {
+                if (expression is HAddressOf { Target: HArg escaped }) invalid.Add(escaped.Index);
+            });
+        }
+        // This runs after every block, phi settlement and HIR cleanup. An observation must not
+        // survive merely because a later parameter assignment/escape was absent during discovery.
+        foreach ((Node call, int argument) in _copyObservedArguments)
+            if (!call.Dead && invalid.Contains(argument))
+            {
+                ProvenCopyCalls.Remove(call);
+                Problem($"complete-copy receiver observation lost its stable argument {argument} at %{call.Id}");
+            }
     }
 
     private static bool StatementObserves(HStmt statement, Func<HExpr?, bool> receiver, ref int budget) => statement switch

@@ -93,7 +93,7 @@ public sealed partial class HirBuilder
             // Never accept from a truncated set: another eligible declaration may be ambiguous.
             if (candidates.Count > 256) return null;
         }
-        bool receiverObserved = CopyReceiverObserved(call);
+        bool receiverObserved = CopyReceiverObserved(call, out int receiverArgument);
         MethodDef? found = null;
         long budgetVersion = _p.CopyProofBudgetVersion;
         foreach ((MethodDef method, Node[] boundaries) in candidates)
@@ -108,6 +108,8 @@ public sealed partial class HirBuilder
         }
         if (found == null) return null;
         ProvenCopyCalls[call] = (address, found);
+        if (receiverObserved && !found.IsStatic && !found.DeclaringType.IsValueType)
+            _copyObservedArguments[call] = receiverArgument;
         _h.Notes.Add($"call target 0x{address:X} has the complete ordered body of {found.FullName}");
         return new CallTarget { Methods = [found] };
     }
