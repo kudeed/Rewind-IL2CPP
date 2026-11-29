@@ -67,6 +67,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         NormalizeMetadataInitializerResults();
         CanonicalizeSlotLoads();
         ApplyReplacements();
+        SpecializeTableAddressLoads();
         // GOT/metadata addressing may only now be literal. Retry before structural folding erases
         // the branch that supplies a lookup table's exact unsigned bound.
         if (ExpandLookupTables(completeBounds: true))

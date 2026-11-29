@@ -227,6 +227,7 @@ public sealed partial class Normalizer
         _replace.Clear();
         CanonicalizeSlotLoads();
         ApplyReplacements();
+        SpecializeTableAddressLoads();
         // Stack/address simplification can expose a readonly table after the first normalization.
         // Its original guard must still prove the complete domain; unknown select arms stay unknown.
         if (ExpandLookupTables(completeBounds: true))
