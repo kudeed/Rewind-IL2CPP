@@ -117,7 +117,7 @@ public sealed partial class HirBuilder
             {
                 Array = Capture(element.Array), Index = Capture(element.Index), Type = element.Type,
             },
-            HDeref dereference => new HDeref(Capture(dereference.Pointer)) { Type = dereference.Type },
+            HDeref dereference => new HDeref(Capture(dereference.Pointer)) { Type = dereference.Type, Unaligned = dereference.Unaligned },
             _ => expression, // a local/argument's storage address is stable, although its contents may change
         };
         HExpr frozen = Freeze(location);

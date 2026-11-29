@@ -86,6 +86,9 @@ public sealed class HDeref(HExpr pointer) : HExpr
 {
     public HExpr Pointer = pointer;
 
+    /// <summary>A raw byte-displaced scalar view carries no natural-alignment guarantee.</summary>
+    public bool Unaligned;
+
     /// <summary>
     /// Whether this reads a value's own memory as another number of the same size ("*(double*)&amp;bits", the
     /// reinterpretation where the class library has no BitConverter call for it); <paramref name="original"/> is

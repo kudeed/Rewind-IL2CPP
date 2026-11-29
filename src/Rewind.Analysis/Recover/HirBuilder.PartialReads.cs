@@ -40,6 +40,6 @@ public sealed partial class HirBuilder
         HExpr pointer = PartialScalarAddress(address, view, part.Shift);
         // One native-width load of the proved bytes; no read of the rest of the field and no
         // pointer-to-integer conversion that could discard the object's managed root.
-        return new SVal(new HDeref(pointer) { Type = view });
+        return new SVal(new HDeref(pointer) { Type = view, Unaligned = true });
     }
 }

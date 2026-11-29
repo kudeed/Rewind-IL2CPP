@@ -90,7 +90,7 @@ public sealed partial class HirBuilder
         TypeSig scalar = size < 0 ? _byte : TypeForBits(VTExtensions.IntOfBytes(size));
         HExpr view = new HBinary(HBinaryOp.Add, ByteAddress(parts.Offset), new HConst(0L, _nint))
             { Type = _m.Sigs.ByRef(scalar) };
-        return new PLocation(new HDeref(view) { Type = scalar }, scalar);
+        return new PLocation(new HDeref(view) { Type = scalar, Unaligned = true }, scalar);
     }
 
     private bool ReferenceNamesLocalStorage(Node node, HashSet<Node> visited, int depth)

@@ -105,6 +105,6 @@ public sealed partial class HirBuilder
             return new PUnknown("partial pointer access overlaps managed or unproved storage");
         TypeSig scalar = TypeForBits(VTExtensions.IntOfBytes(size));
         var raw = new HConv(HConvKind.U, ByteAddress(a.Offset)) { Type = _m.Sigs.Pointer(scalar) };
-        return new PLocation(new HDeref(raw) { Type = scalar }, scalar);
+        return new PLocation(new HDeref(raw) { Type = scalar, Unaligned = true }, scalar);
     }
 }

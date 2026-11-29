@@ -25,7 +25,7 @@ internal static class HirCopy
             HElement el => new HElement { Array = Sub(el.Array), Index = Sub(el.Index) },
             HArrayLength len => new HArrayLength(Sub(len.Array)),
             HAddressOf a => new HAddressOf(Sub(a.Target)),
-            HDeref d => new HDeref(Sub(d.Pointer)),
+            HDeref d => new HDeref(Sub(d.Pointer)) { Unaligned = d.Unaligned },
             HUnary u => new HUnary(u.Op, Sub(u.Operand)),
             HBinary b => new HBinary(b.Op, Sub(b.Left), Sub(b.Right)),
             HCompare c => new HCompare(c.Op, Sub(c.Left), Sub(c.Right)),

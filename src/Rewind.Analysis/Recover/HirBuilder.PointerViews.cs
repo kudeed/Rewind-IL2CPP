@@ -43,7 +43,7 @@ public sealed partial class HirBuilder
         Place View(TypeSig scalar)
         {
             HExpr raw = new HConv(HConvKind.U, address) { Type = _m.Sigs.Pointer(scalar) };
-            return new PLocation(new HDeref(raw) { Type = scalar }, scalar);
+            return new PLocation(new HDeref(raw) { Type = scalar, Unaligned = true }, scalar);
         }
     }
 }

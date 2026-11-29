@@ -115,7 +115,7 @@ public sealed partial class HirBuilder
         if (!IsStructType(type)) return Capture(owner, type);
         return owner switch
         {
-            HDeref d => new HDeref(Capture(d.Pointer, d.Pointer.Type!)) { Type = type },
+            HDeref d => new HDeref(Capture(d.Pointer, d.Pointer.Type!)) { Type = type, Unaligned = d.Unaligned },
             HField f => new HField
             {
                 Object = CapturePartialOwner(f.Object!, address), Field = f.Field,
@@ -169,7 +169,7 @@ public sealed partial class HirBuilder
         // widening it to a read/modify/write would touch other bytes and lose concurrent updates
         // to them even when neither access is volatile. Byte arithmetic retains the managed root.
         HExpr pointer = PartialScalarAddress(new HLocal(address) { Type = reference }, view, part.Shift);
-        Emit(new HAssign(new HDeref(pointer) { Type = view },
+        Emit(new HAssign(new HDeref(pointer) { Type = view, Unaligned = true },
             new HLocal(value) { Type = view }), store.Addr);
         return true;
     }

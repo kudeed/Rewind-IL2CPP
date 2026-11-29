@@ -1105,7 +1105,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HAddressOf addr:
                     return site is HAddressOf sa && Expression(addr.Target, sa.Target);
                 case HDeref d:
-                    return site is HDeref sd && Expression(d.Pointer, sd.Pointer);
+                    return site is HDeref sd && d.Unaligned == sd.Unaligned && Expression(d.Pointer, sd.Pointer);
                 case HUnary u:
                     return site is HUnary su && u.Op == su.Op && Expression(u.Operand, su.Operand);
                 case HBinary b:
@@ -3067,7 +3067,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HBinary p: return p.Op == ((HBinary)y).Op && Alike(p.Left, ((HBinary)y).Left) && Alike(p.Right, ((HBinary)y).Right);
                 case HCompare p: return p.Op == ((HCompare)y).Op && Alike(p.Left, ((HCompare)y).Left) && Alike(p.Right, ((HCompare)y).Right);
                 case HConv p: return p.Kind == ((HConv)y).Kind && Alike(p.Operand, ((HConv)y).Operand);
-                case HDeref p: return Alike(p.Pointer, ((HDeref)y).Pointer);
+                case HDeref p: return p.Unaligned == ((HDeref)y).Unaligned && Alike(p.Pointer, ((HDeref)y).Pointer);
                 case HAddressOf p: return Alike(p.Target, ((HAddressOf)y).Target);
                 default: return HirCleanup.Same(x, y);
             }

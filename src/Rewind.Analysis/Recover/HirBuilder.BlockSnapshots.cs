@@ -40,7 +40,7 @@ public sealed partial class HirBuilder
         return location switch
         {
             HLocal or HArg => HirCopy.Of(location),
-            HDeref dereference => new HDeref(Hold(dereference.Pointer)) { Type = location.Type },
+            HDeref dereference => new HDeref(Hold(dereference.Pointer)) { Type = location.Type, Unaligned = dereference.Unaligned },
             HElement element => new HElement { Array = Hold(element.Array), Index = Hold(element.Index), Type = location.Type },
             HField field => new HField
             {
