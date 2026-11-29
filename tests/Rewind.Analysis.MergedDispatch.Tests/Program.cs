@@ -6,6 +6,7 @@ using Rewind.Analysis;
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
 using Rewind.Binary;
 using Rewind.Model;
@@ -140,7 +141,7 @@ internal static class Program
                     DeclaringType = owner, Flags = MethodDef.Virtual | MethodDef.NewSlot,
                     ReturnType = Sigs.Primitive(returned)
                 };
-                if (argument) method.Parameters = [new ParameterDef { Name = "value", Type = Sigs.Primitive(Il2CppTypeEnum.I4) }];
+                if (argument) method.Parameters = [new ParamDef { Name = "value", Type = Sigs.Primitive(Il2CppTypeEnum.I4) }];
                 owner.Methods = [method];
                 owner.VTable = [((uint)UsageKind.MethodDef << 29) | ((uint)i << 1)];
                 Methods[i] = method; Model.Methods = [..Model.Methods, method];
@@ -353,8 +354,8 @@ internal static class Program
         MethodDef caller = f.Hir.Method;
         caller.Parameters =
         [
-            new ParameterDef { Name = "which", Type = intType },
-            new ParameterDef { Name = "receiver", Type = objectType }
+            new ParamDef { Name = "which", Type = intType },
+            new ParamDef { Name = "receiver", Type = objectType }
         ];
         var cleanup = new MethodDef { Name = "Cleanup", DeclaringType = caller.DeclaringType, ReturnType = voidType, Flags = MethodDef.Static };
         HBlock protectedEntry = f.Hir.Blocks[0];
