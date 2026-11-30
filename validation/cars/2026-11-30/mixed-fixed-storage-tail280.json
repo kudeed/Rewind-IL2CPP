@@ -1,0 +1,196 @@
+{
+  "schema": "cars-mixed-fixed-storage-tail280-validation-v1",
+  "originalMethod": {
+    "assembly": "Assembly-CSharp",
+    "index": 29698,
+    "name": "PhysicsReplicaBench.ShadowStepJob.MergeMeshBatch",
+    "nativeRange": "0x2602e04..0x2603abc",
+    "nativeRangeSha256": "dac9cc729cfc4cf2fe31e626a6b2f2d6cc8fbd509ae9c9e18d64e1145630720d"
+  },
+  "sourceFiles": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.cs",
+      "sha256": "2f0664f400eb09679e7304d3e3a953d7171f43d15b41ee9a2fcd501712a04a8b"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+      "sha256": "8376e41b9c7bf069103fe93fc0dd8d4639318396efe52ef8b7a5c462b7a852d5"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.MixedCopyScratchBuffers.cs",
+      "sha256": "109e854fe75670c9105928384bb193df44e1e69679d88ca2369862e6ffaf699c"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.MixedScratchLoadRanges.cs",
+      "sha256": "4af404f749e2b657f1b476bd8c2070f418641d0a8f3a63dc4e15fa2bc809ed35"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.FixedStorageTailCopies.cs",
+      "sha256": "860d98477925d3e442a36b15184522fcb39baf439d763147f1ab4e4ab961cfba"
+    },
+    {
+      "relative": "tests/RequiredMixedFixedStorageTailSmoke/Program.cs",
+      "sha256": "bbc1992a25a4e38d9505d521ed73d99feb7cd3f7ebb02c9e4afde09b355eec7b"
+    },
+    {
+      "relative": "tests/RequiredMixedFixedStorageTailSmoke/Oracle.cs",
+      "sha256": "2fefe81873bee2129e1e8cb66f0b12d1d8ca63b9c848b1fbac9e2c05ee711dcc"
+    },
+    {
+      "relative": "tests/RequiredMixedFixedStorageTailSmoke/MixedScratchLoadRangeCases.cs",
+      "sha256": "a6ae61047ccd3220ee283c945aa2accd8515e6f63c675fe04c5372e269ea2cf2"
+    },
+    {
+      "relative": "tests/RequiredMixedFixedStorageTailSmoke/RequiredMixedFixedStorageTailSmoke.csproj",
+      "sha256": "387acc33bfd18585a94d1867dd12a986e2d60e48943256a4c05578c86eba9fe0"
+    }
+  ],
+  "productionRuntime": {
+    "Core": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Rewind.Core.dll",
+      "sha256": "7c0be859be7baf1bff47a00bb6657765ddfde809897f5e8e5a0d16ca0c781a12",
+      "bytes": 178176
+    },
+    "Analysis": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/analysis/bin/Rewind.Analysis.dll",
+      "sha256": "6c8520c4c69ed4d724e7df2c2e5efd42a6c68e083b06f3392ccf781bb618d43e",
+      "bytes": 1883648
+    },
+    "Output": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Rewind.Output.dll",
+      "sha256": "2a295d5680fddd46b68fb7237e020483552bafc038e0ec5001163b1c42b663ba",
+      "bytes": 183296
+    }
+  },
+  "managed": {
+    "managedReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/receipt.json",
+      "sha256": "e6615c3dbbd60091b0c11ae04ae87817f1c1bc9b9a44b278937b8d117fb11106",
+      "bytes": 10648
+    },
+    "managedResult": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/managed/result.json",
+      "sha256": "37865074740c5c2c32bcbdfda8366a34d4e63776b0aae38a31513a4eaecb2aca",
+      "bytes": 1781
+    },
+    "flagNoStack": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/flag-no-stack/result.json",
+      "sha256": "924417bbb7ccdc09b74caaec095a596f6497df9e549b155d216242cc33ba01c9",
+      "bytes": 102
+    },
+    "flagNoFixed": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/flag-no-fixed/result.json",
+      "sha256": "41948c639053655a90bddf81ec4e3555fdbf6ca686df06de7361eb69df61b51f",
+      "bytes": 102
+    },
+    "managedChecks": 78,
+    "byteOracleChecks": 4,
+    "optOutChecksEach": 3,
+    "actualReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/receipt.json",
+      "sha256": "0b1745df0c518e4fc8fda1f5cbc5135fa9e9083703b3399e12cbc8e712b2078c",
+      "bytes": 23737
+    },
+    "actualReport": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/native/report.json",
+      "sha256": "7f40262a3ae3b7f6c3114bac83fbf006a8c0fb65408a9a432e30525262315d6d",
+      "bytes": 13390
+    },
+    "actualRoot": 29698,
+    "recoverCount": 1,
+    "companionCount": 0,
+    "nativeProblems": 0,
+    "emittedMarkers": 0,
+    "precisionReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/precision/receipt.json",
+      "sha256": "8563cf5eb297dc77a122d08a923636339d61dc3b2e10e708c659476a64615892",
+      "bytes": 18018
+    },
+    "precisionSource": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/precision/29698.precision.cs.txt",
+      "sha256": "4004409915f68b7044e623c68c73f8c5e932c25e8e784999d460d91ec2d31bf8",
+      "bytes": 12296
+    },
+    "strictDiagnostics": 0,
+    "sourceRounds": 21,
+    "sourceNegations": 0
+  },
+  "independentSemanticReview": {
+    "schema": "root-mesh29698-semantic-review-r3-v1",
+    "accepted": true,
+    "recordedUtc": "2026-11-30T11:36:04.907702+00:00",
+    "reviewedEvidence": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/next-batch280/mesh-tail29698/semantic-review-r3/semantic-review.json",
+      "sha256": "9af0204176d58a051b3444c1983110f4a1c39da1757af2d45b7d707a5b38fc12"
+    },
+    "independentReviewScript": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/next-batch280/mesh-tail29698/semantic-review-r3/root_independent_review_r2.py",
+      "sha256": "62c4108c3a9dcff804cc83d32dd829b0cb0bd5a4ffa0002fc1b1c7cfad2e83c9"
+    },
+    "canonicalObservedStructureSha256": "b98a3aa3b2ec03a430b4283b24296150bf554ae198badd921b4a81aef439c374",
+    "nodeCount": 1300,
+    "cfgBlocks": 71,
+    "chosenCalls": 36,
+    "allFourObservedStructuresEqual": true,
+    "preNormalizationTraceClaimed": false,
+    "r2ToR3ExactlySpecifiedDelta": true,
+    "baseline272ToR3ExactlySpecifiedDelta": true,
+    "bijectiveTypedCommonLocals": 141,
+    "independentHeaderBytes": 2,
+    "tailPartitions": [
+      510,
+      12,
+      4
+    ],
+    "scratchBytes": 526,
+    "byValueTemporaryForwardingAccepted": true,
+    "originalScalarCleanupUnchanged": true,
+    "individualTenInternalRemovalSnapshotsAvailable": false,
+    "additionalBuilds": 0,
+    "additionalFixtures": 0,
+    "additionalRecover": 0,
+    "sharedSdkPromotionAccepted": true,
+    "sourceProjectionAccepted": false,
+    "unityAccepted": false,
+    "fullGameComplete": false,
+    "actualReport": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/native/report.json",
+      "sha256": "7f40262a3ae3b7f6c3114bac83fbf006a8c0fb65408a9a432e30525262315d6d",
+      "bytes": 13390
+    },
+    "precisionReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail29698-native280-r3/precision/receipt.json",
+      "sha256": "8563cf5eb297dc77a122d08a923636339d61dc3b2e10e708c659476a64615892",
+      "bytes": 18018
+    }
+  },
+  "independentSemanticReviewSha256": "4092bb18f4fd6e77827d4c80c8e6557de268115e0745daecd580b664bc225cf4",
+  "portableProjectNotSeparatelyBuilt": true,
+  "additionalBuildsInPromotion": 0,
+  "additionalFixturesInPromotion": 0,
+  "additionalRecoverInPromotion": 0,
+  "sourceInstalled": false,
+  "unityAccepted": false,
+  "fullGameComplete": false,
+  "nativeWorklist": {
+    "size": 51,
+    "previousRejected": 40,
+    "combinedRejected": 39,
+    "recoveredInThisIncrement": [
+      29698
+    ],
+    "other50ObservationsRetained": true,
+    "new51MethodRun": false
+  },
+  "history": {
+    "initialManagedHarnessFailurePreserved": true,
+    "firstActualNativeProblems": 4,
+    "rangeProofActualNativeProblems": 2,
+    "finalActualNativeProblems": 0,
+    "rawActualReceiptAcceptedFalsePreserved": true
+  },
+  "inputHashes": {
+    "native": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+    "metadata": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+  }
+}

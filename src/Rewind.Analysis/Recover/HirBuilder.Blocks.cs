@@ -316,6 +316,7 @@ public sealed partial class HirBuilder
         if (TryEmitTiledFrameCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitFixedStorageTailCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitCompleteLocalFieldCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;

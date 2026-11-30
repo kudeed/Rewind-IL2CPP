@@ -958,6 +958,7 @@ public sealed partial class HirBuilder
         PlanStackBuffers();
         PlanIndexedStackBuffers();
         PlanCopyScratchBuffers();
+        PlanMixedCopyScratchBuffers();
         PlanPartialScratchBuffers();
         DecideMaterialization();
 
