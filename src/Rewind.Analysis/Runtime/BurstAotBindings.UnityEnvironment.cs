@@ -126,7 +126,7 @@ internal static partial class BurstAotBindings
                 case A64Op.Nop or A64Op.Barrier or A64Op.Clrex:
                     break;
                 case A64Op.Adr or A64Op.Adrp or A64Op.MovZ or A64Op.MovN or A64Op.Mrs:
-                    if (op.Rd == register) next = false;
+                    if (UnityCoreWrites(op, register)) next = false;
                     break;
                 case A64Op.Ldr or A64Op.Str or A64Op.Ldp or A64Op.Stp:
                 {
@@ -160,8 +160,11 @@ internal static partial class BurstAotBindings
                     A64Op.Ldxp or A64Op.Stxp or A64Op.Ldaxp or A64Op.Stlxp or A64Op.Cas or A64Op.Casp or
                     A64Op.Swp or A64Op.LdAdd or A64Op.LdClr or A64Op.LdEor or A64Op.LdSet or
                     A64Op.LdSmax or A64Op.LdSmin or A64Op.LdUmax or A64Op.LdUmin or
-                    A64Op.Ld1Lane or A64Op.St1Lane or A64Op.Ld1R or A64Op.Sys or A64Op.Svc:
+                    A64Op.Ld1Lane or A64Op.St1Lane or A64Op.Ld1R or A64Op.Sys or A64Op.Svc or A64Op.Vector:
                     return false;
+                case A64Op.Msr:
+                    if (op.Rd == register) return false;
+                    break;
                 default:
                     if ((int)op.Op >= (int)A64Op.FMov)
                     {
@@ -173,8 +176,8 @@ internal static partial class BurstAotBindings
                     else
                     {
                         if (op.Rn == register || op.Rm == register || op.Ra == register ||
-                            op.Op == A64Op.MovK && op.Rd == register) return false;
-                        if (op.Rd == register) next = false;
+                            (op.Op is A64Op.MovK or A64Op.Bfm) && op.Rd == register) return false;
+                        if (UnityCoreWrites(op, register)) next = false;
                     }
                     break;
             }
@@ -191,8 +194,13 @@ internal static partial class BurstAotBindings
                 if (address >= scalar.Address && address - scalar.Address < (ulong)scalar.Size) return true;
             return false;
         }
-        bool Overlap(ulong address, int bytes) => bytes <= 0 || address > ulong.MaxValue - (uint)bytes ||
-            scalars.Any(s => address < s.Address + (uint)s.Size && s.Address < address + (uint)bytes);
+        bool Overlap(ulong address, int bytes)
+        {
+            if (bytes <= 0 || address > ulong.MaxValue - (uint)bytes) return true;
+            foreach (var scalar in scalars)
+                if (address < scalar.Address + (uint)scalar.Size && scalar.Address < address + (uint)bytes) return true;
+            return false;
+        }
         foreach (var scalar in scalars)
             if (image.SectionAt(scalar.Address) is not { Flags: var flags } section ||
                 (flags & SectionFlags.ZeroFill) == 0 || !section.IsWritable ||
@@ -236,8 +244,13 @@ internal static partial class BurstAotBindings
                 if (!UnityScalarAddressUses(image, root, scalars, enclosing)) return false;
             // If actual accesses identified an enclosing object, its exported base/interior may
             // no longer be dismissed as an independently addressed neighbouring global.
-            bool ExposesObject(ulong address) => Interior(address) ||
-                enclosing.Any(o => address >= o.Start && address < o.End);
+            bool ExposesObject(ulong address)
+            {
+                if (Interior(address)) return true;
+                foreach (var owner in enclosing)
+                    if (address >= owner.Start && address < owner.End) return true;
+                return false;
+            }
             if (image.Exports.Values.Any(ExposesObject) || image.ImportSlots.Keys.Any(ExposesObject) ||
                 image.SlotSymbols.Keys.Any(ExposesObject)) return false;
             if (enclosing.Count != before)
@@ -269,11 +282,22 @@ internal static partial class BurstAotBindings
                 if (address >= scalar.Address && address - scalar.Address < (ulong)scalar.Size) return true;
             return false;
         }
-        bool Sensitive(ulong address) => Interior(address) ||
-            scalars.Any(s => (s.Address & ~4095UL) == address) ||
-            enclosing.Any(o => address >= o.Start && address < o.End);
-        bool Overlap(ulong address, int bytes) => bytes <= 0 || address > ulong.MaxValue - (uint)bytes ||
-            scalars.Any(s => address < s.Address + (uint)s.Size && s.Address < address + (uint)bytes);
+        bool Sensitive(ulong address)
+        {
+            if (Interior(address)) return true;
+            foreach (var scalar in scalars)
+                if ((scalar.Address & ~4095UL) == address) return true;
+            foreach (var owner in enclosing)
+                if (address >= owner.Start && address < owner.End) return true;
+            return false;
+        }
+        bool Overlap(ulong address, int bytes)
+        {
+            if (bytes <= 0 || address > ulong.MaxValue - (uint)bytes) return true;
+            foreach (var scalar in scalars)
+                if (address < scalar.Address + (uint)scalar.Size && scalar.Address < address + (uint)bytes) return true;
+            return false;
+        }
         int lo = 0, hi = image.FunctionTable.Count;
         while (lo < hi)
         {
@@ -330,12 +354,36 @@ internal static partial class BurstAotBindings
                 case A64Op.Adr or A64Op.Adrp or A64Op.MovZ or A64Op.MovN or A64Op.Mrs:
                     if (op.Rd != register) Original();
                     continue;
-                case A64Op.AddImm or A64Op.SubImm when op.Rn == register && op.Is64:
-                    if (!Add(op.Op == A64Op.AddImm ? op.Imm : -op.Imm, out ulong adjusted)) return false;
+                case A64Op.AddImm or A64Op.SubImm when op.Rn == register:
+                {
+                    long delta = op.Op == A64Op.AddImm ? op.Imm : -op.Imm;
+                    ulong adjusted;
+                    if (op.Is64) { if (!Add(delta, out adjusted)) return false; }
+                    else adjusted = unchecked((uint)((uint)value + delta));
                     Derived(op.Rd, adjusted); continue;
-                case A64Op.Orr when op.Is64 && op.Rn == A64Instruction.Zr && op.Rm == register &&
+                }
+                case A64Op.Orr when op.Rn == A64Instruction.Zr && op.Rm == register &&
                     op.Shift == A64Shift.Lsl && op.Amount == 0:
-                    Derived(op.Rd, value); continue;
+                    Derived(op.Rd, op.Is64 ? value : (uint)value); continue;
+                case A64Op.Csel or A64Op.Csinc or A64Op.Csinv or A64Op.Csneg:
+                {
+                    if (op.Rn == register) Next(op.Rd, op.Is64 ? value : (uint)value);
+                    if (op.Rm == register)
+                    {
+                        ulong alternative = op.Op switch
+                        {
+                            A64Op.Csinc => unchecked(value + 1),
+                            A64Op.Csinv => ~value,
+                            A64Op.Csneg => unchecked(0UL - value),
+                            _ => value,
+                        };
+                        Next(op.Rd, op.Is64 ? alternative : (uint)alternative);
+                    }
+                    if (op.Rd != register) Original();
+                    continue;
+                }
+                case A64Op.CcmpReg or A64Op.CcmnReg or A64Op.CcmpImm or A64Op.CcmnImm or A64Op.Prfm:
+                    Original(); continue;
                 case A64Op.AndImm or A64Op.OrrImm or A64Op.EorImm when op.Rn == register:
                 {
                     ulong bits = op.Op switch
@@ -354,12 +402,24 @@ internal static partial class BurstAotBindings
                 case A64Op.Ldxr or A64Op.Stxr or A64Op.Ldaxr or A64Op.Stlxr or A64Op.Ldar or A64Op.Stlr or
                     A64Op.Ldxp or A64Op.Stxp or A64Op.Ldaxp or A64Op.Stlxp or A64Op.Cas or A64Op.Casp or
                     A64Op.Swp or A64Op.LdAdd or A64Op.LdClr or A64Op.LdEor or A64Op.LdSet or
-                    A64Op.LdSmax or A64Op.LdSmin or A64Op.LdUmax or A64Op.LdUmin or
-                    A64Op.Ld1Lane or A64Op.St1Lane or A64Op.Ld1R:
-                    if (sensitive && (op.Rn == register || op.Rm == register || op.Ra == register ||
-                        !op.Vector && op.Rd == register)) return false;
-                    if (op.Rd != register) Original();
+                    A64Op.LdSmax or A64Op.LdSmin or A64Op.LdUmax or A64Op.LdUmin:
+                    if (op.Rn == register && UnityAtomicStores(op) && Overlap(value, UnityAtomicBytes(op)) ||
+                        sensitive && UnityAtomicReads(op, register)) return false;
+                    if (!UnityCoreWrites(op, register)) Original();
                     continue;
+                case A64Op.Ld1Lane or A64Op.St1Lane or A64Op.Ld1R:
+                    if (op.Rn == register)
+                    {
+                        if (op.Op == A64Op.St1Lane && Overlap(value, op.ElemSize)) return false;
+                        if (op.Mode == A64Mode.PostIndex)
+                        {
+                            if (!Add(op.Imm, out ulong after)) return false;
+                            Next(register, after); continue;
+                        }
+                        if (op.Mode != A64Mode.Offset) return false;
+                    }
+                    // Rd is a vector lane, never a same-numbered general-register definition.
+                    Original(); continue;
                 case A64Op.Ldr or A64Op.Str or A64Op.Ldp or A64Op.Stp:
                 {
                     bool load = op.Op is A64Op.Ldr or A64Op.Ldp;
@@ -426,6 +486,16 @@ internal static partial class BurstAotBindings
                 case A64Op.Brk or A64Op.Hlt or A64Op.Udf:
                     continue;
             }
+            if (op.Op is A64Op.Vector or A64Op.Unknown or A64Op.Invalid or A64Op.Sys or A64Op.Svc)
+            {
+                if (sensitive) return false;
+                Original(); continue;
+            }
+            if (op.Op == A64Op.Msr)
+            {
+                if (sensitive && op.Rd == register) return false;
+                Original(); continue;
+            }
             if ((int)op.Op >= (int)A64Op.FMov)
             {
                 if (op.Op is A64Op.FMovFromGp or A64Op.FMovFromGpHigh or A64Op.DupGp or A64Op.InsGp or A64Op.Scvtf or A64Op.Ucvtf &&
@@ -438,9 +508,9 @@ internal static partial class BurstAotBindings
             // or pointer bits split into FP/integer pieces. Other independently based globals
             // are outside this scalar object and do not transfer its private address.
             if (sensitive && (op.Op is A64Op.Invalid or A64Op.Unknown or A64Op.Sys or A64Op.Svc ||
-                op.Rn == register || op.Rm == register || op.Ra == register || op.Op == A64Op.MovK && op.Rd == register))
+                op.Rn == register || op.Rm == register || op.Ra == register || (op.Op is A64Op.MovK or A64Op.Bfm) && op.Rd == register))
                 return false;
-            if (op.Rd != register) Original();
+            if (!UnityCoreWrites(op, register)) Original();
         }
         return true;
     }
