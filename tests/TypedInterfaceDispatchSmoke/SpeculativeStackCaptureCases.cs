@@ -97,14 +97,127 @@ internal static class SpeculativeStackCaptureCases
             Rejected(f, name); negative++;
         }
 
+        var packedCases = RunPromotedPacks();
+        positive += packedCases.Positive; negative += packedCases.Negative;
+
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
             suite = "speculative-stack-interface-captures", pass = true,
-            positive, negative, machine_cases = SpeculativeStackCaptureLifterCases.MachineCases,
+            positive, negative, promoted_pack_positive = packedCases.Positive, promoted_pack_negative = packedCases.Negative,
+            machine_cases = SpeculativeStackCaptureLifterCases.MachineCases,
             runtime_cases = runtime, checks = Program.Checks - first,
             actual_game_hits_claimed = 0, whole_method_acceptance_claimed = 0,
             scope = "exact lifter provenance only; original native search, miss calls, reads and return guards preserved"
         }));
         Console.WriteLine($"SPECULATIVE_STACK_INTERFACE_SMOKE_PASS checks={Program.Checks - first} runtime_cases={runtime}; native_effects_retained");
+    }
+
+    internal static void RunPromotedPacksOnly()
+    {
+        int first = Program.Checks;
+        var counts = RunPromotedPacks();
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
+            suite = "promoted-stack-pack-interface", pass = true,
+            positive = counts.Positive, negative = counts.Negative,
+            checks = Program.Checks - first, runtime_cases = 0,
+            actual_game_hits_claimed = 0, whole_method_acceptance_claimed = 0
+        }));
+        Console.WriteLine($"PROMOTED_STACK_PACK_INTERFACE_SMOKE_PASS checks={Program.Checks - first} runtime_cases=0");
+    }
+
+    private static (int Positive, int Negative) RunPromotedPacks()
+    {
+        int positive = 0, negative = 0;
+        foreach (int count in Enumerable.Range(1, 4))
+        {
+            Fixture f = Create(Result.Void);
+            for (int slot = 0; slot < count; slot++) PackedCapture(f, slot, phis: false);
+            Accepted(f, "promoted-constant-pack-count-" + count); positive++;
+        }
+        {
+            Fixture f = Create(Result.Void);
+            PackedCapture(f, 0, phis: true);
+            Accepted(f, "promoted-pack-from-two-existing-join-phis"); positive++;
+        }
+        foreach (var (name, change) in new (string, Action<Fixture, Node>)[]
+        {
+            ("pack-output-is-not-64-bits", (f, pack) => pack.Type = VT.I32),
+            ("pack-input-is-not-32-bits", (f, pack) => pack.In[0].Type = VT.I64),
+            ("pack-has-extra-annotation", (f, pack) => pack.Aux = new object()),
+            ("pack-has-nonzero-immediate", (f, pack) => pack.Imm = 1),
+            ("pack-has-dead-input", (f, pack) => pack.In[0].Dead = true),
+            ("pack-is-not-at-dispatch-PC", (f, pack) => pack.Addr -= 4),
+            ("pack-is-not-a-stack-snapshot", (f, pack) => Info(f).Slots[^1] = new ArgSlot(ArgSlotKind.IntReg, 7)),
+            ("pack-exceeds-speculative-stack-range", (f, pack) => Info(f).Slots[^1] = new ArgSlot(ArgSlotKind.Stack, 4)),
+            ("same-pack-in-two-call-inputs", (f, pack) =>
+            {
+                f.Dispatch.In = f.Dispatch.In.Append(pack).ToArray();
+                Info(f).Slots.Add(new ArgSlot(ArgSlotKind.Stack, 1));
+            }),
+            ("unrelated-pack-in-join-prefix", (f, pack) =>
+            {
+                Node unused = f.Insert(f.Dispatch, Op.Concat, VT.I64, pack.In[0], pack.In[1]);
+                unused.Addr = f.Dispatch.Addr;
+            }),
+            ("concat-still-disallowed-in-native-search-region", (f, pack) =>
+            {
+                Node extra = f.Insert(f.Fast.Terminator!, Op.Concat, VT.I64,
+                    f.Constant(f.Fast, 11, VT.I32), f.Constant(f.Fast, 13, VT.I32));
+                extra.Addr = f.Dispatch.Addr;
+            }),
+            ("real-native-load-is-not-a-promoted-leaf", (f, pack) =>
+            {
+                Node load = f.Insert(pack, Op.Load, VT.I32, f.ReceiverNode);
+                load.Addr = f.Dispatch.Addr;
+                pack.In[0] = load;
+            }),
+            ("pack-does-not-permit-genuine-stack-ABI", (f, pack) =>
+            {
+                var parameters = f.Invoke.Parameters.ToList();
+                for (int i = parameters.Count; i < 8; i++)
+                    parameters.Add(new Rewind.Model.ParamDef { Position = i, Name = "arg" + i, Type = f.Long });
+                f.Invoke.Parameters = parameters.ToArray();
+            })
+        })
+        {
+            Fixture f = Create(Result.Void); Node pack = PackedCapture(f, 0, phis: false);
+            change(f, pack); Rejected(f, name); negative++;
+        }
+        {
+            Fixture f = Create(Result.Void); Node pack = PackedCapture(f, 0, phis: false);
+            Node producer = f.Insert(pack, Op.Call, VT.None, f.Function.Params[1]);
+            producer.Aux = new CallInfo { Target = Fixture.StageAddress, Slots = [new(ArgSlotKind.IntReg, 0)] };
+            Node returned = f.Insert(pack, Op.Proj, VT.I64, producer); returned.Imm = CallResult.IntReturn;
+            pack.In[0] = f.Insert(pack, Op.Trunc, VT.I32, returned);
+            HMethod body = Rejected(f, "pack-does-not-hide-effectful-prefix-producer"); negative++;
+            Program.Check(Program.Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) == 2,
+                "refused promoted pack retains the extra producer call as well as the original argument producer");
+        }
+        return (positive, negative);
+    }
+
+    private static Node PackedCapture(Fixture f, int slot, bool phis)
+    {
+        Node originalCapture = Capture(f, slot);
+        Node Half(int value)
+        {
+            if (!phis)
+            {
+                Node constant = f.Insert(f.Dispatch, Op.Const, VT.I32); constant.Imm = value;
+                return constant;
+            }
+            Node phi = f.Function.NewNode(Op.Phi, VT.I32, f.Join,
+                f.Constant(f.Fast, value, VT.I32), f.Constant(f.Slow, value + 10, VT.I32));
+            f.Join.Phis.Add(phi);
+            return phi;
+        }
+        Node pack = f.Insert(f.Dispatch, Op.Concat, VT.I64, Half(slot + 1), Half(slot + 2));
+        pack.Addr = f.Dispatch.Addr;
+        originalCapture.Dead = true;
+        f.Dispatch.In[^1] = pack;
+        Program.Check(Info(f).SpeculativeStackInputs!.ContainsKey(originalCapture) &&
+            !Info(f).SpeculativeStackInputs!.ContainsKey(pack),
+            "stack promotion retains historical load provenance without transferring it to a new pure pack");
+        return pack;
     }
 
     private static Fixture Create(Result result)
@@ -170,12 +283,13 @@ internal static class SpeculativeStackCaptureCases
         return body;
     }
 
-    private static void Rejected(Fixture f, string name)
+    private static HMethod Rejected(Fixture f, string name)
     {
         string before = f.IrSnapshot(); HMethod body = f.Build();
         Program.Check(before == f.IrSnapshot(), name + ": refusal leaves native MIR intact");
         Program.Check(!Program.Expressions(body).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Invoke)) &&
             Program.Expressions(body).OfType<HOpaque>().Any(o => o.Text == "call_indirect") &&
             body.Problems.Count > 0, name + ": retain unresolved invocation rather than erase a real use or read");
+        return body;
     }
 }

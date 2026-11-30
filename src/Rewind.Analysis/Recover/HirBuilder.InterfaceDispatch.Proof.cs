@@ -280,8 +280,32 @@ internal static class RetainedInterfaceSearchProof
         int first = from == null ? 0 : block.Nodes.IndexOf(from), last = until == null ? block.Nodes.Count : block.Nodes.IndexOf(until);
         if (first < 0 || last < first) return false;
         for (int i = first; i < last; i++)
-            if (!block.Nodes[i].Dead && !SearchOperation(block.Nodes[i])) return false;
+            if (!block.Nodes[i].Dead && !SearchOperation(block.Nodes[i]) &&
+                !(until != null && PromotedStackSnapshot(block.Nodes[i], until))) return false;
         return true;
+    }
+
+    // Stack promotion can replace an unknown call's speculative 64-bit stack read with two
+    // existing 32-bit values. This is only extra join-prefix snapshot data, never search code.
+    // HIR must separately prove that discarding its use cannot discard a deferred producer.
+    internal static bool PackedSnapshotValue(Node node) =>
+        node is { Dead: false, Op: Op.Concat, Type: VT.I64, Imm: 0, Aux: null, In.Length: 2 } &&
+        node.In.All(n => !n.Dead && n.Type == VT.I32);
+
+    private static bool PromotedStackSnapshot(Node node, Node call)
+    {
+        if (!PackedSnapshotValue(node) || node.Addr != call.Addr ||
+            !ReferenceEquals(node.Block, call.Block) ||
+            call is not { Op: Op.Call, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } info } ||
+            info.Slots.Count != call.In.Length) return false;
+        int index = -1;
+        for (int i = 0; i < call.In.Length; i++)
+            if (ReferenceEquals(call.In[i], node))
+            {
+                if (index >= 0) return false;
+                index = i;
+            }
+        return index >= 0 && info.Slots[index] is { Kind: ArgSlotKind.Stack, Index: >= 0 and < 4 };
     }
 
     private static bool SearchOperation(Node n) => n.Aux == null &&

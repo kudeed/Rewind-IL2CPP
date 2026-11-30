@@ -102,7 +102,7 @@ internal static class EmittedFragment
         throw new InvalidOperationException("Expected emitted fragment failure");
     }
 
-    private static void AddMarkerLibrary(Fixture f, AssemblyDefinition core,
+    internal static void AddMarkerLibrary(Fixture f, AssemblyDefinition core,
         Dictionary<TypeDef, TypeDefinition> types, Dictionary<MethodDef, MethodDefinition> methods)
     {
         var exception = new TypeDef { Index = 100, Namespace = "System", Name = "NotSupportedException",
