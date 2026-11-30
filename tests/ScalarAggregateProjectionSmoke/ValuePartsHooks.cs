@@ -118,10 +118,10 @@ internal static class ValuePartsHooks
             if (wrapped)
             {
                 BuilderHooks.Invoke(builder, "FinishCall", sourceCall, originalCall, ReturnKind.Integer, producedType, false);
-                HExpr source = ((SVal)context.Semantics[sourceProjection]).Expr;
-                ValueHookSupport.Require(source is HCall, name + ": inner object producer was unexpectedly saved.");
+                HExpr wrappedSource = ((SVal)context.Semantics[sourceProjection]).Expr;
+                ValueHookSupport.Require(wrappedSource is HCall, name + ": inner object producer was unexpectedly saved.");
                 // HirBuilder.Calls CastClass helper emits this exact wrapper through FinishCall.
-                var cast = new HTypeExpr(HTypeOp.CastClass, definition.Sig, source) { Type = definition.Sig };
+                var cast = new HTypeExpr(HTypeOp.CastClass, definition.Sig, wrappedSource) { Type = definition.Sig };
                 BuilderHooks.Invoke(builder, "FinishCall", call, cast, ReturnKind.Integer, definition.Sig, false);
             }
             else BuilderHooks.Invoke(builder, "FinishCall", call, originalCall, ReturnKind.Integer, producedType, false);
