@@ -22,15 +22,17 @@ internal static class ArrayInteriorAddressCases
         _checks++;
     }
 
-    internal static void Run()
+    internal static void Run(bool sharedProducerOnly = false)
     {
         using JsonDocument data = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         var image = new FixtureImage(data.RootElement);
         Helpers helpers = Program.Identify(image);
         helpers.Add(0x5000, new HelperInfo(HelperKind.ArrayGetAddressAt, 2, false, true, "existing checked array accessor fixture"));
 
-        foreach (string mode in new[] { "RawNativeOffset", "GuardedElement", "WrongOffset", "WrongArray",
-            "WrongIndex", "WrongScale", "AddressBeforeGuard", "ArgumentArray", "MemoryOnly", "KnownAddressHelper" })
+        string[] modes = sharedProducerOnly ? ["UnguardedSharedAddress", "ConstantSharedAddress"] :
+            ["RawNativeOffset", "GuardedElement", "WrongOffset", "WrongArray", "WrongIndex", "WrongScale",
+             "AddressBeforeGuard", "ArgumentArray", "MemoryOnly", "KnownAddressHelper"];
+        foreach (string mode in modes)
         {
             InteriorAddressProbe probe = FnFixture.InteriorAddress(image, helpers, mode);
             var lifted = new LiftedMethod { Method = probe.Fixture.Caller,
@@ -40,16 +42,16 @@ internal static class ArrayInteriorAddressCases
             HMethod body = builder.Build();
             HExpr[] expressions = Walk(body).ToArray();
             Check(expressions.OfType<HNewArray>().Any(), mode + ": actual range-backed newarr remains");
-            Check((bool)typeof(HirBuilder).GetField("_rangeLengthArrayAccepted", Program.Private)!.GetValue(builder)!,
+            Check((bool)typeof(HirBuilder).GetField("_rangeLengthArrayAccepted", Program.Private)!.GetValue(builder)! == (mode != "ConstantSharedAddress"),
                 mode + ": actual production allocation, rather than a test flag, enables the address obligation");
             bool acceptedAddress = mode is "GuardedElement" or "KnownAddressHelper";
-            bool rejectedAddress = mode is not ("GuardedElement" or "KnownAddressHelper" or "MemoryOnly");
+            bool rejectedAddress = mode is not ("GuardedElement" or "KnownAddressHelper" or "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress");
             Check(expressions.OfType<HAddressOf>().Any(a => a.Target is HElement) == acceptedAddress,
                 mode + ": checked managed element-address is only retained with the complete existing contract");
             if (rejectedAddress)
                 Check(expressions.OfType<HOpaque>().Any(o => o.Problem?.Contains("array element address lacks a prior exact bounds guard", StringComparison.Ordinal) == true),
                     mode + ": refusal preserves the raw-address marker instead of deleting the value");
-            if (mode == "MemoryOnly")
+            if (mode is "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress")
             {
                 Check(!expressions.OfType<HOpaque>().Any(), "pure native load/store addresses do not gain a raw marker");
                 Check(expressions.OfType<HElement>().Count() >= 2, "actual typed element store and read are retained");
@@ -87,6 +89,8 @@ internal static class ArrayInteriorAddressCases
                     runtime.ExpectMarker(3, 0, null);
                     break;
                 case "MemoryOnly":
+                case "UnguardedSharedAddress":
+                case "ConstantSharedAddress":
                     runtime.ExpectReturn(3, 0, 1.25f);
                     runtime.ExpectReturn(3, 2, 1.25f);
                     break;
@@ -99,7 +103,7 @@ internal static class ArrayInteriorAddressCases
                     break;
             }
         }
-        Console.WriteLine($"ARRAY_INTERIOR_ADDRESS_SMOKE_PASS checks={_checks} runtime_cases={_runtime}");
+        Console.WriteLine($"ARRAY_INTERIOR_ADDRESS_SMOKE_PASS scope={(sharedProducerOnly ? "b15-shared-array-producer" : "b14-array-address")} checks={_checks} runtime_cases={_runtime}");
     }
 
     private static IEnumerable<HExpr> Walk(HMethod method) =>
@@ -144,7 +148,7 @@ internal static class ArrayInteriorAddressCases
                 module.TypeSystem.Object);
             module.Types.Add(host);
             var target = new MethodDefinition("Probe", Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static,
-                mode == "MemoryOnly" ? module.TypeSystem.Single : module.TypeSystem.Int64);
+                mode is "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress" ? module.TypeSystem.Single : module.TypeSystem.Int64);
             target.Parameters.Add(new ParameterDefinition("length", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.Int64));
             target.Parameters.Add(new ParameterDefinition("index", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.Int64));
             if (mode == "ArgumentArray")
@@ -184,7 +188,7 @@ internal static class ArrayInteriorAddressCases
                 mode + ": each native allocation is emitted exactly once");
             Check(target.Body.Instructions.Any(i => i.OpCode.Code == Code.Ldelema) == checkedAddress,
                 mode + ": emitted ldelema obeys the address proof");
-            if (mode == "MemoryOnly")
+            if (mode is "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress")
                 Check(target.Body.Instructions.Any(i => i.OpCode.Code is Code.Stelem_R4 or Code.Stelem_Any) &&
                     target.Body.Instructions.Any(i => i.OpCode.Code is Code.Ldelem_R4 or Code.Ldelem_Any),
                     "unchanged native load/store path emits typed element accesses");
@@ -241,7 +245,7 @@ internal sealed partial class FnFixture
         TypeSig single = fixture.Model.Sigs.Primitive(Il2CppTypeEnum.R4);
         TypeSig arrayType = fixture.Model.Sigs.SzArray(single);
         fixture.Cache(new MetadataUsage(UsageKind.TypeInfo, 0) { Type = arrayType });
-        fixture.Caller.ReturnType = mode == "MemoryOnly" ? single : fixture._long;
+        fixture.Caller.ReturnType = mode is "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress" ? single : fixture._long;
         fixture.Caller.Parameters = mode == "ArgumentArray"
             ? [fixture.Caller.Parameters[0], new ParamDef { Position = 1, Name = "index", Type = fixture._long },
                 new ParamDef { Position = 2, Name = "array", Type = arrayType }]
@@ -269,9 +273,14 @@ internal sealed partial class FnFixture
         }
         Node index32 = At(allocation, Op.Trunc, VT.I32, indexInput);
         Node index64 = At(allocation, Op.SExt, VT.I64, index32);
-        // MemoryOnly models the retained native bounds check of the actual batch targets. A raw
-        // unguarded shared-address probe exposed a separate pre-existing producer-lifetime gap;
-        // its C5 failure remains recorded as OPEN, not repaired by this fixture adjustment.
+        // Preserve the B14 guarded target fixture. The B15 cases separately restore
+        // the original unguarded shared-address graph, with range-proved and literal
+        // lengths, so an array producer cannot be reallocated for its load/store users.
+        if (mode == "ConstantSharedAddress")
+        {
+            Node literal = original.Call.In[1];
+            literal.Op = Op.Const; literal.Type = VT.I64; literal.In = []; literal.Imm = 3;
+        }
         bool guarded = mode is "GuardedElement" or "WrongOffset" or "WrongArray" or "WrongIndex" or "WrongScale" or "AddressBeforeGuard" or "MemoryOnly";
         Node MakeAddress(Block block)
         {
@@ -318,7 +327,7 @@ internal sealed partial class FnFixture
             address = At(consumer, Op.Proj, VT.I64, helper); address.Imm = CallResult.IntReturn;
         }
         else address ??= MakeAddress(consumer);
-        if (mode == "MemoryOnly")
+        if (mode is "MemoryOnly" or "UnguardedSharedAddress" or "ConstantSharedAddress")
         {
             Node value = Constant(consumer, BitConverter.SingleToInt32Bits(1.25f), VT.F32);
             At(consumer, Op.Store, VT.None, address, value);

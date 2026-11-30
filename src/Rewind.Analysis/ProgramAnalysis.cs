@@ -63,6 +63,9 @@ public sealed class ProgramAnalysis
     /// <summary>Unlisted functions whose code equals that of listed methods exactly (see <see cref="CopyMatcher"/>).</summary>
     public CopyMatcher.Result ExactCopies { get; private set; } = new();
     private readonly Dictionary<ulong, CallTarget> _copyTargets = [];
+    private readonly Arm64ManagedOutlineCopies _managedOutlineCopies;
+    internal IReadOnlyDictionary<ulong, Arm64ManagedOutlineCopies.Evidence> ProvenOutlineCopyEvidence =>
+        _managedOutlineCopies.EvidenceOfCopies;
 
     /// <summary>Unlisted functions identified as private copies of managed methods (see <see cref="InlineCopyFinder"/>).</summary>
     public Dictionary<ulong, InlineCopy> InlineCopies { get; private set; } = [];
@@ -472,6 +475,7 @@ public sealed class ProgramAnalysis
         Abi = CallingConvention.Of(model, Layouts);
         Defaults = DefaultsTable.Locate(model);
         Klass = KlassLayout.Measure(model);
+        _managedOutlineCopies = new Arm64ManagedOutlineCopies(this);
         foreach (var (address, info) in helpers.ByAddress)
             if (info.NoReturn)
                 Context.NoReturn.Add(address);
@@ -513,6 +517,7 @@ public sealed class ProgramAnalysis
         ForwardedMethods = source.ForwardedMethods;
         ForwardedInsts = source.ForwardedInsts;
         ExactCopies = source.ExactCopies;
+        _managedOutlineCopies = source._managedOutlineCopies;
         InlineCopies = source.InlineCopies;
         NearCopies = source.NearCopies;
         FrameHints = source.FrameHints;
@@ -593,6 +598,9 @@ public sealed class ProgramAnalysis
         }
         if (!target.IsManaged && target.Helper == null)
         {
+            // Whole native clone proof identifies the existing managed callee. Its unresolved body
+            // stays a separate dependency; ShouldInline observes IsManaged and cannot paste it again.
+            if (_managedOutlineCopies.Resolve(address) is { } outlined) return new CallTarget { Methods = [outlined] };
             if (ForwardedMethods.TryGetValue(address, out List<MethodDef>? forwarded)) target.Methods = forwarded;
             if (ForwardedInsts.TryGetValue(address, out List<MethodInst>? forwardedInsts)) target.Insts = forwardedInsts;
             target.Forwarded = target.IsManaged;
@@ -608,8 +616,9 @@ public sealed class ProgramAnalysis
                 CallTarget beyond = Resolve(onward);
                 // Reachable-CFG thunk detection is not a complete native alias proof. Exact B-only
                 // aliases of an effectful entry are registered by its own discovery rule above.
-                if (beyond.Helper?.Kind != HelperKind.InterfaceInvokeDataEntry && beyond.Helper?.ReferenceAtomicCallerProof != true &&
+                if (beyond.Helper?.Kind is not (HelperKind.InterfaceInvokeDataEntry or HelperKind.RuntimeClassConstructor) && beyond.Helper?.ReferenceAtomicCallerProof != true &&
                     beyond.Helper?.ArrayMismatchFactoryCallerProof != true &&
+                    beyond.Helper?.MetadataFieldCallerProof != true &&
                     (beyond.IsManaged || beyond.Helper != null)) return beyond;
             }
             if (!target.IsManaged && !NoNamedMath && MathByName(address) is { } math) target.Helper = math;
@@ -773,8 +782,8 @@ public sealed class ProgramAnalysis
                 // A name-only/older mark-only classification keeps the conservative unknown-return path.
                 // An effectful entry has a logical pointer result, but unresolved physical result lanes
                 // must remain explicit until its caller proof binds or rejects the dispatch.
-                Returns = helper.Kind == HelperKind.InterfaceInvokeDataEntry || helper.ReferenceAtomicCallerProof ||
-                    helper.ArrayMismatchFactoryCallerProof ||
+                Returns = helper.Kind is HelperKind.InterfaceInvokeDataEntry or HelperKind.RuntimeClassConstructor || helper.ReferenceAtomicCallerProof ||
+                    helper.ArrayMismatchFactoryCallerProof || helper.MetadataFieldCallerProof ||
                     helper.ManagedStoreBarrierOnly && helper.Arm64Clobbers == null
                     ? CallReturn.Unknown : helper.ReturnsValue ? CallReturn.Integer : CallReturn.Void,
                 Arm64Clobbers = helper.Arm64Clobbers,

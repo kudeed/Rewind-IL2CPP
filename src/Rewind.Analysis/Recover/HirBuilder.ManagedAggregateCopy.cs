@@ -13,6 +13,7 @@ public sealed partial class HirBuilder
     // expression, assignment, frame vote or copy grouping is introduced by this rule.
     private void RecordManagedAggregateCopy(Node store, int firstStatement)
     {
+        RecordManagedClosedAggregateCopy(store, firstStatement);
         ManagedAggregateCopyBarrierProof.Lane? previous = _managedAggregateCopyLane;
         _managedAggregateCopyLane = ManagedAggregateCopyBarrierProof.Capture(store,
             _cur.Statements.Skip(firstStatement).ToArray());

@@ -607,7 +607,23 @@ public sealed class AssemblyEmitter
     /// <summary>References a method, on an instantiated generic declaring type when one is given.</summary>
     public MethodReference ImportMethod(ModuleDefinition module, MethodDef method, TypeSig? declaringType = null)
     {
-        MethodDefinition definition = _methods[method];
+        if (!_methods.TryGetValue(method, out MethodDefinition? definition))
+        {
+            if (declaringType == null && Rewind.Analysis.Runtime.FrameworkClassConstructor.IsReferenceOnly(_model, method))
+            {
+                // IL2CPP can strip this unused managed declaration while native
+                // callers still request a cctor. Reference the real target
+                // framework API; never synthesize a body or original method token.
+                var external = new MethodReference(method.Name, Import(module, method.ReturnType),
+                    Import(module, method.DeclaringType.Sig))
+                {
+                    HasThis = false, ExplicitThis = false, CallingConvention = MethodCallingConvention.Default,
+                };
+                external.Parameters.Add(new ParameterDefinition(Import(module, method.Parameters[0].Type)));
+                return external;
+            }
+            throw new KeyNotFoundException($"Method has no emitted definition: {method.FullName}");
+        }
         if (declaringType is not GenericInstSig)
             return definition.Module == module ? definition : module.ImportReference(definition);
 

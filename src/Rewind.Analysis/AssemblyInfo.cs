@@ -19,3 +19,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Arm64CompareExchangeShapeSmoke")]
 
 [assembly: InternalsVisibleTo("Arm64ExceptionChainSmoke")]
+[assembly: InternalsVisibleTo("ClassConstructorSmoke")]

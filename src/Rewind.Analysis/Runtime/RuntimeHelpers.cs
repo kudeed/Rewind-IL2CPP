@@ -109,6 +109,8 @@ public enum HelperKind
     ManagedClassIsInst,
     /// <summary>Effectful interface dispatch-entry lookup; a caller proof is required before any managed replacement.</summary>
     InterfaceInvokeDataEntry,
+    /// <summary>Explicit runtime static-constructor execution; retained at the call with a strict caller proof.</summary>
+    RuntimeClassConstructor,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -134,6 +136,10 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool ReferenceAtomicCallerProof { get; init; }
     /// <summary>Complete null-message exception factory; preserve native result lanes until a typed caller proof.</summary>
     public bool ArrayMismatchFactoryCallerProof { get; init; }
+    /// <summary>API-anchored field metadata/address/store contract; unknown lanes remain until typed caller proof.</summary>
+    public bool MetadataFieldCallerProof { get; init; }
+    /// <summary>Exact native scalar store size, or zero for the address-only helper.</summary>
+    public int MetadataFieldStoreWidth { get; init; }
     /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
     public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }

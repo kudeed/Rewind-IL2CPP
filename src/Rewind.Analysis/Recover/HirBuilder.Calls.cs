@@ -617,6 +617,7 @@ public sealed partial class HirBuilder
                 // effectful producer at its own instruction before that
                 // can happen; never lose the native call itself.
                 if (_materialize.Contains(result) || expr is HOpaque ||
+                    !IsPure(expr) && DerivedCallResultNeedsStorage(result) ||
                     (IsReceiverScalar(returnType) || Environment.GetEnvironmentVariable("REWIND_NO_TYPED_UNUSED_RECEIVER") == null && IsTypedStaleReceiver(returnType)) && !IsPure(expr) && HasProvenReceiverOnlyUse(result, returnType))
                 {
                     HVar t = Temp(returnType, result.Type);
@@ -2735,6 +2736,9 @@ public sealed partial class HirBuilder
 
         switch (helper.Kind)
         {
+            case HelperKind.RuntimeClassConstructor:
+                if (!TryEmitRuntimeClassConstructor(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
+                return;
             case HelperKind.WriteBarrier when helper.ManagedStoreBarrierOnly:
             {
                 bool managedVoid = _abi.Return == ReturnKind.Void &&
@@ -3011,6 +3015,11 @@ public sealed partial class HirBuilder
             }
             case HelperKind.GetInstanceFieldDataPointer:
             {
+                if (helper.MetadataFieldCallerProof)
+                {
+                    if (!TryEmitMetadataFieldHelper(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
+                    return;
+                }
                 // il2cpp_codegen_get_instance_field_data_pointer(obj, field): the field of a generic class or
                 // struct that shared code reaches through its runtime FieldInfo.
                 if (a0 == null || a1 == null || InstanceField(a0, a1) is not { } field) break;
@@ -3025,6 +3034,11 @@ public sealed partial class HirBuilder
             }
             case HelperKind.WriteInstanceFieldData:
             {
+                if (helper.MetadataFieldCallerProof)
+                {
+                    if (!TryEmitMetadataFieldHelper(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
+                    return;
+                }
                 if (a0 == null || a1 == null || a2 == null || InstanceField(a0, a1) is not { Type: { } fieldType } field) break;
                 Emit(new HAssign(field, ValueFor(a2, fieldType)), call.Addr);
                 if (tail) Emit(new HReturn(null), call.Addr);

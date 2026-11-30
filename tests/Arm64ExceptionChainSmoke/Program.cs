@@ -2,6 +2,8 @@
 using System.Text.Json;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Runtime;
+if (args.Contains("--managed-outline-only")) { ManagedOutlineCopyCases.Run(); return; }
+if (args.Contains("--metadata-field-only")) { MetadataFieldHelperCases.Run(); return; }
 if (args.Contains("--array-mismatch-factory-only")) { ArrayMismatchFactoryCases.Run(); return; }
 static void Check(bool value,string name){if(!value)throw new Exception(name);}
 string root=AppContext.BaseDirectory;

@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "source": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+  "source_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "method": {
+    "assembly": "UniTask",
+    "token": "0x060004EA",
+    "name": "Cysharp.Threading.Tasks.CompilerServices.AsyncUniTaskMethodBuilder::get_Task"
+  },
+  "functions": [
+    {
+      "address": 72854340,
+      "relocated_address": 8192,
+      "length": 244,
+      "bytes": "fe57bea9f44f01a9f35000f068d26039f40300aa28010037203800b000cc41f9fcca6697203800b000c841f9f9ca66972800805268d22039930240f9730200b42a3800b0680240f94acd41f9095d4279410140f9290100b40a5940f94a2100914b815ff87f0101eb60020054290500f14a41009161ffff5422008052e00313aa2a49679710000014353800b0b5ca41f9930640f9a00240f908e040b9130200b44800003539cb6697e00313aa1a84ff9708000014490140b92905001108d1298b00e10491080440a9e00313aa00013fd6f44f41a9fe57c2a8c0035fd6680000352acb6697a00240f9085c40f9000541a9f8ffff17",
+      "sha256": "aa3747c84a346912e8acc9c3e0bbb63457b81bfb80f3aaba00f280366e420799",
+      "fde": "0x1af4f70",
+      "cie": {
+        "va": "0x149bc48",
+        "version": 1,
+        "augmentation": "zR",
+        "fde_encoding": 27,
+        "return_register": 30,
+        "code_alignment": 1,
+        "data_alignment": -4
+      }
+    },
+    {
+      "address": 34160072,
+      "relocated_address": 12288,
+      "length": 248,
+      "bytes": "fe57bea9f44f01a9d37701b068864f39f40300aa28010035605f019000cc41f95b66fa97605f019000c841f95866fa972800805268860f39930240f9730200b46a5f0190680240f94acd41f9095d4279410140f9290100b40a5940f94a2100914b815ff87f0101eb80020054290500f14a41009161ffff5422008052e00313aa89e4fa9711000014755f0190b5ca41f9930640f9a00240f908e040b9330200b4480000359866fa97e00313aae1031faa781f939408000014490140b92905001108d1298b00e10491080440a9e00313aa00013fd6f44f41a9fe57c2a8c0035fd6680000358866fa97a00240f9085c40f9000541a9f8ffff17",
+      "sha256": "17028c0d9b1d11b2e725ade7cbd81732bb37e3e0ceaca6f20539adb454c0d935",
+      "fde": "0x14ae810",
+      "cie": {
+        "va": "0x149bc48",
+        "version": 1,
+        "augmentation": "zR",
+        "fde_encoding": 27,
+        "return_register": 30,
+        "code_alignment": 1,
+        "data_alignment": -4
+      }
+    },
+    {
+      "address": 72727640,
+      "relocated_address": 16384,
+      "length": 240,
+      "bytes": "ffc300d1fe0b00f9f44f02a9f45100d088865639f30300aa88010037e03b009000ac47f9b6466797003900b0002840f9b34667972039009000c841f9b04667972800805288861639d30100b4083900b0082940f9690240f9080140f92bc144390ac144397f010a6bc3000054296540f9290d0a8b29815ff83f0108eb40020054e83b009008ad47f9000140f93f476797e10313aaf40300aa55000094e0030091e10314aaf47f00a97e466797ff130079e00740a9f44f42a9fe0b40f9ffc30091c0035fd62839009008c941f9734a40f9000140f908e040b948000035e6466797e00313aa03000094e00700a9f2ffff17",
+      "sha256": "bdf13125c05579190db08fd033645e2712eab545a3acd91cafcf5b6ee8c5d889",
+      "fde": "0x1aef278",
+      "cie": {
+        "va": "0x149bc48",
+        "version": 1,
+        "augmentation": "zR",
+        "fde_encoding": 27,
+        "return_register": 30,
+        "code_alignment": 1,
+        "data_alignment": -4
+      }
+    },
+    {
+      "address": 72727880,
+      "relocated_address": 20480,
+      "length": 252,
+      "bytes": "ffc300d1fe5701a9f44f02a9f45100d0153900b0888a5639b52240f9f30300aa88010037e03b009000b047f978466797003900b0002040f9754667972039009000c841f97246679728008052888a1639a00240f908e040b948000035ca466797e0031faabc8fde97e10300aae00313aae2031faa2492de97800100363339009073ca41f9600240f908e040b968000035bd466797600240f9085c40f90001c03de003803d11000014e83b009008b147f9000140f9f9466797e1031faaf40300aa1f11de97e00314aa130c01f8e1031faa38466797e0030091e10314aaf47f00a934466797ff130079e00740a9f44f42a9fe5741a9ffc30091c0035fd6",
+      "sha256": "8957271f0dda73ba088400afef5767b81c6801fbe7e4adab44da957c2363965b",
+      "fde": "0x1aef298",
+      "cie": {
+        "va": "0x149bc48",
+        "version": 1,
+        "augmentation": "zR",
+        "fde_encoding": 27,
+        "return_register": 30,
+        "code_alignment": 1,
+        "data_alignment": -4
+      }
+    },
+    {
+      "address": 63962268,
+      "relocated_address": 24576,
+      "length": 8,
+      "bytes": "e0031faac0035fd6",
+      "sha256": "ed86e0b2911b6a4e9edfa1a48e9544ba115299466a1992e2370619d8ce8e29fc",
+      "fde": "0x19f0ff0",
+      "cie": {
+        "va": "0x149bc48",
+        "version": 1,
+        "augmentation": "zR",
+        "fde_encoding": 27,
+        "return_register": 30,
+        "code_alignment": 1,
+        "data_alignment": -4
+      }
+    }
+  ],
+  "metadata_got_relocations": {
+    "80212880": {
+      "type": 1027,
+      "symbol_index": 0,
+      "symbol": "",
+      "addend": 81420616,
+      "resolved_relative_va": "0x4da6148"
+    },
+    "80212888": {
+      "type": 1027,
+      "symbol_index": 0,
+      "symbol": "",
+      "addend": 81401520,
+      "resolved_relative_va": "0x4da16b0"
+    }
+  },
+  "candidate_latch": "0x4F8C3E1",
+  "original_latch": "0x4F99834",
+  "latch_section": ".bss SHT_NOBITS SHF_ALLOC|SHF_WRITE",
+  "fixture_policy": "Original bytes hash-checked then control/data PC-relative operands relocated into small parsed ELF; helper contracts and metadata declarations are synthetic independent fixture inputs. No original native code executes."
+}
