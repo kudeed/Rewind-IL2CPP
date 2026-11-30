@@ -32,6 +32,11 @@ public sealed partial class HirBuilder
             // their own origin and materialization decisions.
             if (user.Op is Op.Load or Op.Proj or Op.Phi ||
                 !ReferenceEquals(user.Block, result.Block)) return false;
+            // A packed value may later be narrowed to one half or be used only by
+            // an untaken physical argument snapshot. The native producer already
+            // ran: retain that effect at its own call PC before deferring the pack.
+            // FinishCall asks this only for an effectful producer, not pure halves.
+            if (user.Op == Op.Concat) return true;
             value = user;
         }
         return false;

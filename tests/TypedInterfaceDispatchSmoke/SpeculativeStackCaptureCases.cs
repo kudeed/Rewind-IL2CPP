@@ -189,8 +189,14 @@ internal static class SpeculativeStackCaptureCases
             Node returned = f.Insert(pack, Op.Proj, VT.I64, producer); returned.Imm = CallResult.IntReturn;
             pack.In[0] = f.Insert(pack, Op.Trunc, VT.I32, returned);
             HMethod body = Rejected(f, "pack-does-not-hide-effectful-prefix-producer"); negative++;
-            Program.Check(Program.Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) == 2,
-                "refused promoted pack retains the extra producer call as well as the original argument producer");
+            HBlock joined = body.Blocks.Single(b => b.Id == f.Join.Id);
+            int producedAt = joined.Statements.FindIndex(s => s.Address == producer.Addr &&
+                Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Stage)));
+            int dispatchAt = joined.Statements.FindIndex(s => s.Address == f.Dispatch.Addr &&
+                Program.Expressions(s).OfType<HOpaque>().Any(o => o.Text == "call_indirect"));
+            Program.Check(Program.Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) == 2 &&
+                producedAt >= 0 && dispatchAt > producedAt,
+                "refused promoted pack retains both producers once, with the extra producer at its native PC before dispatch");
         }
         return (positive, negative);
     }
@@ -257,7 +263,9 @@ internal static class SpeculativeStackCaptureCases
     private static HMethod Accepted(Fixture f, string name)
     {
         string before = f.IrSnapshot(); HMethod body = f.Build();
-        Program.Check(before == f.IrSnapshot(), name + ": no MIR node, predecessor, successor or input changed");
+        Program.Check(before == f.IrSnapshot() &&
+            Program.Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) == 1,
+            name + ": pure snapshots keep one original producer and no MIR node, edge or input changed");
         HCall[] calls = Program.Expressions(body).OfType<HCall>()
             .Where(c => ReferenceEquals(c.Method, f.Invoke)).ToArray();
         Program.Check(calls.Length == 1 && calls[0].Virtual &&
