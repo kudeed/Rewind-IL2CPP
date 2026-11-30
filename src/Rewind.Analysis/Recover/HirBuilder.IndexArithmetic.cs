@@ -69,8 +69,28 @@ public sealed partial class HirBuilder
             IndexRange b = NativeIndexRange(node.In[2], unsigned, depth + 1);
             return new(BigInteger.Min(a.Low, b.Low), BigInteger.Max(a.High, b.High));
         }
-        return UnwrappedIndexRange(node, unsigned, depth, out IndexRange range) && InsideIndexRange(range, domain)
-            ? range : domain;
+        if (!UnwrappedIndexRange(node, unsigned, depth, out IndexRange range)) return domain;
+        if (InsideIndexRange(range, domain)) return range;
+        return unsigned && TryUnsignedIndexTranslation(node, depth, domain, out IndexRange translated)
+            ? translated : domain;
+    }
+
+    // A native Add with a negative constant is also an exact unsigned subtraction when the
+    // source range proves it cannot underflow. Its unsigned literal sum may carry once, but
+    // the resulting bits have this bounded range. This only proves a value range; the
+    // original operation, saved result and separate native-multiplication proof are retained.
+    private bool TryUnsignedIndexTranslation(Node node, int depth, IndexRange domain, out IndexRange range)
+    {
+        range = default;
+        if (node.Dead || node.Op != Op.Add || node.Type != VT.I64 || node.In.Length != 2 ||
+            node.In.Any(input => input.Dead || input.Type != VT.I64)) return false;
+        int literal = node.In[1].IsConst ? 1 : 0;
+        Node amount = node.In[literal];
+        if (!amount.IsConst || IrBuilder.SImm(amount) >= 0) return false;
+        BigInteger offset = new(IrBuilder.SImm(amount));
+        IndexRange source = NativeIndexRange(node.In[1 - literal], true, depth + 1);
+        range = new(source.Low + offset, source.High + offset);
+        return InsideIndexRange(range, domain);
     }
 
     private bool UnwrappedIndexRange(Node node, bool unsigned, int depth, out IndexRange range)

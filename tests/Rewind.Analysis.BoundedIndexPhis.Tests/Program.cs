@@ -126,9 +126,10 @@ internal static class Program
             object?[] args = [Counter, 0, null];
             return (bool)typeof(HirBuilder).GetMethod("TryBoundedIndexPhi", All)!.Invoke(Builder, args)!;
         }
-        public (BigInteger Low, BigInteger High) Range(bool unsigned)
+        public (BigInteger Low, BigInteger High) Range(bool unsigned) => Range(Counter, unsigned);
+        public (BigInteger Low, BigInteger High) Range(Node value, bool unsigned)
         {
-            object range = Invoke(Builder, "NativeIndexRange", Counter, unsigned, 0)!;
+            object range = Invoke(Builder, "NativeIndexRange", value, unsigned, 0)!;
             return ((BigInteger)range.GetType().GetProperty("Low")!.GetValue(range)!,
                 (BigInteger)range.GetType().GetProperty("High")!.GetValue(range)!);
         }
@@ -282,6 +283,93 @@ internal static class Program
         });
     }
 
+    private static (Fixture Fixture, Node Read, Node Wide, Node Offset, Node Translated, HVar Saved) Translation()
+    {
+        var f = new Fixture();
+        Node read = f.Function.NewNode(Op.Load, VT.I32, f.Header, f.Constant(0x1808));
+        Node wide = f.Function.NewNode(Op.ZExt, VT.I64, f.Header, read);
+        Node offset = f.Function.NewNode(Op.Add, VT.I64, f.Header, wide, f.Constant(32));
+        Node translated = f.Function.NewNode(Op.Add, VT.I64, f.Header, offset, f.Constant(-32));
+        f.Header.Nodes.InsertRange(0, [read, wide, offset, translated]);
+        f.Product.In[0] = translated;
+        TypeSig u8 = (TypeSig)Get(f.Builder, "_ulong");
+        HVar saved = ((HMethod)Get(f.Builder, "_h")).NewLocal(u8, "savedUnsignedProduct");
+        ((IDictionary)Get(f.Builder, "_sem"))[f.Product] = Meaning(new HLocal(saved) { Type = u8 });
+        f.Refresh();
+        return (f, read, wide, offset, translated, saved);
+    }
+
+    private static void UnsignedTranslationCases()
+    {
+        void PositiveTranslation(string name, Action<Fixture, Node, Node, Node, Node>? change = null,
+            ulong expectedLow = 0, ulong expectedHigh = uint.MaxValue)
+        {
+            var (f, read, wide, offset, translated, saved) = Translation();
+            change?.Invoke(f, read, wide, offset, translated); f.Refresh();
+            string before = f.Function.Dump();
+            var range = f.Range(translated, true);
+            Check(range.Low == expectedLow && range.High == expectedHigh, name + " exact bounded native result");
+            Check(f.Scaled() is HBinary { Op: HBinaryOp.DivUn, Left: HConv { Kind: HConvKind.U8,
+                Operand: HLocal local }, Right: HConst { Value: long divisor } } &&
+                ReferenceEquals(local.Variable, saved) && divisor == 12,
+                name + " consumes the saved original unsigned multiplication, without rebuilding operands");
+            Check(f.Function.Dump() == before, name + " preserves arithmetic and original control flow");
+            cases.Add(name);
+        }
+        void RejectedTranslation(string name, Action<Fixture, Node, Node, Node, Node> change)
+        {
+            var (f, read, wide, offset, translated, _) = Translation();
+            change(f, read, wide, offset, translated); f.Refresh();
+            string before = f.Function.Dump();
+            Check(f.Scaled() == null, name + " cannot justify division of a possibly wrapped native product");
+            Check(f.Function.Dump() == before, name + " leaves unproved operations unchanged");
+            cases.Add(name);
+        }
+
+        PositiveTranslation("unsigned_captured_add_then_negative_offset");
+        PositiveTranslation("unsigned_commuted_negative_offset", (f, read, wide, offset, translated) =>
+            translated.In = [translated.In[1], translated.In[0]]);
+        PositiveTranslation("unsigned_nonzero_result_range", (f, read, wide, offset, translated) =>
+            offset.In[1] = f.Constant(40), 8, (ulong)uint.MaxValue + 8);
+        PositiveTranslation("unsigned_byte_source", (f, read, wide, offset, translated) =>
+            read.Type = VT.I8, 0, byte.MaxValue);
+        PositiveTranslation("unsigned_short_source", (f, read, wide, offset, translated) =>
+            read.Type = VT.I16, 0, ushort.MaxValue);
+        RejectedTranslation("unsigned_offset_can_underflow", (f, read, wide, offset, translated) =>
+            offset.In[1] = f.Constant(31));
+        RejectedTranslation("unsigned_unknown_full_width_source", (f, read, wide, offset, translated) => {
+            wide.Op = Op.Load; wide.In = [f.Constant(0x1810)];
+        });
+        RejectedTranslation("unsigned_negative_sign_extension", (f, read, wide, offset, translated) =>
+            wide.Op = Op.SExt);
+        RejectedTranslation("unsigned_unknown_offset_value", (f, read, wide, offset, translated) => {
+            Node unknown = f.Function.NewNode(Op.Load, VT.I64, f.Header, f.Constant(0x1810));
+            f.Header.Nodes.Insert(f.Header.Nodes.IndexOf(translated), unknown);
+            translated.In[1] = unknown;
+        });
+        RejectedTranslation("unsigned_minimum_signed_offset", (f, read, wide, offset, translated) =>
+            translated.In[1] = f.Constant(long.MinValue));
+        RejectedTranslation("unsigned_original_product_overflow", (f, read, wide, offset, translated) =>
+            f.Product.In[1] = f.Constant(long.MaxValue));
+        RejectedTranslation("unsigned_missing_stride_factor", (f, read, wide, offset, translated) =>
+            f.Product.In[1] = f.Constant(10));
+
+        // Independent unchecked native-width arithmetic at the unsigned 32-bit boundaries.
+        // This is an oracle for the fixture input domain, not a replacement for the range proof.
+        var (native, _, _, _, result, _) = Translation();
+        var proved = native.Range(result, true);
+        foreach (uint input in new uint[] { 0, 1, int.MaxValue, (uint)int.MaxValue + 1, uint.MaxValue })
+        {
+            ulong offset = unchecked((ulong)input + 32UL);
+            ulong actual = unchecked(offset + (ulong)-32L);
+            ulong product = unchecked(actual * 12UL);
+            Check(actual == input && actual >= proved.Low && actual <= proved.High,
+                "unsigned translation preserves the independently evaluated native bits");
+            Check(product / 12UL == input, "the actual captured product has not overflowed");
+        }
+        cases.Add("unsigned_translation_native_width_oracle");
+    }
+
     private static void Main()
     {
         Positive("signed_length_backedge");
@@ -301,6 +389,7 @@ internal static class Program
         Positive("all_backedges_independently_bounded", MultipleGuardedBackedges);
         ArithmeticStillRejectsWrapping();
         HeaderGuardCases();
+        UnsignedTranslationCases();
 
         Reject("negative_initial_value", f => f.Counter.In[0] = f.Constant(-1));
         Reject("initial_value_may_wrap", f => f.Counter.In[0] = f.Constant(long.MaxValue));
