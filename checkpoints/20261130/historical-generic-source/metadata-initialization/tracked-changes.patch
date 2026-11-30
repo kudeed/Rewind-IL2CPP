@@ -1,0 +1,12 @@
+diff --git a/src/Rewind.Analysis/Recover/Normalizer.Initialization.cs b/src/Rewind.Analysis/Recover/Normalizer.Initialization.cs
+index 8f79846..4493f46 100644
+--- a/src/Rewind.Analysis/Recover/Normalizer.Initialization.cs
++++ b/src/Rewind.Analysis/Recover/Normalizer.Initialization.cs
+@@ -163,6 +163,7 @@ public sealed partial class Normalizer
+                 {
+                     if (InvariantInteger(node, out _)) continue;
+                     if (node.Type == VT.I64 && InvariantInteger(node.In[0], out ulong slot) && IsMetadataSlot(slot)) continue;
++                    if (acceptedKind == HelperKind.ClassInitSlow && InitializationMethodClassRead(node)) continue;
+                     if (InitializedPrivateStackRead(node, guard)) continue;
+                     return InitializationReject("class-path/unproved-load", node, block);
+                 }

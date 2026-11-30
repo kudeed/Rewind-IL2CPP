@@ -1,0 +1,51 @@
+{
+  "schema": "rewind.historical-generic-source-checkpoint.v1",
+  "base_commit": "afca566b22a786f7ca49ad194463abdfba581cf8",
+  "classification": "historical_unintegrated_source_snapshots",
+  "runtime_or_build_validation": false,
+  "active_source_changes": false,
+  "files": [
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/metadata-initialization/src/Rewind.Analysis/Recover/Normalizer.Initialization.cs",
+      "source_relative_path": "src/Rewind.Analysis/Recover/Normalizer.Initialization.cs",
+      "source_head": "f31a77725447dbad63eb521592745ae1476e4375",
+      "bytes": 20180,
+      "sha256": "1dd1c23cbe9ec4194524a104a03082d654b99a4d61e253379f689d99fb701ce5"
+    },
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/metadata-initialization/src/Rewind.Analysis/Recover/Normalizer.InitializationMetadata.cs",
+      "source_relative_path": "src/Rewind.Analysis/Recover/Normalizer.InitializationMetadata.cs",
+      "source_head": "f31a77725447dbad63eb521592745ae1476e4375",
+      "bytes": 2331,
+      "sha256": "1c36bd24ca03070c091cc46e7a32d57c3595ee5892f1e8c81476a83c86d31924"
+    },
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/metadata-initialization/tracked-changes.patch",
+      "kind": "tracked_diff",
+      "source_head": "f31a77725447dbad63eb521592745ae1476e4375",
+      "bytes": 860,
+      "sha256": "53f1d3a3fdc427b6b22f639c5a70bd5051527857e54a7abaf9174ec1e93842eb"
+    },
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/framework-selection/Directory.Build.props",
+      "source_relative_path": "Directory.Build.props",
+      "source_head": "c22253da73063648b114ef6b1b6b018b7d2eefb8",
+      "bytes": 611,
+      "sha256": "e88c565a59951b03856dc585721a6b2469d8c7bd056d14d0eb227e2817bd341d"
+    },
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/framework-selection/Directory.Build.props.net10",
+      "source_relative_path": "Directory.Build.props.net10",
+      "source_head": "c22253da73063648b114ef6b1b6b018b7d2eefb8",
+      "bytes": 612,
+      "sha256": "6e0188616cfe323c7af50e3220f0c6069005c4fb19a5776abb6afccefc5f3ac2"
+    },
+    {
+      "snapshot_path": "checkpoints/20261130/historical-generic-source/framework-selection/tracked-changes.patch",
+      "kind": "tracked_diff",
+      "source_head": "c22253da73063648b114ef6b1b6b018b7d2eefb8",
+      "bytes": 403,
+      "sha256": "bd6463bbde26fb2f4325512d1d83127ab803c4b90b5c427a3c63d40107efc5df"
+    }
+  ]
+}
