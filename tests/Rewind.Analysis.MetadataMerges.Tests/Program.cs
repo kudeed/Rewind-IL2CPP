@@ -183,7 +183,7 @@ internal static class Program
             object Value() => kind switch
             {
                 "class" => f.Klass(), "method" => f.MethodSem(), "context" => f.Context(),
-                "type" => Sem("SType", f.Own), "constrained" => Sem("SConstrained", f.Own),
+                "type" => Sem("SType", f.Own), "constrained" => Sem("SConstrained", f.Own, null),
                 "field" => Sem("SFieldInfo", field, f.Model.Sigs.GenericInst(f.Owner, [f.Own])),
                 _ => Sem("SMethodCode", f.Method, new MethodInst { Method = f.Method, ClassArguments = [f.Own], MethodArguments = [] }),
             };

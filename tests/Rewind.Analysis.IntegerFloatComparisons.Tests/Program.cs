@@ -99,7 +99,9 @@ internal static class Program
             var type = new TypeDef { Index = index, Token = 0x02000001U + (uint)index, Assembly = Assembly,
                 Namespace = ns, Name = name, Flags = TypeDef.Sealed | 1 };
             type.Sig = Model.Sigs.TypeDef(type);
-            Assembly.Types.Add(type); Model.Types = Assembly.Types.ToArray(); return type;
+            Assembly.Types.Add(type); Model.Types = Assembly.Types.ToArray();
+            ((Dictionary<string, TypeDef>)Get(Model, "_typesByName"))[type.ReflectionName] = type;
+            return type;
         }
         private void Bridge(TypeDef owner, string name, TypeSig result, TypeSig argument, Type clrType, Type clrArgument)
         {
