@@ -14,7 +14,11 @@ internal static partial class BurstAotBindings
             !UnityLinearVirtual(image, table, 24, out ulong reallocate) ||
             !UnityLinearVirtual(image, table, 32, out ulong release) ||
             !UnityLinearVirtual(image, table, 48, out ulong contains) ||
-            !UnityLinearVirtual(image, table, 56, out ulong size)) return false;
+            !UnityLinearVirtual(image, table, 56, out ulong size) ||
+            !UnityLinearVirtual(image, table, 40, out ulong tryRelease) ||
+            !UnityLinearVirtual(image, table, 64, out ulong capability) ||
+            Body(image, tryRelease, UnityAllocatorGenericTryFree) == null ||
+            Body(image, capability, UnityAllocatorCanFindOwner) == null) return false;
         A64Instruction[]? alloc = Body(image, allocate, UnityDebugAllocate);
         A64Instruction[]? realloc = Body(image, reallocate, UnityDebugReallocate);
         A64Instruction[]? free = Body(image, release, UnityDebugFree);

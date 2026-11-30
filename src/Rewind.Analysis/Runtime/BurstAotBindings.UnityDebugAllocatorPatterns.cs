@@ -109,4 +109,10 @@ internal static partial class BurstAotBindings
     private static readonly Pattern UnityAllocatorAtomicRelease = new(
         [0xd503245fu,0x90000e90u,0x396dc210u,0x34000070u,0xb8608020u,0xd65f03c0u,0x2a0003f0u,0x885f7c20u,0x8811fc30u,0x35ffffd1u,0xd65f03c0u],
         [], [1], [2]);
+
+    private static readonly Pattern UnityAllocatorGenericTryFree = new(
+        [0xa9be57feu,0xa9014ff4u,0xf9400008u,0xaa0003f3u,0xaa0103f4u,0xf9401908u,0xd63f0100u,0x2a0003f5u,0x360000c0u,0xf9400268u,0xaa1303e0u,0xaa1403e1u,0xf9401108u,0xd63f0100u,0xa9414ff4u,0x120002a0u,0xa8c257feu,0xd65f03c0u],
+        [], [], []);
+    private static readonly Pattern UnityAllocatorCanFindOwner = new(
+        [0x52800020u,0xd65f03c0u], [], [], []);
 }
