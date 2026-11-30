@@ -367,3 +367,4 @@ public static partial class Decompiler
         return -1;
     }
 }
+

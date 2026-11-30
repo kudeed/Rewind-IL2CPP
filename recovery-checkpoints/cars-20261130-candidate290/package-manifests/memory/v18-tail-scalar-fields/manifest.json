@@ -1,0 +1,16 @@
+{
+  "version": "v18-tail-scalar-fields",
+  "executed": false,
+  "sourceBaseline": "consolidated289",
+  "coveredNativeMethods": [
+    29812
+  ],
+  "evidence": "289 refined every float3 tail field but omitted the two Int32 fields at relative48 and64 because CopiesWhole rejects primitive owners; both original 92-byte copies remain. Full-range numeric/view proof already completed before any mutation.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.NativeArrayTailCopies.cs",
+      "beforeSha256": "86f23148ffcc402867d4690140b28853d2c03a7dceee9ceba369e9e209e31a81",
+      "sha256": "9b2015bacd314f20ab72ae868747489bc534a0d3f2e3e6772420b222edcc2c47"
+    }
+  ]
+}

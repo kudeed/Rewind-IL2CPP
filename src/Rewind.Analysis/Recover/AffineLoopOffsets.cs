@@ -16,6 +16,28 @@ internal static class AffineLoopOffsets
         delta = constant.Imm; return true;
     }
 
+    private static bool SameSeed(Node a, Node b, int depth = 0) =>
+        ReferenceEquals(a, b) || depth < 4 && a.Op == b.Op && a.Type == b.Type &&
+        a.Op is Op.ZExt or Op.SExt or Op.Trunc && a.In.Length == 1 && b.In.Length == 1 &&
+        SameSeed(a.In[0], b.In[0], depth + 1);
+
+    // A matching nonzero pointer seed already contains indexSeed*stride.
+    // Every incoming edge therefore has base + index*stride modulo 2^64.
+    private static Node? SeedBase(Node pointer, Node index, long stride)
+    {
+        if (pointer.Op != Op.Add || pointer.Type != VT.I64 || pointer.In.Length != 2) return null;
+        bool Scaled(Node n)
+        {
+            if (n.Type != VT.I64 || n.In.Length != 2) return false;
+            if (n.Op == Op.Mul)
+                return n.In[1].IsConstValue(stride) && SameSeed(n.In[0], index) ||
+                       n.In[0].IsConstValue(stride) && SameSeed(n.In[1], index);
+            return n.Op == Op.Shl && n.In[1].IsConst && n.In[1].UImm < 63 &&
+                (1L << (int)n.In[1].UImm) == stride && SameSeed(n.In[0], index);
+        }
+        return Scaled(pointer.In[0]) ? pointer.In[1] : Scaled(pointer.In[1]) ? pointer.In[0] : null;
+    }
+
     internal static int Run(Function fn)
     {
         if (fn.TryRegions.Count != 0 || fn.Blocks.Count == 0) return 0;
@@ -31,7 +53,10 @@ internal static class AffineLoopOffsets
                     var tail = head.Preds[back];
                     // A loop with no separate latch has a self backedge; the same paired
                     // phi recurrence proves the identity without requiring another block.
-                    if (!cfg.Dominates(head, tail) || !index.In[1-back].IsConstValue(0) ||
+                    Node indexSeed = index.In[1-back];
+                    if (!cfg.Dominates(head, tail) || indexSeed.Type != VT.I64 || indexSeed.Dead || indexSeed.Op == Op.Undef ||
+                        indexSeed.Block is { } indexOrigin && (indexOrigin == head || !cfg.Dominates(indexOrigin, head)) ||
+                        indexSeed.Block == null && indexSeed.Op is not (Op.Const or Op.Param or Op.SlotValue) ||
                         !Step(index.In[back], index, out long step) || step is not (1 or -1)) continue;
                     foreach (var offset in head.Phis.ToArray())
                     {
@@ -42,6 +67,12 @@ internal static class AffineLoopOffsets
                             (seed.Block is { } origin && (origin == head || !cfg.Dominates(origin, head))) ||
                             seed.Block == null && seed.Op is not (Op.Const or Op.Param or Op.SlotValue)) continue;
                         long stride = delta / step;
+                        if (!indexSeed.IsConstValue(0))
+                        {
+                            if (SeedBase(seed, indexSeed, stride) is not { } common ||
+                                common.Block is { } commonOrigin && (commonOrigin == head || !cfg.Dominates(commonOrigin, head))) continue;
+                            seed = common;
+                        }
                         if (stride == 1 && seed.IsConstValue(0)) continue;
                         Node factor = fn.NewNode(Op.Const, VT.I64, null); factor.Imm = stride;
                         Node product = fn.NewNode(Op.Mul, VT.I64, head, index, factor);

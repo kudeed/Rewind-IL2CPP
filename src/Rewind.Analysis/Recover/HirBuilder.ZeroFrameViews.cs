@@ -7,6 +7,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    private Cfg? _zeroCopyProofCfg;
     // A scalar local created solely by zeroing storage is not evidence against
     // a subsequently proved composite owner (including null native pointers).
     // Require complete dominating zero writes and no independent observations;
@@ -21,10 +22,15 @@ public sealed partial class HirBuilder
         return ProvenZeroCopyRange(frame, offset, size);
     }
 
-    private bool ProvenZeroCopyRange(int frame, int offset, int size)
+    private bool ProvenZeroCopyRange(int frame, int offset, int size) =>
+        _node is { } currentCopy && ProvenZeroCopyRangeAt(currentCopy, frame, offset, size);
+
+    private bool ProvenZeroCopyRangeAt(Node currentCopy, int frame, int offset, int size, int depth = 0)
     {
-        if (_node is not { Block: { } copyBlock } currentCopy || offset < 0 || size <= 0) return false;
-        var cfg = _cfg;
+        if (depth > 16 || currentCopy.Block is not { } copyBlock || offset < 0 || size <= 0) return false;
+        // Pre-emission buffer planning runs before Build stores _cfg. Use the
+        // same immutable original CFG for dominance in that phase as well.
+        var cfg = _cfg ?? (_zeroCopyProofCfg ??= new Cfg(_fn));
         if (BlockCopies.Of(currentCopy, _p.Helpers, tail: true) is not { IsCopy: true, Bytes: > 0 } copy ||
             !IsFrameAddress(copy.Operand, out int source) || frame < source ||
             (long)frame + offset + size > (long)source + copy.Bytes ||
@@ -52,6 +58,9 @@ public sealed partial class HirBuilder
             if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) && ReferenceEquals(node, sp)) return true;
             return node.In.Any(input => FrameDependent(input, seen));
         }
+        var disjointLoadInputs = MixedScratchDisjointLoadInputs(
+            _fn.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)).Where(n => !n.Dead).ToArray(),
+            cfg ?? new Cfg(_fn), checked((int)start), size);
         foreach (Block block in _fn.Blocks)
             foreach (Node node in block.Phis.Concat(block.Nodes))
             {
@@ -61,6 +70,7 @@ public sealed partial class HirBuilder
                     if (!IsFrameAddress(node.In[0], out int at))
                     {
                         if (FrameDependent(node.In[0], []) &&
+                            !(node.Op == Op.Load && disjointLoadInputs.Contains((node, 0))) &&
                             !FiniteFrameDataStoreDisjoint(node, start, end, FrameDependent)) return false;
                     }
                     else
@@ -90,7 +100,22 @@ public sealed partial class HirBuilder
                             (input == memory.DestinationInput || memory.IsCopy && input == memory.OperandInput))
                         {
                             if (!Overlaps(at, memory.Bytes)) continue;
-                            if (memory.IsCopy || input != memory.DestinationInput || !memory.Operand.IsConstValue(0)) return false;
+                            if (memory.IsCopy)
+                            {
+                                // A preceding exact byte transport can carry
+                                // this zero range through another private frame.
+                                // Re-prove its original source at its own copy,
+                                // without treating a call result as a free alias.
+                                if (input != memory.DestinationInput || at > start ||
+                                    (long)at + memory.Bytes < end || !Dominates(node) ||
+                                    !IsFrameAddress(memory.Operand, out int copiedFrom) ||
+                                    !LeadingTransportResultUnused(node) ||
+                                    !ProvenZeroCopyRangeAt(node, copiedFrom, checked((int)(start - at)), size, depth + 1))
+                                    return false;
+                                Zero(node, checked((int)start), size);
+                                continue;
+                            }
+                            if (input != memory.DestinationInput || !memory.Operand.IsConstValue(0)) return false;
                             Zero(node, at, memory.Bytes);
                             continue;
                         }

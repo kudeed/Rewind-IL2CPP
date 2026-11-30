@@ -99,6 +99,28 @@ public sealed partial class HirBuilder
                     !CompatibleCopiedFrameView(fieldType, at - start, type, extent.Size)) return false;
                 existingView = true;
             }
+        // A scalar spill can already have a materialized local/raw-cell vote
+        // without a surviving frameTypes entry. It is still original evidence
+        // only when wholly covered by these exact numerical field leaves.
+        foreach (var view in _frameVars)
+        {
+            int at = view.Key.Offset; TypeSig type = view.Value.Type;
+            var extent = _p.Layouts.SizeOf(type);
+            if (!extent.Known || extent.Size <= 0) return false;
+            if (at >= (long)start + size || (long)at + extent.Size <= start) continue;
+            if (at < start || (long)at + extent.Size > (long)start + size ||
+                !IsFixedNativeStorage(type) ||
+                !CompatibleCopiedFrameView(fieldType, at - start, type, extent.Size)) return false;
+            existingView = true;
+        }
+        foreach (var cell in _rawCells)
+        {
+            if (cell.Key >= (long)start + size || (long)cell.Key + cell.Value <= start) continue;
+            TypeSig? type = cell.Value switch { 1 => _byte, 2 => _ushort, 4 => _uint, 8 => _ulong, _ => null };
+            if (type == null || cell.Key < start || (long)cell.Key + cell.Value > (long)start + size ||
+                !CompatibleCopiedFrameView(fieldType, cell.Key - start, type, cell.Value)) return false;
+            existingView = true;
+        }
         return existingView && ProvenInitializedFieldCopyRange(source, offset, size);
     }
 

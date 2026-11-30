@@ -91,7 +91,8 @@ public sealed partial class Normalizer
             if (right.Op == Op.Load)
             {
                 if (!MetadataReloadUnchanged(left, right, n => ReferenceEquals(n, call),
-                    n => ClassInitMetadataStackDisjoint(left, n, stackPointer, resolve, frameSize), b => ReferenceEquals(b, body))) return false;
+                    n => ClassInitMetadataStackDisjoint(left, n, stackPointer, resolve, frameSize) ||
+                        ClassInitSameBaseStoreDisjoint(left, n, resolve), b => ReferenceEquals(b, body))) return false;
                 matched.Add(right);
             }
             return true;

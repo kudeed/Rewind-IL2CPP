@@ -1,0 +1,51 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    29989
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.SplitPointerFrameStores.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v18-private-frame-vector-store/overlay/src/Rewind.Analysis/Recover/HirBuilder.SplitPointerFrameStores.cs",
+      "beforeSha256": "27ba7bcf01ea273cff1950554ec3ef653e99367132daa06276cd3ef54ca87ec7",
+      "sha256": "b6d0fa14940eee7faab3f800f950a13adc007950429af1651e762a9f75696583"
+    }
+  ],
+  "evidence": {
+    "capture": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/29989.same-recovery201.json.gz",
+    "sha256": "de07bf1ac15947c45ccc2971cce45c667d1503fcf97bf49e3b1e002539a60ef2",
+    "originalPairs": [
+      {
+        "nativeAddress": "0x26648E0",
+        "originalBytes": "6102803d",
+        "instruction": "str q1, [x19]",
+        "scope": 2,
+        "destinationFrame": [
+          -1116,
+          -1108
+        ],
+        "owner": -1680,
+        "layout": "FleetStepJob: padding564..568 + slotMat.buffer568..576 + length576..580"
+      },
+      {
+        "nativeAddress": "0x2664B08",
+        "originalBytes": "a043833c",
+        "instruction": "stur q0, [x29, #0x34]",
+        "scope": 2,
+        "destinationFrame": [
+          -262604,
+          -262596
+        ],
+        "owner": -262656,
+        "layout": "FleetSnapshotJob: padding52..56 + playerKick.buffer56..64 + length64..68"
+      }
+    ]
+  },
+  "guards": [
+    "All existing exact STR Q, same address/block/adjacent word, same original SSA pointer halves gates retained",
+    "Private complete fixed frame owner only, captured pointer and length locals only",
+    "Existing no-alias, original padding represented or exact prior zero, no partial integer-to-managed-reference conversion retained",
+    "No throwing expression or memory read is moved across an exception boundary"
+  ]
+}

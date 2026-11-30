@@ -7,6 +7,7 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    public static Action<int, ulong, string>? FragmentRejectionTrace;
     // A wide native word can cross a raw byte local and an already typed
     // nullable. Resolve each original occupied source byte at its own address;
     // never create a competing long which the later byte reads cannot see.
@@ -76,6 +77,8 @@ public sealed partial class HirBuilder
             if (!seen.Add(node)) continue;
             if (seen.Count > 2048) return true;
             if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) && ReferenceEquals(node, sp)) return true;
+            if (FragmentKnownManagedReturn(node)) { anchors.Add(node); continue; }
+            if (!rejectUnknownAddress && (FragmentKnownScalarReturn(node) || OriginalFloatingReturn(node))) { anchors.Add(node); continue; }
             if (_sem.TryGetValue(node, out Sem? known))
             {
                 if (known is SFrame) return true;
@@ -132,11 +135,17 @@ public sealed partial class HirBuilder
 
     private bool FragmentHolesUnobserved(List<long> holes)
     {
+        bool Reject(string reason, Node? node = null)
+        {
+            FragmentRejectionTrace?.Invoke(_method.Index, node?.Addr ?? 0,
+                $"holes={string.Join(",", holes)} {reason} node={node?.Id}");
+            return false;
+        }
         if (holes.Count == 0) return true;
         // Only callee-owned storage below its original entry SP is disjoint
         // from incoming pointer arguments. Positive argument/home slots can
         // alias caller-owned objects and require a different certificate.
-        if (holes.Any(p => p >= 0)) return false;
+        if (holes.Any(p => p >= 0)) return Reject("caller-owned");
         foreach (Node node in _fn.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead))
         {
             if (node.Op == Op.Load)
@@ -144,15 +153,15 @@ public sealed partial class HirBuilder
                 if (IsFrameAddress(node.In[0], out int at))
                 {
                     int width = node.Type.Bytes();
-                    if (width <= 0 || holes.Any(p => p >= at && p < (long)at + width)) return false;
+                    if (width <= 0 || holes.Any(p => p >= at && p < (long)at + width)) return Reject($"frame-read at={at} size={width}", node);
                 }
-                else if (FragmentMayAddressFrame(node.In[0], rejectUnknownAddress: true)) return false;
+                else if (FragmentMayAddressFrame(node.In[0], rejectUnknownAddress: true)) return Reject("unknown-load-address", node);
             }
             // A stack address written anywhere can later be reloaded through an
             // alias. Refuse before dropping any unknown source bytes; a spill
             // location being disjoint from the holes does not prove its data safe.
-            if (node.Op == Op.Store && FragmentMayAddressFrame(node.In[1], rejectUnknownAddress: false)) return false;
-            if (node.Op == Op.Return && node.In.Any(input => FragmentMayAddressFrame(input, rejectUnknownAddress: false))) return false;
+            if (node.Op == Op.Store && FragmentMayAddressFrame(node.In[1], rejectUnknownAddress: false)) return Reject("stored-frame-address", node);
+            if (node.Op == Op.Return && node.In.Any(input => FragmentMayAddressFrame(input, rejectUnknownAddress: false))) return Reject("returned-frame-address", node);
             if (node.Op is not (Op.Call or Op.TailCall)) continue;
             if (Rewind.Analysis.Passes.BlockCopies.Of(node, _p.Helpers, tail: true) is { } block)
             {
@@ -160,9 +169,9 @@ public sealed partial class HirBuilder
                 {
                     if (IsFrameAddress(block.Operand, out int read))
                     {
-                        if (block.Bytes <= 0 || holes.Any(p => p >= read && p < (long)read + block.Bytes)) return false;
+                        if (block.Bytes <= 0 || holes.Any(p => p >= read && p < (long)read + block.Bytes)) return Reject($"copy-read at={read} size={block.Bytes}", node);
                     }
-                    else if (FragmentMayAddressFrame(block.Operand, rejectUnknownAddress: true)) return false;
+                    else if (FragmentMayAddressFrame(block.Operand, rejectUnknownAddress: true)) return Reject("unknown-copy-source", node);
                 }
                 continue;
             }
@@ -170,12 +179,13 @@ public sealed partial class HirBuilder
             {
                 if (!IsFrameAddress(node.In[i], out int at))
                 {
-                    if (FragmentMayAddressFrame(node.In[i], rejectUnknownAddress: true)) return false;
+                    if (FragmentMayAddressFrame(node.In[i], rejectUnknownAddress: !FragmentScalarCallInput(node, i)))
+                        return Reject($"unknown-call-input={i} value={node.In[i].Id}", node);
                     continue;
                 }
                 if (KnownStackCallAvoidsPadding(node, i, at, holes)) continue;
                 if (NullableVectorPayloadFootprint(node, i) && !holes.Any(p => p == at || p >= (long)at + 4 && p < (long)at + 16)) continue;
-                return false;
+                return Reject($"frame-call-input={i} at={at}", node);
             }
         }
         return true;

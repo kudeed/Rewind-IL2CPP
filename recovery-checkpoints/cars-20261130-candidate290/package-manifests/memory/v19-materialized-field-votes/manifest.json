@@ -1,0 +1,18 @@
+{
+  "version": "v19-materialized-field-votes",
+  "executed": false,
+  "sourceBaseline": "consolidated289",
+  "coveredNativeMethods": [
+    29808,
+    29410,
+    29800
+  ],
+  "evidence": "289 29808 rejects scale@472 D5780 because no frameTypes entry; exact materialized I64@472/I32@480 and raw I32@480 are present and every original byte has dominating stores. These votes now enter the existing complete initialized-byte proof and numeric layout check. No write or load moved. Other roots use the same precondition but acceptance remains unclaimed.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroFieldRanges.cs",
+      "beforeSha256": "f2db42710261799f3e97e02dac75381cdb20f9c3d13b27471e0c726d404a373a",
+      "sha256": "6f46b469b2c35fe77e617508fd4f4a33f7f166ed88f7d8985e53f7dbafcd01af"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "version": "v22-leading-zero-transport",
+  "executed": false,
+  "sourceBaseline": "consolidated289",
+  "requires": [
+    "v20-helper-footprints",
+    "v21-trailing-padding"
+  ],
+  "coveredNativeMethods": [
+    30419,
+    29914,
+    30188,
+    29989
+  ],
+  "evidence": "Existing 289 frame views identify full values after original zero-prefix gaps:30419 +3/D4013,+4/D4235;29914 +7/FixedList128<float4>;30188 +1/D4008,+4/FixedList4096<ReplicaForceCommand>. Actual zero stays at original memset point. Exact sole-copy and existing global zero/alias proof closes prefix; target padding gets physical backing writes, never InitLocals. Fixed-buffer data must satisfy complete original layout proof.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroFrameViews.cs",
+      "beforeSha256": "9ea247201dc997f58826725c2d942467e5c629946d61ffd29eba6cb8803be1ad",
+      "sha256": "ef90c8c5d36a0dd8d5d9cfd66418ca3f663bcaa4c3eee84658229f5a6f1c8436"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.TiledFrameZero.cs",
+      "beforeSha256": "b0e71177476f6dd4bf4e3811be86a236415ada0fd2a8f75960e92ca101c25a66",
+      "sha256": "19bdfcb4b2e8d36287bc2bc558ab446c6b093258b18f519125da06452c664464"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.PaddedCopies.cs",
+      "beforeSha256": "96a6e863d72a0db32a8d6adae2abd93317f10c59f89acb1c0bde85b6ebdf333a",
+      "sha256": "f9d4daaa99f060fc0425155631ec051101ed5e774e3b7ebd57578e36cd1d5b4a"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.LeadingZeroTransport.cs",
+      "beforeSha256": null,
+      "sha256": "35fc622799ce5d6bb7eada0654432166b6e0c1ad50e53c1fed4ee65a637a80bc"
+    }
+  ]
+}

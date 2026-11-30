@@ -90,6 +90,15 @@ public sealed partial class HirBuilder
             Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
             Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 })
             return offset == 0 && _p.Layouts.SizeOf(owner) is { Known: true, Size: var bytes } && bytes == size;
+        // An original enum has exactly its recorded integral underlying
+        // storage. Packed length/Allocator words are numeric storage votes;
+        // they do not change the enum field identity or its value conversion.
+        if (owner.Definition is { IsEnum: true, EnumUnderlyingType: PrimitiveSig underlying } &&
+            underlying.Element is Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+                Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8)
+            return offset == 0 && _p.Layouts.SizeOf(underlying) is { Known: true, Size: var enumBytes } &&
+                enumBytes == size && _p.Layouts.SizeOf(owner) is { Known: true, Size: var ownerBytes } && ownerBytes == enumBytes;
         if (!IsStructType(owner)) return false;
         TypeLayout layout = _p.Layouts.Of(owner);
         long end = (long)offset + size;

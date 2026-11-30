@@ -1,0 +1,24 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    30419
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Core/Model/OriginalZeroRanges.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v21-original-zero-registry/overlay/src/Rewind.Core/Model/OriginalZeroRanges.cs",
+      "newFile": true,
+      "sha256": "d870330cbef03afa36b5e35911d24fa23b1336c0f481d052b705df414149246d"
+    }
+  ],
+  "evidence": "Original ShadowStepJob D4098 field interval7040..7176 consists exactly of13 complete private numeric fields, no gaps. Native original zero-copy proof belongs to Analysis; Core certifies precisely which original fields constitute that range. Internal helper uses original field identities and no absolute byte offset at runtime.",
+  "guards": [
+    "Original metadata graph unchanged; synthetic method identity only in weak registry",
+    "Same original nongeneric sequential value owner, complete contained contiguous fields only",
+    "Recursive exact no-padding numeric/bool/char/enum representation; no refs/pointers or generic layouts",
+    "Readonly top-level fields rejected; metadata identities/offsets/types/extent revalidated",
+    "Helper static internal void(ref Owner), explicit initobj for each full field; source helper dependency mandatory"
+  ],
+  "sourceDependency": "Requires Output original zero-range helper emission and Analysis original zero-only copy certificate"
+}

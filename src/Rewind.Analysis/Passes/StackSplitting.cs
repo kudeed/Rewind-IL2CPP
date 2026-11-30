@@ -161,6 +161,9 @@ public static class StackSplitting
         public int Input = input;
         public int Start = start, End = end;
         public bool Uses = uses, Defines = defines;
+        // The pointer is derived at User, but its original memory event is At.
+        // An indexed store is only a weak definition of this bounded range.
+        public bool BoundedDerived;
         public int Id;
         /// <summary>
         /// For a way into a merged address (User: the merged value, Input: the way in): the call the merged
@@ -212,6 +215,8 @@ public static class StackSplitting
         var all = new List<Access>();
         var untaken = new List<Access>();
         var escaped = new List<(int Start, int End, Node By)>();
+        var boundedEscape = BoundedStackEscapes.Analyze(fn);
+        var boundedMemory = BoundedStackEscapes.AnalyzeMemory(fn);
         Dictionary<Node, List<(Node User, int Input)>>? uses = null;
         foreach (Block b in fn.Blocks)
             foreach (Node n in b.Nodes)
@@ -240,6 +245,18 @@ public static class StackSplitting
                     // The top half of an address, cut off where the address went into a stack slot kept as two
                     // 32-bit cells (an outgoing argument), that no call takes afterwards.
                     else if (!KeepTopHalves && TopHalfEndsNowhere(n, i, fn, escapeExtent, lowHalfOnly, ref uses)) { }
+                    else if (fn.TryRegions.Count == 0 && n.Op == Op.Add &&
+                        boundedMemory(n, i) is { } memory && (long)at + memory.Extent <= int.MaxValue)
+                    {
+                        // All consumers are the proven original load/store nodes.
+                        // Preserve their timing and one common base; a variable
+                        // index does not establish a whole-range strong store.
+                        foreach (Node terminal in memory.Terminals)
+                            all.Add(new Access(n, i, at, at + memory.Extent, true, terminal.Op == Op.Store)
+                                { At = terminal, BoundedDerived = true });
+                    }
+                    else if (boundedEscape(n, i) is > 0 and var extent && (long)at + extent <= int.MaxValue)
+                        escaped.Add((at, at + extent, n)); // every original consumer stays in the proved range
                     else escaped.Add((at, Reach(at), n)); // kept in a value, stored, combined: not followed
                 }
             }
@@ -275,8 +292,16 @@ public static class StackSplitting
                     }
                     continue;
                 }
-                foreach (Node input in phi.In)
-                    if (IsStackAddress(input, out int at) && Owned(at)) escaped.Add((at, Reach(at), phi));
+                for (int input = 0; input < phi.In.Length; input++)
+                    if (IsStackAddress(phi.In[input], out int at) && Owned(at))
+                    {
+                        // Keep the selected object escaped, but do not freeze unrelated
+                        // slots beyond an exhaustively proved fixed/bounded footprint.
+                        int? extent = boundedEscape(phi, input);
+                        int end = extent is > 0 && (long)at + extent.Value <= int.MaxValue
+                            ? at + extent.Value : Reach(at);
+                        escaped.Add((at, end, phi));
+                    }
             }
 
         // How far a call given a stack address may reach when its extent is not known: the function's locals end
@@ -344,9 +369,13 @@ public static class StackSplitting
             }
             int[] edges = bounds.ToArray();
             int pieces = edges.Length - 1;
-            if (pieces > 64)
+            // Keep every real interval while bounding total state by the former
+            // dense maximum: 64 pieces times 400 accesses. Sparse states below
+            // contain only nonempty sets; absence means exactly the old empty set.
+            const int intervalAccessBudget = 64 * 400;
+            if ((long)pieces * accesses.Count > intervalAccessBudget)
             {
-                Trace?.Invoke($"object [{start}, {end}) at {offset}: {pieces} pieces");
+                Trace?.Invoke($"object [{start}, {end}) at {offset}: {pieces} intervals exceed the access-state budget");
                 continue;
             }
             int PieceOf(int at) => Array.BinarySearch(edges, at);
@@ -374,7 +403,7 @@ public static class StackSplitting
             foreach (Access a in accesses)
             {
                 a.Path = null;
-                if (a.At == null) continue;
+                if (a.At == null || a.BoundedDerived) continue;
                 Block join = a.User.Block!;
                 if (!ReferenceEquals(a.At.Block, join) || a.Input >= join.Preds.Count || join.Preds[a.Input].Succs.Count != 1) continue;
                 int callAt = join.Nodes.IndexOf(a.At);
@@ -390,39 +419,50 @@ public static class StackSplitting
             var byBlock = accesses.GroupBy(a => a.Path ?? a.Where.Block!)
                 .ToDictionary(g => g.Key, g => g.OrderBy(a => a.Path != null ? int.MaxValue : a.Where.Block!.Nodes.IndexOf(a.Where)).ToList());
             var cfg = new Cfg(fn);
-            var outSets = new Dictionary<Block, HashSet<int>[]>();
-            HashSet<int>[] In(Block b)
+            var outSets = new Dictionary<Block, Dictionary<int, HashSet<int>>>();
+            static HashSet<int> Cell(Dictionary<int, HashSet<int>> state, int piece)
             {
-                var sets = new HashSet<int>[pieces];
-                for (int p = 0; p < pieces; p++) sets[p] = [];
+                if (!state.TryGetValue(piece, out HashSet<int>? values)) state[piece] = values = [];
+                return values;
+            }
+            static void Merge(Dictionary<int, HashSet<int>> into, Dictionary<int, HashSet<int>> from)
+            {
+                foreach (var (piece, definitions) in from)
+                    if (definitions.Count != 0) Cell(into, piece).UnionWith(definitions);
+            }
+            static bool Same(Dictionary<int, HashSet<int>> left, Dictionary<int, HashSet<int>> right) =>
+                left.Count == right.Count && left.All(pair =>
+                    right.TryGetValue(pair.Key, out HashSet<int>? definitions) && pair.Value.SetEquals(definitions));
+            Dictionary<int, HashSet<int>> In(Block b)
+            {
+                var sets = new Dictionary<int, HashSet<int>>();
                 if (ReferenceEquals(b, fn.Entry))
-                    for (int p = 0; p < pieces; p++) sets[p].Add(entryBase + p);
+                    for (int p = 0; p < pieces; p++) Cell(sets, p).Add(entryBase + p);
                 foreach (Block pred in b.Preds)
-                    if (outSets.TryGetValue(pred, out HashSet<int>[]? o))
-                        for (int p = 0; p < pieces; p++) sets[p].UnionWith(o[p]);
+                    if (outSets.TryGetValue(pred, out Dictionary<int, HashSet<int>>? o)) Merge(sets, o);
                 if (handlerOf.TryGetValue(b, out int region))
                     foreach (Block inside in fn.Blocks)
                     {
                         if (!fn.IsProtectedBy(inside, region)) continue;
-                        if (outSets.TryGetValue(inside, out HashSet<int>[]? o))
-                            for (int p = 0; p < pieces; p++) sets[p].UnionWith(o[p]);
+                        if (outSets.TryGetValue(inside, out Dictionary<int, HashSet<int>>? o)) Merge(sets, o);
                         if (!byBlock.TryGetValue(inside, out List<Access>? written)) continue;
                         foreach (Access a in written)
                             if (a.Defines)
-                                for (int p = PieceOf(a.Start); p < PieceOf(a.End); p++) sets[p].Add(a.Id);
+                                for (int p = PieceOf(a.Start); p < PieceOf(a.End); p++) Cell(sets, p).Add(a.Id);
                     }
                 return sets;
             }
-            void Step(Access a, HashSet<int>[] sets, bool record)
+            void Step(Access a, Dictionary<int, HashSet<int>> sets, bool record)
             {
                 int first = PieceOf(a.Start), last = PieceOf(a.End);
                 if (record && a.Uses)
                     for (int p = first; p < last; p++)
-                        foreach (int d in sets[p]) Union(a.Id, d);
+                        if (sets.TryGetValue(p, out HashSet<int>? definitions))
+                            foreach (int d in definitions) Union(a.Id, d);
                 if (a.Defines)
                     for (int p = first; p < last; p++)
                     {
-                        if (a.At != null && a.Path == null) sets[p].Add(a.Id); // on one way in only: what was there may still be
+                        if (a.BoundedDerived || a.At != null && a.Path == null) Cell(sets, p).Add(a.Id); // on one way in only: what was there may still be
                         else sets[p] = [a.Id];
                     }
             }
@@ -432,10 +472,10 @@ public static class StackSplitting
                 changed = false;
                 foreach (Block b in cfg.ReversePostOrder)
                 {
-                    HashSet<int>[] sets = In(b);
+                    Dictionary<int, HashSet<int>> sets = In(b);
                     if (byBlock.TryGetValue(b, out List<Access>? list))
                         foreach (Access a in list) Step(a, sets, record: false);
-                    if (!outSets.TryGetValue(b, out HashSet<int>[]? old) || !Enumerable.Range(0, pieces).All(p => old[p].SetEquals(sets[p])))
+                    if (!outSets.TryGetValue(b, out Dictionary<int, HashSet<int>>? old) || !Same(old, sets))
                     {
                         outSets[b] = sets;
                         changed = true;
@@ -450,7 +490,7 @@ public static class StackSplitting
             foreach (Block b in cfg.ReversePostOrder)
             {
                 if (!byBlock.TryGetValue(b, out List<Access>? list)) continue;
-                HashSet<int>[] sets = In(b);
+                Dictionary<int, HashSet<int>> sets = In(b);
                 foreach (Access a in list) Step(a, sets, record: true);
             }
 
@@ -500,11 +540,11 @@ public static class StackSplitting
                     if (!redirected.Add((a.User, a.Input))) continue;
                     // The new address stands before what uses it: for a way into a merged address, at the end
                     // of the block that way comes from.
-                    Block block = a.At != null ? a.User.Block!.Preds[a.Input] : a.User.Block!;
+                    Block block = a.At != null && !a.BoundedDerived ? a.User.Block!.Preds[a.Input] : a.User.Block!;
                     Node constant = fn.NewNode(Op.Const, VT.I64, block);
                     constant.Imm = newStart + (a.Start - start);
                     Node address = fn.NewNode(Op.Add, VT.I64, block, sp0, constant);
-                    int at = a.At != null ? Math.Max(0, block.Nodes.Count - 1) : block.Nodes.IndexOf(a.User);
+                    int at = a.At != null && !a.BoundedDerived ? Math.Max(0, block.Nodes.Count - 1) : block.Nodes.IndexOf(a.User);
                     block.Nodes.Insert(at, constant);
                     block.Nodes.Insert(at + 1, address);
                     a.User.In[a.Input] = address;

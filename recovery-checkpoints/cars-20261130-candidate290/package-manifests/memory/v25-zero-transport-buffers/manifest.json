@@ -1,0 +1,26 @@
+{
+  "version": "v25-zero-transport-buffers",
+  "executed": false,
+  "requires": [
+    "v23-exact-value-bytes",
+    "v24-leading-zero-chains"
+  ],
+  "coveredNativeMethods": [
+    29989,
+    30419,
+    29911
+  ],
+  "evidence": "29989 original zero320@-2944 feeds a316-byte slice@-2940 then copy to-2316 then typed job. Existing zero-only planner rejects a larger exact source fill and inbound zero transport. New certificate uses original complete zero-value proof through each original copy, exact full fill allocation, closed source storage/observer bounds, no typed managed owner or alias escape; keeps every original fill/copy. Also permits isolated originalzero136 source30419, without relaxing its private destination-field gate.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroTransportBuffers.cs",
+      "beforeSha256": null,
+      "sha256": "f935e0c2aee8f028c04669ebbd94edc4c3e2f2da523e055cf9b078a343587ea7"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CopyScratchBuffers.cs",
+      "beforeSha256": "3ed3eafb72f6ccfdebe50bcdedc7ddad2107ce5f5dc84d7cccf458ba51fc8af0",
+      "sha256": "c90efdc859ce6c007845d3c2e2fc6e33e6ec18f6246851b006b4caf58d1150cd"
+    }
+  ]
+}

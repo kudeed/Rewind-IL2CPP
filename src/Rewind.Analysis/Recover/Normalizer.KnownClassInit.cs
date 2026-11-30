@@ -37,7 +37,8 @@ public sealed partial class Normalizer
         if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Version != Rewind.Metadata.MetaVersion.V39) return;
         var image = program.Model.Image;
         _fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stackPointer);
-        int frameSize = image.TrySpan(_fn.Address, 4, out _) ? ClassInitPrologueFrameSize(image.U32(_fn.Address)) : 0;
+        int frameSize = ClassInitAllocatedFrameSize();
+        HashSet<Node> entryReferences = ClassInitIncomingManagedReferences();
         // Collect facts before replacements can hide an earlier original
         // guard. Facts are local to this unchanged CFG and metadata identity.
         var completedMetadata = KnownDominatingClassInitCompletions();
@@ -73,10 +74,12 @@ public sealed partial class Normalizer
             if (ClassInitTryGateProof(_fn, block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
                 n => IntArg(n, 0), stackPointer, frameSize, false, out _, out tryCall, out _) && tryCall != null)
                 _pendingKnownClassInitProof.Add(tryCall);
-            Node? condition = ClassInitDiamondProofWithFrame(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
-                n => IntArg(n, 0), true, out Node? plainCall, stackPointer, frameSize);
-            if (condition == null && ClassInitDiamondProofWithFrame(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
-                n => IntArg(n, 0), false, out plainCall, stackPointer, frameSize) != null && plainCall != null)
+            bool EntryStore(Node read, Node write) => ClassInitIncomingStorageDisjoint(read, write,
+                entryReferences, stackPointer, Resolve, frameSize);
+            Node? condition = ClassInitDiamondProofWithFrameCore(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), true, out Node? plainCall, stackPointer, frameSize, EntryStore);
+            if (condition == null && ClassInitDiamondProofWithFrameCore(block, program.Klass.Bitflags, Resolve, OriginalSlowCall,
+                n => IntArg(n, 0), false, out plainCall, stackPointer, frameSize, EntryStore) != null && plainCall != null)
                 _pendingKnownClassInitProof.Add(plainCall);
             if (condition == null)
             {
@@ -115,6 +118,12 @@ public sealed partial class Normalizer
     internal static Node? ClassInitDiamondProofWithFrame(Block head, int bitflags, Func<Node, Node> resolve,
         Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall,
         Node? stackPointer, int frameSize = 0)
+        => ClassInitDiamondProofWithFrameCore(head, bitflags, resolve, isOriginalSlowCall, argument,
+            checkOutputs, out slowCall, stackPointer, frameSize, null);
+
+    private static Node? ClassInitDiamondProofWithFrameCore(Block head, int bitflags, Func<Node, Node> resolve,
+        Func<Node, bool> isOriginalSlowCall, Func<Node, Node?> argument, bool checkOutputs, out Node? slowCall,
+        Node? stackPointer, int frameSize, Func<Node, Node, bool>? entryStore)
     {
         slowCall = null;
         if (head.Terminator is not { Op: Op.Branch, In.Length: 1 } branch || head.Succs.Count != 2) return null;
@@ -190,7 +199,8 @@ public sealed partial class Normalizer
             if (right.Op == Op.Load)
             {
                 if (!MetadataReloadUnchanged(left, right, n => ReferenceEquals(n, call),
-                    n => ClassInitMetadataStackDisjoint(left, n, stackPointer, resolve, frameSize))) return false;
+                    n => ClassInitMetadataStackDisjoint(left, n, stackPointer, resolve, frameSize) ||
+                        ClassInitSameBaseStoreDisjoint(left, n, resolve) || entryStore?.Invoke(left, n) == true)) return false;
                 matchedLoads.Add(right);
             }
             return true;

@@ -313,10 +313,14 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitCopy(Node toAddress, Node fromAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitFixedStorageByteCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitNativeArrayTailToFrame(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitNativeArrayPrefixFields(toAddress, fromAddress, size, address)) return true;
         if (TryEmitTiledFrameCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitFixedStorageTailCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitLeadingZeroValueCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitCompleteLocalFieldCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;

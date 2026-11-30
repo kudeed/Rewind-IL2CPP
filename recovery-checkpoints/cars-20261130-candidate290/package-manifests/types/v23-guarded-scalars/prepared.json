@@ -1,0 +1,55 @@
+{
+  "status": "prepared-not-executed",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Passes/BoundedStackEscapes.cs",
+      "before": "5c493eefaaab0e48dc0a1450b8e6592d77c774a1f81e2a1ffd701cc17ef9b5e6",
+      "after": "ab97d4a6a2ae743a761f24e57fd2b3aa6e396e0314d1585421327d700d3d841c",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v23-guarded-scalars/BoundedStackEscapes.cs.patch",
+      "patchSha256": "6a130ba9fc2fa1880cbeabf8733b235cc6ba1491b2f09d465a386c81607c3a07"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "before": "db200ed52927aa6fda44259640bdf246c74127b0922c8fdd5986c465b7f85ecf",
+      "after": "ebdcc48ea1dd17b5e2dfcb25bcba037ed0fd14e59551128ec79e76b2580b389e",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v23-guarded-scalars/MethodPipeline.cs.patch",
+      "patchSha256": "cfcdd8253faf706f6cb003bc7eac94f13dd23dd46ade64cda31fecfaa70a3463"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.GuardedScalarSpills.cs",
+      "before": null,
+      "after": "abc777fdc57e1b68627f76a5ab0b121fdb3791e54ff010eecfd0c41677ffed10"
+    }
+  ],
+  "evidence": {
+    "method": 29472,
+    "capture": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/29472.same-recovery201.json.gz",
+    "sha256": "64371754dbb8e9d0b553bc9ae045fda871a37c9aee91a2521a091324a2676dc8",
+    "cell": [
+      -632,
+      -624
+    ],
+    "uniquePhiStore": 2469,
+    "loads": [
+      2972,
+      2983
+    ],
+    "headerPhi": 2463,
+    "unsignedGuardUpper": 128,
+    "scratchBase": -1184,
+    "tlsCell": [
+      -648,
+      -640
+    ]
+  },
+  "proof": [
+    "private unique full8B Phi store; original dominator and closed reaching window before each load",
+    "refuse a load cycle unless redefining store block cuts it; all writes/calls in reaching window retained",
+    "every scalar-cell address use remains direct complete load/store; no escape",
+    "nonoverlap stores retain both u32-wrapped pieces (phi=0 gives 0xffffffff before scale), never assume positivity to prove the private counter",
+    "only after exact original load-to-stored-value proof does existing SSA recover counter low32 bounds",
+    "bounded lower proof uses independent unsigned cap and original each-edge >1 decrement guard; preserves all narrow wrapping comparisons",
+    "all original blocks/branches/memory effects retained except now-proven redundant private scalar loads through ordinary cleanup"
+  ],
+  "execution": "none; no SDK/formal changes"
+}

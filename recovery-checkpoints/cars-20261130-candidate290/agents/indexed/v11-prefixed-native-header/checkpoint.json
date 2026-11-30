@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "status": "implementation_in_progress_not_frozen",
+  "accepted": false,
+  "executed": false,
+  "nativeIndex": 30419,
+  "scope": "7B original zero prefix + whole NativeArray<IslandStepData> crossing copy; source8B zero overlaps first header byte later fully overwritten",
+  "baseline": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover",
+  "originalEvidence": {
+    "report": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+    "sha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472",
+    "sameRecovery": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/30419.same-recovery201.json.gz",
+    "sourceZero": {
+      "node": 393,
+      "at": -12744,
+      "size": 8
+    },
+    "sourceHeader": {
+      "start": -12737,
+      "size": 16,
+      "type": "G5918<D4097>",
+      "initialStores": [
+        408,
+        410
+      ]
+    },
+    "reads": [
+      {
+        "node": 1342,
+        "at": -12744,
+        "size": 8
+      },
+      {
+        "node": 1344,
+        "at": -12736,
+        "size": 8
+      },
+      {
+        "node": 1361,
+        "at": -12729,
+        "size": 8
+      }
+    ],
+    "stores": [
+      {
+        "node": 1367,
+        "at": -159,
+        "size": 8
+      },
+      {
+        "node": 1369,
+        "at": -151,
+        "size": 8
+      },
+      {
+        "node": 1373,
+        "at": -144,
+        "size": 8
+      }
+    ],
+    "copyDelta": 12585,
+    "destination": {
+      "ownerStart": -7336,
+      "ownerType": "D4098",
+      "boolOffsets": [
+        7177,
+        7178,
+        7179
+      ],
+      "paddingOffset": 7180,
+      "paddingSize": 4,
+      "headerOffset": 7184,
+      "headerSize": 16
+    },
+    "sourceAccessCensus": "All original exact frame accesses overlapping [-12744,-12721) are only zero393/init408/init410/read1342/read1344/read1361. No original dynamic SP memory addresses or SP-derived stored values in this method."
+  },
+  "implementationPlan": [
+    "Independent partial and 2 HirBuilder hooks; no changes to root v17/v19 or memory files.",
+    "Require exact original NativeArray sixteen-byte layout, exact original 2-word whole initialization and same-delta 3-word complete copy; prohibit all other source reads/writes/escape.",
+    "Original zero8 is represented only as proven 7 zero bytes because header first byte is fully overwritten before any read.",
+    "Capture full typed source NativeArray at first original load, preserve first prefix destination write and original whole-header commit at last destination store.",
+    "Write three exact bool zero fields and four original padding bytes, never zero real pointer byte; retain all unmatched code."
+  ],
+  "notInScope": [
+    "Three Memset gaps",
+    "136B chassis copy",
+    "formal source projection",
+    "Any build or test"
+  ],
+  "frozenInputsUntouched": [
+    "indexed/v8",
+    "indexed/v9",
+    "indexed/v10-fixed-storage-copy"
+  ]
+}

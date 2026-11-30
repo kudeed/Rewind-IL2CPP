@@ -1,0 +1,261 @@
+{
+  "schema": "whole-known-deduplicated-recovery-issues-v1",
+  "updatedUtc": "2026-11-30T15:04:25.748700+00:00",
+  "knownUnresolvedUniqueMethods": 18,
+  "deduplicationKey": "assembly + original method index; a method with native and IL errors counts once",
+  "methods": [
+    {
+      "key": "Assembly-CSharp:28748",
+      "assembly": "Assembly-CSharp",
+      "index": 28748,
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "method": "Build",
+      "nativeDiagnosticCount": 3,
+      "strictDiagnosticCount": 1,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:28749",
+      "assembly": "Assembly-CSharp",
+      "index": 28749,
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "method": "BuildJson",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 1,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29410",
+      "assembly": "Assembly-CSharp",
+      "index": 29410,
+      "type": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "method": "Validate",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 3,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29431",
+      "assembly": "Assembly-CSharp",
+      "index": 29431,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "method": "OverlapBoxCollider",
+      "nativeDiagnosticCount": 8,
+      "strictDiagnosticCount": 2,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29432",
+      "assembly": "Assembly-CSharp",
+      "index": 29432,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "method": "PassThroughMeshContact",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 3,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29436",
+      "assembly": "Assembly-CSharp",
+      "index": 29436,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "method": "RaycastClosestBatch",
+      "nativeDiagnosticCount": 24,
+      "strictDiagnosticCount": 26,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29472",
+      "assembly": "Assembly-CSharp",
+      "index": 29472,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "method": "SphereCastAtTransform",
+      "nativeDiagnosticCount": 4,
+      "strictDiagnosticCount": 8,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29693",
+      "assembly": "Assembly-CSharp",
+      "index": 29693,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "method": "GatherMeshPcm",
+      "nativeDiagnosticCount": 6,
+      "strictDiagnosticCount": 8,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29800",
+      "assembly": "Assembly-CSharp",
+      "index": 29800,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "method": "ValidateCapsuleFeatures",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 3,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29801",
+      "assembly": "Assembly-CSharp",
+      "index": 29801,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "method": "ValidateMeshContacts",
+      "nativeDiagnosticCount": 1,
+      "strictDiagnosticCount": 2,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29808",
+      "assembly": "Assembly-CSharp",
+      "index": 29808,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "method": "GenerateBoxManifold",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 3,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29812",
+      "assembly": "Assembly-CSharp",
+      "index": 29812,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "method": "SolveContacts",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 4,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29911",
+      "assembly": "Assembly-CSharp",
+      "index": 29911,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "method": "Step",
+      "nativeDiagnosticCount": 8,
+      "strictDiagnosticCount": 10,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29914",
+      "assembly": "Assembly-CSharp",
+      "index": 29914,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "method": "ResolvePreparedGrounded",
+      "nativeDiagnosticCount": 2,
+      "strictDiagnosticCount": 2,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:29989",
+      "assembly": "Assembly-CSharp",
+      "index": 29989,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/Fleet",
+      "method": "Flush",
+      "nativeDiagnosticCount": 15,
+      "strictDiagnosticCount": 11,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:30083",
+      "assembly": "Assembly-CSharp",
+      "index": 30083,
+      "type": "PhysicsReplicaBench.ReplicaPenetrationQueries",
+      "method": "TestCompiled",
+      "nativeDiagnosticCount": 6,
+      "strictDiagnosticCount": 11,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:30188",
+      "assembly": "Assembly-CSharp",
+      "index": 30188,
+      "type": "PhysicsReplicaBench.ReplicaShadowCar",
+      "method": "StepFixed",
+      "nativeDiagnosticCount": 6,
+      "strictDiagnosticCount": 5,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    },
+    {
+      "key": "Assembly-CSharp:30419",
+      "assembly": "Assembly-CSharp",
+      "index": 30419,
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "method": "Step",
+      "nativeDiagnosticCount": 7,
+      "strictDiagnosticCount": 6,
+      "evidence": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "state": "open_in_latest_completed_candidate"
+    }
+  ],
+  "latestCompletedCandidate": "consolidated289",
+  "fullGameZeroEstablished": false,
+  "fullGameComplete": false,
+  "sourceIntegration": {
+    "newPhysicsMethods30Installed": false,
+    "envkitCandidateSourceCompilerDiagnostics": 143,
+    "theseAreCompilerDiagnosticsNotMethodCount": true
+  },
+  "scopeLimit": "This is the union of currently known main-game and EnvKit recovery failures. Unvalidated source, gameplay progression and other assemblies are not certified clean.",
+  "currentVerification": "consolidated289: all 20 previously known unresolved + 4 accepted sentinels; each recovered once. No execution after user instruction to finish all repairs before verification.",
+  "latestCompleteReport": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+    "sha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472"
+  },
+  "history": [
+    {
+      "candidate": "consolidated287",
+      "previousKnownOpen": 28,
+      "remainingKnownOpen": 25,
+      "newlyClean": [
+        29858,
+        30022,
+        30179
+      ],
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated287/native/report.json",
+        "sha256": "d1baf42611b2f3a6d91a8f0994d3912bf4c9f8f04f9d80e0b3f621d2ef70b2f4"
+      }
+    },
+    {
+      "candidate": "consolidated288",
+      "previousKnownOpen": 25,
+      "remainingKnownOpen": 20,
+      "newlyClean": [
+        29115,
+        29416,
+        29429,
+        29855,
+        30378
+      ]
+    },
+    {
+      "candidate": "consolidated289",
+      "previousKnownOpen": 20,
+      "remainingKnownOpen": 18,
+      "newlyClean": [
+        29931,
+        30291
+      ],
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+        "sha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472"
+      }
+    }
+  ]
+}

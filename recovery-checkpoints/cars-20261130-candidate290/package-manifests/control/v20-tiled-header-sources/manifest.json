@@ -1,0 +1,27 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    29989
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.TiledFrameCopySources.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v20-tiled-header-sources/overlay/src/Rewind.Analysis/Recover/HirBuilder.TiledFrameCopySources.cs",
+      "newFile": true,
+      "sha256": "75d2724a817ab41dfb3a52abbc67e628aec190458511d81fc90a0bad56ffb9f2"
+    }
+  ],
+  "patch": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v20-tiled-header-sources/tiled-source-hook.patch",
+    "sha256": "f031f16378af0edf2cbced58534fff63d10d053472430921c7366b684e47bff4"
+  },
+  "evidence": "Actual289 0x2664694 copies272B fromframe-3904 to-3280. Destination consists exactly of17closed NativeArray16 headers; source existing first and offset128 headers already closed, remainder original pointer8+length/allocator8 views. Original whole-copy type permits same field storage promotion, then existing rebuild replays all original source stores before reading complete typed headers.",
+  "guards": [
+    "Existing tiled exact representation ensures full no-padding destinations, noGCrefs, fixed extents",
+    "Every source frame/refined/materialized view must match exact original contained field or complete numeric field window",
+    "Reject overlapping source/destination, raw cells, buffers, boxes, cross-owner views",
+    "No newly promoted whole local is read before normal frame refinement rebuild; no InitLocals evidence",
+    "Snapshot all original complete sources before any destination store at original memcpy time"
+  ]
+}

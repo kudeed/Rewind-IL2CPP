@@ -1,0 +1,28 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    28748
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v17-composite-owner-copies/overlay/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "newFile": true,
+      "sha256": "b193026ab40d0d9b758c4ebb37bd98b8e9f7fca1d00c283544276634ea35ea0f"
+    }
+  ],
+  "patch": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v17-composite-owner-copies/values.patch",
+    "sha256": "5cc666a6611d553467e1b6a2b64027da985fe250e2c18bd80fdc1d3619f61834"
+  },
+  "evidence": "Actual 289 original Load words at SP-632,-624,-616,-608,-600 copy complete Nullable<Vector3> owners SP-628 and SP-612, each into both original array and frame AccessorDef Min/Max fields. Word SP-616 crosses owner boundary and must retain both original typed snapshots instead of inventing padding bits. SP-632 must not create an overlapping 8-byte long.",
+  "guards": [
+    "All overlapping original reads must be I64 direct frame reads consumed only by original stores",
+    "Every consumer block must cover the whole owner at the exact same source/destination displacement",
+    "No read, call, or other observable effect between the deferred destination pieces",
+    "Source snapshot shared only across exact non-overlapping frame stores; no calls or unknown aliases",
+    "Whole destination type and layout must match original source owner exactly",
+    "Scalar companions retain original load-time four-byte values; no fabricated padding or owner refinement"
+  ]
+}

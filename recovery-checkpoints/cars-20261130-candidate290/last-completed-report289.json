@@ -1,0 +1,2007 @@
+{
+  "complete": true,
+  "methods": [
+    {
+      "index": 28748,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "Build",
+      "token": "0x06001040",
+      "nativeAddress": "0x25a404c",
+      "nativeEnd": "0x25a58c8",
+      "nativeSha256": "41944253bb9fdf071a5e6d6482150429e870047f0016bb8dbbeab488804ffcab",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.MeshExportEntry\u003E"
+      ],
+      "returnType": "byte[]",
+      "problems": [
+        "partial-bit store rejected: non-frame destination padding observation is unproved",
+        "partial-bit store rejected: destination hole is data, not padding",
+        "stack memory seen as two different objects (long and Nullable\u003CVector3\u003E)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "exact original call ABI/native proof removed 17 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 26",
+        "contains inlined code of List\u00601, Nullable\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 1,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00223 part(s) of this method were not recovered: partial-bit store rejected: non-frame destination padding observation is unproved; partial-bit store rejected: destination hole is data, not padding; stack memory seen as two different objects (long and Nullable\u003CVector3\u003E)\u0022);",
+          "number": 9
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 28749,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "BuildJson",
+      "token": "0x06001041",
+      "nativeAddress": "0x25a614c",
+      "nativeEnd": "0x25a6e98",
+      "nativeSha256": "a1ef49ce20adf6f7d348a13322abfe8f227135200b2a1d8595a960d6e0435b34",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.GlbBuilder.BufferViewDef\u003E",
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.GlbBuilder.AccessorDef\u003E",
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.GlbBuilder.GltfMeshDef\u003E",
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.GlbBuilder.NodeDef\u003E",
+        "System.Collections.Generic.List\u003CEnvKit.TerrainGLBExporter.GlbBuilder.MaterialDef\u003E",
+        "int"
+      ],
+      "returnType": "System.String",
+      "problems": [
+        "fragmented frame store rejected: original padding observation remains possible",
+        "fragmented frame store rejected: original padding observation remains possible"
+      ],
+      "notes": [
+        "exact original call ABI/native proof removed 94 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 1",
+        "contains inlined code of Nullable\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 1,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: fragmented frame store rejected: original padding observation remains possible\u0022);",
+          "number": 7
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29410,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "name": "Validate",
+      "token": "0x060012d6",
+      "nativeAddress": "0x25dfb88",
+      "nativeEnd": "0x25e1b08",
+      "nativeSha256": "5e48a647c3cba33977e0f655850755a4f6a6990398703aa87e350107b2a03b4c",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 14 sites",
+        "original metadata-only class initialization diamond at 0x25E0544",
+        "original metadata-only class initialization diamond at 0x25E0574",
+        "original metadata-only class initialization diamond at 0x25E09A4",
+        "original metadata-only class initialization diamond at 0x25E0A10",
+        "resolved stack guard: exact TPIDR_EL0 plus 0x28 read",
+        "late try prologue: stack-only prefix before first throwing operation",
+        "exact original call ABI/native proof removed 17 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x25DFF90",
+        "fill of 424 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x25E01B4: original zero/padding certificate unavailable",
+        "copy of 472 bytes between different things (bytes from 0 of ReplicaBoxManifold from access of 472 bytes at 0 exceeds value owner Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E (16 bytes))",
+        "rejected frame copy at 0x25E01B4: 472 bytes, destination -21688 [-21688:PhysicsReplicaBench.ReplicaBoxManifold/552], source -22784 [-22784:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16; -22768:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16; -22752:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16; -22344:Unity.Collections.NativeArray\u003CUnity.Mathematics.int2\u003E/16; -22328:Unity.Collections.NativeArray\u003Cint\u003E/16]",
+        "original represented-copy proof at 0x25E04E4: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x25E091C: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x25E0938: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x25E0950: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x25E0954: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x25E0D0C: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_03fc: call System.Void __Rewind::Effect(System.String); IL_0406: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 3,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated\u0022);",
+          "number": 7
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local76, 0L, 424L)\u0022);",
+          "number": 99
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local79, \u0026local74, 472L)\u0022);",
+          "number": 100
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29431,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "OverlapBoxCollider",
+      "token": "0x060012eb",
+      "nativeAddress": "0x25e6fb8",
+      "nativeEnd": "0x25e8018",
+      "nativeSha256": "1295b159e71318337382f4fda258ab1c8abdbf1d466d8984ec06db4bf6eb6c11",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Quaternion"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [
+        "runtime helper Memset not translated",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Vector3 is",
+        "a Matrix4x4 stored where a Vector3 is",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Quaternion is",
+        "a Matrix4x4 stored where a Vector3 is"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 4 sites",
+        "exact original call ABI/native proof removed 34 captured non-argument or unused MethodInfo slots",
+        "paired loop offsets represented by exact modular affine identities: 1",
+        "fill of 512 bytes of stack memory of unknown type"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_21da: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 2,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00228 part(s) of this method were not recovered: runtime helper Memset not translated; a Matrix4x4 stored where a Shape is; a Matrix4x4 stored where a Vector3 is; a Matrix4x4 stored where a Quaternion is\u0022);",
+          "number": 9
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memset(\u0026local341, 0L, 512L)\u0022);",
+          "number": 559
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29432,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "PassThroughMeshContact",
+      "token": "0x060012ec",
+      "nativeAddress": "0x25e87d0",
+      "nativeEnd": "0x25e95b4",
+      "nativeSha256": "ed011944aded779f1e84cd4b9c51e5f936bd9fd72a0c23b3264654efaa7d7260",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "EnvKit.ReplicaMeshCollider",
+        "ref UnityEngine.Vector3"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [
+        "load: indexed stack access",
+        "store: indexed stack access"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 4 sites",
+        "exact original call ABI/native proof removed 21 captured non-argument or unused MethodInfo slots",
+        "paired loop offsets represented by exact modular affine identities: 1"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_08ff: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_134e: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 3,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: load: indexed stack access; store: indexed stack access\u0022);",
+          "number": 9
+        },
+        {
+          "line": "\t\t\t\t\t\t\tnum44 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4(__undefined())\u0022);",
+          "number": 237
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__store4(__undefined(), t147[t148].left)\u0022);",
+          "number": 496
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29436,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "RaycastClosestBatch",
+      "token": "0x060012f0",
+      "nativeAddress": "0x25e9694",
+      "nativeEnd": "0x25ea184",
+      "nativeSha256": "e0a8aa8ac057ab7acde3a9aadc85d9631cb5d1046a20a542edff187d9525f137",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.ReadOnlySpan\u003CPhysicsReplicaBench.ReplicaTerrainQueries.RayRequest\u003E",
+        "System.Span\u003CPhysicsReplicaBench.ReplicaTerrainQueries.Hit\u003E",
+        "int",
+        "UnityEngine.QueryTriggerInteraction",
+        "PhysicsReplicaBench.ReplicaBody"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memset not translated",
+        "store: address with several index terms",
+        "store: address with several index terms",
+        "store: address with several index terms",
+        "store: address with several index terms",
+        "store: address with several index terms",
+        "store: address with several index terms",
+        "runtime helper Memset not translated",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: indexed access through a ref",
+        "load: indexed access through a ref",
+        "store: indexed access through a ref",
+        "store: indexed access through a ref",
+        "store: indexed access through a ref",
+        "store: indexed access through a ref",
+        "store: indexed access through a ref"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 4 sites",
+        "original metadata-only class initialization diamond at 0x25E97FC",
+        "exact original call ABI/native proof removed 19 captured non-argument or unused MethodInfo slots",
+        "balanced native outgoing-call reservations represented as distinct frame objects: 1"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_040e: call System.Void __Rewind::Effect(System.String); IL_045c: call System.Void __Rewind::Effect(System.String); IL_05a8: call System.Void __Rewind::Effect(System.String); IL_05bf: call System.Void __Rewind::Effect(System.String); IL_05c9: call System.Void __Rewind::Effect(System.String); IL_05d3: call System.Void __Rewind::Effect(System.String); IL_05dd: call System.Void __Rewind::Effect(System.String); IL_05e7: call System.Void __Rewind::Effect(System.String); IL_0633: call System.Void __Rewind::Effect(System.String); IL_0807: call T __Rewind::Opaque\u003CSystem.Byte\u003E(System.String); IL_081a: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0826: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0832: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_083e: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_084a: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0856: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0862: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0caa: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_0cc4: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_0d5a: call System.Void __Rewind::Effect(System.String); IL_0d64: call System.Void __Rewind::Effect(System.String); IL_0d6e: call System.Void __Rewind::Effect(System.String); IL_0d78: call System.Void __Rewind::Effect(System.String); IL_0d82: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 25,
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0cb5: Expected Obj, but got I8",
+          "number": 10
+        },
+        {
+          "line": "\t__Rewind.Note(\u002224 part(s) of this method were not recovered: runtime helper Memset not translated; store: address with several index terms; load: address with several index terms; load: indexed access through a ref\u0022);",
+          "number": 11
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memset(m0, 0L, t61)\u0022);",
+          "number": 68
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__Memset(t66, 0L, t60)\u0022);",
+          "number": 78
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store1((local67 \u002B m2), (!(((t74 \u003C= 0f) | (t80 \u003C 1E-12f))) \u0026 (BitConverter.SingleToInt32Bits(Math.Abs(t74)) \u003Cu 2139095041)))\u0022);",
+          "number": 98
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store4((t72 \u002B -16L), local42)\u0022);",
+          "number": 100
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8((t72 \u002B -24L), local44)\u0022);",
+          "number": 101
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store4((t72 \u002B -4L), (t73 / t80))\u0022);",
+          "number": 102
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store4(t72, t74)\u0022);",
+          "number": 103
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8((t72 \u002B -12L), (conv.u8(conv.u4(BitConverter.SingleToInt32Bits((t78 / t80)))) | (conv.u8(conv.u4(BitConverter.SingleToInt32Bits((t79 / t80)))) \u003C\u003C 32)))\u0022);",
+          "number": 104
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__Memset(t84, 0L, t60)\u0022);",
+          "number": 120
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\tif (__Rewind.Opaque\u003Cbyte\u003E(\u0022__load1((local67 \u002B m11))\u0022) != 0)",
+          "number": 197
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint num41 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B -12L))\u0022);",
+          "number": 199
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint num42 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B -8L))\u0022);",
+          "number": 200
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint num43 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B 12L))\u0022);",
+          "number": 201
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint num44 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B -4L))\u0022);",
+          "number": 202
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint value2 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4(t107)\u0022);",
+          "number": 203
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint value3 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B 4L))\u0022);",
+          "number": 204
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint value4 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4((t107 \u002B 8L))\u0022);",
+          "number": 205
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tif ((UnityEngine.Object)__Rewind.Opaque\u003Clong\u003E(\u0022__load8(__undefined())\u0022) != null)",
+          "number": 279
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tint value14 = __Rewind.Opaque\u003Cint\u003E(\u0022__load4(__undefined())\u0022);",
+          "number": 281
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(__undefined(), local50)\u0022);",
+          "number": 301
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(__undefined(), (conv.u8(conv.u4(BitConverter.SingleToInt32Bits(t168))) | (conv.u8(conv.u4(BitConverter.SingleToInt32Bits(t169))) \u003C\u003C 32)))\u0022);",
+          "number": 302
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(__undefined(), (conv.u8(conv.u4(BitConverter.SingleToInt32Bits(t170))) | (conv.u8(conv.u4(t171)) \u003C\u003C 32)))\u0022);",
+          "number": 303
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(__undefined(), local53)\u0022);",
+          "number": 304
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(__undefined(), local54)\u0022);",
+          "number": 305
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29472,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "token": "0x06001314",
+      "nativeAddress": "0x25efa38",
+      "nativeEnd": "0x25f15f4",
+      "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper StackCheckFail not translated",
+        "a HullCache stored where a ValueTuple\u003CMesh, Vector3\u003E is"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "exact original call ABI/native proof removed 66 captured non-argument or unused MethodInfo slots"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_3283: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_46b2: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_46d8: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_473d: call System.Void __Rewind::Effect(System.String); IL_4747: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 6,
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0814: Expected Obj, but got I8",
+          "number": 10
+        },
+        {
+          "line": "\t//IL_0828: Expected Obj, but got I8",
+          "number": 11
+        },
+        {
+          "line": "\t__Rewind.Note(\u00224 part(s) of this method were not recovered: load: address without a typed base; runtime helper StackCheckFail not translated; a HullCache stored where a ValueTuple\u003CMesh, Vector3\u003E is\u0022);",
+          "number": 12
+        },
+        {
+          "line": "\t\t\t\t\t\t\tlong num111 = __Rewind.Opaque\u003Clong\u003E(\u0022__undefined()\u0022);",
+          "number": 497
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\tnum144 = __Rewind.Opaque\u003Clong\u003E(\u0022__load8((local211 \u002B 40L))\u0022);",
+          "number": 789
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__StackCheckFail()\u0022);",
+          "number": 934
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__noreturn()\u0022);",
+          "number": 935
+        },
+        {
+          "line": "\tnum178 = __Rewind.Opaque\u003Clong\u003E(\u0022__load8((local211 \u002B 40L))\u0022);",
+          "number": 1243
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29693,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GatherMeshPcm",
+      "token": "0x060013f1",
+      "nativeAddress": "0x25fe9b0",
+      "nativeEnd": "0x25ffe08",
+      "nativeSha256": "69a5d3457bbe30ea71a376ed4c65736390c79ff04dc6a84ef1179999cb1071b2",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3x3"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper ClassInitSlow not translated",
+        "Klass value used as data (%10616 Load)",
+        "runtime helper ClassInitSlow not translated",
+        "Klass value used as data (%11237 Load)",
+        "runtime helper ClassInitSlow not translated",
+        "Klass value used as data (%15406 Load)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "dominating original completion of same metadata class at 0x25FFC84; original hot values retained",
+        "proven late immutable image literals: 2 loads",
+        "exact original call ABI/native proof removed 21 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x25FF5B0",
+        "original metadata-only class initialization diamond at 0x25FFD60",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_163e: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_1653: call System.Void __Rewind::Effect(System.String); IL_1689: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_16a1: call System.Void __Rewind::Effect(System.String); IL_1da1: call T __Rewind::Opaque\u003CSystem.Int32\u003E(System.String); IL_1db6: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 7,
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_15af: Expected VT, but got I8",
+          "number": 7
+        },
+        {
+          "line": "\t__Rewind.Note(\u00226 part(s) of this method were not recovered: runtime helper ClassInitSlow not translated; Klass value used as data (%10616 Load); Klass value used as data (%11237 Load); Klass value used as data (%15406 Load)\u0022);",
+          "number": 8
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\tif ((__Rewind.Opaque\u003Cint\u003E(\u0022__undefined()\u0022) \u0026 1) == 0)",
+          "number": 320
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__ClassInitSlow(__klass())\u0022);",
+          "number": 322
+        },
+        {
+          "line": "\t\t\t\t\t\t\tif ((__Rewind.Opaque\u003Cint\u003E(\u0022__undefined()\u0022) \u0026 1) == 0)",
+          "number": 329
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__ClassInitSlow(__klass())\u0022);",
+          "number": 331
+        },
+        {
+          "line": "\t\t\t\t\tif ((__Rewind.Opaque\u003Cint\u003E(\u0022__undefined()\u0022) \u0026 1) == 0)",
+          "number": 470
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__ClassInitSlow(__klass())\u0022);",
+          "number": 472
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29698,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "MergeMeshBatch",
+      "token": "0x060013f6",
+      "nativeAddress": "0x2602e04",
+      "nativeEnd": "0x2603abc",
+      "nativeSha256": "dac9cc729cfc4cf2fe31e626a6b2f2d6cc8fbd509ae9c9e18d64e1145630720d",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref Unity.Collections.FixedList4096Bytes\u003CPhysicsReplicaBench.BurstCachedPoint\u003E",
+        "ref Unity.Collections.FixedList4096Bytes\u003CPhysicsReplicaBench.ShadowStepJob.MeshBatchPatch\u003E",
+        "float"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "original metadata-only class initialization diamond at 0x26030CC",
+        "original metadata-only class initialization diamond at 0x2603808",
+        "original metadata-only class initialization diamond at 0x260386C",
+        "original metadata-only class initialization diamond at 0x260393C",
+        "original metadata-only class initialization diamond at 0x2603A08",
+        "original metadata-only class initialization diamond at 0x2620D20",
+        "original metadata-only class initialization diamond at 0x2620D44",
+        "original metadata-only class initialization diamond at 0x2620D78",
+        "original metadata-only class initialization diamond at 0x2620DA0",
+        "original metadata-only class initialization diamond at 0x2620D20",
+        "original metadata-only class initialization diamond at 0x2620D44",
+        "original metadata-only class initialization diamond at 0x2620D78",
+        "original metadata-only class initialization diamond at 0x2620DA0",
+        "original metadata-only class initialization diamond at 0x2620D20",
+        "original metadata-only class initialization diamond at 0x2620D44",
+        "original metadata-only class initialization diamond at 0x2620D78",
+        "original metadata-only class initialization diamond at 0x2620DA0",
+        "original metadata-only class initialization diamond at 0x2620D20",
+        "original metadata-only class initialization diamond at 0x2620D44",
+        "original metadata-only class initialization diamond at 0x2620D78",
+        "original metadata-only class initialization diamond at 0x2620DA0",
+        "original metadata-only class initialization diamond at 0x2620D20",
+        "original metadata-only class initialization diamond at 0x2620D44",
+        "original metadata-only class initialization diamond at 0x2620D78",
+        "original metadata-only class initialization diamond at 0x2620DA0",
+        "original MethodInfo generic-context initialization region removed",
+        "original MethodInfo generic-context initialization region removed",
+        "original MethodInfo generic-context initialization region removed",
+        "original MethodInfo generic-context initialization region removed",
+        "original MethodInfo generic-context initialization region removed",
+        "dominating original completion of same metadata class at 0x2603380; original hot values retained",
+        "original metadata-only class initialization diamond at 0x2603014",
+        "original metadata-only class initialization diamond at 0x2603084",
+        "original metadata-only class initialization diamond at 0x26031D4",
+        "original metadata-only class initialization diamond at 0x2603640",
+        "exact original call ABI/native proof removed 2 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 10",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "affected-accepted-sentinel",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29800,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateCapsuleFeatures",
+      "token": "0x0600145c",
+      "nativeAddress": "0x261d9f0",
+      "nativeEnd": "0x261e2c0",
+      "nativeSha256": "a6f5f8f509a68c95f0fa6c6fa705bc6fc66e7936bab21c61aad88d089da94fc8",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "resolved stack guard: exact TPIDR_EL0 plus 0x28 read",
+        "exact original call ABI/native proof removed 3 captured non-argument or unused MethodInfo slots",
+        "fill of 6100 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x261DF30: original zero/padding certificate unavailable",
+        "copy of 6100 bytes of stack memory of unknown type (bytes from 0 of ShadowStepJob from untyped stack memory)",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_17F4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_184C_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A69_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A6A_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A6C_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1ACC_u4; source declaration required",
+        "original represented-copy proof at 0x261DF5C: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x261DF68: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_07e0: call System.Void __Rewind::Effect(System.String); IL_0ac4: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 3,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated\u0022);",
+          "number": 7
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local142, 0L, 6100L)\u0022);",
+          "number": 119
+        },
+        {
+          "line": "\t\t\t\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local14, \u0026local142, 6100L)\u0022);",
+          "number": 189
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29801,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateMeshContacts",
+      "token": "0x0600145d",
+      "nativeAddress": "0x261e2c0",
+      "nativeEnd": "0x261ef38",
+      "nativeSha256": "bf7d8701e2c64518155c4420055205c3cd52cbca57cf86be5cc25cd62c1fcb78",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "late try prologue: stack-only prefix before first throwing operation",
+        "exact original call ABI/native proof removed 7 captured non-argument or unused MethodInfo slots",
+        "fill of 6100 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x261E840: original zero/padding certificate unavailable",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_17F4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_184C_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_18F4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_19A4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A69_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A6A_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1A6C_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB1_u1; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB2_u2; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1AB4_u4; source declaration required",
+        "original padding field dependency: Assembly-CSharp:PhysicsReplicaBench.ShadowStepJob::__rewind_native_padding_1ACC_u4; source declaration required",
+        "original represented-copy proof at 0x261E880: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x261E89C: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x261E8A8: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_06c4: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 2,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00221 part(s) of this method were not recovered: runtime helper Memset not translated\u0022);",
+          "number": 8
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local123, 0L, 6100L)\u0022);",
+          "number": 160
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29808,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateBoxManifold",
+      "token": "0x06001464",
+      "nativeAddress": "0x2615820",
+      "nativeEnd": "0x2615c78",
+      "nativeSha256": "680e4ded3460d614d773bff3f31fd53a9d3bf9c2716e4ef1982230ae14bfad2c",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "bool"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "dominating original completion of same metadata class at 0x2615BAC; original hot values retained",
+        "dominating original completion of same metadata class at 0x2615C10; original hot values retained",
+        "exact original call ABI/native proof removed 3 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x2615B60",
+        "fill of 448 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x2615AC8: source field scale@472 (D5780) has neither a full zero proof nor a compatible initialized view",
+        "copy of 496 bytes between different things (bytes from 0 of ReplicaBoxManifold from void* of 8 bytes)",
+        "rejected frame copy at 0x2615AC8: 496 bytes, destination -4800 [-4800:PhysicsReplicaBench.ReplicaBoxManifold/552], source -5296 [-5296:void*/8; -5280:void*/8; -5264:void*/8; -4856:void*/8; -4840:void*/8]",
+        "original represented-copy proof at 0x2615B00: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_01e0: call System.Void __Rewind::Effect(System.String); IL_0444: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 3,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated\u0022);",
+          "number": 7
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memset(\u0026local28, 0L, 448L)\u0022);",
+          "number": 22
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memcpy(\u0026local72, \u0026local13, 496L)\u0022);",
+          "number": 46
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29812,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "SolveContacts",
+      "token": "0x06001468",
+      "nativeAddress": "0x260aedc",
+      "nativeEnd": "0x260c764",
+      "nativeSha256": "7307fd0a8dbdd1dfacd6f45579873378f3b78a2d4e4a463ad6c303d4b0a0ff83",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 2 sites",
+        "exact original call ABI/native proof removed 16 captured non-argument or unused MethodInfo slots",
+        "copy of 92 bytes between different things (access of 92 bytes at 0 exceeds value owner Unity.Mathematics.float3 (12 bytes) from bytes from 32 of BurstPatch)",
+        "copy of 92 bytes between different things (access of 92 bytes at 0 exceeds value owner Unity.Mathematics.float3 (12 bytes) from bytes from 32 of BurstPatch)",
+        "original represented-copy proof at 0x260C498: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_2042: call System.Void __Rewind::Effect(System.String); IL_20b1: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 3,
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0c94-\u003EIL0c97: Incompatible stack types: I8 vs Ref",
+          "number": 9
+        },
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: runtime helper Memcpy not translated\u0022);",
+          "number": 10
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local360, t359, 92L)\u0022);",
+          "number": 959
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local365, t359, 92L)\u0022);",
+          "number": 970
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29855,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar",
+      "name": "Initialize",
+      "token": "0x06001493",
+      "nativeAddress": "0x262de64",
+      "nativeEnd": "0x262eecc",
+      "nativeSha256": "073e8a997567724e414bcd6408e360c2925d7b487559d2dd2e5e82a377e61a29",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "late try prologue: stack-only prefix before first throwing operation",
+        "exact original call ABI/native proof removed 35 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 6",
+        "public List.Add restored from complete inlined capacity diamond at 0x262E390",
+        "public List.Add restored from complete inlined capacity diamond at 0x262E440"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "affected-accepted-sentinel",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29911,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "Step",
+      "token": "0x060014cb",
+      "nativeAddress": "0x264e4f4",
+      "nativeEnd": "0x264ed08",
+      "nativeSha256": "7a92e89ed565a9aada707d181fd505824666c8d52448933c991dd6cd173bfcd9",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "exact original call ABI/native proof removed 7 captured non-argument or unused MethodInfo slots",
+        "fill of 136 bytes of stack memory of unknown type",
+        "copy of 136 bytes of stack memory of unknown type (untyped stack memory from bytes from 0 of BenchBody)",
+        "copy of 108 bytes of stack memory of unknown type (untyped stack memory from bytes from 176 of BenchBody)",
+        "copy of 136 bytes of stack memory of unknown type (untyped stack memory from untyped stack memory)",
+        "copy of 136 bytes of stack memory of unknown type (untyped stack memory from bytes from 0 of BenchBody)",
+        "copy of 108 bytes of stack memory of unknown type (untyped stack memory from indexed access through a ref)",
+        "original represented-copy proof at 0x264E788: original zero/padding certificate unavailable",
+        "copy of 136 bytes of stack memory of unknown type (bytes from 0 of BenchBody from untyped stack memory)",
+        "original represented-copy proof at 0x264E7AC: original zero/padding certificate unavailable",
+        "copy of 108 bytes of stack memory of unknown type (bytes from 176 of BenchBody from untyped stack memory)",
+        "original represented-copy proof at 0x264E7DC: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_0038: call System.Void __Rewind::Effect(System.String); IL_034e: call System.Void __Rewind::Effect(System.String); IL_042c: call System.Void __Rewind::Effect(System.String); IL_045f: call System.Void __Rewind::Effect(System.String); IL_04c7: call System.Void __Rewind::Effect(System.String); IL_04d7: call System.Void __Rewind::Effect(System.String); IL_0607: call System.Void __Rewind::Effect(System.String); IL_0612: call System.Void __Rewind::Effect(System.String); IL_0693: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 10,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00228 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated\u0022);",
+          "number": 6
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memset(\u0026local18, 0L, 136L)\u0022);",
+          "number": 10
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memcpy(\u0026local18, \u0026*player, 136L)\u0022);",
+          "number": 50
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memcpy(\u0026local19, \u0026*player.rb.forceAccum, 108L)\u0022);",
+          "number": 61
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(buffer0, \u0026local18, 136L)\u0022);",
+          "number": 73
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(buffer1, \u0026local19, 108L)\u0022);",
+          "number": 80
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(buffer0, \u0026*player, 136L)\u0022);",
+          "number": 84
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(buffer1, \u0026*player.rb.forceAccum, 108L)\u0022);",
+          "number": 99
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memcpy(\u0026local35, buffer0, 136L)\u0022);",
+          "number": 101
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memcpy(\u0026local35.forceAccum, buffer1, 108L)\u0022);",
+          "number": 105
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29914,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "ResolvePreparedGrounded",
+      "token": "0x060014ce",
+      "nativeAddress": "0x2653580",
+      "nativeEnd": "0x2653e64",
+      "nativeSha256": "a90828ab2f22bf84b00dc88832a6685351041986d9ea39cb0199b1539b05312c",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "stack memory seen as two different objects (long and FixedList128Bytes\u003Cfloat4\u003E)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "original metadata-only class initialization diamond at 0x2653784",
+        "exact original call ABI/native proof removed 5 captured non-argument or unused MethodInfo slots",
+        "original represented-copy proof at 0x265370C: original zero/padding certificate unavailable",
+        "fill of 135 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x2653B94: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653BB4: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653BDC: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653C04: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653C24: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653C48: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2653C70: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_04d5: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 2,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: runtime helper Memset not translated; stack memory seen as two different objects (long and FixedList128Bytes\u003Cfloat4\u003E)\u0022);",
+          "number": 9
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memset(\u0026local38, 0L, 135L)\u0022);",
+          "number": 80
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29931,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/FleetStepJob",
+      "name": "BoxBoxManifold",
+      "token": "0x060014df",
+      "nativeAddress": "0x2658b1c",
+      "nativeEnd": "0x2659f40",
+      "nativeSha256": "88214120095e9dc7854b52ce1cd497518c94f89504a7b7695b3f3eb05ba02d2d",
+      "isStatic": true,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref Unity.Mathematics.float3",
+        "ref Unity.Collections.FixedList512Bytes\u003CUnity.Mathematics.float3\u003E",
+        "ref Unity.Collections.FixedList512Bytes\u003Cfloat\u003E"
+      ],
+      "returnType": "System.Int32",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 2 sites",
+        "dominating original completion of same metadata class at 0x2659CB4; original hot values retained",
+        "dominating original completion of same metadata class at 0x2659D80; original hot values retained",
+        "dominating original completion of same metadata class at 0x2659DB8; original hot values retained",
+        "proven late immutable image literals: 1 loads",
+        "exact original call ABI/native proof removed 46 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x2659B80",
+        "original metadata-only class initialization diamond at 0x2659D5C",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 15"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29989,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/Fleet",
+      "name": "Flush",
+      "token": "0x06001519",
+      "nativeAddress": "0x266379c",
+      "nativeEnd": "0x2664ee4",
+      "nativeSha256": "da07354fd1279304c253249808ff85776a4bd909000184f36de7c11b68c981e4",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "store: no field at offset 0x234 of PhysicsReplicaBench.ReplicaNPCCar.FleetStepJob",
+        "Frame value used as data (%24598 Add)",
+        "store: offset 0x4 is inside field m_Buffer of Unity.Collections.NativeArray\u003CUnity.Mathematics.float4\u003E",
+        "Frame value used as data (%25515 Add)",
+        "runtime helper Memcpy not translated",
+        "store: no field at offset 0x34 of PhysicsReplicaBench.ReplicaNPCCar.Fleet.FleetSnapshotJob",
+        "Frame value used as data (%31611 Add)",
+        "store: offset 0x4 is inside field m_Buffer of Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E",
+        "Frame value used as data (%31613 Add)",
+        "stack memory seen as two different objects (long and long)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 3 sites",
+        "resolved stack guard: exact TPIDR_EL0 plus 0x28 read",
+        "late try prologue: stack-only prefix before first throwing operation",
+        "exact original call ABI/native proof removed 34 captured non-argument or unused MethodInfo slots",
+        "fill of 287 bytes of stack memory of unknown type",
+        "fill of 320 bytes of stack memory of unknown type",
+        "original stack footprint rejected at 0x2664570 input 0: ReturnBuffer:D4008, ABI known=True; frame -267264, boundary -267185, copy 0x2664580",
+        "original represented-copy proof at 0x2664580: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x26645AC: original zero/padding certificate unavailable",
+        "copy of 272 bytes between different things (access of 272 bytes at 0 exceeds value owner Unity.Collections.NativeArray\u003Cint\u003E (16 bytes) from access of 272 bytes at 0 exceeds value owner Unity.Collections.NativeArray\u003Cint\u003E (16 bytes))",
+        "rejected frame copy at 0x2664694: 272 bytes, destination -3280 [-3280:Unity.Collections.NativeArray\u003Cint\u003E/16; -3264:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.BenchSimConfig\u003E/16; -3248:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.ShadowParams\u003E/16; -3232:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.ShadowObserved\u003E/16; -3216:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.ShadowWheelHit\u003E/16; -3200:Unity.Collections.NativeArray\u003Cint\u003E/16; -3184:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.BenchSimState\u003E/16; -3168:Unity.Collections.NativeArray\u003CPhysicsReplicaBench.BenchSimState\u003E/16; -3152:Unity.Collections.NativeArray\u003Cfloat\u003E/16; -3136:Unity.Collections.NativeArray\u003Cbyte\u003E/16; -3120:Unity.Collections.NativeArray\u003Cint\u003E/16; -3104:Unity.Collections.NativeArray\u003Cint\u003E/16; -3088:Unity.Collections.NativeArray\u003Cint\u003E/16; -3072:Unity.Collections.NativeArray\u003Cint\u003E/16; -3056:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16; -3040:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16; -3024:Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E/16], source -3904 [-3904:Unity.Collections.NativeArray\u003Cint\u003E/16; -3888:void*/8; -3872:void*/8; -3856:void*/8; -3840:void*/8; -3824:void*/8; -3808:void*/8; -3792:void*/8; -3776:Unity.Collections.NativeArray\u003Cfloat\u003E/16; -3760:void*/8; -3744:void*/8; -3728:void*/8; -3712:void*/8; -3696:void*/8; -3680:void*/8; -3664:void*/8; -3648:void*/8]",
+        "copy of 287 bytes of stack memory of unknown type (untyped stack memory from untyped stack memory)",
+        "copy of 316 bytes of stack memory of unknown type (untyped stack memory from untyped stack memory)",
+        "original represented-copy proof at 0x2664870: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2664884: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2664894: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x2664A2C: original zero/padding certificate unavailable",
+        "copy of 316 bytes of stack memory of unknown type (bytes from 1204 of FleetStepJob from untyped stack memory)",
+        "contains inlined code of NativeArray\u00601, JobHandle, List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_06d3: call System.Void __Rewind::Effect(System.String); IL_06dd: call System.Void __Rewind::Effect(System.String); IL_0afd: call System.Void __Rewind::Effect(System.String); IL_0b07: call System.Void __Rewind::Effect(System.String); IL_0b11: call System.Void __Rewind::Effect(System.String); IL_0d68: call System.Void __Rewind::Effect(System.String); IL_0d72: call System.Void __Rewind::Effect(System.String); IL_115b: call System.Void __Rewind::Effect(System.String); IL_11ff: call System.Void __Rewind::Effect(System.String); IL_1209: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 11,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u002215 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated; store: no field at offset 0x234 of PhysicsReplicaBench.ReplicaNPCCar.FleetStepJob; Frame value used as data (%24598 Add)\u0022);",
+          "number": 10
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memset(\u0026local76, 0L, 287L)\u0022);",
+          "number": 370
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memset(\u0026local77, 0L, 320L)\u0022);",
+          "number": 371
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local247, \u0026local78, 272L)\u0022);",
+          "number": 471
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local248, \u0026local76, 287L)\u0022);",
+          "number": 472
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local249, \u0026local250, 316L)\u0022);",
+          "number": 473
+        },
+        {
+          "line": "\t\t\t\t__Rewind.Effect(\u0022__store8(__frame(), (0L | (conv.u8(conv.u4(t182)) \u003C\u003C 32)))\u0022);",
+          "number": 532
+        },
+        {
+          "line": "\t\t\t\t__Rewind.Effect(\u0022__store8(__frame(), (conv.u8(conv.u4(t183)) | (conv.u8(conv.u4(t174)) \u003C\u003C 32)))\u0022);",
+          "number": 533
+        },
+        {
+          "line": "\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local262.parityPlayerMotionV, \u0026local249, 316L)\u0022);",
+          "number": 609
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__store8(__frame(), (0L | (conv.u8(conv.u4(conv.i4(t282))) \u003C\u003C 32)))\u0022);",
+          "number": 625
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__store8(__frame(), (conv.u8(conv.u4(conv.i4((t282 \u003E\u003E\u003E 32)))) | (conv.u8(conv.u4(t283)) \u003C\u003C 32)))\u0022);",
+          "number": 626
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 30083,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaPenetrationQueries",
+      "name": "TestCompiled",
+      "token": "0x06001577",
+      "nativeAddress": "0x2672754",
+      "nativeEnd": "0x2673168",
+      "nativeSha256": "5acfea2f3c924f8f80926142b2a10291b0671309485cd596f41849396964a8f3",
+      "isStatic": true,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref Unity.Mathematics.float3",
+        "ref float"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "struct receiver location not recovered on NativeArray\u00601.Dispose",
+        "load: address without a typed base",
+        "runtime helper StackCheckFail not translated"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 9 captured non-argument or unused MethodInfo slots",
+        "original represented-copy proof at 0x2672F80: original zero/padding certificate unavailable",
+        "contains inlined code of ByReference\u00601, Span\u00601, NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_00c3: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_0fec: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_100d: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_1168: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_1188: call T __Rewind::Opaque\u003CSystem.Int64\u003E(System.String); IL_11cf: call System.Void __Rewind::Effect(System.String); IL_11d9: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 8,
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0228: Expected I, but got I8",
+          "number": 10
+        },
+        {
+          "line": "\t//IL_031e: Expected I8, but got Obj",
+          "number": 11
+        },
+        {
+          "line": "\t//IL_074b: Expected Obj, but got I8",
+          "number": 12
+        },
+        {
+          "line": "\t__Rewind.Note(\u00226 part(s) of this method were not recovered: load: address without a typed base; struct receiver location not recovered on NativeArray\u00601.Dispose; runtime helper StackCheckFail not translated\u0022);",
+          "number": 13
+        },
+        {
+          "line": "\tlong num7 = __Rewind.Opaque\u003Clong\u003E(\u0022__undefined()\u0022);",
+          "number": 29
+        },
+        {
+          "line": "\tlong num16 = __Rewind.Opaque\u003Clong\u003E(\u0022__load8((local55 \u002B 40L))\u0022);",
+          "number": 79
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__StackCheckFail()\u0022);",
+          "number": 92
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__noreturn()\u0022);",
+          "number": 93
+        },
+        {
+          "line": "\t\t\t\t\t\tnum14 = __Rewind.Opaque\u003Clong\u003E(\u0022__load8((local55 \u002B 40L))\u0022);",
+          "number": 344
+        },
+        {
+          "line": "\t\t\t\tif (__Rewind.Opaque\u003Clong\u003E(\u0022__load8((local55 \u002B 40L))\u0022) == num6)",
+          "number": 511
+        },
+        {
+          "line": "\t\t\t\tif (__Rewind.Opaque\u003Clong\u003E(\u0022__load8((local55 \u002B 40L))\u0022) == num6)",
+          "number": 540
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 30188,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "StepFixed",
+      "token": "0x060015e0",
+      "nativeAddress": "0x267e39c",
+      "nativeEnd": "0x26805ec",
+      "nativeSha256": "d0298869086985f503d0ce4ae65ca78120eb978599968737abb2a258f5def9e6",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memcpy not translated",
+        "runtime helper Memcpy not translated",
+        "Frame value used as data (%7555 Add)",
+        "runtime helper Memset not translated",
+        "runtime helper Memset not translated",
+        "stack memory seen as two different objects (long and FixedList4096Bytes\u003CReplicaForceCommand\u003E)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 7 sites",
+        "original metadata-only class initialization diamond at 0x267E864",
+        "exact original call ABI/native proof removed 112 captured non-argument or unused MethodInfo slots",
+        "copy of 4094 bytes of stack memory of unknown type (untyped stack memory from bytes from 2 of FixedBytes4096Align8)",
+        "copy of 4094 bytes of stack memory of unknown type (bytes from 2 of FixedBytes4096Align8 from untyped stack memory)",
+        "fill of 285 bytes of stack memory of unknown type",
+        "fill of 4100 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x267F794: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x267F7D0: original zero/padding certificate unavailable",
+        "original stack footprint rejected at 0x267FC20 input 0: ReturnBuffer:D4236, ABI known=True; frame -27148, boundary -27146, copy 0x267FC30",
+        "original represented-copy proof at 0x267FC30: original zero/padding certificate unavailable",
+        "original stack footprint rejected at 0x267FC44 input 0: ReturnBuffer:D4236, ABI known=True; frame -27220, boundary -27218, copy 0x267FC54",
+        "original represented-copy proof at 0x267FC54: original zero/padding certificate unavailable",
+        "original stack footprint rejected at 0x267FC68 input 0: ReturnBuffer:D4236, ABI known=True; frame -27292, boundary -27290, copy 0x267FC78",
+        "original represented-copy proof at 0x267FC78: original zero/padding certificate unavailable",
+        "original stack footprint rejected at 0x267FC8C input 0: ReturnBuffer:D4236, ABI known=True; frame -27364, boundary -27362, copy 0x267FC9C",
+        "original represented-copy proof at 0x267FC9C: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x267FDA8: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x267FDD0: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x267FDF8: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x267FE20: original zero/padding certificate unavailable",
+        "original stack footprint rejected at 0x267FD68 input 3: Argument:\u0026D4235, ABI known=True; frame -12912, boundary -12911, copy 0x26800B0",
+        "original represented-copy proof at 0x26800B0: original zero/padding certificate unavailable"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_01f1: call System.Void __Rewind::Effect(System.String); IL_02ec: call System.Void __Rewind::Effect(System.String); IL_104f: call System.Void __Rewind::Effect(System.String); IL_1059: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 5,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00226 part(s) of this method were not recovered: runtime helper Memcpy not translated; Frame value used as data (%7555 Add); runtime helper Memset not translated; stack memory seen as two different objects (long and FixedList4096Bytes\u003CReplicaForceCommand\u003E)\u0022);",
+          "number": 12
+        },
+        {
+          "line": "\t\t__Rewind.Effect(\u0022__Memcpy(buffer0, 4094L)\u0022);",
+          "number": 66
+        },
+        {
+          "line": "\t\t\t\t__Rewind.Effect(\u0022__Memcpy(__frame(), buffer0, 4094L)\u0022);",
+          "number": 94
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memset(\u0026local333, 0L, 285L)\u0022);",
+          "number": 1140
+        },
+        {
+          "line": "\t__Rewind.Effect(\u0022__Memset(\u0026local334, 0L, 4100L)\u0022);",
+          "number": 1141
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 30291,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaVehicleMassData",
+      "name": "Get",
+      "token": "0x06001647",
+      "nativeAddress": "0x268f654",
+      "nativeEnd": "0x2690028",
+      "nativeSha256": "aba0f298a83b3c792337371628262d08fa0b89807225f3fcabbb5c0756c948c7",
+      "isStatic": true,
+      "parameterTypes": [
+        "PhysicsReplicaBench.ReplicaBody",
+        "PhysicsReplicaBench.ReplicaWheel[]"
+      ],
+      "returnType": "PhysicsReplicaBench.ReplicaVehicleMassData/Entry",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 13 captured non-argument or unused MethodInfo slots",
+        "original stack footprint rejected at 0x268FCF8 input 2: Argument:\u0026D4009, ABI known=True; frame -288, boundary -275, copy 0x268FD08",
+        "original represented-copy proof at 0x268FD08: original zero/padding certificate unavailable",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 1",
+        "contains inlined code of ByReference\u00601, Span\u00601, ReadOnlySpan\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30378,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "name": "Census",
+      "token": "0x0600169e",
+      "nativeAddress": "0x2694fb0",
+      "nativeEnd": "0x2695538",
+      "nativeSha256": "6d65bac0f46d67c287b865b9f634650dbd5e78610c5fa3f045e707123e0ad0ff",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 12 captured non-argument or unused MethodInfo slots"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "affected-accepted-sentinel",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30419,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "Step",
+      "token": "0x060016c7",
+      "nativeAddress": "0x269ea94",
+      "nativeEnd": "0x26a0034",
+      "nativeSha256": "4265dfdaa5c7d1f4519e4866338acf8f43b25dfeac1a4e683daf457b267bba75",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimConfig",
+        "ref PhysicsReplicaBench.ShadowParams",
+        "ref PhysicsReplicaBench.ShadowObserved",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "float",
+        "bool",
+        "int",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "runtime helper Memset not translated",
+        "runtime helper Memset not translated",
+        "runtime helper Memset not translated",
+        "runtime helper Memcpy not translated",
+        "store: access of 8 bytes spans fields of PhysicsReplicaBench.ShadowStepJob",
+        "only part of a NativeArray\u003CIslandStepData\u003E was copied",
+        "stack memory seen as two different objects (long and NativeArray\u003CIslandStepData\u003E)"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "resolved stack guard: exact TPIDR_EL0 plus 0x28 read",
+        "exact original call ABI/native proof removed 6 captured non-argument or unused MethodInfo slots",
+        "fill of 595 bytes of stack memory of unknown type",
+        "fill of 4556 bytes of stack memory of unknown type",
+        "fill of 136 bytes of stack memory of unknown type",
+        "original represented-copy proof at 0x269F7F4: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x269F818: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x269F82C: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x269F840: original zero/padding certificate unavailable",
+        "original represented-copy proof at 0x269F854: original zero/padding certificate unavailable",
+        "copy of 136 bytes of stack memory of unknown type (bytes from 7040 of ShadowStepJob from untyped stack memory)",
+        "original represented-copy proof at 0x269FDAC: original zero/padding certificate unavailable",
+        "contains inlined code of NativeArray\u00601, ShadowStepJob (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String); IL_02af: call System.Void __Rewind::Effect(System.String); IL_02b9: call System.Void __Rewind::Effect(System.String); IL_02c3: call System.Void __Rewind::Effect(System.String); IL_0cea: call System.Void __Rewind::Effect(System.String); IL_0f5d: call System.Void __Rewind::Effect(System.String)",
+      "historicalStatus": "known-unresolved",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 6,
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\u00227 part(s) of this method were not recovered: runtime helper Memset not translated; runtime helper Memcpy not translated; store: access of 8 bytes spans fields of PhysicsReplicaBench.ShadowStepJob; only part of a NativeArray\u003CIslandStepData\u003E was copied\u0022);",
+          "number": 7
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local25, 0L, 595L)\u0022);",
+          "number": 74
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local26, 0L, 4556L)\u0022);",
+          "number": 75
+        },
+        {
+          "line": "\t\t\t\t\t__Rewind.Effect(\u0022__Memset(\u0026local30, 0L, 136L)\u0022);",
+          "number": 76
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__Memcpy(\u0026local5.chassisP, \u0026local30, 136L)\u0022);",
+          "number": 283
+        },
+        {
+          "line": "\t\t\t\t\t\t__Rewind.Effect(\u0022__store8(\u0026local5.resumeConstraintSolve, local31)\u0022);",
+          "number": 319
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 75964,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "type": "EnvKit.GPUTerrainMeshSystem",
+      "name": "BuildVoxelVisualMesh",
+      "token": "0x060001c9",
+      "nativeAddress": "0x28322b8",
+      "nativeEnd": "0x2832F68",
+      "nativeSha256": "427c5ba7d45cf6e0eb525a41bba91608fdad8de48172b71ae2868d99c427cfaf",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 2 sites",
+        "original metadata-only class initialization diamond at 0x2832800",
+        "original metadata-only class initialization diamond at 0x2832974",
+        "original metadata-only class initialization diamond at 0x28329C8",
+        "original metadata-only class initialization diamond at 0x28329F4",
+        "original metadata-only class initialization diamond at 0x2832A54",
+        "original metadata-only class initialization diamond at 0x2832AA4",
+        "original metadata-only class initialization diamond at 0x2832AF0",
+        "original metadata-only class initialization diamond at 0x2832B18",
+        "original metadata-only class initialization diamond at 0x2832B58",
+        "original metadata-only class initialization diamond at 0x2832BD0",
+        "exact original call ABI/native proof removed 20 captured non-argument or unused MethodInfo slots",
+        "original represented-copy proof at 0x283267C: original zero/padding certificate unavailable",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 6",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "affected-accepted-sentinel",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    }
+  ],
+  "selectedRootCount": 24,
+  "rootRecoverInvocations": 24,
+  "perRootRecoverCounts": [
+    {
+      "index": 28748,
+      "count": 1
+    },
+    {
+      "index": 28749,
+      "count": 1
+    },
+    {
+      "index": 29410,
+      "count": 1
+    },
+    {
+      "index": 29431,
+      "count": 1
+    },
+    {
+      "index": 29432,
+      "count": 1
+    },
+    {
+      "index": 29436,
+      "count": 1
+    },
+    {
+      "index": 29472,
+      "count": 1
+    },
+    {
+      "index": 29693,
+      "count": 1
+    },
+    {
+      "index": 29698,
+      "count": 1
+    },
+    {
+      "index": 29800,
+      "count": 1
+    },
+    {
+      "index": 29801,
+      "count": 1
+    },
+    {
+      "index": 29808,
+      "count": 1
+    },
+    {
+      "index": 29812,
+      "count": 1
+    },
+    {
+      "index": 29855,
+      "count": 1
+    },
+    {
+      "index": 29911,
+      "count": 1
+    },
+    {
+      "index": 29914,
+      "count": 1
+    },
+    {
+      "index": 29931,
+      "count": 1
+    },
+    {
+      "index": 29989,
+      "count": 1
+    },
+    {
+      "index": 30083,
+      "count": 1
+    },
+    {
+      "index": 30188,
+      "count": 1
+    },
+    {
+      "index": 30291,
+      "count": 1
+    },
+    {
+      "index": 30378,
+      "count": 1
+    },
+    {
+      "index": 30419,
+      "count": 1
+    },
+    {
+      "index": 75964,
+      "count": 1
+    }
+  ],
+  "extraCompanionRecoverInvocations": 0,
+  "companionClosureComplete": true,
+  "nativeCleanCount": 6,
+  "cleanCount": 6,
+  "remainingSelectedCount": 18,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "preNormalizationRawIrCaptured": false,
+  "observedIrStage": "Complete same-recovery BuildRounds graph after normalization; initial raw IR was not observed.",
+  "currentRuntimePinsSha256": "c84b8932ace24a66a0822bdba9ba75633a20f810395de62deae98c58b178b8a4",
+  "originalSelectionSha256": "8da29740e4353163cde1253dd96aee064b4c74fc4c18649699412e324b1d8bd0",
+  "nativeLibrarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+  "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465",
+  "selectedAssemblies": [
+    {
+      "assembly": "Assembly-CSharp",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/assemblies/Assembly-CSharp.dll",
+      "sha256": "24d5a46ce4e2bec2b551106a5291018395ff6761abbfc6bf26b2e5382eefe8fb"
+    },
+    {
+      "assembly": "EnvKit",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/assemblies/EnvKit.dll",
+      "sha256": "d3b546a1773cfa81013061eec3df6bae549a60d9a64391d7ed8207910f82a6ac"
+    }
+  ],
+  "paddingFieldDependencies": [
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_17F4_u4",
+      "FollowingOriginalField": "pts",
+      "FollowingOriginalFieldType": "G5918\u003CD4249\u003E",
+      "NativeOffset": 6132,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_184C_u4",
+      "FollowingOriginalField": "meshPatches",
+      "FollowingOriginalFieldType": "G5918\u003CD4086\u003E",
+      "NativeOffset": 6220,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_18F1_u1",
+      "FollowingOriginalField": "supportMap",
+      "FollowingOriginalFieldType": "D4159",
+      "NativeOffset": 6385,
+      "Size": 1,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_18F2_u2",
+      "FollowingOriginalField": "supportMap",
+      "FollowingOriginalFieldType": "D4159",
+      "NativeOffset": 6386,
+      "Size": 2,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_18F4_u4",
+      "FollowingOriginalField": "supportMap",
+      "FollowingOriginalFieldType": "D4159",
+      "NativeOffset": 6388,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_19A1_u1",
+      "FollowingOriginalField": "staticConvexInfo",
+      "FollowingOriginalFieldType": "G5918\u003CD4157\u003E",
+      "NativeOffset": 6561,
+      "Size": 1,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_19A2_u2",
+      "FollowingOriginalField": "staticConvexInfo",
+      "FollowingOriginalFieldType": "G5918\u003CD4157\u003E",
+      "NativeOffset": 6562,
+      "Size": 2,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_19A4_u4",
+      "FollowingOriginalField": "staticConvexInfo",
+      "FollowingOriginalFieldType": "G5918\u003CD4157\u003E",
+      "NativeOffset": 6564,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1A69_u1",
+      "FollowingOriginalField": "meshWorldNormals",
+      "FollowingOriginalFieldType": "G5918\u003CD5780\u003E",
+      "NativeOffset": 6761,
+      "Size": 1,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1A6A_u2",
+      "FollowingOriginalField": "meshWorldNormals",
+      "FollowingOriginalFieldType": "G5918\u003CD5780\u003E",
+      "NativeOffset": 6762,
+      "Size": 2,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1A6C_u4",
+      "FollowingOriginalField": "meshWorldNormals",
+      "FollowingOriginalFieldType": "G5918\u003CD5780\u003E",
+      "NativeOffset": 6764,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1AB1_u1",
+      "FollowingOriginalField": "meshVertexMemo",
+      "FollowingOriginalFieldType": "G5918\u003CD4094\u003E",
+      "NativeOffset": 6833,
+      "Size": 1,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1AB2_u2",
+      "FollowingOriginalField": "meshVertexMemo",
+      "FollowingOriginalFieldType": "G5918\u003CD4094\u003E",
+      "NativeOffset": 6834,
+      "Size": 2,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1AB4_u4",
+      "FollowingOriginalField": "meshVertexMemo",
+      "FollowingOriginalFieldType": "G5918\u003CD4094\u003E",
+      "NativeOffset": 6836,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    },
+    {
+      "Assembly": "Assembly-CSharp",
+      "OriginalTypeIndex": 4098,
+      "OriginalType": "PhysicsReplicaBench.ShadowStepJob",
+      "Name": "__rewind_native_padding_1ACC_u4",
+      "FollowingOriginalField": "nearPairIdx",
+      "FollowingOriginalFieldType": "G5918\u003CP8\u003E",
+      "NativeOffset": 6860,
+      "Size": 4,
+      "OriginalOwnerSize": 7200,
+      "OriginalOwnerAlignment": 8,
+      "OriginalMetadataFieldsUnchanged": true,
+      "SourceDeclarationRequired": true
+    }
+  ],
+  "sparseAssemblyOnlySelectedRootsAndRequiredCompanionsRecovered": true,
+  "otherMethodsRevalidated": false,
+  "historicalEvidence": {
+    "mainGameOriginalDeclarations": 4578,
+    "authorizedSdkExcluded": 94,
+    "knownMainUnresolved": [
+      28748,
+      28749,
+      29410,
+      29431,
+      29432,
+      29436,
+      29472,
+      29693,
+      29800,
+      29801,
+      29808,
+      29812,
+      29911,
+      29914,
+      29931,
+      29989,
+      30083,
+      30188,
+      30291,
+      30419
+    ],
+    "knownEnvkitUnresolved": [],
+    "knownDeduplicatedUnresolved": 20,
+    "affectedAcceptedSentinels": [
+      29698,
+      29855,
+      30378,
+      75964
+    ],
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false
+  },
+  "originalNativeIdentityVerified": true,
+  "mainGameplayCountsChanged": false,
+  "sourceCompiled": false,
+  "formalSourceEdited": false,
+  "unityExecuted": false,
+  "nativeEmissionAccepted": false,
+  "sourceIntegrationAccepted": false,
+  "fullGameComplete": false
+}

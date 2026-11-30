@@ -12,7 +12,7 @@ namespace Rewind.Output;
 /// Rebuilds .NET assemblies from the model: every type, member, signature, constant, layout and attribute.
 /// Method bodies start as "throw null" placeholders; <see cref="IMethodBodyProvider"/> fills in recovered IL.
 /// </summary>
-public sealed class AssemblyEmitter
+public sealed partial class AssemblyEmitter
 {
     private readonly Il2CppModel _model;
     private readonly BlobDecoder _blobs;
@@ -607,7 +607,7 @@ public sealed class AssemblyEmitter
     /// <summary>References a method, on an instantiated generic declaring type when one is given.</summary>
     public MethodReference ImportMethod(ModuleDefinition module, MethodDef method, TypeSig? declaringType = null)
     {
-        MethodDefinition definition = _methods[method];
+        MethodDefinition definition = RequireImportedMethod(method);
         if (declaringType is not GenericInstSig)
             return definition.Module == module ? definition : module.ImportReference(definition);
 
@@ -629,7 +629,7 @@ public sealed class AssemblyEmitter
 
     public FieldReference ImportField(ModuleDefinition module, FieldDef field, TypeSig? declaringType = null)
     {
-        FieldDefinition definition = _fields[field];
+        FieldDefinition definition = RequireImportedField(field);
         if (declaringType is not GenericInstSig)
             return definition.Module == module ? definition : module.ImportReference(definition);
         FieldReference open = definition.Module == module ? definition : module.ImportReference(definition);

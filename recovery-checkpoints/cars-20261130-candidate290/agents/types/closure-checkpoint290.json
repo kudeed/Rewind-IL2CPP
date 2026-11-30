@@ -1,0 +1,213 @@
+{
+  "status": "candidate-complete-for-recorded-289-chains-not-executed",
+  "actualEvidence": {
+    "report": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+    "sha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472",
+    "knownRemainingAfter289": 18,
+    "noNewCleanClaim": true
+  },
+  "packages": [
+    {
+      "name": "v21-floating-values",
+      "prepared": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v21-floating-values/prepared.json",
+      "sha256": "145d6dc39a618b09bc02f2403d6adefecdb983a1fcb9c465dc7a865313e56d74"
+    },
+    {
+      "name": "v22-parked-owner",
+      "prepared": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v22-parked-owner/prepared.json",
+      "sha256": "a92884acb0fb98d3ccfc956af26d5ac37773d8f34e50829d14dd27c3e2420c4b"
+    },
+    {
+      "name": "v23-guarded-scalars",
+      "prepared": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v23-guarded-scalars/prepared.json",
+      "sha256": "01e382d487db434c8f85bcae4ee84a69c5869720a7b3e0df354cf93954ad2651"
+    },
+    {
+      "name": "v24-reference-spills",
+      "prepared": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v24-reference-spills/prepared.json",
+      "sha256": "9c79fa7f3c9d230447535fa9fdab2131725e363cc602ee6b695a39aefa881548"
+    },
+    {
+      "name": "v25-zero-range-output",
+      "prepared": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v25-zero-range-output/prepared.json",
+      "sha256": "7ff45aa1a88ac77265402b3b392447a69feebeebc9108860beac69c3ba6f41e1"
+    }
+  ],
+  "coverage": [
+    {
+      "index": 29431,
+      "nativeProblems": [
+        "runtime helper Memset not translated",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Vector3 is",
+        "a Matrix4x4 stored where a Vector3 is",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Shape is",
+        "a Matrix4x4 stored where a Quaternion is",
+        "a Matrix4x4 stored where a Vector3 is"
+      ],
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\"8 part(s) of this method were not recovered: runtime helper Memset not translated; a Matrix4x4 stored where a Shape is; a Matrix4x4 stored where a Vector3 is; a Matrix4x4 stored where a Quaternion is\");",
+          "number": 9
+        },
+        {
+          "line": "\t__Rewind.Effect(\"__Memset(&local341, 0L, 512L)\");",
+          "number": 559
+        }
+      ],
+      "candidatePackages": [
+        "v21-floating-values"
+      ],
+      "closedChain": [
+        "v20 actual289 already recognized original affine pointer and v12 full pointee extent; only the recorded HFA/scalar ABI origin false aliases remain",
+        "All 9 traced call IDs 1677/3762/11226/11548/13849/14215/14580/14778/15149 are addressed through exact actual closed Float/FloatAggregate carrier predicates",
+        "The 512B clear and later original typed lifetimes keep existing overlap/range/alias checks; no artificial owner or default body"
+      ],
+      "remainingKnownProblemWithoutCandidate": false
+    },
+    {
+      "index": 29472,
+      "nativeProblems": [
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper StackCheckFail not translated",
+        "a HullCache stored where a ValueTuple<Mesh, Vector3> is"
+      ],
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0814: Expected Obj, but got I8",
+          "number": 10
+        },
+        {
+          "line": "\t//IL_0828: Expected Obj, but got I8",
+          "number": 11
+        },
+        {
+          "line": "\t__Rewind.Note(\"4 part(s) of this method were not recovered: load: address without a typed base; runtime helper StackCheckFail not translated; a HullCache stored where a ValueTuple<Mesh, Vector3> is\");",
+          "number": 12
+        },
+        {
+          "line": "\t\t\t\t\t\t\tlong num111 = __Rewind.Opaque<long>(\"__undefined()\");",
+          "number": 497
+        },
+        {
+          "line": "\t\t\t\t\t\t\t\t\tnum144 = __Rewind.Opaque<long>(\"__load8((local211 + 40L))\");",
+          "number": 789
+        },
+        {
+          "line": "\t__Rewind.Effect(\"__StackCheckFail()\");",
+          "number": 934
+        },
+        {
+          "line": "\t__Rewind.Effect(\"__noreturn()\");",
+          "number": 935
+        },
+        {
+          "line": "\tnum178 = __Rewind.Opaque<long>(\"__load8((local211 + 40L))\");",
+          "number": 1243
+        }
+      ],
+      "candidatePackages": [
+        "v23-guarded-scalars"
+      ],
+      "closedChain": [
+        "Private scalar SP[-632,-624) has unique full Store2469 of Phi2463; exact original loads2972/2983 are replaced only after complete window write/call/escape proof",
+        "Aliasing proof preserves both unsigned-wrap pieces for (uint)(Trunc(phi)-1); independently dominating unsigned phi<=128 guard proves both pieces disjoint from private scalar",
+        "After original reaching value is recovered, both incoming phi lower bounds are >=1: seed1/guarded+1 and original signed 1<Trunc(phi) backedge with -1; full scratch footprint is SP[-1184,-672), below TLS[-648,-640) and typed object-448",
+        "Opaque num111 is exactly local211=undefined and has only two original TLS+40 reads; existing stack-guard fold/dead cleanup handles it after pointer origin proof",
+        "HullCache/ValueTuple and its two Obj/I8 diagnostics are the same previously blocked frame-lifetime chain; no source cast or object manufacture"
+      ],
+      "remainingKnownProblemWithoutCandidate": false
+    },
+    {
+      "index": 30083,
+      "nativeProblems": [
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "struct receiver location not recovered on NativeArray`1.Dispose",
+        "load: address without a typed base",
+        "runtime helper StackCheckFail not translated"
+      ],
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0228: Expected I, but got I8",
+          "number": 10
+        },
+        {
+          "line": "\t//IL_031e: Expected I8, but got Obj",
+          "number": 11
+        },
+        {
+          "line": "\t//IL_074b: Expected Obj, but got I8",
+          "number": 12
+        },
+        {
+          "line": "\t__Rewind.Note(\"6 part(s) of this method were not recovered: load: address without a typed base; struct receiver location not recovered on NativeArray`1.Dispose; runtime helper StackCheckFail not translated\");",
+          "number": 13
+        },
+        {
+          "line": "\tlong num7 = __Rewind.Opaque<long>(\"__undefined()\");",
+          "number": 29
+        },
+        {
+          "line": "\tlong num16 = __Rewind.Opaque<long>(\"__load8((local55 + 40L))\");",
+          "number": 79
+        },
+        {
+          "line": "\t__Rewind.Effect(\"__StackCheckFail()\");",
+          "number": 92
+        },
+        {
+          "line": "\t__Rewind.Effect(\"__noreturn()\");",
+          "number": 93
+        },
+        {
+          "line": "\t\t\t\t\t\tnum14 = __Rewind.Opaque<long>(\"__load8((local55 + 40L))\");",
+          "number": 344
+        },
+        {
+          "line": "\t\t\t\tif (__Rewind.Opaque<long>(\"__load8((local55 + 40L))\") == num6)",
+          "number": 511
+        },
+        {
+          "line": "\t\t\t\tif (__Rewind.Opaque<long>(\"__load8((local55 + 40L))\") == num6)",
+          "number": 540
+        }
+      ],
+      "candidatePackages": [
+        "v22-parked-owner",
+        "v24-reference-spills"
+      ],
+      "closedChain": [
+        "TryPrologues accepts only original pure I64->I32 Trunc before the artificial try gate; original stores remain in exact order",
+        "Only fixed frame pointer store native4389 parks owner SP-272 in SP-400; unchanged PlanSlot plus exact same-owner This extent proves handler Dispose and disjointness from TLS SP-488",
+        "Reference lifetime SP-480: Store183/source175 original captured int[][], Load412->Phi414, followed separately by I32 Store526 and Loads711/859; all original slot accesses checked, no partial read sees the object",
+        "Native source175 is materialized by existing multiple-use rule; heap read is not repeated/moved and same original SSA is forwarded only under full PlanSlot normal+EH reaching proof",
+        "Strict IL_0228 exact long zero to unmanaged PointerSig uses existing Default(pointer) ldc.i4.0/conv.u; no nonzero pointer or managed-byref relaxation",
+        "Strict IL_031e/IL_074b object/I8 pair is the private reference spill above; TLS-only undefined value and all four +40 reads are removed only by existing proven guard/dead-path logic"
+      ],
+      "remainingKnownProblemWithoutCandidate": false
+    }
+  ],
+  "originalZeroRangeOutput": {
+    "package": "v25-zero-range-output",
+    "coreDependency": "control/v21-original-zero-registry",
+    "privateFieldAccessInsideOwner": true,
+    "outputIdentity": "owner original type index + unique synthetic helper name; subsequent emitted tokens may change",
+    "strictDriverAudit": "consolidated290/tool/Program.cs writes assembly then decompiles emitter[item.Method].MetadataToken, not original MethodDef.Token",
+    "sourceHelperDeclarationRequired": true
+  },
+  "peerReviews": "v24 requested; no review is claimed until received",
+  "sourceState": "only isolated overlay/patch/checkpoint written; SDK/formal/actual289/290 input not modified by this agent",
+  "execution": {
+    "build": 0,
+    "recover": 0,
+    "fixture": 0,
+    "csc": 0,
+    "unity": 0,
+    "git": 0
+  },
+  "remainingValidation": "Root consolidated build/native+strict only after all teams complete. These are static coverage claims, not verified clean counts."
+}

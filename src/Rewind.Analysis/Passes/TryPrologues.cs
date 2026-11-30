@@ -15,7 +15,7 @@ namespace Rewind.Analysis.Passes;
 /// </summary>
 public static class TryPrologues
 {
-    public static bool Run(Function fn)
+    public static bool Run(Function fn, Func<Node, bool>? outsideNativeCatch = null)
     {
         if (fn.TryRegions.Count == 0 || !fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
         bool OnStack(Node address) =>
@@ -32,8 +32,28 @@ public static class TryPrologues
                 if (n.Dead) continue;
                 // Address arithmetic, and reads and writes of the stack, in their order.
                 bool available = n.In.All(i => !inside.Contains(i) || moved.Contains(i));
-                bool move = available && (n.Op == Op.Add && n.Type == VT.I64 && n.In[1].IsConst ||
-                                          n.Op is Op.Store or Op.Load && OnStack(n.In[0]));
+                // Constants inserted by lifetime splitting are declarations, not
+                // exception boundaries. On AArch64 the Itanium landing-pad table
+                // is entered by calls, not an ordinary LDR; retain every prefix
+                // read in original order before its first call. Atomic/volatile
+                // intrinsics remain Calls and are never moved by this rule.
+                bool ordinaryArm64Load = ReferenceEquals(fn.Regs, RegisterModel.Arm64) &&
+                    n.Op == Op.Load && n.Aux == null && n.In.Length == 1;
+                // The region planner works at basic-block granularity. A first
+                // call may precede the original LSDA protected interval. Only an
+                // exact native call-site certificate permits it outside this
+                // outermost gate; its result and following stores keep order.
+                bool outsideCall = gate.Scope == -1 && n.Op == Op.Call &&
+                    outsideNativeCatch?.Invoke(n) == true;
+                bool outsideResult = n.Op == Op.Proj && n.In.Length == 1 &&
+                    n.In[0].Op == Op.Call && moved.Contains(n.In[0]);
+                // Bit truncation cannot throw or skip a following parked-address
+                // store. Preserve its original place among the prefix reads.
+                bool wordTruncation = n is { Op: Op.Trunc, Type: VT.I32, In.Length: 1 } && n.In[0].Type == VT.I64;
+                bool move = available && (outsideCall || outsideResult || wordTruncation || n.Op == Op.Const ||
+                                          n.Op == Op.Add && n.Type == VT.I64 && n.In[1].IsConst ||
+                                          n.Op is Op.Store or Op.Load && OnStack(n.In[0]) ||
+                                          ordinaryArm64Load);
                 if (!move) break;
                 moved.Add(n);
             }

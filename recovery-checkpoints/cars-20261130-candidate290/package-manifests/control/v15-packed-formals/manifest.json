@@ -1,0 +1,26 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    29693
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.PackedCallArguments.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v15-packed-formals/overlay/src/Rewind.Analysis/Recover/HirBuilder.PackedCallArguments.cs",
+      "beforeSha256": "dc40663059472b79cb9790138c41690aadc625d3c4df00e854e15d73162c158b",
+      "sha256": "8810b61f3fef50c5254257a737a331c4be108521199d94755b8d0178eb4c707b"
+    }
+  ],
+  "patch": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v15-packed-formals/pipeline.patch",
+    "sha256": "2693f11540da0a91cbd6848576377a708b160ea9e9b16fe487a7ed558f991118"
+  },
+  "evidence": "289 actual emitted IL15aa: NativeArray<int2>.set_Item expects value-type T but receives I8 pack. Both actual emitted source locals V152 and V29 are Int32; exact pack is U8(U4(local)) | U8(U4(local))<<32. Use declared local storage type, exact closed same-definition receiver when formal owner remains open, stable pure receiver chains and actual final HMethod.",
+  "guards": [
+    "Same two complete public writable four-byte integer fields, no padding/unions/refs",
+    "Only original exact two masked32bit lanes; no arbitrary long reinterpretation",
+    "Other args remain pure scalar atoms; no call/load movement",
+    "NativeArgumentMap/indirect conventions unchanged and still rejected"
+  ]
+}

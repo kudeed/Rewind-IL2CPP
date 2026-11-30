@@ -89,10 +89,13 @@ public sealed partial class HirBuilder
             if (at >= end || (long)at + extent.Size <= start) return true;
             return plan.Any(p => p.Start == at && p.Size == extent.Size && p.Type.Key == type.Key);
         }
+        List<HExpr> sources;
         if (RefinedFrameTypes.Any(p => !ExactView(p.Key, p.Value)) ||
             _frameVars.Any(p => !ExactView(p.Key.Offset, p.Value.Type)) ||
             _rawCells.Any(p => p.Value <= 0 || p.Key < end && start < (long)p.Key + p.Value) ||
-            !TiledCopySource(source, size, out List<HExpr> sources) || sources.Count != plan.Count) return false;
+            !(IsFrameAddress(source, out _)
+                ? TiledFrameCopySource(source, start, size, plan, out sources)
+                : TiledCopySource(source, size, out sources)) || sources.Count != plan.Count) return false;
         for (int i = 0; i < plan.Count; i++)
             if (sources[i].Type?.Key != plan[i].Type.Key ||
                 _p.Layouts.SizeOf(sources[i].Type!).Size != plan[i].Size) return false;

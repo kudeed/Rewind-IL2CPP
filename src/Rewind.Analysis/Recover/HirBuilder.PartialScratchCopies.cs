@@ -56,12 +56,14 @@ public sealed partial class HirBuilder
             foreach (MethodInst instance in target.Insts) if (!Match(_p.Abi.For(instance))) return false;
             return any;
         }
-        foreach (Node node in _fn.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead))
+        Node[] observed = _fn.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)).Where(n => !n.Dead).ToArray();
+        var disjointReads = MixedScratchDisjointLoadInputs(observed, new Cfg(_fn), ownerStart + offset, size);
+        foreach (Node node in observed)
         {
             if (node.Op == Op.Load)
             {
                 if (IsFrameAddress(node.In[0], out int at) && padding.Any(p => p >= at && p < (long)at + node.Type.Bytes())) return false;
-                if (RawStackAnchor(node.In[0], 0) is { Indexed: true }) return false;
+                if (RawStackAnchor(node.In[0], 0) is { Indexed: true } && !disjointReads.Contains((node, 0))) return false;
             }
             if (node.Op == Op.Store && IsFrameAddress(node.In[1], out int stored) && stored >= ownerStart && stored <= padding[^1]) return false;
             if (node.Op is not (Op.Call or Op.TailCall) || BlockCopies.Of(node, _p.Helpers, tail: true) != null) continue;
@@ -107,6 +109,7 @@ public sealed partial class HirBuilder
             }
             if (!safe) continue;
             var initialized = new bool[size];
+            var disjointLoadInputs = MixedScratchDisjointLoadInputs(nodes, cfg, start, size);
             foreach (Node node in nodes)
             {
                 if (ReferenceEquals(node, call)) continue;
@@ -128,7 +131,8 @@ public sealed partial class HirBuilder
                 {
                     if (!IsFrameAddress(node.In[input], out int at))
                     {
-                        if (FrameDependent(node.In[input], [])) { safe = false; break; }
+                        if (FrameDependent(node.In[input], []) && !disjointLoadInputs.Contains((node, input)))
+                        { safe = false; break; }
                         continue;
                     }
                     if (node.Op is Op.Call or Op.TailCall && at < start)

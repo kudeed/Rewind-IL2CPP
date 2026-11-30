@@ -569,6 +569,14 @@ public sealed partial class BodyEmitter
                 Default(target);
                 return;
             }
+            // Integer zero is the null unmanaged pointer, but ldc.i8 alone
+            // leaves an I8 stack value. Emit the native stack category at the
+            // destination boundary without changing any nonzero conversion.
+            if (target is PointerSig && e is HConst { Value: 0L or 0 })
+            {
+                Default(target);
+                return;
+            }
             Value(e);
             // The address of a local handed over as an unmanaged pointer: "&local" (ldloca, conv.u).
             if (target is PointerSig && (e is HAddressOf || source is ByRefSig))

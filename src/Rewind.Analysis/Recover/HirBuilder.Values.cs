@@ -1220,6 +1220,11 @@ public sealed partial class HirBuilder
         while (pending.Count > 0)
         {
             var (n, k) = pending.Pop();
+            if (IsNativeStackAllocation(n))
+            {
+                Term(n, k);
+                continue;
+            }
             if (n.IsConst)
             {
                 offset += k * IrBuilder.SImm(n);
@@ -1685,7 +1690,7 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    private static bool HasZeroLowBits(Node value, int bits, HashSet<(Node, int)> active, int depth)
+    private bool HasZeroLowBits(Node value, int bits, HashSet<(Node, int)> active, int depth)
     {
         if (bits <= 0) return true;
         if (bits >= 64 || depth > 64 || value.Type != VT.I64) return false;
@@ -1707,6 +1712,8 @@ public sealed partial class HirBuilder
                     HasZeroLowBits(value.In[0], bits - (int)value.In[1].UImm, active, depth + 1),
                 Op.Phi when value.In.Length >= 2 =>
                     value.In.All(input => HasZeroLowBits(input, bits, active, depth + 1)),
+                Op.Load when PackedIndexSpillValue(value) is { } parked =>
+                    HasZeroLowBits(parked, bits, active, depth + 1),
                 _ => false
             };
         }
@@ -1838,7 +1845,7 @@ public sealed partial class HirBuilder
         Node n = StripExtension(index);
         if (n.Op == Op.Select && n.In[1].IsConst && n.In[2].IsConst) return (n.In[0], IrBuilder.SImm(n.In[1]), IrBuilder.SImm(n.In[2]));
         if (n.Type == VT.I1) return (n, 1, 0);
-        return null;
+        return PackedTwoWayDisplacement(n);
     }
 
     private readonly Dictionary<Node, TypeSig> _scalarMemoryPhis = [];
@@ -1935,7 +1942,9 @@ public sealed partial class HirBuilder
                 new HAddressOf(whenFalse.Location) { Type = reference }) { Type = reference };
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
-        return place;
+        if (place is PUnknown && CapturedNativeAddressPlace(address, size) is { } captured) return captured;
+        if (place is PUnknown && ManagedInteriorOwnerPlace(a, size) is { } interior) return interior;
+        return place is PUnknown ? IndexedFrameChoicePlace(address, size) ?? place : place;
     }
 
     private static readonly bool NoConstrainedDescriptors = Environment.GetEnvironmentVariable("REWIND_NO_CONSTRAINED_DESCRIPTORS") != null;
@@ -2219,11 +2228,11 @@ public sealed partial class HirBuilder
                 HExpr p = e;
                 if (a.Index != null)
                 {
-                    HExpr scaled = IntValue(StripExtension(a.Index));
-                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    HExpr scaled = new HConv(HConvKind.I8, Value(a.Index)) { Type = _long };
+                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, _long)) { Type = _long };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
-                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
+                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst(a.Offset, _long)) { Type = type };
                 TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
                 // As many bytes as are read or written, whatever the pointer says it points at: eight bytes
                 // through an "int*" are two of its ints, not one.
@@ -2370,6 +2379,8 @@ public sealed partial class HirBuilder
                 (SKlass ka, SObjKlass ob) when ReferenceEquals(ob.Object, obj) => ka.Type,
                 _ => null,
             };
+            if (type == null && CheckedUnboxElementComparison(c) is { } unboxCheck &&
+                ReferenceEquals(unboxCheck.Object, obj)) type = unboxCheck.Type;
             if (type is { IsValueType: true }) return type;
         }
         return null;
@@ -2378,6 +2389,8 @@ public sealed partial class HirBuilder
     /// <summary>The comparisons generated code uses to ask whether an object is an instance of a type.</summary>
     private Sem? TypeTestCompare(Node n)
     {
+        if (CheckedUnboxElementComparison(n) is { } unboxCheck)
+            return new SVal(InstanceTest(unboxCheck.Object, unboxCheck.Type, n.Op == Op.CmpEq));
         Sem a = Eval(n.In[0]), b = Eval(n.In[1]);
         if (n.Op is Op.CmpEq or Op.CmpNe)
         {
@@ -2534,7 +2547,9 @@ public sealed partial class HirBuilder
         }
         if (ClassDataLoad(n) is { } classData) return classData;
         if (TypedWordPhiLoad(n) is { } typedWord) return typedWord;
+        if (CompositeOwnerCopyLoad(n) is { } composite) return composite;
         if (CrossingBitFragments(n) is { } fragments) return fragments;
+        if (CrossingFrameWordRead(n) is { } crossingWord) return crossingWord;
         Place place = ResolvePlace(n.In[0], n.Type.Bytes());
         if (place is PUnknown && SelectedNumericWordLoad(n) is { } selectedWord) return selectedWord;
         switch (place)
@@ -2614,7 +2629,13 @@ public sealed partial class HirBuilder
                 return new SVal(new HConv(kind, whole) { Type = type });
             }
             case PChunk chunk:
-                return new SChunk(SnapshotOf(chunk.Owner, chunk.OwnerType, n.Addr), chunk.OwnerType, chunk.Offset, chunk.Size);
+            {
+                HVar snapshot = SnapshotOf(chunk.Owner, chunk.OwnerType, n.Addr);
+                if (n.Type.IsInt() && ReadNumericWindow(new HLocal(snapshot) { Type = chunk.OwnerType },
+                    chunk.OwnerType, chunk.Offset, chunk.Size) is { } bits)
+                    return new SVal(ValueFromBits(bits, TypeForBits(n.Type), n.Type.Bytes()));
+                return new SChunk(snapshot, chunk.OwnerType, chunk.Offset, chunk.Size);
+            }
             case PUnknown unknown:
                 Problem("load: " + unknown.Why);
                 return new SVal(Site(new HOpaque("load" + n.Type.Bytes(), Value(n.In[0])) { Type = TypeForBits(n.Type) }, "load: " + unknown.Why));
@@ -2743,6 +2764,7 @@ public sealed partial class HirBuilder
         if (_spillStores.Contains(n)) return; // a parked stack address (see PlanAddressSpills)
         if (_caughtStores.Contains(n)) return; // the catch object (see PlanCaughtSlots)
         Node valueNode = n.In[1];
+        if (EmitCompositeOwnerCopy(n)) return;
         if (TryEmitFragmentedFrameStore(n)) return;
         if (Eval(valueNode) is SBitFragments fragments && EmitBitFragmentStore(n, fragments)) return;
         int size = valueNode.Type.Bytes();
@@ -2770,6 +2792,15 @@ public sealed partial class HirBuilder
         switch (place)
         {
             case PLocation loc:
+                // A physical slot can hold an object/pointer in one lifetime and
+                // scalar bits in another. Mixed-width raw cells must not silently
+                // suppress this contradiction: ask the existing complete lifetime
+                // analysis to separate it, without changing this store's value.
+                if (size == 8 && ReferenceEquals(loc.Type, _long) &&
+                    IsFrameAddress(n.In[0], out int pointerSlot) &&
+                    Eval(valueNode) is SVal { Type: { } pointerType } &&
+                    (IsReference(pointerType) || pointerType is ByRefSig or PointerSig))
+                    FrameConflicts.Add(pointerSlot);
                 // (Bytes read at other widths as well are loose bits - unless a struct of all eight is stored whole:
                 // its fields are what the narrower reads take.)
                 if (size == 8 && ReferenceEquals(loc.Type, _long) && IsFrameAddress(n.In[0], out int slotAt) && !_frameTypes.ContainsKey(slotAt) &&
@@ -2856,6 +2887,8 @@ public sealed partial class HirBuilder
                 Emit(new HAssign(target, nothing ? kept : new HBinary(HBinaryOp.Or, kept, part) { Type = wide }), n.Addr);
                 return;
             }
+            case PChunk chunk when EmitNumericWindowStore(chunk, valueNode, n.Addr):
+                return;
             case PChunk chunk when Eval(valueNode) is SChunk piece && piece.Type.Key == chunk.OwnerType.Key &&
                                    piece.Offset == chunk.Offset && piece.Size == chunk.Size:
                 CopyChunk(chunk, piece, n.Addr);
@@ -3069,6 +3102,8 @@ public sealed partial class HirBuilder
             variable = _h.NewLocal(type, FrameDebug ? $"local_{-offset:X}_" : "local");
             variable.AddressTaken = true;
             _frameVars[key] = variable;
+            FragmentRejectionTrace?.Invoke(_method.Index, _node?.Addr ?? _computing?.Addr ?? 0,
+                $"framevar offset={offset} type={type.Key} node={_node?.Id}:{_node?.Op} computing={_computing?.Id}:{_computing?.Op} peek={_peekSubject?.Id}:{_peekSubject?.Op}");
         }
         return variable;
     }
@@ -3132,6 +3167,7 @@ public sealed partial class HirBuilder
 
     private Place FramePlace(int offset, int size)
     {
+        if (NumericByteCellPlace(offset, size) is { } bytes) return bytes;
         if (CrossingFrameWordPlace(offset, size) is { } crossing) return crossing;
         // Prefer a typed object that covers this offset.
         foreach (var (start, type) in _frameTypes.OrderByDescending(kv => kv.Key))

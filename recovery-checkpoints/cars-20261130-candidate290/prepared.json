@@ -1,0 +1,37 @@
+{
+  "selectedCount": 24,
+  "knownUnresolved": [
+    28748,
+    28749,
+    29410,
+    29431,
+    29432,
+    29436,
+    29472,
+    29693,
+    29800,
+    29801,
+    29808,
+    29812,
+    29911,
+    29914,
+    29989,
+    30083,
+    30188,
+    30419
+  ],
+  "sentinels": [
+    29698,
+    29855,
+    29931,
+    30291,
+    30378,
+    75964
+  ],
+  "compiled": false,
+  "executed": false,
+  "readyToExecute": false,
+  "sourceManifestSha256": "04363d1bdd0cde00715729d08740ca846ea702bf9119995eb9f9060a7a79d694",
+  "inputSha256": "adb3a729f2ae5c99d5c63cfdfb06ddc5e0ec4b3be61abb91b79729211d6f6769",
+  "driverSha256": "5b199ad138feced2c8644b293a2207de9938c2d62a989bf62f6fc784fe159112"
+}

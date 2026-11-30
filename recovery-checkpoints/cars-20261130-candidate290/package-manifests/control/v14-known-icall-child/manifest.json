@@ -1,0 +1,21 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    29693
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v14-known-icall-child/overlay/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "beforeSha256": "68e824a4b861a30082658e95aead9bb6ecf659e1769b0e0ec77820ccde446503",
+      "sha256": "e024f999f4d85c1d6a6f9d2d5c0819f9eb39872f6f9fd5da771ef33f35fd67aa"
+    }
+  ],
+  "evidence": "289 failure chain original29696->2603ABC->3DC471C->3DC4768->4BC2040. The final wrapper is exact original UnsafeUtility.MemCpy, already accepted by KnownInternalMemoryIcallProof for root metadata-bound proofs. v8 child scan entered before that existing certificate and followed its resolver internal indirect call; reuse the exact certificate there as well.",
+  "guards": [
+    "Original exact metadata/InternalCall/name/cache/native-word/helper association unchanged",
+    "No ABI-only anonymous call acceptance",
+    "Child/root caches remain distinct and caller tracks original register across every BL"
+  ]
+}

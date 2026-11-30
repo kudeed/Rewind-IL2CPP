@@ -1,0 +1,24 @@
+{
+  "version": "v26-private-zero-range",
+  "executed": false,
+  "requires": [
+    "root OriginalZeroRanges Core registry + Output generator",
+    "v25-zero-transport-buffers"
+  ],
+  "coveredNativeMethods": [
+    30419
+  ],
+  "evidence": "30419 original136 zero bytes atframe-14568 copied to originalShadowStepJob range7040..7176 containing only complete private numeric fields. Existing source zero-only proof authorizes exact newowner internal helper call at originalcopy; no native absolute offset, external private access, InitLocals or expanded field range. Registry is responsible for exact no-padding field certificate; helper is mandatory source dependency.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.OriginalZeroRanges.cs",
+      "beforeSha256": null,
+      "sha256": "661d917f802030641def5c5a4b2d8fb59ab5b3dad38c4a514ddbcdeec46832fc"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroScratchCopies.cs",
+      "beforeSha256": "4c387e19226645b27f89d8dea914004af0809de0fe61505d5b6ef800d857e4e8",
+      "sha256": "1797f6b39f66571e00c8b1062551d90c976bee7255a68adce6ee029bba10f34a"
+    }
+  ]
+}

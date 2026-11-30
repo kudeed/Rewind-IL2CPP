@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
@@ -20,6 +21,7 @@ public sealed partial class HirBuilder
         var phis = new HashSet<Node>();
         var pending = new Stack<Node>(); pending.Push(phi);
         int width = 0;
+        TypeSig? callScalar = null;
         while (pending.TryPop(out Node? current))
         {
             if (!phis.Add(current)) continue;
@@ -32,10 +34,21 @@ public sealed partial class HirBuilder
             {
                 if (use.Dead) continue;
                 if (use.Op == Op.Phi) { pending.Push(use); continue; }
-                if (use.Op is not (Op.Load or Op.Store) || use.In.Length != (use.Op == Op.Load ? 1 : 2) ||
-                    !ReferenceEquals(use.In[0], current) || use.Op == Op.Store && ReferenceEquals(use.In[1], current) ||
-                    use.Block is not { } at || at.Scope != join.Scope || !_cfg.Dominates(join, at)) return false;
-                int bytes = (use.Op == Op.Load ? use.Type : use.In[1].Type).Bytes();
+                if (use.Block is not { } at || at.Scope != join.Scope || !_cfg.Dominates(join, at)) return false;
+                int bytes;
+                if (use.Op == Op.Call)
+                {
+                    TypeSig? required = OriginalScalarByRefUse(use, current);
+                    if (required == null || callScalar != null && callScalar.Key != required.Key ||
+                        _p.Layouts.SizeOf(required) is not { Known: true, Size: > 0 } extent) return false;
+                    callScalar = required; bytes = extent.Size;
+                }
+                else
+                {
+                    if (use.Op is not (Op.Load or Op.Store) || use.In.Length != (use.Op == Op.Load ? 1 : 2) ||
+                        !ReferenceEquals(use.In[0], current) || use.Op == Op.Store && ReferenceEquals(use.In[1], current)) return false;
+                    bytes = (use.Op == Op.Load ? use.Type : use.In[1].Type).Bytes();
+                }
                 if (bytes is not (1 or 2 or 4 or 8) || width != 0 && width != bytes) return false;
                 width = bytes;
             }
@@ -65,7 +78,7 @@ public sealed partial class HirBuilder
                 if (input.Block is not { } at || at.Scope != join.Scope || join.Preds[edge].Scope != join.Scope ||
                     !_cfg.Dominates(at, join.Preds[edge])) return false;
                 if (input.Op == Op.Phi) continue;
-                if (!TryScalarFrameView(input, width, out ScalarFrameView view) || scalar != null && scalar.Key != view.Scalar.Key) return false;
+                if (!TryScalarFrameView(input, width, out ScalarFrameView view, callScalar) || scalar != null && scalar.Key != view.Scalar.Key) return false;
                 scalar = view.Scalar;
                 sliced |= view.Shift != 0 || _p.Layouts.SizeOf(view.Cell).Size != width;
                 leaves[input] = view;
@@ -85,7 +98,7 @@ public sealed partial class HirBuilder
 
     // Inspect layouts and existing cells without making a speculative local.
     // Struct fields and caller-owned slots retain their existing proof paths.
-    private bool TryScalarFrameView(Node address, int width, out ScalarFrameView view)
+    private bool TryScalarFrameView(Node address, int width, out ScalarFrameView view, TypeSig? requiredScalar = null)
     {
         view = null!;
         if (!_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) ||
@@ -142,7 +155,9 @@ public sealed partial class HirBuilder
             if (key.Offset < (long)start + cellWidth && (long)key.Offset + size.Size > start &&
                 (key.Offset != start || variable.Type.Key != cell.Key)) return false;
         }
-        view = new(start, cell, offset - start, whole ? cell : TypeForBits(VTExtensions.IntOfBytes(width)), width);
+        if (requiredScalar != null && (!ScalarByRefType(requiredScalar) ||
+            _p.Layouts.SizeOf(requiredScalar) is not { Known: true, Size: var requiredBytes } || requiredBytes != width)) return false;
+        view = new(start, cell, offset - start, requiredScalar ?? (whole ? cell : TypeForBits(VTExtensions.IntOfBytes(width))), width);
         return true;
     }
 
@@ -164,7 +179,7 @@ public sealed partial class HirBuilder
         else
         {
             if (!plan.Leaves.TryGetValue(input, out ScalarFrameView? expected) ||
-                !TryScalarFrameView(input, expected.Width, out ScalarFrameView current) || current != expected)
+                !TryScalarFrameView(input, expected.Width, out ScalarFrameView current, expected.Scalar) || current != expected)
                 throw new InvalidOperationException($"Proven scalar frame phi %{phi.Id} changed original cell on edge {edge}");
             HExpr cell = new HLocal(FrameVar(current.Start, current.Cell)) { Type = current.Cell };
             if (current.Shift == 0 && current.Cell.Key == current.Scalar.Key)
@@ -181,4 +196,38 @@ public sealed partial class HirBuilder
         copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type }, reference));
         return true;
     }
+    private static bool ScalarByRefType(TypeSig type) => type is PrimitiveSig { Element:
+        Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+        Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+        Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 };
+
+    // Only the exact original closed ABI may establish a call's pointee width.
+    // A source-language ref float remains a four-byte reference even when the
+    // compiler stored two floats in one native eight-byte scratch cell.
+    private TypeSig? OriginalScalarByRefUse(Node call, Node address)
+    {
+        if (call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
+            call.In.Count(n => ReferenceEquals(n, address)) != 1) return null;
+        int input = Array.FindIndex(call.In, n => ReferenceEquals(n, address));
+        if (input < 0 || input >= info.Slots.Count || info.Slots[input] is not { Kind: ArgSlotKind.IntReg } slot) return null;
+        var target = _p.Resolve(info.Target);
+        if (!target.IsManaged || target.Helper != null || target.Forwarded) return null;
+        MethodAbi[] candidates;
+        if (OriginalStackDescriptorAbi(call, target) is { } exact) candidates = [exact];
+        else candidates = target.Methods.Select(m => _p.Abi.For(m, [], []))
+            .Concat(target.Insts.Select(i => _p.Abi.For(i))).ToArray();
+        if (candidates.Length == 0) return null;
+        TypeSig? found = null;
+        foreach (MethodAbi abi in candidates)
+        {
+            if (!abi.Known) return null;
+            var parameters = abi.Params.Where(p => p.Position == slot.Index && p.Pass == PassKind.Integer).ToArray();
+            if (parameters.Length != 1 || parameters[0] is not { Role: ParamRole.Argument, Count: 1,
+                Type: ByRefSig reference } || !ScalarByRefType(reference.ElementType) ||
+                found != null && found.Key != reference.ElementType.Key) return null;
+            found = reference.ElementType;
+        }
+        return found;
+    }
+
 }

@@ -1,0 +1,16 @@
+{
+  "version": "v20-helper-footprints",
+  "executed": false,
+  "sourceBaseline": "consolidated289",
+  "coveredNativeMethods": [
+    29410
+  ],
+  "evidence": "29410 zero-range scan encounters original sincos at0x25E04A0 with output frames-23576/-23584 preceding source-22784. Existing copy proof rejected every used helper pointer despite existing RecoverCall/MethodPipeline exact4/8-byte scalar output contracts. Reuses those contracts; unknown/helper inputs still rejected.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CopyScratchBuffers.cs",
+      "beforeSha256": "26b7c3dbe0ef67d4cbdfc4d77ca14a28d510f358958b16d57110d397a9bb0ac2",
+      "sha256": "b47400c32f81e23b94a2618066006c6d21a1e9c3357684b5c27132629d004eb7"
+    }
+  ]
+}

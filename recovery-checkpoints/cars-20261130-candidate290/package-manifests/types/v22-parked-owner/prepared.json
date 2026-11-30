@@ -1,0 +1,48 @@
+{
+  "status": "prepared-not-executed",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Passes/TryPrologues.cs",
+      "before": "e6c8f37acd813d46eda6c13eb5cc6411378bb9f8ea05ae8ad13cd54ef4c2d290",
+      "after": "ba39a14ef21f9f899e7a5d2bc3493953385643e3578130ffcc7d6391d6da1e9a",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v22-parked-owner/TryPrologues.cs.patch",
+      "patchSha256": "08399089f9019c770c0b777a98aa293b32e6cf575a2a9b78129d4b647a9ed39e"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.EntryThreadPointerSpills.cs",
+      "before": "896b429b336fbccbdcb8da29d1e82359b40240ccaa9091fc8450bb1f7f1d7faf",
+      "after": "5e72b01f117901d1ad96028082f8cd01cdc321d21a90f48bae87800c47760ab7",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v22-parked-owner/HirBuilder.EntryThreadPointerSpills.cs.patch",
+      "patchSha256": "4e5321e99600c0a149a6ec3dbd8d21b41d20f136538b8d7405895984292df6da"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ParkedOwnerFootprints.cs",
+      "before": null,
+      "after": "bea34f4a682725125078f5b94325122f0646178aafc246937c7bfb3bc5d713bf"
+    }
+  ],
+  "evidence": {
+    "capture": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/30083.same-recovery201.json.gz",
+    "sha256": "e1edb17167a74a58703f17d3eecfeb25ab3987cd5e6e0d3c21b534b76db6a95b",
+    "method": 30083,
+    "originalGateBlock": 54,
+    "originalBodyBlock": 55,
+    "firstRejectedPurePrefixNode": 4370,
+    "parkStoreNode": 4389,
+    "parkSlot": -400,
+    "ownerOffset": -272,
+    "ownerType": "closed NativeArray<float3>",
+    "ownerSize": 16,
+    "handlerLoadNode": 7448,
+    "consumerNode": 7455,
+    "consumer": "actual chosen closed value-type This ABI"
+  },
+  "proof": [
+    "existing TryPrologues moves exact nonthrowing I64-to-I32 trunc in original prefix order; no call moved",
+    "existing PlanSlot must independently prove parked pointer all reaching stores including EH",
+    "all overlapping loads exact8B and same proven owner; no cell-address escapes",
+    "every loaded-address consumer is actual typed This call with same closed owner and complete exact extent",
+    "owner complete16B is disjoint from original TLS8B private cell; unknown stores/uses still reject"
+  ],
+  "scope": "only overlay; no run/build/SDK/formal change"
+}

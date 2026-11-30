@@ -32,6 +32,8 @@ public sealed partial class HirBuilder
 
     private bool TryEmitTiledFrameZeroFill(Node toAddress, int size, ulong address)
     {
+        if (TryEmitLeadingPaddingZeroFill(toAddress, size, address)) return true;
+        if (TryEmitRepresentedTiledFrameZeroFill(toAddress, size, address)) return true;
         if (_ptr != 8 || size is <= 0 or > 1048576 || !IsFrameAddress(toAddress, out int start)) return false;
         long end = (long)start + size;
         var plan = new List<(int Start, TypeSig Type, int Size)>();

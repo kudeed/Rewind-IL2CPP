@@ -31,8 +31,11 @@ public static partial class HelperShapes
                     A64Op.AddImm when i.Is64 && i.Rn < 31 && constants[i.Rn] is { } basis => unchecked(basis + (ulong)i.Imm),
                     _ => null,
                 };
+                // A call consumes its arguments before AAPCS64 clobbers them. Inspect
+                // the diagnostic call below while x1/x2/x3 still describe its inputs;
+                // the existing post-call loop then kills all caller-saved constants.
                 for (byte register = 0; register < 31; register++)
-                    if (A64Cfg.Writes(i, register)) constants[register] = null;
+                    if (i.Op != A64Op.Bl && A64Cfg.Writes(i, register)) constants[register] = null;
                 if (i.Rd < 31 && value != null) constants[i.Rd] = value;
                 if (stage > 0 && i.Op is A64Op.B or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz or A64Op.Br or A64Op.Ret)
                 { invalid = true; break; }

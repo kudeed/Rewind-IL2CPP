@@ -1,0 +1,32 @@
+{
+  "version": "v24-leading-zero-chains",
+  "executed": false,
+  "requires": [
+    "v22-leading-zero-transport"
+  ],
+  "coveredNativeMethods": [
+    29989,
+    30419,
+    30188,
+    29914
+  ],
+  "evidence": "29989 zero287 carries through private frame-2624\u2192-2000\u2192job.playerBody-967; complete BenchBody views are at+3, so first copy destination is a virtual leading-padding slice, not final owner. Preserve actual zero fill and each complete value copy, recursively prove every zero prefix at its original copy and require a final physical owner padding certificate. Cycles/depth>16, call-result aliases, additional prefix readers/copies remain rejected.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroFrameViews.cs",
+      "beforeSha256": "ef90c8c5d36a0dd8d5d9cfd66418ca3f663bcaa4c3eee84658229f5a6f1c8436",
+      "sha256": "4d7af63b168dcaea5ef0003c59d82d75aa831f2af77d942edae01076eb6b4093"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.LeadingZeroTransport.cs",
+      "beforeSha256": "35fc622799ce5d6bb7eada0654432166b6e0c1ad50e53c1fed4ee65a637a80bc",
+      "sha256": "9c0e4f322fe7fe595c7ae265708d04cadb485f9d6080a6f33a49a46b7472246d"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+      "beforeSha256": "56a62e215a02ceb9820824ec77ce054df64a16683ece496c1fd2c8a7a4d1cad3",
+      "sha256": "678f32742e68c583a4b26b647b57cdafb12c266ea41a299f30d692f18e560005"
+    }
+  ],
+  "preEmissionCfg": "Buffer planning precedes _cfg assignment; construct the same immutable Function CFG lazily for original dominance, not just same-block initialization."
+}

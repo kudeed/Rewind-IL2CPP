@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "name": "indexed-v9-captured-address-and-managed-interior-owner",
+  "status": "frozen-candidate-not-built-or-run",
+  "accepted": false,
+  "sourceBaseline": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src",
+  "requiredEarlierCandidate": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v8/prepared.json",
+    "sha256": "5eb1749a7509e21d1d248a0df75435034255506bd97126f80a03c0ed391ba3fc"
+  },
+  "methodIndices": [
+    29432,
+    29436
+  ],
+  "inputs": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+      "sha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/29432.same-recovery201.json.gz",
+      "sha256": "5e1b874348e1fa7f1fb8afb75834b552dfef4801427f5b3fd6071b0c37a5b535"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/29436.same-recovery201.json.gz",
+      "sha256": "35ca38077a243c1bd8d39d035346515c8a48cdca74db91c23ae40f74d781b335"
+    }
+  ],
+  "unchangedSharedProofs": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.PackedIndexSpills.cs",
+      "sha256": "9b09997eeb6c8cc460d3a2845f9791687778fdb413fe6e6a68031f08a48c2b88"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.NativeBuffers.cs",
+      "sha256": "d18367717d6228b858af0c0b14713de477ff74b4b67023a10031cd805249c074"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.SpanDataReference.cs",
+      "sha256": "fc9bd2acbae058765e54c57ef5f31914e02080183e0e0225c85df80ef9f1c308"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.Aapcs.cs",
+      "sha256": "53afb7eb40d5d0085c8eb473f19033f2623c36c5538b20a4c82ea7cc32617e6b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.Spills.cs",
+      "sha256": "62357a7b306f11420ba47fd38aa5e8df42bbec3fb1c8bb4bae66f287e70b544f"
+    }
+  ],
+  "baseOfHook": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.Values.cs",
+    "sha256": "0decc05f0abb9ae580f3615a6277c0a33ca61862245e3c6186c60ca3260cf9d3"
+  },
+  "files": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v9/overlay/src/Rewind.Analysis/Recover/HirBuilder.CapturedNativeAddresses.cs",
+      "sha256": "58892f40eea2c9185e6fab4296593aaca4fe8657eccd52b1856d3b685c8d0af8"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v9/overlay/src/Rewind.Analysis/Recover/HirBuilder.ManagedInteriorOwners.cs",
+      "sha256": "e733cadd6705a1e6f9bef8254c2f2003ba7c66720248b33d1111472f210b8b08"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v9/captured-and-interior-hooks.patch",
+      "sha256": "4af092698d25982d1200052a99bbca8a2cf48660126000120875ee6a04d0c20c"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v9/evidence.json",
+      "sha256": "f0ad897bf982f06fa4f5fc6f7d47178ecda9e19058ed94a03cbfa0b1e470bb58"
+    }
+  ],
+  "applyOrder": [
+    "Copy the two new partial files from overlay; preserve all current sibling changes.",
+    "Apply captured-and-interior-hooks.patch only at ResolvePlace final fallback.",
+    "Apply/retain separately frozen v8 for remaining native-buffer groups."
+  ],
+  "execution": {
+    "build": false,
+    "fixture": false,
+    "recover": false,
+    "csc": false,
+    "unity": false
+  },
+  "review": "Static existing IR/type/API inspection only; unified validation belongs to root after all known candidates are complete."
+}

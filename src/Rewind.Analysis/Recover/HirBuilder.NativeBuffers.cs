@@ -17,7 +17,12 @@ public sealed partial class HirBuilder
     {
         if (_p.Layouts.SizeOf(owner) is not { Known: true, Size: > 0 } layout)
             return new PUnknown("native struct pointer element layout is unknown");
-        if (!IsFixedNativeStorage(owner))
+        // A managed element reference (for example Span<Hit>) keeps GC tracking
+        // while whole-element strides use target sizeof and fields use their
+        // identities. Only raw native pointers require a reference-free owner.
+        bool managedElement = pointer.Type is ByRefSig reference && reference.ElementType.Key == owner.Key &&
+            IsStructType(owner) && !Open(owner);
+        if (!managedElement && !IsFixedNativeStorage(owner))
             return new PUnknown("native struct pointer element contains managed references or an unknown field layout");
         if (parts.Index != null && (parts.Scale < 0 || parts.Scale % layout.Size != 0))
             return new PUnknown("native struct pointer index does not name whole elements");
@@ -149,9 +154,13 @@ public sealed partial class HirBuilder
 
     private bool EmitNativeBytes(Node call, Node destination, Node source, Node length, bool fill, string name)
     {
-        HExpr? to = NativeBufferAddress(destination);
+        if (fill && EmptyNativeFillHere(call, destination, source, length)) return true;
+        int fixedCount = length.IsConst && length.Imm is > 0 and <= 65536 ? checked((int)length.Imm) : 0;
+        HExpr? to = NativeBufferAddress(destination) ??
+            (fixedCount != 0 ? ExactValueByteAddress(destination, fixedCount) : null);
         if (to == null) return false;
-        HExpr? from = fill ? null : NativeBufferAddress(source);
+        HExpr? from = fill ? null : NativeBufferAddress(source) ??
+            (fixedCount != 0 ? ExactValueByteAddress(source, fixedCount) : null);
         if (!fill && from == null) return false;
         static bool VoidPointer(TypeSig t) => t is PointerSig { ElementType.IsVoid: true };
         MethodDef? method = _m.FindType("Unity.Collections.LowLevel.Unsafe.UnsafeUtility")?.Methods.SingleOrDefault(m =>

@@ -24,7 +24,13 @@ public sealed partial class HirBuilder
     /// before translation. The method's own descriptor is one too: code of a generic class that has a try
     /// statement keeps it in the frame, and reads what it calls on its type arguments through the copy.
     /// </summary>
-    private bool IsBoundReference(Node n) => _sem.TryGetValue(n, out Sem? s) && (s is SRef || (s is SMethod && !NoParkedDescriptors));
+    private bool IsBoundReference(Node n) => _lateMaterializedReferences.Contains(n) ||
+        _sem.TryGetValue(n, out Sem? s) &&
+        (s is SRef || (s is SMethod && !NoParkedDescriptors) ||
+         // A closed Span ABI first word is already bound on the original
+         // parameter to MemoryMarshal.GetReference<T>(that same argument).
+         // Its proven managed-byref meaning survives a compiler stack spill.
+         n.Op == Op.Param && s is SVal { Type: ByRefSig });
 
     private const long ReferenceTargets = 1L << 40;
 

@@ -18,11 +18,14 @@ public sealed class UnusedMethodInfoInput
 /// <summary>Bounded whole-CFG proof that an exact ARM64 method and its direct callees never consume its original hidden GP input.</summary>
 public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
 {
-    private readonly Dictionary<(ulong Address, byte Register), bool> _proved = [];
-    private readonly HashSet<(ulong Address, byte Register)> _active = [];
+    public static Action<ulong, ulong, byte, string>? RejectionTrace;
+    private ulong _rootAddress;
+    private readonly Dictionary<(ulong Address, byte Register, bool ContinuationTracks), bool> _proved = [];
+    private readonly HashSet<(ulong Address, byte Register, bool ContinuationTracks)> _active = [];
 
     public UnusedMethodInfoInput? TryProve(MethodDef method, MethodAbi abi)
     {
+        _rootAddress = method.Address;
         if (program.Model.Image.Arch != CpuArch.Arm64 || !abi.Known || method.Address == 0 ||
             method.IsGenericDefinition || method.DeclaringType.IsGenericDefinition || method.IsAbstract || method.IsVirtual)
             return null;
@@ -38,15 +41,46 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
 
     private static bool IsFloat(PassKind pass) => pass is PassKind.Float or PassKind.FloatAggregate;
 
-    private bool Prove(ulong address, byte register)
+    private bool Prove(ulong address, byte register, bool continuationTracks = false)
     {
-        var key = (address, register);
+        bool Reject([System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        {
+            RejectionTrace?.Invoke(_rootAddress, address, register, $"native-proof:{line}");
+            return false;
+        }
+        var key = (address, register, continuationTracks);
         if (_proved.TryGetValue(key, out bool result)) return result;
-        if (_active.Count >= 16 || !_active.Add(key)) return false;
+        if (_active.Count >= 16 || !_active.Add(key)) return Reject();
         try
         {
             var target = program.Resolve(address);
-            if (target.Forwarded) return false;
+            if (target.Forwarded) return Reject();
+            // This is only a physical-register read certificate for an original
+            // direct BL. The caller keeps tracking the incoming register after
+            // the call, including every use of any returned register value.
+            // No call-clobber or managed ABI identity is inferred. An original
+            // RET X30 does not itself read the tracked GP register. Tail calls
+            // inherit this mode only from that continuation, or from an exact
+            // caller ABI which independently excludes the register on return.
+            // The cache key keeps this distinct from the root ABI proof.
+            if (continuationTracks)
+            {
+                if (program.RangeOf(address) is not { } nativeRange || nativeRange.Start != address)
+                    return Reject();
+                // Reuse the exact registered memory-wrapper certificate before
+                // scanning its internal indirect tail. This proves the original
+                // name/cache/resolver/argument words, not merely its signature.
+                result = !target.Insts.Any() && KnownInternalMemoryIcallProof.TryProve(program,
+                    nativeRange.Start, nativeRange.End, register, target.Methods)
+                    || Scan(program.Model.Image, nativeRange.Start, nativeRange.End, register,
+                    t => RuntimeDoesNotReadRegister(t, register),
+                    t => RuntimeNonReturningDoesNotReadRegister(program.Helpers.At(t), register),
+                    t => Prove(t, register, continuationTracks: true), nonGeneralReturn: true,
+                    rejected: (pc, line) => RejectionTrace?.Invoke(_rootAddress, address, register, $"native-read-scan:{line}@0x{pc:X}"),
+                    independentTailCall: t => Prove(t, register, continuationTracks: true));
+                _proved[key] = result;
+                return result;
+            }
             ulong abiAddress = address;
             if (!target.Methods.Any(m => m.Address == address) && !target.Insts.Any(i => i.Address == address))
             {
@@ -57,19 +91,21 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     !program.ExactCopies.Copies.TryGetValue(address, out ulong[]? copies) || copies.Length != 1 ||
                     copies[0] == 0 || copies[0] == address || program.RangeOf(copies[0]) is not { } originalRange ||
                     originalRange.Start != copies[0] ||
-                    !program.Model.MethodsByAddress.ContainsKey(copies[0]) && !program.Model.InstsByAddress.ContainsKey(copies[0])) return false;
+                    !program.Model.MethodsByAddress.ContainsKey(copies[0]) && !program.Model.InstsByAddress.ContainsKey(copies[0])) return Reject();
                 abiAddress = copies[0];
-                if (target.Methods.Any(m => m.Address != abiAddress) || target.Insts.Any(i => i.Address != abiAddress)) return false;
+                if (target.Methods.Any(m => m.Address != abiAddress) || target.Insts.Any(i => i.Address != abiAddress)) return Reject();
             }
             var abis = target.Methods.Where(m => m.Address == abiAddress && !m.IsGenericDefinition && !m.DeclaringType.IsGenericDefinition)
                 .Select(m => program.Abi.For(m, [], []))
                 .Concat(target.Insts.Where(i => i.Address == abiAddress).Select(i => program.Abi.For(i))).ToArray();
             if (abis.Length == 0 || abis.Any(a => !a.Known || !Enum.IsDefined(a.Return)) ||
-                program.RangeOf(address) is not { } range || range.Start != address) return false;
+                program.RangeOf(address) is not { } range || range.Start != address) return Reject();
             bool returnSafe = abis.All(a => ReturnExcludesRegister(a, register));
             result = !target.Insts.Any() && KnownInternalMemoryIcallProof.TryProve(program, range.Start, range.End, register, target.Methods)
                 || Scan(program.Model.Image, range.Start, range.End, register, t => RuntimeDoesNotReadRegister(t, register),
-                t => RuntimeNonReturningDoesNotReadRegister(program.Helpers.At(t), register), t => Prove(t, register), nonGeneralReturn: returnSafe);
+                t => RuntimeNonReturningDoesNotReadRegister(program.Helpers.At(t), register), t => Prove(t, register, continuationTracks: true), nonGeneralReturn: returnSafe,
+                rejected: (pc, line) => RejectionTrace?.Invoke(_rootAddress, address, register, $"native-scan:{line}@0x{pc:X}"),
+                independentTailCall: t => Prove(t, register, continuationTracks: returnSafe));
             _proved[key] = result;
             return result;
         }
@@ -139,22 +175,29 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
         VecKind.FACmGe or VecKind.FACmGt or VecKind.FCvtL or VecKind.OrNot;
 
     internal static bool Scan(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, Func<ulong,bool>? independentCall = null,
-        bool nonGeneralReturn = false)
+        bool nonGeneralReturn = false, Action<ulong, int>? rejected = null, Func<ulong, bool>? independentTailCall = null)
     {
+        ulong currentPc = start;
+        bool Reject([System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        {
+            rejected?.Invoke(currentPc, line);
+            return false;
+        }
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
-            image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
+            image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return Reject();
         // Do not try to reason about exceptional entries for this narrow proof.
         if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
-            table.CallSites.Any(c => c.Catches)) return false;
+            table.CallSites.Any(c => c.Catches)) return Reject();
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
         pending.Push(start);
         while (pending.Count != 0)
         {
             ulong pc = pending.Pop();
-            if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            currentPc = pc;
+            if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return Reject();
             if (!seen.Add(pc)) continue;
-            if (seen.Count > 4096) return false;
+            if (seen.Count > 4096) return Reject();
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
             bool kill = false;
             switch (i.Op)
@@ -193,7 +236,7 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     SimdOnly((VecKind)i.Imm) && i.ElemSize is 1 or 2 or 4 or 8:
                     break;
                 case A64Op.InsGp or A64Op.DupGp:
-                    if (i.Rn == register) return false;
+                    if (i.Rn == register) return Reject();
                     break;
                 case A64Op.Umov or A64Op.Smov:
                     kill = i.Rd == register; break;
@@ -206,7 +249,7 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     A64Op.FCcmpe or A64Op.FCsel:
                     break;
                 case A64Op.FMovFromGp or A64Op.FMovFromGpHigh or A64Op.Scvtf or A64Op.Ucvtf:
-                    if (i.Rn == register) return false;
+                    if (i.Rn == register) return Reject();
                     break;
                 case A64Op.FMovToGp or A64Op.FMovToGpHigh or A64Op.FCvtToInt:
                     kill = i.Rd == register;
@@ -214,34 +257,34 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                 case A64Op.Adr or A64Op.Adrp or A64Op.MovZ or A64Op.MovN:
                     kill = i.Rd == register; break;
                 case A64Op.Sbfm or A64Op.Ubfm:
-                    if(i.Rn==register)return false;kill=i.Rd==register;break;
+                    if(i.Rn==register)return Reject();kill=i.Rd==register;break;
                 case A64Op.CcmpReg or A64Op.CcmnReg:
-                    if(i.Rn==register||i.Rm==register)return false;break;
+                    if(i.Rn==register||i.Rm==register)return Reject();break;
                 case A64Op.CcmpImm or A64Op.CcmnImm:
-                    if(i.Rn==register)return false;break;
+                    if(i.Rn==register)return Reject();break;
                 case A64Op.Csel or A64Op.Csinc or A64Op.Csinv or A64Op.Csneg:
-                    if(i.Rn==register||i.Rm==register)return false;
+                    if(i.Rn==register||i.Rm==register)return Reject();
                     kill=i.Rd==register;break;
                 case A64Op.MovK:
-                    if (i.Rd == register) return false;
+                    if (i.Rd == register) return Reject();
                     break;
                 case A64Op.AddImm or A64Op.SubImm or A64Op.AndImm or A64Op.OrrImm or A64Op.EorImm:
-                    if (i.Rn == register) return false;
+                    if (i.Rn == register) return Reject();
                     kill = i.Rd == register; break;
                 case A64Op.AddReg or A64Op.SubReg or A64Op.AddExt or A64Op.SubExt or
                     A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon or
                     A64Op.Lslv or A64Op.Lsrv or A64Op.Asrv or A64Op.Rorv or A64Op.Extr:
-                    if (i.Rn == register || i.Rm == register) return false;
+                    if (i.Rn == register || i.Rm == register) return Reject();
                     kill = i.Rd == register; break;
                 case A64Op.Madd or A64Op.Msub or A64Op.Smaddl or A64Op.Smsubl or A64Op.Umaddl or A64Op.Umsubl:
-                    if (i.Rn == register || i.Rm == register || i.Ra == register) return false;
+                    if (i.Rn == register || i.Rm == register || i.Ra == register) return Reject();
                     kill = i.Rd == register; break;
                 case A64Op.Ldr or A64Op.Ldp or A64Op.Str or A64Op.Stp:
-                    if (i.Rn == register || i.Mode == A64Mode.RegOffset && i.Rm == register) return false;
+                    if (i.Rn == register || i.Mode == A64Mode.RegOffset && i.Rm == register) return Reject();
                     if (!i.Vector)
                     {
                         bool touches = i.Rd == register || i.Op is A64Op.Ldp or A64Op.Stp && i.Ra == register;
-                        if (i.Op is A64Op.Str or A64Op.Stp && touches) return false;
+                        if (i.Op is A64Op.Str or A64Op.Stp && touches) return Reject();
                         kill = i.Op is A64Op.Ldr or A64Op.Ldp && touches;
                     }
                     break;
@@ -258,7 +301,7 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     // argument list excludes this exact register, continue
                     // until the incoming argument register is explicitly overwritten.
                     // Do not rely on caller-saved registers being clobbered.
-                    if (unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return false;
+                    if (unaryMetadataCall == null || !unaryMetadataCall(i.Target)) return Reject();
                     break;
                 case A64Op.B:
                     if ((i.Target < start || i.Target >= end) && arglessThrow != null && arglessThrow(i.Target)) continue;
@@ -267,20 +310,21 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                     // retain the root's independently verified return-slot gate.
                     if ((i.Target < start || i.Target >= end) && nonGeneralReturn &&
                         unaryMetadataCall != null && unaryMetadataCall(i.Target)) continue;
-                    if((i.Target<start||i.Target>=end)&&independentCall!=null&&independentCall(i.Target))continue;
-                    if (i.Target < start || i.Target >= end) return false;
+                    if ((i.Target < start || i.Target >= end) &&
+                        (independentTailCall ?? independentCall) is { } tailProof && tailProof(i.Target)) continue;
+                    if (i.Target < start || i.Target >= end) return Reject();
                     pending.Push(i.Target);
                     continue;
                 case A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz:
-                    if (i.Rd == register) return false;
+                    if (i.Rd == register) return Reject();
                     goto case A64Op.BCond;
                 case A64Op.BCond:
-                    if (i.Target < start || i.Target >= end) return false;
+                    if (i.Target < start || i.Target >= end) return Reject();
                     pending.Push(i.Target);
                     break;
                 // In particular, unproved calls and unknown instructions
                 // can read it. Neither is evidence of independence.
-                default: return false;
+                default: return Reject();
             }
             if (!kill) pending.Push(pc+4);
         }

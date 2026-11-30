@@ -2255,7 +2255,7 @@ public sealed partial class HirBuilder
             Virtual = virtualCall,
             Type = abi.ReturnType,
         };
-        RecordNativeUnreadReceiver(call, expr.ReceiverIndependent);
+        RecordNativeUnreadReceiver(call, expr.ReceiverIndependent || expr.ElidedNativeReceiver);
         if (alternatives != null) expr.Alternatives.AddRange(alternatives);
         if (method.Name == ".ctor" && _method.Name == ".ctor" && thisExpr is HArg { Index: -1 }) _baseConstructorCalled = true;
 
@@ -3234,16 +3234,20 @@ public sealed partial class HirBuilder
             }
         }
 
-        Problem($"runtime helper {helper.Kind} not translated");
+        string helperProblem = $"runtime helper {helper.Kind} not translated";
+        Problem(helperProblem);
         var args = new List<HExpr>();
         for (int i = 0; i < Math.Min(4, Math.Max(helper.IntArgs, 0)); i++)
             if (IntAt(call, i) is { } a && Eval(a) is not SJunk)
                 args.Add(Value(a));
-        var opaque = new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long };
+        // Keep the diagnostic attached to the operation it describes. Proven HIR
+        // cleanup can remove a dead helper path after typed frame recovery; the
+        // existing final marker census must retain the error for every live site.
+        var opaque = Site(new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long }, helperProblem);
         if (helper.NoReturn)
         {
             Emit(new HEval(opaque), call.Addr);
-            Emit(new HThrow(new HOpaque("noreturn")), call.Addr);
+            Emit(new HThrow(Site(new HOpaque("noreturn"), helperProblem)), call.Addr);
             return;
         }
         FinishCall(call, opaque, helper.ReturnsValue ? ReturnKind.Integer : ReturnKind.Void, _long, tail);

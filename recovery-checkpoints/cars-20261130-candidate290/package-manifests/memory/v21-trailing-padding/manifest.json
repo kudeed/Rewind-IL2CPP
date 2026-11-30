@@ -1,0 +1,27 @@
+{
+  "version": "v21-trailing-padding",
+  "executed": false,
+  "sourceBaseline": "consolidated289",
+  "coveredNativeMethods": [
+    29800,
+    29801,
+    29410,
+    29808,
+    29911,
+    29989,
+    30419
+  ],
+  "evidence": "Full nested zero layouts include BenchWheelConfig trailing bytes after isFront; previous registry required a following field and strict offset+size<ownerSize. Preserve native known padding using original zero certificate plus an emitted explicit scalar. Recompute all original offsets, original size and alignment exactly; no original TypeDef row changes. Output source dependency has null FollowingOriginalField and exact TrailingAfterOriginalField name for tail.",
+  "files": [
+    {
+      "path": "src/Rewind.Core/Model/OriginalPaddingFields.cs",
+      "beforeSha256": "a5be0ae12dc08976b585cd9317ef855e834c69442790640449b4d6b896cfdf0d",
+      "sha256": "712300449741cd72f1c8116244304ae8ef9d576c8f061ab276cb249f9f6e1fdc"
+    },
+    {
+      "path": "src/Rewind.Output/AssemblyEmitter.OriginalPadding.cs",
+      "beforeSha256": "90f80e5f5122c87f0d4251257e3346abab225f41f9abf58f1f5fd395619de414",
+      "sha256": "f826ebdc27b6db582cd77be6bac30bc589658c8743b0aae8e5d80681f720a310"
+    }
+  ]
+}

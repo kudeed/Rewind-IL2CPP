@@ -1,0 +1,28 @@
+{
+  "version": "v23-exact-value-bytes",
+  "executed": false,
+  "sourceBaseline": "consolidated289 + v20-helper-footprints",
+  "coveredNativeMethods": [
+    29911,
+    29989
+  ],
+  "evidence": "29911 original136B/108B copies address prefixes/tails of284B BenchBody containing only exact numeric/Bool fields. Emit the original operation/length at its original point through actual byte addresses; copy unknown padding unchanged. Never NativeArray/GC references or generic runtime layout. Pure field is addressed from containing owner so preceding Editor layout changes are irrelevant. Scratch original full zero fill is retained as MemSet, not inferred or discarded.",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ExactValueBytes.cs",
+      "beforeSha256": null,
+      "sha256": "15c22a8e191d4f8a0c0b44b2e7356048e18748c6525538f004dba4e93b7bc079"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.NativeBuffers.cs",
+      "beforeSha256": "d18367717d6228b858af0c0b14713de477ff74b4b67023a10031cd805249c074",
+      "sha256": "815633d9ad8b22c955a8d1a8434a5161ed8d2accc8a9f53191b7b60324798655"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CopyScratchBuffers.cs",
+      "beforeSha256": "b47400c32f81e23b94a2618066006c6d21a1e9c3357684b5c27132629d004eb7",
+      "sha256": "3ed3eafb72f6ccfdebe50bcdedc7ddad2107ce5f5dc84d7cccf458ba51fc8af0"
+    }
+  ],
+  "independentReviewCorrection": "Reject AddressParts.Scale<0 (unresolved combined-index sentinel); do not discard an unresolved dynamic address."
+}

@@ -47,6 +47,7 @@ public sealed partial class HirBuilder
                 }
             if (!safe) continue;
             var initialized = new bool[size];
+            var disjointLoadInputs = MixedScratchDisjointLoadInputs(nodes, cfg, start, size);
             bool Overlap(int at, int bytes) => bytes > 0 && at < end && start < (long)at + bytes;
             void Written(Node node, int at, int bytes)
             {
@@ -64,7 +65,8 @@ public sealed partial class HirBuilder
                     if (node.In.Length != (node.Op == Op.Load ? 1 : 2)) { safe = false; break; }
                     if (!IsFrameAddress(node.In[0], out int at))
                     {
-                        if (FrameDependent(node.In[0], [])) { safe = false; break; }
+                        if (FrameDependent(node.In[0], []) &&
+                            !(node.Op == Op.Load && disjointLoadInputs.Contains((node, 0)))) { safe = false; break; }
                     }
                     else
                     {
@@ -83,7 +85,8 @@ public sealed partial class HirBuilder
                 {
                     if (!IsFrameAddress(node.In[input], out int at))
                     {
-                        if (FrameDependent(node.In[input], [])) { safe = false; break; }
+                        if (FrameDependent(node.In[input], []) && !disjointLoadInputs.Contains((node, input)))
+                        { safe = false; break; }
                         continue;
                     }
                     if (node.Op is Op.Call or Op.TailCall)
@@ -151,6 +154,7 @@ public sealed partial class HirBuilder
 
     private bool TryEmitZeroScratchCopy(Node destination, Node source, int size, ulong address)
     {
+        if (TryEmitOriginalZeroRangeCopy(destination, source, size, address)) return true;
         if (!IsFrameAddress(source, out int from) || !_zeroCopyScratchBuffers.Contains((from, size)) ||
             BufferAddress(from) == null) return false;
         bool toFrame = IsFrameAddress(destination, out int to);
@@ -190,17 +194,29 @@ public sealed partial class HirBuilder
             next = (long)field.Offset + field.Size;
         }
         if (next < (long)run.Offset + size) padding.Add((checked((int)next), checked((int)((long)run.Offset + size - next))));
+        bool representedPaddingNeeded = false;
         foreach (var gap in padding)
         {
             for (int i = 0; i < gap.Size; i++) if (!IsPadding(run.Type, gap.Offset + i, 1)) return false;
-            // The original zero copy overwrites padding too. Field assignment
-            // may omit it only when the represented target already has those
-            // exact zero bytes; unknown/non-frame padding remains rejected.
-            if (!toFrame || !FrameRangeZeroBeforeCopy(ownerStart, run.Type, checked(ownerStart + gap.Offset), gap.Size)) return false;
+            if (!toFrame || !FrameRangeZeroBeforeCopy(ownerStart, run.Type, checked(ownerStart + gap.Offset), gap.Size))
+                representedPaddingNeeded = true;
+        }
+        List<RepresentedCopyPadding>? representedPadding = null;
+        if (representedPaddingNeeded)
+        {
+            // PlanZeroCopyScratchBuffers already proved every original source
+            // byte was zero-written and this exact copy is its sole observer.
+            // Physically retain those zeros in original layout holes instead
+            // of inferring target padding from DefaultOf or InitLocals.
+            representedPadding = PlanOriginalPaddingCopy(run.Type, run.Offset, size, fields,
+                (relative, width) => relative >= 0 && width > 0 && (long)relative + width <= size);
+            if (representedPadding is not { Count: > 0 }) return false;
         }
         foreach (FieldSlot field in fields)
             Emit(new HAssign(new HField { Object = run.Owner, DeclaringType = run.Type, Field = field.Field, Type = field.Type },
                 DefaultOf(field.Type)), address);
+        if (representedPadding != null)
+            EmitOriginalPaddingCopyWrites(run.Owner, run.Type, representedPadding, address);
         return true;
     }
 }

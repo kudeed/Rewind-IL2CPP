@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "name": "indexed-v10-fixed-storage-byte-copy",
+  "status": "frozen-candidate-not-built-or-run",
+  "accepted": false,
+  "methodIndices": [
+    30188
+  ],
+  "baseOfHook": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+    "sha256": "56a62e215a02ceb9820824ec77ce054df64a16683ece496c1fd2c8a7a4d1cad3"
+  },
+  "files": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v10-fixed-storage-copy/overlay/src/Rewind.Analysis/Recover/HirBuilder.FixedStorageByteCopies.cs",
+      "sha256": "8036d49e4347938910eb327e85c572a62ff960595ab27fec2de63816d0561e10"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v10-fixed-storage-copy/fixed-storage-copy-hook.patch",
+      "sha256": "3a76e30fde2147957ee6e1bf906ff7fa79c8bee7041dadf44c5a6beffa0806af"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v10-fixed-storage-copy/evidence.json",
+      "sha256": "bbdf76c0483d8ef0d8568dbd8931114bd775dcff8be940c2c0944ccefde957fa"
+    }
+  ],
+  "unchangedSharedCertificates": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.FixedListStorage.cs",
+      "sha256": "584f21ddcd17140e47c1aae4a42dedc5bb911c479ed3bd68fcb468f15bd8ece3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.FixedStorageTailCopies.cs",
+      "sha256": "860d98477925d3e442a36b15184522fcb39baf439d763147f1ab4e4ab961cfba"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.StackBuffers.cs",
+      "sha256": "d571847a75226a378690a14b316160438ec9543c12e81a7d9588ab93260b05ba"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.NativeBuffers.cs",
+      "sha256": "d18367717d6228b858af0c0b14713de477ff74b4b67023a10031cd805249c074"
+    }
+  ],
+  "applyOrder": [
+    "Copy only HirBuilder.FixedStorageByteCopies.cs into corresponding Recover directory.",
+    "Apply fixed-storage-copy-hook.patch at TryEmitCopy entry, preserving all memory owner hooks."
+  ],
+  "executed": {
+    "build": false,
+    "fixture": false,
+    "recover": false,
+    "csc": false,
+    "unity": false
+  },
+  "scope": "Exactly the remaining FixedList-tail/raw-scratch transport class; no new runner or formal source edits."
+}

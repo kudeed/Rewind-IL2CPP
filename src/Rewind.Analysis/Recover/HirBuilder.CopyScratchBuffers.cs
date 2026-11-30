@@ -2,6 +2,7 @@ using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
+using Rewind.Analysis.Runtime;
 using Rewind.Model;
 
 namespace Rewind.Analysis.Recover;
@@ -70,11 +71,12 @@ public sealed partial class HirBuilder
                     // their complete downstream uses are examined in this scan.
                     if (node.Op is Op.Add or Op.Sub && IsFrameAddress(node, out int derived) &&
                         derived >= start && derived < end) continue;
-                    if (BlockCopies.Of(node, _p.Helpers, tail: true) is { IsCopy: true } copy &&
+                    if (BlockCopies.Of(node, _p.Helpers, tail: true) is { } copy &&
                         copy.Bytes == size && at == start)
                     {
-                        if (i == copy.DestinationInput) { copiedIn = true; continue; }
-                        if (i == copy.OperandInput) { copiedOut = true; continue; }
+                        if (!copy.IsCopy && i == copy.DestinationInput && copy.Operand.IsConstValue(0)) continue;
+                        if (copy.IsCopy && i == copy.DestinationInput) { copiedIn = true; continue; }
+                        if (copy.IsCopy && i == copy.OperandInput) { copiedOut = true; continue; }
                     }
                     // Direct scalar access, typed calls, pointer stores, phi
                     // escapes and differently sized copies forbid this route.
@@ -88,6 +90,7 @@ public sealed partial class HirBuilder
             _stackBuffers[start] = (size, _h.NewLocal(pointer, "buffer"));
         }
         PlanZeroCopyScratchBuffers();
+        PlanZeroTransportBuffers();
     }
     // Use the same declared memory extents as stack promotion. An unrelated
     // earlier local passed by reference does not expose all higher frame bytes.
@@ -107,12 +110,34 @@ public sealed partial class HirBuilder
         if (call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info || input >= info.Slots.Count) return false;
         ArgSlot slot = info.Slots[input];
         var target = _p.Resolve(info.Target);
-        if (target.Helper != null)
+        if (target.Helper is { } helper)
+        {
+            // Reuse the exact output widths already used by RecoverCall and
+            // MethodPipeline.HelperReads/StackWriteOnly. The math input is in
+            // its original FP register; these are the one/two output pointers.
+            int outputPosition = _p.Abi.Regs.IntPositionOfSlot(slot);
+            bool scalarOutput = helper.Kind == HelperKind.Modf && outputPosition == IntArgPosition(0, 1) ||
+                helper.Kind == HelperKind.SinCos &&
+                    (outputPosition == IntArgPosition(0, 1) || outputPosition == IntArgPosition(1, 1));
+            if (scalarOutput) return (long)at + (helper.IsDouble ? 8 : 4) <= boundary;
             return _p.ShapeOf(info.Target)?.Slots is { } used && !used.Contains(slot);
+        }
         if (!target.IsManaged) return false;
         int position = _p.Abi.Regs.IntPositionOfSlot(slot);
         if (position < 0) return false;
         bool any = false;
+        bool Rejected(string reason)
+        {
+            // Report the original failing footprint during the normal recovery;
+            // do not run a second recovery or change the conservative decision.
+            if (_node is { } current && BlockCopies.Of(current, _p.Helpers, tail: true) is { IsCopy: true })
+            {
+                string prefix = $"original stack footprint rejected at 0x{call.Addr:X} input {input}: ";
+                if (!_h.Notes.Any(note => note.StartsWith(prefix, StringComparison.Ordinal)))
+                    _h.Notes.Add(prefix + $"{reason}; frame {at}, boundary {boundary}, copy 0x{current.Addr:X}");
+            }
+            return false;
+        }
         bool Safe(MethodAbi abi)
         {
             any = true;
@@ -121,10 +146,14 @@ public sealed partial class HirBuilder
                 if (parameter.Pass is PassKind.Float or PassKind.FloatAggregate && !_p.Abi.Regs.SharedPositions) continue;
                 if (position < parameter.Position || position >= parameter.Position + parameter.Count) continue;
                 if (position != parameter.Position || TypedStackParameterExtent(parameter) is not int extent ||
-                    (long)at + extent > boundary) return false;
+                    (long)at + extent > boundary)
+                    return Rejected($"{parameter.Role}:{parameter.Type?.Key ?? "unknown"}, ABI known={abi.Known}");
             }
             return true;
         }
+        // An exact original descriptor closes a shared generic return/receiver
+        // layout; the open-definition fallback is not that call's footprint.
+        if (OriginalStackDescriptorAbi(call, target) is { } declared) return Safe(declared);
         foreach (MethodDef method in target.Methods)
             if (!Safe(_p.Abi.For(method, [], []))) return false;
         foreach (MethodInst instance in target.Insts)

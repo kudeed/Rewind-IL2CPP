@@ -28,10 +28,14 @@ public sealed partial class HirBuilder
     {
         AddressParts parts = Decompose(address);
         if (size <= 0 || parts.BaseSem is not SVal value || NativeArrayBufferElement(value.Expr) is not { } element ||
-            !CopiesWhole(element, size) || parts.Scale < 0 ||
-            parts.Offset % size != 0 || parts.Index != null && parts.Scale % size != 0) return null;
+            _p.Layouts.SizeOf(element) is not { Known: true, Size: > 0 } extent || size > extent.Size ||
+            parts.Scale < 0) return null;
+        // A block may name complete leading fields of an element. Keep its
+        // actual container element layout; copy width is not the stride.
+        if (parts.Index != null && parts.Scale % extent.Size != 0)
+            return NativeElementCursorCopyPlace(parts, value.Expr, element, size, extent.Size);
         Place place = NativeStructPointerPlace(parts, value.Expr, element, size);
-        return place is PLocation ? place : null;
+        return place is PLocation or PParts or PChunk ? place : null;
     }
 
     // A byref declaration is an explicit owner, but existing observations may

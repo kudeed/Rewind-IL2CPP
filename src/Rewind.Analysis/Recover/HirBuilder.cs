@@ -136,7 +136,11 @@ public sealed partial class HirBuilder
             {
                 int size = end - start, from = start - cellStart;
                 bool fits = size >= 4 ? from % 4 == 0 && size % 4 == 0 : from / 4 == (end - 1 - cellStart) / 4;
-                if (!fits) return;
+                if (!fits)
+                {
+                    PlanNumericByteCells(cellStart, cellEnd);
+                    return;
+                }
             }
             for (int at = cellStart; at < cellEnd; at += 4) _frameTypes[at] = _int;
         }
@@ -953,6 +957,7 @@ public sealed partial class HirBuilder
 
         BindParametersAndCasts();
         FindFakeBoxes();
+        PlanNativeStackAllocations();
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
@@ -1443,6 +1448,8 @@ public sealed partial class HirBuilder
         foreach (Node phi in b.Phis)
         {
             if (phi.Dead || phi.Type == VT.Flags) continue;
+            if (DeclareNativeStackPointerPhi(phi)) continue;
+            PlanIndexedFramePhi(phi);
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
             {
@@ -1573,6 +1580,7 @@ public sealed partial class HirBuilder
         var copies = new List<HAssign>();
         int index = to.Preds.IndexOf(from);
         if (index < 0) return copies;
+        AppendIndexedFramePhiCopies(from, to, copies);
         foreach (Node phi in to.Phis)
         {
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
@@ -1909,6 +1917,7 @@ public sealed partial class HirBuilder
             if (n.Dead) continue;
             _node = n;
             _nodeClock = ++_clock;
+            if (EmitNativeStackAllocation(n)) continue;
             switch (n.Op)
             {
                 case Op.Store:

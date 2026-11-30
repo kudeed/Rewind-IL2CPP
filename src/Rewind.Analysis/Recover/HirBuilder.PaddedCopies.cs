@@ -30,10 +30,17 @@ public sealed partial class HirBuilder
         int sourceOffset=from.Offset+field.Offset-(to.Offset-start);
         if(!_frameTypes.TryGetValue(sourceOffset,out TypeSig? sourceType) || sourceType.Key!=field.Type.Key ||
             _p.Layouts.SizeOf(sourceType) is not {Known:true} sourceSize || sourceSize.Size!=field.Size)return false;
+        // Preserve every actual copied padding byte as registered physical
+        // storage. The original prefix fill is transported only through this
+        // copy, and its value comes from the original zero-range certificate.
+        var padding = PlanOriginalPaddingCopy(ownerType, to.Offset - start, size, [field],
+            (relative, width) => ProvenZeroCopyRange(from.Offset, relative, width));
+        if (padding is not { Count: > 0 }) return false;
         var owner=new HLocal(FrameVar(start,ownerType)){Type=ownerType};
         var target=new HField{Object=owner,Field=field.Field,DeclaringType=ownerType,Type=field.Type};
         var source=new HLocal(FrameVar(sourceOffset,sourceType)){Type=sourceType};
         Emit(new HAssign(target,source),address);
+        EmitOriginalPaddingCopyWrites(owner, ownerType, padding, address);
         return true;
     }
 }

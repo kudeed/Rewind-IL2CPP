@@ -1,0 +1,67 @@
+{
+  "status": "prepared-not-executed",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Spills.cs",
+      "basePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Analysis/Recover/HirBuilder.Spills.cs",
+      "before": "62357a7b306f11420ba47fd38aa5e8df42bbec3fb1c8bb4bae66f287e70b544f",
+      "after": "9cf5dc05af16fa1b3e5b01ae927409396127714fdc54a3f162503ea36e8e0ab4",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v24-reference-spills/HirBuilder.Spills.cs.patch",
+      "patchSha256": "976e48d17093ec9913c88db8f9534a419cb04f4eb894ee1f6c893eb635f23659"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "basePath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v23-guarded-scalars/overlay/src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "before": "ebdcc48ea1dd17b5e2dfcb25bcba037ed0fd14e59551128ec79e76b2580b389e",
+      "after": "fcda8314e0e3fb9c1f5532cfe0ff47d788d077cc5099b9fe190fcd1784cd9705",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v24-reference-spills/MethodPipeline.cs.patch",
+      "patchSha256": "b741fc79cccad1e79010f357ef933f0f0e2ab60a6fd5671948e227cb4add1d6d"
+    },
+    {
+      "path": "src/Rewind.Output/BodyEmitter.cs",
+      "basePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Output/BodyEmitter.cs",
+      "before": "5a495a314c6ef7dfdd2c09ebf421fdcb2c7442347d340badbf541050743d5f86",
+      "after": "d5d56df066b120deff9b2a3b7b0170bc4e1c7ba79520451df98ebe438911ee4b",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v24-reference-spills/BodyEmitter.cs.patch",
+      "patchSha256": "c88d6ae03eb8c7b005e703a8957e3abdedb2aeac337429179717d0605cabf620"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.MaterializedReferenceSpills.cs",
+      "before": null,
+      "after": "76c402b9dd119b399974396e0d5d681be914a00cbf18ef137dd76f767acb4bc2"
+    }
+  ],
+  "evidence": {
+    "method": 30083,
+    "capture": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/30083.same-recovery201.json.gz",
+    "sha256": "e1edb17167a74a58703f17d3eecfeb25ab3987cd5e6e0d3c21b534b76db6a95b",
+    "managedReference": {
+      "source": 175,
+      "sourceType": "int[][]",
+      "sourceTiming": "already materialized original heap field read",
+      "store": 183,
+      "nativeStore": 2910,
+      "slot": -480,
+      "reload": 412,
+      "nativeLoad": 3745,
+      "consumerPhi": 414,
+      "strict": [
+        "IL_031e Expected I8 got Obj",
+        "IL_074b Expected Obj got I8"
+      ]
+    },
+    "nativePointerNull": {
+      "strict": "IL_0228 Expected I got I8",
+      "precedingIL": "ldc.i8 0; stloc byte*",
+      "destination": "PointerSig; exact integer zero only"
+    }
+  },
+  "proof": [
+    "source original materialized HLocal closed managed reference only; no early Eval or new read",
+    "unchanged PlanSlot handles all overlaps/calls/normal+EH reaching values; added private-cell escape/dynamic-write closure",
+    "load substitution uses exact original SSA reference, removes only privately observed stores certified by the same PlanSlot",
+    "other scalar cell lifetimes remain; no address/null/default manufacture",
+    "null unmanaged pointer uses existing Default(pointer) native-width emission; nonzero and managed byrefs unchanged"
+  ],
+  "execution": "none; no SDK/formal writes"
+}

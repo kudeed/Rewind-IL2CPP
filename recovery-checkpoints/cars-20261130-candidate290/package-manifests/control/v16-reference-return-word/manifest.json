@@ -1,0 +1,21 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    28749
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.FragmentReturnRoots.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v16-reference-return-word/overlay/src/Rewind.Analysis/Recover/HirBuilder.FragmentReturnRoots.cs",
+      "beforeSha256": "bd5a53cdaa2a90cd001b42a35390d6725cb89bcec29553074bfd52d9ecc31122",
+      "sha256": "4ecea8e1d75f69517e18f196b1d4d9c3be6fb4685af8d9119feed50ed0d258bc"
+    }
+  ],
+  "evidence": "289 actual rejectedProj17621 List<GltfMaterialDef>.get_Item, descriptor0x5358260: original StructInRegister8 value D3929 consists solely of string Name@0. EscapeJson consumes same reference word. This cannot address callee private native frame.",
+  "guards": [
+    "Exact closed original descriptor or chosen ABI or all exact candidates",
+    "Only one complete pointer-sized managed reference field, no padding/numeric/byref/pointer fields",
+    "Original native calls/reads unchanged, no Eval in proof"
+  ]
+}

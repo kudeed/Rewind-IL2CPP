@@ -1,0 +1,80 @@
+{
+  "recordedUtc": "2026-11-30T15:48:33.827677+00:00",
+  "purpose": "Git checkpoint before further memory fixes",
+  "latestActualBaseline": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/report.json",
+  "latestActualReportSha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472",
+  "execution": "No new .NET/build/Recover/Csc/Unity/fixture by this agent. All listed changes are candidates only.",
+  "frozenPackages": [
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v18-tail-scalar-fields",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v18-tail-scalar-fields/manifest.json",
+      "sha256": "536a7d1835fd3188a4de6eb852145e5ffe4cc18562692ad36aa41faabbb8e138",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v19-materialized-field-votes",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v19-materialized-field-votes/manifest.json",
+      "sha256": "bc08b7ab2b6c6f5f6a7e14d25757b94084b107c0a6255c66e532e2c4f8da19be",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v20-helper-footprints",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v20-helper-footprints/manifest.json",
+      "sha256": "6a96b2ae1319dfd9e7308fa665da9507423fca73f9f1bd87ce9ffce25b382e14",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v21-trailing-padding",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v21-trailing-padding/manifest.json",
+      "sha256": "98fccf4166e06e0b4394328c6fb8314c0f11646ccaf79408d358de705432f273",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v22-leading-zero-transport",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v22-leading-zero-transport/manifest.json",
+      "sha256": "03870e32298400f1e78a2a0b8d85c13a6911619ede2800223492baf3d57e9723",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v23-exact-value-bytes",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v23-exact-value-bytes/manifest.json",
+      "sha256": "b9f0601395b6f76c5fb430455d77da8868b06e32aa50ef0ca8aa455dd544257d",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v24-leading-zero-chains",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v24-leading-zero-chains/manifest.json",
+      "sha256": "83e5f0cb4d430cde040c0d92e1476a4e442b51ffc38a52dbeb2d58551e47aa91",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v25-zero-transport-buffers",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v25-zero-transport-buffers/manifest.json",
+      "sha256": "b8bc78b207b3e2e06dd01ce951471d60dddce93b81cca5e94e313f96ed45f322",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    },
+    {
+      "directory": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v26-private-zero-range",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/memory/v26-private-zero-range/manifest.json",
+      "sha256": "21eb4f3376a7a7dcfb381b8847b8e67c7882ed0e6698e57f798df065e3c223e9",
+      "status": "frozen-candidate-not-compiled-or-tested"
+    }
+  ],
+  "crossOwnerDependencies": {
+    "v26": "Core OriginalZeroRanges.GetOrCreate registry by root and Output generated internal zero-range helper by types owner; Analysis hook is frozen.",
+    "29989": "Root owns NativeArray paired store/Frame-as-data and 272-byte tiled-header copy. Memory owns 287-byte leading-zero and 320/316-byte zero transport.",
+    "30188": "Indexed owner owns both 4094-byte FixedList<PoseCommand> copies and their Frame-as-data; memory owns original leading-zero fills.",
+    "30419": "Indexed owner owns prefix7 + 16-byte NativeArray split-header tail; memory owns original leading-zero fills and original136-byte zero-copy helper."
+  },
+  "unfinished": [
+    {
+      "method": 29911,
+      "state": "Exact numeric/Bool physical byte fallback and complete original zero fill acceptance are prepared in v23. A remaining source108 snapshot can pass through a mixed source Phi; old PlanCopyScratchBuffers rejects Phi escapes, so this chain still needs exact bounded pointer-Phi proof. No new acceptance claim."
+    },
+    {
+      "method": 30419,
+      "state": "v26 Analysis is frozen and matches root API; root/types Core/Output implementation and source dependency declaration must be integrated before verification."
+    }
+  ],
+  "deferredValidation": "Root will unify compilation/recovery only after every current known problem has a complete candidate. Existing failed receipts remain immutable."
+}

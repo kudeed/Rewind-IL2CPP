@@ -1,0 +1,28 @@
+{
+  "schema": "cars-github-checkpoint290-v1",
+  "createdUtc": "2026-11-30T15:55:28.968888+00:00",
+  "purpose": "User requested committing all project repositories before continuing.",
+  "candidate": "consolidated290",
+  "candidateBuilt": false,
+  "candidateExecuted": false,
+  "candidateAccepted": false,
+  "knownUnresolvedMethodsFromLastCompletedRun": 18,
+  "lastCompletedCandidate": "consolidated289",
+  "lastCompletedReportSha256": "550acbe1337fd1e824e86343054d1755f4ac09d028cbf0e1162c0853e72c0472",
+  "fullGameComplete": false,
+  "sourceIntegrationComplete": false,
+  "formalSdkPromoted": false,
+  "formalGameBaseline": "f1c60ec2f6c5e84c25fa6ac0ddc9fdca3ddb5bd5",
+  "previousRewindBaseline": "90c0ef4e8fc4fd3761737df9f8b485d3b5365080",
+  "canonicalCandidateSourceFiles": 317,
+  "changedSourceFilesInThisCheckpoint": 86,
+  "pendingCode": [
+    "29911 exact bounded pointer-Phi for108B memcpy: static evidence saved, implementation pending",
+    "30419 original7B prefix plus complete16B NativeArray header: implementation in progress"
+  ],
+  "alreadyPreparedDependencies": [
+    "OriginalZeroRanges Core/Analysis/Output internal136B field-zero helper",
+    "Original padding fields must accompany source projection"
+  ],
+  "userInstruction": "Complete all known repair candidates before any new build, Recover, fixture, Csc or Unity run."
+}

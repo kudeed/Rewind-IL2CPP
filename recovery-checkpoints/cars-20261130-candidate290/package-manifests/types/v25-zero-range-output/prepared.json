@@ -1,0 +1,36 @@
+{
+  "status": "prepared-not-executed",
+  "files": [
+    {
+      "path": "src/Rewind.Output/AssemblyEmitter.cs",
+      "basePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/src/Rewind.Output/AssemblyEmitter.cs",
+      "before": "01cded1b196ff4f5fe6ae8bd05b103bbc3cf2117986c3b67376b43d6fbbfc863",
+      "after": "2d6cc0bd6250ffedbd90c9e06402d66d0c8e3432c588dc6421effaf3036798d9",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v25-zero-range-output/AssemblyEmitter.cs.patch",
+      "patchSha256": "05db338a2e8f631496fbf50f51c701c9e94c43a04f94213efa3b524a81545146"
+    },
+    {
+      "path": "src/Rewind.Output/AssemblyEmitter.OriginalZeroRanges.cs",
+      "before": null,
+      "after": "d4a581d0b093786171b7d8049be1e703873d8c983750d2b4b349b007e572ce31"
+    }
+  ],
+  "requiredCore": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v21-original-zero-registry/overlay/src/Rewind.Core/Model/OriginalZeroRanges.cs",
+    "sha256": "d870330cbef03afa36b5e35911d24fa23b1336c0f481d052b705df414149246d"
+  },
+  "interface": [
+    "OriginalZeroRanges.TryGet(model,MethodDef,out OriginalZeroRangeInfo?)",
+    "info.Validate(new LayoutCalculator(model))",
+    "AssemblyEmitter.ZeroRangeDependencies: IReadOnlyList<ZeroRangeDependency>"
+  ],
+  "scope": [
+    "No original metadata MethodDef list mutation",
+    "Synthetic method lazy creation occurs only for same-model registered validated certificate",
+    "Internal static void(ref original non-generic owner); each exact original field emitted as ldarg.0/ldflda/initobj; ret",
+    "All private field accesses remain inside original owner; no absolute managed layout address or exposing private fields",
+    "Dependency records original owner, field identity/native offset/type/size and explicit source declaration required",
+    "Existing imported methods unchanged; unknown unregistered methods still fail"
+  ],
+  "execution": "none; root-only future consolidated execution"
+}

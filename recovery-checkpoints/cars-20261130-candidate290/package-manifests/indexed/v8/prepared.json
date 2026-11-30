@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "status": "prepared-frozen-not-executed",
+  "stage": "indexed/v8-nullable-allocation-and-native-spill-lifetimes",
+  "requires": [
+    {
+      "stage": "indexed/v5",
+      "reason": "29436 original 48B outgoing call reservation remains separately proved and removed from VLA negative-use closure"
+    }
+  ],
+  "replacements": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+      "before": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated287/src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+        "sha256": "258602ffb2b60eb41db39531a9480c5570bb77a86e1d4f4eafef38e2dbec7a8c",
+        "bytes": 14765
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v8/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+        "sha256": "d87b6779c5a2dd216769c024d2ae3ac12eb938551d6331e6a4f57338d5990af5",
+        "bytes": 15731
+      },
+      "patch": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v8/nullable-native-spills.patch",
+        "sha256": "ce9e46e04c6b82c37b6e638e838b55704c555ed5a75c0ba99c4c9254a0a1619d",
+        "bytes": 9117
+      }
+    }
+  ],
+  "newFiles": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v8/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativePointerSpillUses.cs",
+      "sha256": "456e2a6d6f88cece19fb21f3d90ad0441844b2356c0ba943f0c8373c333ec78f",
+      "bytes": 9064
+    }
+  ],
+  "evidence": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v8/native-pointer-spills-evidence.json",
+    "sha256": "9018d90df240901feeaef72ba1def26914c17f0a5f7b58e6758509a64b03b1b1",
+    "bytes": 9938
+  },
+  "targets": [
+    29436
+  ],
+  "preservedAffected": [
+    30083
+  ],
+  "sharedUnchanged": [
+    "HirBuilder.Spills.cs",
+    "HirBuilder.Values.cs",
+    "PackedIndexSpillValue EH guard",
+    "original NativeStackAllocationCount A64 exact proof"
+  ],
+  "review": {
+    "authorStatic": true,
+    "peer": "requested narrow read-only review; no test claimed",
+    "build": false,
+    "fixture": false,
+    "recover": false
+  },
+  "executionOwner": "root"
+}

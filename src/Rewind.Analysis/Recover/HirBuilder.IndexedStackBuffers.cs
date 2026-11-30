@@ -73,7 +73,13 @@ public sealed partial class HirBuilder
                             slot.Kind == ArgSlotKind.Stack ? slot.Index + _fn.Regs.FirstStackPosition : -1;
                         // Calls on typed locals keep the ordinary struct route. This
                         // rule is deliberately restricted to pointer/native consumers.
-                        if (position < 0 || ReferenceParameterAt(info, position)) { safe = false; break; }
+                        if (position < 0 || ReferenceParameterAt(info, position) &&
+                            !IsExactByteReferenceArgument(info, position))
+                        {
+                            if (position >= 0) NoteIndexedBufferReuse(start, size, node, handed);
+                            safe = false;
+                            break;
+                        }
                     }
                     if (!safe) break;
                 }
@@ -167,7 +173,23 @@ public sealed partial class HirBuilder
     {
         if (parts.BaseSem is not SFrame frame || parts.Scale < 0) return null;
         long offset = (long)frame.Offset + parts.Offset;
-        if (offset < int.MinValue || offset > int.MaxValue || BufferAddress((int)offset) is not { } pointer) return null;
+        if (offset < int.MinValue || offset > int.MaxValue) return null;
+        HExpr? pointer = BufferAddress((int)offset);
+        if (pointer == null && parts.Index != null)
+        {
+            // The reverse walk of an existing raw allocation may start at its
+            // legal one-past endpoint. Keep the original byte index unchanged;
+            // this does not create a new allocation or enlarge its extent.
+            var ending = _stackBuffers.Where(pair => (long)pair.Key + pair.Value.Size == offset).ToArray();
+            if (ending.Length == 1)
+            {
+                var buffer = ending[0].Value;
+                pointer = new HBinary(HBinaryOp.Add,
+                    new HLocal(buffer.Pointer) { Type = buffer.Pointer.Type },
+                    new HConst(buffer.Size, _int)) { Type = buffer.Pointer.Type };
+            }
+        }
+        if (pointer == null) return null;
         if (parts.Index == null) return pointer;
         HExpr index = new HConv(HConvKind.I8, Value(parts.Index)) { Type = _long };
         if (parts.Scale != 1) index = new HBinary(HBinaryOp.Mul, index, new HConst(parts.Scale, _long)) { Type = _long };

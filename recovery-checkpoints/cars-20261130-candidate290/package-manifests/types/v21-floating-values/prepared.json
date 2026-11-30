@@ -1,0 +1,49 @@
+{
+  "status": "prepared-not-executed",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentedFrameStores.cs",
+      "before": "c02bd9dc281043299fd69523bf1cbfe94d29f70f43934c3678c47c4d5c589643",
+      "after": "365eb2031eae8b8fcca5ccd2b86db42da381174cad900247e7905e864f4daa35",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v21-floating-values/HirBuilder.FragmentedFrameStores.cs.patch",
+      "patchSha256": "32f9fc4409a05edbe098366d2f081e3b7fc7f81ea18def7f2dad7ac2805bc2c4"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ClosedParkedPointerPhis.cs",
+      "before": "f583188f644583750bd14c5cc0917e07dc44aad221bcf63adc58912885ab48ce",
+      "after": "c4af4294b0a29e40067da0a0df02ef7e4004af355b07a626a9ed2dea37eea464",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v21-floating-values/HirBuilder.ClosedParkedPointerPhis.cs.patch",
+      "patchSha256": "8a4e756b1ec15d97d50411ac1b0a9a236e8c59b74ceff5b15a8db41cebc5bcfc"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FloatingValueOrigins.cs",
+      "before": null,
+      "after": "90cd5a374c6d3568aa34816df7d8c34a9a530084f254efc04f1da53fededf5d9"
+    }
+  ],
+  "evidence": {
+    "capture": "/var/tmp/cars-work/cars-recovery-20261130-consolidated289/native/29431.same-recovery201.json.gz",
+    "sha256": "0cf354eb64b33d7dc6fc5bf16dac3aeab6ade316154a283ed9c513511962da1d",
+    "method": 29431,
+    "allRejectedNativeCalls": [
+      1677,
+      3762,
+      11226,
+      11548,
+      13849,
+      14215,
+      14580,
+      14778,
+      15149
+    ],
+    "knownAbi": "FloatAggregate single float lanes (including exact 8B outgoing-stack pairs)",
+    "scope": "callee ABI consumers of original values only; not any int64/byref/address use"
+  },
+  "proof": [
+    "actual chosen closed ABI, unique exact HFA parameter carrier slot; no method/type-name exemptions",
+    "known single-float/HFA return lane ends value dependency; exact ReturnKind/count/size/register",
+    "reuse scalar-origin walker: loads yield their value; original SP arithmetic and SP-based value construction still rejected",
+    "unknown 64bit/ref call inputs retain prior strong address proof; no original load/store/call removed"
+  ],
+  "execution": "none"
+}

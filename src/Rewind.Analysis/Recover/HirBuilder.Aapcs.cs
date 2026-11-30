@@ -225,9 +225,13 @@ public sealed partial class HirBuilder
     // One whole reference/pointer occupies this word. Keep its semantic type so
     // address recovery can see it; packing it into SParts hides its pointer base.
     // Partial fields and multiple fields remain byte parts, preserving their bits.
-    private static Sem StructWord(List<Part>? leaves, int size)
+    private Sem StructWord(List<Part>? leaves, int size)
     {
         if (leaves == null) return SJunk.Instance;
+        // ABI transport bypasses Load: preserve the same proven Span element
+        // reference when its complete eight-byte field occupies one register.
+        if (size == 8 && leaves is [{ Offset: 0, Size: 8, Value: var spanField }] &&
+            SpanDataReference(spanField) is { } spanReference) return new SVal(spanReference);
         if (leaves is [{ Offset: 0, Size: var width, Value: var value }] && width == size &&
             (IsReference(value.Type) || value.Type is PointerSig or ByRefSig))
             return new SVal(value);

@@ -28,6 +28,22 @@ public sealed class MethodPipeline
     private readonly IMachineLifter _lifter;
     private readonly Normalizer _normalizer;
 
+    // A block-level try gate can start before the first protected native call.
+    // Absence of a table entry is not evidence: require one exact original
+    // Itanium call-site entry explicitly carrying no landing pad or action.
+    private bool OutsideNativeCatch(Function fn, Node call)
+    {
+        if (_program.Model.Image is not Rewind.Binary.ElfImage image ||
+            image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            call is not { Op: Op.Call, Addr: > 0, Aux: CallInfo { Intrinsic: null, NoReturn: false } } ||
+            !image.IsMapped(call.Addr, 4) ||
+            !Rewind.Analysis.Arm64.A64Decoder.Decode(image.U32(call.Addr), call.Addr).IsCall ||
+            image.ExceptionTableOf(fn.Address) is not { } table)
+            return false;
+        var sites = table.CallSites.Where(site => call.Addr >= site.Start && call.Addr < site.End).ToArray();
+        return sites.Length == 1 && sites[0].LandingPad == 0 && sites[0].Action == 0;
+    }
+
     public MethodPipeline(ProgramAnalysis program) : this(program, forAccessors: false)
     {
     }
@@ -376,7 +392,7 @@ public sealed class MethodPipeline
             nativePrefix = NativeTryPrefix.Run(fn, originalTable.CallSites);
         // (Landing pads: only calls raise exceptions, so what a try statement stores before its first call is
         // stored before it.)
-        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn);
+        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn, call => OutsideNativeCatch(fn, call));
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
         if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64) AlignedStackAddresses.Run(fn);
@@ -471,7 +487,7 @@ public sealed class MethodPipeline
         }
         // Promoted registers and folded constants can expose a stack-only
         // initialization prefix that was obscured in the first prologue pass.
-        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null && TryPrologues.Run(fn))
+        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null && TryPrologues.Run(fn, call => OutsideNativeCatch(fn, call)))
         {
             normalization.ReceiverNotes.Add("late try prologue: stack-only prefix before first throwing operation");
             _normalizer.Cleanup(fn);
@@ -1032,9 +1048,19 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
-        // Leave already representable methods alone. A paired induction is needed only
-        // after typed recovery has exposed an address or array-index mismatch.
-        int affineOffsets = result.Problems.Any(p => p.Contains("array index scale", StringComparison.Ordinal) ||
+        if (result.Problems.Count != 0 && NativeCallScratch.Run(_program, lifted.Function,
+            nativeScratchCall => builder.ChosenCalls.TryGetValue(nativeScratchCall, out var selected) && selected.Shift == 0
+                ? selected.Abi : null) is > 0 and var callScratch)
+        {
+            lifted.Normalization.ReceiverNotes.Add($"balanced native outgoing-call reservations represented as distinct frame objects: {callScratch}");
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // Typed lifetime conflicts can also be hidden behind an exact paired
+        // pointer induction. Reuse the same modular identity proof before the
+        // bounded pointee and lifetime analyses; no address or range is guessed.
+        int affineOffsets = builder.FrameConflicts.Count != 0 || result.Problems.Any(p =>
+            p.Contains("array index scale", StringComparison.Ordinal) ||
             p.StartsWith("address computation:", StringComparison.Ordinal)) ? AffineLoopOffsets.Run(lifted.Function) : 0;
         if (affineOffsets != 0)
         {
@@ -1074,6 +1100,34 @@ public sealed class MethodPipeline
             _normalizer.Cleanup(lifted.Function);
             (builder, result) = BuildRounds(lifted);
         }
+        // A reference already captured at its original read can be parked in
+        // a private cell later reused for scalar bits. Reuse the full reaching
+        // proof before physical lifetime splitting or address-origin recovery.
+        if (builder.RecoverMaterializedReferenceSpills() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // A private counter slot may hide an already guarded SSA value. Its
+        // complete reaching-store/alias proof runs before address-range proofs.
+        if (builder.RecoverGuardedScalarSpills() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // A compiler spill can hide the original TPIDR base until typed call
+        // footprints are available. Rebuild only after exact alias proof and the
+        // existing TLS-read fold actually change the original IR.
+        if (builder.FoldProvenStackGuardAliases() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        if (builder.RecoverClosedParkedPointerPhis() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
         // Stack memory that reads as two different things is usually a slot the compiler reused: give each
         // lifetime its own memory and build again.
         // (Separating one pair of lifetimes can show the next - a temporary that serves as the result of one
@@ -1088,10 +1142,15 @@ public sealed class MethodPipeline
             problem.StartsWith("Frame value used as data", StringComparison.Ordinal) ||
             problem.Contains("address without a typed base", StringComparison.Ordinal) ||
             problem.Contains("indexed stack access", StringComparison.Ordinal) ||
+            problem.StartsWith("struct receiver location not recovered on ", StringComparison.Ordinal) ||
             problem == "runtime helper StackCheckFail not translated");
         for (int round = 0; round < 3 && NeedsStackRecovery(); round++)
         {
             ParkedAddresses.Canonicalize(fn);
+            // Splitting introduces explicit constants/stack aliases. Move the
+            // same proven non-throwing try prefix before resolving parked refs.
+            bool prologuesChanged = Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null &&
+                TryPrologues.Run(fn, call => OutsideNativeCatch(fn, call));
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
             int Extent(Node call, int input)
@@ -1115,9 +1174,9 @@ public sealed class MethodPipeline
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts);
             // A changed park or lifetime needs its own fresh typed build before
             // the runtime-value certificate may be consulted.
-            var runtimeFrameUses = !parksChanged && split <= 0
+            var runtimeFrameUses = !prologuesChanged && !parksChanged && split <= 0
                 ? current.ProvenRuntimeFrameUses() : new Dictionary<(Node, int), int>();
-            if (!parksChanged && split <= 0 && runtimeFrameUses.Count == 0) break;
+            if (!prologuesChanged && !parksChanged && split <= 0 && runtimeFrameUses.Count == 0) break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
             ParkedAddresses.Canonicalize(fn);
             lifted.Frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, after, current), StackArguments(lifted.Abi, fn.Regs),
@@ -1166,6 +1225,10 @@ public sealed class MethodPipeline
         ListAppendFolding.Run(result, _program.Model.Sigs, _program.Model.Image);
         ListClearFolding.Run(result, _program.Model.Sigs);
         ListValueClearFolding.Run(result, _program.Model.Sigs, new LayoutCalculator(_program.Model));
+        // Folding can introduce an exact closed-struct setter from a native
+        // packed store. Connect its original two word lanes only after those
+        // calls exist, before the final cleanup and frame validation.
+        builder.RebuildPackedCallArguments(result);
         // A temporary used only by a copy that has since become a typed struct
         // assignment is no surviving frame view. Validate all remaining views;
         // never carry a diagnostic about a removed local into the final body.

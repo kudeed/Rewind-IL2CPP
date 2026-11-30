@@ -1,0 +1,27 @@
+{
+  "preparedOnly": true,
+  "executed": false,
+  "targets": [
+    28748
+  ],
+  "requires": [
+    "control/v17-composite-owner-copies",
+    "memory/v21-trailing-padding"
+  ],
+  "files": [
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v19-composite-scalar-padding/overlay/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "beforeSha256": "b193026ab40d0d9b758c4ebb37bd98b8e9f7fca1d00c283544276634ea35ea0f",
+      "sha256": "40a7461bc417ac4339db0f977eae1c89516819e81a802b408c8bbc4b438a09c7"
+    },
+    {
+      "relativePath": "src/Rewind.Analysis/Recover/HirBuilder.OriginalPaddingStores.cs",
+      "overlay": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v19-composite-scalar-padding/overlay/src/Rewind.Analysis/Recover/HirBuilder.OriginalPaddingStores.cs",
+      "beforeSha256": "697a1a21bd2a585f65c433c394ba85b49bbf0dd16420edc5d7ad92d8120ce930",
+      "sha256": "4261f202850ae9b116243c71b926852b7c3f38c359146d5182fa9c15c0de9d51"
+    }
+  ],
+  "evidence": "Static peer review found scalar companions outside whole Nullable snapshots must not be dropped by PInternal or sparse PParts. Actual GLB copy includes normalized bool plus3 padding and final4-byte tail padding in original AccessorDef. Every captured scalar byte is now assigned to a complete nonoverlapping original scalar field or layout-certified original padding backing. No zero synthesized.",
+  "accepted": false
+}
