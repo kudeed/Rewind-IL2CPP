@@ -1,3 +1,4 @@
+using Rewind.Analysis.Hir;
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
