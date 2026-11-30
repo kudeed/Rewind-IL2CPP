@@ -112,7 +112,7 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         if (p.Root is not HField || !ReferenceType(p.Root.Type) || p.RootOffset != 0 ||
             p.NativeRoot is not { Op: Op.Load, In.Length: 1, Aux: null } ||
             !ReferenceEquals(p.NativeRoot.Block, load.Block) || !ReferenceEquals(load.Block, block) ||
-            p.NativeRoot.Addr != load.Pc || !ReferenceEquals(p.NativeRoot.In, load.Inputs) ||
+            p.NativeRoot.Addr == 0 || p.NativeRoot.Addr != load.Pc || !ReferenceEquals(p.NativeRoot.In, load.Inputs) ||
             !ReferenceEquals(p.NativeRoot.In[0], load.Address) ||
             load.Address is not { Type: VT.I64, Dead: false }) return false;
         int loaded = block.Nodes.IndexOf(p.NativeRoot), stored = block.Nodes.IndexOf(p.Store);
@@ -304,7 +304,7 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         {
             if (root.Dead || root.Type != VT.I64) return false;
             if (root.Op is not (Op.Add or Op.Sub))
-                return root is { Op: Op.Load, In.Length: 1, Aux: null, Block: not null } &&
+                return root is { Op: Op.Load, In.Length: 1, Aux: null, Block: not null } && root.Addr != 0 &&
                     root.In[0] is { Type: VT.I64, Dead: false };
             if (root.In.Length != 2 || root.In[1] is not { Op: Op.Const, Dead: false, Type: VT.I64, In.Length: 0 } value)
                 return false;

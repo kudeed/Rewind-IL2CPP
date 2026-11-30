@@ -83,6 +83,7 @@ internal static class RetainedReferenceStoreCases
             f.Old.Block.Nodes.Insert(f.Old.Block.Nodes.IndexOf(f.Old.Call), f.Old.NativeRoot);
         }, false, "nested");
         Reject("loaded receiver native PC remains exact", f => f.Old.NativeRoot.Addr += 4, false, "nested");
+        Reject("loaded receiver requires an original native PC", f => f.Old.NativeRoot.Addr = 0, true, "nested");
         Reject("loaded receiver source address remains exact", f =>
             f.Old.NativeRoot.In[0] = f.Old.Constant(0x8000), false, "nested");
         Reject("loaded receiver input array remains exact", f =>
