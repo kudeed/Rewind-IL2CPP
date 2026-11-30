@@ -41,7 +41,7 @@ internal static partial class BurstAotBindings
                 populate[i].Mode == A64Mode.Offset && populate[i].Imm == (long)(source.ArenaCursor & 4095) &&
                 !Bind(populate, source.ArenaCursor, i)) return false;
 
-        if (Body(image, At(source.HeapConstructor)[54].Target, UnityHeapInitialize) is not { } heapInit ||
+        if (AllocatorBody(image, At(source.HeapConstructor)[54].Target, UnityHeapInitialize) is not { } heapInit ||
             !Bind(heapInit, source.Singleton, 4)) return false;
         source.Owners[heapInit[0].Address] = heapInit;
 
