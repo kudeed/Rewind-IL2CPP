@@ -65,15 +65,50 @@ public sealed partial class HirBuilder
     private readonly Dictionary<ulong, Function?> _unusedArgumentBodies = [];
     private readonly Dictionary<(ulong Address, int Offset, int Size), bool> _unusedStackArguments = [];
 
+    // Stack promotion names a never-written private frame cell with an entry Param too. It is
+    // distinct from an incoming ABI argument: its complete byte range is below the entry SP,
+    // its node is the one canonical StackParams entry and no managed or held meaning exists.
+    // This only admits a candidate to the full callee proof below; a negative offset proves no
+    // argument unused, and a real captured value is never changed by this entry check.
+    private bool UnboundPrivateStackArgument(Node call, AbiParam parameter, Node value)
+    {
+        if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !_abi.Known || _abi.UsesFullGenericSharing ||
+            value is not { Op: Op.Param, Dead: false, Block: null, Aux: null, In.Length: 0 } ||
+            !value.Type.IsInt() || value.Type.Bytes() is not (1 or 2 or 4 or 8) ||
+            value.Type.Bytes() < parameter.Size || value.Imm < Function.StackParamBase + int.MinValue ||
+            value.Imm >= Function.StackParamBase || _fn.Params.Values.Any(node => ReferenceEquals(node, value)) ||
+            Held(value) || _lookedAt.ContainsKey(value) || _materialize.Contains(value) ||
+            _sem.TryGetValue(value, out Sem? meaning) && !ReferenceEquals(meaning, SJunk.Instance)) return false;
+        int offset = (int)(value.Imm - Function.StackParamBase);
+        long end = (long)offset + value.Type.Bytes();
+        if (end > 0 || !_fn.StackParams.TryGetValue(offset, out Node? entry) || !ReferenceEquals(entry, value) ||
+            _fn.StackParams.Count(pair => ReferenceEquals(pair.Value, value)) != 1) return false;
+        foreach (AbiParam own in _abi.Params)
+        {
+            if (!_fn.Regs.IsStackPosition(own.Position)) continue;
+            if (own.Count < 1 || own.Size < 0) return false;
+            long start = _fn.Regs.StackArgBase + 8L * (own.Position - _fn.Regs.FirstStackPosition);
+            long extent = Math.Max(8L, (Math.Max((long)own.Size, 8L * own.Count) + 7) & ~7L);
+            if (offset < start + extent && start < end) return false;
+        }
+        if (call.Aux is not CallInfo info || info.Slots.Count != call.In.Length) return false;
+        var slot = new ArgSlot(ArgSlotKind.Stack, _fn.Regs.StackSlotOf(parameter.Position));
+        int index = info.Slots.IndexOf(slot);
+        return index >= 0 && info.Slots.Count(candidate => candidate == slot) == 1 &&
+            ReferenceEquals(call.In[index], value);
+    }
+
     private HExpr? UnusedStackArgument(Node call, MethodDef method, MethodAbi abi, AbiParam parameter, Node? value)
     {
-        // Supply a managed argument only when the compiler kept no value and the exact closed native
-        // callee cannot observe it. Never replace an existing value, a byref, an aggregate or a context.
+        // Supply a managed argument only when the compiler kept no value (including a canonical
+        // unwritten private stack cell) and the exact closed native callee cannot observe it.
+        // Keep real values, byrefs, aggregates and contexts. The byte-read/escape proof is unchanged.
         if (_m.Image.Arch != CpuArch.Arm64 || _m.Image.Format != ImageFormat.Elf || !abi.Known ||
             abi.UsesFullGenericSharing || parameter.Role != ParamRole.Argument || parameter.Pass != PassKind.Integer ||
             parameter.Count != 1 || !_fn.Regs.IsStackPosition(parameter.Position) || parameter.Type is not { } type ||
             PackedIntegerWidth(type) != parameter.Size * 8 || parameter.Size is not (1 or 2 or 4 or 8) ||
-            value != null && value.Op != Op.Undef || method.Address == 0 || method.IsVirtual ||
+            value != null && value.Op != Op.Undef && !UnboundPrivateStackArgument(call, parameter, value) ||
+            method.Address == 0 || method.IsVirtual ||
             (method.Flags & MethodDef.Abstract) != 0 || method.GenericParameters.Length != 0 ||
             method.DeclaringType.GenericParameters.Length != 0 || !UnusedReceiverProof.ClosedSignature(method.ReturnType) ||
             method.Parameters.Any(p => !UnusedReceiverProof.ClosedSignature(p.Type)) ||
