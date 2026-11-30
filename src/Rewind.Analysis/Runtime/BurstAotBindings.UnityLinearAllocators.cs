@@ -8,12 +8,14 @@ internal static partial class BurstAotBindings
     // The caller supplies the independently proved runtime object domain: this outer allocator's
     // thread initializer, its exact backend vtable, and all setters of the returned private TLS key.
     // This method proves the complete non-null TLS path, not that TLS happens to be null.
-    // The request builder bounds every allocation (including growth/alignment/NUL) to 64 KiB.
+    // The request builder bounds every allocation (including growth/alignment/NUL) to 64 KiB
+    // and binds the actual ABI alignment; an arbitrary positive alignment is not sufficient.
     private static bool UnityLinearAllocatorPair(ElfImage image, ulong allocate, ulong reallocate,
-        ulong creator, ulong backendVtable, int maxAllocationBytes, out ulong tlsKeySlot)
+        ulong creator, ulong backendVtable, int maxAllocationBytes, int alignment, out ulong tlsKeySlot)
     {
         tlsKeySlot = 0;
-        if (maxAllocationBytes is < 1 or > 65536) return false;
+        if (maxAllocationBytes is < 1 or > 65536 || alignment is < 1 or > 65536 ||
+            (alignment & (alignment - 1)) != 0) return false;
         A64Instruction[]? alloc = Body(image, allocate, UnityTlsAllocate);
         A64Instruction[]? realloc = Body(image, reallocate, UnityTlsReallocate);
         A64Instruction[]? create = Body(image, creator, UnityCreateLinearAllocator);
