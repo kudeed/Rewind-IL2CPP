@@ -13,7 +13,7 @@ internal static partial class BurstAotBindings
     internal static bool UnityDynamicHeapAllocator(ElfImage image, ulong table,
         IReadOnlyCollection<ulong> trackerTables, int maximumBytes, int minimumPoolBytes)
     {
-        if (!UnityHeapRequestBound(maximumBytes, minimumPoolBytes) ||
+        if (!UnityAllocatorSelfTryFree(image, table) || !UnityHeapRequestBound(maximumBytes, minimumPoolBytes) ||
             trackerTables.Count == 0 || trackerTables.Count > 16 ||
             trackerTables.Distinct().Count() != trackerTables.Count) return false;
         ulong[] roots = trackerTables.Where(t => UnityRootRegionTracker(image, t)).ToArray();

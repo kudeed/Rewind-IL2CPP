@@ -109,7 +109,7 @@ internal static partial class BurstAotBindings
     // is needed here. The normal manager's disabled-allocation instance has threshold zero.
     internal static bool UnityGuardPageAllocator(ElfImage image, ulong table)
     {
-        if (!AllocatorSlot(image, table, 16, out ulong allocate) ||
+        if (!UnityAllocatorSelfTryFree(image, table) || !AllocatorSlot(image, table, 16, out ulong allocate) ||
             !AllocatorSlot(image, table, 24, out ulong reallocate) ||
             !AllocatorSlot(image, table, 32, out ulong release) ||
             !AllocatorSlot(image, table, 48, out ulong contains) ||
