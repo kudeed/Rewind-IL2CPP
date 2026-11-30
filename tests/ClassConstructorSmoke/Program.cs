@@ -56,7 +56,8 @@ internal static class Program
         Reject("public alias cannot be an arbitrary code prefix", m => m.Extent(Api, 8));
         Reject("public alias may not return instead of forwarding", m => m.Word(Api, 0xD65F03C0));
         Reject("missing complete implementation", m => m.FunctionTable.RemoveAll(f => f.Start == Core));
-        Reject("invalid implementation decode", m => m.Word(Core, 0));
+        // Zero is a decoded UDF, not Invalid; this unallocated primary class stays Invalid.
+        Reject("invalid implementation decode", m => m.Word(Core, 0x02000000));
         Reject("conflicting wrapper extent", m => m.FunctionTable.Add(new FunctionRange(Wrapper, Wrapper + 12, 0)));
         Reject("chained wrapper extent", m => m.FunctionTable.Add(new FunctionRange(Wrapper, Wrapper + 16, 0, true)));
         Reject("interior wrapper entry", m => m.Symbols[Wrapper + 4] = "interior");
