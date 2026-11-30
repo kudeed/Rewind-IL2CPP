@@ -225,12 +225,26 @@ internal static class WiderGetterTypeCases
             f.Mode + ": concrete local declaration is preserved");
         if (gap)
         {
-            Check(Calls(f.Getter.Name) == 0 && Calls("Opaque") == 1 &&
-                !instructions.Any(i => i.OpCode.Code is Code.Ldfld or Code.Castclass or Code.Isinst),
-                f.Mode + ": no inaccessible field, virtual getter, or unproved cast escapes into emitted IL");
-            var marker = (GenericInstanceMethod)instructions.Single(i => i.Operand is GenericInstanceMethod m && m.Name == "Opaque").Operand;
-            Check(marker.GenericArguments.Single().FullName == concrete.FullName,
-                f.Mode + ": the marker has the exact nested concrete result type");
+            Check(Calls(f.Getter.Name) == 0 && Calls("Opaque") == 0 && Calls("Effect") == 1 &&
+                !instructions.Any(i => i.OpCode.Code is Code.Ldfld or Code.Castclass or Code.Isinst or Code.Initobj),
+                f.Mode + ": no inaccessible field, virtual getter, private generic marker, or unproved cast escapes into emitted IL");
+            Instruction effectCall = instructions.Single(i => i.Operand is MethodReference m && m.Name == "Effect");
+            var effect = (MethodReference)effectCall.Operand;
+            Check(effect is not GenericInstanceMethod && !effect.HasGenericParameters && !effect.HasThis &&
+                effect.ReturnType.FullName == "System.Void" && effect.Parameters.Count == 1 &&
+                effect.Parameters[0].ParameterType.FullName == "System.String" && effectCall.Next.OpCode.Code == Code.Ldnull,
+                f.Mode + ": non-generic throwing effect is followed only by the unreachable reference default");
+            MethodDefinition throwingEffect = module.Types.Single(t => t.Namespace == "" && t.Name == "__Rewind")
+                .Methods.Single(m => m.Name == "Effect");
+            Instruction[] effectBody = throwingEffect.Body.Instructions.ToArray();
+            Check(effectBody.Length == 3 && effectBody[0].OpCode.Code == Code.Ldarg_0 &&
+                effectBody[1].OpCode.Code == Code.Newobj && effectBody[1].Operand is MethodReference ctor &&
+                ctor.DeclaringType.FullName == "System.NotSupportedException" && effectBody[2].OpCode.Code == Code.Throw,
+                f.Mode + ": Effect constructs the expected exception and has no returning path");
+            int receiverAt = Array.FindIndex(instructions, i => i.Operand is MethodReference m && m.Name == "Receiver");
+            int afterAt = Array.FindIndex(instructions, i => i.Operand is MethodReference m && m.Name == "After");
+            Check(receiverAt < Array.IndexOf(instructions, effectCall) && Array.IndexOf(instructions, effectCall) < afterAt,
+                f.Mode + ": the stopping effect remains after receiver evaluation and before later effects");
         }
         else if (f.Mode == "accessible-backing")
             Check(Calls(f.Getter.Name) == 0 && Calls("Opaque") == 0 &&
@@ -258,7 +272,7 @@ internal static class WiderGetterTypeCases
                 opaque.Type = invalid;
                 string? refused = bodyEmitter.Emit(f.Caller, body);
                 Check(refused != null && refused.Contains("unproved_wider_getter_field_read", StringComparison.Ordinal),
-                    "unrepresentable marker generic argument is explicitly refused: " + invalid.DisplayName);
+                    "unrepresentable marker result type is explicitly refused: " + invalid.DisplayName);
                 Check(ReferenceEquals(probe.Body, savedBody), "refused marker cannot replace the prior valid body");
                 Check(module.Types.Count(t => t.Namespace == "" && t.Name == "__Rewind") == 1,
                     "refused emission reuses the module's one marker holder");

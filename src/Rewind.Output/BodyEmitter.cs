@@ -990,11 +990,29 @@ public sealed class BodyEmitter
                     return;
                 case HOpaque o:
                 {
-                    // A rejected accessor stays a typed gap only when Opaque<T> can represent
-                    // its result. Otherwise keep the method's explicit placeholder body.
-                    if (o.Text == "unproved_wider_getter_field_read" &&
-                        (o.Type == null || !OpaqueResultArgument(o.Type) || !OpenOnlyIn(o.Type, _method)))
-                        throw new CannotEmit("unproved_wider_getter_field_read has an unrepresentable marker result type");
+                    if (o.Text == "unproved_wider_getter_field_read")
+                    {
+                        TypeSig? result = o.Type;
+                        if (result == null || !OpaqueResultArgument(result) || !OpenOnlyIn(result, _method))
+                            throw new CannotEmit("unproved_wider_getter_field_read has an unrepresentable marker result type");
+                        EmitOpaqueOperands(o);
+                        _il.Emit(OpCodes.Ldstr, Describe(o));
+                        // A private nested result type is legal in a local, but not as a
+                        // MethodSpec argument on __Rewind.Opaque<T> from an outside caller.
+                        // Effect is non-generic and always throws after the original operands.
+                        _il.Emit(OpCodes.Call, _owner.MarkersFor(_module).Effect);
+                        // Unreachable continuation for the expression's evaluation-stack type.
+                        // Do not introduce initobj, a constructor, a cast or a private MethodSpec.
+                        if (result.IsValueType || result is GenericParamSig)
+                        {
+                            if (!_body.InitLocals) throw new CannotEmit("unproved_wider_getter_field_read requires initialized locals");
+                            var unused = new VariableDefinition(Ref(result));
+                            _body.Variables.Add(unused);
+                            _il.Emit(OpCodes.Ldloc, unused);
+                        }
+                        else _il.Emit(OpCodes.Ldnull);
+                        return;
+                    }
                     EmitOpaqueOperands(o);
                     TypeSig type = o.Type is { IsVoid: false } known ? known : _model.Sigs.Primitive(Il2CppTypeEnum.I4);
                     var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);
