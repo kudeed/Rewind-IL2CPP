@@ -85,8 +85,11 @@ public sealed partial class HirBuilder
         foreach (Node read in new[] { search.FunctionPointer, info }.OrderBy(n => _position[n]))
             Emit(new HEval(Value(read)), read.Addr);
 
+        int problemsBeforeInvocation = _h.Problems.Count;
         BuildCall(call, method, [], [], isVirtual: true, tail: false, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
+        if (_h.Problems.Count == problemsBeforeInvocation)
+            RecordTypedInterfaceFloatingSnapshot(call, method, abi);
         _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; " +
             (declaredReceiver ? "declared interface receiver; " : "") + "exact search and miss effect retained");
         return true;

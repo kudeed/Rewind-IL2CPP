@@ -948,6 +948,19 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        // Only a completed typed invocation proves which physical FP captures are not
+        // arguments. Remove pure snapshots, then rebuild so strict return-lane checks
+        // see the reduced use graph. An unanchored cycle remains an explicit gap.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_FP_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceFloatingSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceFloatingSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface FP snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
         // Use the already typed call choices to prove array cursor recovery.
         // Rebuild from SSA only after a complete bounded shape was recognized.
         if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&
