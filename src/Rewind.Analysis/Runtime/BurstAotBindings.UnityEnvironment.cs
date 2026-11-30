@@ -186,7 +186,18 @@ internal static partial class BurstAotBindings
         return true;
     }
 
-    private static bool UnityPrivateZeroScalars(ElfImage image, (ulong Address, int Size)[] scalars)
+    private static bool UnityPrivateZeroScalars(ElfImage image, (ulong Address, int Size)[] scalars) =>
+        UnityPrivateScalarStorage(image, scalars, null, true);
+
+    // Callers must authenticate each approved owner's complete original body and the roles of
+    // every operation receiving the cell's address or value. Merely listing a function address
+    // is insufficient. All other actual users, pointer initializers and exports remain rejected.
+    private static bool UnityPrivateScalarDomain(ElfImage image, (ulong Address, int Size)[] scalars,
+        Func<FunctionRange, bool> approveCompleteOwner) =>
+        UnityPrivateScalarStorage(image, scalars, approveCompleteOwner, false);
+
+    private static bool UnityPrivateScalarStorage(ElfImage image, (ulong Address, int Size)[] scalars,
+        Func<FunctionRange, bool>? approveCompleteOwner, bool requireZero)
     {
         bool Interior(ulong address)
         {
@@ -202,10 +213,11 @@ internal static partial class BurstAotBindings
             return false;
         }
         foreach (var scalar in scalars)
-            if (image.SectionAt(scalar.Address) is not { Flags: var flags } section ||
-                (flags & SectionFlags.ZeroFill) == 0 || !section.IsWritable ||
-                !image.TrySpan(scalar.Address, scalar.Size, out var initial) || initial.IndexOfAnyExcept((byte)0) >= 0 ||
+            if (scalar.Size <= 0 || scalar.Address > ulong.MaxValue - (uint)scalar.Size ||
+                image.SectionAt(scalar.Address) is not { IsWritable: true } section ||
+                !image.TrySpan(scalar.Address, scalar.Size, out var initial) ||
                 scalar.Address + (uint)scalar.Size > section.End ||
+                requireZero && ((section.Flags & SectionFlags.ZeroFill) == 0 || initial.IndexOfAnyExcept((byte)0) >= 0) ||
                 image.Exports.Values.Any(Interior) || image.ImportSlots.Keys.Any(Interior) ||
                 image.SlotSymbols.Keys.Any(Interior)) return false;
         // ELF relocations have already been applied in this immutable image. An exported address,
@@ -228,7 +240,9 @@ internal static partial class BurstAotBindings
                 A64Instruction instruction = A64Decoder.Decode(image.U32(at), at);
                 if (instruction.Op == A64Op.LdrLit && Overlap(instruction.Target, instruction.Size))
                 {
-                    if (instruction.Target == 0 || instruction.Size == 0) return false;
+                    if (instruction.Target == 0 || instruction.Size == 0 ||
+                        approveCompleteOwner != null &&
+                        !UnityApproveScalarOwnerAt(image, instruction.Address, approveCompleteOwner)) return false;
                     continue; // a literal load observes bytes; it does not publish their address
                 }
                 // Inspect every PC-relative origin, including a different page whose later
@@ -241,7 +255,7 @@ internal static partial class BurstAotBindings
         {
             int before = enclosing.Count;
             foreach (A64Instruction root in roots)
-                if (!UnityScalarAddressUses(image, root, scalars, enclosing)) return false;
+                if (!UnityScalarAddressUses(image, root, scalars, enclosing, approveCompleteOwner)) return false;
             // If actual accesses identified an enclosing object, its exported base/interior may
             // no longer be dismissed as an independently addressed neighbouring global.
             bool ExposesObject(ulong address)
@@ -268,13 +282,27 @@ internal static partial class BurstAotBindings
         return false;
     }
 
+    private static bool UnityApproveScalarOwnerAt(ElfImage image, ulong pc,
+        Func<FunctionRange, bool> approveCompleteOwner)
+    {
+        int lo = 0, hi = image.FunctionTable.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (image.FunctionTable[mid].Start <= pc) lo = mid + 1; else hi = mid;
+        }
+        return lo != 0 && image.FunctionTable[lo - 1].End > pc &&
+            approveCompleteOwner(image.FunctionTable[lo - 1]);
+    }
+
     // This is the same valid-native-object model used for other fixed storage proofs: an
     // independently addressed neighbouring global is not a legal alias obtained by arbitrary
     // out-of-bounds arithmetic, reflection or corruption. Actual address formation into a scalar,
     // including constant derivatives of another base, remains tracked; unknown scalar/page
     // arithmetic, stores, exported pointers and indirect control flow are rejected.
     private static bool UnityScalarAddressUses(ElfImage image, A64Instruction seed,
-        (ulong Address, int Size)[] scalars, HashSet<(ulong Start, ulong End)> enclosing)
+        (ulong Address, int Size)[] scalars, HashSet<(ulong Start, ulong End)> enclosing,
+        Func<FunctionRange, bool>? approveCompleteOwner)
     {
         bool Interior(ulong address)
         {
@@ -328,6 +356,11 @@ internal static partial class BurstAotBindings
             byte register = state.Register;
             ulong value = state.Value;
             bool sensitive = Sensitive(value);
+            if (approveCompleteOwner != null && Interior(value))
+            {
+                if (!approveCompleteOwner(range)) return false;
+                continue; // The complete approved body accounts for every use of this exact cell.
+            }
             void Next(byte r, ulong v)
             {
                 // A live value at an unterminated range end is not silently discarded.
@@ -403,6 +436,11 @@ internal static partial class BurstAotBindings
                     A64Op.Ldxp or A64Op.Stxp or A64Op.Ldaxp or A64Op.Stlxp or A64Op.Cas or A64Op.Casp or
                     A64Op.Swp or A64Op.LdAdd or A64Op.LdClr or A64Op.LdEor or A64Op.LdSet or
                     A64Op.LdSmax or A64Op.LdSmin or A64Op.LdUmax or A64Op.LdUmin:
+                    if (approveCompleteOwner != null && op.Rn == register && Overlap(value, UnityAtomicBytes(op)))
+                    {
+                        if (!approveCompleteOwner(range)) return false;
+                        continue;
+                    }
                     if (op.Rn == register && UnityAtomicStores(op) && Overlap(value, UnityAtomicBytes(op)) ||
                         sensitive && UnityAtomicReads(op, register)) return false;
                     if (!UnityCoreWrites(op, register)) Original();
@@ -410,6 +448,11 @@ internal static partial class BurstAotBindings
                 case A64Op.Ld1Lane or A64Op.St1Lane or A64Op.Ld1R:
                     if (op.Rn == register)
                     {
+                        if (approveCompleteOwner != null && Overlap(value, op.ElemSize))
+                        {
+                            if (!approveCompleteOwner(range)) return false;
+                            continue;
+                        }
                         if (op.Op == A64Op.St1Lane && Overlap(value, op.ElemSize)) return false;
                         if (op.Mode == A64Mode.PostIndex)
                         {
@@ -439,13 +482,19 @@ internal static partial class BurstAotBindings
                             int bytes = op.Size * (pair ? 2 : 1);
                             if (Overlap(at, bytes))
                             {
-                                if (!load || op.Mode != A64Mode.Offset || bytes <= 0) return false;
+                                if (bytes <= 0 || approveCompleteOwner == null && (!load || op.Mode != A64Mode.Offset))
+                                    return false;
                                 if (!Interior(value) && !scalars.Any(s => (s.Address & ~4095UL) == value))
                                 {
                                     ulong first = Math.Min(value, at);
                                     ulong last = Math.Max(value + 1, at + (uint)bytes);
                                     if (last - first > 65536) return false;
                                     enclosing.Add((first, last));
+                                }
+                                if (approveCompleteOwner != null)
+                                {
+                                    if (!approveCompleteOwner(range)) return false;
+                                    continue;
                                 }
                             }
                             if (op.Mode is A64Mode.PreIndex or A64Mode.PostIndex)
