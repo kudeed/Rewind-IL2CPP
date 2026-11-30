@@ -156,8 +156,26 @@ public sealed partial class HirBuilder
         return _position.TryGetValue(definition, out int before) && _position.TryGetValue(use, out int after) && before < after;
     }
 
-    private static bool? DependsOnReference(Node use, Node definition)
+    // An emitted phi local owns the current incoming value. Traversing its backedge expressions
+    // would confuse a later iteration's definition with a dependency of the current cached value.
+    // Only the planner's exact, still-current local is a barrier; unresolved/aliased meanings keep
+    // the original conservative walk and dominance checks.
+    private bool OwnsReferencePhiValue(Node node)
     {
+        if (node.Op != Op.Phi || node.Dead || node.Block is not { } block ||
+            !block.Phis.Contains(node) || node.In.Length == 0 || node.In.Length != block.Preds.Count ||
+            node.In.Any(input => input.Type != node.Type) ||
+            !_cfg.IsReachable(block) || !_phiVar.TryGetValue(node, out HVar? variable) ||
+            variable.AddressTaken || Held(node) ||
+            !_phiOfVar.TryGetValue(variable, out Node? owner) || !ReferenceEquals(owner, node) ||
+            !_sem.TryGetValue(node, out Sem? meaning) || meaning is not SVal { Expr: HLocal local }) return false;
+        return ReferenceEquals(local.Variable, variable) && ReferenceEquals(local.Type, variable.Type);
+    }
+
+    private bool? DependsOnReference(Node use, Node definition)
+    {
+        if (ReferenceEquals(use, definition)) return true;
+        if (OwnsReferencePhiValue(use)) return false;
         var visited = new HashSet<Node>();
         var pending = new Stack<Node>(use.In);
         int budget = 4096;
@@ -167,6 +185,7 @@ public sealed partial class HirBuilder
             if (ReferenceEquals(part, definition)) return true;
             if (!visited.Add(part)) continue;
             if (--budget < 0) return null;
+            if (OwnsReferencePhiValue(part)) continue;
             foreach (Node input in part.In) pending.Push(input);
         }
         return false;
