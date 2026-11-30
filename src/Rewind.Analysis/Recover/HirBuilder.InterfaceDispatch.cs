@@ -89,7 +89,10 @@ public sealed partial class HirBuilder
         BuildCall(call, method, [], [], isVirtual: true, tail: false, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
         if (_h.Problems.Count == problemsBeforeInvocation)
+        {
             RecordTypedInterfaceFloatingSnapshot(call, method, abi);
+            RecordTypedInterfaceStackSnapshot(call, method, abi);
+        }
         _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; " +
             (declaredReceiver ? "declared interface receiver; " : "") + "exact search and miss effect retained");
         return true;

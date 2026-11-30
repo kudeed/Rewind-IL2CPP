@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--unused-stack-snapshots-only"]) { UnusedStackSnapshotCases.Run(); return; }
         if (args is ["--narrow-arguments-only"]) { NarrowIntegerArgumentCases.Run(); return; }
         if (args is ["--promoted-stack-pack-only"]) { SpeculativeStackCaptureCases.RunPromotedPacksOnly(); return; }
         if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }

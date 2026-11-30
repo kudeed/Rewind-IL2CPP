@@ -961,6 +961,19 @@ public sealed class MethodPipeline
                 lifted.Normalization.ReceiverNotes.Add($"typed interface FP snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
+        // Consume the exact unused stack-load witnesses while their original addresses
+        // still exist. Frame splitting/promotion may rewrite those addresses afterwards;
+        // the original interface guard must continue to reject such stale annotations.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_STACK_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceStackSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceStackSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface stack snapshots: removed {trimmed} unused speculative inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
         // Use the already typed call choices to prove array cursor recovery.
         // Rebuild from SSA only after a complete bounded shape was recognized.
         if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&

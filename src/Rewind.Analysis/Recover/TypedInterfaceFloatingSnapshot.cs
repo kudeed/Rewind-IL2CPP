@@ -77,7 +77,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         return new(function, call, (CallInfo)call.Aux!, method, abi);
     }
 
-    private static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi)
+    internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi)
     {
         if (method.IsStatic || !method.IsVirtual || method.IsConstructor || method.IsGenericDefinition ||
             method.AdjustorThunk != 0 || method.DeclaringType is not

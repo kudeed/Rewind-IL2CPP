@@ -7,6 +7,7 @@ namespace Rewind.Analysis.Recover;
 public sealed partial class HirBuilder
 {
     internal List<TypedInterfaceFloatingSnapshot> TypedInterfaceFloatingSnapshots { get; } = [];
+    internal List<TypedInterfaceStackSnapshot> TypedInterfaceStackSnapshots { get; } = [];
 
     private void RecordTypedInterfaceFloatingSnapshot(Node call, MethodDef method, MethodAbi abi)
     {
@@ -14,5 +15,19 @@ public sealed partial class HirBuilder
             ReferenceEquals(chosen.Method, method) && ReferenceEquals(chosen.Abi, abi) &&
             TypedInterfaceFloatingSnapshot.CaptureSuccessfulInvocation(_fn, call, method, abi) is { } proof)
             TypedInterfaceFloatingSnapshots.Add(proof);
+    }
+
+    private void RecordTypedInterfaceStackSnapshot(Node call, MethodDef method, MethodAbi abi)
+    {
+        if (!ChosenCalls.TryGetValue(call, out var chosen) || chosen.Shift != 0 ||
+            !ReferenceEquals(chosen.Method, method) || !ReferenceEquals(chosen.Abi, abi)) return;
+        // Recheck only cached selection/materialization and the original pure guard
+        // when the witness is consumed. No Value/Peek/Eval or interface-search reconstruction is invoked.
+        bool StillUnused(Node node) => ChosenCalls.TryGetValue(call, out var current) &&
+            current.Shift == 0 && ReferenceEquals(current.Method, method) && ReferenceEquals(current.Abi, abi) &&
+            UntakenSpeculativeStackInput(call, node, abi);
+        Node[] unused = call.In.Where(StillUnused).ToArray();
+        if (TypedInterfaceStackSnapshot.CaptureSuccessfulInvocation(_fn, call, method, abi, unused, StillUnused) is { } proof)
+            TypedInterfaceStackSnapshots.Add(proof);
     }
 }
