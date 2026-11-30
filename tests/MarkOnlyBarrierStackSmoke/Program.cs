@@ -107,18 +107,21 @@ Console.WriteLine($"MARK_ONLY_BARRIER_STACK_SMOKE_PASS positive={positive} negat
 
 static int Split(Function fn, HelperInfo? barrier)
 {
+    // Like the production helper registry, only the mark call's exact target has this proof.
+    int MarkOnlyRead(Node call, int input) => MarkOnlyBarrierStackRead.Of(call, input,
+        call.Aux is CallInfo { Target: 3 } ? barrier : null, fn.Regs);
     int Extent(Node call, int input)
     {
         var info = (CallInfo)call.Aux!;
         if (info.Target is 1 or 2) return 32;
         if (info.Target == 4) return 16;
         if (info.Target == 5) return 32;
-        return MarkOnlyBarrierStackRead.Of(call, input, barrier, fn.Regs);
+        return MarkOnlyRead(call, input);
     }
     bool Writes(Node call, int _) => ((CallInfo)call.Aux!).Target == 1;
     bool Reads(Node call, int input) =>
         ((CallInfo)call.Aux!).Target is 2 or 4 or 5 ||
-        MarkOnlyBarrierStackRead.Of(call, input, barrier, fn.Regs) > 0;
+        MarkOnlyRead(call, input) > 0;
     return StackSplitting.Run(fn, [-64], Extent, Writes, Reads);
 }
 
