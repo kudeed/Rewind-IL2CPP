@@ -133,7 +133,7 @@ internal static class Program
             return ((BigInteger)range.GetType().GetProperty("Low")!.GetValue(range)!,
                 (BigInteger)range.GetType().GetProperty("High")!.GetValue(range)!);
         }
-        public HExpr? Scaled(long elementSize = 12) => (HExpr?)Invoke(Builder, "ScaledIndex", Product, 1L, elementSize);
+        public HExpr? Scaled(long elementSize = 12, long scale = 1) => (HExpr?)Invoke(Builder, "ScaledIndex", Product, scale, elementSize);
     }
 
     private static void Positive(string name, Action<Fixture>? change = null, BigInteger? expectedHigh = null, long elementSize = 12)
@@ -316,13 +316,23 @@ internal static class Program
             Check(f.Function.Dump() == before, name + " preserves arithmetic and original control flow");
             cases.Add(name);
         }
-        void RejectedTranslation(string name, Action<Fixture, Node, Node, Node, Node> change)
+        void RejectedTranslation(string name, Action<Fixture, Node, Node, Node, Node> change,
+            bool signedQuotientProved = false)
         {
-            var (f, read, wide, offset, translated, _) = Translation();
+            var (f, read, wide, offset, translated, saved) = Translation();
             change(f, read, wide, offset, translated); f.Refresh();
             string before = f.Function.Dump();
-            Check(f.Scaled() == null, name + " cannot justify division of a possibly wrapped native product");
-            Check(f.Function.Dump() == before, name + " leaves unproved operations unchanged");
+            Check(!(bool)Invoke(f.Builder, "AlwaysMultiple", f.Product, 12L, true,
+                new HashSet<(Node, long, bool)>(), 0)!,
+                name + " cannot justify unsigned division of a possibly wrapped native product");
+            HExpr? quotient = f.Scaled();
+            Check(signedQuotientProved
+                ? quotient is HBinary { Op: HBinaryOp.Div,
+                    Left: HConv { Kind: HConvKind.I8, Operand: HConv { Kind: HConvKind.U8, Operand: HLocal local } } } &&
+                    ReferenceEquals(local.Variable, saved)
+                : quotient == null,
+                name + " requires an independent full-width signed proof before a signed quotient is allowed");
+            Check(f.Function.Dump() == before, name + " leaves original operations unchanged");
             cases.Add(name);
         }
 
@@ -336,12 +346,12 @@ internal static class Program
         PositiveTranslation("unsigned_short_source", (f, read, wide, offset, translated) =>
             read.Type = VT.I16, 0, ushort.MaxValue);
         RejectedTranslation("unsigned_offset_can_underflow", (f, read, wide, offset, translated) =>
-            offset.In[1] = f.Constant(31));
+            offset.In[1] = f.Constant(31), signedQuotientProved: true);
         RejectedTranslation("unsigned_unknown_full_width_source", (f, read, wide, offset, translated) => {
             wide.Op = Op.Load; wide.In = [f.Constant(0x1810)];
         });
         RejectedTranslation("unsigned_negative_sign_extension", (f, read, wide, offset, translated) =>
-            wide.Op = Op.SExt);
+            wide.Op = Op.SExt, signedQuotientProved: true);
         RejectedTranslation("unsigned_unknown_offset_value", (f, read, wide, offset, translated) => {
             Node unknown = f.Function.NewNode(Op.Load, VT.I64, f.Header, f.Constant(0x1810));
             f.Header.Nodes.Insert(f.Header.Nodes.IndexOf(translated), unknown);
@@ -370,6 +380,99 @@ internal static class Program
         cases.Add("unsigned_translation_native_width_oracle");
     }
 
+    private static (Fixture Fixture, Node Seed, Node Left, Node Right, HVar Saved) SignedNumerator()
+    {
+        var f = new Fixture();
+        Node read = f.Function.NewNode(Op.Load, VT.I32, f.Entry, f.Constant(0x1808));
+        Node wide = f.Function.NewNode(Op.ZExt, VT.I64, f.Entry, read);
+        Node seed = f.Function.NewNode(Op.Shl, VT.I64, f.Entry, wide, f.Constant(32));
+        f.Entry.Nodes.InsertRange(0, [read, wide, seed]);
+        f.Counter.In[0] = seed;
+        f.Next.In[1] = f.Constant(1L << 32);
+        Node left = f.Function.NewNode(Op.ShrS, VT.I64, f.Header, f.Counter, f.Constant(31));
+        Node right = f.Function.NewNode(Op.ShrS, VT.I64, f.Header, f.Counter, f.Constant(32));
+        f.Header.Nodes.InsertRange(0, [left, right]);
+        f.Product.Op = Op.Add; f.Product.In = [left, right];
+        TypeSig u8 = (TypeSig)Get(f.Builder, "_ulong");
+        HVar saved = ((HMethod)Get(f.Builder, "_h")).NewLocal(u8, "savedUnsignedNumerator");
+        ((IDictionary)Get(f.Builder, "_sem"))[f.Product] = Meaning(new HLocal(saved) { Type = u8 });
+        f.Refresh();
+        return (f, seed, left, right, saved);
+    }
+
+    private static bool Multiple(Fixture f, bool unsigned) => (bool)Invoke(f.Builder,
+        "AlwaysMultiple", f.Product, 3L, unsigned, new HashSet<(Node, long, bool)>(), 0)!;
+
+    private static void SignedNumeratorCases()
+    {
+        var (f, _, _, _, saved) = SignedNumerator();
+        string before = f.Function.Dump();
+        Check(!Multiple(f, true) && Multiple(f, false),
+            "native arithmetic shifts supply an exact signed multiple, not an unsigned multiple");
+        Check(f.Scaled(24, 8) is HBinary { Op: HBinaryOp.Div,
+            Left: HConv { Kind: HConvKind.I8, Operand: HConv { Kind: HConvKind.U8, Operand: HLocal local } },
+            Right: HConst { Value: long divisor } } && ReferenceEquals(local.Variable, saved) && divisor == 3,
+            "signed interpretation consumes the same original saved 64 bits");
+        Check(f.Function.Dump() == before, "signed quotient leaves original shifts, sum and captures intact");
+        cases.Add("saved_full_width_signed_numerator");
+
+        foreach (int input in new[] { int.MinValue, -1, 0, 1, int.MaxValue })
+        {
+            long nativeCarrier = unchecked((long)((ulong)(uint)input << 32));
+            long nativeSum = (nativeCarrier >> 31) + (nativeCarrier >> 32);
+            ulong captured = unchecked((ulong)nativeSum);
+            long actualIndex = unchecked((long)captured) / 3L;
+            Check(actualIndex == input, "signed quotient matches the independently evaluated native bits");
+            Check(unchecked(actualIndex * 24L) == unchecked(nativeSum * 8L),
+                "managed element addressing preserves the original native byte offset");
+        }
+        cases.Add("signed_numerator_native_width_oracle");
+
+        void RejectSigned(string name, Action<Fixture, Node, Node, Node> change)
+        {
+            var (fixture, seed, left, right, _) = SignedNumerator();
+            change(fixture, seed, left, right); fixture.Refresh();
+            string original = fixture.Function.Dump();
+            Check(fixture.Scaled(24, 8) == null, name + " must retain the exact divisibility obligation");
+            Check(fixture.Function.Dump() == original, name + " must preserve unproved native values");
+            cases.Add(name);
+        }
+        RejectSigned("signed_unproved_low_zero_bits", (fixture, seed, left, right) =>
+            fixture.Counter.In[0] = seed.In[0]);
+        RejectSigned("signed_shift_of_distinct_source", (fixture, seed, left, right) => {
+            Node other = fixture.Function.NewNode(Op.Load, VT.I64, fixture.Header, fixture.Constant(0x1810));
+            fixture.Header.Nodes.Insert(fixture.Header.Nodes.IndexOf(right), other); right.In[0] = other;
+        });
+        RejectSigned("signed_mixed_shift_signs", (fixture, seed, left, right) => right.Op = Op.ShrU);
+        RejectSigned("signed_nondivisible_shift_coefficients", (fixture, seed, left, right) =>
+            right.In[1] = fixture.Constant(29));
+        RejectSigned("signed_added_nonmultiple", (fixture, seed, left, right) => {
+            Node added = fixture.Function.NewNode(Op.Add, VT.I64, fixture.Header, right, fixture.Constant(1));
+            fixture.Header.Nodes.Insert(fixture.Header.Nodes.IndexOf(fixture.Product), added);
+            fixture.Product.In[1] = added;
+        });
+        RejectSigned("signed_overflowing_original_product", (fixture, seed, left, right) => {
+            fixture.Product.Op = Op.Mul; fixture.Product.In = [fixture.Counter, fixture.Constant(3)];
+        });
+
+        // A narrower unsigned saved value is zero-extended by WideIndexValue. Reinterpreting
+        // that widened value as I8 is not the same as sign-extending its original I32 bits.
+        var (narrow, _, _, _, _) = SignedNumerator();
+        Node read8 = narrow.Function.NewNode(Op.Load, VT.I8, narrow.Header, narrow.Constant(0x1818));
+        Node signed32 = narrow.Function.NewNode(Op.SExt, VT.I32, narrow.Header, read8);
+        Node three = narrow.Constant(3); three.Type = VT.I32;
+        narrow.Header.Nodes.InsertRange(0, [read8, signed32]);
+        narrow.Product.Op = Op.Mul; narrow.Product.Type = VT.I32; narrow.Product.In = [signed32, three];
+        TypeSig u4 = (TypeSig)Get(narrow.Builder, "_uint");
+        HVar narrowSaved = ((HMethod)Get(narrow.Builder, "_h")).NewLocal(u4, "savedNarrowNumerator");
+        ((IDictionary)Get(narrow.Builder, "_sem"))[narrow.Product] = Meaning(new HLocal(narrowSaved) { Type = u4 });
+        narrow.Refresh();
+        Check(!Multiple(narrow, true) && Multiple(narrow, false),
+            "narrow fixture independently has a signed-only divisibility proof");
+        Check(narrow.Scaled(24, 8) == null, "I32 saved bits cannot use the full-width signed fallback");
+        cases.Add("signed_fallback_rejects_narrow_native_width");
+    }
+
     private static void Main()
     {
         Positive("signed_length_backedge");
@@ -390,6 +493,7 @@ internal static class Program
         ArithmeticStillRejectsWrapping();
         HeaderGuardCases();
         UnsignedTranslationCases();
+        SignedNumeratorCases();
 
         Reject("negative_initial_value", f => f.Counter.In[0] = f.Constant(-1));
         Reject("initial_value_may_wrap", f => f.Counter.In[0] = f.Constant(long.MaxValue));

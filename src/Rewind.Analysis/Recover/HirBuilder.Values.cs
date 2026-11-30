@@ -1535,7 +1535,18 @@ public sealed partial class HirBuilder
             {
                 HExpr numerator = WideIndexValue(index);
                 bool unsigned = IsUnsigned(numerator.Type);
-                if (AlwaysMultiple(index, missing, unsigned, [], 0))
+                bool multiple = AlwaysMultiple(index, missing, unsigned, [], 0);
+                if (!multiple && unsigned && index.Type == VT.I64 &&
+                    AlwaysMultiple(index, missing, false, [], 0))
+                {
+                    // A full-width native offset can have an exact signed quotient even when
+                    // its managed storage was inferred as unsigned. Reinterpret the same saved
+                    // 64 bits; never apply this to a zero-extended narrower native value.
+                    numerator = new HConv(HConvKind.I8, numerator) { Type = _long };
+                    unsigned = false;
+                    multiple = true;
+                }
+                if (multiple)
                 {
                     var quotient = new HBinary(unsigned ? HBinaryOp.DivUn : HBinaryOp.Div,
                         numerator, new HConst(missing, _long)) { Type = numerator.Type };
