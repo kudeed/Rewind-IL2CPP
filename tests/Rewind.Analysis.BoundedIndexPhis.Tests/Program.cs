@@ -274,13 +274,218 @@ internal static class Program
         Reject("header_duplicate_body_entry", f => { HeaderGuard(f); f.Body.Preds.Add(f.Header); });
         Reject("header_body_crosses_scope", f => { HeaderGuard(f); f.Body.Scope = 0; });
         Reject("header_nonunit_step", f => { HeaderGuard(f); f.Next.In[1] = f.Constant(2); });
-        Reject("header_two_body_blocks_unproved", f => {
+        // Formerly refused solely because it had two body blocks. The complete
+        // header-region proof now establishes its unique guarded entrance.
+        Positive("header_two_body_blocks_proved", f => {
             HeaderGuard(f);
             var bridge = new Block { Id = 4, Start = 0x1500, End = 0x1600 };
             f.Function.Blocks.Add(bridge);
             f.Header.Succs[1] = bridge; bridge.Preds.Add(f.Header); bridge.Succs.Add(f.Body);
             f.Body.Preds[0] = bridge; f.Add(bridge, Op.Jump, VT.None);
+        }, signedHigh);
+    }
+
+    private static Block RegionBlock(Fixture f)
+    {
+        int id = f.Function.Blocks.Max(block => block.Id) + 1;
+        var block = new Block { Id = id, Start = 0x1500 + (ulong)id * 0x100, End = 0x1600 + (ulong)id * 0x100 };
+        f.Function.Blocks.Add(block);
+        f.Function.End = Math.Max(f.Function.End, block.End);
+        return block;
+    }
+
+    private static List<Block> HeaderRegion(Fixture f, int count = 3, bool conditionalLatch = true, bool unsigned = true)
+    {
+        HeaderGuard(f);
+        if (unsigned) { f.Bound.Op = Op.ZExt; f.Comparison.Op = Op.CmpLeU; }
+        var region = new List<Block> { f.Body };
+        while (region.Count < count)
+        {
+            Block first = region[0], before = RegionBlock(f);
+            f.Header.Succs[1] = before; before.Preds.Add(f.Header); before.Succs.Add(first);
+            first.Preds[first.Preds.IndexOf(f.Header)] = before;
+            f.Add(before, Op.Jump, VT.None); region.Insert(0, before);
+        }
+        if (conditionalLatch)
+        {
+            Node terminator = f.Body.Terminator!;
+            Node unrelatedLimit = f.Constant(17);
+            Node independent = f.Function.NewNode(Op.CmpNe, VT.I1, f.Body, f.Next, unrelatedLimit);
+            f.Body.Nodes.Insert(f.Body.Nodes.Count - 1, independent);
+            terminator.Op = Op.Branch; terminator.In = [independent];
+            f.Body.Succs.Add(f.Exit); f.Exit.Preds.Add(f.Body);
+        }
+        return region;
+    }
+
+    private static List<Block> HeaderDiamond(Fixture f)
+    {
+        List<Block> region = HeaderRegion(f, count: 2);
+        Block split = region[0], left = RegionBlock(f), right = RegionBlock(f);
+        Node choice = f.Function.NewNode(Op.Const, VT.I1, null); choice.Imm = 1;
+        split.Terminator!.Op = Op.Branch; split.Terminator.In = [choice];
+        split.Succs.Clear(); split.Succs.AddRange([left, right]);
+        left.Preds.Add(split); right.Preds.Add(split);
+        left.Succs.Add(f.Body); right.Succs.Add(f.Body);
+        f.Body.Preds.Clear(); f.Body.Preds.AddRange([left, right]);
+        f.Add(left, Op.Jump, VT.None); f.Add(right, Op.Jump, VT.None);
+        return [split, left, right, f.Body];
+    }
+
+    private static Node AdditionalHeaderLatch(Fixture f)
+    {
+        List<Block> region = HeaderRegion(f, count: 2);
+        Block split = region[0], second = RegionBlock(f);
+        Node choice = f.Function.NewNode(Op.Const, VT.I1, null); choice.Imm = 1;
+        split.Terminator!.Op = Op.Branch; split.Terminator.In = [choice];
+        split.Succs.Add(second); second.Preds.Add(split);
+        second.Succs.AddRange([f.Header, f.Exit]); f.Header.Preds.Add(second); f.Exit.Preds.Add(second);
+        Node next = f.Add(second, Op.Add, VT.I64, f.Counter, f.Constant(1));
+        Node test = f.Add(second, Op.CmpNe, VT.I1, next, f.Constant(23));
+        f.Add(second, Op.Branch, VT.None, test);
+        f.Counter.In = [.. f.Counter.In, next];
+        return next;
+    }
+
+    private static void HeaderRegionCases()
+    {
+        BigInteger signedHigh = (BigInteger)int.MaxValue + 1;
+        BigInteger unsignedHigh = (BigInteger)uint.MaxValue + 1;
+        Positive("header_region_linear_jump_latch", f => HeaderRegion(f, conditionalLatch: false), unsignedHigh, 24);
+        Positive("header_region_independent_ne_latch", f => HeaderRegion(f), unsignedHigh, 24);
+        Positive("header_region_signed_bound", f => HeaderRegion(f, unsigned: false), signedHigh);
+        Positive("header_region_false_latch_edge", f => {
+            HeaderRegion(f); f.Body.Succs.Reverse();
+        }, unsignedHigh);
+        Positive("header_region_independent_latch_equality", f => {
+            HeaderRegion(f); f.Body.Terminator!.In[0].Op = Op.CmpEq;
+        }, unsignedHigh);
+        Positive("header_region_diamond", f => HeaderDiamond(f), unsignedHigh, 24);
+        Positive("header_region_internal_cycle", f => {
+            List<Block> region = HeaderRegion(f);
+            Block repeat = region[1], entry = region[0];
+            Node choice = f.Function.NewNode(Op.Const, VT.I1, null); choice.Imm = 1;
+            repeat.Terminator!.Op = Op.Branch; repeat.Terminator.In = [choice];
+            repeat.Succs.Add(entry); entry.Preds.Add(repeat);
+        }, unsignedHigh);
+        Positive("header_region_multiple_independent_latches", f => AdditionalHeaderLatch(f), unsignedHigh);
+        Positive("header_region_93_blocks", f => HeaderRegion(f, count: 93), unsignedHigh, 24);
+        Positive("header_region_128_block_budget", f => HeaderRegion(f, count: 128), unsignedHigh);
+        Positive("header_region_bound_memory_can_change", f => {
+            List<Block> region = HeaderDiamond(f);
+            Node word = f.Constant(0); word.Type = VT.I32;
+            Node store = f.Function.NewNode(Op.Store, VT.None, region[1], f.BoundRead.In[0], word);
+            region[1].Nodes.Insert(0, store);
+        }, unsignedHigh);
+        Positive("header_region_captured_add_shift_stride", f => {
+            HeaderRegion(f);
+            Node shift = f.Function.NewNode(Op.Shl, VT.I64, f.Header, f.Counter, f.Constant(1));
+            Node triple = f.Function.NewNode(Op.Add, VT.I64, f.Header, f.Counter, shift);
+            f.Header.Nodes.InsertRange(f.Header.Nodes.IndexOf(f.Product), [shift, triple]);
+            f.Product.Op = Op.Shl; f.Product.In = [triple, f.Constant(3)];
+        }, unsignedHigh, 24);
+
+        Reject("header_region_over_budget", f => HeaderRegion(f, count: 129));
+        Reject("header_region_exit_returns_without_header", f => {
+            List<Block> region = HeaderRegion(f);
+            f.Exit.Terminator!.Op = Op.Jump; f.Exit.Terminator.In = [];
+            f.Exit.Succs.Add(region[1]); region[1].Preds.Add(f.Exit);
+            Check(new Cfg(f.Function).Dominates(f.Header, f.Body),
+                "the exit-reentry counterexample passes header dominance but not a current-iteration guarded-entry proof");
         });
+        Reject("header_region_external_bypass", f => {
+            List<Block> region = HeaderRegion(f);
+            Node choice = f.Function.NewNode(Op.Const, VT.I1, null); choice.Imm = 1;
+            f.Entry.Terminator!.Op = Op.Branch; f.Entry.Terminator.In = [choice];
+            f.Entry.Succs.Add(region[1]); region[1].Preds.Add(f.Entry);
+        });
+        Reject("header_region_missing_incoming_pred_hides_exit", f => {
+            List<Block> region = HeaderRegion(f);
+            f.Exit.Terminator!.Op = Op.Jump; f.Exit.Terminator.In = [];
+            f.Exit.Succs.Add(region[1]); // Deliberately absent from region[1].Preds.
+        });
+        Reject("header_region_unlisted_phi_backedge", f => {
+            HeaderRegion(f);
+            f.Exit.Terminator!.Op = Op.Jump; f.Exit.Terminator.In = [];
+            f.Exit.Succs.Add(f.Header); // Deliberately absent from Header.Preds/Counter.In.
+        });
+        Reject("header_region_missing_outgoing_reciprocal_edge", f => {
+            List<Block> region = HeaderRegion(f);
+            region[1].Preds.Remove(region[0]);
+        });
+        Reject("header_region_duplicate_successor", f => {
+            List<Block> region = HeaderRegion(f); region[0].Succs.Add(region[1]);
+        });
+        Reject("header_region_duplicate_predecessor", f => {
+            List<Block> region = HeaderRegion(f); region[1].Preds.Add(region[0]);
+        });
+        Reject("header_region_foreign_block", f => {
+            List<Block> region = HeaderRegion(f); f.Function.Blocks.Remove(region[1]);
+        });
+        Reject("header_region_unreachable_incoming_block", f => {
+            List<Block> region = HeaderRegion(f); Block outside = RegionBlock(f);
+            f.Add(outside, Op.Jump, VT.None); outside.Succs.Add(region[1]); region[1].Preds.Add(outside);
+        });
+        Reject("header_region_exception_scope", f => {
+            List<Block> region = HeaderRegion(f); region[1].Scope = 0;
+        });
+        Reject("header_region_declared_eh", f => {
+            HeaderRegion(f); f.Function.TryRegions.Add(new TryRegionInfo { Index = 0 });
+        });
+        Reject("header_region_implicit_try_gate", f => {
+            List<Block> region = HeaderRegion(f); Block gate = region[0];
+            Node condition = f.Function.NewNode(Op.Idiom, VT.I1, gate); condition.Imm = (long)IdiomKind.TryEntry; condition.Aux = 0;
+            gate.Nodes.Insert(gate.Nodes.Count - 1, condition);
+            gate.Terminator!.Op = Op.Branch; gate.Terminator.In = [condition];
+            gate.Succs.Add(f.Exit); f.Exit.Preds.Add(gate);
+        });
+        Reject("header_region_unknown_terminator", f => {
+            List<Block> region = HeaderRegion(f); region[0].Terminator!.Op = Op.Switch;
+        });
+        Reject("header_region_dead_terminator", f => {
+            List<Block> region = HeaderRegion(f); region[0].Terminator!.Dead = true;
+        });
+        Reject("header_region_detached_terminator", f => {
+            List<Block> region = HeaderRegion(f); region[0].Terminator!.Block = f.Header;
+        });
+        Reject("header_region_extra_live_terminator", f => {
+            List<Block> region = HeaderRegion(f);
+            Node extra = f.Function.NewNode(Op.Jump, VT.None, region[0]); region[0].Nodes.Insert(0, extra);
+        });
+        Reject("header_region_latch_condition_wrong_width", f => {
+            HeaderRegion(f); f.Body.Terminator!.In[0].Type = VT.I64;
+        });
+        Reject("header_region_no_ordering_bound", f => {
+            HeaderRegion(f); f.Comparison.Op = Op.CmpNe;
+        });
+        Reject("header_region_only_lower_bound", f => {
+            HeaderRegion(f); f.Header.Succs.Reverse();
+        });
+        Reject("header_region_unknown_full_width_limit", f => {
+            HeaderRegion(f); f.Bound.Op = Op.Load; f.Bound.In = [f.Constant(0x1810)];
+        });
+        Reject("header_region_unsigned_negative_extension", f => {
+            HeaderRegion(f); f.Bound.Op = Op.SExt;
+        });
+        Reject("header_region_other_latch_not_unit_increment", f => {
+            Node second = AdditionalHeaderLatch(f); second.In[1] = f.Constant(2);
+        });
+        Reject("header_region_other_latch_not_current_phi", f => {
+            Node second = AdditionalHeaderLatch(f);
+            Node another = f.Function.NewNode(Op.Phi, VT.I64, f.Header, f.Counter.In);
+            f.Header.Phis.Add(another); second.In[0] = another;
+        });
+
+        // Independent native-width oracle includes the conservative final header
+        // value 2^32; the proof must not pretend the body-only bound is global.
+        foreach (ulong counter in new ulong[] { 0, 1, int.MaxValue, uint.MaxValue, (ulong)uint.MaxValue + 1 })
+        {
+            ulong nativeTriple = unchecked(counter + (counter << 1));
+            ulong savedOffset = unchecked(nativeTriple << 3);
+            Check(savedOffset / 24 == counter && savedOffset <= (ulong)long.MaxValue,
+                "the original captured add/shift byte offset remains an exact nonwrapping whole-element stride");
+        }
+        cases.Add("header_region_final_visit_native_width_oracle");
     }
 
     private static (Fixture Fixture, Node Read, Node Wide, Node Offset, Node Translated, HVar Saved) Translation()
@@ -473,8 +678,17 @@ internal static class Program
         cases.Add("signed_fallback_rejects_narrow_native_width");
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--group", "header-guarded-regions"])
+        {
+            HeaderRegionCases();
+            Console.WriteLine(JsonSerializer.Serialize(new { passed = true, group = "header-guarded-regions", assertions, cases,
+                scope = "complete guarded predecessor regions; original phi, captures, overflow and control edges retained" }));
+            return;
+        }
+        if (args.Length != 0 && args is not ["--group", "bounded-index-phis"])
+            throw new ArgumentException("Use no arguments, --group bounded-index-phis, or --group header-guarded-regions.");
         Positive("signed_length_backedge");
         Positive("signed_inclusive", f => f.Comparison.Op = Op.CmpLeS);
         Positive("commuted_unit_increment", f => f.Next.In = [f.Next.In[1], f.Counter]);

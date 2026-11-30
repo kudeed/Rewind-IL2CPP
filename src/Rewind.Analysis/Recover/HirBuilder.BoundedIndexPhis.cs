@@ -54,24 +54,17 @@ public sealed partial class HirBuilder
             if (!ReferenceEquals(carried, phi) || amount.Dead || amount.Type != VT.I64 ||
                 !amount.IsConstValue(1)) return false;
 
-            BigInteger incomingHigh;
-            if (terminator.Op == Op.Branch)
+            BigInteger incomingHigh = default;
+            if (!(terminator.Op == Op.Branch &&
+                TryIndexGuardUpperBound(predecessor, input, header, depth, out incomingHigh)))
             {
-                if (!TryIndexGuardUpperBound(predecessor, input, header, depth, out incomingHigh))
-                    return false;
-            }
-            else if (terminator.Op == Op.Jump && terminator.In.Length == 0 &&
-                predecessor.Succs.Count == 1 && !ReferenceEquals(predecessor, header) &&
-                predecessor.Preds.Count == 1 && ReferenceEquals(predecessor.Preds[0], header))
-            {
-                // A single body block can instead be entered only by the header's upper-bound
-                // guard of this exact phi. Include the increment arriving at the final header,
-                // even though that visit may take the exit edge. No use-site-only bound is used.
-                if (!TryIndexGuardUpperBound(header, phi, predecessor, depth, out BigInteger currentHigh))
+                // A separate latch condition need not supply the upper bound. Prove that
+                // every route to this +1 left the most recent header on its bounded edge.
+                // Include the final next value even if that header visit immediately exits.
+                if (!TryHeaderIndexRegionBound(header, phi, predecessor, depth, out BigInteger currentHigh))
                     return false;
                 incomingHigh = currentHigh + 1;
             }
-            else return false;
             upper = BigInteger.Max(upper, incomingHigh);
             incremented = true;
         }
@@ -81,6 +74,89 @@ public sealed partial class HirBuilder
         if (!seeded || !incremented || upper + 1 > long.MaxValue) return false;
         range = new(BigInteger.Zero, upper);
         return true;
+    }
+
+    private bool TryHeaderIndexRegionBound(Block header, Node phi, Block latch, int depth,
+        out BigInteger upper)
+    {
+        upper = default;
+        if (_cfg == null || _fn.TryRegions.Count != 0 || header.Scope != -1 ||
+            ReferenceEquals(header, latch)) return false;
+        var members = new HashSet<Block>(_fn.Blocks);
+        if (members.Count != _fn.Blocks.Count || !IndexGuardRegionBlock(header, members, header.Scope) ||
+            header.Terminator?.Op != Op.Branch) return false;
+
+        // This is a complete backwards predecessor closure, stopped only at this
+        // header. Dominance alone is insufficient: a path through the header's exit
+        // could rejoin the body using a phi value from an earlier guard evaluation.
+        const int maxRegionBlocks = 128;
+        var region = new HashSet<Block> { latch };
+        var pending = new Stack<Block>();
+        pending.Push(latch);
+        Block? entry = null;
+        while (pending.TryPop(out Block? block))
+        {
+            if (!IndexGuardRegionBlock(block, members, header.Scope) ||
+                !_cfg.Dominates(header, block) || block.Preds.Count == 0) return false;
+            foreach (Block predecessor in block.Preds)
+            {
+                if (ReferenceEquals(predecessor, header))
+                {
+                    if (entry != null && !ReferenceEquals(entry, block)) return false;
+                    entry = block;
+                }
+                else if (region.Add(predecessor))
+                {
+                    if (region.Count > maxRegionBlocks) return false;
+                    pending.Push(predecessor);
+                }
+            }
+        }
+        if (entry == null) return false;
+
+        // Check the reverse direction as well. A missing Preds entry must not hide
+        // an actual incoming successor edge, including an unlisted phi backedge.
+        // Outgoing region edges were checked by IndexGuardRegionBlock. An exit
+        // that can return here without the header would itself be in the closure,
+        // exposing the second header entry and causing the proof to reject.
+        foreach (Block source in _fn.Blocks)
+        foreach (Block target in source.Succs)
+        {
+            if (!ReferenceEquals(target, header) && !region.Contains(target)) continue;
+            if (source.Succs.Count(block => ReferenceEquals(block, target)) != 1 ||
+                target.Preds.Count(block => ReferenceEquals(block, source)) != 1 ||
+                !ReferenceEquals(target, header) && !ReferenceEquals(source, header) && !region.Contains(source))
+                return false;
+        }
+        return TryIndexGuardUpperBound(header, phi, entry, depth, out upper);
+    }
+
+    private bool IndexGuardRegionBlock(Block block, HashSet<Block> members, int scope)
+    {
+        if (!members.Contains(block) || !_cfg.IsReachable(block) || block.Scope != scope ||
+            block.Terminator is not { Dead: false } terminator ||
+            !ReferenceEquals(terminator.Block, block) ||
+            block.Nodes.Count(node => ReferenceEquals(node, terminator)) != 1 ||
+            block.Nodes.Any(node => !node.Dead && node.IsTerminator && !ReferenceEquals(node, terminator)) ||
+            block.Preds.Distinct().Count() != block.Preds.Count ||
+            block.Succs.Distinct().Count() != block.Succs.Count) return false;
+        if (terminator.Op == Op.Jump)
+        {
+            if (terminator.In.Length != 0 || block.Succs.Count != 1) return false;
+        }
+        else if (terminator.Op == Op.Branch)
+        {
+            if (terminator.In.Length != 1 || terminator.In[0].Dead ||
+                terminator.In[0].Type != VT.I1 || Function.IsTryEntry(terminator.In[0]) ||
+                block.Succs.Count != 2) return false;
+        }
+        else return false;
+        return block.Preds.All(predecessor => members.Contains(predecessor) &&
+                _cfg.IsReachable(predecessor) && predecessor.Scope == scope &&
+                predecessor.Succs.Count(successor => ReferenceEquals(successor, block)) == 1) &&
+            block.Succs.All(successor => members.Contains(successor) &&
+                _cfg.IsReachable(successor) && successor.Scope == scope &&
+                successor.Preds.Count(predecessor => ReferenceEquals(predecessor, block)) == 1);
     }
 
     private bool TryIndexGuardUpperBound(Block block, Node tested, Block continuation, int depth,
