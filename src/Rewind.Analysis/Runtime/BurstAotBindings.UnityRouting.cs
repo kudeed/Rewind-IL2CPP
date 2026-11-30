@@ -9,20 +9,22 @@ namespace Rewind.Analysis.Runtime;
 internal static partial class BurstAotBindings
 {
     private static readonly ConditionalWeakTable<ProgramAnalysis,
-        Dictionary<(ulong Compiler, TypeDef Delegate), bool>> UnityRouteCaches = new();
+        Dictionary<(ulong Compiler, TypeDef Delegate, int MaximumStringBytes), bool>> UnityRouteCaches = new();
 
     private static bool TryUnityRegistration(ProgramAnalysis program, MethodDef requested,
         TypeDef delegateType, ulong compilerEntry, out string requestId)
     {
         requestId = "";
-        if (program.FrozenUnityInput() is not { } input || NativeRequestSignature(program, requested) is not { } signature)
+        if (program.FrozenUnityInput() is not { } input ||
+            NativeRequestSignature(program, requested) is not { } signature ||
+            !UnityRequestAllocationBound(signature, out int maximumStringBytes))
             return false;
         var results = UnityRouteCaches.GetValue(program, _ => []);
         lock (results)
         {
-            var key = (compilerEntry, delegateType);
+            var key = (compilerEntry, delegateType, maximumStringBytes);
             if (!results.TryGetValue(key, out bool valid))
-                results[key] = valid = UnityRequestRoute(program, input.Image, delegateType, compilerEntry);
+                results[key] = valid = UnityRequestRoute(program, input.Image, delegateType, compilerEntry, maximumStringBytes);
             if (!valid) return false;
         }
         requestId = NativeRequestHash(signature);
@@ -30,7 +32,7 @@ internal static partial class BurstAotBindings
     }
 
     private static bool UnityRequestRoute(ProgramAnalysis program, ElfImage unity, TypeDef delegateType,
-        ulong compilerEntry)
+        ulong compilerEntry, int maximumStringBytes)
     {
         if (program.Model.Image is not ElfImage primary ||
             !ManagedName(program, compilerEntry, "Unity.Burst.BurstCompiler::Compile", 3, true, "Unity.Burst") ||
@@ -73,7 +75,7 @@ internal static partial class BurstAotBindings
             Body(unity, describe[65].Target, UnityDispatchRequest) is not { } dispatch ||
             Body(unity, dispatch[29].Target, UnityAotRequest) is not { } aot ||
             !UnityAotEnvironment(program, unity, dispatch, aot) ||
-            !UnityRequestFormatting(unity, aot) ||
+            !UnityRequestFormatting(unity, aot, maximumStringBytes) ||
             Body(unity, aot[131].Target, UnityLookupAot) is not { } lookup ||
             !UnityDlsymTail(unity, lookup[14].Target)) return false;
         // The unchanged generated entry calls Compile(delegate,true,false), whose exact forwarding

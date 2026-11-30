@@ -5,7 +5,7 @@ namespace Rewind.Analysis.Runtime;
 
 internal static partial class BurstAotBindings
 {
-    private static bool UnityRequestFormatting(ElfImage image, A64Instruction[] aot)
+    private static bool UnityRequestFormatting(ElfImage image, A64Instruction[] aot, int maximumStringBytes)
     {
         A64Instruction[]? format = Body(image, aot[108].Target, UnityFormatSignature);
         A64Instruction[]? hash = Body(image, aot[122].Target, UnitySpookyLong);
@@ -38,11 +38,11 @@ internal static partial class BurstAotBindings
             !Imported(image, format[141].Target, "__stack_chk_fail") ||
             !Imported(image, type[50].Target, "__stack_chk_fail") ||
             !Imported(image, hashFormat[29].Target, "__stack_chk_fail")) return false;
-        return UnitySignatureStrings(image, format, type, hashFormat);
+        return UnitySignatureStrings(image, format, type, hashFormat, maximumStringBytes);
     }
 
     private static bool UnitySignatureStrings(ElfImage image, A64Instruction[] format,
-        A64Instruction[] type, A64Instruction[] hashFormat)
+        A64Instruction[] type, A64Instruction[] hashFormat, int maximumStringBytes)
     {
         A64Instruction[]? resize = Body(image, format[53].Target, UnityStringResize);
         A64Instruction[]? append = Body(image, format[96].Target, UnityStringAppend);
@@ -60,9 +60,10 @@ internal static partial class BurstAotBindings
             return false;
         if (format[78].Target != format[118].Target || type[50].Target != format[141].Target ||
             hashFormat[29].Target != format[141].Target) return false;
-        // The full copy/length operations above are known. The separate engine allocator proof
-        // must still establish that grow[23] preserves the existing prefix and grow[51] allocates
-        // the corresponding storage. Keep this route closed until that contract is connected.
+        // The complete formatting bodies and UnityRequestAllocationBound establish every
+        // allocation's maximumStringBytes and fixed UnityRequestStringAlignment. The independent
+        // engine allocator gate must bind grow[51] (allocate), grow[23] (reallocate), and release
+        // of the temporary strings before this route can be accepted.
         return false;
     }
 
