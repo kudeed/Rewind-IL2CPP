@@ -8,12 +8,19 @@ internal static partial class BurstAotBindings
     // The object-domain proof establishes: the exact constructor below's layout; bucket +80
     // is null; +240 is one of trackerTables (including each wrapper's proved parent root);
     // a valid initialized TLSF control at +104; and a power-of-two pool size >= minimumPoolBytes.
-    // The request-builder proof supplies maximumBytes for every allocation/growth, alignment 16,
-    // and valid still-owned buffers. No constructor property is guessed from a vtable address.
+    // The string route keeps its original fixed alignment. Other private-buffer consumers must
+    // supply their actual alignment and a bound for every allocation/growth in that lifetime.
     internal static bool UnityDynamicHeapAllocator(ElfImage image, ulong table,
-        IReadOnlyCollection<ulong> trackerTables, int maximumBytes, int minimumPoolBytes)
+        IReadOnlyCollection<ulong> trackerTables, int maximumBytes, int minimumPoolBytes) =>
+        UnityDynamicHeapAllocator(image, table, trackerTables, maximumBytes, minimumPoolBytes, 16);
+
+    // Valid still-owned buffers and the same alignment throughout their lifetime are required.
+    // No constructor property is guessed from a vtable address.
+    internal static bool UnityDynamicHeapAllocator(ElfImage image, ulong table,
+        IReadOnlyCollection<ulong> trackerTables, int maximumBytes, int minimumPoolBytes, int alignment)
     {
-        if (!UnityAllocatorSelfTryFree(image, table) || !UnityHeapRequestBound(maximumBytes, minimumPoolBytes) ||
+        if (!UnityAllocatorSelfTryFree(image, table) ||
+            !UnityHeapRequestBound(maximumBytes, minimumPoolBytes, alignment) ||
             trackerTables.Count == 0 || trackerTables.Count > 16 ||
             trackerTables.Distinct().Count() != trackerTables.Count) return false;
         ulong[] roots = trackerTables.Where(t => UnityRootRegionTracker(image, t)).ToArray();
@@ -54,29 +61,17 @@ internal static partial class BurstAotBindings
         // and the extra alignment fragment. Therefore the post-add allocation cannot take the
         // unrelated large-region fallback. Partial commits are rolled back and return null.
         //
-        // Region headers are initialized with large==0. Reallocate on these payloads reaches
-        // the proved TLSF in-place operation; success returns the old pointer, failure keeps it
-        // owned. Free touches the old payload's tags, then decommits/releases only pools whose
+        // Allocate rounds (size + alignment - 1) & -alignment before the TLSF size-class
+        // rounding. The complete TLSF allocate graph accepts alignment 8 directly and splits a
+        // leading fragment when alignment 16 requires it. Its returned payload remains aligned
+        // to the actual requested value; UnityHeapRequestBound includes both rounding stages.
+        // Region headers are initialized with large==0. Reallocate uses that same actual
+        // alignment in its old-pointer check and in-place operation. Success returns the old
+        // pointer; failure keeps it owned. Free touches the old payload's tags, then decommits/releases only pools whose
         // allocation count is zero. A newly allocated replacement cannot belong to an empty
         // pool, so the manager's later copy-then-free cannot invalidate that replacement.
         // The pool/list metadata writes and lock operations retain their actual effects.
         return true;
-    }
-
-    private static bool UnityHeapRequestBound(int maximumBytes, int minimumPoolBytes)
-    {
-        if (maximumBytes < 1 || minimumPoolBytes is < 131072 or > 268435456 ||
-            (minimumPoolBytes & (minimumPoolBytes - 1)) != 0 ||
-            maximumBytes >= minimumPoolBytes / 2) return false;
-        long pool = minimumPoolBytes;
-        long regionSlots = 0x10000000L / pool;
-        // The native header rounds (2*slots+103) down to 16; rounding up here leaves a
-        // conservative bound. Include its 32-byte tail and both TLSF pool boundary words.
-        long overhead = ((2 * regionSlots + 103 + 15) & ~15L) + 32 + 16;
-        long rounded = (maximumBytes + 15L) & ~15L;
-        // Both free-bucket roundups use 32 subdivisions per magnitude. Twice the initial
-        // rounded request plus 64 dominates those roundups, minimum block size and alignment.
-        return 2 * rounded + 64 <= pool - overhead;
     }
 
     private static bool HeapLinks(A64Instruction[] body, ulong target, params int[] indices) =>

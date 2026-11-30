@@ -12,12 +12,13 @@ internal static partial class BurstAotBindings
         ulong childTable, ulong bucketTable, ulong bucketConstructor, ulong backendTable,
         int maximumBytes, int alignment, int minimumPoolBytes)
     {
-        if (maximumBytes is < 1 or > 65536 || alignment != 16 ||
+        if (!UnityAllocatorBufferRequestBound(maximumBytes, alignment) ||
             Body(image, constructor, UnityDualConstructor) is not { } ctor ||
             !UnityLinearVtable(image, ctor[11], ctor[12], out ulong installed) || installed != table ||
             !UnityLinearVtable(image, ctor[17], ctor[18], out ulong tracker) ||
             !UnityRegionTracker(image, tracker, [backendTable]) ||
-            !UnityDynamicHeapAllocator(image, childTable, [backendTable, tracker], maximumBytes, minimumPoolBytes) ||
+            !UnityDynamicHeapAllocator(image, childTable, [backendTable, tracker],
+                maximumBytes, minimumPoolBytes, alignment) ||
             !UnityBucketAllocator(image, bucketTable, bucketConstructor, backendTable, maximumBytes, alignment) ||
             Body(image, bucketConstructor, UnityBucketConstructor) is not { } bucketCtor ||
             bucketCtor[10].Target != ctor[8].Target ||
@@ -61,8 +62,11 @@ internal static partial class BurstAotBindings
         // Its private deferred-free queue stores those same two child objects at +24/+32.
         //
         // Bucket -> bucket resize either retains the valid old block, or copies its whole old
-        // bucket capacity only after a strictly larger allocation. With alignment16, an unchanged
-        // or smaller request succeeds on the original block and cannot enter the migration arm.
+        // bucket capacity only after a strictly larger allocation. Both actual alignments pass
+        // the native alignment <= 16 guard. An unchanged or smaller request succeeds on the
+        // original block and cannot enter the migration arm; a larger one has room for the old
+        // capacity. The actual alignment is forwarded unchanged to either child, including the
+        // allocate-copy-free arm; it is never replaced by the string route's alignment 16.
         // Child -> child migration copies min(old-size,new-size); direct child resizing uses the
         // already proved DynamicHeap contract. Queue draining releases only previously deferred
         // old blocks. The original cross-thread synchronization and calls remain present.
@@ -72,7 +76,7 @@ internal static partial class BurstAotBindings
     private static bool UnityBucketAllocator(ElfImage image, ulong table, ulong constructor,
         ulong backendTable, int maximumBytes, int alignment)
     {
-        if (maximumBytes is < 1 or > 65536 || alignment != 16 ||
+        if (!UnityAllocatorBufferRequestBound(maximumBytes, alignment) ||
             Body(image, constructor, UnityBucketConstructor) is not { } ctor ||
             !UnityLinearVtable(image, ctor[15], ctor[16], out ulong installed) || installed != table ||
             !UnityBucketInitialQueue(image, ctor[31], ctor[32]) ||
@@ -124,9 +128,12 @@ internal static partial class BurstAotBindings
         // bytes are never reused by a different node. The exact constructor's (2,0) queue seed,
         // class-stride layout, committed extents and complete atomic retry paths are all bound.
         //
+        // The constructor/expander round every class stride and first payload to 16 bytes,
+        // while Allocate explicitly accepts alignment <= 16. Thus the same complete block
+        // geometry serves either fixed alignment 8 or 16 without changing any stored pointer.
         // Reallocate returns the original block if capacity suffices; otherwise it allocates a
-        // larger block, copies the old bucket capacity, then republishes the old node. Failed
-        // allocation remains null. This is a valid-owned-region contract, not a claim that an
+        // strictly larger block with the actual alignment, copies the old bucket capacity, then
+        // republishes the old node. Failed allocation remains null. This is a valid-owned-region contract, not a claim that an
         // arbitrary forged pointer, destroyed arena or corrupt bucket configuration is safe.
         return true;
     }

@@ -9,7 +9,7 @@ internal static partial class BurstAotBindings
     // It does not infer an object's class from the name of an allocator or a single vtable slot.
     private static bool UnityDebugAllocator(ElfImage image, ulong table, int maximumBytes, int alignment)
     {
-        if (maximumBytes is < 1 or > 65536 || alignment != 16 ||
+        if (!UnityDebugBufferRequestBound(maximumBytes, alignment) ||
             !UnityLinearVirtual(image, table, 16, out ulong allocate) ||
             !UnityLinearVirtual(image, table, 24, out ulong reallocate) ||
             !UnityLinearVirtual(image, table, 32, out ulong release) ||
@@ -57,7 +57,12 @@ internal static partial class BurstAotBindings
         // words and fills only pre-payload padding. Reallocate retains the old raw block's prefix
         // through the actual libc realloc, then memmoves min(old logical size,new size) if the
         // raw base's alignment changed. It reconstructs the same size/pad header before returning.
-        // The 16-byte alignment and bounded size keep header additions and size<<1 in range.
+        // Both accepted alignments (8 and 16) use the original alignment argument throughout.
+        // Raw allocation reserves size + alignment + 7 bytes; the aligned payload starts at
+        // most alignment + 7 bytes into that block. A fixed-alignment resize therefore retains
+        // every source byte needed by memmove, even when realloc moves or shrinks the raw block.
+        // UnityDebugBufferRequestBound also proves the native doubled size/padding fields fit.
+        // This does not permit changing a live buffer from one alignment contract to another.
         //
         // Tracking stores use separately allocated radix arrays indexed by pointer bits. The
         // payload address is never their store base. Removal frees only those radix arrays;
