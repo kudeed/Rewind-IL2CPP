@@ -22,6 +22,7 @@ internal static class ManagedStoreBarrierProof
         internal ManagedClosedAggregateCopyBarrierProof.Witness? ClosedAggregateCopy { get; init; }
         internal ManagedClosedFieldStoreBarrierProof.Witness? ClosedFieldStore { get; init; }
         internal ManagedSingleReferenceStoreBarrierProof.Witness? SingleReferenceStore { get; init; }
+        internal ManagedRetainedReferenceStoreBarrierProof.Witness? RetainedReferenceStore { get; init; }
         internal HExpr? ByRefPointer { get; init; }
         internal OwnerLink[]? InlineOwner { get; init; }
     }
@@ -49,6 +50,8 @@ internal static class ManagedStoreBarrierProof
     internal static bool CanElide(Witness? witness, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
+        if (witness?.RetainedReferenceStore is { } retainedReferenceStore)
+            return ManagedRetainedReferenceStoreBarrierProof.CanElide(retainedReferenceStore, call, address, current, managedVoid, used);
         if (witness?.ClosedFieldStore is { } closedFieldStore)
             return ManagedClosedFieldStoreBarrierProof.CanElide(closedFieldStore, call, address, current, managedVoid, used);
         if (witness?.ClosedAggregateCopy is { } closedAggregateCopy)
