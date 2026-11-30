@@ -68,6 +68,32 @@ internal static class RetainedReferenceStoreCases
             f.Binding = new HConst(null, f.Old.Data.Model.Sigs.Primitive(Il2CppTypeEnum.String)), true, "null");
         Reject("nested reference receiver must retain its original binding", f =>
             f.RootBinding = new HArg(9) { Type = f.Root.Type }, true, "nested");
+        Reject("loaded receiver must be the retained reference field", f =>
+        {
+            f.Root = f.RootBinding = new HArg(9) { Type = f.Root.Type };
+            ((HField)f.Old.Assignment.Target).Object = f.Root;
+        }, true, "nested");
+        Reject("loaded receiver remains registered in its original block", f =>
+            f.Old.Block.Nodes.Remove(f.Old.NativeRoot), true, "nested");
+        Reject("loaded receiver block remains exact", f =>
+            f.Old.NativeRoot.Block = f.Old.OtherBlock, false, "nested");
+        Reject("loaded receiver remains before the original store", f =>
+        {
+            f.Old.Block.Nodes.Remove(f.Old.NativeRoot);
+            f.Old.Block.Nodes.Insert(f.Old.Block.Nodes.IndexOf(f.Old.Call), f.Old.NativeRoot);
+        }, false, "nested");
+        Reject("loaded receiver native PC remains exact", f => f.Old.NativeRoot.Addr += 4, false, "nested");
+        Reject("loaded receiver source address remains exact", f =>
+            f.Old.NativeRoot.In[0] = f.Old.Constant(0x8000), false, "nested");
+        Reject("loaded receiver input array remains exact", f =>
+            f.Old.NativeRoot.In = f.Old.NativeRoot.In.ToArray(), false, "nested");
+        Reject("loaded receiver source address keeps native width", f =>
+            f.Old.NativeRoot.In[0].Type = VT.I32, true, "nested");
+        Reject("loaded receiver keeps native width", f => f.Old.NativeRoot.Type = VT.I32, true, "nested");
+        Reject("loaded receiver remains live", f => f.Old.NativeRoot.Dead = true, false, "nested");
+        Reject("loaded receiver cannot acquire an opaque memory contract", f =>
+            f.Old.NativeRoot.Aux = "unknown", true, "nested");
+        Reject("loaded receiver cannot become an unbound phi", f => f.Old.NativeRoot.Op = Op.Phi, true, "nested");
         foreach (int lane in new[] { CallResult.IntReturn, CallResult.IntReturn2, CallResult.FloatLane0 })
             Reject("physical return remains live outside the barrier block " + lane, f => f.Old.Projection(lane, true));
         Reject("unknown helper contract cannot be used", f => ((CallInfo)f.Old.Call.Aux!).Intrinsic = "atomic");
@@ -135,7 +161,9 @@ internal sealed class RetainedReferenceStoreFixture
             Old.Data.State.Fields = [.. Old.Data.State.Fields, rootField];
             Root = RootBinding = new HField { Object = Old.Root, Field = rootField, DeclaringType = Old.Data.State.Sig, Type = owner.Sig };
             Old.Assignment.Target = new HField { Object = Root, Field = field, DeclaringType = owner.Sig, Type = Old.Object };
-            Old.NativeRoot.Op = Op.Load; Old.NativeRoot.In = [new Node { Op = Op.Param, Type = VT.I64 }];
+            Old.NativeRoot.Op = Op.Load; Old.NativeRoot.Block = Old.Block; Old.NativeRoot.Addr = 0x1008;
+            Old.NativeRoot.In = [Old.At(new Node { Op = Op.Param, Type = VT.I64 }, rootField.Offset - 16)];
+            Old.Block.Nodes.Insert(0, Old.NativeRoot);
             Old.Store.In[0] = Old.At(Old.NativeRoot, 16); Old.Call.In[0] = Old.At(Old.NativeRoot, 16);
             Binding = Old.Assignment.Value;
         }

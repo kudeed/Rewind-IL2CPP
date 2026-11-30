@@ -23,11 +23,12 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
     {
         internal MethodDef? ReceiverIndependentTarget { get; init; }
     }
+    internal sealed record ReceiverLoad(Block Block, ulong Pc, Node[] Inputs, Node Address);
     internal sealed record Witness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
         HField Target, HExpr Value, HExpr ValueBinding, HExpr Root, HExpr RootBinding,
         Node NativeRoot, long RootOffset, long FieldOffset, LayoutCalculator Layouts,
         SigFactory Sigs, IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, FieldLink[] Fields,
-        ExpressionLink[] RootShape, ExpressionLink[] ValueShape);
+        ExpressionLink[] RootShape, ExpressionLink[] ValueShape, Op NativeRootOperation, ReceiverLoad? RootLoad);
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
@@ -39,9 +40,11 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             !Path(target, root, layouts, sigs, out FieldLink[] fields, out long offset) ||
             !Shape(root, layouts, sigs, allowCall: false, out ExpressionLink[] rootShape) ||
             !Shape(assignment.Value, layouts, sigs, allowCall: true, out ExpressionLink[] valueShape)) return null;
+        ReceiverLoad? load = nativeRoot is { Op: Op.Load, In.Length: 1, Block: { } receiverBlock }
+            ? new(receiverBlock, nativeRoot.Addr, nativeRoot.In, nativeRoot.In[0]) : null;
         var proof = new Witness(store, store.In[0], store.In[1], assignment, target,
             assignment.Value, valueBinding, root, rootBinding, nativeRoot, rootOffset,
-            offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape);
+            offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape, nativeRoot.Op, load);
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -74,6 +77,7 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             !ReferenceEquals(p.Store.In[0], p.Address) || !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
             p.Address.Type != VT.I64 || p.StoredValue.Type != VT.I64 || p.StoredValue.Dead ||
             p.StoredValue.Op == Op.Undef || p.NativeRoot.Dead || p.NativeRoot.Type != VT.I64 ||
+            p.NativeRoot.Op != p.NativeRootOperation || !RetainedReceiver(p, native) ||
             !ReferenceEquals(p.Assignment.Target, p.Target) || !ReferenceEquals(p.Assignment.Value, p.Value) ||
             p.Assignment.Address != p.Store.Addr || !ReferenceType(p.Target.Type) ||
             !ReferenceType(p.Value.Type) || !SourceProducer(p, native) ||
@@ -98,6 +102,21 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         }
         else if (p.RootOffset != 0 || !ReferenceType(p.Root.Type)) return false;
         block = native; return true;
+    }
+
+    private static bool RetainedReceiver(Witness p, Block block)
+    {
+        if (p.RootLoad is not { } load) return p.NativeRoot.Op != Op.Load;
+        // This is the same already evaluated reference field receiver, not a load
+        // to reinterpret as an address. Its native read remains before the store.
+        if (p.Root is not HField || !ReferenceType(p.Root.Type) || p.RootOffset != 0 ||
+            p.NativeRoot is not { Op: Op.Load, In.Length: 1, Aux: null } ||
+            !ReferenceEquals(p.NativeRoot.Block, load.Block) || !ReferenceEquals(load.Block, block) ||
+            p.NativeRoot.Addr != load.Pc || !ReferenceEquals(p.NativeRoot.In, load.Inputs) ||
+            !ReferenceEquals(p.NativeRoot.In[0], load.Address) ||
+            load.Address is not { Type: VT.I64, Dead: false }) return false;
+        int loaded = block.Nodes.IndexOf(p.NativeRoot), stored = block.Nodes.IndexOf(p.Store);
+        return loaded >= 0 && stored > loaded;
     }
 
     private static bool SourceProducer(Witness p, Block block)
@@ -273,5 +292,26 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         type?.Definition is { IsValueType: false };
     private static bool Same(TypeSig? first, TypeSig? second) => first != null && second != null && first.Key == second.Key;
     private static bool At(Node address, Node expected, out long offset) =>
-        ManagedZeroFillBarrierProof.TryAddress(address, out Node root, out offset) && ReferenceEquals(root, expected);
+        TryAddress(address, out Node root, out offset) && ReferenceEquals(root, expected);
+
+    internal static bool TryAddress(Node address, out Node root, out long offset)
+    {
+        if (ManagedZeroFillBarrierProof.TryAddress(address, out root, out offset)) return true;
+        // The general zero-fill rule deliberately excludes load roots. Only this
+        // retained-reference witness may bind an existing typed field-load result.
+        root = address; offset = 0;
+        for (int depth = 0; depth < 12; depth++)
+        {
+            if (root.Dead || root.Type != VT.I64) return false;
+            if (root.Op is not (Op.Add or Op.Sub))
+                return root is { Op: Op.Load, In.Length: 1, Aux: null, Block: not null } &&
+                    root.In[0] is { Type: VT.I64, Dead: false };
+            if (root.In.Length != 2 || root.In[1] is not { Op: Op.Const, Dead: false, Type: VT.I64, In.Length: 0 } value)
+                return false;
+            try { offset = checked(root.Op == Op.Add ? offset + value.Imm : offset - value.Imm); }
+            catch (OverflowException) { return false; }
+            root = root.In[0];
+        }
+        return false;
+    }
 }

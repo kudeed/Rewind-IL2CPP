@@ -11,7 +11,7 @@ public sealed partial class HirBuilder
     {
         if (_ptr != 8 || assignment.Target is not HField { Object: { } root } ||
             store.In.Length != 2 ||
-            !ManagedZeroFillBarrierProof.TryAddress(store.In[0], out Node nativeRoot, out _) ||
+            !ManagedRetainedReferenceStoreBarrierProof.TryAddress(store.In[0], out Node nativeRoot, out _) ||
             !_sem.TryGetValue(store.In[1], out Sem? valueSemantic) || valueSemantic is not SVal source) return null;
 
         // Inline value fields contribute offsets; a reference-valued receiver is the
