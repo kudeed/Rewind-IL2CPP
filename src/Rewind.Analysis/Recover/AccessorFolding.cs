@@ -244,14 +244,52 @@ public static class AccessorFolding
         HExpr? Getter(HField f)
         {
             if (index.GetterOf(f.Field) is not { } getter || ReferenceEquals(getter, current)) return null;
-            var call = new HCall { Method = getter, DeclaringType = f.DeclaringType is GenericInstSig ? f.DeclaringType : null, This = f.Object, Arguments = [], Virtual = getter.IsVirtual && !ViaBase(getter, f.Object), Type = f.Type };
-            if (WiderGetterResult.TryRestore(f,call,program) is { } typed)
+            // A call has its declared, instantiated return type. A native field's more precise
+            // type is not evidence that a virtual or generic getter can safely produce that type.
+            TypeDef owner = getter.DeclaringType;
+            GenericInstSig? declaring = f.DeclaringType as GenericInstSig;
+            bool bound = !getter.IsGenericDefinition && ReferenceEquals(owner, f.Field.DeclaringType) &&
+                (declaring == null ? !owner.IsGenericDefinition :
+                    ReferenceEquals(declaring.Definition, owner) && declaring.Arguments.Length == owner.GenericParameters.Length) &&
+                InOwnerScope(getter.ReturnType, owner) && InOwnerScope(f.Field.Type, owner);
+            TypeSig[] arguments = bound && declaring != null ? declaring.Arguments : [];
+            TypeSig returned = program.Model.Sigs.Substitute(getter.ReturnType, arguments, []);
+            TypeSig held = program.Model.Sigs.Substitute(f.Field.Type, arguments, []);
+            var call = new HCall { Method = getter, DeclaringType = declaring, This = f.Object, Arguments = [],
+                Virtual = getter.IsVirtual && !ViaBase(getter, f.Object), Type = returned };
+            bool typedField = bound && Known(f.Type) && ReferenceEquals(f.Type, held);
+            if (typedField && ReferenceEquals(f.Type, returned)) return call;
+            if (typedField && WiderGetterResult.TryRestore(f, call, program) is { } typed)
             {
-                method.Notes.Add("restored exact wider getter field return: "+getter.FullName);
+                method.Notes.Add("restored exact wider getter field return: " + getter.FullName);
                 return typed;
             }
-            return call;
+            // A legal native field read remains a field read; do not add virtual dispatch,
+            // an unproved cast, or a getter's different null/exception behavior.
+            if (IsAccessible(f.Field, current) && ProtectedFieldReceiver.Allows(f.Field, current, f.Object)) return null;
+            // A private/protected read cannot be emitted as a raw ldfld either. Keep the gap
+            // at this expression, evaluating only its already-rewritten receiver once.
+            string problem = $"getter return type cannot preserve field read: {getter.FullName} returns {returned.DisplayName}; " +
+                $"{f.Field} requires {f.Type?.DisplayName ?? "unknown"}";
+            if (method.SiteProblems.Add(problem)) method.Problems.Add(problem);
+            return new HOpaque("unproved_wider_getter_field_read", f.Object == null ? [] : [f.Object])
+                { Type = Known(f.Type) ? f.Type : held, Problem = problem };
         }
+
+        // SigFactory substitutes by position. Only substitute parameters actually declared by
+        // this owner; a foreign !0 (or an unsupplied method parameter) is not the same type.
+        static bool InOwnerScope(TypeSig type, TypeDef owner) => type switch
+        {
+            GenericParamSig p => !p.Parameter.IsMethodParameter && ReferenceEquals(p.Parameter.OwnerType, owner) &&
+                p.Parameter.Position >= 0 && p.Parameter.Position < owner.GenericParameters.Length &&
+                ReferenceEquals(owner.GenericParameters[p.Parameter.Position], p.Parameter),
+            GenericInstSig g => g.Arguments.All(a => InOwnerScope(a, owner)),
+            _ => type.ElementType == null || InOwnerScope(type.ElementType, owner)
+        };
+
+        static bool Known(TypeSig? type) => type != null && !type.IsVoid && type is not OpaqueSig &&
+            (type is not GenericInstSig g || g.Arguments.All(Known)) &&
+            (type.ElementType == null || Known(type.ElementType));
 
         // What a field is reached through, when the field is written or its address is taken: a struct that
         // sits in a field or an array element stays that place (a copy of it would take the write); anything
