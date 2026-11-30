@@ -1,0 +1,51 @@
+{
+  "schema": "cars-output278-evidence-v1",
+  "managedEmitterFixtureAccepted": true,
+  "managedCases": 11,
+  "independentRuntimeComparisons": 48,
+  "strictFixedDiagnostics": 0,
+  "actualSelectedRoot": 76257,
+  "actualRootRecoverInvocations": 1,
+  "extraCompanionRecoverInvocations": 0,
+  "originalAndNewHirIdenticalBeforeEmit": true,
+  "oldStrictDiagnostics": 33,
+  "newStrictDiagnostics": 0,
+  "originalRoundBoundaries": 96,
+  "originalNegateBoundaries": 0,
+  "nativeReportAcceptedFieldMeaning": "Native report retains accepted=false beside sourceCompiled/formalSourceEdited/unityExecuted=false. Native gate complete/cleanCount and actual exit passed; the separate outer source-gate receipt is accepted=true after strict export.",
+  "sourceCompiled": false,
+  "formalEnvKitInstalled": false,
+  "unityValidated": false,
+  "original51WorklistRemainingRejected": 40,
+  "fullGameComplete": false,
+  "evidence": {
+    "managed": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-struct-rvalue-owner278-worktree/receipt.json",
+      "sha256": "7d7d46b51a6f2c6e82ad2692cfeae8d8b03f2eb5b36d6a98fc480bdad4e286f3"
+    },
+    "fixture": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-struct-rvalue-owner278-worktree/managed/result.json",
+      "sha256": "22ccc00948a1a42a13a524cc7a4310dd3d3e17e80c17bae96ef6e1b89f42e5c2"
+    },
+    "actualSourceGate": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-emission278/receipt.json",
+      "sha256": "12f79cf6ea1bc2b8bb80508448890e1b62fefbbf1c76a864f6a9916b78e37f94"
+    },
+    "nativeReport": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-emission278/native/report.json",
+      "sha256": "22c4181e2be7cc25a2d9bf5162c1b45ef303e170d1c024ca62ec8d587a5b2cdb"
+    },
+    "sameHir": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-emission278/native/hir-equality278.json",
+      "sha256": "594fac10c766b3fe2b0034b1c39acc517f36dfc40851d98e2de3ab3633328af5"
+    },
+    "precision": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-emission278/precision/receipt.json",
+      "sha256": "0ead43481b2c9240f73f86d19a33a97f2afcc23b85efeddde27f75b93750525c"
+    },
+    "sdkSync": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/emitter278-sdk-sync.json",
+      "sha256": "66c1de7d55284ded6ca04d7b4f3b212c7f1ce1cd779d72c826aec50c95a63a5d"
+    }
+  }
+}

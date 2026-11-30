@@ -1,0 +1,143 @@
+{
+  "schema": "managed-struct-rvalue-owner278-v1",
+  "accepted": true,
+  "managedOnly": true,
+  "nativeImageLoaded": false,
+  "nativeMetadataLoaded": false,
+  "nativeDecode": false,
+  "nativeRecover": false,
+  "gameAssemblyRead": false,
+  "gameMethodReemitted": false,
+  "productionEntry": "BodyEmitter.Writer.Owner",
+  "positives": 11,
+  "untypedAddressRejectedBeforeEvaluation": true,
+  "originalBadIlRejected": true,
+  "strictFixedDiagnostics": 0,
+  "runtimeChecks": 48,
+  "cases": [
+    {
+      "Name": "ExactGeneric",
+      "expectedLocals": 2,
+      "expectedCalls": [
+        "MakeHolder",
+        "GetValue"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "Name": "GenericContainerField",
+      "expectedLocals": 1,
+      "expectedCalls": [
+        "MakeHolder"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "Name": "NestedReceiver",
+      "expectedLocals": 1,
+      "expectedCalls": [
+        "Make"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "Name": "Constructor",
+      "expectedLocals": 1,
+      "expectedCalls": [
+        ".ctor"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "Name": "LocalWriteback",
+      "expectedLocals": 1,
+      "expectedCalls": [
+        "Make",
+        "Rhs"
+      ],
+      "modes": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "Name": "ArgumentValue",
+      "expectedLocals": 0,
+      "expectedCalls": [],
+      "modes": [
+        0
+      ]
+    },
+    {
+      "Name": "ByRefArgument",
+      "expectedLocals": 0,
+      "expectedCalls": [
+        "Rhs"
+      ],
+      "modes": [
+        0,
+        2
+      ]
+    },
+    {
+      "Name": "ByRefReturn",
+      "expectedLocals": 0,
+      "expectedCalls": [
+        "MakeRef",
+        "Rhs"
+      ],
+      "modes": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "Name": "ClassReturn",
+      "expectedLocals": 0,
+      "expectedCalls": [
+        "MakeBox"
+      ],
+      "modes": [
+        0,
+        1,
+        3
+      ]
+    },
+    {
+      "Name": "PointerReturn",
+      "expectedLocals": 0,
+      "expectedCalls": [
+        "Pointer"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    },
+    {
+      "Name": "FunctionPointerReturn",
+      "expectedLocals": 0,
+      "expectedCalls": [
+        "Native"
+      ],
+      "modes": [
+        0,
+        1
+      ]
+    }
+  ]
+}

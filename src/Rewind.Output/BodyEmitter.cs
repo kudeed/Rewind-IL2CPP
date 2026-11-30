@@ -624,7 +624,10 @@ public sealed partial class BodyEmitter
         /// </summary>
         private void Owner(HExpr e)
         {
-            if (IsValueType(e.Type) && IsAddressable(e)) Address(e);
+            // A struct rvalue also needs an address: Address evaluates it once and
+            // spills it to a local. Pointer/function-pointer values are not structs;
+            // preserve their existing value path, as well as the byref path.
+            if (IsValueType(e.Type) && (IsAddressable(e) || e.Type is TypeDefSig or GenericInstSig)) Address(e);
             else Value(e);
             // A field of a T is a field of the class T is declared to derive from: reached through the box.
             if (Own(e.Type) is { } open) _il.Emit(OpCodes.Box, Ref(open));
