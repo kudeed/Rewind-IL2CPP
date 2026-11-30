@@ -39,7 +39,8 @@ internal static class MetadataFieldOwnerProofCases
         foreach (string mode in new[] { "wrong-kind", "slot-oob", "unaligned-slot",
             "wrong-fields-offset", "foreign-same-name-parameter", "partial-context",
             "foreign-method", "missing-range", "unknown-descriptor", "different-phi",
-            "malformed-phi", "cycle", "volatile-load", "erased-owner" })
+            "malformed-phi", "cycle", "volatile-load", "erased-owner",
+            "cached-foreign-origin", "cached-volatile-load", "cached-different-phi", "forged-slot-cache" })
         {
             var fixture = new Fixture(mode);
             Check(fixture.Resolve() == null, mode + " remains unproved");
@@ -111,7 +112,7 @@ internal static class MetadataFieldOwnerProofCases
             var names = (Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(model)!;
             names[current.ReflectionName] = current; names[FieldOwner.ReflectionName] = FieldOwner;
 
-            GenericParam slotParameter = mode == "foreign-same-name-parameter"
+            GenericParam slotParameter = mode is "foreign-same-name-parameter" or "cached-foreign-origin"
                 ? new GenericParam { Index = 2, Position = 0, Name = "T", OwnerType = FieldOwner }
                 : Parameter;
             TypeSig slotType = model.Sigs.GenericInst(FieldOwner, [model.Sigs.GenericParam(slotParameter)]);
@@ -134,15 +135,19 @@ internal static class MetadataFieldOwnerProofCases
             Node Load(Node source, long offset)
             { return Add(Op.Load, VT.I64, Add(Op.Add, VT.I64, source, Const(offset))); }
 
-            Node descriptor = Const(0x7000);
+            // The only cached descriptor leaf is the exact incoming hidden ABI
+            // parameter. Arbitrary cached constants are not original metadata.
+            Node descriptor = function.NewNode(Op.Param, VT.I64, null);
+            descriptor.Imm = RegisterModel.Arm64.IntArgs[0];
+            function.Params[RegisterModel.Arm64.IntArgs[0]] = descriptor;
             Node ownClass = Load(descriptor, 0x20);
             Node context = mode == "method-context" ? Load(descriptor, 0x38) : Load(ownClass, analysis.Klass.RgctxData);
             Node fieldClass = Load(context, mode == "slot-oob" ? 8 : mode == "unaligned-slot" ? 4 : 0);
-            if (mode == "volatile-load") fieldClass.Aux = new object();
+            if (mode is "volatile-load" or "cached-volatile-load") fieldClass.Aux = new object();
             Node actualClass = fieldClass;
-            if (mode is "same-phi" or "different-phi" or "malformed-phi" or "cycle")
+            if (mode is "same-phi" or "different-phi" or "malformed-phi" or "cycle" or "cached-different-phi")
             {
-                Node alternative = mode == "different-phi" ? Const(0x7100) : Load(context, 0);
+                Node alternative = mode is "different-phi" or "cached-different-phi" ? Const(0x7100) : Load(context, 0);
                 Node phi = function.NewNode(Op.Phi, VT.I64, block, [fieldClass, alternative]);
                 block.Phis.Add(phi);
                 block.Preds.Add(new Block { Id = 1 }); block.Preds.Add(new Block { Id = 2 });
@@ -150,6 +155,7 @@ internal static class MetadataFieldOwnerProofCases
                 if (mode == "cycle") phi.In[1] = phi;
                 actualClass = phi;
             }
+            if (mode == "forged-slot-cache") { actualClass = Add(Op.SlotValue, VT.I64); actualClass.Imm = 0x7000; }
             Node table = Load(actualClass, mode == "wrong-fields-offset" ? 0x88 : 0x80);
             _fieldInfo = Add(Op.Add, VT.I64, table, Const(0x20));
             _builder = new HirBuilder(analysis, new LiftedMethod {
@@ -166,6 +172,8 @@ internal static class MetadataFieldOwnerProofCases
             if (mode == "self-definition") _sem[ownClass] = new SKlass(current.Sig);
             if (mode == "cached-junk")
             { _sem[ownClass] = SJunk.Instance; _sem[context] = SJunk.Instance; _sem[fieldClass] = SJunk.Instance; }
+            if (mode is "cached-foreign-origin" or "cached-volatile-load" or "cached-different-phi" or "forged-slot-cache")
+                _sem[actualClass] = new SKlass(model.Sigs.GenericInst(FieldOwner, [model.Sigs.GenericParam(Parameter)]));
             _own = [Parameter];
             _before = new Dictionary<Node, Sem>(_sem);
         }

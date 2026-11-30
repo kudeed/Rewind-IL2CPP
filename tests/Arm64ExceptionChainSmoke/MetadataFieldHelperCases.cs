@@ -304,7 +304,7 @@ internal static class MetadataFieldHelperCases
             Node field;
             if (table)
             {
-                Node klass = Constant(0x7000);
+                Node klass = Add(Op.SlotValue, VT.I64); klass.Imm = 0x7000;
                 if (mode != "metadata-unknown-class")
                 {
                     TypeSig metadataOwner = Owner.Sig;
@@ -315,7 +315,9 @@ internal static class MetadataFieldHelperCases
                             : Owner.GenericParameters[0];
                         metadataOwner = Model.Sigs.GenericInst(Owner, [Model.Sigs.GenericParam(parameter)]);
                     }
-                    _seed[klass] = new SKlass(metadataOwner);
+                    var usages = (System.Collections.Concurrent.ConcurrentDictionary<ulong, MetadataUsage?>)
+                        typeof(Il2CppModel).GetField("_usageCache", Private)!.GetValue(Model)!;
+                    usages[0x7000] = new MetadataUsage(UsageKind.TypeInfo, 0) { Type = metadataOwner };
                 }
                 Node tableAddress = Add(Op.Add, VT.I64, klass, Constant(mode == "metadata-wrong-table" ? 0x88 : 0x80));
                 Node loaded = Add(Op.Load, VT.I64, tableAddress);

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
 using Rewind.Runtime;
@@ -28,13 +29,16 @@ public sealed partial class HirBuilder
             if (node.Dead || node.Type != VT.I64 || ++visited > 192 ||
                 active.Count >= 32 || !active.Add(node)) return null;
             Sem? result = null;
-            if (_sem.TryGetValue(node, out Sem? bound) && bound is SKlass or SMethod && MetadataPhiJoin.Known(bound))
-                result = bound;
-            else if (node.Op == Op.SlotValue)
+            // The cached meaning of a derived Load/Phi can already have lost a
+            // foreign RGCTX parameter through positional substitution. Revisit
+            // original SSA for derived metadata, including volatile-load guards.
+            if (node.Op == Op.SlotValue)
             {
-                Sem slot = SlotSem(node);
-                if (MetadataPhiJoin.Known(slot)) result = slot;
+                Sem slot = SlotSem(node); // authoritative original usage, not _sem
+                if (slot is SKlass or SMethod && MetadataPhiJoin.Known(slot)) result = slot;
             }
+            else if (node.Op == Op.Param && MetadataFieldEntryDescriptor(node) is { } descriptor)
+                result = descriptor;
             else if (node.Op == Op.Phi)
             {
                 if (node.Block != null && node.In.Length != 0 &&
@@ -117,6 +121,21 @@ public sealed partial class HirBuilder
         if (_ptr != 8 || Visit(root) is not SKlass found) return null;
         TypeSig type = MetadataSelfType(found.Type);
         return MetadataFieldType(type) ? type : null;
+    }
+
+    private SMethod? MetadataFieldEntryDescriptor(Node node)
+    {
+        if (!_abi.Known || node.Op != Op.Param || node.Type != VT.I64 ||
+            !_sem.TryGetValue(node, out Sem? meaning) || meaning is not SMethod descriptor ||
+            !ReferenceEquals(descriptor.Method, _method)) return null;
+        AbiParam[] hidden = _abi.Params.Where(p => p.Role == ParamRole.MethodInfo).ToArray();
+        if (hidden.Length != 1 || hidden[0] is not
+            { Pass: PassKind.Integer, Count: 1, Size: 8 } parameter) return null;
+        int register = _fn.Regs.IntRegisterOf(parameter.Position);
+        if (register < 0 || register >= _fn.Regs.IntArgs.Length ||
+            !_fn.Params.TryGetValue(_fn.Regs.IntArgs[register], out Node? original) ||
+            !ReferenceEquals(original, node)) return null;
+        return descriptor;
     }
 
     private static bool MetadataFieldContextType(TypeSig type, GenericParam[] classes,
