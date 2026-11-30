@@ -19,26 +19,35 @@ public sealed partial class HirBuilder
             RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
             !_cfg.Dominates(search.Start, call.Block!) ||
             Peek(search.Interface) is not SKlass { Type: TypeDefSig interfaceType } ||
-            interfaceType.Definition is not { IsInterface: true, IsGenericDefinition: false } iface ||
-            _m.FindType("System.Object") is not { } objectRoot ||
-            ExactInterfaceReceiver(search.Receiver) is not TypeDefSig receiverType ||
-            !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return false;
-        TypeDef concrete = receiverType.Definition;
-        if (concrete.IsAbstract) return false;
-        MethodDef[] slots = iface.Methods.Where(m => m.HasSlot && m.Slot == search.Slot).ToArray();
-        var offsets = concrete.InterfaceOffsets.Where(o => SameDispatchType(o.Interface, interfaceType)).ToArray();
-        if (slots.Length != 1 || offsets.Length != 1 || offsets[0].Offset < 0 ||
-            (long)offsets[0].Offset + search.Slot >= concrete.VTable.Length) return false;
-        MethodDef method = slots[0];
-        var (implementation, instantiation) = _m.DecodeVTableEntry(concrete.VTable[offsets[0].Offset + search.Slot]);
-        if (method.IsStatic || !method.IsVirtual || method.IsGenericDefinition || method.IsConstructor ||
-            implementation == null || instantiation != null || implementation.IsStatic || !implementation.IsVirtual || implementation.IsAbstract ||
-            implementation.IsGenericDefinition || implementation.DeclaringType.IsGenericDefinition ||
-            implementation.DeclaringType.IsValueType || implementation.AdjustorThunk != 0 ||
-            !SameDispatchSignature(method, implementation)) return false;
+            interfaceType.Definition is not { IsInterface: true, IsGenericDefinition: false } iface) return false;
 
-        MethodAbi abi = _p.Abi.For(method, [], []), implemented = _p.Abi.For(implementation, [], []);
-        if (!SameDispatchAbi(abi, implemented) || abi.ReturnBuffer != null ||
+        // A declared interface proves a dynamic interface contract; it does not identify
+        // a concrete receiver or permit weakening the original sealed-class proof.
+        bool declaredReceiver = TryBindDeclaredInterfaceInvocation(call, search, interfaceType,
+            out MethodDef method, out MethodAbi abi);
+        if (!declaredReceiver)
+        {
+            if (_m.FindType("System.Object") is not { } objectRoot ||
+                ExactInterfaceReceiver(search.Receiver) is not TypeDefSig receiverType ||
+                !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return false;
+            TypeDef concrete = receiverType.Definition;
+            if (concrete.IsAbstract) return false;
+            MethodDef[] slots = iface.Methods.Where(m => m.HasSlot && m.Slot == search.Slot).ToArray();
+            var offsets = concrete.InterfaceOffsets.Where(o => SameDispatchType(o.Interface, interfaceType)).ToArray();
+            if (slots.Length != 1 || offsets.Length != 1 || offsets[0].Offset < 0 ||
+                (long)offsets[0].Offset + search.Slot >= concrete.VTable.Length) return false;
+            method = slots[0];
+            var (implementation, instantiation) = _m.DecodeVTableEntry(concrete.VTable[offsets[0].Offset + search.Slot]);
+            if (method.IsStatic || !method.IsVirtual || method.IsGenericDefinition || method.IsConstructor ||
+                implementation == null || instantiation != null || implementation.IsStatic || !implementation.IsVirtual || implementation.IsAbstract ||
+                implementation.IsGenericDefinition || implementation.DeclaringType.IsGenericDefinition ||
+                implementation.DeclaringType.IsValueType || implementation.AdjustorThunk != 0 ||
+                !SameDispatchSignature(method, implementation)) return false;
+            abi = _p.Abi.For(method, [], []);
+            MethodAbi implemented = _p.Abi.For(implementation, [], []);
+            if (!SameDispatchAbi(abi, implemented)) return false;
+        }
+        if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
             abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair) ||
             abi.This is not { Position: 0, Pass: PassKind.Integer, Count: 1 } ||
             abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return false;
@@ -76,7 +85,8 @@ public sealed partial class HirBuilder
 
         BuildCall(call, method, [], [], isVirtual: true, tail: false, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
-        _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; exact search and miss effect retained");
+        _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; " +
+            (declaredReceiver ? "declared interface receiver; " : "") + "exact search and miss effect retained");
         return true;
     }
 

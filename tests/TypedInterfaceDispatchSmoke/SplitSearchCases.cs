@@ -92,7 +92,7 @@ internal static class SplitSearchCases
         // Keep the exact receiver, full return-layout and live-lane gates unchanged.
         foreach (var (name, mutate) in new (string, Action<Fixture>)[]
         {
-            ("interface-only-receiver", f => f.Caller.Parameters[0].Type = f.Interface.Sig),
+            ("object-only-receiver", f => f.Caller.Parameters[0].Type = f.Object.Sig),
             ("padded-return-word", f => f.PairFields[1].Type = f.Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.U2)),
             ("wrong-descriptor", f => f.Descriptor.In[0].In[1].Imm = 16),
             ("unbound-floating-argument", f => ((CallInfo)f.Dispatch.Aux!).Slots[2] = new(ArgSlotKind.FloatReg, 0))

@@ -62,7 +62,7 @@ internal static class PaddedReturnCases
             ("interior-padding", f => f.PairFields[0].Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.U4)),
             ("overlapping-fields", f => f.PairFields[1].Offset = 20),
             ("open-field-layout", f => f.PairFields[1].Type = new OpaqueSig(SigKind.Unknown, "unknown-padded-field")),
-            ("interface-only-receiver", f => f.Caller.Parameters[0].Type = f.Interface.Sig)
+            ("object-only-receiver", f => f.Caller.Parameters[0].Type = f.Object.Sig)
         })
         {
             Fixture f = Create("direct"); change(f); Rejected(f, name); negative++;

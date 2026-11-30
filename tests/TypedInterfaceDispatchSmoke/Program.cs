@@ -15,6 +15,7 @@ internal static class Program
     {
         if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }
         if (args is ["--padded-return-only"]) { PaddedReturnCases.Run(); return; }
+        if (args is ["--declared-interface-only"]) { DeclaredInterfaceReceiverCases.Run(); return; }
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();
         HMethod pairBody = Accepted(pair, "pair"); positive++;
@@ -71,7 +72,7 @@ internal static class Program
             ("unsealed-receiver", f => f.Receiver.Flags &= ~TypeDef.Sealed),
             ("imported-receiver", f => f.Receiver.Flags |= 0x1000),
             ("winrt-parent", f => f.Object.Flags |= 0x4000),
-            ("interface-only-receiver", f => f.Caller.Parameters[0].Type = f.Interface.Sig),
+            ("object-only-receiver", f => f.Caller.Parameters[0].Type = f.Object.Sig),
             ("missing-hidden-info", f => ((CallInfo)f.Dispatch.Aux!).Slots[4] = new(ArgSlotKind.IntReg, 7)),
             ("wrong-argument-type", f => f.Dispatch.In[2] = f.PayloadNode),
             ("intervening-store", f => f.Insert(f.Dispatch, Op.Store, VT.None, f.Entry, f.Argument)),
