@@ -19,6 +19,8 @@ public sealed partial class Normalizer
     {
         if (MetadataClassType(klass, 0, []) is not { } type || !LoadedMetadataType(type, 0) ||
             !ClassMetadataReadyJoin(guard, slow, ready, out Block join, out Block fastPredecessor)) return false;
+        if (slow.Terminator is { Op: Op.Branch })
+            return ClassMetadataReloadNullPath(guard, slow, join, fastPredecessor, klass);
         bool initialized = false, reloaded = false;
         var seen = new HashSet<Block>();
         Block? last = null;

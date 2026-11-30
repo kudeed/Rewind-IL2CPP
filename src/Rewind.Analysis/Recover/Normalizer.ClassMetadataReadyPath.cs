@@ -26,8 +26,7 @@ public sealed partial class Normalizer
                 join.Scope != guard.Scope || !ReferenceEquals(join.Preds[0], fastPredecessor) ||
                 join.Phis.Count != 0 || join.Succs.Count != 1 ||
                 join.Terminator is not { Op: Op.Jump, In.Length: 0 } jump || jump.Dead ||
-                !ReferenceEquals(jump.Block, join) ||
-                join.Nodes.Any(node => !node.Dead && !ReferenceEquals(node, jump))) return false;
+                !ReferenceEquals(jump.Block, join) || !ClassMetadataReadyBridge(join, jump)) return false;
             fastPredecessor = join;
             join = join.Succs[0];
         }
@@ -36,6 +35,78 @@ public sealed partial class Normalizer
         return _fn.Blocks.Contains(join) && !seen.Contains(join) &&
             !ReferenceEquals(join, guard) && !ReferenceEquals(join, slow) &&
             join.Scope == guard.Scope && join.Preds.Count == 2 && join.Preds.Contains(fastPredecessor);
+    }
+
+    private bool ClassMetadataReadyBridge(Block bridge, Node jump)
+    {
+        Node[] live = bridge.Nodes.Where(node => !node.Dead).ToArray();
+        if (live.Length == 1 && ReferenceEquals(live[0], jump)) return true;
+
+        // Register-width normalization can live on the ready edge itself. Retain the
+        // exact truncation and zero extension; neither is assumed to equal its input.
+        // This is deliberately not a general allowance for pure instructions.
+        if (live is not [var narrow, var wide, var last] || !ReferenceEquals(last, jump) ||
+            narrow is not { Op: Op.Trunc, Type: VT.I32, In.Length: 1, Aux: null } ||
+            wide is not { Op: Op.ZExt, Type: VT.I64, In.Length: 1, Aux: null } ||
+            !ReferenceEquals(narrow.Block, bridge) || !ReferenceEquals(wide.Block, bridge) ||
+            !ReferenceEquals(wide.In[0], narrow) || narrow.In[0].Type != VT.I64) return false;
+        Block join = bridge.Succs[0];
+        if (!_fn.Blocks.Contains(join) || join.Scope != bridge.Scope || join.Preds.Count != 2 ||
+            join.Preds.Distinct().Count() != 2 ||
+            join.Preds.Count(block => ReferenceEquals(block, bridge)) != 1) return false;
+        Cfg cfg = _initializationCfg ??= new Cfg(_fn);
+        if (!cfg.IsReachable(bridge) || !cfg.IsReachable(join) ||
+            !ClassReadyValueAvailableBefore(narrow.In[0], bridge, cfg)) return false;
+
+        int edge = join.Preds.IndexOf(bridge), narrowUses = 0, wideUses = 0;
+        foreach (Block block in _fn.Blocks)
+        foreach (Node user in block.Phis.Concat(block.Nodes))
+        {
+            if (user.Dead) continue;
+            for (int index = 0; index < user.In.Length; index++)
+            {
+                if (ReferenceEquals(user.In[index], narrow))
+                {
+                    if (!ReferenceEquals(user, wide) || index != 0) return false;
+                    narrowUses++;
+                }
+                if (ReferenceEquals(user.In[index], wide))
+                {
+                    // A conversion is carried only by its own existing final edge.
+                    // Other uses could observe a value from the wrong predecessor.
+                    if (user.Op != Op.Phi || user.Type != VT.I64 || !ReferenceEquals(block, join) ||
+                        !ReferenceEquals(user.Block, join) || !join.Phis.Contains(user) ||
+                        user.In.Length != 2 || user.In.Any(input => input.Type != VT.I64) || index != edge)
+                        return false;
+                    wideUses++;
+                }
+            }
+        }
+        return narrowUses == 1 && wideUses != 0;
+    }
+
+    // Availability of an existing SSA value, not an equivalence between two reads.
+    // A same-block later definition or a detached value cannot supply a ready edge.
+    private bool ClassReadyValueAvailableBefore(Node value, Block use, Cfg cfg)
+    {
+        if (value.Dead || value.Type != VT.I64 || !cfg.IsReachable(use)) return false;
+        if (value.Block == null)
+            return value.In.Length == 0 && value.Aux == null &&
+                (value.Op == Op.Const || value.Op == Op.Param &&
+                    (_fn.Params.Values.Contains(value) || _fn.StackParams.Values.Contains(value)));
+        Block definition = value.Block;
+        if (!_fn.Blocks.Contains(definition) || ReferenceEquals(definition, use) ||
+            !cfg.IsReachable(definition) || !cfg.Dominates(definition, use)) return false;
+        if (value.Op == Op.Phi)
+            return definition.Phis.Count(node => ReferenceEquals(node, value)) == 1 &&
+                value.In.Length != 0 && value.In.Length == definition.Preds.Count &&
+                value.In.All(input => input.Type == value.Type) &&
+                definition.Preds.Distinct().Count() == definition.Preds.Count &&
+                definition.Preds.All(predecessor => _fn.Blocks.Contains(predecessor) &&
+                    cfg.IsReachable(predecessor) && predecessor.Succs.Contains(definition));
+        return !value.IsTerminator && definition.Nodes.Count(node => ReferenceEquals(node, value)) == 1 &&
+            definition.Terminator is { } terminator &&
+            definition.Nodes.IndexOf(value) < definition.Nodes.IndexOf(terminator);
     }
 
     private static bool ClassMetadataReadyMerge(Block join, Block fastPredecessor, Block slowPredecessor) =>

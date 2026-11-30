@@ -29,10 +29,10 @@ internal static class Program
                 case "--group": group = args[i + 1]; break;
                 case "--journal": journal = args[i + 1]; break;
                 case "--report": report = args[i + 1]; break;
-                default: throw new ArgumentException("Use --group metadata-ready-bridges|merged-metadata-ready-bridges --journal file.jsonl --report file.json");
+                default: throw new ArgumentException("Use --group metadata-ready-bridges|merged-metadata-ready-bridges|metadata-ready-width-bridges --journal file.jsonl --report file.json");
             }
         }
-        if (group is not ("metadata-ready-bridges" or "merged-metadata-ready-bridges") ||
+        if (group is not ("metadata-ready-bridges" or "merged-metadata-ready-bridges" or "metadata-ready-width-bridges") ||
             journal == null || report == null)
             throw new ArgumentException("One explicit group, journal and new report path are required.");
         if (File.Exists(report)) throw new IOException("The report already exists.");
@@ -57,7 +57,11 @@ internal static class Program
 
         string? error = null;
         if (!priorPass)
-            try { ReadyPaths(group == "merged-metadata-ready-bridges"); }
+            try
+            {
+                if (group == "metadata-ready-width-bridges") { WidthPaths(false); WidthPaths(true); }
+                else ReadyPaths(group == "merged-metadata-ready-bridges");
+            }
             catch (Exception exception) { error = exception.ToString(); }
         var result = new
         {
@@ -72,7 +76,7 @@ internal static class Program
             {
                 suite = "class-metadata-ready-paths", identity, identity_key = key, assertions,
                 groups = new[] { result },
-                scope = "Pure ready-edge bridges, original fast phi values, exact metadata helper and rejecting path boundaries; no native recovery."
+                scope = "Dedicated ready-edge bridges, exact retained width pair, original phi values and helper/path boundaries; no native recovery."
             }, new JsonSerializerOptions { WriteIndented = true });
         return error == null ? 0 : 1;
     }
@@ -258,6 +262,123 @@ internal static class Program
         Check(graph.Flags.All(flag => !flag.Dead) && ReferenceEquals(graph.SideUse.In[0], graph.Condition),
             "Other consumers keep the packed flags and the original condition");
         Check(!graph.Initialize.Dead, "This path proof does not itself remove or execute the initializer");
+    }
+
+    private static (Node Narrow, Node Wide) WidthBridge(Graph graph, Node? source = null, Block? at = null)
+    {
+        Block bridge = at ?? graph.Bridges[^1];
+        Node narrow = graph.BeforeJump(bridge, Op.Trunc, VT.I32, source ?? graph.FastValue);
+        Node wide = graph.BeforeJump(bridge, Op.ZExt, VT.I64, narrow);
+        graph.Merge.In[graph.Join.Preds.IndexOf(graph.Bridges[^1])] = wide;
+        return (narrow, wide);
+    }
+
+    private static void WidthPaths(bool merged)
+    {
+        void AcceptWidth(Graph graph, Node? input, string why)
+        {
+            var pair = WidthBridge(graph, input);
+            Node original = pair.Narrow.In[0];
+            Accepted(graph, why);
+            Check(!pair.Narrow.Dead && !pair.Wide.Dead &&
+                graph.Bridges[^1].Nodes.Contains(pair.Narrow) && graph.Bridges[^1].Nodes.Contains(pair.Wide),
+                "Both original width-conversion nodes remain on the original ready route");
+            Check(ReferenceEquals(pair.Narrow.In[0], original) && ReferenceEquals(pair.Wide.In[0], pair.Narrow) &&
+                ReferenceEquals(graph.Merge.In[graph.Join.Preds.IndexOf(graph.Bridges[^1])], pair.Wide),
+                "The truncation and zero extension are not replaced with their potentially different full-width source");
+        }
+        AcceptWidth(new Graph(merged), null, "An exact retained truncation/zero-extension bridge is proved");
+        AcceptWidth(new Graph(merged, nonzero: false), null, "Both original guard polarities retain the same conversion route");
+        AcceptWidth(new Graph(merged, bridges: 8), null, "The final width pair can follow bounded dedicated jump bridges");
+        var constant = new Graph(merged);
+        AcceptWidth(constant, Constant(constant.Function, unchecked((long)0xFFFFFFFF80000000UL)),
+            "High bits are intentionally truncated; the original pair is retained even when it cannot equal its source");
+        var parameter = new Graph(merged);
+        AcceptWidth(parameter, Parameter(parameter.Function, 6), "A canonical entry value is available before the bridge");
+        if (merged)
+        {
+            var phiGraph = new Graph(true);
+            Node phi = phiGraph.Function.NewNode(Op.Phi, VT.I64, phiGraph.Guard,
+                phiGraph.Guard.Preds.Select(_ => phiGraph.FastValue).ToArray());
+            phiGraph.Guard.Phis.Add(phi);
+            AcceptWidth(phiGraph, phi, "A full-width phi in a dominating block is an available existing SSA value");
+        }
+
+        void Reject(Action<Graph, Node, Node> change, string why, int bridges = 1)
+        {
+            var graph = new Graph(merged, bridges);
+            var pair = WidthBridge(graph);
+            change(graph, pair.Narrow, pair.Wide);
+            Node condition = graph.Branch.In[0];
+            graph.Run();
+            Check(!graph.Folded && ReferenceEquals(graph.Branch.In[0], condition), why);
+        }
+        Reject((g, n, w) => { }, "Nine ready bridges remain outside the bounded proof", bridges: 9);
+        Reject((g, n, w) => w.Op = Op.SExt, "A sign extension is not this exact zero-extension bridge");
+        Reject((g, n, w) => n.Type = VT.I16, "A different truncation width remains unproved");
+        Reject((g, n, w) => w.Type = VT.I32, "The final value must retain its original full width");
+        Reject((g, n, w) => n.In[0] = Constant(g.Function, 3, VT.I32), "The source width is exact");
+        Reject((g, n, w) => w.In[0] = Constant(g.Function, 3, VT.I32), "Two independent conversions are not a pair");
+        Reject((g, n, w) => n.Aux = new object(), "An annotated conversion is not silently generalized");
+        Reject((g, n, w) => w.Aux = new object(), "The extension must have no additional semantics");
+        Reject((g, n, w) => n.Block = g.Guard, "The truncation must belong to its actual bridge");
+        Reject((g, n, w) => w.Block = g.Join, "The extension must belong to its actual bridge");
+        Reject((g, n, w) => n.Dead = true, "A removed definition cannot supply a live extension");
+        Reject((g, n, w) =>
+        {
+            Block bridge = g.Bridges[^1]; bridge.Nodes.Remove(w); bridge.Nodes.Insert(0, w);
+        }, "The source conversion must precede its user in the original block");
+        Reject((g, n, w) => g.BeforeJump(g.Bridges[^1], Op.Add, VT.I64, w, Constant(g.Function, 1)),
+            "No additional pure arithmetic is admitted");
+        Reject((g, n, w) => g.BeforeJump(g.Bridges[^1], Op.Load, VT.I64, Parameter(g.Function, 5)),
+            "An additional read is not part of a conversion bridge");
+        Reject((g, n, w) => g.BeforeJump(g.Bridges[^1], Op.Call, VT.None).Aux = new CallInfo { Target = 0x1500 },
+            "An additional call is never hidden by width normalization");
+        Reject((g, n, w) => g.BeforeJump(g.Join, Op.ZExt, VT.I64, n),
+            "The intermediate truncation has no second user");
+        Reject((g, n, w) => g.BeforeJump(g.Join, Op.Add, VT.I64, w, Constant(g.Function, 1)),
+            "The full-width result is carried only by its original join edge");
+        Reject((g, n, w) =>
+        {
+            g.Merge.In[g.Join.Preds.IndexOf(g.Bridges[^1])] = g.FastValue;
+            g.Merge.In[g.Join.Preds.IndexOf(g.Slow)] = w;
+        }, "A phi input from the opposite predecessor does not prove a ready-edge value");
+        Reject((g, n, w) => g.Merge.In[g.Join.Preds.IndexOf(g.Bridges[^1])] = g.FastValue,
+            "An unrelated unused width pair does not widen the bridge allowance");
+        Reject((g, n, w) => g.Merge.In = [w], "The receiving phi must match both original predecessors");
+        Reject((g, n, w) => g.Merge.In[g.Join.Preds.IndexOf(g.Slow)] = Constant(g.Function, 1, VT.I32),
+            "Every receiving phi input remains full width");
+        Reject((g, n, w) => n.In[0] = g.Reload, "A slow-only definition cannot supply the ready arm");
+        Reject((g, n, w) => n.In[0] = w, "A same-block cyclic value is unavailable before the bridge");
+        Reject((g, n, w) => n.In[0].Dead = true, "A removed earlier definition is not available");
+        Reject((g, n, w) => n.In[0] = g.Function.NewNode(Op.Param, VT.I64, null),
+            "A detached noncanonical parameter is not an entry value");
+        Reject((g, n, w) => n.In[0] = g.Function.NewNode(Op.Add, VT.I64, null,
+            Constant(g.Function, 1), Constant(g.Function, 2)), "A detached computed value is not an existing SSA definition");
+        Reject((g, n, w) =>
+        {
+            Block source = NewBlock(g.Function);
+            Node value = Append(g.Function, source, Op.Add, VT.I64, Constant(g.Function, 1), Constant(g.Function, 2));
+            Append(g.Function, source, Op.Return, VT.None, value); n.In[0] = value;
+        }, "An unreachable definition cannot supply the ready edge");
+        if (merged)
+        {
+            Reject((g, n, w) =>
+            {
+                Node phi = g.Function.NewNode(Op.Phi, VT.I64, g.Guard, g.FastValue);
+                g.Guard.Phis.Add(phi); n.In[0] = phi;
+            }, "A dominating phi still needs the full predecessor arity");
+            Reject((g, n, w) =>
+            {
+                Node phi = g.Function.NewNode(Op.Phi, VT.I64, g.Guard, g.FastValue, Constant(g.Function, 1, VT.I32));
+                g.Guard.Phis.Add(phi); n.In[0] = phi;
+            }, "A dominating phi still needs full-width incoming values");
+        }
+
+        var intermediate = new Graph(merged, bridges: 2);
+        WidthBridge(intermediate, at: intermediate.Bridges[0]);
+        intermediate.Run();
+        Check(!intermediate.Folded, "The width pair must feed its immediate original join, not cross another bridge");
     }
 
     private static void ReadyPaths(bool merged)
