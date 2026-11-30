@@ -69,15 +69,15 @@ public sealed partial class HirBuilder
 
     private SFieldInfo? MetadataFieldInfo(Node node)
     {
-        if (Peek(node) is SFieldInfo direct) return direct;
+        if (_sem.TryGetValue(node, out Sem? known) && known is SFieldInfo direct) return direct;
+        if (node.Op == Op.SlotValue && SlotSem(node) is SFieldInfo slot) return slot;
         if (!MetadataConstantOffset(node, out Node table, out long recordOffset) ||
             recordOffset < 0 || recordOffset % Arm64MetadataFieldHelperShape.FieldStride != 0 ||
             recordOffset / Arm64MetadataFieldHelperShape.FieldStride > int.MaxValue ||
             table is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null, Dead: false } ||
             !MetadataConstantOffset(table.In[0], out Node klass, out long tableOffset) ||
-            tableOffset != Arm64MetadataFieldHelperShape.FieldsOffset ||
-            Peek(klass) is not SKlass { Type: { } rawType }) return null;
-        TypeSig type = MetadataSelfType(rawType);
+            tableOffset != Arm64MetadataFieldHelperShape.FieldsOffset) return null;
+        if (MetadataFieldOwnerType(klass) is not { } type) return null;
         if (type.Definition is not { } owner || !MetadataFieldType(type)) return null;
         int index = (int)(recordOffset / Arm64MetadataFieldHelperShape.FieldStride);
         if (index >= owner.Fields.Length) return null;
