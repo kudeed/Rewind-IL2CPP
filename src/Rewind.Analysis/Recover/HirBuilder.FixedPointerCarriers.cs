@@ -3,6 +3,7 @@ using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 using Rewind.Analysis.Runtime;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 

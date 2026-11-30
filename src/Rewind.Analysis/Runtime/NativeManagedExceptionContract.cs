@@ -139,7 +139,7 @@ internal static class NativeManagedExceptionContract
         for (int i = 0; i < wanted.Length; i++)
         {
             var w = wanted[i];
-            CallSite site = table.CallSites[i];
+            Rewind.Binary.CallSite site = table.CallSites[i];
             if (site.Start != start + (uint)w.From || site.End != start + (uint)w.To ||
                 site.LandingPad != (w.Pad == 0 ? 0 : start + (uint)w.Pad) || site.Action != w.Action ||
                 site.Filter != w.Filter || site.CatchAll != w.All) return false;

@@ -141,7 +141,7 @@ internal sealed record NativeStructuredCleanup(int OwnerFlagOffset, int Resource
         if (table.CallSites.Count != wanted.Length) return false;
         for (int i = 0; i < wanted.Length; i++)
         {
-            var w = wanted[i]; CallSite site = table.CallSites[i];
+            var w = wanted[i]; Rewind.Binary.CallSite site = table.CallSites[i];
             if (site.Start != start + (ulong)w.From || site.End != start + (ulong)w.To ||
                 site.LandingPad != (w.Pad == 0 ? 0 : start + (ulong)w.Pad) || site.Action != w.Action ||
                 site.Filter != w.Filter || site.CatchAll != w.All) return false;

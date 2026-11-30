@@ -115,7 +115,7 @@ internal static class NativeBoundedPointerOperations
         if (code == null || !Initializer(program, code[18], HelperKind.ClassInitSlow) ||
             code[30].Target != code[40].Target || code[31].Target != code[41].Target ||
             !MetadataInitializerResult(program, code[30].Target) ||
-            program.Helpers.At(code[31].Target) is not { Kind: HelperKind.NewObject, IntArgs: 1, FloatArgs: 0 } ||
+            program.Helpers.At(code[31].Target) is not { Kind: HelperKind.ObjectNew, IntArgs: 1, FloatArgs: 0 } ||
             !Arguments(program, code[34].Target, 2, CallReturn.Void) ||
             !Arguments(program, code[44].Target, 2, CallReturn.Void) ||
             program.Helpers.At(code[47].Target) is not { Kind: HelperKind.Throw, IntArgs: 2, FloatArgs: 0, NoReturn: true })

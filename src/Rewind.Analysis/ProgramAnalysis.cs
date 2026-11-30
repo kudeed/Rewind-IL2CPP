@@ -315,7 +315,7 @@ public sealed partial class ProgramAnalysis
     /// An upper bound on the size of the function at <paramref name="target"/>: its unwind-table entry, or - for
     /// a leaf function, which has none - the distance to the next known function.
     /// </summary>
-    private ulong SizeBound(ulong target)
+    internal ulong SizeBound(ulong target)
     {
         if (RangeOf(target) is { } range) return range.End - range.Start;
         if (!Context.IsFunctionStart(target)) return ulong.MaxValue;
