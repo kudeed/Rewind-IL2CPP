@@ -1,0 +1,110 @@
+{
+  "baselineReport": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/inputs/baseline-report272.json",
+    "sha256": "2029840766cbc233d3825ac5387fb301f13fcd5c00d06bdda8b884d36dcf0263"
+  },
+  "baselineReceipt": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/inputs/baseline-receipt272.json",
+    "sha256": "6b87167b4b09ea0a7085ce3bef4a070f3a6e9e0d44eaa0ad23a828b0363878fc"
+  },
+  "baselineSelectedRootCount": 51,
+  "baselineRejectedRootCount": 43,
+  "currentSelectedRootCount": 1,
+  "currentSelectedIndices": [
+    61228
+  ],
+  "baselineProblems": [
+    "load: no field at offset 0x1B8 of MegaFiers.MegaModifier",
+    "store: no field at offset 0x1B4 of MegaFiers.MegaModifier",
+    "store: no field at offset 0x1B8 of MegaFiers.MegaModifier"
+  ],
+  "currentProblems": [],
+  "newlyCleanIndices": [
+    61228
+  ],
+  "currentSelectedRejectedIndices": [],
+  "historical272RowsRetained": 50,
+  "historical272RowsRevalidatedIn273": false,
+  "remainingFromLatestEvidence": [
+    28698,
+    28748,
+    28749,
+    29115,
+    29410,
+    29416,
+    29419,
+    29429,
+    29431,
+    29432,
+    29436,
+    29472,
+    29698,
+    29797,
+    29800,
+    29801,
+    29808,
+    29809,
+    29812,
+    29855,
+    29858,
+    29911,
+    29914,
+    29926,
+    29931,
+    29989,
+    30022,
+    30033,
+    30034,
+    30044,
+    30045,
+    30082,
+    30083,
+    30179,
+    30188,
+    30235,
+    30291,
+    30378,
+    30419,
+    30449,
+    30531,
+    30559
+  ],
+  "remainingCountFromLatestEvidence": 42,
+  "report": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/report.json",
+    "sha256": "b62efdc563266f32775d413f69fd45aeec076e8dd121b23187d7c0ab297c09a1"
+  },
+  "sameRecovery": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/61228.same-recovery201.json.gz",
+    "sha256": "cd6a5bf4148b3e6830246f8b2975550b645bb22a43b63c92aea984deeb374e52"
+  },
+  "finalFrame": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/61228.final-frame201.json.gz",
+    "sha256": "38cc4666dba4e0814a6f6f880aac5c21e2f0a2a13680e08087c4b29a63ba6491"
+  },
+  "emittedMarkerCensus": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/61228.emitted-marker-census.json",
+    "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "completeEmittedIl": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/61228.complete-emitted-il.txt",
+    "sha256": "37cf58ec53d82ccd61203d50585ebb2d20eb3e28fc8195cec91b1fb178a6d75a"
+  },
+  "companionClosure": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/original-companion-dependency-closure125.json",
+    "sha256": "d218cf0a4b2e8c110051f7fdec8ffd3ff41b63a90556dcad0fe30c02cbee6732"
+  },
+  "companionClosureComplete": true,
+  "rootRecoverInvocations": 1,
+  "extraCompanionRecoverInvocations": 3,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "provenanceLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/evidence-ledger272-plus273.json",
+    "sha256": "f774a8294748e636727f74996c70123fadfd342d4a4b3f8356002b89b27c087e"
+  },
+  "nativeExitCode": 0,
+  "formalSourceEdited": false,
+  "fullGameComplete": false,
+  "sourceFamilyAcceptanceClaimed": false
+}

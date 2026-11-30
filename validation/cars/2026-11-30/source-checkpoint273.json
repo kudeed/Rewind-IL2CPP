@@ -1,0 +1,139 @@
+{
+  "updatedUtc": "2026-11-30T03:11:28.643632+00:00",
+  "parentCommit": "263c058a74227648d27b4c54c55d8151536532e0",
+  "sourceFiles": [
+    {
+      "path": "src/Rewind.Analysis/Passes/ClassMerges.cs",
+      "testedSdkSha256": "0d233556d65b8653e8f277583cb2e9fa4876d38acc119d5823931c2645fd7eb7",
+      "gitSourceSha256": "0d233556d65b8653e8f277583cb2e9fa4876d38acc119d5823931c2645fd7eb7"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CheckedFieldReceivers.cs",
+      "testedSdkSha256": "7a6c5e74cc264edc3de0adb0b2fc822b7eeeb7f604c12e3519c294e4c67c821a",
+      "gitSourceSha256": "7a6c5e74cc264edc3de0adb0b2fc822b7eeeb7f604c12e3519c294e4c67c821a"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.MergedFieldReceivers.cs",
+      "testedSdkSha256": "7dfefab3f296f1887c8e6c31e20e79a73c99ed435a31f0393a6a0cd536ec51a3",
+      "gitSourceSha256": "7dfefab3f296f1887c8e6c31e20e79a73c99ed435a31f0393a6a0cd536ec51a3"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "testedSdkSha256": "20f7119a29ad453f7781162be198eabaef493fce425406e11627f8c10d4e7750",
+      "gitSourceSha256": "20f7119a29ad453f7781162be198eabaef493fce425406e11627f8c10d4e7750"
+    },
+    {
+      "path": "tests/RequiredMergedFieldReceiverSmoke/Program.cs",
+      "testedSdkSha256": "d2ddb29211361a416ef32841fd2313289a6aaac463d872444cbdcf875b7b0fc4",
+      "gitSourceSha256": "d2ddb29211361a416ef32841fd2313289a6aaac463d872444cbdcf875b7b0fc4"
+    },
+    {
+      "path": "tests/RequiredMergedFieldReceiverSmoke/RequiredMergedFieldReceiverSmoke.csproj",
+      "testedSdkSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "gitSourceSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a"
+    }
+  ],
+  "sourceManifest": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/source-manifest273.json",
+    "sha256": "fa3198479a5c2f242e99afb3b4f2174edec49b6a364574c9a4130276092ff9bc"
+  },
+  "runtimePins": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/runtime-pins273.json",
+    "sha256": "72c5ae63edb7888cbd18c834f5ea4dd2595e399f103cd30c01db9ab3733b1f94"
+  },
+  "nativeReceipt": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/receipt273.json",
+    "sha256": "801b1d276fc94714f310005c9a5276790ed66205f04290f9f8a5485f69a45ea9"
+  },
+  "nativeReport": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/native/report.json",
+    "sha256": "b62efdc563266f32775d413f69fd45aeec076e8dd121b23187d7c0ab297c09a1"
+  },
+  "fixtureEvidence": [
+    {
+      "name": "RequiredMergedFieldReceiverSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredMergedFieldReceiverSmoke/bin/RequiredMergedFieldReceiverSmoke.dll",
+        "sha256": "c2560f839552161f62f4e3ae343206d24a4a9977cec558fdba37075e5d83712c"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredMergedFieldReceiverSmoke/bin/RequiredMergedFieldReceiverSmoke.deps.json",
+        "sha256": "29cf7ecf7a18ebc4b565d930a129650f844ac5d254d5d6496aa90d9bf797e9ad"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredMergedFieldReceiverSmoke/bin/RequiredMergedFieldReceiverSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredMergedFieldReceiverSmoke/Program.cs",
+        "sha256": "d2ddb29211361a416ef32841fd2313289a6aaac463d872444cbdcf875b7b0fc4"
+      },
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/logs/RequiredMergedFieldReceiverSmoke-273.log",
+        "sha256": "e18eb616feaa298b58f6e85870a0bafb016468ec41f8985a0c67d89c8111e9ba"
+      },
+      "runtimePinsSha256": "72c5ae63edb7888cbd18c834f5ea4dd2595e399f103cd30c01db9ab3733b1f94",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ]
+    },
+    {
+      "name": "RequiredFieldReceiverSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredFieldReceiverSmoke/bin/RequiredFieldReceiverSmoke.dll",
+        "sha256": "e6a97b43ac5f1e5bb73f690992d4d118463a30d8f2e1065aa80003b3419b5181"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredFieldReceiverSmoke/bin/RequiredFieldReceiverSmoke.deps.json",
+        "sha256": "0c31d45d655dc56a1313d6191a2939afdad24a783e81d30b47c163783e945037"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/output/RequiredFieldReceiverSmoke/bin/RequiredFieldReceiverSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredFieldReceiverSmoke/Program.cs",
+        "sha256": "b36d82c1e9e83d50c7f464ff91d30077dfbde070e00e57dce471b0254ec4c8bb"
+      },
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/logs/RequiredFieldReceiverSmoke-273.log",
+        "sha256": "fafded2c75d1ae274ac8ee21388a34163b3109ff5b75e4a14d15217ffb937f64"
+      },
+      "runtimePinsSha256": "72c5ae63edb7888cbd18c834f5ea4dd2595e399f103cd30c01db9ab3733b1f94",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ]
+    }
+  ],
+  "currentNativeRoots": [
+    61228
+  ],
+  "rootRecoverInvocations": 1,
+  "extraCompanionRecoverInvocations": 3,
+  "sameRecoveryBuildRounds": 2,
+  "companionClosureComplete": true,
+  "rootAccepted": true,
+  "historical272MethodsNotRerun": 50,
+  "provenanceLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch273/evidence-ledger272-plus273.json",
+    "sha256": "f774a8294748e636727f74996c70123fadfd342d4a4b3f8356002b89b27c087e"
+  },
+  "remainingFromLatestEvidence": 42,
+  "localMsbuildOverridesIncluded": false,
+  "formalGameSourceEdited": false,
+  "fullGameComplete": false
+}

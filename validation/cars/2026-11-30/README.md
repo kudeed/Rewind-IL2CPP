@@ -19,3 +19,11 @@ PreparePair (30045) lost its unresolved memcpy but retains two gaps (3 to 2). Sh
 New fixtures cover metadata binding/cast facts, class-init flag facts, complete local field copies, split pointer frame stores and non-frame address roots. The directly affected existing bit-fragment fixture also passed. Fixture construction errors were corrected against the real model contract; failed logs and receipts remain available. No game behavior, native input, old expectations or production rejection checks were weakened to obtain a pass.
 
 Source/runtime pins and actual fixture evidence are in source-checkpoint272.json. All companion bodies and same-recovery generic checks passed. This remains an experimental, partial native recovery checkpoint; no complete-game or complete-source-family acceptance is claimed.
+
+## Incremental checkpoint 273
+
+Original method 61228, MegaFiers.MegaGUI.ShowGUI, is now clean: its three remaining derived-field accesses were recovered, emission has no residual recovery markers, and the required three companion methods are complete. The existing ClassMerges block-copy operation is requested only after every incoming path proves its original checked owner for the same SSA receiver and exact scalar field identity. Original field-load/store/call order is preserved on each path.
+
+RequiredMergedFieldReceiverSmoke passed 65 checks; the directly affected existing RequiredFieldReceiverSmoke passed 18. There was one root Recover invocation, with two ordinary internal BuildRounds and no extra diagnostic Lift/Recover. The three companion bodies (61218, 61220, 61221) were recovered once each.
+
+Only 61228 was revalidated in this checkpoint. The other 50 worklist rows retain their 272 source report and runtime provenance. Combining these exact sources leaves 42 rejected methods. This is not a new 51-method test run, a game-source installation, or full-game acceptance. Source/runtime/receipt pins are in source-checkpoint273.json.

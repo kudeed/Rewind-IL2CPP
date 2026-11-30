@@ -35,7 +35,11 @@ public sealed partial class HirBuilder
             if (selected != null) return null;
             selected = candidate;
         }
-        if (selected == null) return null;
+        if (selected == null)
+        {
+            PlanMergedCheckedFieldReceiver(obj, staticType, offset, size);
+            return null;
+        }
 
         TypeLayout layout = _p.Layouts.Of(selected);
         if (!layout.Known || offset >= layout.Size || (size > 0 && (long)offset + size > layout.Size)) return null;

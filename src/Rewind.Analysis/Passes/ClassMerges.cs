@@ -38,6 +38,46 @@ public static class ClassMerges
         return changed;
     }
 
+    // The field-receiver request has an additional proof contract: no EH
+    // context and no cycle through this shared tail. Leave the existing class
+    // and object-phi split behavior unchanged; reuse its width/way and escape
+    // checks and the exact same cloning/phi-redirection implementation.
+    public static bool CanSplitCheckedReceiverBlock(Function fn, Block join)
+    {
+        if (fn.TryRegions.Count != 0 || fn.Blocks.Count is < 2 or > 4096 ||
+            !fn.Blocks.Contains(fn.Entry) || !fn.Blocks.Contains(join) || join.Scope != -1 ||
+            join.Preds.Count is < 2 or > MaxWays || join.Nodes.Count > MaxNodes) return false;
+        var members = fn.Blocks.ToHashSet();
+        if (members.Count != fn.Blocks.Count || fn.Blocks.Any(b => b.Scope != -1 ||
+            b.Succs.Any(s => !members.Contains(s) || !s.Preds.Contains(b)) ||
+            b.Preds.Any(p => !members.Contains(p) || !p.Succs.Contains(b)))) return false;
+        var cfg = new Cfg(fn);
+        if (!cfg.IsReachable(join) || join.Preds.Any(p => !cfg.IsReachable(p))) return false;
+        var seen = new HashSet<Block>();
+        var pending = new Stack<Block>(join.Succs);
+        while (pending.TryPop(out Block? block))
+        {
+            if (ReferenceEquals(block, join)) return false;
+            if (!seen.Add(block)) continue;
+            foreach (Block successor in block.Succs) pending.Push(successor);
+        }
+        return Separable(fn, join, DeadCode.Uses(fn));
+    }
+
+    public static bool SplitCheckedReceiverBlocks(Function fn, IEnumerable<Block> joins)
+    {
+        bool changed = false;
+        foreach (Block join in joins.Distinct().ToArray())
+        {
+            if (!CanSplitCheckedReceiverBlock(fn, join)) continue;
+            Split(fn, join);
+            changed = true;
+        }
+        if (changed)
+            for (int i = 0; i < fn.Blocks.Count; i++) fn.Blocks[i].Id = i;
+        return changed;
+    }
+
     /// <param name="isMetadataSlot">
     /// When given: also undo a merge in which each way in brings the address of a metadata slot (what the
     /// metadata initializer is handed) - the same code for two string literals or two classes, kept once.

@@ -1066,9 +1066,11 @@ public sealed class MethodPipeline
                 (builder,result)=BuildRounds(lifted);
         }
         // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
-        for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
+        for (int round = 0; round < 2 && (builder.MergedObjects.Count != 0 || builder.MergedFieldReceivers.Count != 0); round++)
         {
-            if (!ClassMerges.SplitAt(lifted.Function, builder.MergedObjects)) break;
+            bool classMergeChanged = ClassMerges.SplitAt(lifted.Function, builder.MergedObjects);
+            classMergeChanged |= ClassMerges.SplitCheckedReceiverBlocks(lifted.Function, builder.MergedFieldReceivers);
+            if (!classMergeChanged) break;
             _normalizer.Cleanup(lifted.Function);
             (builder, result) = BuildRounds(lifted);
         }
