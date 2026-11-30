@@ -48,33 +48,31 @@ public sealed partial class HirBuilder
             if (!_cfg.Dominates(header, predecessor) || !ReferenceEquals(input.Block, predecessor) ||
                 input.Op != Op.Add || input.In.Length != 2 ||
                 predecessor.Nodes.Count(node => ReferenceEquals(node, input)) != 1 ||
-                terminator.Op != Op.Branch || terminator.In.Length != 1 ||
-                predecessor.Succs.Count != 2 || ReferenceEquals(predecessor.Succs[0], predecessor.Succs[1]) ||
-                terminator.In[0] is not { Dead: false, Type: VT.I1, In.Length: 2 } comparison ||
-                comparison.Op is not (Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU) ||
-                !ReferenceEquals(comparison.Block, predecessor) ||
-                predecessor.Nodes.Count(node => ReferenceEquals(node, comparison)) != 1 ||
-                comparison.In.Any(node => node.Dead || node.Type != VT.I64)) return false;
+                predecessor.Nodes.IndexOf(input) >= predecessor.Nodes.Count - 1) return false;
             Node carried = input.In[0], amount = input.In[1];
             if (carried.IsConst) (carried, amount) = (amount, carried);
             if (!ReferenceEquals(carried, phi) || amount.Dead || amount.Type != VT.I64 ||
                 !amount.IsConstValue(1)) return false;
 
-            int nextPosition = predecessor.Nodes.IndexOf(input);
-            int comparisonPosition = predecessor.Nodes.IndexOf(comparison);
-            if (nextPosition >= comparisonPosition || comparisonPosition >= predecessor.Nodes.Count - 1)
-                return false;
-            bool whenTrue = ReferenceEquals(predecessor.Succs[0], header);
-            // True: next <[=] bound. False: !(bound <[=] next). Both bound this
-            // exact incoming value from above; the opposite arms do not.
-            int nextOperand = whenTrue ? 0 : 1;
-            if (!ReferenceEquals(comparison.In[nextOperand], input)) return false;
-            Node bound = comparison.In[1 - nextOperand];
-            if (!IndexGuardValueAvailable(bound, comparison)) return false;
-            bool unsignedComparison = comparison.Op is Op.CmpLtU or Op.CmpLeU;
-            IndexRange boundary = NativeIndexRange(bound, unsignedComparison, depth + 1);
-            if (boundary.High < 0 || boundary.High > uint.MaxValue) return false;
-            upper = BigInteger.Max(upper, boundary.High);
+            BigInteger incomingHigh;
+            if (terminator.Op == Op.Branch)
+            {
+                if (!TryIndexGuardUpperBound(predecessor, input, header, depth, out incomingHigh))
+                    return false;
+            }
+            else if (terminator.Op == Op.Jump && terminator.In.Length == 0 &&
+                predecessor.Succs.Count == 1 && !ReferenceEquals(predecessor, header) &&
+                predecessor.Preds.Count == 1 && ReferenceEquals(predecessor.Preds[0], header))
+            {
+                // A single body block can instead be entered only by the header's upper-bound
+                // guard of this exact phi. Include the increment arriving at the final header,
+                // even though that visit may take the exit edge. No use-site-only bound is used.
+                if (!TryIndexGuardUpperBound(header, phi, predecessor, depth, out BigInteger currentHigh))
+                    return false;
+                incomingHigh = currentHigh + 1;
+            }
+            else return false;
+            upper = BigInteger.Max(upper, incomingHigh);
             incremented = true;
         }
 
@@ -82,6 +80,35 @@ public sealed partial class HirBuilder
         // signed 64-bit domain, so the guard cannot be defeated by native wrapping.
         if (!seeded || !incremented || upper + 1 > long.MaxValue) return false;
         range = new(BigInteger.Zero, upper);
+        return true;
+    }
+
+    private bool TryIndexGuardUpperBound(Block block, Node tested, Block continuation, int depth,
+        out BigInteger upper)
+    {
+        upper = default;
+        if (block.Terminator is not { Dead: false, Op: Op.Branch, In.Length: 1 } terminator ||
+            !ReferenceEquals(terminator.Block, block) || block.Succs.Count != 2 ||
+            ReferenceEquals(block.Succs[0], block.Succs[1]) ||
+            block.Succs.Count(successor => ReferenceEquals(successor, continuation)) != 1 ||
+            terminator.In[0] is not { Dead: false, Type: VT.I1, In.Length: 2 } comparison ||
+            comparison.Op is not (Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU) ||
+            !ReferenceEquals(comparison.Block, block) ||
+            block.Nodes.Count(node => ReferenceEquals(node, comparison)) != 1 ||
+            block.Nodes.IndexOf(comparison) >= block.Nodes.Count - 1 ||
+            comparison.In.Any(node => node.Dead || node.Type != VT.I64)) return false;
+        bool whenTrue = ReferenceEquals(block.Succs[0], continuation);
+        // True: tested <[=] bound. False: !(bound <[=] tested). Both bound the exact
+        // tested value from above; neither a lower-bound arm nor a different SSA value suffices.
+        int testedOperand = whenTrue ? 0 : 1;
+        if (!ReferenceEquals(comparison.In[testedOperand], tested) ||
+            !IndexGuardValueAvailable(tested, comparison)) return false;
+        Node bound = comparison.In[1 - testedOperand];
+        if (!IndexGuardValueAvailable(bound, comparison)) return false;
+        bool unsignedComparison = comparison.Op is Op.CmpLtU or Op.CmpLeU;
+        IndexRange boundary = NativeIndexRange(bound, unsignedComparison, depth + 1);
+        if (boundary.High < 0 || boundary.High > uint.MaxValue) return false;
+        upper = boundary.High;
         return true;
     }
 

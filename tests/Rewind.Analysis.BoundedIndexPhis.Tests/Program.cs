@@ -135,9 +135,9 @@ internal static class Program
         public HExpr? Scaled(long elementSize = 12) => (HExpr?)Invoke(Builder, "ScaledIndex", Product, 1L, elementSize);
     }
 
-    private static void Positive(string name, Action<Fixture>? change = null, BigInteger? expectedHigh = null)
+    private static void Positive(string name, Action<Fixture>? change = null, BigInteger? expectedHigh = null, long elementSize = 12)
     {
-        var f = new Fixture(); change?.Invoke(f); f.Refresh();
+        var f = new Fixture(); f.Product.In[1] = f.Constant(elementSize); change?.Invoke(f); f.Refresh();
         string original = f.Function.Dump();
         Check(f.Proved(), name + " must have a grounded exact-edge induction");
         BigInteger high = expectedHigh ?? int.MaxValue;
@@ -146,10 +146,10 @@ internal static class Program
             var range = f.Range(unsigned);
             Check(range.Low == 0 && range.High == high, name + " supplies the conservative full-iteration bound");
         }
-        HExpr? expression = f.Scaled();
+        HExpr? expression = f.Scaled(elementSize);
         Check(expression is HBinary { Op: HBinaryOp.Div, Left: HConv { Kind: HConvKind.I8,
             Operand: HLocal local }, Right: HConst { Value: long divisor } } &&
-            ReferenceEquals(local.Variable, f.SavedProduct) && divisor == 12,
+            ReferenceEquals(local.Variable, f.SavedProduct) && divisor == elementSize,
             name + " must divide the actual saved native product, never reread the changing counter");
         Check(f.Function.Dump() == original, name + " must leave all native operations and control-flow edges intact");
         cases.Add(name);
@@ -190,6 +190,98 @@ internal static class Program
         f.Counter.In = [f.Counter.In[0], f.Next, next];
     }
 
+    private static void HeaderGuard(Fixture f)
+    {
+        // The saved multiplication deliberately precedes the guard. Its bound must include
+        // the final header visit, not only the iterations which execute the body.
+        f.Header.Nodes.Remove(f.Header.Terminator!);
+        foreach (Node node in new[] { f.BoundRead, f.Bound, f.Comparison, f.Branch })
+        {
+            f.Body.Nodes.Remove(node); node.Block = f.Header; f.Header.Nodes.Add(node);
+        }
+        f.Comparison.Op = Op.CmpLeS;
+        f.Comparison.In = [f.Bound, f.Counter];
+        f.Header.Succs.Clear(); f.Header.Succs.AddRange([f.Exit, f.Body]);
+        f.Body.Succs.Clear(); f.Body.Succs.Add(f.Header);
+        f.Exit.Preds.Clear(); f.Exit.Preds.Add(f.Header);
+        f.Add(f.Body, Op.Jump, VT.None);
+    }
+
+    private static void HeaderGuardCases()
+    {
+        BigInteger signedHigh = (BigInteger)int.MaxValue + 1;
+        BigInteger unsignedHigh = (BigInteger)uint.MaxValue + 1;
+        Positive("header_false_strict_upper_bound", HeaderGuard, signedHigh, 40);
+        Positive("header_false_inclusive_upper_bound", f => {
+            HeaderGuard(f); f.Comparison.Op = Op.CmpLtS;
+        }, signedHigh);
+        Positive("header_true_strict_upper_bound", f => {
+            HeaderGuard(f); f.Header.Succs.Reverse(); f.Comparison.In = [f.Counter, f.Bound];
+            f.Comparison.Op = Op.CmpLtS;
+        }, signedHigh);
+        Positive("header_true_inclusive_upper_bound", f => {
+            HeaderGuard(f); f.Header.Succs.Reverse(); f.Comparison.In = [f.Counter, f.Bound];
+        }, signedHigh);
+        Positive("header_unsigned_bound", f => {
+            HeaderGuard(f); f.Bound.Op = Op.ZExt; f.Comparison.Op = Op.CmpLeU;
+        }, unsignedHigh);
+        Positive("header_commuted_increment", f => {
+            HeaderGuard(f); f.Next.In = [f.Next.In[1], f.Counter];
+        }, signedHigh);
+        Positive("header_seed_above_loop_bound", f => {
+            HeaderGuard(f); f.Counter.In[0] = f.Constant(uint.MaxValue);
+        }, uint.MaxValue);
+        Positive("header_bound_memory_changes_in_body", f => {
+            HeaderGuard(f);
+            Node value = f.Constant(0); value.Type = VT.I32;
+            Node store = f.Function.NewNode(Op.Store, VT.None, f.Body, f.BoundRead.In[0], value);
+            f.Body.Nodes.Insert(0, store);
+        }, signedHigh);
+
+        Reject("header_lower_bound_arm", f => { HeaderGuard(f); f.Header.Succs.Reverse(); });
+        Reject("header_guard_of_next_not_current", f => {
+            HeaderGuard(f); f.Comparison.In[1] = f.Next;
+        });
+        Reject("header_guard_of_different_phi", f => {
+            HeaderGuard(f);
+            Node other = f.Function.NewNode(Op.Phi, VT.I64, f.Header, f.Counter.In);
+            f.Header.Phis.Add(other); f.Comparison.In[1] = other;
+        });
+        Reject("header_unknown_64bit_bound", f => {
+            HeaderGuard(f); f.Bound.Op = Op.Param; f.Bound.In = [];
+        });
+        Reject("header_limit_exceeds_32bits", f => {
+            HeaderGuard(f); f.Comparison.In[0] = f.Constant((long)uint.MaxValue + 1);
+        });
+        Reject("header_unsigned_negative_extension", f => {
+            HeaderGuard(f); f.Comparison.Op = Op.CmpLeU;
+        });
+        Reject("header_wrong_bound_width", f => { HeaderGuard(f); f.Bound.Type = VT.I32; });
+        Reject("header_bound_defined_after_comparison", f => {
+            HeaderGuard(f); f.Header.Nodes.Remove(f.Bound);
+            f.Header.Nodes.Insert(f.Header.Nodes.IndexOf(f.Branch), f.Bound);
+        });
+        Reject("header_equality_guard", f => { HeaderGuard(f); f.Comparison.Op = Op.CmpEq; });
+        Reject("header_missing_branch", f => { HeaderGuard(f); f.Branch.Op = Op.Jump; f.Branch.In = []; });
+        Reject("header_guard_bypass_entry", f => {
+            HeaderGuard(f);
+            Node condition = f.Function.NewNode(Op.Const, VT.I1, null); condition.Imm = 1;
+            f.Entry.Terminator!.Op = Op.Branch; f.Entry.Terminator.In = [condition];
+            f.Entry.Succs.Add(f.Body); f.Body.Preds.Add(f.Entry);
+        });
+        Reject("header_nonreciprocal_body_entry", f => { HeaderGuard(f); f.Body.Preds.Clear(); });
+        Reject("header_duplicate_body_entry", f => { HeaderGuard(f); f.Body.Preds.Add(f.Header); });
+        Reject("header_body_crosses_scope", f => { HeaderGuard(f); f.Body.Scope = 0; });
+        Reject("header_nonunit_step", f => { HeaderGuard(f); f.Next.In[1] = f.Constant(2); });
+        Reject("header_two_body_blocks_unproved", f => {
+            HeaderGuard(f);
+            var bridge = new Block { Id = 4, Start = 0x1500, End = 0x1600 };
+            f.Function.Blocks.Add(bridge);
+            f.Header.Succs[1] = bridge; bridge.Preds.Add(f.Header); bridge.Succs.Add(f.Body);
+            f.Body.Preds[0] = bridge; f.Add(bridge, Op.Jump, VT.None);
+        });
+    }
+
     private static void Main()
     {
         Positive("signed_length_backedge");
@@ -208,6 +300,7 @@ internal static class Program
         Positive("entry_larger_than_loop_bound", f => f.Counter.In[0] = f.Constant(uint.MaxValue), uint.MaxValue);
         Positive("all_backedges_independently_bounded", MultipleGuardedBackedges);
         ArithmeticStillRejectsWrapping();
+        HeaderGuardCases();
 
         Reject("negative_initial_value", f => f.Counter.In[0] = f.Constant(-1));
         Reject("initial_value_may_wrap", f => f.Counter.In[0] = f.Constant(long.MaxValue));
