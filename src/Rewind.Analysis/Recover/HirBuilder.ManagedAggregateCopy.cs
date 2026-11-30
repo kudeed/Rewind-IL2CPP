@@ -16,7 +16,7 @@ public sealed partial class HirBuilder
         RecordManagedClosedAggregateCopy(store, firstStatement);
         ManagedAggregateCopyBarrierProof.Lane? previous = _managedAggregateCopyLane;
         _managedAggregateCopyLane = ManagedAggregateCopyBarrierProof.Capture(store,
-            _cur.Statements.Skip(firstStatement).ToArray());
+            _cur.Statements.Skip(firstStatement).ToArray(), _cur, _loadedPartSnapshots, _loadedPartSnapshotScope);
         if (previous == null || _managedAggregateCopyLane is not { } next ||
             !ReferenceEquals(previous.Store.Block, store.Block) || previous.Writes.Length == 0 ||
             _abi.This is not { Pass: PassKind.Integer, Type: { } thisType } receiver ||
@@ -27,7 +27,7 @@ public sealed partial class HirBuilder
             !IsFrameAddress(previous.From, out int sourceOffset) || FrameConflicts.Contains(sourceOffset) ||
             FrameObjectAt(sourceOffset) != sourceOffset || !_frameTypes.TryGetValue(sourceOffset, out TypeSig? frameType)) return;
 
-        HExpr source = previous.Writes[0].Value;
+        if (!ManagedAggregateSnapshotCopyProof.TrySource(previous, previous.Writes[0], out HExpr source)) return;
         while (source is HField { Object: { } parent }) source = parent;
         if (source is not HLocal local || local.Type?.Key != frameType.Key || local.Variable.Type.Key != frameType.Key ||
             !_frameVars.TryGetValue((sourceOffset, frameType.Key), out HVar? variable) ||

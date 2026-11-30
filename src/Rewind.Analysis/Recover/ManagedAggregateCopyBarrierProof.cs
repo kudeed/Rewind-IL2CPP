@@ -12,20 +12,41 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class ManagedAggregateCopyBarrierProof
 {
-    internal sealed record Write(HAssign Assignment, HExpr Target, HExpr Value);
-    internal sealed record Lane(Node Store, Node Address, Node Load, Node From, Write[] Writes);
+    internal sealed record Write(HAssign Assignment, HExpr Target, HExpr Value)
+    {
+        // The write still consumes its already emitted snapshot local. This is provenance,
+        // not a replacement expression or permission to re-read the source field.
+        internal LoadedPartSnapshot? Snapshot { get; init; }
+    }
+    internal sealed record Lane(Node Store, Node Address, Node Load, Node From, Write[] Writes)
+    {
+        internal HBlock? HirBlock { get; init; }
+        internal object? SnapshotScope { get; init; }
+    }
     internal sealed record Witness(Lane Low, Lane High, Node Receiver, Node Stack, int SourceOffset,
         HField Target, HArg Owner, HLocal Source, HVar Variable, TypeSig OwnerType, TypeSig Type,
         LayoutCalculator Layouts, SigFactory Sigs, int PointerSize, IReadOnlyList<Block> NativeBlocks);
     private sealed record Leaf(FieldDef[] Path, TypeSig Type, int Offset, int Size, bool Reference);
 
-    internal static Lane? Capture(Node store, IReadOnlyList<HStmt> statements)
+    internal static Lane? Capture(Node store, IReadOnlyList<HStmt> statements, HBlock? current = null,
+        IReadOnlyDictionary<HVar, LoadedPartSnapshot>? snapshots = null, object? scope = null)
     {
         if (store is not { Op: Op.Store, Dead: false, Aux: null, In.Length: 2 } ||
             store.In[1] is not { Op: Op.Load, Dead: false, Aux: null, Type: VT.I64, In.Length: 1 } load ||
             statements.Count is < 1 or > 8 || statements.Any(s => s is not HAssign)) return null;
-        return new(store, store.In[0], load, load.In[0], statements.Cast<HAssign>()
-            .Select(a => new Write(a, a.Target, a.Value)).ToArray());
+        Write[] writes = statements.Cast<HAssign>().Select(assignment =>
+        {
+            LoadedPartSnapshot? snapshot = null;
+            if (assignment.Value is HLocal local && snapshots != null)
+                snapshots.TryGetValue(local.Variable, out snapshot);
+            return new Write(assignment, assignment.Target, assignment.Value) { Snapshot = snapshot };
+        }).ToArray();
+        var lane = new Lane(store, store.In[0], load, load.In[0], writes)
+            { HirBlock = current, SnapshotScope = scope };
+        // A present but stale record never falls back to treating the snapshot as a frame root.
+        foreach (Write write in writes)
+            if (!ManagedAggregateSnapshotCopyProof.TrySource(lane, write, out _)) return null;
+        return lane;
     }
 
     internal static Witness? Record(Lane low, Lane high, Node receiver, Node stack, int sourceOffset,
@@ -40,7 +61,8 @@ internal static class ManagedAggregateCopyBarrierProof
     internal static bool CanElide(Witness proof, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
-        if (!Validate(proof, out Block? block, out HashSet<long> references) || address == null ||
+        if (!Validate(proof, out Block? block, out HashSet<long> references) ||
+            !ManagedAggregateSnapshotCopyProof.Validate([proof.Low, proof.High], current) || address == null ||
             call.Dead || call.Op is not (Op.Call or Op.TailCall) || !ReferenceEquals(call.Block, block) ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
             call.In.Length != 1 || !ReferenceEquals(call.In[0], address) || info.Slots.Count != 1 ||
@@ -109,19 +131,23 @@ internal static class ManagedAggregateCopyBarrierProof
         for (int i = l0; i <= s1; i++)
             if (!native.Nodes[i].Dead && native.Nodes[i].IsEffect && !members.Contains(native.Nodes[i])) return false;
 
+        if (!ManagedAggregateSnapshotCopyProof.Validate(lanes)) return false;
         var written = new HashSet<int>();
         for (int laneIndex = 0; laneIndex < lanes.Length; laneIndex++)
             foreach (Write write in lanes[laneIndex].Writes)
             {
                 if (!ReferenceEquals(write.Assignment.Target, write.Target) || !ReferenceEquals(write.Assignment.Value, write.Value) ||
                     !Path(write.Target, p.Target, p, out FieldDef[] targetPath) ||
-                    !Path(write.Value, p.Source, p, out FieldDef[] sourcePath) ||
+                    !ManagedAggregateSnapshotCopyProof.TrySource(lanes[laneIndex], write, out HExpr source) ||
+                    !Path(source, p.Source, p, out FieldDef[] sourcePath) ||
                     !targetPath.SequenceEqual(sourcePath)) return false;
                 int index = leaves.FindIndex(f => f.Path.SequenceEqual(targetPath));
                 if (index < 0 || !written.Add(index)) return false;
                 Leaf leaf = leaves[index];
                 if (leaf.Offset < laneIndex * 8 || leaf.Offset + leaf.Size > (laneIndex + 1) * 8 ||
-                    !Same(write.Target.Type, leaf.Type) || !Same(write.Value.Type, leaf.Type)) return false;
+                    !Same(write.Target.Type, leaf.Type) || !Same(write.Value.Type, leaf.Type) ||
+                    !ManagedAggregateSnapshotCopyProof.MatchesLeaf(lanes[laneIndex], write,
+                        leaf.Offset - laneIndex * 8, leaf.Size)) return false;
             }
         return written.Count == leaves.Count;
     }

@@ -61,7 +61,8 @@ internal static class ManagedClosedAggregateCopyBarrierProof
     internal static bool CanElide(Witness proof, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
-        if (!Validate(proof, out Block? block, out HashSet<long> referenceSlots) || address == null ||
+        if (!Validate(proof, out Block? block, out HashSet<long> referenceSlots) ||
+            !ManagedAggregateSnapshotCopyProof.Validate(proof.Lanes, current) || address == null ||
             call.Dead || call.Type != VT.None || call.Op is not (Op.Call or Op.TailCall) ||
             !ReferenceEquals(call.Block, block) ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
@@ -147,6 +148,7 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             return ReferenceEquals(whole.Target, p.Target) && ReferenceEquals(whole.Value, p.Source) &&
                 Same(whole.Target.Type, p.Type) && Same(whole.Value.Type, p.Type);
 
+        if (!ManagedAggregateSnapshotCopyProof.Validate(p.Lanes)) return false;
         var written = new HashSet<int>();
         for (int index = 0; index < p.Lanes.Length; index++)
             foreach (Write write in p.Lanes[index].Writes)
@@ -154,13 +156,16 @@ internal static class ManagedClosedAggregateCopyBarrierProof
                 if (!ReferenceEquals(write.Assignment.Target, write.Target) ||
                     !ReferenceEquals(write.Assignment.Value, write.Value) ||
                     !Path(write.Target, p.Target, p, out FieldDef[] targetPath) ||
-                    !Path(write.Value, p.Source, p, out FieldDef[] sourcePath) ||
+                    !ManagedAggregateSnapshotCopyProof.TrySource(p.Lanes[index], write, out HExpr source) ||
+                    !Path(source, p.Source, p, out FieldDef[] sourcePath) ||
                     !targetPath.SequenceEqual(sourcePath)) return false;
                 int at = leaves.FindIndex(leaf => leaf.Path.SequenceEqual(targetPath));
                 if (at < 0 || !written.Add(at)) return false;
                 Leaf leaf = leaves[at];
                 if (leaf.Offset < laneOffsets[index] || leaf.Offset + leaf.Size > laneOffsets[index] + 8 ||
-                    !Same(write.Target.Type, leaf.Type) || !Same(write.Value.Type, leaf.Type)) return false;
+                    !Same(write.Target.Type, leaf.Type) || !Same(write.Value.Type, leaf.Type) ||
+                    !ManagedAggregateSnapshotCopyProof.MatchesLeaf(p.Lanes[index], write,
+                        leaf.Offset - laneOffsets[index], leaf.Size)) return false;
             }
         return written.Count == leaves.Count;
     }

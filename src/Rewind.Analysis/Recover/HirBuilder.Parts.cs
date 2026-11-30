@@ -475,6 +475,7 @@ public sealed partial class HirBuilder
     private SParts MaterializeParts(SParts source, Node load)
     {
         var captured = new List<Part>(source.Parts.Count);
+        var emissions = new List<(HAssign Assignment, HLocal Snapshot, int StatementIndex)>(source.Parts.Count);
         var owners = new Dictionary<HExpr, HExpr>(ReferenceEqualityComparer.Instance);
 
         HExpr SaveOwner(HExpr expression)
@@ -537,10 +538,15 @@ public sealed partial class HirBuilder
             } : part.Value;
             HVar snapshot = Temp(read.Type, load.Type);
             var value = new HLocal(snapshot) { Type = snapshot.Type };
-            Emit(new HAssign(value, read), load.Addr);
+            var assignment = new HAssign(value, read);
+            int statementIndex = _cur.Statements.Count;
+            Emit(assignment, load.Addr);
             captured.Add(new Part(part.Offset, part.Size, value));
+            emissions.Add((assignment, value, statementIndex));
         }
-        return new SParts(captured, source.Size);
+        var result = new SParts(captured, source.Size);
+        RecordLoadedPartSnapshots(load, source, result, emissions);
+        return result;
     }
 
     private static readonly bool NoReferencePieces = Environment.GetEnvironmentVariable("REWIND_NO_REFERENCE_PIECES") != null;

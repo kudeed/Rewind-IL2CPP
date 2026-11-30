@@ -43,7 +43,7 @@ public sealed partial class HirBuilder
         // This is evidence collection only. EmitStore already decided and retained these assignments.
         // The later mark-only consumer rechecks the complete native and HIR sequence.
         Lane? lane = ManagedAggregateCopyBarrierProof.Capture(store,
-            _cur.Statements.Skip(firstStatement).ToArray());
+            _cur.Statements.Skip(firstStatement).ToArray(), _cur, _loadedPartSnapshots, _loadedPartSnapshotScope);
         if (lane == null)
         {
             _managedClosedAggregateCopyLanes.Clear();
@@ -70,7 +70,7 @@ public sealed partial class HirBuilder
                 FrameConflicts.Contains(sourceOffset) ||
                 !_frameTypes.TryGetValue(sourceOffset, out TypeSig? frameType)) continue;
 
-            HExpr source = lanes[0].Writes[0].Value;
+            if (!ManagedAggregateSnapshotCopyProof.TrySource(lanes[0], lanes[0].Writes[0], out HExpr source)) continue;
             for (int depth = 0; depth < 12 && source is HField { Object: { } parent }; depth++)
                 source = parent;
             if (source is not HLocal local || local.Type?.Key != frameType.Key ||
