@@ -1656,6 +1656,7 @@ public sealed partial class HirBuilder
         if (place is PUnknown { Why: var why } && why.StartsWith("no field at offset", StringComparison.Ordinal) && a.Base is { Op: Op.Phi } mergedBase &&
             a.BaseSem is SVal { Type: { } joined } && IsReference(joined))
             MergedObjects.Add(mergedBase);
+        if (place is PUnknown && SelectedReferenceWindow(address, a, size, memoryOperation) is { } window) return window;
         // "(left ? this.a : this.b)": the compiler reads or writes one field at an offset it selects. Each way is
         // a place of its own; the access goes to whichever the condition picks.
         if (place is PUnknown && a.Base != null && a.Index != null && a.Scale > 0 && TwoWay(a.Index) is { } choice &&
