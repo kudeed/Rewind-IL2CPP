@@ -150,6 +150,7 @@ internal static class Program
         string json = JsonSerializer.Serialize(new
         {
             suite = "readonly-relative-pointers", group, assertions, passed, failed,
+            analysis_sha256 = Hash(typeof(Rewind.Analysis.ProgramAnalysis).Assembly.Location),
             core_sha256 = Hash(typeof(ElfImage).Assembly.Location),
             fixture_sha256 = Hash(typeof(Program).Assembly.Location),
             scope = "Parsed synthetic ELF64 inputs; original relocation, immutable slot, duplicate/overlap, unsupported encoding and stale identity rejection. No game or Unity runtime execution."
