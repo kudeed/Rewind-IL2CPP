@@ -281,6 +281,13 @@ public sealed partial class HirBuilder
                 if (user.Op == Op.Call && BlockCopies.Of(user, _p.Helpers) is { IsCopy: false } clear &&
                     input == clear.DestinationInput && clear.Bytes == plan.Buffer.Size &&
                     clear.Operand.IsConstValue(0) && exact && at == plan.Buffer.Start) continue;
+                // The carrier itself is initialized before its pointer is published. Account for
+                // that exact complete clear; a later clear or any partial/overrunning access is
+                // still an overlapping observer, not an initializer of this carrier lifetime.
+                if (user.Op == Op.Call && BlockCopies.Of(user, _p.Helpers) is { IsCopy: false } receiverClear &&
+                    input == receiverClear.DestinationInput && receiverClear.Bytes == plan.Contract.ReceiverBytes &&
+                    receiverClear.Operand.IsConstValue(0) && exact && at == plan.Slot &&
+                    plan.Stores.All(store => ReferenceDefinitionDominates(user, store))) continue;
                 int reach = PointerContainerReach(user, input, protocols);
                 if (reach == 0) continue;
                 if (!exact || reach <= 0 || HeaderOverlap(at, reach) || BufferOverlap(at, reach)) return false;
@@ -310,6 +317,25 @@ public sealed partial class HirBuilder
         return _fixedCarriers.Any(plan => plan.Snapshot?.Matches(_fn) == true && plan.Calls.Contains(call) &&
             (FixedCarrierAccess(plan, call, input, out _) ||
                 PointerContainerReach(call, input, new Dictionary<Node, InvokerProtocol>()) == 0));
+    }
+
+    internal bool TryDisjointFixedCarrierParkStore(Node store, int parkingSlot) =>
+        parkingSlot <= -8 && TryFixedCarrierStore(store, parkingSlot, out _);
+
+    internal bool IsFunctionForPrivateFeedback(Function function) => ReferenceEquals(_fn, function);
+
+    internal bool HasFixedAllocationForPrivateFeedback => _fixedStackAllocations.Count != 0;
+
+    internal bool TryFixedCarrierBufferExtent(int offset, out int bytes)
+    {
+        bytes = 0; PlanFixedPointerCarriers();
+        FixedPointerCarrier? plan = _fixedCarriers.FirstOrDefault(candidate =>
+            candidate.Buffer.Start == offset && candidate.Snapshot?.Matches(_fn) == true);
+        if (plan == null) return false;
+        // A separately reserved byte buffer is not a nominal _frameTypes local. Only its complete
+        // bounded/non-exporting carrier proof makes this a limit on every indirect observation.
+        bytes = plan.Buffer.Size;
+        return bytes > 0;
     }
 
     private bool TryFixedCarrierAccess(Node user, int input, out long upper)

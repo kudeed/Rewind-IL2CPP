@@ -10,6 +10,7 @@ public sealed partial class MethodPipeline
 {
     private bool ResolveEarlyReferenceParks(Function fn, MethodAbi abi)
     {
+        RememberOriginalReferenceParks(fn, abi);
         Func<Node, int, bool> exceptionEdge;
         if (fn.ExceptionInputs is { } inputs)
             exceptionEdge = (call, region) => inputs.MayReachHandler(fn, call, region);

@@ -58,8 +58,10 @@ public static class ParkedAddresses
     /// <param name="exceptionEdge">Only before normalization: whether this original call may enter a region's handler. Null uses the conservative whole-region model.</param>
     /// <param name="doesNotRetain">Independent complete-body proof that a consumed call input neither escapes nor is returned.</param>
     /// <param name="entryReferences">Exact own-ABI entry parameters whose reference identity must survive private parking. Only used with the early complete exception/alias proof.</param>
+    /// <param name="privateStore">Independent, unchanged-IR proof that this precise pointer store and all its aliases stay disjoint from the eight-byte parking cell.</param>
     public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null,
-        Func<Node, int, bool>? doesNotRetain = null, IReadOnlySet<Node>? entryReferences = null)
+        Func<Node, int, bool>? doesNotRetain = null, IReadOnlySet<Node>? entryReferences = null,
+        Func<Node, int, bool>? privateStore = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -108,7 +110,14 @@ public static class ParkedAddresses
                         exceptional[call] = handlerOf.Values.Distinct().Where(region => exceptionEdge(call, region)).ToArray();
         }
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, value => Parked(value, slot), escapeExtent, handlerOf, cfg, exceptional, doesNotRetain);
+        foreach (int slot in slots.OrderBy(s => s))
+        {
+            bool resolved = Resolve(fn, sp0, slot, Stack, value => Parked(value, slot), escapeExtent, handlerOf, cfg, exceptional, doesNotRetain, privateStore);
+            changed |= resolved;
+            // A carrier proof belongs to the unchanged IR. Rebuild that proof before another
+            // parking cell can consume it; even a successful substitution changes the snapshot.
+            if (resolved && privateStore != null) break;
+        }
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
@@ -119,7 +128,8 @@ public static class ParkedAddresses
     /// parking cell may not be exported, merged, or transformed into an untracked address. Direct
     /// accesses and call inputs are accounted for by Resolve's exact-width events and extent proof.
     /// </summary>
-    private static bool EscapedExceptionSlot(Function fn, int slot, Func<Node, int?> stack)
+    private static bool EscapedExceptionSlot(Function fn, int slot, Func<Node, int?> stack,
+        Func<Node, int, bool>? privateStore)
     {
         foreach (Block block in fn.Blocks)
         {
@@ -134,6 +144,7 @@ public static class ParkedAddresses
                     if (node.Op is Op.Load or Op.Store && i == 0 || node.Op is Op.Call or Op.TailCall) continue;
                     if (node.Op is Op.Add or Op.Sub && i == 0 && node.In.Length == 2 && node.In[1].IsConst && stack(node) != null) continue;
                     if (node.Op is Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLtU or Op.CmpLeS or Op.CmpLeU) continue;
+                    if (node.Op == Op.Store && i == 1 && privateStore?.Invoke(node, slot) == true) continue;
                     return true;
                 }
             }
@@ -142,7 +153,8 @@ public static class ParkedAddresses
     }
 
     private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, Target?> parkedValue, Func<Node, int, int>? escapeExtent,
-        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional, Func<Node, int, bool>? doesNotRetain)
+        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional, Func<Node, int, bool>? doesNotRetain,
+        Func<Node, int, bool>? privateStore)
     {
         int end = slot + 8;
         bool Overlaps(int start, int size) => start < end && slot < start + size;
@@ -150,7 +162,7 @@ public static class ParkedAddresses
         // Non-call aliases still need the original global privacy proof. A call may use the old
         // value here, but only a separate non-retention proof lets a later complete park end that
         // lifetime. A bounded access alone says nothing about a retained pointer.
-        if (exceptional != null && EscapedExceptionSlot(fn, slot, stack)) return false;
+        if (exceptional != null && EscapedExceptionSlot(fn, slot, stack, privateStore)) return false;
 
         // Writes and reads of the slot, in block order.
         var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, Target Target)>>();

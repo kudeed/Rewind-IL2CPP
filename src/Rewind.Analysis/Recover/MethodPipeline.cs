@@ -949,6 +949,7 @@ public sealed partial class MethodPipeline
         Action<HirBuilder, HMethod>? beforeFolding = null)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        (builder, result) = RefinePrivateFrameProofs(lifted, builder, result);
         if (builder.PromotePrivateDynamicTail())
         {
             DeadCode.Run(lifted.Function);
@@ -1016,6 +1017,8 @@ public sealed partial class MethodPipeline
             ParkedAddresses.Canonicalize(fn);
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
+            current.PrepareFixedCarrierCaptureProof(KnownNotRetainedArgument);
+            int Reach(int at) => current.TryFixedCarrierBufferExtent(at, out int bufferBytes) ? bufferBytes : current.ReachThrough(at);
             int Extent(Node call, int input)
             {
                 int extent = EscapeExtent(call, input, fn, boxes, current);
@@ -1026,7 +1029,7 @@ public sealed partial class MethodPipeline
                 if (slot.Kind is not (ArgSlotKind.IntReg or ArgSlotKind.Stack) || info.Slots.Count(candidate => candidate == slot) != 1)
                     return extent;
                 if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0) || StackOffset(sp0, call.In[input]) is not int at) return extent;
-                int reach = current.ReachThrough(at);
+                int reach = Reach(at);
                 if (reach <= 0) return extent;
                 // Argument trimming can change input-array positions. Keep the physical word whose
                 // memory extent was assumed, not the current index of that word in the capture list.
@@ -1034,7 +1037,7 @@ public sealed partial class MethodPipeline
                 return reach;
             }
             if (StackSplitting.Run(fn, current.FrameConflicts, Extent,
-                    (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, current.ReachThrough,
+                    (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, Reach,
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts) <= 0)
                 break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
@@ -1047,6 +1050,9 @@ public sealed partial class MethodPipeline
             if (!NoLoopValuesAgain && LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
             (builder, result) = BuildRounds(lifted);
         }
+        // Splitting can expose an exact call ABI or complete a bounded pointer carrier. Retry the
+        // same proof feedback on this graph before asking the stack protector about its escapes.
+        (builder, result) = RefinePrivateFrameProofs(lifted, builder, result);
         // Runtime-sized local buffers have no fixed SP offset. The final typed builder can prove
         // particular accesses stay below the fixed frame; retry only the native stack protector with
         // those bounds, keeping unknown calls and escaping addresses conservative.

@@ -16,6 +16,36 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
     private readonly Dictionary<ulong, Body?> _bodies = [];
     private readonly Dictionary<(ulong Address, ArgSlot Slot), bool> _answers = [];
     private readonly HashSet<(ulong Address, ArgSlot Slot)> _active = [];
+    private ulong? _excludedBody;
+
+    // A late caller may seed an independent callee summary without re-reading itself through
+    // a forwarding chain. The restriction follows every recursive query on this cache and is
+    // restored even when a reader rejects or throws. It is never installed inside an active proof.
+    internal bool DoesNotRetain(Node call, int input, ulong excludedBody)
+    {
+        if (excludedBody == 0 || _active.Count != 0 || _excludedBody != null) return false;
+        ulong? prior = _excludedBody;
+        _excludedBody = excludedBody;
+        try { return DoesNotRetain(call, input); }
+        finally { _excludedBody = prior; }
+    }
+
+    private bool Excluded(ulong address)
+    {
+        if (_excludedBody is not ulong excluded) return false;
+        if (address == excluded) return true;
+        try
+        {
+            if (program.RangeOf(address) is { Start: var start } && start == excluded) return true;
+            CallTarget target = program.Resolve(address);
+            return target.Methods.Any(method => method.Address == excluded) ||
+                target.Insts.Any(instance => instance.Address == excluded || instance.BodyInstantiation?.Address == excluded);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            return true; // An unreadable/ambiguous alias is not permission to enter the excluded body.
+        }
+    }
 
     // A late memory proof may reuse an already established complete-body summary without
     // triggering another lift or resolving a new body. An unknown answer stays unknown.
@@ -27,6 +57,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
             info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count ||
             info.Slots.Distinct().Count() != info.Slots.Count) return false;
         ArgSlot slot = info.Slots[input];
+        if (Excluded(info.Target)) return false;
         if (KnownHelperDoesNotRetain(info.Target, slot)) return true;
         return slot.Kind == ArgSlotKind.IntReg && slot.Index is >= 0 and <= 8 &&
             _answers.TryGetValue((info.Target, slot), out bool known) && known;
@@ -43,6 +74,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
         // No inference about an indirect target, a shifted adapter, stack forwarding or FP-encoded
         // addresses. The callee's entry register must denote the original physical input exactly.
         ArgSlot slot = info.Slots[input];
+        if (Excluded(info.Target)) return false;
         if (KnownHelperDoesNotRetain(info.Target, slot)) return true;
         return slot.Kind == ArgSlotKind.IntReg && slot.Index is >= 0 and <= 8 &&
             DoesNotRetain(info.Target, slot);
@@ -71,6 +103,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
     internal bool DoesNotRetain(ulong address, ArgSlot slot)
     {
         var key = (address, slot);
+        if (Excluded(address)) return false;
         if (_answers.TryGetValue(key, out bool known)) return known;
         if (_active.Count >= 6 || !_active.Add(key)) return false;
         bool result = false;
@@ -92,7 +125,9 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
         finally
         {
             _active.Remove(key);
-            _answers[key] = result;
+            // A scope restriction may be the only reason this otherwise independent query
+            // failed. Do not poison a later unrestricted query with that contextual failure.
+            if (result || _excludedBody == null) _answers[key] = result;
         }
         return result;
     }
@@ -119,6 +154,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
 
     private Body? CompleteBody(ulong address, MethodAbi abi)
     {
+        if (Excluded(address)) return null;
         if (_bodies.TryGetValue(address, out Body? body)) return body;
         _bodies[address] = null;
         FunctionRange? range = program.RangeOf(address);

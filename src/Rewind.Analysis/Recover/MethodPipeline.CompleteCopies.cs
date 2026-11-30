@@ -216,6 +216,14 @@ public sealed partial class MethodPipeline
                     !c.Indirect && c.Intrinsic == null) != 1) return null;
             var linearExpansions = ExpandCompleteLinearCalls(body, linearCalls, finalBuilder);
             if (_completeCopyLimited) return null;
+            // This comparison-only normalization keeps the first ordinary field observation.
+            // A second read can reuse it only on every incoming path, without a write/call or
+            // receiver redefinition. The original-call keys below still need full equality.
+            if (OrdinaryNativeCopyReads(address))
+                CompleteCopyReadSnapshots.Run(body, originalCalls
+                    .Where(call => !linearExpansions.TryGetValue((call.Site, call.Target), out var expanded) ||
+                        expanded.NativeCalls.Length != 0 || expanded.OriginalCalls.Length != 0)
+                    .Select(call => call.Site).ToArray());
             FlagMarkers(body);
             string? hir = CompleteBodyIdentity.Key(body, _completeCopyMembers, receiverObserved, _completeReceiverChecks, directCall);
             if (hir == null) return null;

@@ -16,7 +16,7 @@ public sealed partial class MethodPipeline
     private bool LinearCopyCandidate(MethodDef method, bool initializersEstablished = false)
     {
         if (!CompleteBodyIdentity.Eligible(method, initializersEstablished) || method.IsConstructor || method.IsVirtual ||
-            !method.IsStatic && !method.DeclaringType.IsValueType ||
+            !method.IsStatic && !method.DeclaringType.IsValueType && !CompleteBodyIdentity.DirectContract(method) ||
             method.ReturnType is ByRefSig or PointerSig ||
             !_program.Model.MethodsByAddress.TryGetValue(method.Address, out var registered) ||
             registered.Count != 1 || !ReferenceEquals(registered[0], method) ||
@@ -66,7 +66,8 @@ public sealed partial class MethodPipeline
     };
 
     private static bool LinearCallShape(HCall call) =>
-        !call.Virtual && call.Constrained == null && !call.ReceiverUnused && !call.DirectNativeCopy &&
+        !call.Virtual && call.Constrained == null && !call.ReceiverUnused &&
+        (!call.DirectNativeCopy || ReferenceEquals(call.NativeCopyTarget, call.Method) && CompleteBodyIdentity.DirectContract(call.Method)) &&
         call.DeclaringType == null && call.MethodArguments.Length == 0 && call.Alternatives.Count == 0 &&
         call.Arguments.Length == call.Method.Parameters.Length &&
         call.Arguments.Where((argument, index) => argument.Type?.Key != call.Method.Parameters[index].Type.Key).Any() == false &&
@@ -85,6 +86,13 @@ public sealed partial class MethodPipeline
             body.Blocks[0].Statements.Take(body.Blocks[0].Statements.Count - 1)
                 .Any(s => s is not (HAssign or HEval)) ||
             body.Locals.Count > 48) return;
+        // A reference receiver is a value, not the address of the variable holding that value.
+        // Admit class leaves only after their entire body has proved ordinary reads of this,
+        // with the original first receiver observation and no call, write or other effect.
+        if (!method.IsStatic && !method.DeclaringType.IsValueType &&
+            (originals.Length != 0 || !OrdinaryNativeCopyReads(address) ||
+             !CompleteCopyReadSnapshots.ClassReadLeaf(body) ||
+             !CompleteBodyIdentity.ChecksReceiverFirst(body, _completeReceiverChecks))) return;
         _completeLinearBodies[(address, method)] = new(body, summary);
     }
 
@@ -190,12 +198,18 @@ public sealed partial class MethodPipeline
         if (call.This != null)
         {
             TypeSig owner = call.Method.DeclaringType.Sig;
-            TypeSig pointer = _program.Model.Sigs.ByRef(owner);
+            if (!owner.IsValueType)
+            {
+                // Capture the object value once at the call site, before any argument. Taking
+                // the address of its local/field would instead let a later write change this.
+                parameters[-1] = Capture(call.This, owner);
+            }
             // A local/argument is the storage itself; no receiver value is reloaded by reusing
             // its location. Other address computations stay captured once at the original site.
-            if (call.This is HLocal or HArg) parameters[-1] = HirCopy.Of(call.This);
+            else if (call.This is HLocal or HArg) parameters[-1] = HirCopy.Of(call.This);
             else
             {
+                TypeSig pointer = _program.Model.Sigs.ByRef(owner);
                 HExpr address = Capture(new HAddressOf(HirCopy.Of(call.This)) { Type = pointer }, pointer);
                 parameters[-1] = new HDeref(address) { Type = owner };
             }
