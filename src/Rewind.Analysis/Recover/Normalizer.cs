@@ -1546,7 +1546,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 ThrowKind kind = ClassifyThrowBlock(target, out Node? a, out Node? b);
                 // Stack protection needs its TLS/frame provenance and comparison polarity, proved by the
                 // dedicated pass. An arbitrary branch to __stack_chk_fail is not an implicit IL check.
-                if (kind is ThrowKind.None or ThrowKind.StackCheck ||
+                // An array covariance failure can precede a separate bounds failure. This pass has no
+                // exact array/value/index or exception-order proof that a later store recreates that check.
+                // Keep its explicit condition and throw, including after a native protector is removed.
+                if (kind is ThrowKind.None or ThrowKind.StackCheck or ThrowKind.ArrayTypeMismatch ||
                     kind == ThrowKind.NullReference && (_result.ExplicitNullGuardsKept || HasInstancePredicate(term.In[0]))) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
