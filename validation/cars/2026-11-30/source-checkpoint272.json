@@ -1,0 +1,365 @@
+{
+  "updatedUtc": "2026-11-30T03:04:27.107286+00:00",
+  "parentCommit": "98d9f9b209a181c748308f694e7dd6431ed0532a",
+  "originalPackage": "io.heseri.car",
+  "versionName": "1.5.14",
+  "versionCode": 11039,
+  "unity": "6000.3.11f1",
+  "sourceFiles": [
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+      "testedSdkSha256": "639093a95af1d800c646aa1378c7f47d0a5bd62e8a5d6d77c619194fbb9de229",
+      "gitSourceSha256": "639093a95af1d800c646aa1378c7f47d0a5bd62e8a5d6d77c619194fbb9de229"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CompleteLocalFieldCopies.cs",
+      "testedSdkSha256": "d4c6135d8bb159bd32bca4c365039a0425f7bb4e56cc72288301e7b583040b61",
+      "gitSourceSha256": "d4c6135d8bb159bd32bca4c365039a0425f7bb4e56cc72288301e7b583040b61"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentAddressRoots.cs",
+      "testedSdkSha256": "12afbb77ac1bffde2cae447c88506641831167b93f3e6a2eecde4cf9a28d85ce",
+      "gitSourceSha256": "12afbb77ac1bffde2cae447c88506641831167b93f3e6a2eecde4cf9a28d85ce"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentedFrameStores.cs",
+      "testedSdkSha256": "25c70c0ab43dba868c8b26709e489e1fe7d72bda0524823af118396102c17984",
+      "gitSourceSha256": "25c70c0ab43dba868c8b26709e489e1fe7d72bda0524823af118396102c17984"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.MetadataCastFacts.cs",
+      "testedSdkSha256": "22a03eeff3ed41204e4cbaa393a3f34cbe9406de0943c09063d8ceb363c869da",
+      "gitSourceSha256": "22a03eeff3ed41204e4cbaa393a3f34cbe9406de0943c09063d8ceb363c869da"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.SplitPointerFrameStores.cs",
+      "testedSdkSha256": "63636fb0c34fad82938e7b3081c708c6e9d73d6b05b78deecbf98603ebf75b74",
+      "gitSourceSha256": "63636fb0c34fad82938e7b3081c708c6e9d73d6b05b78deecbf98603ebf75b74"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.cs",
+      "testedSdkSha256": "a2c28cf6750fec24c992079c29b034b054fbc45b8f3dd1bae3b510b9ed049002",
+      "gitSourceSha256": "a2c28cf6750fec24c992079c29b034b054fbc45b8f3dd1bae3b510b9ed049002"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/Normalizer.ClassInitDominance.cs",
+      "testedSdkSha256": "42e2d6348e170a35613108b26be2abbea2deb17dc93d6ef183a03bec35971444",
+      "gitSourceSha256": "42e2d6348e170a35613108b26be2abbea2deb17dc93d6ef183a03bec35971444"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/Normalizer.ClassInitFlagFacts.cs",
+      "testedSdkSha256": "33af8915077f295c4ed3062d0ee5bf7b1b2d3836a10f1466e3602809af90e904",
+      "gitSourceSha256": "33af8915077f295c4ed3062d0ee5bf7b1b2d3836a10f1466e3602809af90e904"
+    },
+    {
+      "path": "tests/RequiredBoundMetadataCastSmoke/Program.cs",
+      "testedSdkSha256": "fedc81b530375878d929b39a6987aca2bcaab888314096bc814071f364b99f42",
+      "gitSourceSha256": "fedc81b530375878d929b39a6987aca2bcaab888314096bc814071f364b99f42"
+    },
+    {
+      "path": "tests/RequiredBoundMetadataCastSmoke/RequiredBoundMetadataCastSmoke.csproj",
+      "testedSdkSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "gitSourceSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a"
+    },
+    {
+      "path": "tests/RequiredClassInitFlagFactsSmoke/Program.cs",
+      "testedSdkSha256": "a324b4fc4e30351191f19293a56122b3968757bda3baad95319987528ed338f5",
+      "gitSourceSha256": "a324b4fc4e30351191f19293a56122b3968757bda3baad95319987528ed338f5"
+    },
+    {
+      "path": "tests/RequiredClassInitFlagFactsSmoke/RequiredClassInitFlagFactsSmoke.csproj",
+      "testedSdkSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "gitSourceSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a"
+    },
+    {
+      "path": "tests/RequiredCompleteLocalFieldCopySmoke/Program.cs",
+      "testedSdkSha256": "6ffd5c59ebad1e5a96f672edbac8fed94b20ea660133ccec80e10efecf0e2cbe",
+      "gitSourceSha256": "6ffd5c59ebad1e5a96f672edbac8fed94b20ea660133ccec80e10efecf0e2cbe"
+    },
+    {
+      "path": "tests/RequiredCompleteLocalFieldCopySmoke/RequiredCompleteLocalFieldCopySmoke.csproj",
+      "testedSdkSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "gitSourceSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a"
+    },
+    {
+      "path": "tests/RequiredFragmentAddressRootsSmoke/Program.cs",
+      "testedSdkSha256": "427606a39219aabcb5a75a4da3462fce2fe6e06116d8787139b291187603bbef",
+      "gitSourceSha256": "427606a39219aabcb5a75a4da3462fce2fe6e06116d8787139b291187603bbef"
+    },
+    {
+      "path": "tests/RequiredFragmentAddressRootsSmoke/RequiredFragmentAddressRootsSmoke.csproj",
+      "testedSdkSha256": "ff12b51e4ea313925dd4e48c21a7952be04d55b0b54a0a6309637e40ec9af00e",
+      "gitSourceSha256": "ff12b51e4ea313925dd4e48c21a7952be04d55b0b54a0a6309637e40ec9af00e"
+    },
+    {
+      "path": "tests/RequiredSplitPointerFrameStoreSmoke/Program.cs",
+      "testedSdkSha256": "74641d6b773317ba0792500c61239ff1bfcdcd5f5df19ff546c6d76637c1dde4",
+      "gitSourceSha256": "74641d6b773317ba0792500c61239ff1bfcdcd5f5df19ff546c6d76637c1dde4"
+    },
+    {
+      "path": "tests/RequiredSplitPointerFrameStoreSmoke/RequiredSplitPointerFrameStoreSmoke.csproj",
+      "testedSdkSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "gitSourceSha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a"
+    }
+  ],
+  "sourceManifest": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/source-manifest272.json",
+    "sha256": "59b55f77be417c18af978e924a5bf5a05f87205102f782da95ff065dd4a329ea"
+  },
+  "actualRuntimePins": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/runtime-pins272.json",
+    "sha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd"
+  },
+  "originalInput": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/inputs/affected-input267.json",
+    "sha256": "25dd83d813090c9bc82ede2cbc066190a8f0d38cc5f8825e9dbb35a6adffd86d"
+  },
+  "nativeReceipt": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/receipt272.json",
+    "sha256": "6b87167b4b09ea0a7085ce3bef4a070f3a6e9e0d44eaa0ad23a828b0363878fc"
+  },
+  "nativeReport": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/native/report.json",
+    "sha256": "2029840766cbc233d3825ac5387fb301f13fcd5c00d06bdda8b884d36dcf0263"
+  },
+  "compiledAssemblies": {
+    "Rewind.Analysis": {
+      "referencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Driver/bin/Rewind.Analysis.dll",
+      "sha256": "f39e32bbea1eaf4435ab8cc9d063f8b50a5d134e7090e9870447e0e4afc5d6f7",
+      "builtSourceReferencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Analysis/bin/Rewind.Analysis.dll",
+      "exactBuildOutputPath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Analysis/bin/Rewind.Analysis.dll"
+    },
+    "Rewind.Core": {
+      "referencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Driver/bin/Rewind.Core.dll",
+      "sha256": "9cfff2e4547c242268fcde69eae8bcfdcd7ecb4c656868a4a78b8fef28ef0b8c",
+      "builtSourceReferencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Core/bin/Rewind.Core.dll",
+      "exactBuildOutputPath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Core/bin/Rewind.Core.dll"
+    },
+    "Rewind.Output": {
+      "referencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Driver/bin/Rewind.Output.dll",
+      "sha256": "8c9cfdced9614b42ebd4e8d8fed7bc75272c47adbef5a311663f0565666b79d4",
+      "builtSourceReferencePath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Output/bin/Rewind.Output.dll",
+      "exactBuildOutputPath": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/Rewind.Output/bin/Rewind.Output.dll"
+    }
+  },
+  "fixtureEvidence": [
+    {
+      "name": "RequiredBoundMetadataCastSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBoundMetadataCastSmoke/bin/RequiredBoundMetadataCastSmoke.dll",
+        "sha256": "2bd51366d940d7612e53ba112dfddd3d820a81f70f4c3bab280c803228754a75"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBoundMetadataCastSmoke/bin/RequiredBoundMetadataCastSmoke.deps.json",
+        "sha256": "a9048ceec5491b253e3bc52c39f02f5d6f7dc33779dc500b8c44b6454fed20aa"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBoundMetadataCastSmoke/bin/RequiredBoundMetadataCastSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredBoundMetadataCastSmoke/Program.cs",
+        "sha256": "fedc81b530375878d929b39a6987aca2bcaab888314096bc814071f364b99f42"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredBoundMetadataCastSmoke-272-resume3.log",
+        "sha256": "325d49cc6d64096471fcd1fc9d27324b4f2abc616ccfb5a24dc15b2488ec89e1"
+      }
+    },
+    {
+      "name": "RequiredClassInitFlagFactsSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredClassInitFlagFactsSmoke/bin/RequiredClassInitFlagFactsSmoke.dll",
+        "sha256": "c3b1f7175a72033a300d217f962534058a440469cd091fe0b3cde7cc9cebf953"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredClassInitFlagFactsSmoke/bin/RequiredClassInitFlagFactsSmoke.deps.json",
+        "sha256": "9795589f7273535d72c435eacf596b306c534add02cc24134532fe2f946513c2"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredClassInitFlagFactsSmoke/bin/RequiredClassInitFlagFactsSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredClassInitFlagFactsSmoke/Program.cs",
+        "sha256": "a324b4fc4e30351191f19293a56122b3968757bda3baad95319987528ed338f5"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredClassInitFlagFactsSmoke-272.log",
+        "sha256": "c2e1965f47afeb69f7c4caa1021784bf63df3778b519629ab710960508a8781a"
+      }
+    },
+    {
+      "name": "RequiredCompleteLocalFieldCopySmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredCompleteLocalFieldCopySmoke/bin/RequiredCompleteLocalFieldCopySmoke.dll",
+        "sha256": "a6544568544b8e43e02924a75fcadd22f563f474d27bfab4a906eb9103d7e92a"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredCompleteLocalFieldCopySmoke/bin/RequiredCompleteLocalFieldCopySmoke.deps.json",
+        "sha256": "f95f8188dfe29a1ccb62b58edd1d2e20d7e58b57e3b3901eb9a213b185a9e3d8"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredCompleteLocalFieldCopySmoke/bin/RequiredCompleteLocalFieldCopySmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredCompleteLocalFieldCopySmoke/Program.cs",
+        "sha256": "6ffd5c59ebad1e5a96f672edbac8fed94b20ea660133ccec80e10efecf0e2cbe"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredCompleteLocalFieldCopySmoke-272.log",
+        "sha256": "a96da53dbe2e2e301761c62c6e731c42dba40025ffbe36fdf064cb9562be7446"
+      }
+    },
+    {
+      "name": "RequiredSplitPointerFrameStoreSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredSplitPointerFrameStoreSmoke/bin/RequiredSplitPointerFrameStoreSmoke.dll",
+        "sha256": "2abc7a35f5212ee8fd448ab5acada335d67355e7a9de1014b7dd547819b33255"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredSplitPointerFrameStoreSmoke/bin/RequiredSplitPointerFrameStoreSmoke.deps.json",
+        "sha256": "7ded37c6970d0c2d6b7f18423b87379252712f47e28cb5a2737fc48bdecdcb96"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredSplitPointerFrameStoreSmoke/bin/RequiredSplitPointerFrameStoreSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredSplitPointerFrameStoreSmoke/Program.cs",
+        "sha256": "74641d6b773317ba0792500c61239ff1bfcdcd5f5df19ff546c6d76637c1dde4"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredSplitPointerFrameStoreSmoke-272.log",
+        "sha256": "c0e91caf1090fb554078b1aae249ea41718afd7fbe43b52e9ec20934a074fd20"
+      }
+    },
+    {
+      "name": "RequiredFragmentAddressRootsSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredFragmentAddressRootsSmoke/bin/RequiredFragmentAddressRootsSmoke.dll",
+        "sha256": "c5b83ea4ab386c4dd67aea6c75ddfbfa2177aa8e0bbe0b606e23024fce5fdb23"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredFragmentAddressRootsSmoke/bin/RequiredFragmentAddressRootsSmoke.deps.json",
+        "sha256": "4bd4b9acdabc836807c3c031db790a6b637b0e0dc796d6bec862d864307b6d22"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredFragmentAddressRootsSmoke/bin/RequiredFragmentAddressRootsSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredFragmentAddressRootsSmoke/Program.cs",
+        "sha256": "427606a39219aabcb5a75a4da3462fce2fe6e06116d8787139b291187603bbef"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredFragmentAddressRootsSmoke-272.log",
+        "sha256": "20015e7493a952ecceced0305f961e7f501e4044d32ce7d795e68cbecc9a854b"
+      }
+    },
+    {
+      "name": "RequiredBitFragmentsSmoke",
+      "assembly": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBitFragmentsSmoke/bin/RequiredBitFragmentsSmoke.dll",
+        "sha256": "9879ee3b5394d5bfc777850b46fd6302cdc8c4a2a0883a949e852e8b33fad41e"
+      },
+      "deps": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBitFragmentsSmoke/bin/RequiredBitFragmentsSmoke.deps.json",
+        "sha256": "f0af69f061025ff2ed2ff0f2b4865a9b2b6d90f5a488b52811c27866530bcc84"
+      },
+      "runtimeConfig": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/output/RequiredBitFragmentsSmoke/bin/RequiredBitFragmentsSmoke.runtimeconfig.json",
+        "sha256": "a353f1abd7b9a8071c01e045c5c3a20c1b2e566fda4ac7b61c12c3acddc7bec2"
+      },
+      "source": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tests/RequiredBitFragmentsSmoke/Program.cs",
+        "sha256": "8d13285a563f61770a847b27a6cab07762332388cb4200132106100217734e5b"
+      },
+      "runtimePinsSha256": "34f399147c90d155d936783b555bd557506e2ad1818b9801d8f03bf1e93fcecd",
+      "schema": [
+        {
+          "path": "/data/gms/03_native/libil2cpp.so",
+          "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+        },
+        {
+          "path": "/data/gms/03_native/global-metadata.dat",
+          "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+        }
+      ],
+      "log": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/logs/RequiredBitFragmentsSmoke-272.log",
+        "sha256": "a8640e48b946b7a7493460ea7cbd40fca33b828be87911c927020279448b6e61"
+      }
+    }
+  ],
+  "newlyClean": [
+    29520,
+    29660,
+    29706,
+    30230
+  ],
+  "remaining": 43,
+  "regressions": [],
+  "companionClosureComplete": true,
+  "sameRecoveryGenericChecksPassed": true,
+  "fullGameComplete": false,
+  "gameSourceProjectionClaimed": false,
+  "localMsbuildOverridesIncluded": false,
+  "earlierFailedFixtureReceiptsRetainedOnServer": true
+}

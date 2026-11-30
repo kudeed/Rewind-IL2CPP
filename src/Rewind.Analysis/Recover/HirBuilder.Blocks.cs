@@ -317,6 +317,7 @@ public sealed partial class HirBuilder
         if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitCompleteLocalFieldCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;
         Place? to = NativeArrayElementBlockPlace(toAddress, size) ?? BlockPlace(toAddress, size, null),
             from = NativeArrayElementBlockPlace(fromAddress, size) ?? BlockPlace(fromAddress, size, null);

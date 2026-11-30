@@ -9,3 +9,13 @@ The same 51 selected original methods were recovered once. Rejected roots decrea
 The affected fixtures were RequiredZeroScratchCopySmoke, RequiredMixedFrameCopySmoke, RequiredZeroFieldRangeSmoke and RequiredFieldReceiverSmoke. Historical unchanged fixture receipts were reused. Tests/ProvenGenericCallChecks/Checks.cs was linked into the native driver observer and checked actual recovered graphs without additional native lifting/recovery.
 
 Local MSBuild path overrides were confined to the ma validation SDK and are not production project changes. See source-checkpoint271.json for exact source hashes and the original server receipt location.
+
+## Incremental checkpoint 272
+
+The same 51 original methods were recovered once after six affected fixtures passed. Rejected roots decreased from 47 to 43; 29520, 29660, 29706 and 30230 became clean. The four previously clean sentinels remain clean and there are no new regressions.
+
+PreparePair (30045) lost its unresolved memcpy but retains two gaps (3 to 2). ShadowStepJob.SetupBuffers (30419) lost eight split NativeArray header gaps but remains rejected (27 to 19). 30044, 28748, 28749 and 61228 are unchanged and are not claimed repaired. Exact identities and per-method changes are recorded in delta-audit271-to272.json.
+
+New fixtures cover metadata binding/cast facts, class-init flag facts, complete local field copies, split pointer frame stores and non-frame address roots. The directly affected existing bit-fragment fixture also passed. Fixture construction errors were corrected against the real model contract; failed logs and receipts remain available. No game behavior, native input, old expectations or production rejection checks were weakened to obtain a pass.
+
+Source/runtime pins and actual fixture evidence are in source-checkpoint272.json. All companion bodies and same-recovery generic checks passed. This remains an experimental, partial native recovery checkpoint; no complete-game or complete-source-family acceptance is claimed.

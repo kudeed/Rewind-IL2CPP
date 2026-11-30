@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "result": "PROVEN_GENERIC_CALL_INPUTS_PASS 28311: same-original-interface=1 negatives=2; 28411: same-original-runtime-stack=1 negatives=6; 28413: same-original-runtime-stack=1 negatives=6; additionalLift=0 additionalRecover=0 originalGraphWrites=0",
+  "failure": null,
+  "methodFailures": {},
+  "additionalLift": 0,
+  "additionalRecover": 0,
+  "originalGraphWrites": 0
+}

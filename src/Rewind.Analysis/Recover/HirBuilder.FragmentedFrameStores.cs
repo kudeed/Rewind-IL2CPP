@@ -12,6 +12,7 @@ public sealed partial class HirBuilder
     // never create a competing long which the later byte reads cannot see.
     private bool TryEmitFragmentedFrameStore(Node store)
     {
+        if (TryEmitSplitPointerFrameStore(store)) return true;
         Node input = store.In[1];
         if (input.Type != VT.I64 || !IsFrameAddress(store.In[0], out int start)) return false;
         Sem source = Eval(input);
@@ -78,7 +79,7 @@ public sealed partial class HirBuilder
             if (_sem.TryGetValue(node, out Sem? known))
             {
                 if (known is SFrame) return true;
-                if (known is SVal typed && IsReference(typed.Type)) { anchors.Add(node); continue; }
+                if (FragmentKnownNonFrameRoot(known)) { anchors.Add(node); continue; }
             }
             if (node.Op == Op.Undef && rejectUnknownAddress) return true;
             if (node.Op == Op.Param)

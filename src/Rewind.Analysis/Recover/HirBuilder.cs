@@ -951,18 +951,7 @@ public sealed partial class HirBuilder
             for (int i = 0; i < b.Nodes.Count; i++) _position[b.Nodes[i]] = i;
         }
 
-        // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
-        // neither a cast type nor a place.
-        var reach = new Cfg(_fn);
-        foreach (CastFact cast in _l.Normalization.Casts)
-        {
-            if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
-            if (!_castTypes.TryGetValue(cast.Object, out List<TypeSig>? list)) _castTypes[cast.Object] = list = [];
-            if (!list.Contains(type)) list.Add(type);
-            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over);
-        }
-
-        BindParameters();
+        BindParametersAndCasts();
         FindFakeBoxes();
         InferFrameTypes();
         PlanRawCells();

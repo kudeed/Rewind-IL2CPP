@@ -21,7 +21,8 @@ public sealed partial class Normalizer
             b.Preds.Any(p => !members.Contains(p) || !p.Succs.Contains(b)))) return result;
         var reachable = Reachable(null);
         if (reachable == null) return result;
-        var guards = new List<(Block Head, Block Join, Node Condition, (ulong Slot, int Field) Identity)>();
+        var dominance = new Cfg(fn);
+        var guards = new List<(Block Head, Block Join, Node Condition, Node Call, (ulong Slot, int Field) Identity)>();
         foreach (Block head in fn.Blocks)
         {
             if (!reachable.Contains(head) || head.Terminator is not { Op: Op.Branch } branch || !originalBranch(branch)) continue;
@@ -30,7 +31,7 @@ public sealed partial class Normalizer
             if (condition == null || call == null || argument(call) is not { } klass ||
                 metadataIdentity(resolve(klass)) is not { } identity) continue;
             int hot = condition.Op == Op.CmpNe ? 0 : 1;
-            guards.Add((head, head.Succs[hot], condition, identity));
+            guards.Add((head, head.Succs[hot], condition, call, identity));
         }
         foreach (var seed in guards)
         {
@@ -43,6 +44,18 @@ public sealed partial class Normalizer
                 if (!ReferenceEquals(seed.Head, later.Head) && seed.Identity == later.Identity &&
                     !withoutJoin.Contains(later.Head))
                     result.TryAdd(later.Head, later.Condition);
+            // A register can carry bit zero through a lossless low-bit
+            // conversion or a merge of the original hot flag and cold reload.
+            // Prove each incoming bit, retaining the exact original hot data.
+            foreach (Block later in fn.Blocks)
+            {
+                if (ReferenceEquals(seed.Head, later) || !reachable.Contains(later) || withoutJoin.Contains(later) ||
+                    result.ContainsKey(later) || later.Terminator is not { Op: Op.Branch } branch || !originalBranch(branch)) continue;
+                if (CompletedClassInitFlagCondition(later, seed.Head, seed.Join, seed.Condition, seed.Call, seed.Identity,
+                    bitflags, resolve, metadataIdentity,
+                    b => reachable.Contains(b) && !withoutJoin.Contains(b), dominance.Dominates) is { } condition)
+                    result.Add(later, condition);
+            }
         }
         return result;
 
@@ -74,7 +87,10 @@ public sealed partial class Normalizer
                 return program.Helpers.KindAt(unchecked((ulong)((long)call.Addr + relative))) == Rewind.Analysis.Runtime.HelperKind.ClassInitSlow;
             }, n => IntArg(n, 0), Identity);
 
-        (ulong Slot, int Field)? Identity(Node klass)
+        (ulong Slot, int Field)? Identity(Node klass) =>
+            StableClassInitMetadataIdentity(klass, Resolve, LeafIdentity);
+
+        (ulong Slot, int Field)? LeafIdentity(Node klass)
         {
             klass = Resolve(klass);
             if (KnownClassForInit(klass) == null) return null;
