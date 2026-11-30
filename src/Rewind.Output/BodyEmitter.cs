@@ -1002,8 +1002,56 @@ public sealed partial class BodyEmitter
             }
         }
 
+        // CLI native int (I) and Int64 (I8) have different evaluation-stack
+        // categories even on a64-bit target. A materialized native address
+        // must not receive the I8 result of a mixed pointer/Int64 addition.
+        // HIR offsets are already byte offsets: never scale them by sizeof(T).
+        private bool TryNativeAddressBinary(HBinary binary)
+        {
+            static bool Native(TypeSig? type) => type is PointerSig or
+                PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U };
+            static bool Integer(TypeSig? type) => type is PrimitiveSig
+            {
+                Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                    Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+                    Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.Char
+            };
+            if (binary.Op is not (HBinaryOp.Add or HBinaryOp.Sub) || !Native(binary.Type)) return false;
+            TypeSig? left = EmittedType(binary.Left), right = EmittedType(binary.Right);
+            bool leftPointer = left is PointerSig, rightPointer = right is PointerSig;
+            // Existing native pointer difference already has I-I -> I stack
+            // form. It is not a pointer-valued address update and stays intact.
+            if (leftPointer && rightPointer && binary.Op == HBinaryOp.Sub &&
+                binary.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U }) return false;
+            // Do not change already-native arithmetic on other target widths.
+            // A fixed Int64 mixed into a native address needs a separate 32-bit proof.
+            if (_model.Image.PointerSize != 8 &&
+                left is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } &&
+                right is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 }) return false;
+            if (_model.Image.PointerSize != 8 ||
+                (!Native(left) && !Native(right)) ||
+                (!leftPointer && !Integer(left)) || (!rightPointer && !Integer(right)) ||
+                leftPointer && rightPointer || binary.Op == HBinaryOp.Sub && rightPointer)
+                throw new CannotEmit("unproved native-address binary operands or target width");
+
+            void Operand(HExpr expression, TypeSig? type)
+            {
+                Value(expression);
+                // Signed32-bit offsets sign-extend; unsigned32-bit offsets
+                // zero-extend. Both64-bit forms preserve their original bits.
+                // Native pointer arithmetic wraps as the original unchecked
+                // a64-bit address instruction; no checked conversion is added.
+                _il.Emit(IsUnsigned(type) ? OpCodes.Conv_U : OpCodes.Conv_I);
+            }
+            Operand(binary.Left, left);
+            Operand(binary.Right, right);
+            _il.Emit(binary.Op == HBinaryOp.Add ? OpCodes.Add : OpCodes.Sub);
+            return true;
+        }
+
         private void Binary(HBinary b)
         {
+            if (TryNativeAddressBinary(b)) return;
             bool shift = b.Op is HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn;
             bool wide = StackBits(b.Left) == 64 || (!shift && StackBits(b.Right) == 64);
             Value(b.Left);

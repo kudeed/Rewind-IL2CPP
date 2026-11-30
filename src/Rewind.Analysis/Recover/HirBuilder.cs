@@ -969,6 +969,7 @@ public sealed partial class HirBuilder
         FindForwardedCopies();
         FindPieceCopies();
         FindPieceFills();
+        PlanMixedTypedAddressPhis();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanOriginalInvokers();
         _building = true;
@@ -1480,6 +1481,7 @@ public sealed partial class HirBuilder
                 _sem[phi] = metadata;
                 continue;
             }
+            if (TryDeclareMixedTypedAddressPhi(phi)) continue;
             if (TryDeclareArrayAddressPhi(phi)) continue;
             if (TryDeclareScalarFramePhi(phi)) continue;
             if (TryDeclareTypedWordPhi(phi)) continue;
@@ -1575,6 +1577,7 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            if (TryMixedTypedAddressPhiCopy(phi, index, variable, copies)) continue;
             if (TryArrayAddressPhiCopy(phi, index, variable, copies)) continue;
             if (TryScalarFramePhiCopy(phi, index, variable, copies)) continue;
             if (TryTypedWordPhiCopy(phi, index, variable, copies)) continue;

@@ -1,0 +1,121 @@
+{
+  "baselineLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/inputs/baseline-ledger273.json",
+    "sha256": "f774a8294748e636727f74996c70123fadfd342d4a4b3f8356002b89b27c087e"
+  },
+  "baselineRejectedRootCount": 42,
+  "currentSelectedRootCount": 2,
+  "currentSelectedIndices": [
+    29797,
+    29809
+  ],
+  "currentSelectedRejectedIndices": [],
+  "newlyCleanIndices": [
+    29797,
+    29809
+  ],
+  "remainingFromLatestEvidence": [
+    28698,
+    28748,
+    28749,
+    29115,
+    29410,
+    29416,
+    29419,
+    29429,
+    29431,
+    29432,
+    29436,
+    29472,
+    29698,
+    29800,
+    29801,
+    29808,
+    29812,
+    29855,
+    29858,
+    29911,
+    29914,
+    29926,
+    29931,
+    29989,
+    30022,
+    30033,
+    30034,
+    30044,
+    30045,
+    30082,
+    30083,
+    30179,
+    30188,
+    30235,
+    30291,
+    30378,
+    30419,
+    30449,
+    30531,
+    30559
+  ],
+  "remainingCountFromLatestEvidence": 40,
+  "report": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/report.json",
+    "sha256": "0ee1670d6ef3345d1103d03b71dbdaf2ab5b5e25089c84d0d4b15d49b2feab09"
+  },
+  "sameRecoveryEvidence": [
+    {
+      "index": 29797,
+      "sameRecovery": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29797.same-recovery201.json.gz",
+        "sha256": "d2599fca942009b24c6769fbd3f758ee25874aa0a934272e50479f236b7d2420"
+      },
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29797.final-frame201.json.gz",
+        "sha256": "f3307c6ee233ba05257aee419f6e56ca9bf1a277e454bc016cd59a931b77d038"
+      },
+      "markers": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29797.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29797.complete-emitted-il.txt",
+        "sha256": "62274027f78c466bd018b5ba6a3982075b93000c639f9306f7ef452773bf5062"
+      }
+    },
+    {
+      "index": 29809,
+      "sameRecovery": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29809.same-recovery201.json.gz",
+        "sha256": "2b53c4c53f46208a5e6152fe284364c06122466e6c9fb82cf4015831ca738707"
+      },
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29809.final-frame201.json.gz",
+        "sha256": "414c100b2f39b996726cc72a7506bd8ace37b095316e85105d5101d5aee18088"
+      },
+      "markers": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29809.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/29809.complete-emitted-il.txt",
+        "sha256": "b3d4a32f7c5e8a3084b2997e89127226e64f596df6fe024f050a96f52b65fa9b"
+      }
+    }
+  ],
+  "companionClosure": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/native/original-companion-dependency-closure125.json",
+    "sha256": "f7ac5cf3fac02c0f507cbdc073136af8602dcf7782ab5cf4e2e005570d1db5d0"
+  },
+  "companionClosureComplete": true,
+  "rootRecoverInvocations": 2,
+  "extraCompanionRecoverInvocations": 1,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "provenanceLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/evidence-ledger272-plus273-plus274.json",
+    "sha256": "57ff837a8bc509a28367aea6c1b19543bbf6ad4e29bcb2d93a8eb553c5c1276f"
+  },
+  "nativeExitCode": 0,
+  "historicalRowsNotRerun": 49,
+  "formalSourceEdited": false,
+  "fullGameComplete": false
+}

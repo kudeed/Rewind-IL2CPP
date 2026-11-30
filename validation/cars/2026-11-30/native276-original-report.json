@@ -1,0 +1,151 @@
+{
+  "methods": [
+    {
+      "file": "PhysicsReplicaBench.ShadowStepJob.cs",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateManifold",
+      "index": 29755,
+      "token": "0x0600142f",
+      "nativeAddress": "0x260e0c4",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchBody"
+      ],
+      "problems": [
+        "PIPELINE_EXCEPTION: System.IO.InvalidDataException: Original evidence kind changed after preflight: 29755"
+      ],
+      "notes": [],
+      "receiverTypeMismatches": [],
+      "emitError": null,
+      "regressionLedger": "nativeAddressEmission276"
+    },
+    {
+      "file": "PhysicsReplicaBench.ShadowStepJob.cs",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "InsertPoint",
+      "index": 29797,
+      "token": "0x06001459",
+      "nativeAddress": "0x2615c78",
+      "genericShared": false,
+      "nativeEnd": "0x261653c",
+      "nativeSha256": "9c81cc1288a30452c2b5624b288da6743b26f58bfe7023a5f318d938a53cb1d2",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "PhysicsReplicaBench.ShadowBurstContact",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.quaternion"
+      ],
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 7 captured non-argument or unused MethodInfo slots",
+        "partial stack copy preserved 16 bytes as 2 complete fields",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 9",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "emitError": null,
+      "regressionLedger": "nativeAddressEmission276"
+    },
+    {
+      "file": "PhysicsReplicaBench.ShadowStepJob.cs",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateStaticConvex",
+      "index": 29807,
+      "token": "0x06001463",
+      "nativeAddress": "0x2614804",
+      "genericShared": false,
+      "nativeEnd": "0x26152bc",
+      "nativeSha256": "ed5b1a79e1c20ab23488bf3ce3fda328d3bfc8bc8649722d23a3fd91a5e7b365",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData"
+      ],
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 2 sites",
+        "original metadata-only class initialization diamond at 0x261504C",
+        "original metadata-only class initialization diamond at 0x2615118",
+        "dominating original completion of same metadata class at 0x2615200; original hot values retained",
+        "exact original call ABI/native proof removed 5 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x2614FA8",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 14",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "emitError": null,
+      "regressionLedger": "nativeAddressEmission276"
+    },
+    {
+      "file": "PhysicsReplicaBench.ShadowStepJob.cs",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "FullGen",
+      "index": 29809,
+      "token": "0x06001465",
+      "nativeAddress": "0x261673c",
+      "genericShared": false,
+      "nativeEnd": "0x2616f7c",
+      "nativeSha256": "076ff4af55e1f846f30f431cb2c0b58b7374ea5f54d7c120194bd3e5fcab56a3",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.quaternion",
+        "int",
+        "int",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3"
+      ],
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 9 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 8",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "emitError": null,
+      "regressionLedger": "nativeAddressEmission276"
+    }
+  ],
+  "selectedRootCount": 4,
+  "rootRecoverInvocations": 4,
+  "extraCompanionRecoverInvocations": 1,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "originalRejectedDenominator": 142,
+  "authorizedSdkExcludedDenominator": 94,
+  "baselineReport": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/inputs/baseline-observations276.json",
+    "sha256": "726c19854f007ade1b1ae436e633bdeefc81143cf30851f6bb86be4bd3a9a506"
+  },
+  "baselineReceipt": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/inputs/baseline-provenance276.json",
+    "sha256": "9f75f50ec752ee80f5ad7717bfe235d55be9156594abc24fc6f50a985667984d"
+  },
+  "baselineLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch274/evidence-ledger272-plus273-plus274.json",
+    "sha256": "57ff837a8bc509a28367aea6c1b19543bbf6ad4e29bcb2d93a8eb553c5c1276f"
+  },
+  "otherBaselineRootsRevalidated": false,
+  "baselineRootsRetainedAsHistorical": 49,
+  "affectedInputSha256": "4cbe53a9c9620b8ce448f136f248cf6c5ade3cdff6c8e08fdac46c3c4c468075",
+  "runtimePinsSha256": "ce62b5bd10e6b60b323d2a85f549de43c6be25d39ca7b189e3d04267e9b4496c",
+  "nativeBodiesRecovered": 4,
+  "authorizedSdkDeclarationsExcluded": 0,
+  "abstractDeclarationsPreserved": 0,
+  "unresolvedGenericDefinitions": 0,
+  "nativeLibrarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+  "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465",
+  "selectedAssemblySha256": {
+    "Assembly-CSharp": "060465bf5b75bcf73b763411b2fa2d37ea6058a7126330e3f84c9d7f47cb3740"
+  },
+  "originalCompanionDependencyClosureSha256": "4299b27deebd2aa17c893031eee3d0c043cf216d71039f1b0dd1b8a72b49a864",
+  "sourceQueueSha256": "a8a215881f3fc8009e6701df85130f5f29181f5dcba1cbd50bce09751f70996e",
+  "formalSourceEdited": false,
+  "accepted": false,
+  "fullGameComplete": false,
+  "scope": "Four original methods with observed emitted native-int/Int64 stack errors are each recovered once after the shared emitter change.29797/29809 update two existing worklist observations;29755/29807 are supplemental source-only observations outside that worklist. Diagnostics observe the same recoveries; exact required original companion bodies are cached once. Other49 worklist rows retain historical evidence and are not276 passes."
+}

@@ -1,0 +1,135 @@
+{
+  "complete": true,
+  "scope": "Read-only strict IL stack/export audit of already-produced four-method assembly; no native work or production change.",
+  "originalRunnerReceipt": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/receipt276-r2.json",
+    "sha256": "1035bd410db6e0ab57dbc27ac177391d55762e2e119d7efb12a7ae80d4fff008"
+  },
+  "originalNativeReport": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/report.json",
+    "sha256": "81b0107a9ccc4d5087185552825f04e34334b138cfb66277dea0265a60390f13"
+  },
+  "originalRunnerSucceeded": false,
+  "originalNativeExitCode": 2,
+  "originalReportsModified": false,
+  "harnessDefect": {
+    "index": 29755,
+    "stage": "post-Recover original-evidence serialization guard",
+    "exception": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29755.exception.txt.gz",
+      "sha256": "1b35942038e752b0726905ea8f38129d9bd1b7e2eee4bc61d01347c8a2e7dab1"
+    },
+    "reason": "Driver preflight explicitly admitted pinned original bytes for29755, but the later serialization branch still checked the previous28749. It failed after range hash validation, recovery, and receiver traversal; its already registered body was emitted successfully. Original report and failure are preserved.",
+    "residualBoundary": "No replacement native report is synthesized here. Original receiver audit list/notes were not serialized for29755. Its old accepted identity and same-worker final problems, actual emission, source compiler and runtime gates remain distinct evidence."
+  },
+  "actualSameWorkerEvidence": [
+    {
+      "index": 29755,
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29755.final-frame201.json.gz",
+        "sha256": "857b769dd52e75b4044131521aebf6eaa6b63c4f6fa92ca9b8aed5ad130c896c"
+      },
+      "emittedMarkerCensus": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29755.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29755.complete-emitted-il.txt",
+        "sha256": "4afa979133b9d5fc2acabf24c4aab9501f3ee4a0476bf87955add2a8e32ed316"
+      },
+      "typedPointerObservation": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29755.native-address-types276.json",
+        "sha256": "0890faf702f59eae11652ac9b78e348088be94604f6bc71c4fb2c17f8a5fe271"
+      },
+      "nativeTypedAddSubCount": 306
+    },
+    {
+      "index": 29797,
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29797.final-frame201.json.gz",
+        "sha256": "f3307c6ee233ba05257aee419f6e56ca9bf1a277e454bc016cd59a931b77d038"
+      },
+      "emittedMarkerCensus": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29797.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29797.complete-emitted-il.txt",
+        "sha256": "7d77d59bb0d2432cbcedd424733bf9b78009c44f7ba63dcdc4da42f5dab3dd0d"
+      },
+      "typedPointerObservation": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29797.native-address-types276.json",
+        "sha256": "ed22dccd041c5b35d950b5019ff53f5d7ccb711d63e7906789789990c5c84659"
+      },
+      "nativeTypedAddSubCount": 84
+    },
+    {
+      "index": 29807,
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29807.final-frame201.json.gz",
+        "sha256": "b4dd9fc4f4a2b7f202307fc13c994683c1e967dbbcd882b49fbcd17ff655c047"
+      },
+      "emittedMarkerCensus": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29807.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29807.complete-emitted-il.txt",
+        "sha256": "825bb0ad12e5aa744319d9275826d7590a46a8f54829bec644f516dfcc9fb2c0"
+      },
+      "typedPointerObservation": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29807.native-address-types276.json",
+        "sha256": "b1ecbe14d832b2ee22d85083d43afbd97bdf78b23c433d04318fe41ec01f6080"
+      },
+      "nativeTypedAddSubCount": 114
+    },
+    {
+      "index": 29809,
+      "finalFrame": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29809.final-frame201.json.gz",
+        "sha256": "414c100b2f39b996726cc72a7506bd8ace37b095316e85105d5101d5aee18088"
+      },
+      "emittedMarkerCensus": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29809.emitted-marker-census.json",
+        "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      },
+      "completeEmittedIl": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29809.complete-emitted-il.txt",
+        "sha256": "3ef93590769f079a632e149be6a440afd6d5060a56f3d8c940dc6706e0ccb951"
+      },
+      "typedPointerObservation": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/29809.native-address-types276.json",
+        "sha256": "714c9d27804a147bea3a8a876001681a11c7f34694d2945d74e1252a4800c148"
+      },
+      "nativeTypedAddSubCount": 67
+    }
+  ],
+  "companionClosure": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/native/original-companion-dependency-closure125.json",
+    "sha256": "4299b27deebd2aa17c893031eee3d0c043cf216d71039f1b0dd1b8a72b49a864"
+  },
+  "nativeLiftExecuted": false,
+  "nativeRecoverExecuted": false,
+  "buildExecuted": false,
+  "formalSourceEdited": false,
+  "sourcePrecisionAccepted": false,
+  "mainCscExecuted": false,
+  "unityExecuted": false,
+  "fullGameComplete": false,
+  "strictIlStackAudit": {
+    "receipt": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch276/managed-export/audit276.json",
+      "sha256": "f998bc15126726496cfd3d8f89fcd2dd82dd69ee94b87f018c91e6f70c74525e"
+    },
+    "accepted": true,
+    "methodCount": 4,
+    "failedIndices": [],
+    "diagnosticCounts": {
+      "29755": 0,
+      "29797": 0,
+      "29807": 0,
+      "29809": 0
+    }
+  },
+  "strictIlStackAccepted": true
+}

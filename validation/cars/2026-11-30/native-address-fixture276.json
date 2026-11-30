@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "accepted": true,
+  "syntheticOnly": true,
+  "nativeLift": false,
+  "nativeRecover": false,
+  "targetPointerSize": 8,
+  "positiveMethods": 18,
+  "negativeMethods": 8,
+  "oracleCases": 448,
+  "originalBadIlReproduced": true,
+  "fixedIlSpyDiagnostics": 0,
+  "cases": [
+    {
+      "Name": "Exact274PointerI64",
+      "kind": "I64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerSubtractI64",
+      "kind": "I64",
+      "Subtract": true,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "ReversedI64Pointer",
+      "kind": "I64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerUnsigned64",
+      "kind": "U64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerSigned32",
+      "kind": "I32",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerUnsigned32",
+      "kind": "U32",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerNativeInt",
+      "kind": "NativeSigned",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "PointerNativeUInt",
+      "kind": "NativeUnsigned",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "NativeIntResultI64",
+      "kind": "I64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "NativeUIntResultU64",
+      "kind": "U64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "TypedPointerIsByteOffset",
+      "kind": "I64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "NativeBuffer588",
+      "kind": "U32",
+      "Subtract": false,
+      "Scale": 588,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "NestedNativeBuffer204Plus16",
+      "kind": "I32",
+      "Subtract": false,
+      "Scale": 204,
+      "Tail": 16,
+      "Control": ""
+    },
+    {
+      "Name": "NestedNativeBuffer204Plus124",
+      "kind": "I32",
+      "Subtract": false,
+      "Scale": 204,
+      "Tail": 124,
+      "Control": ""
+    },
+    {
+      "Name": "NestedNativeBuffer124Plus4",
+      "kind": "I32",
+      "Subtract": false,
+      "Scale": 124,
+      "Tail": 4,
+      "Control": ""
+    },
+    {
+      "Name": "NativeBuffer124",
+      "kind": "I32",
+      "Subtract": false,
+      "Scale": 124,
+      "Tail": 0,
+      "Control": ""
+    },
+    {
+      "Name": "UnchangedInt64Add",
+      "kind": "I64",
+      "Subtract": false,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": "integer"
+    },
+    {
+      "Name": "UnchangedPointerDifference",
+      "kind": "U64",
+      "Subtract": true,
+      "Scale": 0,
+      "Tail": 0,
+      "Control": "difference"
+    }
+  ]
+}
