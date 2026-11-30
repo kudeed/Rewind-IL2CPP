@@ -18,8 +18,10 @@ public sealed partial class HirBuilder
         var seen = new HashSet<Node>();
         for (int depth = 0; depth < 16 && seen.Add(current); depth++)
         {
-            if (!ReferenceEquals(current, address) &&
-                _sem.TryGetValue(current, out Sem? semantic) &&
+            // An already materialized native local is itself a complete
+            // address, including the zero-displacement access. This path never
+            // evaluates an unknown node or turns a managed reference into bits.
+            if (_sem.TryGetValue(current, out Sem? semantic) &&
                 semantic is SVal { Expr: HLocal, Type: PointerSig pointer } captured &&
                 pointer.ElementType is PrimitiveSig && !IsFloat(pointer.ElementType) &&
                 !pointer.ElementType.IsVoid)
@@ -44,3 +46,4 @@ public sealed partial class HirBuilder
         return null;
     }
 }
+

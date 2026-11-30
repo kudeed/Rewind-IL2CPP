@@ -46,6 +46,7 @@ public sealed partial class A64Cfg
 
         var instructions = new SortedDictionary<ulong, A64Instruction>();
         var leaders = new HashSet<ulong> { start };
+        var flowRoots = new HashSet<ulong> { start };
         var branchIslands = new HashSet<ulong>();
         var switchLoads = new Dictionary<ulong, ulong>();
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
@@ -55,6 +56,7 @@ public sealed partial class A64Cfg
                 if (root > start && root < limit)
                 {
                     leaders.Add(root);
+                    flowRoots.Add(root);
                     work.Push(root);
                 }
         work.Push(start);
@@ -160,7 +162,7 @@ public sealed partial class A64Cfg
                     }
                     case A64Op.Br:
                     {
-                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit, out ulong indexLoad);
+                        List<ulong>? table = TryReadJumpTable(context, flowRoots, instructions, ip, start, limit, out ulong indexLoad);
                         if (table == null) ends[ip] = (BlockEnd.IndirectTailCall, []);
                         else
                         {
@@ -259,8 +261,10 @@ public sealed partial class A64Cfg
     ///   br   xD
     /// </code>
     /// </summary>
-    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit, out ulong indexLoad)
+    private static List<ulong>? TryReadJumpTable(ICodeContext context, IReadOnlyCollection<ulong> roots,
+        SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit, out ulong indexLoad)
     {
+        NativeImage image = context.Image;
         indexLoad = 0;
         // The straight-line code before the jump, nearest first.
         var before = new List<A64Instruction>();
@@ -315,8 +319,12 @@ public sealed partial class A64Cfg
         if (load.Op != A64Op.Ldr || load.Vector || load.Mode != A64Mode.RegOffset || load.Size > 4) return null;
         if (load.Amount != 0 && 1 << load.Amount != load.Size) return null;
         ulong? table = ConstantOf(load.Rn, loadAt + 1);
+        bool cfgTableConstant = table == null;
+        if (cfgTableConstant)
+            table = DominatingTableConstant(context, roots, start, limit, load.Address, jumpAddress, load.Rn, null);
         ulong? targetBase = ConstantOf(baseReg, addAt + 1);
         if (table == null || targetBase == null) return null;
+        if (cfgTableConstant && image.SectionAt(table.Value) is not { IsWritable: false, IsExecutable: false }) return null;
         byte indexReg = load.Rm;
 
         // The bound: "cmp wI, #n" followed by a branch away when above.
@@ -354,6 +362,13 @@ public sealed partial class A64Cfg
         if (bound < 0 && image.SectionAt(table.Value) is { IsWritable: false, IsExecutable: false })
             bound = ProvenLoopTableBound(image, before, loadAt, start, limit, jumpAddress);
         if (bound <= 0 || bound > 4096) return null;
+        if (cfgTableConstant)
+        {
+            ImageSection? tableSection = image.SectionAt(table.Value);
+            ulong tableBytes = (ulong)bound * load.Size;
+            if (tableSection == null || table.Value > ulong.MaxValue - tableBytes ||
+                table.Value + tableBytes > tableSection.End || !image.IsMapped(table.Value, (int)tableBytes)) return null;
+        }
 
         var targets = new List<ulong>(bound);
         for (int k = 0; k < bound; k++)
@@ -371,6 +386,9 @@ public sealed partial class A64Cfg
             if (target < start || target >= limit || (target & 3) != 0) return null;
             targets.Add(target);
         }
+        // Close the proof over the original targets and all resulting loop backedges.
+        if (cfgTableConstant && DominatingTableConstant(context, roots, start, limit,
+            load.Address, jumpAddress, load.Rn, targets) != table.Value) return null;
         indexLoad = load.Address;
         return targets;
     }

@@ -53,6 +53,16 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
         if (_active.Count >= 16 || !_active.Add(key)) return Reject();
         try
         {
+            // A direct BL to an exact RET X30 leaf has no GP read at all.
+            // Some original shared identity leaves have no unwind-table range.
+            // The caller still tracks this register after return, so neither a
+            // return value nor a physical call clobber is being invented here.
+            if (continuationTracks && program.Model.Image.SectionAt(address) is { IsExecutable: true } &&
+                program.Model.Image.TrySpan(address, 4, out _) && program.Model.Image.U32(address) == 0xd65f03c0u)
+            {
+                _proved[key] = true;
+                return true;
+            }
             var target = program.Resolve(address);
             if (target.Forwarded) return Reject();
             // This is only a physical-register read certificate for an original
@@ -131,6 +141,12 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
     internal static bool RuntimeHelperDoesNotReadRegister(HelperInfo? helper, byte register)
     {
         if (register > 7) return false;
+        // The registered modf/modff contract has one FP input and one pointer
+        // output. ARM64 passes these in v0 and x0 respectively. IntArgs=2 is
+        // the existing portable descriptor, not two ARM64 GP input registers.
+        // Keep the actual call, its output write and subsequent GP tracking.
+        if (helper is { Kind: HelperKind.Modf, IntArgs: 2, FloatArgs: 1,
+            NoReturn: false, ReturnsValue: true }) return register >= 1;
         // These exact original libc services take only x0/x1/x2 and return x0.
         // Their calls and all memory effects remain. No GP overwrite is inferred.
         if (helper is { Kind: HelperKind.Memcpy or HelperKind.Memset,
@@ -234,6 +250,13 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
                 case A64Op.Ins when i.ElemSize is 1 or 2 or 4 or 8:
                 case A64Op.VecOp when i.Imm is > 0 and <= byte.MaxValue &&
                     SimdOnly((VecKind)i.Imm) && i.ElemSize is 1 or 2 or 4 or 8:
+                    break;
+                // These decoder kinds use only SIMD registers and immediates.
+                // Their numeric register names do not read or kill a GP input.
+                // Vector memory and GP transfers remain separately checked.
+                case A64Op.VAnd or A64Op.VOrr or A64Op.VEor or A64Op.VBic or
+                    A64Op.VOrImm or A64Op.VBicImm or A64Op.VFAdd or A64Op.VFSub or
+                    A64Op.VFMul or A64Op.VFDiv:
                     break;
                 case A64Op.InsGp or A64Op.DupGp:
                     if (i.Rn == register) return Reject();

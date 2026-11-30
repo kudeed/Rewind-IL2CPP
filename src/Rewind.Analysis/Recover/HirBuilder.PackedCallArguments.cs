@@ -9,7 +9,7 @@ public sealed partial class HirBuilder
     // Late generic binding can close a formal after its native integer lane was
     // translated. Rebuild only the exact two-word, padding-free aggregate here.
     // No arbitrary numeric-to-struct conversion and no memory reinterpretation.
-    internal void RebuildPackedCallArguments(HMethod body)
+    internal static void RebuildPackedCallArguments(ProgramAnalysis program, HMethod body)
     {
         static bool Word(TypeSig? type) => type is PrimitiveSig
             { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 };
@@ -32,10 +32,14 @@ public sealed partial class HirBuilder
             HDeref { Pointer: HArg or HLocal } => true,
             _ => false,
         }));
-        static TypeSig? ReceiverType(HExpr? value) => value switch
+        TypeSig? ReceiverType(HExpr? value) => value switch
         {
             HAddressOf address => ReceiverType(address.Target),
             HLocal local => local.Variable.Type,
+            // A field's original closed declaration survives native carrier
+            // annotations. Instantiate only its own exact declaring type.
+            HField field => program.Model.Sigs.Substitute(field.Field.Type,
+                field.DeclaringType is GenericInstSig declaring ? declaring.Arguments : [], []),
             _ => value?.Type,
         };
         static HExpr? LowWord(HExpr value) =>
@@ -75,14 +79,14 @@ public sealed partial class HirBuilder
                 TypeSig[] classArguments = declaring is GenericInstSig owner ? owner.Arguments : [];
                 for (int argument = 0; argument < call.Arguments.Length; argument++)
                 {
-                    TypeSig target = _m.Sigs.Substitute(call.Method.Parameters[argument].Type,
+                    TypeSig target = program.Model.Sigs.Substitute(call.Method.Parameters[argument].Type,
                         classArguments, call.MethodArguments);
                     if (target is ByRefSig || Open(target) ||
                         target.Definition is not { IsValueType: true, IsEnum: false } ||
                         !Packed(call.Arguments[argument], out HExpr low, out HExpr high)) continue;
                     // Earlier/later argument evaluation must not change either captured lane.
                     if (call.Arguments.Where((_, i) => i != argument).Any(x => !Scalar(x))) continue;
-                    var layout = _p.Layouts.Of(target);
+                    var layout = program.Layouts.Of(target);
                     if (!layout.Known || layout.Size != 8 || layout.Fields.Length != 2) continue;
                     var fields = layout.Fields.OrderBy(field => field.Offset).ToArray();
                     if (fields[0].Offset != 0 || fields[1].Offset != 4 ||

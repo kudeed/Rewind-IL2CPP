@@ -1,0 +1,1452 @@
+{
+  "native": {
+    "path": "/data/gms/03_native/libil2cpp.so",
+    "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+  },
+  "metadata": {
+    "path": "/data/gms/03_native/global-metadata.dat",
+    "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+  },
+  "signaturePins": [
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2020.3.49f1-windows-x64.sig",
+      "sha256": "54e6892c3b293e6fb61c3c4e47ba1b0a880c35c3dfc85ffcc8cd9aabe92b41d2"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2021.3.45f2-windows-x64.sig",
+      "sha256": "3e2b8e8215a974729c984675d0b9237ef5c50a259fd44c902e6e5924a9d93fc1"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2022.3.62f3-windows-x64.sig",
+      "sha256": "72dbc45e28de5c75400d0d7f2614d3b88735b9d2e300a9e128606691991a3d4e"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.0.85f2-windows-x64.sig",
+      "sha256": "4d47fc531f56ead52d233cb7d029d3cc6ee40a1da8c4f63ca5460fdf9cb8fb1b"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.2.9f1-windows-x64.sig",
+      "sha256": "82961b2112ae8d1415f81630caf935262cf89bb98b7bd5f59d416ca46b47fd4f"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-android-arm64.sig",
+      "sha256": "2d343a500691dab47cb73251e114cfb39e2a51b15103c63b0d453e3c98967008"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-windows-x64.sig",
+      "sha256": "ffda82291996f5704df6e6b8075fcc844a42562c99e22a1036bfdc8cf73ec000"
+    }
+  ],
+  "schema": "consolidated-known-recovery293-v1",
+  "selectedRootCount": 63,
+  "output": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native",
+  "methods": [
+    {
+      "index": 28748,
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "Build",
+      "token": "0x06001040",
+      "nativeAddress": "0x25a404c",
+      "nativeEnd": "0x25a58c8",
+      "nativeSha256": "41944253bb9fdf071a5e6d6482150429e870047f0016bb8dbbeab488804ffcab",
+      "parameterTypes": [
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.MeshExportEntry>"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39452748,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 28749,
+      "type": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "BuildJson",
+      "token": "0x06001041",
+      "nativeAddress": "0x25a614c",
+      "nativeEnd": "0x25a6e98",
+      "nativeSha256": "a1ef49ce20adf6f7d348a13322abfe8f227135200b2a1d8595a960d6e0435b34",
+      "parameterTypes": [
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.BufferViewDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.AccessorDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.GltfMeshDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.NodeDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.MaterialDef>",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39461196,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 29405,
+      "type": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "name": "Contains",
+      "token": "0x060012d1",
+      "nativeAddress": "0x25df75c",
+      "nativeEnd": "0x25dfa2c",
+      "nativeSha256": "1dbeebd22a9afbfcf136a869dafc5b940151805e6dc8f2ffd7572c3e2390eb4b",
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList4096Bytes<Unity.Mathematics.float3>",
+        "Unity.Mathematics.float3"
+      ],
+      "parameterNames": [
+        "polygon",
+        "point"
+      ],
+      "returnType": "bool",
+      "isStatic": true,
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39696220,
+      "historicalStatus": "legacy_original142_failure_missing_current_refresh_not_newly_proven_current_failure"
+    },
+    {
+      "index": 29410,
+      "type": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "name": "Validate",
+      "token": "0x060012d6",
+      "nativeAddress": "0x25dfb88",
+      "nativeEnd": "0x25e1b08",
+      "nativeSha256": "5e48a647c3cba33977e0f655850755a4f6a6990398703aa87e350107b2a03b4c",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39697288,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29431,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "OverlapBoxCollider",
+      "token": "0x060012eb",
+      "nativeAddress": "0x25e6fb8",
+      "nativeEnd": "0x25e8018",
+      "nativeSha256": "1295b159e71318337382f4fda258ab1c8abdbf1d466d8984ec06db4bf6eb6c11",
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Quaternion"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39727032,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29432,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "PassThroughMeshContact",
+      "token": "0x060012ec",
+      "nativeAddress": "0x25e87d0",
+      "nativeEnd": "0x25e95b4",
+      "nativeSha256": "ed011944aded779f1e84cd4b9c51e5f936bd9fd72a0c23b3264654efaa7d7260",
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "EnvKit.ReplicaMeshCollider",
+        "ref UnityEngine.Vector3"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39733200,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29436,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "RaycastClosestBatch",
+      "token": "0x060012f0",
+      "nativeAddress": "0x25e9694",
+      "nativeEnd": "0x25ea184",
+      "nativeSha256": "e0a8aa8ac057ab7acde3a9aadc85d9631cb5d1046a20a542edff187d9525f137",
+      "parameterTypes": [
+        "System.ReadOnlySpan<PhysicsReplicaBench.ReplicaTerrainQueries.RayRequest>",
+        "System.Span<PhysicsReplicaBench.ReplicaTerrainQueries.Hit>",
+        "int",
+        "UnityEngine.QueryTriggerInteraction",
+        "PhysicsReplicaBench.ReplicaBody"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39736980,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 29472,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "token": "0x06001314",
+      "nativeAddress": "0x25efa38",
+      "nativeEnd": "0x25f15f4",
+      "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39762488,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 29655,
+      "type": "PhysicsReplicaBench.ReplicaGjk",
+      "name": "Witnesses",
+      "token": "0x060013cb",
+      "nativeAddress": "0x26270a4",
+      "nativeEnd": "0x2627598",
+      "nativeSha256": "6b40a1708088aaf65a7388ab9d91f7c40c50a57ca3eb354ddcb0f79b51dac9d5",
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList512Bytes<PhysicsReplicaBench.ReplicaGjk.Vertex>",
+        "Unity.Mathematics.float3",
+        "ref Unity.Mathematics.float3",
+        "ref Unity.Mathematics.float3"
+      ],
+      "parameterNames": [
+        "vertices",
+        "closest",
+        "a",
+        "b"
+      ],
+      "returnType": "void",
+      "isStatic": true,
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39989412,
+      "historicalStatus": "legacy_original142_failure_missing_current_refresh_not_newly_proven_current_failure"
+    },
+    {
+      "index": 29693,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GatherMeshPcm",
+      "token": "0x060013f1",
+      "nativeAddress": "0x25fe9b0",
+      "nativeEnd": "0x25ffe08",
+      "nativeSha256": "69a5d3457bbe30ea71a376ed4c65736390c79ff04dc6a84ef1179999cb1071b2",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3x3"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39823792,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 29698,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "MergeMeshBatch",
+      "token": "0x060013f6",
+      "nativeAddress": "0x2602e04",
+      "nativeEnd": "0x2603abc",
+      "nativeSha256": "dac9cc729cfc4cf2fe31e626a6b2f2d6cc8fbd509ae9c9e18d64e1145630720d",
+      "parameterTypes": [
+        "int",
+        "ref Unity.Collections.FixedList4096Bytes<PhysicsReplicaBench.BurstCachedPoint>",
+        "ref Unity.Collections.FixedList4096Bytes<PhysicsReplicaBench.ShadowStepJob.MeshBatchPatch>",
+        "float"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39841284,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 29730,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "WriteStaticRows",
+      "token": "0x06001416",
+      "nativeAddress": "0x2609d10",
+      "nativeEnd": "0x260a01c",
+      "nativeSha256": "7a1807292d8983c3f1fdf5a6a0f4fa42dcd4d3b4843ddd2137069341b543bbd8",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "int"
+      ],
+      "parameterNames": [
+        "rows",
+        "vehicleCount"
+      ],
+      "returnType": "void",
+      "isStatic": false,
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39869712,
+      "historicalStatus": "legacy_original142_failure_missing_current_refresh_not_newly_proven_current_failure"
+    },
+    {
+      "index": 29800,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateCapsuleFeatures",
+      "token": "0x0600145c",
+      "nativeAddress": "0x261d9f0",
+      "nativeEnd": "0x261e2c0",
+      "nativeSha256": "a6f5f8f509a68c95f0fa6c6fa705bc6fc66e7936bab21c61aad88d089da94fc8",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39950832,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29801,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateMeshContacts",
+      "token": "0x0600145d",
+      "nativeAddress": "0x261e2c0",
+      "nativeEnd": "0x261ef38",
+      "nativeSha256": "bf7d8701e2c64518155c4420055205c3cd52cbca57cf86be5cc25cd62c1fcb78",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39953088,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29808,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateBoxManifold",
+      "token": "0x06001464",
+      "nativeAddress": "0x2615820",
+      "nativeEnd": "0x2615c78",
+      "nativeSha256": "680e4ded3460d614d773bff3f31fd53a9d3bf9c2716e4ef1982230ae14bfad2c",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "bool"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39917600,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29812,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "SolveContacts",
+      "token": "0x06001468",
+      "nativeAddress": "0x260aedc",
+      "nativeEnd": "0x260c764",
+      "nativeSha256": "7307fd0a8dbdd1dfacd6f45579873378f3b78a2d4e4a463ad6c303d4b0a0ff83",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39874268,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29855,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar",
+      "name": "Initialize",
+      "token": "0x06001493",
+      "nativeAddress": "0x262de64",
+      "nativeEnd": "0x262eecc",
+      "nativeSha256": "073e8a997567724e414bcd6408e360c2925d7b487559d2dd2e5e82a377e61a29",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40017508,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29911,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "Step",
+      "token": "0x060014cb",
+      "nativeAddress": "0x264e4f4",
+      "nativeEnd": "0x264ed08",
+      "nativeSha256": "7a92e89ed565a9aada707d181fd505824666c8d52448933c991dd6cd173bfcd9",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40150260,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29914,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "ResolvePreparedGrounded",
+      "token": "0x060014ce",
+      "nativeAddress": "0x2653580",
+      "nativeEnd": "0x2653e64",
+      "nativeSha256": "a90828ab2f22bf84b00dc88832a6685351041986d9ea39cb0199b1539b05312c",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "bool"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40170880,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29931,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/FleetStepJob",
+      "name": "BoxBoxManifold",
+      "token": "0x060014df",
+      "nativeAddress": "0x2658b1c",
+      "nativeEnd": "0x2659f40",
+      "nativeSha256": "88214120095e9dc7854b52ce1cd497518c94f89504a7b7695b3f3eb05ba02d2d",
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref Unity.Mathematics.float3",
+        "ref Unity.Collections.FixedList512Bytes<Unity.Mathematics.float3>",
+        "ref Unity.Collections.FixedList512Bytes<float>"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40192796,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 29989,
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/Fleet",
+      "name": "Flush",
+      "token": "0x06001519",
+      "nativeAddress": "0x266379c",
+      "nativeEnd": "0x2664ee4",
+      "nativeSha256": "da07354fd1279304c253249808ff85776a4bd909000184f36de7c11b68c981e4",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40236956,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 30083,
+      "type": "PhysicsReplicaBench.ReplicaPenetrationQueries",
+      "name": "TestCompiled",
+      "token": "0x06001577",
+      "nativeAddress": "0x2672754",
+      "nativeEnd": "0x2673168",
+      "nativeSha256": "5acfea2f3c924f8f80926142b2a10291b0671309485cd596f41849396964a8f3",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref Unity.Mathematics.float3",
+        "ref float"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40298324,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 30188,
+      "type": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "StepFixed",
+      "token": "0x060015e0",
+      "nativeAddress": "0x267e39c",
+      "nativeEnd": "0x26805ec",
+      "nativeSha256": "d0298869086985f503d0ce4ae65ca78120eb978599968737abb2a258f5def9e6",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40346524,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 30291,
+      "type": "PhysicsReplicaBench.ReplicaVehicleMassData",
+      "name": "Get",
+      "token": "0x06001647",
+      "nativeAddress": "0x268f654",
+      "nativeEnd": "0x2690028",
+      "nativeSha256": "aba0f298a83b3c792337371628262d08fa0b89807225f3fcabbb5c0756c948c7",
+      "parameterTypes": [
+        "PhysicsReplicaBench.ReplicaBody",
+        "PhysicsReplicaBench.ReplicaWheel[]"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40416852,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 30378,
+      "type": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "name": "Census",
+      "token": "0x0600169e",
+      "nativeAddress": "0x2694fb0",
+      "nativeEnd": "0x2695538",
+      "nativeSha256": "6d65bac0f46d67c287b865b9f634650dbd5e78610c5fa3f045e707123e0ad0ff",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40439728,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 30419,
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "Step",
+      "token": "0x060016c7",
+      "nativeAddress": "0x269ea94",
+      "nativeEnd": "0x26a0034",
+      "nativeSha256": "4265dfdaa5c7d1f4519e4866338acf8f43b25dfeac1a4e683daf457b267bba75",
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimConfig",
+        "ref PhysicsReplicaBench.ShadowParams",
+        "ref PhysicsReplicaBench.ShadowObserved",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "float",
+        "bool",
+        "int",
+        "bool"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40479380,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75573,
+      "type": "EnvKit.TerrainContactFXLayer",
+      "name": "LateUpdate",
+      "token": "0x06000042",
+      "nativeAddress": "0x280931c",
+      "nativeEnd": "0x28095f4",
+      "nativeSha256": "33931c3982eefce9855b1b4ec838171fd95aef20b45beea2bba56ae408cfca3f",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 41964316,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75581,
+      "type": "EnvKit.GPUTerrainCache",
+      "name": "Clear",
+      "token": "0x0600004a",
+      "nativeAddress": "0x2809e94",
+      "nativeEnd": "0x280a0bc",
+      "nativeSha256": "08494fb4d4e68829a5069b7bbf04af34816b97193d5c71e2e7583c91ef210a45",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 41967252,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75744,
+      "type": "EnvKit.GPUTerrainGenerator",
+      "name": "MergeIntoSingleMeshes",
+      "token": "0x060000ed",
+      "nativeAddress": "0x28171bc",
+      "nativeEnd": "0x28187d4",
+      "nativeSha256": "fce74f74660c92e5321d8833b78c9678f51a498d86c6242087d8d389ade6e3e2",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42021308,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75748,
+      "type": "EnvKit.GPUTerrainGenerator",
+      "name": "ComputeSingleMeshMergeCacheHash",
+      "token": "0x060000f1",
+      "nativeAddress": "0x28187d4",
+      "nativeEnd": "0x2818d30",
+      "nativeSha256": "f745f1089bffc51d42e2d5b70b3fbca2e4d55c804c47981b9c3d78c44d1d0f92",
+      "parameterTypes": [
+        "System.Collections.Generic.List<System.ValueTuple<UnityEngine.GameObject, EnvKit.ScattererShadowSource, bool>>"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42026964,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 75862,
+      "type": "EnvKit.GPUTerrainHeightPass",
+      "name": "Render",
+      "token": "0x06000163",
+      "nativeAddress": "0x2820ec8",
+      "nativeEnd": "0x2821e38",
+      "nativeSha256": "e600b715049108b66db4b65f21c52cc28ab223cfeba689b0378cc28f4861fc10",
+      "parameterTypes": [
+        "UnityEngine.Vector3"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42061512,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75870,
+      "type": "EnvKit.GPUTerrainHoleStamp",
+      "name": "OnDrawGizmosSelected",
+      "token": "0x0600016b",
+      "nativeAddress": "0x2822580",
+      "nativeEnd": "0x282281c",
+      "nativeSha256": "995ba59b93ca6dae59146d2abcad27f274c3ed4688ee8a25e8462e68e1b7de79",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42067328,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75941,
+      "type": "EnvKit.GPUTerrainMeshSystem",
+      "name": "TryGetRenderSurfaceSampler",
+      "token": "0x060001b2",
+      "nativeAddress": "0x282f3c4",
+      "nativeEnd": "0x282f660",
+      "nativeSha256": "09fa15e8cff7b8be66ed960f90a32acc64ab423fd0bab6d14d4c6a7ac85306dc",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42120132,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75964,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "type": "EnvKit.GPUTerrainMeshSystem",
+      "name": "BuildVoxelVisualMesh",
+      "token": "0x60001C9",
+      "nativeAddress": "0x28322B8",
+      "nativeEnd": "0x2832F68",
+      "nativeFileOffset": 42132152,
+      "nativeSha256": "427c5ba7d45cf6e0eb525a41bba91608fdad8de48172b71ae2868d99c427cfaf",
+      "parameterTypes": [
+        "int",
+        "int"
+      ],
+      "genericShared": false,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 75983,
+      "type": "EnvKit.GPUTerrainMeshSystem/VoxelEmitJob",
+      "name": "AddQuad",
+      "token": "0x060001dc",
+      "nativeAddress": "0x2834984",
+      "nativeEnd": "0x2834b7c",
+      "nativeSha256": "ec8affdc8358a06da38f5ef40a8b94a2cf2e64befb2325d8cfa00c5d35c728c9",
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "float",
+        "float",
+        "float",
+        "float"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42142084,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 76010,
+      "type": "EnvKit.GPUTerrainPathDashes",
+      "name": "Rebuild",
+      "token": "0x060001f7",
+      "nativeAddress": "0x28372b8",
+      "nativeEnd": "0x283886c",
+      "nativeSha256": "91604628607ef398275aac66cd5baa6f205970265a1c212159a7083b182e48d4",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42152632,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76018,
+      "type": "EnvKit.GPUTerrainPathDashes",
+      "name": "EmitStopLine",
+      "token": "0x060001ff",
+      "nativeAddress": "0x2839d50",
+      "nativeEnd": "0x283aa30",
+      "nativeSha256": "a542d59712dc66a0f1fe8344dc2d8d3a8a28690a667707a9fab3727afe598e95",
+      "parameterTypes": [
+        "EnvKit.VertexPath",
+        "float",
+        "UnityEngine.Matrix4x4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42163536,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76022,
+      "type": "EnvKit.GPUTerrainPathDashes",
+      "name": "EmitDotRun",
+      "token": "0x06000203",
+      "nativeAddress": "0x283b40c",
+      "nativeEnd": "0x283c490",
+      "nativeSha256": "cf2dd77acd50a1dc783ad65d97f98a7634d4e58cd51c2802822d57694d49d9cf",
+      "parameterTypes": [
+        "EnvKit.VertexPath",
+        "float",
+        "float",
+        "int",
+        "UnityEngine.Matrix4x4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42169356,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76087,
+      "type": "EnvKit.GPUTerrainRendererCombiner",
+      "name": "CombineNow",
+      "token": "0x06000244",
+      "nativeAddress": "0x28432b0",
+      "nativeEnd": "0x28440f0",
+      "nativeSha256": "aee7fe2ff4f79534ce183bb1b6a2f94029ca6b53daf47e84f0b85404df0ebf42",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42201776,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 76093,
+      "type": "EnvKit.GPUTerrainRendererCombiner",
+      "name": "BuildMaterialPreservingMesh",
+      "token": "0x0600024a",
+      "nativeAddress": "0x2844bb4",
+      "nativeEnd": "0x284532c",
+      "nativeSha256": "6ed590e23ea462171bf606ca5cdb0a99de5b1224c0a8c4cff32f19e8098ca01e",
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "System.Collections.Generic.List<EnvKit.GPUTerrainRendererCombiner.MaterialCombineGroup>"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42208180,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76179,
+      "type": "EnvKit.MeshVoxelizer",
+      "name": "Voxelize",
+      "token": "0x060002a0",
+      "nativeAddress": "0x284add0",
+      "nativeEnd": "0x284bd7c",
+      "nativeSha256": "7287285334ab1f53a00098b9a514edbf1c87c0171b33cff4eb704650b742fb1a",
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "float",
+        "int",
+        "bool",
+        "float"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42233296,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76184,
+      "type": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "ResolveOccupancy",
+      "token": "0x060002a5",
+      "nativeAddress": "0x284befc",
+      "nativeEnd": "0x284c4bc",
+      "nativeSha256": "295e2e3be3c91ae57a4d9759566fb50ea416aae4d35f57f5305527d01e4f365c",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42237692,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76187,
+      "type": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "AddQuad",
+      "token": "0x060002a8",
+      "nativeAddress": "0x284c9e4",
+      "nativeEnd": "0x284cd7c",
+      "nativeSha256": "780977b232a8aea900d927b991799ae8d7520cbf2fdfbe96f7b2534ba2100ae2",
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float4",
+        "byte"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42240484,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76188,
+      "type": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "Execute",
+      "token": "0x060002a9",
+      "nativeAddress": "0x284cd7c",
+      "nativeEnd": "0x284de98",
+      "nativeSha256": "891935a019f39e183907cdcdc995736717141b3b23ceaf495ec477b174743b20",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42241404,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76213,
+      "type": "EnvKit.MoonCraterErosion",
+      "name": "BakeDistantBackground",
+      "token": "0x060002c2",
+      "nativeAddress": "0x2850fc0",
+      "nativeEnd": "0x28512f4",
+      "nativeSha256": "6df9631930d97c8124b71a6b932e387cadc3044f239b54f4d7916c4cd52129a8",
+      "parameterTypes": [
+        "UnityEngine.RenderTexture",
+        "UnityEngine.RenderTexture",
+        "int",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42258368,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76219,
+      "type": "EnvKit.MoonCraterErosion",
+      "name": "SelectTile",
+      "token": "0x060002c8",
+      "nativeAddress": "0x2851798",
+      "nativeEnd": "0x28518ec",
+      "nativeSha256": "1016e2d800777adee5760713aefeb97d140d9215bfb4212f0f3b3f1a78882a8a",
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "bool"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42260376,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76253,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "BodySmearMatrix",
+      "token": "0x060002ea",
+      "nativeAddress": "0x2854e14",
+      "nativeEnd": "0x28552b0",
+      "nativeSha256": "9d0c895b753cfc76c09df8fa8d918cf90063863d9d6c911dda70918bd9afcccc",
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Quaternion",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42274324,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 76263,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "AddBodyMeshPose",
+      "token": "0x060002f4",
+      "nativeAddress": "0x285782c",
+      "nativeEnd": "0x28581b4",
+      "nativeSha256": "17d286ad09b20eabfce1f696872bde327bed21cf120beb41d365297d0b940d19",
+      "parameterTypes": [
+        "UnityEngine.Matrix4x4",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector2",
+        "UnityEngine.Vector2",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42285100,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76276,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "UpdateSnowCache",
+      "token": "0x06000301",
+      "nativeAddress": "0x285b42c",
+      "nativeEnd": "0x285bb3c",
+      "nativeSha256": "42b572b161f8c321f1abc02ff931933cf210279adbc87ceef01ce98ebaf987d0",
+      "parameterTypes": [
+        "UnityEngine.Material",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Texture",
+        "UnityEngine.Texture"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42300460,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76312,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "DrawTracks",
+      "token": "0x06000325",
+      "nativeAddress": "0x285f4dc",
+      "nativeEnd": "0x28605b0",
+      "nativeSha256": "7721b700ba9600fbc985ebe4caccf3b2fa84cf064de46ef54ef5803df981902d",
+      "parameterTypes": [
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42317020,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 76334,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "OnCameraPreRender",
+      "token": "0x0600033b",
+      "nativeAddress": "0x286173c",
+      "nativeEnd": "0x28629b4",
+      "nativeSha256": "1584eb686d79683d3d8ebb7ddf58812359fe5b1491aac5dd71564acd8d275ff6",
+      "parameterTypes": [
+        "UnityEngine.Camera"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42325820,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76349,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "<SandDepth>g__Zone|134_1",
+      "token": "0x0600034a",
+      "nativeAddress": "0x285cf08",
+      "nativeEnd": "0x285cfcc",
+      "nativeSha256": "2941bdb42cb52424b31a22e7e853fb6e4ae221f0316af37cfbab77639f45885c",
+      "parameterTypes": [
+        "UnityEngine.Vector4",
+        "ref EnvKit.SnowTerrainNormalBake.<>c__DisplayClass134_0"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42307336,
+      "historicalStatus": "known_unresolved_after292"
+    },
+    {
+      "index": 76354,
+      "type": "EnvKit.SnowTerrainNormalBake/BodyProxyScratch",
+      "name": "SetVertices",
+      "token": "0x0600034f",
+      "nativeAddress": "0x2864a28",
+      "nativeEnd": "0x2864e44",
+      "nativeSha256": "8261f71a027f22de4fac8437551b0a3f4456199f3c29ed15d5a655176230bd14",
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "float",
+        "UnityEngine.Matrix4x4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42338856,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76367,
+      "type": "EnvKit.TerrainHoleField",
+      "name": "Build",
+      "token": "0x0600035c",
+      "nativeAddress": "0x2865ca4",
+      "nativeEnd": "0x28664d0",
+      "nativeSha256": "d816bc2c0a63211de20bd9c0413cb0eaab52fbc8d1bdab06d86a3bd3303177c9",
+      "parameterTypes": [
+        "EnvKit.GPUTerrainGenerator"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42343588,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76372,
+      "type": "EnvKit.TerrainHoleGeometry",
+      "name": "Cut",
+      "token": "0x06000361",
+      "nativeAddress": "0x28667c8",
+      "nativeEnd": "0x2867d38",
+      "nativeSha256": "5cab88129715e9fa36c229fe6235fea86cf04df0fe75e8ab69ee7418c0674b03",
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "UnityEngine.Vector3[]",
+        "int",
+        "int",
+        "UnityEngine.Matrix4x4",
+        "EnvKit.TerrainHoleField",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42346440,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76384,
+      "type": "EnvKit.TerrainTriangleSampler",
+      "name": "X",
+      "token": "0x0600036d",
+      "nativeAddress": "0x2868f68",
+      "nativeEnd": "0x2868fc4",
+      "nativeSha256": "fd56186c1c92cea2e512f440d67c76ec430b9f9dc01b1d95a912fff641a11010",
+      "parameterTypes": [
+        "float"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42356584,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76385,
+      "type": "EnvKit.TerrainTriangleSampler",
+      "name": "Z",
+      "token": "0x0600036e",
+      "nativeAddress": "0x2868fc4",
+      "nativeEnd": "0x2869020",
+      "nativeSha256": "6831f5fdb0f4ed44402ce36d1ac3825c5960514d88f2646e05c245f183c1e9c3",
+      "parameterTypes": [
+        "float"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42356676,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76386,
+      "type": "EnvKit.TerrainTriangleSampler",
+      "name": ".ctor",
+      "token": "0x0600036f",
+      "nativeAddress": "0x2869020",
+      "nativeEnd": "0x28696f4",
+      "nativeSha256": "2371be32f81aac769b7e6fb0f6018b7b7756317b70462ef361802ca9a9186ce2",
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "UnityEngine.Matrix4x4"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42356768,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76387,
+      "type": "EnvKit.TerrainTriangleSampler",
+      "name": "Sample",
+      "token": "0x06000370",
+      "nativeAddress": "0x28696f4",
+      "nativeEnd": "0x2869c60",
+      "nativeSha256": "d6be98ac7fa8ae237996901ad33e36559dbbe397e7d4d241291c211a1671c393",
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "ref float",
+        "ref UnityEngine.Vector3"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42358516,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76512,
+      "type": "EnvKit.PathCreatorData",
+      "name": "HandlePathRemovedForWelds",
+      "token": "0x060003ed",
+      "nativeAddress": "0x2872ef4",
+      "nativeEnd": "0x2873178",
+      "nativeSha256": "ad2c7fc6682fcd59e829fa836c73eb8a3d16d8e2d294223c2745b8bfc614a8a7",
+      "parameterTypes": [
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42397428,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76530,
+      "type": "EnvKit.PathTerrainLoops",
+      "name": "Flatten",
+      "token": "0x060003ff",
+      "nativeAddress": "0x28756dc",
+      "nativeEnd": "0x28759d4",
+      "nativeSha256": "581ea782be07545b44744cd7d97aaa60c85963117898986cd38781713b5d1d91",
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "float",
+        "float",
+        "System.Collections.Generic.List<EnvKit.PathTerrainLoops.Sample>",
+        "int"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42407644,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76599,
+      "type": "EnvKit.ReplicaCapsuleCollider",
+      "name": "CapsuleBounds",
+      "token": "0x06000444",
+      "nativeAddress": "0x287b54c",
+      "nativeEnd": "0x287b67c",
+      "nativeSha256": "8dc92f801bc0929a2eedda2caadc99982f437a286cd5f45b233b38e9da78e623",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42431820,
+      "historicalStatus": "accepted_affected_sentinel_after292"
+    },
+    {
+      "index": 76710,
+      "type": "EnvKit.Utility.MathUtility",
+      "name": "ConstrainPosRot",
+      "token": "0x060004b3",
+      "nativeAddress": "0x287f698",
+      "nativeEnd": "0x287f814",
+      "nativeSha256": "8a345b661e67c23d9019299fc5918d9b0a0c7ffac4b95e6c7bfce4c0bb7fe37c",
+      "parameterTypes": [
+        "ref UnityEngine.Vector3",
+        "ref UnityEngine.Quaternion",
+        "EnvKit.PathSpace"
+      ],
+      "genericShared": false,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "assemblyIndex": 13,
+      "nativeFileOffset": 42448536,
+      "historicalStatus": "known_unresolved_after292"
+    }
+  ],
+  "evidencePins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated291/native/report.json",
+      "sha256": "6be3d4c6012d7fe669e5bc0edbfa3417b9e576f18ab7dd45396c114912ad622b"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated292/affected-input292.before-envkit.json",
+      "sha256": "2a8a70673ef2bc317ca06c5d42273d97cfdef63fa168fe45bdba3c5d9b0866da"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-batch290/bad-body-map292/addition-inputs.json",
+      "sha256": "c63d77fcbbda50084c22cca1062b36a5d3b3d401af75079833c23616391f505e"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-batch290/bad-body-map292/extra-addition-inputs.json",
+      "sha256": "1cebf7462e94c0e932d09bb1b21aeb69f9c153f695eb5c6244f6e8dca1188b44"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-batch290/bad-body-map292/marker-extra-addition-inputs.json",
+      "sha256": "fb63bb0f8e0d6298f269c2707e32a3341bfe1e13bc0d5b05a7aa90200c84065c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated292/native/report.json",
+      "sha256": "10fde8356e1e8f5c17049009dea36b4830143491b2ef3c3df57b3ea24dd137d6"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/analysis/main-source-coverage292/completion/addition-inputs.json",
+      "sha256": "f5fdba50e54a567b47bdf66d971ef9041485ccf77873df8b282c16b832d249ad"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/analysis/main-source-coverage292/completion/summary.json",
+      "sha256": "21ea3e34ff8c0cf58a261d5e37bd0a5b7b4e3ac9aa79989a1f1db8d9c9830bcd"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/analysis/main-source-coverage292/completion/complete-note-ledger.json",
+      "sha256": "63d71aaaa18b48f492452d535b6bad0c48f15c9d6e06391b3f417e99bb36e542"
+    }
+  ],
+  "historicalEvidence": {
+    "mainGameOriginalDeclarations": 4578,
+    "authorizedSdkExcluded": 94,
+    "knownMainUnresolved": [
+      28749,
+      29436,
+      29472,
+      29693,
+      29698
+    ],
+    "knownEnvkitUnresolved": [
+      75748,
+      75983,
+      76087,
+      76253,
+      76312,
+      76349,
+      76710
+    ],
+    "knownDeduplicatedUnresolved": 12,
+    "affectedAcceptedSentinels": [
+      28748,
+      29410,
+      29431,
+      29432,
+      29800,
+      29801,
+      29808,
+      29812,
+      29855,
+      29911,
+      29914,
+      29931,
+      30083,
+      30291,
+      30378,
+      75964
+    ],
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false,
+    "oldEnvkitSourceBodiesToRefresh": [
+      75573,
+      75581,
+      75744,
+      75748,
+      75862,
+      75870,
+      75941,
+      75983,
+      76010,
+      76018,
+      76022,
+      76087,
+      76093,
+      76179,
+      76184,
+      76187,
+      76188,
+      76213,
+      76219,
+      76253,
+      76263,
+      76276,
+      76312,
+      76334,
+      76349,
+      76354,
+      76367,
+      76372,
+      76384,
+      76385,
+      76386,
+      76387,
+      76512,
+      76530,
+      76599,
+      76710
+    ],
+    "oldEnvkitSourceBodiesAreNotAssertedCurrentNativeFailures": true,
+    "selectionCategories": {
+      "latestKnownFailures": 12,
+      "acceptedAffectedSentinels": 48,
+      "oldMainBodiesForCurrentRefresh": 3
+    },
+    "envkitSourcePlaceholderCoverage": {
+      "sourceInputs": 77,
+      "methodsWithNote": 46,
+      "oldSourceMethodsInRefresh": 35,
+      "currentAcceptedSentinelAlreadySelected": [
+        75964
+      ],
+      "legacyCleanMethodsToReuseWithoutRecover": 10,
+      "additionalBodyWithoutNote": [
+        75862
+      ],
+      "wholeGameRevalidated": false
+    },
+    "oldMainSourceBodiesToRefresh": [
+      29405,
+      29655,
+      29730
+    ],
+    "mainSourcePlaceholderCoverage": {
+      "existingNativeCleanBodyReuse": 254,
+      "authorizedSdkExclusion": 1,
+      "alreadyCurrent292Failure": 5,
+      "legacyFailureCurrentRefreshRequired": 3
+    },
+    "mainSourcePlaceholderScope": "282 Note call sites in26 frozen source files,263 original methods; not whole-game runtime acceptance"
+  }
+}

@@ -19,7 +19,7 @@ public sealed class CallTarget
 }
 
 /// <summary>Everything about one loaded program that per-function analysis needs.</summary>
-public sealed class ProgramAnalysis
+public sealed partial class ProgramAnalysis
 {
     public Il2CppModel Model { get; }
     public ModelCodeContext Context { get; }
@@ -651,7 +651,21 @@ public sealed class ProgramAnalysis
 
     private CallShape ShapeFrom(MethodAbi abi)
     {
-        if (!Abi.Regs.SharedPositions) return SlotsFrom(abi, Abi.Regs);
+        if (!Abi.Regs.SharedPositions)
+        {
+            CallShape separate = SlotsFrom(abi, Abi.Regs);
+            separate.FramePointeeBytes = FramePointeesFrom(abi, separate);
+            // Only a scalar/void result is classified here. This fact is never
+            // a no-capture promise: borrowed native pointers are checked below
+            // by their original instruction use closure as well.
+            separate.MayReturnFrameAddress = !abi.ReturnType.IsVoid && abi.ReturnType is not PrimitiveSig
+                { Element: Rewind.Runtime.Il2CppTypeEnum.Boolean or Rewind.Runtime.Il2CppTypeEnum.Char or
+                    Rewind.Runtime.Il2CppTypeEnum.I1 or Rewind.Runtime.Il2CppTypeEnum.U1 or
+                    Rewind.Runtime.Il2CppTypeEnum.I2 or Rewind.Runtime.Il2CppTypeEnum.U2 or
+                    Rewind.Runtime.Il2CppTypeEnum.I4 or Rewind.Runtime.Il2CppTypeEnum.U4 or
+                    Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8 };
+            return separate;
+        }
         int count = abi.Params.Count;
         var shape = new CallShape
         {
@@ -798,7 +812,12 @@ public sealed class ProgramAnalysis
                 CallShape s = ShapeFrom(abi);
                 if (shape == null) shape = s;
                 else if (!SameShape(shape, s)) conflict = true;
-                else if (shape.Returns != s.Returns) shape.Returns = CallReturn.Unknown;
+                else
+                {
+                    if (shape.Returns != s.Returns) shape.Returns = CallReturn.Unknown;
+                    shape.FramePointeeBytes = UnionFramePointees(shape.FramePointeeBytes, s.FramePointeeBytes);
+                    shape.MayReturnFrameAddress |= s.MayReturnFrameAddress;
+                }
             }
             CallTarget target = Resolve(address);
             foreach (MethodDef m in target.Methods) Merge(Abi.For(m, [], []));
@@ -810,6 +829,7 @@ public sealed class ProgramAnalysis
                 {
                     Count = shape.Count - 1, IsFloat = shape.IsFloat, IsDouble = shape.IsDouble, Returns = shape.Returns,
                     Slots = shape.Slots?.Take(shape.Slots.Count - 1).ToList(), IntResults = shape.IntResults, FloatResults = shape.FloatResults,
+                    FramePointeeBytes = shape.FramePointeeBytes, MayReturnFrameAddress = shape.MayReturnFrameAddress,
                 };
         }
         // An invoker made for one slot: its own arguments, of the kinds it reads them as. What it returns is
@@ -821,6 +841,8 @@ public sealed class ProgramAnalysis
             for (int k = 0; k < 4; k++) shape.IsFloat[k] = shape.IsDouble[k] = invoker.FloatIn[k];
         }
         if (shape != null && shape.Slots == null && !Abi.Regs.SharedPositions) shape = SeparateCounters(shape);
+        if (shape != null) shape.FrameMemoryOperation = helper?.Kind == HelperKind.Memcpy ? 1 :
+            helper?.Kind == HelperKind.Memset ? 2 : helper?.Kind == HelperKind.WriteBarrier ? 3 : 0;
         _shapes[address] = shape;
         return shape;
     }

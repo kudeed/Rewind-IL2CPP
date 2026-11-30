@@ -137,18 +137,45 @@ public static class StackSplitting
         ref Dictionary<Node, List<(Node User, int Input)>>? uses)
     {
         uses ??= UsesOf(fn);
-        if (!uses.TryGetValue(phi, out var users) || users.Count is < 1 or > 32) return null;
+        var graph = uses;
         var accesses = new List<(Node, int, bool, bool)>();
-        foreach (var (by, input) in users)
+        var terminals = new HashSet<Node>();
+        var active = new HashSet<Node>();
+        var finished = new HashSet<Node>();
+        // A second address phi still selects an original address. Follow its
+        // complete use closure, but never infer a footprint from an arithmetic,
+        // call, cycle, escaping value or only some of its consumers.
+        bool Visit(Node value)
         {
-            if (input != 0 || by.Block == null) return null;
-            if (by.Op == Op.Load && by.In.Length == 1 && by.Type.Bytes() is > 0 and <= 16)
-                accesses.Add((by, by.Type.Bytes(), true, false));
-            else if (by.Op == Op.Store && by.In.Length == 2 && by.In[1].Type.Bytes() is > 0 and <= 16)
-                accesses.Add((by, by.In[1].Type.Bytes(), false, true));
-            else return null;
+            if (finished.Contains(value)) return true;
+            if (value.Op != Op.Phi || value.Type != VT.I64 || value.Block == null ||
+                value.In.Length != value.Block.Preds.Count || !active.Add(value) ||
+                active.Count + finished.Count > 64 ||
+                !graph.TryGetValue(value, out var users) || users.Count is < 1 or > 32) return false;
+            foreach (var (by, input) in users)
+            {
+                if (by.Op == Op.Phi)
+                {
+                    if (!Visit(by)) return false;
+                    continue;
+                }
+                if (input != 0 || by.Block == null) return false;
+                if (by.Op == Op.Load && by.In.Length == 1 && by.Type.Bytes() is > 0 and <= 16)
+                {
+                    if (terminals.Add(by)) accesses.Add((by, by.Type.Bytes(), true, false));
+                }
+                else if (by.Op == Op.Store && by.In.Length == 2 && by.In[1].Type.Bytes() is > 0 and <= 16)
+                {
+                    if (terminals.Add(by)) accesses.Add((by, by.In[1].Type.Bytes(), false, true));
+                }
+                else return false;
+                if (accesses.Count > 32) return false;
+            }
+            active.Remove(value);
+            finished.Add(value);
+            return true;
         }
-        return accesses;
+        return Visit(phi) && accesses.Count != 0 ? accesses : null;
     }
 
     /// <summary>When set, told what was decided for each object (for debugging).</summary>
@@ -317,6 +344,103 @@ public static class StackSplitting
         foreach (var e in escaped) lowest = Math.Min(lowest, e.Start);
         int moved = 0, nextBase = Math.Min(-0x40000, (lowest & ~0xFF) - 0x100);
         var done = new HashSet<int>();
+        // An address can only observe another access during an execution in
+        // which both events occur. Keep the global escape barrier everywhere
+        // except wholly separate original CFG branches, with no EH edges.
+        // In particular, one-way reachability, a loop, a common initialization,
+        // or an unknown event block still keeps the original barrier.
+        var reachable = new Dictionary<Block, HashSet<Block>>();
+        HashSet<Block> ReachableFrom(Block from)
+        {
+            if (reachable.TryGetValue(from, out var found)) return found;
+            var seen = new HashSet<Block>();
+            var work = new Stack<Block>(); work.Push(from);
+            while (work.TryPop(out Block? block))
+            {
+                if (!seen.Add(block)) continue;
+                foreach (Block next in block.Succs) work.Push(next);
+            }
+            reachable[from] = seen;
+            return seen;
+        }
+        bool SeparateEscape(Node escape, List<Access> accesses)
+        {
+            if (fn.TryRegions.Count != 0 || escape.Block is not { Scope: -1 } from || accesses.Count == 0) return false;
+            HashSet<Block> afterEscape = ReachableFrom(from);
+            foreach (Access access in accesses)
+            {
+                if (access.Where.Block is not { Scope: -1 } at || afterEscape.Contains(at) ||
+                    ReachableFrom(at).Contains(from)) return false;
+            }
+            return true;
+        }
+        var unobservedParks = new Dictionary<Node, bool>();
+        bool UnobservedAddressPark(Node store)
+        {
+            if (unobservedParks.TryGetValue(store, out bool known)) return known;
+            unobservedParks[store] = false;
+            if (fn.TryRegions.Count != 0 || store.Block is not { Scope: -1 } ||
+                store.Op != Op.Store || store.In.Length != 2 || store.In[1].Type != VT.I64 ||
+                !IsStackAddress(store.In[0], out int parked) || parked >= 0 || (long)parked + 8 > 0 ||
+                !IsStackAddress(store.In[1], out _)) return false;
+            // The saved address cannot reach a consumer if every read is on a
+            // separate path or observes only bytes explicitly overwritten first.
+            // Retain the store, every memory event and all reaching definitions.
+            // Unknown/derived aliases stay barriers unless their entire original
+            // CFG branch is mutually unreachable with this store as well.
+            var eventAtStore = new List<Access> { new(store, 0, parked, parked + 8, false, true) };
+            bool ReplacedBeforeObservedRead(Access read)
+            {
+                // Only the original direct load is narrowed here. Its complete
+                // value-use closure must consume no more than the low word.
+                // Unknown consumers retain the full original read width.
+                if (read.At != null || read.User.Op != Op.Load || read.Input != 0 ||
+                    read.User.Block is not { Scope: -1 } readBlock) return false;
+                int observedEnd = Math.Min(read.End, Top(read.Start));
+                uses ??= UsesOf(fn);
+                if (read.User.Type == VT.I64 && uses.TryGetValue(read.User, out var consumers) && consumers.Count != 0 &&
+                    consumers.All(use => use.User.Op == Op.Call &&
+                        (escapeExtent?.Invoke(use.User, use.Input) == StackPromotion.NotTaken ||
+                         lowHalfOnly?.Invoke(use.User, use.Input) == true)))
+                    observedEnd = Math.Min(observedEnd, read.Start + 4);
+                int live = 0;
+                for (int bit = 0; bit < 8; bit++)
+                    if (parked + bit >= read.Start && parked + bit < observedEnd) live |= 1 << bit;
+                if (live == 0) return true;
+                int readAt = readBlock.Nodes.IndexOf(read.User);
+                if (readAt < 0) return false;
+                int first = 0;
+                if (ReferenceEquals(store.Block, readBlock))
+                {
+                    int parkedAt = readBlock.Nodes.IndexOf(store);
+                    if (parkedAt < 0) return false;
+                    first = parkedAt + 1;
+                }
+                if (first > readAt) return false;
+                // Every path into this basic block executes these original
+                // explicit stores before the load. Only their exact bytes kill
+                // the saved address; calls/weak indexed writes never do.
+                for (int at = first; at < readAt; at++)
+                {
+                    Node overwrite = readBlock.Nodes[at];
+                    if (overwrite.Dead || overwrite.Op != Op.Store || overwrite.In.Length != 2 ||
+                        !IsStackAddress(overwrite.In[0], out int start)) continue;
+                    int width = overwrite.In[1].Type.Bytes();
+                    if (width is <= 0 or > 16) continue;
+                    for (int bit = 0; bit < 8; bit++)
+                        if (parked + bit >= start && (long)parked + bit < (long)start + width) live &= ~(1 << bit);
+                }
+                return live == 0;
+            }
+            foreach (Access read in all.Concat(untaken))
+                if (read.Uses && read.Start < parked + 8 && parked < Math.Min(read.End, Top(read.Start)) &&
+                    !SeparateEscape(read.Where, eventAtStore) && !ReplacedBeforeObservedRead(read)) return false;
+            foreach (var other in escaped)
+                if (!ReferenceEquals(other.By, store) && other.Start < parked + 8 && parked < other.End &&
+                    !SeparateEscape(other.By, eventAtStore)) return false;
+            unobservedParks[store] = true;
+            return true;
+        }
         foreach (int offset in offsets.OrderBy(o => o))
         {
             if (!Owned(offset) || done.Contains(offset)) continue;
@@ -339,9 +463,13 @@ public static class StackSplitting
                 }
             }
             for (int o = start; o < end; o++) done.Add(o);
-            if (escaped.Any(e => e.Start < end && start < e.End))
+            var accesses = pool.Where(a => a.Start < end && start < Math.Min(a.End, Top(a.Start))).ToList();
+            bool BlocksSplit((int Start, int End, Node By) escape) =>
+                escape.Start < end && start < escape.End && !SeparateEscape(escape.By, accesses) &&
+                !UnobservedAddressPark(escape.By);
+            if (escaped.Any(BlocksSplit))
             {
-                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({Function.Describe(escaped.First(e => e.Start < end && start < e.End).By)})");
+                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({Function.Describe(escaped.First(BlocksSplit).By)})");
                 if (Trace != null && Detail)
                     foreach (Access a in all.Where(a => a.End == int.MaxValue && a.Start < end && start < Top(a.Start)).Take(12))
                     {
@@ -350,7 +478,6 @@ public static class StackSplitting
                     }
                 continue;
             }
-            var accesses = pool.Where(a => a.Start < end && start < Math.Min(a.End, Top(a.Start))).ToList();
             if (accesses.Count < 2 || accesses.Count > 400)
             {
                 Trace?.Invoke($"object [{start}, {end}) at {offset}: {accesses.Count} accesses");

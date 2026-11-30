@@ -1,0 +1,17 @@
+{
+  "readyToExecute": true,
+  "compiled": false,
+  "executed": false,
+  "selectedCount": 63,
+  "knownUnresolved": 6,
+  "acceptedSentinelCount": 57,
+  "sourceCount": 329,
+  "sourceManifestSha256": "85569d939334606fb2926a4e4f53d24b2b938f9d2fa2bbe51b7beb382a6eb6aa",
+  "driverSha256": "69e9fa75e6f8a5887d3d58500a1203df7aae1aacc0c320255bbfe92647a086fa",
+  "runnerSha256": "c47a25e5b8bc3de3b24cff1b88b90a1c4b93e4905c2baf5653778b6b127517e1",
+  "reuseCore": true,
+  "inputSha256": "f7b277e6ddc5512e5732aec14ceff1c1f1e41fe3559fc78c93b2b408575a183f",
+  "waitingFor": [],
+  "repairCoverageSha256": "0196623ace033a1da5f7c4f5c1272030f9977534eb745df7035f05ddaa58d46b",
+  "frozenUtc": "2026-11-30T18:21:16.625887+00:00"
+}

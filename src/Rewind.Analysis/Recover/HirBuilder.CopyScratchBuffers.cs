@@ -67,6 +67,8 @@ public sealed partial class HirBuilder
                 for (int i = 0; i < node.In.Length; i++)
                 {
                     if (!IsFrameAddress(node.In[i], out int at) || at < start || at >= end) continue;
+                    if (ExactCopyScratchPhiUse(node, i, start, size))
+                    { copiedOut = true; continue; }
                     // Derived constant addresses must remain within the region;
                     // their complete downstream uses are examined in this scan.
                     if (node.Op is Op.Add or Op.Sub && IsFrameAddress(node, out int derived) &&
@@ -120,6 +122,18 @@ public sealed partial class HirBuilder
                 helper.Kind == HelperKind.SinCos &&
                     (outputPosition == IntArgPosition(0, 1) || outputPosition == IntArgPosition(1, 1));
             if (scalarOutput) return (long)at + (helper.IsDouble ? 8 : 4) <= boundary;
+            // Reuse MethodPipeline.HelperReads: Box copies exactly the closed
+            // value named by its original class descriptor. Reading an earlier
+            // boxed int does not expose every higher stack byte to that helper.
+            // MetadataInput resolves metadata only; it does not evaluate data
+            // or move a call/load while the scratch buffers are being planned.
+            if (Environment.GetEnvironmentVariable("REWIND_NO_HELPER_EXTENTS") == null &&
+                helper.Kind == HelperKind.Box && outputPosition == IntArgPosition(1, 1) &&
+                IntAt(call, 0) is { } metadata &&
+                MetadataInput(metadata, []) is SKlass { Type: { } boxed } &&
+                boxed.IsValueType && !Open(boxed) && !boxed.ContainsGenericParameter &&
+                _p.Layouts.SizeOf(boxed) is { Known: true, Size: > 0 } boxedExtent)
+                return (long)at + boxedExtent.Size <= boundary;
             return _p.ShapeOf(info.Target)?.Slots is { } used && !used.Contains(slot);
         }
         if (!target.IsManaged) return false;

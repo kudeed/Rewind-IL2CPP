@@ -93,6 +93,12 @@ public sealed partial class HirBuilder
         {
             HExpr expression = value.Expr;
             TypeSig? type = expression.Type;
+            // A certified partial-copy phi stays a managed byte reference
+            // until this original byte-operation argument is formed.
+            if (parts.Base is { } phi && _exactCopyAddressPhis.ContainsKey(phi) &&
+                parts.Index == null && parts.Offset == 0 &&
+                type is ByRefSig reference && reference.ElementType.Key == _byte.Key)
+                pointer = expression;
             for (int depth = 0; type != null && depth < 4 && IsNativePointerWrapper(type) &&
                 _p.Layouts.FieldAt(type, 0) is { } field; depth++)
             {

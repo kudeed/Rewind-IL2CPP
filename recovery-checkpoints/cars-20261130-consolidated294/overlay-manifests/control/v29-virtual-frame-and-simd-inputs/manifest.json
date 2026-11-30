@@ -1,0 +1,45 @@
+{
+  "schema": "control-v29-candidate-v1",
+  "prepared": true,
+  "executed": false,
+  "base": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293",
+  "methods": [
+    28749,
+    75983
+  ],
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "beforeSha256": "6fe01861181130a0695639aa42d0e6a63995631d8fd010bcb5fbf4adb05f4220",
+      "afterSha256": "8ca44858a97a282bb2987976470b431efc9be6f7e0a806d6f7272b94270ee758",
+      "patch": "NativeMethodInfoReadProof.cs.patch",
+      "patchSha256": "fc3e26551edef0675e1624e0e768476fddd6f04b9614e345a09348f656c4b060"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentVirtualOrigins.cs",
+      "beforeSha256": null,
+      "afterSha256": "9bf06fdca9bd9856e0357d2924293788b973eeb51106246cde18a9ca032cb5d2",
+      "patch": "HirBuilder.FragmentVirtualOrigins.cs.patch",
+      "patchSha256": "81d0f63ee07d8015e406cda4a8a2600126fa7d134c820b4974799838e4ee7c56"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentedFrameStores.cs",
+      "beforeSha256": "494b06f21f32970dc90c1232b0499e6e8230ecd4c6c48629aaa3c304d751777f",
+      "afterSha256": "8e9dcf4dd4af90d86432ef5c68d74892b639f83ceaa6bc1c4b847a7f13a343b4",
+      "patch": "HirBuilder.FragmentedFrameStores.cs.patch",
+      "patchSha256": "349aeddbb065e5d07237c3aa197b46b7f982d58278be1488fbdefa38aece0567"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FragmentReturnRoots.cs",
+      "beforeSha256": "4ecea8e1d75f69517e18f196b1d4d9c3be6fb4685af8d9119feed50ed0d258bc",
+      "afterSha256": "40a34931f40bdc94a0013e56fb97b8d1ea29f7ad7df4b4c6544edf79f4541afa",
+      "patch": "HirBuilder.FragmentReturnRoots.cs.patch",
+      "patchSha256": "b2a174524e06feabc1c2455e6434675e0be9f3bc642227e50f530ec9f402503f"
+    }
+  ],
+  "evidence": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/control/v29-virtual-frame-and-simd-inputs/evidence.json",
+    "sha256": "a9743b3db57d6ba9b03e0c38c510ed0976f681f3f8176ceffc40d1f1e0ebbefe"
+  },
+  "frozenUtc": "2026-11-30T18:13:23.848554+00:00"
+}

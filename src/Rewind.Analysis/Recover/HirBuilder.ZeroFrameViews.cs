@@ -125,6 +125,10 @@ public sealed partial class HirBuilder
                     continue;
                 }
                 if (node.Op is Op.Add or Op.Sub && IsFrameAddress(node, out _)) continue;
+                // StackOffsetOf already proves OR with a small disjoint mask
+                // is this exact negative stack address. It is address transport,
+                // not a read or escape of the zero prefix. Ordinary OR fails.
+                if (node.Op == Op.Or && IsFrameAddress(node, out int combined) && combined < 0) continue;
                 // A retained or indexed pointer can observe bytes through an
                 // alias, even when its immediate use is not a load.
                 foreach (Node input in node.In)

@@ -1,0 +1,59 @@
+{
+  "schema": "cars-native294-resume-before-first-recovery-v1",
+  "preparedOnly": true,
+  "reason": "Input output path still referenced 293. The exact directory guard rejected before directory creation, native image/model load, or any Recover invocation.",
+  "pins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/receipt.json",
+      "sha256": "cf338cfbba59d0f81272e26f45fb5dfa1d21691d91f66b3f03924cd0dde15526"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/runtime-pins294.json",
+      "sha256": "e7312bbae8769f34e4d6182b3ff95f5fbd32525a65563ca37a0843d1cff6d620"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/prepared.json",
+      "sha256": "b97f0d91728beac559707f4500a57a7ea2ecb61fd2e35b2e3ed6dec387039cd2"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/merged-sources.json",
+      "sha256": "85569d939334606fb2926a4e4f53d24b2b938f9d2fa2bbe51b7beb382a6eb6aa"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/affected-input294-resume.json",
+      "sha256": "9be5fe671afd9e56ce5bf3041ad6172fbf996abe9785e23ac95e5b37b1997192"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/driver/bin/Driver294.dll",
+      "sha256": "e9c3289aaafac5bd967116858f28bd04266c32fe489f8e441a683cf4a2a295a0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/driver/bin/Driver294.runtimeconfig.json",
+      "sha256": "9950d4583cfc9a106857c0d5b8a75b53e8774852b57b80bc3823a74d44a4d87f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/driver/bin/Driver294.deps.json",
+      "sha256": "9dbe12d6be22bc06eb634873b5e6fd4e7127f2113976cbd9a38834f4d3320734"
+    }
+  ],
+  "input": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/affected-input294-resume.json",
+    "sha256": "9be5fe671afd9e56ce5bf3041ad6172fbf996abe9785e23ac95e5b37b1997192"
+  },
+  "runtimePins": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/runtime-pins294.json",
+    "sha256": "e7312bbae8769f34e4d6182b3ff95f5fbd32525a65563ca37a0843d1cff6d620"
+  },
+  "originalReceipt": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/receipt.json",
+    "sha256": "cf338cfbba59d0f81272e26f45fb5dfa1d21691d91f66b3f03924cd0dde15526"
+  },
+  "sourceManifest": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/merged-sources.json",
+    "sha256": "85569d939334606fb2926a4e4f53d24b2b938f9d2fa2bbe51b7beb382a6eb6aa"
+  },
+  "driver": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/driver/bin/Driver294.dll",
+    "sha256": "e9c3289aaafac5bd967116858f28bd04266c32fe489f8e441a683cf4a2a295a0"
+  }
+}

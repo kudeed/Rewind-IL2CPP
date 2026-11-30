@@ -150,6 +150,7 @@ public sealed partial class HirBuilder
             case Op.Concat: return ConcatSem(n);
             case Op.Select:
             {
+                if (NullableFrameAddressSelect(n) is { } frameAddress) return frameAddress;
                 if (SelectedVirtualEntry(n) is { } virtualEntry) return virtualEntry;
                 if (TypeTestSelect(n) is { } typeTest) return typeTest;
                 if (FlaggedTypeTestSelect(n) is { } flaggedTest) return flaggedTest;
@@ -568,6 +569,19 @@ public sealed partial class HirBuilder
               _method.Parameters[argument.Index].Type.Key == source.Key) || !source.Definition.IsValueType ||
             source.Definition.IsEnum || source.Definition.GenericParameters.Length != 0 ||
             source.Definition.Sizes.InstanceSize == 0) return null;
+        // A captured one-field floating wrapper is already the exact scalar
+        // read by the original native load. Reading that public field avoids
+        // an invented numeric conversion or a second read through the byref.
+        if (target is PrimitiveSig { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 })
+        {
+            TypeLayout scalarLayout = _p.Layouts.Of(source);
+            if (!scalarLayout.Known || scalarLayout.Size != BitsOf(target) / 8 ||
+                scalarLayout.Fields is not [{ Offset: 0 } scalar] ||
+                scalar.Size != scalarLayout.Size || scalar.Type.Key != target.Key ||
+                (scalar.Field.Attrs & FieldDef.AccessMask) != 6 ||
+                source.Definition.Sizes.InstanceSize != scalarLayout.Size + _header) return null;
+            return new HField { Object = value, Field = scalar.Field, DeclaringType = source, Type = target };
+        }
         HConvKind conversion;
         switch (target)
         {
@@ -1923,7 +1937,8 @@ public sealed partial class HirBuilder
     private Place ResolvePlace(Node address, int size)
     {
         AddressParts a = RebaseTypedFramePhi(RebaseArrayAddressPhi(Decompose(address)));
-        if (a.Scale < 0) return new PUnknown("address with several index terms");
+        if (a.Scale < 0) return CapturedNativeAddressPlace(address, size) ??
+            new PUnknown("address with several index terms");
         Place place = ResolveParts(a, size);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
@@ -1942,6 +1957,7 @@ public sealed partial class HirBuilder
                 new HAddressOf(whenFalse.Location) { Type = reference }) { Type = reference };
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
+        if (place is PUnknown && FiniteScalarFieldChoice(a, size) is { } finiteField) return finiteField;
         if (place is PUnknown && CapturedNativeAddressPlace(address, size) is { } captured) return captured;
         if (place is PUnknown && ManagedInteriorOwnerPlace(a, size) is { } interior) return interior;
         return place is PUnknown ? IndexedFrameChoicePlace(address, size) ?? place : place;
@@ -2792,6 +2808,16 @@ public sealed partial class HirBuilder
         switch (place)
         {
             case PLocation loc:
+                // The converse lifetime conflict is equally real: an exact pair
+                // of captured floating lanes cannot be a managed reference.
+                // Request the existing complete reaching-definition split for
+                // this stack owner; do not coerce the bits into a GC reference
+                // or change any original store/load before that proof succeeds.
+                if (size == 8 && IsReference(loc.Type) &&
+                    IsFrameAddress(n.In[0], out int scalarOverReferenceAt) &&
+                    Eval(valueNode) is SPair scalarFloatPair &&
+                    IsFloat(scalarFloatPair.Low.Type) && IsFloat(scalarFloatPair.High.Type))
+                    FrameConflicts.Add(FrameObjectAt(scalarOverReferenceAt) ?? scalarOverReferenceAt);
                 // A physical slot can hold an object/pointer in one lifetime and
                 // scalar bits in another. Mixed-width raw cells must not silently
                 // suppress this contradiction: ask the existing complete lifetime

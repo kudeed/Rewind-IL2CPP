@@ -12,7 +12,7 @@ public sealed partial class HirBuilder
     // A certificate is supplied by the existing exact zero-copy proof or by
     // the existing sole-observer zero scratch-buffer plan.
     private List<RepresentedCopyPadding>? PlanOriginalPaddingCopy(TypeSig owner, int offset, int size,
-        IReadOnlyList<FieldSlot> fields, Func<int, int, bool> zeroAt)
+        IReadOnlyList<FieldSlot> fields, Func<int, int, bool> zeroAt, bool includeNestedPadding = true)
     {
         if (offset < 0 || size <= 0 || size > 65536 || (long)offset + size > int.MaxValue)
             return null;
@@ -81,7 +81,7 @@ public sealed partial class HirBuilder
         {
             if (field.Offset < next ||
                 !Gap(owner, [], 0, next, field.Offset) ||
-                !Nested(field.Type, [field.Field], field.Offset, 0)) return null;
+                (includeNestedPadding && !Nested(field.Type, [field.Field], field.Offset, 0))) return null;
             next = checked(field.Offset + field.Size);
         }
         if (!Gap(owner, [], 0, next, checked(offset + size))) return null;

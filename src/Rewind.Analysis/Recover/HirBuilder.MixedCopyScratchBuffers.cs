@@ -35,7 +35,7 @@ public sealed partial class HirBuilder
             long end = (long)start + size;
             bool Overlap(int at, int count) => count > 0 && at < end && start < (long)at + count;
             if (end > int.MaxValue || Overlap(target, size) ||
-                _stackBuffers.Any(p => Overlap(p.Key, p.Value.Size)) ||
+                _stackBuffers.Any(p => Overlap(p.Key, p.Value.Size) && (p.Key != start || p.Value.Size != size)) ||
                 _rawCells.Any(p => Overlap(p.Key, p.Value)) ||
                 _fakeBoxes.Any(p => Overlap(p.Key, _header + Math.Max(1, _p.Layouts.SizeOf(p.Value).Size)))) continue;
             bool safe = true;
@@ -106,7 +106,19 @@ public sealed partial class HirBuilder
                             if (!Overlap(at, bounded.Bytes)) continue;
                             bool write = writers.Contains(node) && input == bounded.DestinationInput;
                             bool read = ReferenceEquals(node, current) && input == bounded.OperandInput;
-                            if (!(write || read) || at != start || bounded.Bytes != size)
+                            // Preserve an earlier explicit complete initialization. It
+                            // is not an alias escape: both incoming full writers
+                            // overwrite this same extent before the selected read.
+                            // The original zero operation remains at its original PC.
+                            bool earlierZero = !bounded.IsCopy && bounded.Operand.IsConstValue(0) &&
+                                input == bounded.DestinationInput && at == start && bounded.Bytes == size &&
+                                node.Block is { Scope: -1 } initialized && cfg.IsReachable(initialized) &&
+                                ResultUnused(node) && writers.All(writer => writer.Block is { } written &&
+                                    cfg.Dominates(initialized, written) &&
+                                    (!ReferenceEquals(initialized, written) ||
+                                        initialized.Nodes.IndexOf(node) >= 0 &&
+                                        initialized.Nodes.IndexOf(node) < initialized.Nodes.IndexOf(writer)));
+                            if (!(write || read || earlierZero) || at != start || bounded.Bytes != size)
                             { safe = false; break; }
                             continue;
                         }
@@ -121,7 +133,11 @@ public sealed partial class HirBuilder
                 if (!safe) break;
             }
             if (!safe) continue;
-            _stackBuffers[start] = (size, _h.NewLocal(_m.Sigs.Pointer(_byte), "buffer"));
+            // An earlier complete-copy proof may already have allocated the
+            // same exact buffer. Keep that storage and still record this full
+            // two-predecessor copy-or-zero certificate after every check above.
+            if (!_stackBuffers.ContainsKey(start))
+                _stackBuffers[start] = (size, _h.NewLocal(_m.Sigs.Pointer(_byte), "buffer"));
             _mixedCopyScratchBuffers.Add((start, size));
         }
     }

@@ -598,6 +598,23 @@ public sealed partial class BodyEmitter
                 return;
             }
             if (target == null || IsFloat(target) || IsFloat(source)) return;
+            // Native integers/pointers and Int64 occupy the same number of
+            // bits on the original 64-bit target, but different IL stack
+            // categories. A captured pointer may be parked in an I8 local
+            // and later restored; preserve its bits at both typed boundaries.
+            // Managed byrefs and object/value-type conversions are excluded.
+            if (source is PointerSig or PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } &&
+                target is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
+            {
+                _il.Emit(IsUnsigned(source) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+                return;
+            }
+            if (source is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } &&
+                target is PointerSig or PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U })
+            {
+                _il.Emit(target is PointerSig || IsUnsigned(target) ? OpCodes.Conv_U : OpCodes.Conv_I);
+                return;
+            }
             int want = Bits(target), have = Bits(source);
             if (want == 64 && have == 32 && target is PrimitiveSig or { Definition.IsEnum: true })
                 _il.Emit(IsUnsigned(source) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);

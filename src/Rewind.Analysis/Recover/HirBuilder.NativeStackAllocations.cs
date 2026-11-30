@@ -138,15 +138,39 @@ public sealed partial class HirBuilder
 
     private bool NativeStackAllocationUses(Node allocation, Dictionary<Node, Node> candidates, Cfg cfg)
     {
-        var visiting = new HashSet<Node>();
-        var finished = new HashSet<Node>();
+        var visiting = new Dictionary<Node, long>();
+        var finished = new Dictionary<Node, long>();
         bool CursorOnly(Node node) => node.Op == Op.Phi && _uses.TryGetValue(node, out var users) &&
             users.Where(n => !n.Dead).Any() && users.Where(n => !n.Dead).All(candidates.ContainsKey);
+        bool ChoiceInput(Node value, Node pointer, Node choice, HashSet<Node> active)
+        {
+            if (value.IsConstValue(0) || candidates.ContainsKey(value) || ReferenceEquals(value, pointer) ||
+                visiting.ContainsKey(value) || finished.ContainsKey(value)) return true;
+            if (!active.Add(value) || active.Count > 32) return false;
+            try
+            {
+                // This is the original captured load, not a replacement with
+                // its producer. Every reaching complete store must already be
+                // certified by the private-slot proof.
+                if (value.Op == Op.Load && _nativeStackParkedSources.TryGetValue(value, out var sources) &&
+                    sources.Count != 0 && sources.All(source => ChoiceInput(source, pointer, choice, active))) return true;
+                return value.Op == Op.Add && value.In.Length == 2 &&
+                    value.In.Any(input => ReferenceEquals(input, choice));
+            }
+            finally { active.Remove(value); }
+        }
         bool Walk(Node pointer, long displacement = 0)
         {
-            if (finished.Contains(pointer) || !visiting.Add(pointer)) return true;
+            // A previous proof at a larger interior displacement cannot cover
+            // a later path nearer the allocation start. Recheck that path; a
+            // cycle that would lower the known bound is deliberately rejected.
+            if (finished.TryGetValue(pointer, out long proved) && proved <= displacement) return true;
+            if (visiting.TryGetValue(pointer, out long activeAt)) return displacement >= activeAt;
+            visiting.Add(pointer, displacement);
             if (!_uses.TryGetValue(pointer, out var users)) { visiting.Remove(pointer); return true; }
-            foreach (Node use in users)
+            // Establish private parked-pointer certificates before checking
+            // sibling phi edges; proof must not depend on the uses-list order.
+            foreach (Node use in users.OrderBy(use => use.Op == Op.Phi ? 1 : 0))
             {
                 if (use.Dead || candidates.ContainsKey(use) || CursorOnly(use)) continue;
                 if (use.Op is Op.Load or Op.Store && ReferenceEquals(use.In[0], pointer))
@@ -158,9 +182,7 @@ public sealed partial class HirBuilder
                 {
                     // Only complete native-buffer choices, including the original
                     // null choice, or this same pointer induction are admitted.
-                    if (use.In.Any(n => !n.IsConstValue(0) && !candidates.ContainsKey(n) &&
-                        !ReferenceEquals(n, pointer) && !visiting.Contains(n) &&
-                        !(n.Op == Op.Add && n.In.Length == 2 && n.In.Any(x => ReferenceEquals(x, use))))) return false;
+                    if (use.In.Any(n => !ChoiceInput(n, pointer, use, []))) return false;
                     if (!Walk(use)) return false;
                     continue;
                 }
@@ -177,7 +199,7 @@ public sealed partial class HirBuilder
                         try { next = checked(next + IrBuilder.SImm(offset)); }
                         catch (OverflowException) { return false; }
                     }
-                    if (next < 0 || candidates.ContainsKey(offset) || visiting.Contains(offset) ||
+                    if (next < 0 || candidates.ContainsKey(offset) || visiting.ContainsKey(offset) ||
                         !Walk(use, next)) return false;
                     continue;
                 }
@@ -188,7 +210,23 @@ public sealed partial class HirBuilder
                     // previously proved protected-region cases. Only a reused
                     // slot needs the stricter no-EH reaching-store extension.
                     List<Node>? loads = NativeSinglePointerSpillUses(use, cfg) ?? NativePointerSpillUses(use, candidates);
-                    if (loads == null || loads.Any(n => !Walk(n))) return false;
+                    if (loads == null) return false;
+                    // The additional nonzero bound needs the complete private
+                    // cell/alias proof as well as the old unique-store route.
+                    // Without it, the old conservative zero-bound behavior stays.
+                    List<Node>? interiorLoads = displacement == 0 ? loads : NativePointerSpillUses(use, candidates);
+                    foreach (Node load in loads)
+                    {
+                        // A complete captured store/load of this exact pointer
+                        // retains its known constant displacement. If several
+                        // different producers reach the cell, retain the old
+                        // conservative zero bound instead of guessing an offset.
+                        long capturedAt = interiorLoads != null && interiorLoads.Contains(load) &&
+                            _nativeStackParkedSources.TryGetValue(load, out var sources) &&
+                            sources.Count != 0 && sources.All(source => ReferenceEquals(source, pointer))
+                                ? displacement : 0;
+                        if (!Walk(load, capturedAt)) return false;
+                    }
                     continue;
                 }
                 if (use.Op is Op.Call or Op.TailCall && use.Aux is CallInfo { Indirect: false } info)
@@ -215,7 +253,9 @@ public sealed partial class HirBuilder
                 }
                 return false;
             }
-            visiting.Remove(pointer); finished.Add(pointer); return true;
+            visiting.Remove(pointer);
+            finished[pointer] = finished.TryGetValue(pointer, out long previous) ? Math.Min(previous, displacement) : displacement;
+            return true;
         }
         return Walk(allocation);
     }
@@ -271,3 +311,4 @@ public sealed partial class HirBuilder
     }
 
 }
+

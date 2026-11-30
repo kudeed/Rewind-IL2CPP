@@ -1,0 +1,87 @@
+{
+  "kind": "isolated-code-candidate",
+  "base": "completed-consolidated293",
+  "selectedActualFailures": [
+    29472,
+    76312
+  ],
+  "status": "frozen-static-candidate-awaiting-root-unified-validation",
+  "files": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "beforeSha256": "089ea1369783155a06780acff198d6c872c373e523cd426161b0fa92dfd6a989",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "afterSha256": "70272dcb5fc6f44b08940e56bf3d314f0a1e588a7c4a08005c1a8ee722040692",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/MethodPipeline.cs.patch",
+      "patchSha256": "bc4bbed901ebc194b2da8e1efdd405f89eae29ca3d928c4f67de021663f607b2"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Passes/StackSplitting.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Passes/StackSplitting.cs",
+      "beforeSha256": "1370c69fd6071c516e6720078d30d659819da6065d1db6b0af88d2c4bb58255e",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/Passes/StackSplitting.cs",
+      "afterSha256": "04e70e59b5719021349b797d099cf17ad3063367eba07f16ce7c56783e775878",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/StackSplitting.cs.patch",
+      "patchSha256": "d5c3de9751bb0519ce32536f5127be434da805b2bc6be8b0fbd8707c05406361"
+    },
+    {
+      "relative": "src/Rewind.Analysis/X64/X64Lifter.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/X64/X64Lifter.cs",
+      "beforeSha256": "64f4330197a358f788ca72eca8d2ee3397084f35243de07a78af16da36cfa269",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/X64/X64Lifter.cs",
+      "afterSha256": "99fed9ecc7430781c98a2abea9f25ef09eafe9f3d33f58ce8c565162ee793611",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/X64Lifter.cs.patch",
+      "patchSha256": "3a3ff0b6577df7624d7dff9ef419e2216f8973f80fc8c738c32bdc948bb2b35d"
+    },
+    {
+      "relative": "src/Rewind.Analysis/ProgramAnalysis.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/ProgramAnalysis.cs",
+      "beforeSha256": "b3bb58580598aef5082467e8000480f9925c25a5eab325559bc9154f34b94fee",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/ProgramAnalysis.cs",
+      "afterSha256": "b3ebe206903e5714ffc5d84e13129780964467111fc0c3c3c3e57b608cf4e82d",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/ProgramAnalysis.cs.patch",
+      "patchSha256": "f921fb465435dd987cb8398a3f3a720a82e81b40d3b6c847361eb92b6fb6b9ee"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "beforeSha256": "ab985c108c62d2db9118c7710d9b19f3840913134f97a2f37449bf04a75ba60b",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "afterSha256": "d5f2c2310b8958b539f3ee8b5b91ef4f42b9c3eb8371f28c90827736b9be1b07",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/A64Lifter.LandingFrameBorrows.cs.patch",
+      "patchSha256": "56da192447cf03710d5a6058963fa65ec83d478e955f7b8e63e19229ae231ba4"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+      "beforeSha256": "165712c89ebb6809046a6a9aadf8372f30662f3971963ab85f605cafed3d8063",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+      "afterSha256": "55760f401fa6d6f1da3b42de0a350ae9a1eafd17830532870da3dd0e66fe9d48",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/A64Lifter.LandingFloatSetup.cs.patch",
+      "patchSha256": "ad05d5ca3d952ce1b592746bf259a73016f7b201d1a09d63fdd5fc6654fd62c1"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+      "beforeSha256": "af1f9cc83c2e4b7bd05a59bbb1582367a66ad0c78a7d4d49c14bb003fafa9ed5",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+      "afterSha256": "32fa3b872d4e5640689e11c9673e91d902ca25d8a1c0264df9193cbf52d58adb",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/A64Lifter.LandingPrivateParks.cs.patch",
+      "patchSha256": "eac03e64c91ba8c4f81ced6417c2911c6d29730c101111114bd7e7d7b849d343"
+    }
+  ],
+  "evidence": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/review.json",
+    "sha256": "5ef5a2a2ebbf3fbe5eb69d7f4265e57372cb8f8294f2eec7619d535ae7d301a4"
+  },
+  "changesManifest": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v29-observed-park-and-barrier/changes.json",
+    "sha256": "404c22b89d77fc45fd42ce79b94110ba61178006fa68cbe95a57da40530954bc"
+  },
+  "executedBuild": false,
+  "executedRecover": false,
+  "executedFixtures": false,
+  "formalEdited": false,
+  "sdkEdited": false
+}

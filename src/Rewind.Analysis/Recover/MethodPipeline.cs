@@ -724,6 +724,10 @@ public sealed class MethodPipeline
         InitializerOrder.Run(result);
         NoReturnCallInlining.Run(result, lifted.Function, CoreBody);
         ConstructorArgumentElision.Run(result, CoreBody);
+        // Public accessor/library reconstruction happens in BuildAll, after
+        // BuildCore returns. Its exact aggregate setters must be bound here,
+        // once the final calls exist, before definite-local analysis/emission.
+        HirBuilder.RebuildPackedCallArguments(_program, result);
         UnsetLocals.Run(result);
         FlagMarkers(result);
         return result;
@@ -1228,7 +1232,6 @@ public sealed class MethodPipeline
         // Folding can introduce an exact closed-struct setter from a native
         // packed store. Connect its original two word lanes only after those
         // calls exist, before the final cleanup and frame validation.
-        builder.RebuildPackedCallArguments(result);
         // A temporary used only by a copy that has since become a typed struct
         // assignment is no surviving frame view. Validate all remaining views;
         // never carry a diagnostic about a removed local into the final body.
@@ -1724,10 +1727,22 @@ public sealed class MethodPipeline
     /// <summary>The call takes a value of four bytes or fewer in that input (an int, a float, a small struct): the bottom half of the slot.</summary>
     private bool TakesLowHalf(HirBuilder built, Node call, int inputIndex)
     {
-        if (!Chosen(built, call, inputIndex, out _, out _, out AbiParam? p) || p == null) return false;
+        if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p) || p == null) return false;
         if (p.Role != ParamRole.Argument || p.Pass == PassKind.Indirect || p.Type is null or ByRefSig or PointerSig) return false;
         var (size, _, known) = _program.Layouts.SizeOf(p.Type);
-        return known && size is >= 1 and <= 4 && p.Type.IsValueType;
+        if (!known || !p.Type.IsValueType) return false;
+        if (size is >= 1 and <= 4) return true;
+        // An AAPCS64 HFA spilled to stack is packed in eight-byte slots. For
+        // an odd count of float32 members, its last slot contains one member;
+        // the captured high word is not part of the actual argument.
+        if (!abi.Known || _program.Abi.Regs.SharedPositions || p.Pass != PassKind.FloatAggregate ||
+            p.IsDouble || p.Count is < 1 or > 4 || size != p.Size || size != p.Count * 4 ||
+            p.Position < _program.Abi.Regs.FirstStackPosition ||
+            call.Aux is not CallInfo info || inputIndex >= call.In.Length ||
+            info.Slots[inputIndex].Kind != ArgSlotKind.Stack || call.In[inputIndex].Type != VT.I64 ||
+            !built.ChosenCalls.TryGetValue(call, out var chosen)) return false;
+        int word = Position(info.Slots[inputIndex]) - p.Position - chosen.Shift;
+        return word >= 0 && word < (size + 7) / 8 && size - word * 8 == 4;
     }
 
     private long _delegateCode = -2, _delegateMethod = -2;

@@ -18,8 +18,9 @@ public sealed partial class HirBuilder
             BlockCopies.Of(fillNode, _p.Helpers, tail: true) is not { IsCopy: false } fill ||
             !fill.Operand.IsConstValue(0) || fill.Bytes != size ||
             !ReferenceEquals(fill.Destination, destination) || !LeadingTransportResultUnused(fillNode) ||
-            !IsFrameAddress(destination, out int start)) return false;
+            !IsFrameAddress(destination, out int start) || start >= 0) return false;
         long end = (long)start + size;
+        if (end > 0) return false;
         var values = _frameTypes.Where(pair => pair.Key > start && pair.Key - start < _ptr &&
             _p.Layouts.SizeOf(pair.Value) is { Known: true, Size: > 0 } extent &&
             (long)pair.Key + extent.Size == end).ToArray();
@@ -56,6 +57,11 @@ public sealed partial class HirBuilder
         EmitOriginalPaddingCopyWrites(value, type, valuePadding, address);
         return true;
     }
+    private bool LeadingTransportFieldWritable(FieldSlot field) =>
+        !field.Field.IsStatic && (field.Field.Attrs & FieldDef.InitOnly) == 0 &&
+        ((field.Field.Attrs & FieldDef.AccessMask) == 6 ||
+         ReferenceEquals(field.Field.DeclaringType, _method.DeclaringType));
+
     private bool LeadingTransportResultUnused(Node call) =>
         !_fn.Blocks.SelectMany(block => block.Phis.Concat(block.Nodes)).Any(node =>
             !node.Dead && node.In.Any(input => ReferenceEquals(input, call)));
@@ -64,13 +70,16 @@ public sealed partial class HirBuilder
     {
         if (depth > 16 || !LeadingTransportResultUnused(current) ||
             BlockCopies.Of(current, _p.Helpers, tail: true) is not { IsCopy: true } copy || copy.Bytes != size ||
-            !IsFrameAddress(copy.Destination, out int target) ||
+            !IsFrameAddress(copy.Destination, out int target) || source >= 0 || target >= 0 ||
+            (long)source + size > 0 || (long)target + size > 0 ||
             target < (long)source + size && source < (long)target + size) return false;
         if (FrameObjectAt(target) is int ownerStart && _frameTypes.TryGetValue(ownerStart, out TypeSig? owner) &&
             LeadingPaddingField(_p.Layouts.Of(owner), target - ownerStart, size, _ptr) is { } field &&
-            field.Type.Key == type.Key && field.Offset - (target - ownerStart) == leading)
+            field.Type.Key == type.Key && field.Offset - (target - ownerStart) == leading &&
+            LeadingTransportFieldWritable(field))
             return PlanOriginalPaddingCopy(owner, target - ownerStart, size, [field],
-                (relative, width) => ProvenZeroCopyRangeAt(current, source, relative, width)) is { Count: > 0 };
+                (relative, width) => ProvenZeroCopyRangeAt(current, source, relative, width),
+                includeNestedPadding: false) is { Count: > 0 };
         if (!_frameTypes.TryGetValue(checked(target + leading), out TypeSig? intermediate) ||
             intermediate.Key != type.Key || _p.Layouts.SizeOf(type) is not { Known: true } extent ||
             extent.Size != size - leading) return false;
@@ -84,7 +93,8 @@ public sealed partial class HirBuilder
     private bool TryEmitLeadingZeroValueCopy(Node destination, Node sourceAddress, int size, ulong address)
     {
         if (_node is not { } current || size <= 0 || !IsFrameAddress(destination, out int target) ||
-            !IsFrameAddress(sourceAddress, out int source) ||
+            !IsFrameAddress(sourceAddress, out int source) || source >= 0 || target >= 0 ||
+            (long)source + size > 0 || (long)target + size > 0 ||
             target < (long)source + size && source < (long)target + size) return false;
         var candidates = _frameTypes.Where(pair => pair.Key > source && (long)pair.Key - source < _ptr &&
             _p.Layouts.SizeOf(pair.Value) is { Known: true, Size: > 0 } extent &&

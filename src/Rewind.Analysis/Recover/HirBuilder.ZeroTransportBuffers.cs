@@ -43,7 +43,7 @@ public sealed partial class HirBuilder
                 IsFrameAddress(envelope.Destination, out int envelopeStart))
             { start = envelopeStart; size = envelope.Bytes; }
             long end = (long)start + size;
-            if (end > int.MaxValue || _stackBuffers.Any(part => part.Key < end && start < (long)part.Key + part.Value.Size) ||
+            if (start >= 0 || end > 0 || end > int.MaxValue || _stackBuffers.Any(part => part.Key < end && start < (long)part.Key + part.Value.Size) ||
                 _fakeBoxes.Any(part => !_p.Layouts.SizeOf(part.Value).Known ||
                     part.Key < end && start < (long)part.Key + _header + Math.Max(1, _p.Layouts.SizeOf(part.Value).Size))) continue;
             bool safe = true;
@@ -107,7 +107,7 @@ public sealed partial class HirBuilder
                         safe = false; break;
                     }
                     if (at < start || at >= end) continue;
-                    if (node.Op is Op.Add or Op.Sub && IsFrameAddress(node, out int derived) && derived >= start && derived < end) continue;
+                    if (node.Op is Op.Add or Op.Sub or Op.Or && IsFrameAddress(node, out int derived) && derived >= start && derived < end) continue;
                     safe = false; break;
                 }
                 if (!safe) break;

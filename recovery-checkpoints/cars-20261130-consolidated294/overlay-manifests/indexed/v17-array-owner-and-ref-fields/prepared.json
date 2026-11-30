@@ -1,0 +1,64 @@
+{
+  "schema": "indexed-v17-array-owner-ref-fields293/v1",
+  "base": "consolidated293 frozen source",
+  "changes": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressPhis.cs",
+      "before": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressPhis.cs",
+        "sha256": "59359ad7d2dabdf5918fbde2345f105f8e3fef6a6cf9b938b535406fdfd312cb"
+      },
+      "after": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/overlay/src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressPhis.cs",
+        "sha256": "32188fd55b42c38573f1bb5d8dc12cb2c9f9c47401a00aad6069b982654fe155"
+      },
+      "patch": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/HirBuilder.ArrayAddressPhis.cs.patch",
+        "sha256": "01cf677b118f60d8fc9f0a9815b76dcce61ee1430a777dc24bcfbe4183fdc8d0"
+      }
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.FiniteFieldChoices.cs",
+      "before": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/src/Rewind.Analysis/Recover/HirBuilder.FiniteFieldChoices.cs",
+        "sha256": "dcbf8c66916bb830ad7d6a1e6b568da06497d43ae7f88d3efb46c918d1dfae27"
+      },
+      "after": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/overlay/src/Rewind.Analysis/Recover/HirBuilder.FiniteFieldChoices.cs",
+        "sha256": "d8b802dffc004fe15c2a636fd2f360c1fa31ef9ca384d63077a07897b5d8187b"
+      },
+      "patch": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/HirBuilder.FiniteFieldChoices.cs.patch",
+        "sha256": "cadca8328643071de555c53ea820ca561db24671e62938687c8c0e8ea6033463"
+      }
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressOwnerBindings.cs",
+      "before": null,
+      "after": {
+        "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/overlay/src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressOwnerBindings.cs",
+        "sha256": "8abecf0640ce7581d33a31141f390bb0f3d8b8b0c4381188d3e9639f43a6b8bc"
+      }
+    }
+  ],
+  "evidence": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/indexed/v17-array-owner-and-ref-fields/evidence.json",
+    "sha256": "56581ac45b909b217dd2ba800b7df1eb1651f5137ae1f2a1956411f75e428146"
+  },
+  "targetRoots": [
+    76087,
+    76710
+  ],
+  "coverage": {
+    "76087": "proven metadata owner-reference phi binding before array element address assignment; all edges/bounds/size/whole-copy guards unchanged",
+    "76710": "exact original ByRefSig argument/local dereference owner accepted by finite two-field offset rule"
+  },
+  "newSharedHooks": 1,
+  "baselineAndFormalModified": false,
+  "managedBuildExecuted": false,
+  "recoverExecuted": false,
+  "testsExecuted": false,
+  "readyForRootReview": true,
+  "accepted": false,
+  "notClaimed": "Neither root has been recovered or compiled using this candidate."
+}

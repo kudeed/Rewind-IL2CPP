@@ -78,6 +78,7 @@ public sealed partial class HirBuilder
             if (seen.Count > 2048) return true;
             if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) && ReferenceEquals(node, sp)) return true;
             if (FragmentKnownManagedReturn(node)) { anchors.Add(node); continue; }
+            if (FragmentKnownVirtualDescriptor(node)) { anchors.Add(node); continue; }
             if (!rejectUnknownAddress && (FragmentKnownScalarReturn(node) || OriginalFloatingReturn(node))) { anchors.Add(node); continue; }
             if (_sem.TryGetValue(node, out Sem? known))
             {
@@ -175,11 +176,18 @@ public sealed partial class HirBuilder
                 }
                 continue;
             }
+            // A proven original vtable signature consumes only its ABI inputs.
+            // Extra captured volatile registers/outgoing slots are not arguments;
+            // preserve the real target, receiver, MethodInfo and every real input.
+            var virtualAbi = FragmentOriginalVirtualAbi(node);
+            var virtualSlots = virtualAbi == null ? null : ProgramAnalysis.SlotsFrom(virtualAbi, _fn.Regs).Slots;
             for (int i = 0; i < node.In.Length; i++)
             {
+                if (virtualSlots != null && node.Aux is CallInfo virtualInfo &&
+                    virtualInfo.Slots[i].Kind != ArgSlotKind.Target && !virtualSlots.Contains(virtualInfo.Slots[i])) continue;
                 if (!IsFrameAddress(node.In[i], out int at))
                 {
-                    if (FragmentMayAddressFrame(node.In[i], rejectUnknownAddress: !FragmentScalarCallInput(node, i)))
+                    if (FragmentMayAddressFrame(node.In[i], rejectUnknownAddress: !(FragmentScalarCallInput(node, i) || OriginalFloatingCallInput(node, i))))
                         return Reject($"unknown-call-input={i} value={node.In[i].Id}", node);
                     continue;
                 }

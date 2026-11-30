@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
 using Rewind.Model;
 using Rewind.Runtime;
 
@@ -32,11 +33,12 @@ public sealed partial class HirBuilder
                 !TryArrayAddressInput(incoming, out ArrayAddressInput input, out TypeSig type) ||
                 element != null && element.Key != type.Key ||
                 !ArrayAddressBoundsHold(input, at, join.Preds[i], join.Scope) ||
-                !ArrayAddressConsumersWithinElement(incoming, bias, input.Stride, phi)) return false;
+                !ArrayAddressConsumersWithinElement(incoming, bias, input.Stride, phi, type)) return false;
             inputs[i] = input;
             element = type;
         }
-        if (element == null || !ArrayAddressConsumersWithinElement(phi, bias, inputs[0].Stride)) return false;
+        if (element == null || !ArrayAddressConsumersWithinElement(phi, bias, inputs[0].Stride, copyElement: element)) return false;
+        if (!BindArrayAddressOwnerReferences(inputs)) return false;
         TypeSig reference = _m.Sigs.ByRef(element);
         HVar merged = _h.NewLocal(reference, "m");
         _phiVar[phi] = merged;
@@ -47,6 +49,13 @@ public sealed partial class HirBuilder
         // All readers of each pure native address are this exact phi. Avoid
         // materializing its misleading pre-header managed array expression.
         foreach (Node incoming in phi.In) _materialize.Remove(incoming);
+        foreach (ArrayAddressInput input in inputs)
+        {
+            // Keep the array and original index snapshots even if an inlined
+            // List path updates its fields before this incoming edge is emitted.
+            if (input.Array.Op == Op.Load) _materialize.Add(input.Array);
+            if (input.Index.In[0].Op == Op.Load) _materialize.Add(input.Index.In[0]);
+        }
         return true;
     }
 
@@ -74,20 +83,9 @@ public sealed partial class HirBuilder
 
     // Do not Eval/Peek a future load while declaring phis: doing so would cache
     // its field expression before its original snapshot/materialization point.
-    // This bounded contract accepts original bound parameters and exact direct
-    // instance-field loads only; calls and unresolved aliases stay unproved.
-    private TypeSig? ArrayAddressKnownType(Node node)
-    {
-        if (node.Op == Op.Param && _sem.TryGetValue(node, out Sem? known) && known is SVal { Type: { } type }) return type;
-        if (node.Op != Op.Load || node.Type != VT.I64 || node.In.Length != 1 ||
-            node.In[0] is not { Op: Op.Add, Type: VT.I64, In.Length: 2 } address ||
-            !address.In[1].IsConst || address.In[1].UImm > int.MaxValue ||
-            !_sem.TryGetValue(address.In[0], out Sem? root) || root is not SVal { Type: { } owner } ||
-            owner.Definition is not { IsValueType: false } ||
-            _p.Layouts.FieldAt(owner, checked((int)address.In[1].UImm)) is not { } slot ||
-            slot.Offset != (int)address.In[1].UImm || slot.Size != _ptr || slot.Field.IsStatic) return null;
-        return slot.Type;
-    }
+    // The metadata-only resolver also handles exact nested reference fields and
+    // original managed return signatures. No call or field is evaluated here.
+    private TypeSig? ArrayAddressKnownType(Node node) => ArrayAddressDeclaredType(node, []);
 
     private bool ArrayAddressNumericLayout(TypeSig type, int depth = 0)
     {
@@ -130,7 +128,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private bool ArrayAddressConsumersWithinElement(Node phi, int bias, int stride, Node? permittedPhi = null)
+    private bool ArrayAddressConsumersWithinElement(Node phi, int bias, int stride, Node? permittedPhi = null, TypeSig? copyElement = null)
     {
         var pending = new Stack<(Node Node, long Offset)>();
         var offsets = new Dictionary<Node, long>();
@@ -166,6 +164,16 @@ public sealed partial class HirBuilder
                     int bytes = (user.Op == Op.Load ? user.Type : user.In[1].Type).Bytes();
                     if (bytes is not (1 or 2 or 4 or 8) || item.Offset < bias ||
                         item.Offset - bias > stride - bytes) return false;
+                    memory = true;
+                    continue;
+                }
+                if (user.Op == Op.Call && BlockCopies.Of(user, _p.Helpers) is { IsCopy: true } copy &&
+                    copy.Bytes == stride && item.Offset == bias && copyElement != null &&
+                    ArrayAddressWholeCopyLayout(copyElement) &&
+                    (ReferenceEquals(copy.Destination, item.Node) ^ ReferenceEquals(copy.Operand, item.Node)) &&
+                    user.In.Count(input => ReferenceEquals(input, item.Node)) == 1 &&
+                    (!_uses.TryGetValue(user, out List<Node>? results) || results.All(result => result.Dead)))
+                {
                     memory = true;
                     continue;
                 }

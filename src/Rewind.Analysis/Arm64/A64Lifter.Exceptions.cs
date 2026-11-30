@@ -290,6 +290,7 @@ public sealed partial class A64Lifter
             // Compare complete prefix values before declaring that an
             // intermediate ADRP differs from the primary prefix's final LDR.
             var sameSetup = new Dictionary<(int Pad, int Variable), bool>();
+            var sameFloatSetup = new Dictionary<int, bool>();
             bool SameSetup(int other, int variable)
             {
                 if (sameSetup.TryGetValue((other, variable), out bool known)) return known;
@@ -309,8 +310,17 @@ public sealed partial class A64Lifter
                     }
                     return result;
                 }
-                bool equal = Prefix(primary[t]) is { } left && Prefix(other) is { } right &&
-                    A64LandingPadSetup.EquivalentRegister(left, right, variable);
+                bool equal = false;
+                if (Prefix(primary[t]) is { } left && Prefix(other) is { } right)
+                {
+                    equal = A64LandingPadSetup.EquivalentRegister(left, right, variable);
+                    if (!equal)
+                    {
+                        if (!sameFloatSetup.TryGetValue(other, out bool same))
+                            sameFloatSetup[other] = same = SameLandingFloatSetup(left, right, pads[other], table, rawOf, blockAt);
+                        equal = same;
+                    }
+                }
                 return sameSetup[(other, variable)] = equal;
             }
             var mainWrites = new Dictionary<int, uint>();

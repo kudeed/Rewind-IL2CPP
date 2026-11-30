@@ -22,6 +22,12 @@ public sealed class CallShape
     public List<ArgSlot>? Slots;
     /// <summary>AArch64: how many integer (x0, x1) and floating-point (v0-v3) registers the result arrives in.</summary>
     public int IntResults = 1, FloatResults = 1;
+    /// <summary>Optional closed-ABI footprint of each address argument; zero denotes a value/reference argument.</summary>
+    public Dictionary<ArgSlot, int>? FramePointeeBytes;
+    /// <summary>Whether a result may retain an argument's frame address.</summary>
+    public bool MayReturnFrameAddress = true;
+    /// <summary>Registered helper contract: 1=copy/move, 2=fill (count x2), 3=GC reference-slot barrier (slot x0, value x1), 0=none.</summary>
+    public int FrameMemoryOperation;
 }
 
 /// <summary>Turns a machine's code into SSA IR, one function at a time.</summary>

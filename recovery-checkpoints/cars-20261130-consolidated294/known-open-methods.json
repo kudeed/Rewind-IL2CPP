@@ -1,0 +1,43 @@
+{
+  "schema": "cars-known-open-methods294-v1",
+  "updatedUtc": "2026-11-30T18:27:20.828992+00:00",
+  "scope": "Latest combined 63-root native+strict validation. Main selected source roots clean; one EnvKit EH root remains. This is not whole-game runtime acceptance.",
+  "report": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+    "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+  },
+  "previous": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/known-open-methods.before294.json",
+    "sha256": "9a0293db07e260cf95d0d84a1dcdd37d1506eeeb7a2cdd7d2925e7c5a0756fd1"
+  },
+  "selectedRootCount": 63,
+  "cleanCount": 62,
+  "knownUnresolvedCount": 1,
+  "wholeGameValidated": false,
+  "methods": [
+    {
+      "index": 76312,
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "DrawTracks",
+      "problems": [
+        "lift: exception handling not reconstructed: the landing pads of one try region set up registers differently (register 66; primary pad 0x2860564, word 0xBD409FE8; other pad 0x2860520, instruction 0x2860524, word 0x1E204128)"
+      ],
+      "strictDiagnostics": [
+        {
+          "line": "\t__Rewind.Note(\"1 part(s) of this method were not recovered: lift: exception handling not reconstructed: the landing pads of one try region set up registers differently (register 66; primary pad 0x2860564, word 0xBD409FE8; other pad 0x2860520, instruction 0x2860524, word 0x1E204128)\");",
+          "number": 7
+        }
+      ],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)"
+    }
+  ],
+  "resolvedThisPass": [
+    28749,
+    29472,
+    75983,
+    76087,
+    76710
+  ],
+  "originalAcceptedSentinelsClean": 57
+}

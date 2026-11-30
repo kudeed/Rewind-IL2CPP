@@ -962,9 +962,11 @@ public sealed partial class HirBuilder
         PlanRawCells();
         PlanStackBuffers();
         PlanIndexedStackBuffers();
+        PlanExactCopyAddressPhis();
         PlanCopyScratchBuffers();
         PlanMixedCopyScratchBuffers();
         PlanPartialScratchBuffers();
+        SettleExactCopyAddressPhis();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -975,7 +977,9 @@ public sealed partial class HirBuilder
         FindForwardedCopies();
         FindPieceCopies();
         FindPieceFills();
+        PlanPrefixedNativeHeaderCopies();
         PlanMixedTypedAddressPhis();
+        PlanNullableFrameAddresses();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanOriginalInvokers();
         _building = true;
@@ -1489,6 +1493,8 @@ public sealed partial class HirBuilder
                 _sem[phi] = metadata;
                 continue;
             }
+            if (TryDeclareNullableFrameAddress(phi)) continue;
+            if (TryDeclareExactCopyAddressPhi(phi)) continue;
             if (TryDeclareMixedTypedAddressPhi(phi)) continue;
             if (TryDeclareArrayAddressPhi(phi)) continue;
             if (TryDeclareScalarFramePhi(phi)) continue;
@@ -1586,6 +1592,8 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            if (TryNullableFrameAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryExactCopyAddressPhiCopy(phi, index, variable, copies)) continue;
             if (TryMixedTypedAddressPhiCopy(phi, index, variable, copies)) continue;
             if (TryArrayAddressPhiCopy(phi, index, variable, copies)) continue;
             if (TryScalarFramePhiCopy(phi, index, variable, copies)) continue;
@@ -1918,6 +1926,7 @@ public sealed partial class HirBuilder
             _node = n;
             _nodeClock = ++_clock;
             if (EmitNativeStackAllocation(n)) continue;
+            if (EmitPrefixedNativeHeaderCopyNode(n)) continue;
             switch (n.Op)
             {
                 case Op.Store:

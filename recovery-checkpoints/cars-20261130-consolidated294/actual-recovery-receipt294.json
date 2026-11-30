@@ -1,0 +1,166 @@
+{
+  "complete": true,
+  "accepted": false,
+  "startedUtc": "2026-11-30T18:23:33.652053+00:00",
+  "plan": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated294/resume-plan.json",
+    "sha256": "0b5c4460a5486d600a06731fdc30fefbb3a90602d9086824bd760ae084e99026"
+  },
+  "reusedSuccessfulBuildCommands": [
+    {
+      "label": "restore-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/analysis/Rewind.Analysis.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated294/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 1.969,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/restore-analysis.log",
+      "sha256": "5cbdc7ebb5a5758c9c4420ef0d6f10d570a5f72afeac8ee09ca79cbbf4688d88"
+    },
+    {
+      "label": "build-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/analysis/Rewind.Analysis.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 34.909,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/build-analysis.log",
+      "sha256": "02e2c949bdf9dc56fc0c2c9170bc3fa641ac72f6a8cb2c0971c5b56fa177be99"
+    },
+    {
+      "label": "restore-output",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/output/Rewind.Output.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated294/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 0.813,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/restore-output.log",
+      "sha256": "f63e17cf45aa1b71d8e0b95790f45917bf8bab37ebfef7acb98cc3f28607ea01"
+    },
+    {
+      "label": "build-output",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/output/Rewind.Output.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 4.151,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/build-output.log",
+      "sha256": "c231bfc66696bf7364fe4033d448c8d6c051b4a26b6a4f1fa700a6c496a0de6f"
+    },
+    {
+      "label": "restore-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated294/tool/Driver294.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated294/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 0.767,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/restore-driver.log",
+      "sha256": "d58697adfe7b05292f99019647c5452b48f742083967206f92b12b913e844b41"
+    },
+    {
+      "label": "build-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated294/tool/Driver294.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 3.54,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/build-driver.log",
+      "sha256": "75cc28c77a48cda0ef66f503072db4ebdd7daab6e51bec70ac38796b61e5d600"
+    }
+  ],
+  "priorRecoverInvocations": 0,
+  "buildsRepeated": 0,
+  "formalSourceEdited": false,
+  "unityExecuted": false,
+  "fullGameComplete": false,
+  "command": [
+    "/data/home/dotnet-sdk/dotnet",
+    "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/driver/bin/Driver294.dll",
+    "/data/gms/13_unity/cars-recovery-20261130/consolidated294/affected-input294-resume.json",
+    "9be5fe671afd9e56ce5bf3041ad6172fbf996abe9785e23ac95e5b37b1997192",
+    "/data/gms/13_unity/cars-recovery-20261130/consolidated294/runtime-pins294.json",
+    "e7312bbae8769f34e4d6182b3ff95f5fbd32525a65563ca37a0843d1cff6d620"
+  ],
+  "exitCode": 1,
+  "seconds": 102.544,
+  "log": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/logs/first-actual-recover-and-strict-63.log",
+    "sha256": "11b7624117e16eddced4fa7aa87371ecbb722c53358d7cdb639a7766f4bcc090"
+  },
+  "finishedUtc": "2026-11-30T18:25:16.197355+00:00",
+  "report": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+    "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+  },
+  "selectedCount": 63,
+  "nativeCleanCount": 62,
+  "consolidatedCleanCount": 62,
+  "remainingSelectedCount": 1,
+  "remaining": [
+    76312
+  ],
+  "sourceInputsUnchanged": true
+}

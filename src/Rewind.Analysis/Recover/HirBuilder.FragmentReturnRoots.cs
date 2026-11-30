@@ -13,6 +13,12 @@ public sealed partial class HirBuilder
     // evaluating the call or treating arbitrary integer/pointer results as refs.
     private bool FragmentKnownManagedReturn(Node value)
     {
+        if (value.Op == Op.Proj && value.Type == VT.I64 && value.Imm == CallResult.IntReturn &&
+            value.In.Length == 1 && value.In[0] is { Op: Op.Call } indirect &&
+            FragmentOriginalVirtualAbi(indirect) is { Known: true, Return: ReturnKind.Integer, ReturnCount: 1,
+                ReturnSize: 8, ReturnType: { } virtualResult } && IsReference(virtualResult) && !Open(virtualResult))
+            return true;
+
         if (value.Op != Op.Proj || value.Type != VT.I64 || value.Imm != CallResult.IntReturn ||
             value.In.Length != 1 || value.In[0] is not { Op: Op.Call } call ||
             call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info) return false;
