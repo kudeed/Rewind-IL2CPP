@@ -96,6 +96,7 @@ public sealed partial class Normalizer
                 return MethodMetadataOf(argument, depth + 1, open);
             if (value is not { Op: Op.Phi, Block: { } block } || value.In.Length == 0 || value.In.Length != block.Preds.Count)
                 return null;
+            if (MethodMetadataSlotPhiFamily(value, depth, open) is { } carried) return carried;
             foreach (Node input in value.In)
             {
                 if (ReferenceEquals(Resolve(input), value)) continue;
