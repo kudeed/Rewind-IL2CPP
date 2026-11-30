@@ -1,0 +1,259 @@
+using System.Collections;
+using System.Numerics;
+using System.Reflection;
+using System.Text.Json;
+using Rewind.Analysis;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Recover;
+using Rewind.Analysis.Runtime;
+using Rewind.Analysis.X64;
+using Rewind.Binary;
+using Rewind.Metadata;
+using Rewind.Model;
+using Rewind.Runtime;
+
+internal static class Program
+{
+    private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+    private static int assertions;
+    private static readonly List<string> cases = [];
+    private static object Get(object target, string field) => target.GetType().GetField(field, All)!.GetValue(target)!;
+    private static void Set(object target, string field, object value) => target.GetType().GetField(field, All)!.SetValue(target, value);
+    private static object? Invoke(object target, string method, params object?[] args) =>
+        target.GetType().GetMethod(method, All)!.Invoke(target, args);
+    private static object Meaning(HExpr expression) => Activator.CreateInstance(
+        typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.SVal", true)!, All, null, [expression], null)!;
+    private static void Check(bool condition, string reason)
+    {
+        assertions++;
+        if (!condition) throw new InvalidOperationException(reason);
+    }
+
+    private sealed class Image : NativeImage
+    {
+        public override ImageFormat Format => ImageFormat.Elf;
+        public Image()
+        {
+            Arch = CpuArch.Arm64; PointerSize = 8; MemoryBase = 0x1000; Memory = new byte[0x1000];
+            Sections.Add(new ImageSection("fixture", MemoryBase, 0x1000, SectionFlags.Read | SectionFlags.Execute));
+        }
+    }
+
+    private sealed class Fixture
+    {
+        public readonly Function Function = new() { Address = 0x1000, End = 0x1400, Regs = RegisterModel.Arm64 };
+        public readonly Block Entry = new() { Id = 0, Start = 0x1000, End = 0x1100 };
+        public readonly Block Header = new() { Id = 1, Start = 0x1100, End = 0x1200 };
+        public readonly Block Body = new() { Id = 2, Start = 0x1200, End = 0x1300 };
+        public readonly Block Exit = new() { Id = 3, Start = 0x1300, End = 0x1400 };
+        public readonly Node Counter, Product, BoundRead, Bound, Next, Comparison, Branch;
+        public readonly HirBuilder Builder;
+        public readonly HVar SavedProduct, LaterCounter;
+        public readonly TypeSig I8;
+
+        public Fixture()
+        {
+            var image = new Image();
+            var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
+                [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
+            var binary = (Il2CppBinary)typeof(Il2CppBinary).GetConstructor(All, null,
+                [typeof(NativeImage), typeof(int)], null)!.Invoke([image, 3900]);
+            var model = new Il2CppModel(image, metadata, binary);
+            var assembly = new AssemblyModel { Name = "InductionFixture", ImageName = "InductionFixture.dll" };
+            var owner = new TypeDef { Index = 0, Token = 0x02000001, Assembly = assembly,
+                Namespace = "Fixture", Name = "Counter", Flags = 1 };
+            owner.Sig = model.Sigs.TypeDef(owner); assembly.Types.Add(owner);
+            I8 = model.Sigs.Primitive(Il2CppTypeEnum.I8);
+            var method = new MethodDef { Index = 0, Token = 0x06000001, Name = "Read",
+                DeclaringType = owner, Address = Function.Address, ReturnType = I8,
+                Flags = 6 | MethodDef.Static, Slot = MethodDef.InvalidSlot };
+            owner.Methods = [method]; model.Assemblies = [assembly]; model.Types = [owner]; model.Methods = [method];
+            var analysis = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+
+            Function.Blocks.AddRange([Entry, Header, Body, Exit]);
+            Entry.Succs.Add(Header); Header.Preds.AddRange([Entry, Body]);
+            Header.Succs.Add(Body); Body.Preds.Add(Header);
+            Body.Succs.AddRange([Header, Exit]); Exit.Preds.Add(Body);
+            Add(Entry, Op.Jump, VT.None);
+            Counter = Function.NewNode(Op.Phi, VT.I64, Header); Header.Phis.Add(Counter);
+            Product = Add(Header, Op.Mul, VT.I64, Counter, Constant(12));
+            Add(Header, Op.Jump, VT.None);
+            BoundRead = Add(Body, Op.Load, VT.I32, Constant(0x1800));
+            Bound = Add(Body, Op.SExt, VT.I64, BoundRead);
+            Next = Add(Body, Op.Add, VT.I64, Counter, Constant(1));
+            Comparison = Add(Body, Op.CmpLtS, VT.I1, Next, Bound);
+            Branch = Add(Body, Op.Branch, VT.None, Comparison);
+            Add(Exit, Op.Return, VT.None, Constant(0));
+            Counter.In = [Constant(0), Next];
+            Builder = new HirBuilder(analysis, new LiftedMethod { Function = Function, Method = method,
+                ClassArguments = [], MethodArguments = [], Normalization = new NormalizeResult(),
+                Abi = analysis.Abi.For(method, [], []) });
+            HMethod hir = (HMethod)Get(Builder, "_h");
+            SavedProduct = hir.NewLocal(I8, "savedProduct");
+            LaterCounter = hir.NewLocal(I8, "counterAfterMutation");
+            var meanings = (IDictionary)Get(Builder, "_sem");
+            // Model a real prior materialization: the quotient must consume this saved product.
+            // This fixture does not claim to exercise DecideMaterialization itself.
+            meanings[Product] = Meaning(new HLocal(SavedProduct) { Type = I8 });
+            meanings[Counter] = Meaning(new HLocal(LaterCounter) { Type = I8 });
+            ((ISet<Node>)Get(Builder, "_materialize")).Add(Product);
+            Refresh();
+        }
+
+        public Node Constant(long value)
+        {
+            Node node = Function.NewNode(Op.Const, VT.I64, null); node.Imm = value; return node;
+        }
+        public Node Add(Block block, Op op, VT type, params Node[] inputs)
+        {
+            Node node = Function.NewNode(op, type, block, inputs); block.Nodes.Add(node); return node;
+        }
+        public void Refresh()
+        {
+            Set(Builder, "_cfg", new Cfg(Function));
+            var positions = (IDictionary)Get(Builder, "_position");
+            positions.Clear();
+            foreach (Block block in Function.Blocks)
+                for (int i = 0; i < block.Nodes.Count; i++)
+                {
+                    positions[block.Nodes[i]] = i;
+                    block.Nodes[i].Addr = block.Start + (ulong)i * 4;
+                }
+        }
+        public bool Proved()
+        {
+            object?[] args = [Counter, 0, null];
+            return (bool)typeof(HirBuilder).GetMethod("TryBoundedIndexPhi", All)!.Invoke(Builder, args)!;
+        }
+        public (BigInteger Low, BigInteger High) Range(bool unsigned)
+        {
+            object range = Invoke(Builder, "NativeIndexRange", Counter, unsigned, 0)!;
+            return ((BigInteger)range.GetType().GetProperty("Low")!.GetValue(range)!,
+                (BigInteger)range.GetType().GetProperty("High")!.GetValue(range)!);
+        }
+        public HExpr? Scaled(long elementSize = 12) => (HExpr?)Invoke(Builder, "ScaledIndex", Product, 1L, elementSize);
+    }
+
+    private static void Positive(string name, Action<Fixture>? change = null, BigInteger? expectedHigh = null)
+    {
+        var f = new Fixture(); change?.Invoke(f); f.Refresh();
+        string original = f.Function.Dump();
+        Check(f.Proved(), name + " must have a grounded exact-edge induction");
+        BigInteger high = expectedHigh ?? int.MaxValue;
+        foreach (bool unsigned in new[] { false, true })
+        {
+            var range = f.Range(unsigned);
+            Check(range.Low == 0 && range.High == high, name + " supplies the conservative full-iteration bound");
+        }
+        HExpr? expression = f.Scaled();
+        Check(expression is HBinary { Op: HBinaryOp.Div, Left: HConv { Kind: HConvKind.I8,
+            Operand: HLocal local }, Right: HConst { Value: long divisor } } &&
+            ReferenceEquals(local.Variable, f.SavedProduct) && divisor == 12,
+            name + " must divide the actual saved native product, never reread the changing counter");
+        Check(f.Function.Dump() == original, name + " must leave all native operations and control-flow edges intact");
+        cases.Add(name);
+    }
+
+    private static void Reject(string name, Action<Fixture> change)
+    {
+        var f = new Fixture(); change(f); f.Refresh();
+        string original = f.Function.Dump();
+        Check(!f.Proved(), name + " must remain unproved");
+        Check(f.Function.Dump() == original, name + " must not repair or rewrite malformed evidence");
+        cases.Add(name);
+    }
+
+    private static void ArithmeticStillRejectsWrapping()
+    {
+        var f = new Fixture();
+        f.Product.In[1] = f.Constant(long.MaxValue);
+        Check(f.Proved(), "the small counter itself remains bounded");
+        Check(f.Scaled(3) == null, "a bounded counter does not justify an overflowing native multiplication");
+        f.Product.In[1] = f.Constant(10);
+        Check(f.Scaled() == null, "a bounded counter does not manufacture a missing stride factor");
+        cases.Add("retained_native_overflow_and_divisibility_guards");
+    }
+
+    private static void MultipleGuardedBackedges(Fixture f)
+    {
+        var second = new Block { Id = 4, Start = 0x1500, End = 0x1600 };
+        f.Function.Blocks.Add(second);
+        f.Header.Terminator!.Op = Op.Branch;
+        Node condition = f.Function.NewNode(Op.Const, VT.I1, null); condition.Imm = 1;
+        f.Header.Terminator.In = [condition];
+        f.Header.Succs.Add(second); second.Preds.Add(f.Header);
+        second.Succs.AddRange([f.Header, f.Exit]); f.Header.Preds.Add(second); f.Exit.Preds.Add(second);
+        Node next = f.Add(second, Op.Add, VT.I64, f.Counter, f.Constant(1));
+        Node comparison = f.Add(second, Op.CmpLeS, VT.I1, next, f.Constant(1000));
+        f.Add(second, Op.Branch, VT.None, comparison);
+        f.Counter.In = [f.Counter.In[0], f.Next, next];
+    }
+
+    private static void Main()
+    {
+        Positive("signed_length_backedge");
+        Positive("signed_inclusive", f => f.Comparison.Op = Op.CmpLeS);
+        Positive("commuted_unit_increment", f => f.Next.In = [f.Next.In[1], f.Counter]);
+        Positive("unsigned_zero_extended_length", f => { f.Bound.Op = Op.ZExt; f.Comparison.Op = Op.CmpLtU; }, uint.MaxValue);
+        Positive("unsigned_inclusive", f => { f.Bound.Op = Op.ZExt; f.Comparison.Op = Op.CmpLeU; }, uint.MaxValue);
+        Positive("false_arm_upper_bound", f => {
+            f.Comparison.In = [f.Bound, f.Next];
+            f.Body.Succs.Reverse();
+        });
+        Positive("false_arm_strict_upper_bound", f => {
+            f.Comparison.Op = Op.CmpLeS; f.Comparison.In = [f.Bound, f.Next];
+            f.Body.Succs.Reverse();
+        });
+        Positive("entry_larger_than_loop_bound", f => f.Counter.In[0] = f.Constant(uint.MaxValue), uint.MaxValue);
+        Positive("all_backedges_independently_bounded", MultipleGuardedBackedges);
+        ArithmeticStillRejectsWrapping();
+
+        Reject("negative_initial_value", f => f.Counter.In[0] = f.Constant(-1));
+        Reject("initial_value_may_wrap", f => f.Counter.In[0] = f.Constant(long.MaxValue));
+        Reject("unknown_initial_value", f => {
+            Node unknown = f.Function.NewNode(Op.Param, VT.I64, f.Entry);
+            f.Entry.Nodes.Insert(0, unknown); f.Counter.In[0] = unknown;
+        });
+        Reject("no_real_seed", f => f.Counter.In[0] = f.Next);
+        Reject("direct_self_cycle", f => f.Counter.In[1] = f.Counter);
+        Reject("nonunit_step", f => f.Next.In[1] = f.Constant(2));
+        Reject("zero_step", f => f.Next.In[1] = f.Constant(0));
+        Reject("negative_step", f => f.Next.In[1] = f.Constant(-1));
+        Reject("subtraction_recurrence", f => f.Next.Op = Op.Sub);
+        Reject("guard_reads_previous_iteration", f => f.Comparison.In[0] = f.Counter);
+        Reject("guard_reads_different_next_ssa", f => {
+            Node other = f.Function.NewNode(Op.Add, VT.I64, f.Body, f.Counter, f.Constant(1));
+            f.Body.Nodes.Insert(f.Body.Nodes.IndexOf(f.Comparison), other); f.Comparison.In[0] = other;
+        });
+        Reject("lower_bound_arm", f => f.Body.Succs.Reverse());
+        Reject("unbounded_64bit_limit", f => { f.Bound.Op = Op.Param; f.Bound.In = []; });
+        Reject("too_large_limit", f => f.Comparison.In[1] = f.Constant((long)uint.MaxValue + 1));
+        Reject("unsigned_negative_extension", f => f.Comparison.Op = Op.CmpLtU);
+        Reject("nonordering_guard", f => f.Comparison.Op = Op.CmpNe);
+        Reject("no_guard_on_backedge", f => { f.Branch.Op = Op.Jump; f.Branch.In = []; f.Body.Succs.Remove(f.Exit); });
+        Reject("dead_phi", f => f.Counter.Dead = true);
+        Reject("detached_phi", f => f.Header.Phis.Clear());
+        Reject("duplicate_phi", f => f.Header.Phis.Add(f.Counter));
+        Reject("wrong_phi_arity", f => f.Counter.In = [f.Counter.In[0]]);
+        Reject("wrong_incoming_width", f => f.Counter.In[0].Type = VT.I32);
+        Reject("wrong_scope", f => f.Body.Scope = 0);
+        Reject("dead_increment", f => f.Next.Dead = true);
+        Reject("detached_increment", f => f.Body.Nodes.Remove(f.Next));
+        Reject("dead_comparison", f => f.Comparison.Dead = true);
+        Reject("detached_comparison", f => f.Body.Nodes.Remove(f.Comparison));
+        Reject("comparison_before_increment", f => {
+            f.Body.Nodes.Remove(f.Next); f.Body.Nodes.Insert(f.Body.Nodes.IndexOf(f.Branch), f.Next);
+        });
+        Reject("bound_defined_after_guard", f => {
+            f.Body.Nodes.Remove(f.Bound); f.Body.Nodes.Insert(f.Body.Nodes.IndexOf(f.Branch), f.Bound);
+        });
+        Reject("backedge_node_from_other_block", f => f.Next.Block = f.Entry);
+        Reject("unreachable_backedge", f => f.Header.Succs.Clear());
+        Reject("missing_function_membership", f => f.Function.Blocks.Remove(f.Header));
+        Reject("nonreciprocal_backedge", f => f.Body.Succs[0] = f.Exit);
+        Reject("duplicate_predecessor", f => f.Header.Preds[0] = f.Body);
+        Console.WriteLine(JsonSerializer.Serialize(new { passed = true, assertions, cases,
+            scope = "bounded native counter range and saved product division; all original loop, overflow and index capture obligations retained" }));
+    }
+}

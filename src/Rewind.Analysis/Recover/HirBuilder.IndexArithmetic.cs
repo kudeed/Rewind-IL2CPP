@@ -28,9 +28,9 @@ public sealed partial class HirBuilder
     private static bool InsideIndexRange(IndexRange value, IndexRange domain) =>
         value.Low >= domain.Low && value.High <= domain.High;
 
-    // Only a bounded proof is needed here. An unknown value or loop keeps its entire native domain;
+    // Only a bounded proof is needed here. An unproved value or loop keeps its entire native domain;
     // it never supplies a guessed bound to justify cancellation of an overflowing multiplication.
-    private static IndexRange NativeIndexRange(Node node, bool unsigned, int depth)
+    private IndexRange NativeIndexRange(Node node, bool unsigned, int depth)
     {
         IndexRange domain = IndexDomain(node, unsigned);
         if (depth > 12 || !node.Type.IsInt()) return domain;
@@ -62,6 +62,7 @@ public sealed partial class HirBuilder
             }
             return InsideIndexRange(shifted, domain) ? shifted : domain;
         }
+        if (TryBoundedIndexPhi(node, depth, out IndexRange induction)) return induction;
         if (node.Op == Op.Select && node.In.Length == 3)
         {
             IndexRange a = NativeIndexRange(node.In[1], unsigned, depth + 1);
@@ -72,7 +73,7 @@ public sealed partial class HirBuilder
             ? range : domain;
     }
 
-    private static bool UnwrappedIndexRange(Node node, bool unsigned, int depth, out IndexRange range)
+    private bool UnwrappedIndexRange(Node node, bool unsigned, int depth, out IndexRange range)
     {
         range = default;
         if (depth > 12 || !node.Type.IsInt() || node.In.Length == 0) return false;
@@ -107,7 +108,7 @@ public sealed partial class HirBuilder
     /// Divisibility of the actual native value, after its original-width wrapping. A factor survives
     /// wrapping only when it divides the native modulus, or when the operation cannot wrap.
     /// </summary>
-    private static bool AlwaysMultiple(Node node, long divisor, bool unsigned, HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
+    private bool AlwaysMultiple(Node node, long divisor, bool unsigned, HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
     {
         if (depth > 24 || divisor <= 0 || !node.Type.IsInt()) return false;
         if (divisor == 1) return true;
@@ -178,7 +179,7 @@ public sealed partial class HirBuilder
     }
     // A divisibility proof can combine coefficients of the same SSA value (x + 2*x), while the emitted
     // quotient must still read the original, possibly saved sum. This never reconstructs an operand.
-    private static bool AffineIndexMultiple(Node root, long divisor, bool unsigned,
+    private bool AffineIndexMultiple(Node root, long divisor, bool unsigned,
         HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
     {
         if (depth > 24) return false;
@@ -233,7 +234,7 @@ public sealed partial class HirBuilder
     // x >> 31 and x >> 32 are related only when the exact same x has 32 zero low bits.
     // Combine such coefficients for divisibility; emission still reads the original native sum and
     // its saved SSA value. Separate loads, different shift signs, and unproved low bits never merge.
-    private static void CombineShiftedIndexAtoms(Dictionary<Node, BigInteger> coefficients, long divisor,
+    private void CombineShiftedIndexAtoms(Dictionary<Node, BigInteger> coefficients, long divisor,
         bool unsigned, HashSet<(Node Node, long Divisor, bool Unsigned)> assumed, int depth)
     {
         if (depth > 24) return;
