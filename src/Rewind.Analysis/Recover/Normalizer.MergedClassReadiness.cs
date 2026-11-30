@@ -152,11 +152,11 @@ public sealed partial class Normalizer
 
     private bool MergedClassReadyPath(Block guard, Block slow, Block ready, TypeSig type)
     {
-        if (ready.Scope != guard.Scope) return false;
+        if (!ClassMetadataReadyJoin(guard, slow, ready, out Block join, out Block fastPredecessor)) return false;
         bool initialized = false;
         var seen = new HashSet<Block>();
         Block? last = null;
-        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        for (Block block = slow; !ReferenceEquals(block, join); block = block.Succs[0])
         {
             if (seen.Count == 8 || !seen.Add(block) || block.Scope != guard.Scope || block.Preds.Count != 1 ||
                 block.Terminator is not { Op: Op.Jump } || block.Succs.Count != 1) return false;
@@ -178,8 +178,6 @@ public sealed partial class Normalizer
                 initialized = true;
             }
         }
-        return initialized && last != null && ready.Preds.Count == 2 &&
-            ready.Preds.Count(b => ReferenceEquals(b, guard)) == 1 && ready.Preds.Count(b => ReferenceEquals(b, last)) == 1 &&
-            ready.Phis.All(phi => phi.Op == Op.Phi && phi.In.Length == 2 && phi.In.All(input => input.Type == phi.Type));
+        return initialized && last != null && ClassMetadataReadyMerge(join, fastPredecessor, last);
     }
 }

@@ -17,12 +17,12 @@ public sealed partial class Normalizer
     /// </summary>
     private bool ClassMetadataReadyPath(Block guard, Block slow, Block ready, Node klass)
     {
-        if (guard.Scope != ready.Scope || MetadataClassType(klass, 0, []) is not { } type ||
-            !LoadedMetadataType(type, 0)) return false;
+        if (MetadataClassType(klass, 0, []) is not { } type || !LoadedMetadataType(type, 0) ||
+            !ClassMetadataReadyJoin(guard, slow, ready, out Block join, out Block fastPredecessor)) return false;
         bool initialized = false, reloaded = false;
         var seen = new HashSet<Block>();
         Block? last = null;
-        for (Block block = slow; !ReferenceEquals(block, ready); block = block.Succs[0])
+        for (Block block = slow; !ReferenceEquals(block, join); block = block.Succs[0])
         {
             // An EH gate or a second entry is not ordinary metadata setup. Keep its existing path proof.
             if (seen.Count == 8 || !seen.Add(block) || block.Scope != guard.Scope || block.Preds.Count != 1 ||
@@ -49,9 +49,8 @@ public sealed partial class Normalizer
         }
         // The fast edge keeps its own phi inputs. No slow value is re-labelled as the fast value, including
         // when an ordinary reload really could have observed another value after native initialization.
-        return initialized && reloaded && last != null && ready.Preds.Count == 2 &&
-            ready.Preds.Count(b => ReferenceEquals(b, guard)) == 1 && ready.Preds.Count(b => ReferenceEquals(b, last)) == 1 &&
-            ready.Phis.All(phi => phi.Op == Op.Phi && phi.In.Length == 2 && phi.In.All(input => input.Type == phi.Type));
+        return initialized && reloaded && last != null &&
+            ClassMetadataReadyMerge(join, fastPredecessor, last);
     }
 
     private bool ExactMetadataInitializer(Node node) =>
