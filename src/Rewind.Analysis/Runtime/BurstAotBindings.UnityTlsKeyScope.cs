@@ -10,7 +10,7 @@ internal static partial class BurstAotBindings
         int MaxBytes, int Alignment, ulong Allocate, ulong Reallocate, ulong Release);
     private sealed class UnityTlsKeyAnswers
     {
-        internal readonly Dictionary<UnityTlsKeyInputs, (bool Proved, ulong Initializer)> Values = [];
+        internal readonly Dictionary<UnityTlsKeyInputs, (bool Proved, ulong Initializer, int ArrayBytes)> Values = [];
     }
     private static readonly ConditionalWeakTable<ElfImage, UnityTlsKeyAnswers> UnityTlsKeys = new();
 
@@ -19,28 +19,37 @@ internal static partial class BurstAotBindings
     // outer object and backend identities and the real MemoryManager entry points.
     private static bool UnityLinearAllocatorTlsDomain(ElfImage image, ulong outerTable, ulong creator,
         ulong backendTable, int maxAllocationBytes, int alignment,
-        ulong managerAllocate, ulong managerReallocate, ulong managerRelease, out ulong initializer)
+        ulong managerAllocate, ulong managerReallocate, ulong managerRelease,
+        Func<int, int, int, bool> registryBufferApproval, out ulong initializer)
     {
+        initializer = 0;
+        if (registryBufferApproval == null) return false;
         var key = new UnityTlsKeyInputs(outerTable, creator, backendTable, maxAllocationBytes,
             alignment, managerAllocate, managerReallocate, managerRelease);
         var answers = UnityTlsKeys.GetValue(image, _ => new()).Values;
+        (bool Proved, ulong Initializer, int ArrayBytes) answer;
         lock (answers)
         {
-            if (!answers.TryGetValue(key, out var answer))
+            if (!answers.TryGetValue(key, out answer))
             {
-                bool proved = UnityLinearAllocatorTlsDomainCore(image, key, out ulong init);
-                answer = (proved, init);
+                bool proved = UnityLinearAllocatorTlsDomainCore(image, key, out ulong init, out int bytes);
+                answer = (proved, init, bytes);
                 answers[key] = answer;
             }
-            initializer = answer.Initializer;
-            return answer.Proved;
         }
+        // Cache only immutable native/key/node facts. The surrounding object-domain approval
+        // is deliberately checked on every call, including cache hits, outside the cache lock.
+        // Its labels, size and alignment are independent of the string allocation budget.
+        if (!answer.Proved || !registryBufferApproval(1, answer.ArrayBytes, 8) ||
+            !registryBufferApproval(16, answer.ArrayBytes, 8)) return false;
+        initializer = answer.Initializer;
+        return true;
     }
 
     private static bool UnityLinearAllocatorTlsDomainCore(ElfImage image, UnityTlsKeyInputs inputs,
-        out ulong initializer)
+        out ulong initializer, out int registryArrayBytes)
     {
-        initializer = 0;
+        initializer = 0; registryArrayBytes = 0;
         if (!UnityLinearAllocatorDispatch(image, inputs.Outer, inputs.Creator, inputs.Backend,
                 inputs.MaxBytes, inputs.Alignment, out ulong key) ||
             key > ulong.MaxValue - 65 ||
@@ -173,7 +182,8 @@ internal static partial class BurstAotBindings
         }
         if (before == null || after == null ||
             !UnityTlsKeyRegistry(image, register[0].Address, unregister[0].Address,
-                before, after, inputs.Allocate, inputs.Reallocate, inputs.Release)) return false;
+                before, after, inputs.Allocate, inputs.Reallocate, inputs.Release, key + 8,
+                out registryArrayBytes)) return false;
         Remember(before); Remember(after);
 
         // The registry stores only node links, callback pointers and the exact context. The
@@ -190,8 +200,9 @@ internal static partial class BurstAotBindings
 
     private static bool UnityTlsKeyRegistry(ElfImage image, ulong register, ulong unregister,
         A64Instruction[] before, A64Instruction[] after,
-        ulong allocate, ulong reallocate, ulong release)
+        ulong allocate, ulong reallocate, ulong release, ulong ownNode, out int arrayBytes)
     {
+        arrayBytes = 0;
         if (before[28].Target != after[28].Target ||
             before[50].Target != after[49].Target ||
             before[72].Target != after[71].Target ||
@@ -211,19 +222,20 @@ internal static partial class BurstAotBindings
             !UnityImportedFunction(image, reserve[35].Target, "memcpy") ||
             !UnityTlsKeySortGraph(image, before[50].Target)) return false;
 
-        // These arrays really use label 1 and label 16, alignment 8. Their bound comes from
-        // actual registration-node provenance and the manager's private-owned buffer contract,
-        // independently of the UTF-8 request/string budget passed to LinearAllocatorPair.
+        // These arrays really use label 1 and label 16, alignment 8. The complete direct-caller
+        // and parameter-origin graph yields distinct static 56-byte nodes, not a callsite count.
+        // A valid intrusive registry cannot contain the same node twice simultaneously.
         // Initial capacity is zero (encoded 1); each grow chooses one or twice the capacity.
-        // The independent gate checks the same three manager entries and covers labels 1/16
-        // with alignment 8 through nextPow2(maxNodes)*8 bytes, including preserved resize prefix.
-        if (!UnityTlsRegistryArrayDomain(image, register, unregister, allocate, reallocate, release,
-                out int maxNodes) || maxNodes <= 0 || maxNodes > (1 << 26)) return false;
+        if (!UnityTlsRegistryNodeSources(image, register, unregister, out var nodes) ||
+            !nodes.Contains(ownNode) || nodes.Count == 0 || nodes.Count > (1 << 26)) return false;
         long capacity = 1;
-        while (capacity < maxNodes) capacity <<= 1;
-        // Both dispatcher loops explicitly narrow their count to uint32. The separate static
-        // node bound also prevents either the count or the byte-size shifts from wrapping.
-        return capacity * 8 <= int.MaxValue && maxNodes < int.MaxValue;
+        while (capacity < nodes.Count) capacity <<= 1;
+        // The dispatch loops narrow count to uint32. This static set bound also prevents count
+        // and byte-size shifts from wrapping; manager approval is separately required outside
+        // the cached key/source proof for both labels and this actual maximum byte extent.
+        if (capacity * 8 > int.MaxValue) return false;
+        arrayBytes = (int)(capacity * 8);
+        return true;
     }
 
     private static bool UnityTlsKeySortGraph(ElfImage image, ulong entry)
