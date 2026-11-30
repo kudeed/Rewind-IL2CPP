@@ -34,6 +34,8 @@ public sealed partial class HirBuilder
         {
             if (BlockCopies.Of(user, _p.Helpers) is { } copy && SizeMatchesWholeType(copy.Size, region.Type))
                 proved = input == copy.DestinationInput || copy.IsCopy && input == copy.OperandInput;
+            else if (!region.Box && TryCompletedBoxSource(user, input, out int boxCeiling) && boxCeiling == ceiling)
+                proved = true;
             else
             {
                 var protocols = new Dictionary<Node, InvokerProtocol>();

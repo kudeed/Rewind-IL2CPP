@@ -2643,7 +2643,9 @@ public sealed partial class HirBuilder
                 if (type == null || a1 == null) break;
                 HExpr? location = LocationOf(a1, type);
                 if (location == null) break;
-                FinishCall(call, new HTypeExpr(HTypeOp.Box, type, location) { Type = _object }, ReturnKind.Integer, _object, tail);
+                var boxed = new HTypeExpr(HTypeOp.Box, type, location) { Type = _object };
+                FinishCall(call, boxed, ReturnKind.Integer, _object, tail);
+                RememberCompletedBoxSource(call, helper, a0!, a1, type, location, boxed, tail);
                 return;
             }
             case HelperKind.Unbox:

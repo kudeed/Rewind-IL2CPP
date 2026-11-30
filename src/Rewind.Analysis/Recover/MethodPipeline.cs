@@ -1069,7 +1069,8 @@ public sealed partial class MethodPipeline
                 current.TryPrivateFramePointerStore(store, canaryStart, KnownNotRetainedArgument, out Node[] loads) ? loads : null;
             Node[]? PointerCallAliases(Node call, int input) =>
                 current.TryFixedCarrierCall(call, input, out Node[] fixedAliases) ? fixedAliases :
-                current.TryPointerContainerCall(call, input, out Node[] aliases) ? aliases : null;
+                current.TryPointerContainerCall(call, input, out Node[] aliases) ? aliases :
+                current.TryBoxSourceCallAliases(call, input, out Node[] boxAliases) ? boxAliases : null;
             long? ProvenFrameOffset(Node address) =>
                 current.TryProvenFrameOffset(address, out int offset) ? offset : null;
             if (_normalizer.CompleteStackProtectionChecks(fn, lifted.Normalization,
