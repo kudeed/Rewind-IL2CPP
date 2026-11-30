@@ -45,7 +45,7 @@ internal static class MetadataFieldHelperCases
                 Arm64Clobbers: { } c } h && h.MetadataFieldStoreWidth == size &&
                 c == Arm64MetadataFieldHelperShape.StoreClobbers, "exact store and barrier schedule " + size);
         foreach (ulong at in new[] { AddressAlias, Store8, Store4 })
-            Check(new ProgramAnalysis(EmptyModel(image), helpers).ShapeOf(at).Returns == CallReturn.Unknown,
+            Check(new ProgramAnalysis(EmptyModel(image), helpers).ShapeOf(at) is { Returns: CallReturn.Unknown },
                 "all native return lanes remain unknown before caller proof " + at);
         _positive += 4;
 

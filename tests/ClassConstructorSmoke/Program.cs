@@ -7,6 +7,7 @@ using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Runtime;
+using Rewind.Analysis.X64;
 using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;

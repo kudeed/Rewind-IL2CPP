@@ -66,7 +66,7 @@ internal static class ClosedAggregateCopyCases
         Reject("intervening effect call", f => f.Insert(new Node { Op = Op.Call, Aux = new CallInfo { Target = 0x1234 } }));
         Reject("extra HIR evaluation", f => f.Hir.Statements.Add(new HEval(new HOpaque("extra"))));
         Reject("last retained write replaced", f => f.Hir.Statements[^1] = new HEval(new HOpaque("changed")));
-        Reject("retained field producer changed", f => f.Assignments[0].Value = new HConst(0) { Type = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8) });
+        Reject("retained field producer changed", f => f.Assignments[0].Value = new HConst(0, f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8)));
         Reject("declared source local cannot be retagged", f => f.Source.Variable.Type = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8));
         Reject("source annotation cannot override declaration", f => f.Source.Type = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.Object));
         Reject("addressable source required", f => f.Source.Variable.AddressTaken = false);
