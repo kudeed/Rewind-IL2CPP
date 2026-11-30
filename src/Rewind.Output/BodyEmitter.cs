@@ -189,6 +189,23 @@ public sealed class BodyEmitter
             _ => !t.ContainsGenericParameter,
         };
 
+        private static bool OpaqueResultArgument(TypeSig type) => type switch
+        {
+            PointerSig or ByRefSig or OpaqueSig => false,
+            PrimitiveSig p => p.Element is Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
+                Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+                Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or
+                Il2CppTypeEnum.String or Il2CppTypeEnum.Object,
+            TypeDefSig d => !d.Definition.IsByRefLike && !d.Definition.IsGenericDefinition,
+            GenericInstSig g => !g.Definition.IsByRefLike &&
+                g.Arguments.Length == g.Definition.GenericParameters.Length && g.Arguments.All(OpaqueResultArgument),
+            SzArraySig a => OpaqueResultArgument(a.ElementType),
+            ArraySig a => OpaqueResultArgument(a.ElementType),
+            GenericParamSig => true, // caller ownership is checked separately by OpenOnlyIn
+            _ => false
+        };
+
         public void Run()
         {
             foreach (HVar v in _h.Locals)
@@ -973,6 +990,11 @@ public sealed class BodyEmitter
                     return;
                 case HOpaque o:
                 {
+                    // A rejected accessor stays a typed gap only when Opaque<T> can represent
+                    // its result. Otherwise keep the method's explicit placeholder body.
+                    if (o.Text == "unproved_wider_getter_field_read" &&
+                        (o.Type == null || !OpaqueResultArgument(o.Type) || !OpenOnlyIn(o.Type, _method)))
+                        throw new CannotEmit("unproved_wider_getter_field_read has an unrepresentable marker result type");
                     EmitOpaqueOperands(o);
                     TypeSig type = o.Type is { IsVoid: false } known ? known : _model.Sigs.Primitive(Il2CppTypeEnum.I4);
                     var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);

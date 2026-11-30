@@ -21,8 +21,13 @@ internal static class Program
     internal static void Check(bool value, string label)
     { if (!value) throw new InvalidOperationException(label); _checks++; }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--b15-wider-getter-type-only")
+        {
+            WiderGetterTypeCases.Run();
+            return;
+        }
         using JsonDocument json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement frozen = json.RootElement;
         var image = new ClassInitImage(frozen);
