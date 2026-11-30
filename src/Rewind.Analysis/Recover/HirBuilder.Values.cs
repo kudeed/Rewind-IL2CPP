@@ -1993,6 +1993,8 @@ public sealed partial class HirBuilder
                 return size;
             case SKlass { Type: SzArraySig array } when RuntimeTypeSizeRead(n, a, array.ElementType, _p.Klass.ElementSize) is { } elementSize:
                 return elementSize;
+            case SObjKlass arrayClass when ExactArrayElementClass(n, a, arrayClass) is { } exactElement:
+                return exactElement;
             case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
                 return observedElementSize;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.Fields && n.Type == (_ptr == 8 ? VT.I64 : VT.I32):
