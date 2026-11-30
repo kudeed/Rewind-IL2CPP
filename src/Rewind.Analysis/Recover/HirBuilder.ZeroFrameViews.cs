@@ -60,7 +60,8 @@ public sealed partial class HirBuilder
                 {
                     if (!IsFrameAddress(node.In[0], out int at))
                     {
-                        if (FrameDependent(node.In[0], [])) return false;
+                        if (FrameDependent(node.In[0], []) &&
+                            !FiniteFrameDataStoreDisjoint(node, start, end, FrameDependent)) return false;
                     }
                     else
                     {

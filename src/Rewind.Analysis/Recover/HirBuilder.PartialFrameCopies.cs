@@ -93,6 +93,7 @@ public sealed partial class HirBuilder
     // Keep each recorded whole field in its own typed local; never invent a larger owner spanning neighboring stack data.
     private bool TryEmitPartialFrameCopy(Node toAddress, Node fromAddress, int size, ulong address)
     {
+        if (TryEmitMixedZeroFrameCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitZeroFieldRangeCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitZeroPrefixFrameCopy(toAddress, fromAddress, size, address)) return true;
         bool toFrame = IsFrameAddress(toAddress, out int to), fromFrame = IsFrameAddress(fromAddress, out int from);

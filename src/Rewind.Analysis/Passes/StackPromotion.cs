@@ -141,7 +141,7 @@ public static class StackPromotion
     /// <param name="stackArguments">
     /// The arguments the method is handed on the stack: offset from the entry stack pointer -> size in bytes.
     /// </param>
-    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null)
+    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null, Func<Node, int, int?>? provenFrameUseExtent = null)
     {
         var frameObjects = new List<FrameObject>();
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return frameObjects;
@@ -229,6 +229,14 @@ public static class StackPromotion
                         // (An input the call does not take - what the slot held before - is no use of the address.)
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
                         if (extent != NotTaken) escapes.Add((offset, extent));
+                    }
+                    else if (provenFrameUseExtent?.Invoke(n, i) is int proven and >= 0)
+                    {
+                        // A typed whole-value temporary below this stack boundary
+                        // may have zero reach above it. Positive extents still
+                        // escape exactly that original range; unknown uses keep
+                        // the conservative unbounded behavior below.
+                        if (proven > 0) escapes.Add((offset, proven));
                     }
                     else if (n.Op == Op.Add && boundedStackExtent(n, i) is int bounded)
                         escapes.Add((offset, bounded));

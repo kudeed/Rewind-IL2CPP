@@ -2272,6 +2272,8 @@ public sealed partial class HirBuilder
             if (a.Index != null) return new PUnknown($"indexed access into {type.DisplayName}");
             if (a.Offset == 0) return new PObjKlass(a.Base!);
             Place direct = FieldPlace(e, type, (int)a.Offset, size);
+            if (direct is PUnknown && CheckedFieldReceiver(a.Base!, e, type, (int)a.Offset, size) is { } checkedField)
+                return checkedField;
             // Not a field of the static type: a type test on the way here may have shown the object to be more.
             if (direct is PUnknown && TestedType(a.Base!) is { } tested && !ReferenceEquals(tested, type) && IsReference(tested))
             {

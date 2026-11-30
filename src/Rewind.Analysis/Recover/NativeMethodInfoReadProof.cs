@@ -67,7 +67,8 @@ public sealed class NativeMethodInfoReadProof(ProgramAnalysis program)
             if (abis.Length == 0 || abis.Any(a => !a.Known || !Enum.IsDefined(a.Return)) ||
                 program.RangeOf(address) is not { } range || range.Start != address) return false;
             bool returnSafe = abis.All(a => ReturnExcludesRegister(a, register));
-            result = Scan(program.Model.Image, range.Start, range.End, register, t => RuntimeDoesNotReadRegister(t, register),
+            result = !target.Insts.Any() && KnownInternalMemoryIcallProof.TryProve(program, range.Start, range.End, register, target.Methods)
+                || Scan(program.Model.Image, range.Start, range.End, register, t => RuntimeDoesNotReadRegister(t, register),
                 t => RuntimeNonReturningDoesNotReadRegister(program.Helpers.At(t), register), t => Prove(t, register), nonGeneralReturn: returnSafe);
             _proved[key] = result;
             return result;

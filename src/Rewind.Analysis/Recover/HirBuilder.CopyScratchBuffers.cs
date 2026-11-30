@@ -87,6 +87,7 @@ public sealed partial class HirBuilder
             TypeSig pointer = _m.Sigs.Pointer(_byte);
             _stackBuffers[start] = (size, _h.NewLocal(pointer, "buffer"));
         }
+        PlanZeroCopyScratchBuffers();
     }
     // Use the same declared memory extents as stack promotion. An unrelated
     // earlier local passed by reference does not expose all higher frame bytes.

@@ -1,0 +1,236 @@
+{
+  "experimentalCheckpoint": true,
+  "baseCommit": "915618622bd2bcd2d85087fb514dc288dee5f5a6",
+  "frozenNativeBatch": 271,
+  "productionAndTestSources": [
+    {
+      "path": "src/Rewind.Analysis/Passes/StackPromotion.cs",
+      "status": "changed",
+      "sha256": "9af5d0eb6827c964d68719b161f27933bac112d5d8728add0ec376644e87b47d",
+      "bytes": 28544
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.OriginalInvokers.cs",
+      "status": "changed",
+      "sha256": "6b506bb80185fd46e7d755b0aab2ec7ff951d1f629b26b297c8511d8369fb678",
+      "bytes": 6293
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroScratchCopies.cs",
+      "status": "new",
+      "sha256": "b7da110c86f90dea7e550c81c8dfc8a5d512070d01490274e3f6a9b58b64c0fe",
+      "bytes": 12147
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.FiniteFrameStores.cs",
+      "status": "new",
+      "sha256": "e448a5497cba3a37f02bf3246dbe64a762fd61ca4f32a32a23aa201bb78ab846",
+      "bytes": 12161
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+      "status": "changed",
+      "sha256": "6e6a641ca628faea44406cddbb359e0d9e9b455c4669b7521d2e6f46f720de34",
+      "bytes": 33478
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.InitializedFieldCopies.cs",
+      "status": "changed",
+      "sha256": "bb54d74fccc8e1753a0a687b965eaadc17121fa68faa9a49a087dc60c9ea7026",
+      "bytes": 5270
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "status": "changed",
+      "sha256": "b3690e46b7a1b03f342ddb653feb7ccef25ff9cc7e1f18fbd6e141c7ed8259da",
+      "bytes": 18674
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CopyScratchBuffers.cs",
+      "status": "changed",
+      "sha256": "0b3e32694104b116798b86b2c3db8b0cfb7d8105247013e3efbad22b13812cc3",
+      "bytes": 7434
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.RuntimeFrameBounds.cs",
+      "status": "new",
+      "sha256": "400db7780bb46a0691c2c48795f054bd7c94f68f84c54130c075b1fe2e2c0aa6",
+      "bytes": 6867
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.CheckedFieldReceivers.cs",
+      "status": "new",
+      "sha256": "4903e668e336c0ec0a44d8f5ceb2791181df9679a0b7d160798016182c4d363d",
+      "bytes": 2383
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ZeroFrameViews.cs",
+      "status": "changed",
+      "sha256": "5e5236bdd9e620a2bfe80a05ac84ebbdac37238faa961cc33fee86c1b5aaf002",
+      "bytes": 5954
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.PartialFrameCopies.cs",
+      "status": "changed",
+      "sha256": "52d62df5d5856b411ecb1a5c2405922dc3426d0879e0afc8c153d1c3650bec7a",
+      "bytes": 10599
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.MixedFrameCopies.cs",
+      "status": "new",
+      "sha256": "010d5664fbbcd14b7bc4189f9a3888b43d4812af8c2202e2ad73cb92a63ad6ac",
+      "bytes": 13407
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/KnownInternalMemoryIcallProof.cs",
+      "status": "new",
+      "sha256": "45031b4c0ee5923f90e6fd2b225ac7c30764cbfb2332023448ac1341d860ae8d",
+      "bytes": 5733
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ProvenCallInputs.cs",
+      "status": "new",
+      "sha256": "764605403a1409795d31469fe18c381df3da896e215df88ff21c13664aa4dfd5",
+      "bytes": 6344
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "status": "changed",
+      "sha256": "4f89772af96a3831a78e2666ca873137afb36cfee416ee1edc98e569adb180d1",
+      "bytes": 99827
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Values.cs",
+      "status": "changed",
+      "sha256": "26aa1aab58ecb97339e051ff681f95c0d3d8a3f1b91861421e1e2a22a467f862",
+      "bytes": 188813
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.RuntimeValues.cs",
+      "status": "changed",
+      "sha256": "06978d1be5706dcad3e14c827445b5d7181e98f7ec5646c84e1816f001d3312c",
+      "bytes": 7193
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.TiledFrameCopy.cs",
+      "status": "new",
+      "sha256": "8a7aca5c0659fab2bfba39f4c5d9234a95a9d68208e7cfc5c4e2bc4d9ae7f7ae",
+      "bytes": 6093
+    },
+    {
+      "path": "tests/RequiredInternalMemoryIcallSmoke/Program.cs",
+      "status": "new",
+      "sha256": "47ac71ff29da2538d9814e3750d77b7f30bb9b72b5a7440551bbf788e577fb2a",
+      "bytes": 13650
+    },
+    {
+      "path": "tests/RequiredInternalMemoryIcallSmoke/RequiredInternalMemoryIcallSmoke.csproj",
+      "status": "new",
+      "sha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "bytes": 256
+    },
+    {
+      "path": "tests/RequiredZeroScratchCopySmoke/Program.cs",
+      "status": "new",
+      "sha256": "f0d31de5e7f13a73e0bdaa78a4a8b2a115ec8060d19078c3b8aee20782cc84c5",
+      "bytes": 18021
+    },
+    {
+      "path": "tests/RequiredZeroScratchCopySmoke/RequiredZeroScratchCopySmoke.csproj",
+      "status": "new",
+      "sha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "bytes": 256
+    },
+    {
+      "path": "tests/RequiredFieldReceiverSmoke/Program.cs",
+      "status": "new",
+      "sha256": "b36d82c1e9e83d50c7f464ff91d30077dfbde070e00e57dce471b0254ec4c8bb",
+      "bytes": 7550
+    },
+    {
+      "path": "tests/RequiredFieldReceiverSmoke/RequiredFieldReceiverSmoke.csproj",
+      "status": "new",
+      "sha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "bytes": 256
+    },
+    {
+      "path": "tests/RequiredMixedFrameCopySmoke/Program.cs",
+      "status": "new",
+      "sha256": "152b6c398fc5d70476b011d5d7e2facf411d3d58ed0101bdbd16bf1ee1417588",
+      "bytes": 11051
+    },
+    {
+      "path": "tests/RequiredMixedFrameCopySmoke/RequiredMixedFrameCopySmoke.csproj",
+      "status": "new",
+      "sha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "bytes": 256
+    },
+    {
+      "path": "tests/ProvenGenericCallChecks/Checks.cs",
+      "status": "new",
+      "sha256": "730ea62989f99829474b2a4d12739bb0123d98adb79a4e66c0d716b27c64ee5c",
+      "bytes": 10209
+    },
+    {
+      "path": "tests/RequiredTiledFrameCopySmoke/Program.cs",
+      "status": "new",
+      "sha256": "30b00e3fb64f2899f205c1df519848a98138ab066503873f238e052e05d3a8ef",
+      "bytes": 8747
+    },
+    {
+      "path": "tests/RequiredTiledFrameCopySmoke/RequiredTiledFrameCopySmoke.csproj",
+      "status": "new",
+      "sha256": "72116de87ddb6fe637d12ac18b0557a870b05fb33ec999c32d3c4c9514f0d551",
+      "bytes": 295
+    },
+    {
+      "path": "tests/RequiredFiniteFrameStoreSmoke/RequiredFiniteFrameStoreSmoke.csproj",
+      "status": "new",
+      "sha256": "b41968fa819886c4946d0b9d0e2cf26c76007969b3421c6c4b8c5e46e575e41a",
+      "bytes": 256
+    },
+    {
+      "path": "tests/RequiredFiniteFrameStoreSmoke/Program.cs",
+      "status": "new",
+      "sha256": "e99899777a39c89d993108aacff19cbb2761ca2217ac1859424414f6bacf00e5",
+      "bytes": 11689
+    }
+  ],
+  "localBuildPathOverridesExcluded": [
+    "Directory.Build.props session-only appended groups",
+    "Directory.Build.targets session-only output groups"
+  ],
+  "actualNativeResult": {
+    "selected": 51,
+    "rejectedBefore": 50,
+    "rejectedAfter": 47,
+    "newlyClean": [
+      28311,
+      28411,
+      28413
+    ],
+    "regressions": [],
+    "fullGameComplete": false
+  },
+  "originalInputs": {
+    "binarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+    "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+  },
+  "receipt": {
+    "serverPath": "/data/gms/13_unity/cars-recovery-20261130/native-batch271/receipt271.json",
+    "sha256": "58de19e44b11453c5236f5d3585dbe5b66467052e90a0a419041c60860f83d86"
+  },
+  "notes": [
+    "Retains the previously tested 268 source delta missing from Git, followed by current 271 shared repairs.",
+    "No original APK/native binary, build outputs, credentials or user save files are included.",
+    "This is an experiment branch checkpoint, not a full-suite main release claim."
+  ],
+  "nonSemanticSourceDifferencesExcluded": [
+    {
+      "path": "src/Rewind.Output/SourceCleanup.cs",
+      "testedSourceSha256": "223201cd1473f33bbede982322942e30d257dcca9488754c422aa7ea043bdf81",
+      "repositorySourceSha256": "11c3691045ce8b2752e7962ff51b120c2818053a2df3ec3f05338423e5566824",
+      "reason": "The only delta is an extra blank line at EOF; retain existing repository file."
+    }
+  ]
+}

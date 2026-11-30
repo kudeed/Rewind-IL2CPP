@@ -76,6 +76,7 @@ public sealed partial class HirBuilder
         HExpr? value = operation.IsCopy ? LocationOf(operation.Operand, size.Type) : DefaultOf(size.Type);
         if (value?.Type?.Key != size.Type.Key) return false;
         Emit(new HAssign(target, value), call.Addr);
+        _provenRuntimeBlocks[call] = new(operation, call.In.ToArray(), size.Type);
         _h.Notes.Add($"Original whole runtime-sized {size.Type.DisplayName} {(operation.IsCopy ? "copy" : "initialization")} retained at 0x{call.Addr:X}");
         return true;
     }

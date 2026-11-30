@@ -313,6 +313,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitCopy(Node toAddress, Node fromAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitTiledFrameCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
         if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;

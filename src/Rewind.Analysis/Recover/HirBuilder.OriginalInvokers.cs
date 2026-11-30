@@ -120,6 +120,7 @@ public sealed partial class HirBuilder
         };
         if (destination == null) Emit(new HEval(invocation), call.Addr);
         else Emit(new HAssign(destination, invocation), call.Addr);
+        RecordOriginalInvokerInputProof(call, stores, values.Select(v => v.Type!).ToArray(), result);
         _h.Notes.Add($"Original MethodInfo invoker and argument-table contract retained at 0x{call.Addr:X}");
         return true;
     }

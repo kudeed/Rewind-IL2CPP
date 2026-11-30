@@ -1111,11 +1111,16 @@ public sealed class MethodPipeline
             int split = StackSplitting.Run(fn, current.FrameConflicts, Extent,
                     (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, current.ReachThrough,
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts);
-            if (!parksChanged && split <= 0) break;
+            // A changed park or lifetime needs its own fresh typed build before
+            // the runtime-value certificate may be consulted.
+            var runtimeFrameUses = !parksChanged && split <= 0
+                ? current.ProvenRuntimeFrameUses() : new Dictionary<(Node, int), int>();
+            if (!parksChanged && split <= 0 && runtimeFrameUses.Count == 0) break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
             ParkedAddresses.Canonicalize(fn);
             lifted.Frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, after, current), StackArguments(lifted.Abi, fn.Regs),
-                (call, input) => TakesLowHalf(current, call, input));
+                (call, input) => TakesLowHalf(current, call, input),
+                (user, input) => runtimeFrameUses.TryGetValue((user, input), out int extent) ? extent : null);
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
             // A loop variable that was kept in the memory just separated is a merged value only now.
@@ -1234,7 +1239,9 @@ public sealed class MethodPipeline
             }
             int removed = _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64
                 ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs)
-                  + DirectMethodInfoInputs.Trim(_program, lifted.Function) : 0;
+                  + DirectMethodInfoInputs.Trim(_program, lifted.Function)
+                  + builder.TrimProvenInterfaceInputs()
+                  + builder.TrimProvenOriginalInvokerInputs() : 0;
             if (removed == 0) break;
             if ((typedCallInputBudget -= removed) < 0)
                 throw new InvalidDataException("Original MethodInfo call-input pruning recreated captured inputs instead of reaching a decreasing fixed point");
@@ -1689,6 +1696,7 @@ public sealed class MethodPipeline
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
+        if (built.TryOriginalInvokerAccess(call, inputIndex, out int invokerExtent, out _)) return invokerExtent;
         if (!NoUntakenInputs && built.NativeReceiverInputIsUnused(call, inputIndex)) return StackPromotion.NotTaken;
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
         {
@@ -1743,6 +1751,7 @@ public sealed class MethodPipeline
 
     private bool WritesOnly(Node call, int inputIndex, HirBuilder built)
     {
+        if (built.TryOriginalInvokerAccess(call, inputIndex, out _, out bool invokerWritesOnly)) return invokerWritesOnly;
         if (!Chosen(built, call, inputIndex, out MethodDef method, out _, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
         return p.Role == ParamRole.ReturnBuffer ||
                (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut);
