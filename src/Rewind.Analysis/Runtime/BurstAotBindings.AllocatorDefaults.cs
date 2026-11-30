@@ -5,7 +5,7 @@ namespace Rewind.Analysis.Runtime;
 
 internal static partial class BurstAotBindings
 {
-    private sealed record AllocatorLiteral(int Page, int Use, int Width, ulong Value, bool Writable);
+    private sealed record AllocatorLiteral(int Page, int Use, int Width, ulong Value, bool Writable, bool Pointer = false);
     private sealed record AllocatorTemplate(Pattern Shape, AllocatorLiteral[] Literals);
 
     // Allocation contracts below are complete native implementations, including every failure
@@ -21,11 +21,20 @@ internal static partial class BurstAotBindings
             if (page.Op != A64Op.Adrp || use.Rn != page.Rd || use.Imm < 0) return null;
             ulong at = checked(page.Target + (ulong)use.Imm);
             int size = Math.Max(1, literal.Width);
-            if (literal.Writable)
+            if (literal.Pointer)
+            {
+                if (!literal.Writable || literal.Width != 8 ||
+                    !image.TrySpan(at, 8, out _) || !image.IsReadOnlyAfterLoad(at) ||
+                    !image.IsReadOnlyAfterLoad(at + 7)) return null;
+                ulong pointee = image.U64(at);
+                if (!image.IsMapped(pointee, 8) || image.SectionAt(pointee) is not { IsWritable: true } ||
+                    image.SectionAt(pointee + 7) is not { IsWritable: true }) return null;
+            }
+            else if (literal.Writable)
             {
                 // The atomic feature flag chooses LDADD versus LDXR/STXR. Both branches add
                 // to the same supplied counter; the flag is never a payload address.
-                if (literal.Width != 1 || !image.IsMapped(at, size) ||
+                if (literal.Width is not (1 or 8) || !image.IsMapped(at, size) ||
                     image.SectionAt(at) is not { IsWritable: true }) return null;
             }
             else if (!image.TrySpan(at, size, out _) || !image.IsReadOnlyAfterLoad(at) || !image.IsReadOnlyAfterLoad(at + (ulong)size - 1) ||
@@ -55,8 +64,13 @@ internal static partial class BurstAotBindings
     // record/empty result; none of those branches are assumed to allocate successfully.
     private static bool UnityPageMemoryReserve(ElfImage image, ulong entry)
     {
-        if (AllocatorBody(image, entry, UnityPageReserveEntry) is not { } wrapper ||
-            AllocatorBody(image, wrapper[2].Target, UnityPageReserveCore) is not { } core) return false;
+        return AllocatorBody(image, entry, UnityPageReserveEntry) is { } wrapper &&
+            UnityPageMemoryReserveCore(image, wrapper[2].Target);
+    }
+
+    private static bool UnityPageMemoryReserveCore(ElfImage image, ulong entry)
+    {
+        if (AllocatorBody(image, entry, UnityPageReserveCore) is not { } core) return false;
         return Imported(image, core[13].Target, "getpagesize") &&
             Imported(image, core[152].Target, "mmap") &&
             Imported(image, core[162].Target, "munmap") &&
