@@ -51,6 +51,7 @@ public sealed partial class HirBuilder
             abi.ReturnSize != 16 || abi.ReturnType.Key != type.Key ||
             abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer) return;
         _pairedAggregateResults[(low, high)] = new(call, _cur, value, assignment, type);
+        MarkPairedAggregateFrameConflict(call, type, low, high);
     }
 
     /// <summary>

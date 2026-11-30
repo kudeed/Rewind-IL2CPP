@@ -471,6 +471,78 @@ public sealed partial class HirBuilder
         _ => null,
     };
 
+    /// <summary>Preserves the value of every field at the native load, before a later store can change it.</summary>
+    private SParts MaterializeParts(SParts source, Node load)
+    {
+        var captured = new List<Part>(source.Parts.Count);
+        var owners = new Dictionary<HExpr, HExpr>(ReferenceEqualityComparer.Instance);
+
+        HExpr SaveOwner(HExpr expression)
+        {
+            if (owners.TryGetValue(expression, out HExpr? saved)) return saved;
+            HVar owner = Temp(expression.Type, load.Type);
+            var value = new HLocal(owner) { Type = owner.Type };
+            // An already folded source stays at the load's current statement position and scope.
+            // Recover its own native label only for an exact same-block semantic provenance match.
+            ulong address = load.Addr;
+            foreach (var (node, semantic) in _sem)
+                if (ReferenceEquals(node.Block, load.Block) &&
+                    semantic is SVal held && ReferenceEquals(held.Expr, expression) &&
+                    _position.TryGetValue(node, out int from) && _position.TryGetValue(load, out int to) && from <= to)
+                {
+                    address = node is { Op: Op.Proj, In: [{ Op: Op.Call } call] } ? call.Addr : node.Addr;
+                    if (address == 0) address = load.Addr;
+                    break;
+                }
+            Emit(new HAssign(value, expression), address);
+            owners.Add(expression, value);
+            return value;
+        }
+
+        HExpr OwnerOnce(HExpr expression)
+        {
+            if (expression is HLocal or HArg or HConst) return expression;
+            if (owners.TryGetValue(expression, out HExpr? saved)) return saved;
+            // A scalar/reference/pointer expression is one value. Saving the complete expression
+            // preserves any nested conversion, cast, conditional or call and its evaluation order.
+            if (!IsStructType(expression.Type)) return SaveOwner(expression);
+            // A struct memory location is not a request to read the whole struct. Preserve the
+            // location and save only its receiver/index/pointer, so a partial load stays partial.
+            HExpr normalized = expression switch
+            {
+                HField { Object: { } receiver } field => new HField
+                {
+                    Object = OwnerOnce(receiver), Field = field.Field,
+                    DeclaringType = field.DeclaringType, Type = field.Type,
+                },
+                HElement element => new HElement
+                {
+                    Array = OwnerOnce(element.Array), Index = OwnerOnce(element.Index), Type = element.Type,
+                },
+                HDeref dereference => new HDeref(OwnerOnce(dereference.Pointer)) { Type = dereference.Type },
+                HField { Object: null } => expression,
+                // A call, unbox.any or another computed aggregate already produces a value.
+                _ => SaveOwner(expression),
+            };
+            owners.TryAdd(expression, normalized);
+            return normalized;
+        }
+
+        foreach (Part part in source.Parts)
+        {
+            HExpr read = part.Value is HField { Object: { } receiver } field ? new HField
+            {
+                Object = OwnerOnce(receiver), Field = field.Field,
+                DeclaringType = field.DeclaringType, Type = field.Type,
+            } : part.Value;
+            HVar snapshot = Temp(read.Type, load.Type);
+            var value = new HLocal(snapshot) { Type = snapshot.Type };
+            Emit(new HAssign(value, read), load.Addr);
+            captured.Add(new Part(part.Offset, part.Size, value));
+        }
+        return new SParts(captured, source.Size);
+    }
+
     private static readonly bool NoReferencePieces = Environment.GetEnvironmentVariable("REWIND_NO_REFERENCE_PIECES") != null;
 
     /// <summary>

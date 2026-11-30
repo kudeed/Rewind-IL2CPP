@@ -14,6 +14,23 @@ internal static class SpeculativeStackCaptureLifterCases
 
     internal static void Run()
     {
+        SpeculativeStackPhiNormalizerCases.Run();
+        foreach (bool indirect in new[] { true, false })
+        {
+            Function loop = Lift(indirect, null, loop: true);
+            Node call = Calls(loop).Single();
+            Program.Check(loop.Blocks.Any(b => b.Succs.Contains(b)),
+                "native loop really requires an unsealed SSA block at capture time");
+            CheckMarked(loop, call, "unknown call inside native loop");
+            Node stack0 = Info(call).SpeculativeStackInputs!.Single(p => p.Value.Slot == 0).Key;
+            Program.Check(ReferenceEquals(stack0.In[0], loop.Params[A64Lifter.VarSp]) &&
+                ReferenceEquals(Info(call).SpeculativeStackInputs![stack0].Address, stack0.In[0]),
+                "stack0 origin follows the proven trivial SP phi rename, without replacing the load");
+            Node real = Nodes(loop).Single(n => n.Op == Op.Load && n.Addr == Start);
+            Program.Check(!Info(call).SpeculativeStackInputs!.ContainsKey(real),
+                "SSA completion never adds provenance to a genuine native load");
+        }
+
         CheckUnknown("unknown indirect", indirect: true, shape: null);
         CheckUnknown("unknown direct", indirect: false, shape: null);
         CheckUnknown("unknown argument shape with no exact slots", indirect: false,
@@ -137,9 +154,9 @@ internal static class SpeculativeStackCaptureLifterCases
     private static IEnumerable<Node> Nodes(Function fn) => fn.Blocks.SelectMany(b => b.Nodes);
     private static Node[] Calls(Function fn) => Nodes(fn).Where(n => n.Op == Op.Call).ToArray();
 
-    private static Function Lift(bool indirect, CallShape? shape, int callCount = 1)
+    private static Function Lift(bool indirect, CallShape? shape, int callCount = 1, bool loop = false)
     {
-        var image = new CaptureImage(indirect, callCount);
+        var image = new CaptureImage(indirect, callCount, loop);
         var lifter = new A64Lifter(new CaptureContext(image, shape));
         Function function = lifter.Lift(Start);
         Program.Check(function.Problems.Count == 0 && lifter.UnsupportedCounts.Count == 0,
@@ -154,10 +171,10 @@ internal static class SpeculativeStackCaptureLifterCases
     {
         public override ImageFormat Format => ImageFormat.Elf;
         internal ulong ProbeEnd => Start + (ulong)Memory.Length;
-        internal CaptureImage(bool indirect, int calls)
+        internal CaptureImage(bool indirect, int calls, bool loop = false)
         {
             Arch = CpuArch.Arm64; Os = TargetOs.Android; PointerSize = 8;
-            MemoryBase = Start; Memory = new byte[(calls + 2) * 4];
+            MemoryBase = Start; Memory = new byte[(calls + (loop ? 3 : 2)) * 4];
             BinaryPrimitives.WriteUInt32LittleEndian(Memory, 0xF94007E0U); // ldr x0,[sp,#8]
             for (int i = 0; i < calls; i++)
             {
@@ -165,7 +182,14 @@ internal static class SpeculativeStackCaptureLifterCases
                 uint word = indirect ? 0xD63F0200U : 0x94000000U | (uint)((Target - pc) / 4); // blr x16 / bl 0x2000
                 BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((i + 1) * 4), word);
             }
-            BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((calls + 1) * 4), 0xD65F03C0U); // ret
+            if (loop)
+            {
+                if (calls != 1) throw new ArgumentOutOfRangeException(nameof(calls));
+                // cbnz x19, Start+4: SP reaches the call through an incomplete loop phi.
+                uint branch = 0xB5000000U | (0x7FFFFU << 5) | 19U;
+                BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((calls + 1) * 4), branch);
+            }
+            BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((calls + (loop ? 2 : 1)) * 4), 0xD65F03C0U); // ret
             Sections.Add(new ImageSection(".text", Start, (ulong)Memory.Length, SectionFlags.Read | SectionFlags.Execute));
         }
     }

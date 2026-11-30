@@ -160,6 +160,7 @@ public sealed partial class A64Lifter : IMachineLifter
         }
         foreach (Block block in _fn.Blocks) _ssa.Seal(block);
         SettleDeferredConditions();
+        FinishSpeculativeStackOrigins();
         _ssa.Finish();
         return _fn;
     }
@@ -671,6 +672,23 @@ public sealed partial class A64Lifter : IMachineLifter
     // ---- calls -------------------------------------------------------------------------------------------------
 
     private const int SpeculativeStackSlots = 4;
+
+    // Follow only the SSA builder's proven trivial-phi renames, while the capture still has its
+    // original input. Do this before Finish rewrites Node.In. Reusing the final load address later
+    // would incorrectly bless arbitrary address rewrites or copied capture nodes.
+    private void FinishSpeculativeStackOrigins()
+    {
+        foreach (Block block in _fn.Blocks)
+            foreach (Node call in block.Nodes)
+                if (call.Aux is CallInfo { SpeculativeStackInputs: { } captures })
+                    foreach (Node load in captures.Keys.ToArray())
+                    {
+                        var origin = captures[load];
+                        if (load is { Op: Op.Load, In.Length: 1 } &&
+                            ReferenceEquals(load.In[0], origin.Address))
+                            captures[load] = (origin.Slot, _ssa.Resolve(origin.Address));
+                    }
+    }
 
     private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget)
     {

@@ -10,6 +10,16 @@ using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
+if (args is ["--b18-snapshot-only"])
+{
+    BuilderHooks.RunB18Snapshot();
+    return;
+}
+if (args is ["--b18-paired-frame-only"])
+{
+    BuilderHooks.RunB18PairedFrame();
+    return;
+}
 if (args.Length != 0) throw new ArgumentException("This entry runs only the B2 scalar/aggregate projection cases; no arguments.");
 if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("These fixtures describe little-endian ARM64 register lanes.");
 int positive = 0, negative = 0, runtime = 0;

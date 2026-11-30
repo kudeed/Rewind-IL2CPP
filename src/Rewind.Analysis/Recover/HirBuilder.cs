@@ -1911,6 +1911,9 @@ public sealed partial class HirBuilder
                 _sem[n] = new SPair(new HLocal(lo) { Type = lo.Type }, new HLocal(hi) { Type = hi.Type });
                 break;
             }
+            case SParts parts when n.Op == Op.Load:
+                _sem[n] = MaterializeParts(parts, n);
+                break;
             default:
                 _sem[n] = s;
                 break;

@@ -123,8 +123,10 @@ public sealed class CallInfo
 
     /// <summary>
     /// A64 unknown-call argument discovery adds these loads to capture possible outgoing
-    /// stack values. They are not native load instructions. Keep exact node and original
-    /// address identity: rewriting/copying a value must not transfer this provenance.
+    /// stack values. They are not native load instructions. Keep exact load identity and follow
+    /// only formal Phi replacements: the lifter's trivial-phi map and Normalizer's proved Phi
+    /// mappings, at their rewrite boundaries while the recorded input still matches.
+    /// Other address rewrites and copied values must not inherit this provenance.
     /// A known signature's actual stack arguments never get this annotation.
     /// </summary>
     internal Dictionary<Node, (int Slot, Node Address)>? SpeculativeStackInputs;

@@ -317,6 +317,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private void ApplyReplacements()
     {
         if (_replace.Count == 0) return;
+        FinishSpeculativeStackPhiOrigins();
         foreach (Block b in _fn.Blocks)
         {
             foreach (Node n in b.Phis)
@@ -325,6 +326,36 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 for (int i = 0; i < n.In.Length; i++) n.In[i] = Resolve(n.In[i]);
         }
         _replace.Clear();
+    }
+
+    // Phi simplification (including one-value cycles) applies a proved identity replacement.
+    // Preserve capture provenance at that exact rewrite boundary, before Node.In changes.
+    // Other replacement kinds and addresses already rewritten elsewhere grant no provenance.
+    private void FinishSpeculativeStackPhiOrigins()
+    {
+        foreach (Block block in _fn.Blocks)
+            foreach (Node call in block.Nodes)
+                if (call.Aux is CallInfo { SpeculativeStackInputs: { } captures })
+                    foreach (Node load in captures.Keys.ToArray())
+                    {
+                        var origin = captures[load];
+                        if (load is not { Dead: false, Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
+                            !ReferenceEquals(load.In[0], origin.Address) ||
+                            origin.Address is not { Op: Op.Phi, Type: VT.I64 } || !_replace.ContainsKey(origin.Address)) continue;
+                        Node? address = origin.Address;
+                        var seen = new HashSet<Node>();
+                        while (_replace.TryGetValue(address, out Node? next))
+                        {
+                            if (address.Op != Op.Phi || address.Type != VT.I64 || next.Type != VT.I64 || !seen.Add(address))
+                            {
+                                address = null;
+                                break;
+                            }
+                            address = next;
+                        }
+                        if (address is { Dead: false } && !ReferenceEquals(address, origin.Address))
+                            captures[load] = (origin.Slot, address);
+                    }
     }
 
     private static Node? Arg(Node call, ArgSlotKind kind, int index)

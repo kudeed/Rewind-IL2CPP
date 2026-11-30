@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--b18-paired-return-store-only" })) { PairedReturnStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-value-only" })) { ClosedAggregateCopyCases.Run(); ClosedFieldStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-closed-field-store-only" })) { ClosedFieldStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-closed-aggregate-copy-only" })) { ClosedAggregateCopyCases.Run(); return; }

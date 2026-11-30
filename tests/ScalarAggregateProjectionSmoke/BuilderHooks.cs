@@ -91,15 +91,29 @@ internal static class BuilderHooks
         return checks;
     }
 
+    internal static void RunB18Snapshot() => RunB18("B18_SNAPSHOT", ValuePartsHooks.Run, runtime: true);
+    internal static void RunB18PairedFrame() => RunB18("B18_PAIRED_FRAME", PairedFrameHooks.Run, runtime: false);
+
+    private static void RunB18(string name, Func<Il2CppModel, ProgramAnalysis, int> run, bool runtime)
+    {
+        if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("ARM64 fixtures require little endian.");
+        Il2CppModel model = EmptyModel();
+        var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+        ValueHookSupport.ResetChecks();
+        int cases = run(model, program);
+        string sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(typeof(ProgramAnalysis).Assembly.Location)));
+        Console.WriteLine($"{name}_PASS checks={ValueHookSupport.Checks} runtime_cases={(runtime ? cases : 0)} shape_cases={(runtime ? ValuePartsHooks.ShapeCases : cases)} inherited_cases=0 analysis_sha256={sha}");
+    }
+
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
-    private static object? Invoke(HirBuilder builder, string name, params object[] arguments) =>
+    internal static object? Invoke(HirBuilder builder, string name, params object[] arguments) =>
         (typeof(HirBuilder).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new Exception("Builder fixture hook changed: " + name)).Invoke(builder, arguments);
-    private static T Field<T>(HirBuilder builder, string name) =>
+    internal static T Field<T>(HirBuilder builder, string name) =>
         (T)(typeof(HirBuilder).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new Exception("Builder fixture state changed: " + name)).GetValue(builder)!;
 
-    private sealed class Context : IDisposable
+    internal sealed class Context : IDisposable
     {
         internal readonly HirBuilder Builder;
         internal readonly HBlock Block = new() { Id = 0 };
@@ -108,14 +122,18 @@ internal static class BuilderHooks
         private readonly FieldDef[] _fields;
 
         internal Context(Il2CppModel model, ProgramAnalysis program, Fixture f, bool wrongDeclaredArgument = false)
+            : this(model, program, wrongDeclaredArgument ? model.Sigs.Primitive(Il2CppTypeEnum.I8) : f.Type, f.Layout.Fields)
+        {
+            foreach (var proof in f.ProvenGetters) program.Kept.Getters[proof.Key] = proof.Value;
+        }
+
+        internal Context(Il2CppModel model, ProgramAnalysis program, TypeSig argument, IReadOnlyList<FieldSlot> fields)
         {
             _program = program;
-            _fields = f.Definition.Fields;
+            _fields = fields.Select(slot => slot.Field).ToArray();
             // Recorded native offsets are object-header-relative; generic layouts use the ordinary
             // LayoutCalculator with the concrete type arguments instead.
-            foreach (FieldSlot slot in f.Layout.Fields) slot.Field.Offset = 16 + slot.Offset;
-            foreach (var proof in f.ProvenGetters) program.Kept.Getters[proof.Key] = proof.Value;
-            TypeSig argument = wrongDeclaredArgument ? model.Sigs.Primitive(Il2CppTypeEnum.I8) : f.Type;
+            foreach (FieldSlot slot in fields) slot.Field.Offset = 16 + slot.Offset;
             var caller = new TypeDef { Index = ++_nextCaller, Name = "ProjectionHookCaller", Flags = 1,
                 Assembly = new AssemblyModel { Name = "ProjectionHookFixture" } };
             caller.Sig = model.Sigs.TypeDef(caller);

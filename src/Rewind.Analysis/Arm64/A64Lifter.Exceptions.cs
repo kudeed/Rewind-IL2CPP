@@ -416,12 +416,11 @@ public sealed partial class A64Lifter
         }
 
         // Outermost first: a region's code is carved out of the scope its try statement is in.
-        var made = new List<(int Region, Block Entry, List<Block> Outside, HashSet<Block> Body)>();
+        var made = new List<(int Region, Block Entry, HashSet<Block> Body)>();
         foreach (var (t, entry, body) in found.OrderByDescending(f => f.Body.Count))
         {
             int outer = entry.Scope;
             if (body.Any(b => b.Scope != outer)) return Fail("try regions overlap");
-            var outside = new List<Block>();
             // A handler of a try statement nested in this one runs inside it too: where it continues (the
             // shared code of a finally, say) is no way in from outside. (Funclets elsewhere; here pads are inline.)
             bool NestedHandler(Block p) => !NoNestedHandlerEntries && handlerOf.TryGetValue(p, out int u) && u != t &&
@@ -433,11 +432,10 @@ public sealed partial class A64Lifter
                     if (!ReferenceEquals(b, entry) && NestedHandler(p)) continue;
                     if (!ReferenceEquals(b, entry))
                         return Fail("try region entered in several places" + (Environment.GetEnvironmentVariable("REWIND_EH_DEBUG") != null ? $" (0x{b.Start:X} from 0x{p.Start:X}, entry 0x{entry.Start:X}, pred is {(handlerOf.ContainsKey(p) ? "a handler block" : continuations[t].Contains(p) ? "a continuation" : ownSet.Contains(p) ? "own code" : "other")})" : ""));
-                    if (!outside.Contains(p)) outside.Add(p);
                 }
             foreach (Block b in body) b.Scope = 2 * t;
             _fn.TryRegions[t].Outer = outer;
-            made.Add((t, entry, outside, body));
+            made.Add((t, entry, body));
         }
         // Every call a region protects is inside it (and not in one nested in it that catches for itself).
         foreach (var (b, regions) in callRegions)
@@ -453,7 +451,7 @@ public sealed partial class A64Lifter
         foreach (var (handler, region) in handlerCalls)
             if (!Encloses(region, _fn.TryRegions[handler].Outer)) return Fail("try inside a catch clause");
 
-        foreach (var (t, entry, outside, body) in made)
+        foreach (var (t, entry, body) in made)
         {
             // Callee-saved registers the protected code writes: the unwinder gives the handler their values as
             // they were at the call that raised the exception, which one path into the handler cannot say.
@@ -475,6 +473,10 @@ public sealed partial class A64Lifter
             _fn.Blocks.Add(gate);
             var landing = new Block { Id = _fn.Blocks.Count, Start = pads[primary[t]], End = pads[primary[t]], Scope = 2 * t + 1 };
             _fn.Blocks.Add(landing);
+            // The entry edges were checked before any gates were inserted. An outer region can share
+            // this entry, in which case its new gate now owns the incoming edge. Use the current edges
+            // so the nested gate stays reachable; backedges from this region's body still bypass it.
+            var outside = entry.Preds.Where(p => !body.Contains(p)).Distinct().ToList();
             foreach (Block p in outside)
                 for (int i = 0; i < p.Succs.Count; i++)
                     if (ReferenceEquals(p.Succs[i], entry))
