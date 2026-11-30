@@ -1,0 +1,181 @@
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+
+internal static class SpeculativeStackCaptureCases
+{
+    internal static void Run()
+    {
+        int first = Program.Checks, positive = 0, negative = 0, runtime = 0;
+        SpeculativeStackCaptureLifterCases.Run();
+        foreach (int count in Enumerable.Range(1, 4))
+        {
+            Fixture f = Create(Result.Void);
+            for (int slot = 0; slot < count; slot++) Capture(f, slot);
+            Accepted(f, "void-with-" + count + "-physical-stack-captures");
+            positive++;
+        }
+        foreach (Result result in new[] { Result.Scalar, Result.Pair })
+        {
+            Fixture f = Create(result);
+            for (int slot = 0; slot < 4; slot++) Capture(f, slot);
+            HMethod body = Accepted(f, result + "-with-physical-stack-captures");
+            if (result == Result.Pair) runtime += DeclaredInterfaceRuntime.Verify(f, body);
+            positive++;
+        }
+
+        foreach (var (name, change) in new (string, Action<Fixture, Node>)[]
+        {
+            ("real-unannotated-load-even-at-call-PC", (f, n) => Info(f).SpeculativeStackInputs = null),
+            ("different-recorded-address-object", (f, n) =>
+            {
+                Node other = f.Insert(f.Dispatch, Op.Add, VT.I64, n.In[0], f.Constant(f.Join, 0));
+                Info(f).SpeculativeStackInputs![n] = (0, other);
+            }),
+            ("rewritten-address-keeps-old-provenance", (f, n) =>
+                n.In[0] = f.Insert(f.Dispatch, Op.Add, VT.I64, n.In[0], f.Constant(f.Join, 0))),
+            ("mismatched-current-stack-slot", (f, n) =>
+                Info(f).Slots[^1] = new ArgSlot(ArgSlotKind.Stack, 1)),
+            ("non-stack-current-input", (f, n) =>
+                Info(f).Slots[^1] = new ArgSlot(ArgSlotKind.IntReg, 7)),
+            ("out-of-range-original-speculative-slot", (f, n) =>
+            {
+                Info(f).Slots[^1] = new ArgSlot(ArgSlotKind.Stack, 4);
+                Info(f).SpeculativeStackInputs![n] = (4, n.In[0]);
+            }),
+            ("duplicate-stack-slot", (f, n) => Capture(f, 0)),
+            ("same-capture-used-twice", (f, n) =>
+            {
+                f.Dispatch.In = f.Dispatch.In.Append(n).ToArray();
+                Info(f).Slots.Add(new ArgSlot(ArgSlotKind.IntReg, 7));
+            }),
+            ("identity-alias-is-not-the-recorded-load", (f, n) =>
+            {
+                Node zero = f.Insert(f.Dispatch, Op.Const, VT.I64);
+                Node alias = f.Insert(f.Dispatch, Op.Add, VT.I64, n, zero);
+                alias.Addr = f.Dispatch.Addr;
+                f.Dispatch.In[^1] = alias;
+            }),
+            ("copied-load-does-not-inherit-provenance", (f, n) =>
+            {
+                Node copy = f.Insert(f.Dispatch, Op.Load, VT.I64, n.In[0]);
+                copy.Addr = n.Addr;
+                n.Dead = true;
+                f.Dispatch.In[^1] = copy;
+            }),
+            ("copied-callinfo-has-no-provenance", (f, n) =>
+            {
+                CallInfo old = Info(f);
+                f.Dispatch.Aux = new CallInfo { Indirect = old.Indirect,
+                    Target = old.Target, NoReturn = old.NoReturn, Intrinsic = old.Intrinsic,
+                    Slots = old.Slots.ToList() };
+            }),
+            ("provenance-from-another-call", (f, n) =>
+            {
+                Fixture other = Create(Result.Void);
+                Capture(other, 0);
+                Info(f).SpeculativeStackInputs = Info(other).SpeculativeStackInputs;
+            }),
+            ("capture-used-after-call", (f, n) =>
+            {
+                Node ret = f.Join.Nodes.Single(x => x.Op == Op.Return);
+                f.Insert(ret, Op.Store, VT.None, f.ReceiverNode, n);
+            }),
+            ("native-load-at-a-different-instruction", (f, n) => n.Addr -= 4),
+            ("capture-with-nonstandard-memory-annotation", (f, n) => n.Aux = new object()),
+            ("live-void-return-lane-still-rejected", (f, n) => f.ConsumeSecond()),
+            ("genuine-additional-stack-ABI-still-rejected", (f, n) =>
+            {
+                var parameters = f.Invoke.Parameters.ToList();
+                for (int i = parameters.Count; i < 8; i++)
+                    parameters.Add(new Rewind.Model.ParamDef { Position = i, Name = "arg" + i, Type = f.Long });
+                f.Invoke.Parameters = parameters.ToArray();
+            })
+        })
+        {
+            Fixture f = Create(Result.Void); Node capture = Capture(f, 0);
+            change(f, capture);
+            Rejected(f, name); negative++;
+        }
+
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new {
+            suite = "speculative-stack-interface-captures", pass = true,
+            positive, negative, machine_cases = SpeculativeStackCaptureLifterCases.MachineCases,
+            runtime_cases = runtime, checks = Program.Checks - first,
+            actual_game_hits_claimed = 0, whole_method_acceptance_claimed = 0,
+            scope = "exact lifter provenance only; original native search, miss calls, reads and return guards preserved"
+        }));
+        Console.WriteLine($"SPECULATIVE_STACK_INTERFACE_SMOKE_PASS checks={Program.Checks - first} runtime_cases={runtime}; native_effects_retained");
+    }
+
+    private static Fixture Create(Result result)
+    {
+        var f = new Fixture(result);
+        f.Caller.Parameters[0].Type = f.Interface.Sig;
+        return f;
+    }
+
+    private static CallInfo Info(Fixture f) => (CallInfo)f.Dispatch.Aux!;
+
+    private static Node Capture(Fixture f, int slot)
+    {
+        int register = f.Function.Regs.StackPointer;
+        if (!f.Function.Params.TryGetValue(register, out Node? sp))
+        {
+            sp = f.Function.NewNode(Op.Param, VT.I64, null);
+            sp.Imm = register;
+            f.Function.Params[register] = sp;
+        }
+        Node address = sp;
+        if (slot != 0)
+        {
+            Node offset = f.Insert(f.Dispatch, Op.Const, VT.I64); offset.Imm = slot * 8;
+            offset.Addr = f.Dispatch.Addr;
+            address = f.Insert(f.Dispatch, Op.Add, VT.I64, sp, offset);
+            address.Addr = f.Dispatch.Addr;
+        }
+        Node load = f.Insert(f.Dispatch, Op.Load, VT.I64, address);
+        load.Addr = f.Dispatch.Addr;
+        f.Dispatch.In = f.Dispatch.In.Append(load).ToArray();
+        Info(f).Slots.Add(new ArgSlot(ArgSlotKind.Stack, slot));
+        (Info(f).SpeculativeStackInputs ??= [])[load] = (slot, address);
+        return load;
+    }
+
+    private static HMethod Accepted(Fixture f, string name)
+    {
+        string before = f.IrSnapshot(); HMethod body = f.Build();
+        Program.Check(before == f.IrSnapshot(), name + ": no MIR node, predecessor, successor or input changed");
+        HCall[] calls = Program.Expressions(body).OfType<HCall>()
+            .Where(c => ReferenceEquals(c.Method, f.Invoke)).ToArray();
+        Program.Check(calls.Length == 1 && calls[0].Virtual &&
+            calls[0].Arguments.Length == f.Invoke.Parameters.Length &&
+            calls[0].This?.Type?.Definition is { IsInterface: true },
+            name + ": exact declared interface ABI invocation, without speculative stack arguments");
+        Program.Check(!Program.Expressions(body).OfType<HOpaque>().Any(o => o.Text == "call_indirect"),
+            name + ": invocation resolved after all original search guards");
+        Program.Check(body.UnidentifiedNativeCalls.Count(x => x.TargetAddress == Fixture.Helper) == 1 &&
+            Program.Expressions(body).OfType<HOpaque>().Count(o => o.Text == "native_0x1F4D06C") == 1,
+            name + ": original effectful miss helper and native observation retained");
+        Program.Check(body.Notes.Count(n => n.Contains("declared interface receiver;", StringComparison.Ordinal)) == 1,
+            name + ": source note identifies the real interface proof");
+        Program.Check(!body.Blocks.SelectMany(b => b.Statements)
+            .Where(s => s.Address == f.Dispatch.Addr)
+            .SelectMany(Program.Expressions).OfType<HOpaque>().Any(o => o.Text == "load8"),
+            name + ": synthetic captures do not become extra native memory observations");
+        foreach (Node nativeRead in new[] { f.Pointer, f.Descriptor })
+            Program.Check(body.Blocks.SelectMany(b => b.Statements)
+                .Any(s => s.Address == nativeRead.Addr &&
+                    Program.Expressions(s).OfType<HOpaque>().Any(o => o.Text == "load8")),
+                name + ": genuine pointer/descriptor memory read retained");
+        return body;
+    }
+
+    private static void Rejected(Fixture f, string name)
+    {
+        string before = f.IrSnapshot(); HMethod body = f.Build();
+        Program.Check(before == f.IrSnapshot(), name + ": refusal leaves native MIR intact");
+        Program.Check(!Program.Expressions(body).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Invoke)) &&
+            Program.Expressions(body).OfType<HOpaque>().Any(o => o.Text == "call_indirect") &&
+            body.Problems.Count > 0, name + ": retain unresolved invocation rather than erase a real use or read");
+    }
+}

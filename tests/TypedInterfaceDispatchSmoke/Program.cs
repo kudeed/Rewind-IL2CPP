@@ -15,6 +15,7 @@ internal static class Program
     {
         if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }
         if (args is ["--padded-return-only"]) { PaddedReturnCases.Run(); return; }
+        if (args is ["--speculative-stack-only"]) { SpeculativeStackCaptureCases.Run(); return; }
         if (args is ["--declared-interface-only"]) { DeclaredInterfaceReceiverCases.Run(); return; }
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();

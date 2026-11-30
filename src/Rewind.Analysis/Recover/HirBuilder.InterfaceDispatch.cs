@@ -59,7 +59,8 @@ public sealed partial class HirBuilder
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
             !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(call, abi) ||
             call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
-                !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info))) return false;
+                !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
+                !UntakenSpeculativeStackInput(call, n, abi))) return false;
 
         var consumed = new HashSet<Node> { call.In[0], search.Receiver, info };
         foreach (AbiParam parameter in abi.Params)
@@ -75,10 +76,11 @@ public sealed partial class HirBuilder
         // not additional ABI arguments. Accept them only when dropping their value use cannot
         // drop a deferred producer; an already materialized producer remains in the original IR.
         foreach (Node snapshot in call.In)
-            if (!consumed.Contains(snapshot) && !RetainedSnapshot(snapshot, [])) return false;
+            if (!consumed.Contains(snapshot) && !RetainedSnapshot(snapshot, []) &&
+                !UntakenSpeculativeStackInput(call, snapshot, abi)) return false;
 
         // Binding the invocation must not erase the original pointer/descriptor reads. Both
-        // remain in native order; the proved join prefix contains no other effect or load.
+        // remain in native order; the proved join prefix contains no other native effect or read.
         // Already materialized values are merely read again as locals, never reevaluated.
         foreach (Node read in new[] { search.FunctionPointer, info }.OrderBy(n => _position[n]))
             Emit(new HEval(Value(read)), read.Addr);

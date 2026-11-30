@@ -687,7 +687,14 @@ public sealed partial class A64Lifter : IMachineLifter
             {
                 case ArgSlotKind.IntReg: inputs.Add(X((byte)slot.Index)); break;
                 case ArgSlotKind.FloatReg: inputs.Add(Lane(slot.Index / 4, slot.Index % 4)); break;
-                case ArgSlotKind.Stack: inputs.Add(_b.Load(At(sp, 8 * slot.Index), VT.I64)); break;
+                case ArgSlotKind.Stack:
+                {
+                    Node capture = _b.Load(At(sp, 8 * slot.Index), VT.I64);
+                    inputs.Add(capture);
+                    if (shape?.Slots == null)
+                        (info.SpeculativeStackInputs ??= [])[capture] = (slot.Index, capture.In[0]);
+                    break;
+                }
                 default: return;
             }
             info.Slots.Add(slot);
