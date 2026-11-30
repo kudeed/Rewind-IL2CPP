@@ -24,7 +24,7 @@ internal static class Program
     private static object? Invoke(object target, string name, params object?[] values) =>
         target.GetType().GetMethod(name, All)!.Invoke(target, values);
     private static object Sem(string name, params object?[] args) =>
-        Activator.CreateInstance(typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover." + name)!, All, null, args, null)!;
+        Activator.CreateInstance(typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover." + name)!, All & ~BindingFlags.Static, null, args, null)!;
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
     private sealed class Image : NativeImage
