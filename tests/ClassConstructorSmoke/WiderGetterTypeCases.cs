@@ -212,7 +212,9 @@ internal static class WiderGetterTypeCases
             }
         }
         var probe = Static("Probe", module.TypeSystem.Object); methods[f.Caller] = probe;
-        string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
+        // Match production lifetime: all attempts for this module share one marker cache.
+        var bodyEmitter = new BodyEmitter(emitter, f.Model);
+        string? error = bodyEmitter.Emit(f.Caller, body);
         Check(error == null, f.Mode + ": production emitter accepts the retained typed path: " + error);
         Instruction[] instructions = probe.Body.Instructions.ToArray();
         int Calls(string method) => instructions.Count(i => i.OpCode.Code is Code.Call or Code.Callvirt &&
@@ -254,10 +256,12 @@ internal static class WiderGetterTypeCases
                 foreign, f.Contract.Sig, f.Model.Sigs.Opaque(SigKind.Unknown, "unresolved marker result") })
             {
                 opaque.Type = invalid;
-                string? refused = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
+                string? refused = bodyEmitter.Emit(f.Caller, body);
                 Check(refused != null && refused.Contains("unproved_wider_getter_field_read", StringComparison.Ordinal),
                     "unrepresentable marker generic argument is explicitly refused: " + invalid.DisplayName);
                 Check(ReferenceEquals(probe.Body, savedBody), "refused marker cannot replace the prior valid body");
+                Check(module.Types.Count(t => t.Namespace == "" && t.Name == "__Rewind") == 1,
+                    "refused emission reuses the module's one marker holder");
             }
             opaque.Type = originalType;
         }
@@ -276,9 +280,10 @@ internal static class WiderGetterTypeCases
             object? result = null; Exception? failure = null;
             try { result = runtimeProbe.Invoke(null, null); }
             catch (TargetInvocationException e) { failure = e.InnerException; }
-            Check(f.Mode == "receiver-throw" ? failure is ArgumentException : gap ? failure is NotSupportedException : failure == null,
-                f.Mode + ": CLR observes the intended original receiver failure or explicit unresolved gap");
             int actualTrace = (int)runtimeHost.GetField("Trace")!.GetValue(null)!;
+            Check(f.Mode == "receiver-throw" ? failure is ArgumentException : gap ? failure is NotSupportedException : failure == null,
+                f.Mode + ": CLR observes the intended original receiver failure or explicit unresolved gap; " +
+                $"invocation={invocation}; trace={actualTrace}; actual={failure?.ToString() ?? "<no exception>"}");
             Check(actualTrace == (gap ? 12 : 123),
                 f.Mode + ": receiver executes once between preceding effect and the operation, with no later effects on failure");
             if (!gap) Check(ReferenceEquals(result, runtimeHost.GetField("Expected")!.GetValue(null)),
