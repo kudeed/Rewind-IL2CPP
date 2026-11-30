@@ -1,0 +1,38 @@
+[
+  {
+    "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingProofTrace.cs",
+    "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/src/Rewind.Analysis/Arm64/A64Lifter.LandingProofTrace.cs",
+    "beforeSha256": null,
+    "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingProofTrace.cs",
+    "afterSha256": "c8b3c182107874e1d8d70ce1de0ea832abc50cfe377926473c09e6d646f19304",
+    "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/A64Lifter.LandingProofTrace.cs.patch",
+    "patchSha256": "14d107f2e97c12af97626facdc89f4fef83c23a72a5afec7d5b994f2e5ffc057"
+  },
+  {
+    "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+    "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+    "beforeSha256": "d5f2c2310b8958b539f3ee8b5b91ef4f42b9c3eb8371f28c90827736b9be1b07",
+    "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+    "afterSha256": "700fbd1931918cfb6e987641db23e7065dfc77246748c122df7f9c3a48880552",
+    "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/A64Lifter.LandingFrameBorrows.cs.patch",
+    "patchSha256": "af9eb2b8609ecceaafd47cf631cfd83d5d447eda53cc454f9d121dc7a2e24545"
+  },
+  {
+    "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+    "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+    "beforeSha256": "32fa3b872d4e5640689e11c9673e91d902ca25d8a1c0264df9193cbf52d58adb",
+    "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+    "afterSha256": "e439448d93f5d1d64965b8e91b9ad989bab00532e1a11228cd10d7a6e9a368a6",
+    "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/A64Lifter.LandingPrivateParks.cs.patch",
+    "patchSha256": "1ed8a78a117a8fa5df09f7c57fb36f377dbd3a1306032f6abe5d801332f96607"
+  },
+  {
+    "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+    "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+    "beforeSha256": "55760f401fa6d6f1da3b42de0a350ae9a1eafd17830532870da3dd0e66fe9d48",
+    "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+    "afterSha256": "e9e29d2d37ae9650042de00df76abefb5b4eb36b28d25a0b70b0ad58d4522cf5",
+    "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v30-landing-proof-observer/A64Lifter.LandingFloatSetup.cs.patch",
+    "patchSha256": "8fe62a4d529c84653553cb372ad5ab2be87ccd5e1bceb6a635c60b9b48573bf4"
+  }
+]

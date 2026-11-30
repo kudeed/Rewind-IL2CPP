@@ -1,0 +1,218 @@
+{
+  "complete": true,
+  "methods": [
+    {
+      "index": 76312,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "type": "EnvKit.SnowTerrainNormalBake",
+      "name": "DrawTracks",
+      "token": "0x06000325",
+      "nativeAddress": "0x285f4dc",
+      "nativeEnd": "0x28605b0",
+      "nativeSha256": "7721b700ba9600fbc985ebe4caccf3b2fa84cf064de46ef54ef5803df981902d",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "proven late immutable image literals: 2 loads",
+        "exact original call ABI/native proof removed 21 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 8",
+        "public List.Add restored with branch-specific receiver reload preserved at 0x285FF5C",
+        "public List.Add restored with branch-specific receiver reload preserved at 0x285FFB8",
+        "public List.Add restored with branch-specific receiver reload preserved at 0x2860010",
+        "public List.Add restored with branch-specific receiver reload preserved at 0x2860068",
+        "public List.Add restored with branch-specific receiver reload preserved at 0x28600C0",
+        "contains inlined code of List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "known_unresolved_after292",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06000325",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    }
+  ],
+  "selectedRootCount": 1,
+  "rootRecoverInvocations": 1,
+  "perRootRecoverCounts": [
+    {
+      "index": 76312,
+      "count": 1
+    }
+  ],
+  "extraCompanionRecoverInvocations": 0,
+  "companionClosureComplete": true,
+  "nativeCleanCount": 1,
+  "cleanCount": 1,
+  "remainingSelectedCount": 0,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "preNormalizationRawIrCaptured": false,
+  "observedIrStage": "Complete same-recovery BuildRounds graph after normalization; initial raw IR was not observed.",
+  "currentRuntimePinsSha256": "819f6e6f4c1f939dca0051188ca00a75abde4d87dc2ef98f08edfcd229a79ef5",
+  "originalSelectionSha256": "eafff6eb20d89d4ce2e07d32de0d289ddc4eb8421118d98dcd9fad3774b6dc4f",
+  "nativeLibrarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+  "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465",
+  "selectedAssemblies": [
+    {
+      "assembly": "EnvKit",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/assemblies/EnvKit.dll",
+      "sha256": "9e3514e6a64e7d454fe60bf1096472e36bf6edafc8f1a4bf721b49927f61531a"
+    }
+  ],
+  "paddingFieldDependencies": [],
+  "zeroRangeDependencies": [],
+  "originalToEmittedTokens": [
+    {
+      "index": 76312,
+      "originalToken": "0x06000325",
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "originalTypeIndex": 9257,
+      "originalType": "EnvKit.SnowTerrainNormalBake",
+      "originalName": "DrawTracks",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "D6135",
+        "D6135"
+      ],
+      "emittedToken": "0x06000325",
+      "emittedSignature": "System.Void EnvKit.SnowTerrainNormalBake::DrawTracks(UnityEngine.Vector4,UnityEngine.Vector4)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/assemblies/EnvKit.dll",
+      "outputAssemblySha256": "9e3514e6a64e7d454fe60bf1096472e36bf6edafc8f1a4bf721b49927f61531a"
+    }
+  ],
+  "generatedZeroRangeMethods": [],
+  "sparseAssemblyOnlySelectedRootsAndRequiredCompanionsRecovered": true,
+  "otherMethodsRevalidated": false,
+  "historicalEvidence": {
+    "mainGameOriginalDeclarations": 4578,
+    "authorizedSdkExcluded": 94,
+    "knownMainUnresolved": [
+      28749,
+      29436,
+      29472,
+      29693,
+      29698
+    ],
+    "knownEnvkitUnresolved": [
+      75748,
+      75983,
+      76087,
+      76253,
+      76312,
+      76349,
+      76710
+    ],
+    "knownDeduplicatedUnresolved": 12,
+    "affectedAcceptedSentinels": [
+      28748,
+      29410,
+      29431,
+      29432,
+      29800,
+      29801,
+      29808,
+      29812,
+      29855,
+      29911,
+      29914,
+      29931,
+      30083,
+      30291,
+      30378,
+      75964
+    ],
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false,
+    "oldEnvkitSourceBodiesToRefresh": [
+      75573,
+      75581,
+      75744,
+      75748,
+      75862,
+      75870,
+      75941,
+      75983,
+      76010,
+      76018,
+      76022,
+      76087,
+      76093,
+      76179,
+      76184,
+      76187,
+      76188,
+      76213,
+      76219,
+      76253,
+      76263,
+      76276,
+      76312,
+      76334,
+      76349,
+      76354,
+      76367,
+      76372,
+      76384,
+      76385,
+      76386,
+      76387,
+      76512,
+      76530,
+      76599,
+      76710
+    ],
+    "oldEnvkitSourceBodiesAreNotAssertedCurrentNativeFailures": true,
+    "selectionCategories": {
+      "latestKnownFailures": 12,
+      "acceptedAffectedSentinels": 48,
+      "oldMainBodiesForCurrentRefresh": 3
+    },
+    "envkitSourcePlaceholderCoverage": {
+      "sourceInputs": 77,
+      "methodsWithNote": 46,
+      "oldSourceMethodsInRefresh": 35,
+      "currentAcceptedSentinelAlreadySelected": [
+        75964
+      ],
+      "legacyCleanMethodsToReuseWithoutRecover": 10,
+      "additionalBodyWithoutNote": [
+        75862
+      ],
+      "wholeGameRevalidated": false
+    },
+    "oldMainSourceBodiesToRefresh": [
+      29405,
+      29655,
+      29730
+    ],
+    "mainSourcePlaceholderCoverage": {
+      "existingNativeCleanBodyReuse": 254,
+      "authorizedSdkExclusion": 1,
+      "alreadyCurrent292Failure": 5,
+      "legacyFailureCurrentRefreshRequired": 3
+    },
+    "mainSourcePlaceholderScope": "282 Note call sites in26 frozen source files,263 original methods; not whole-game runtime acceptance"
+  },
+  "originalNativeIdentityVerified": true,
+  "mainGameplayCountsChanged": false,
+  "sourceCompiled": false,
+  "formalSourceEdited": false,
+  "unityExecuted": false,
+  "nativeEmissionAccepted": true,
+  "sourceIntegrationAccepted": false,
+  "fullGameComplete": false
+}

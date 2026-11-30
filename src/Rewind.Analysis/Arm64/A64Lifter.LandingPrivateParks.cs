@@ -20,7 +20,7 @@ public sealed partial class A64Lifter
                 if (!i.IsCall) continue;
                 foreach (var site in table.CallSites.Where(s => s.Catches && i.Address >= s.Start && i.Address < s.End))
                 {
-                    if (!blockAt.TryGetValue(CanonicalPad(site.LandingPad), out Block? pad)) return false;
+                    if (!blockAt.TryGetValue(CanonicalPad(site.LandingPad), out Block? pad)) return LandingProofReject();
                     next[block].Add(pad);
                 }
             }
@@ -54,7 +54,7 @@ public sealed partial class A64Lifter
                 {
                     byte data = part == 0 ? store.Rd : store.Ra;
                     if (data >= 31 || atStore[data].Length == 0) continue;
-                    if (store.Size != 8 || store.Mode == A64Mode.RegOffset || atStore[store.Rn].Length != 1) return false;
+                    if (store.Size != 8 || store.Mode == A64Mode.RegOffset || atStore[store.Rn].Length != 1) return LandingProofReject();
                     long cell = atStore[store.Rn][0] + (store.Mode == A64Mode.PostIndex ? 0 : store.Imm) + part * 8;
                     foreach (var (readBlock, readRaw) in rawOf)
                         for (int at = 0; at < readRaw.Instructions.Count; at++)
@@ -63,31 +63,31 @@ public sealed partial class A64Lifter
                             if (!origins.TryGetValue(read.Address, out var before) || !Follows(store.Address, read.Address)) continue;
                             if (read.Op is A64Op.Ldr or A64Op.Ldp)
                             {
-                                if (read.Mode == A64Mode.RegOffset && before[read.Rn].Length != 0) return false;
+                                if (read.Mode == A64Mode.RegOffset && before[read.Rn].Length != 0) return LandingProofReject();
                                 long width = read.Size * (read.Op == A64Op.Ldp ? 2 : 1);
                                 foreach (long address in before[read.Rn])
-                                    if (Overlaps(address + (read.Mode == A64Mode.PostIndex ? 0 : read.Imm), width, cell)) return false;
+                                    if (Overlaps(address + (read.Mode == A64Mode.PostIndex ? 0 : read.Imm), width, cell)) return LandingProofReject($"park=0x{store.Address:X} cell={cell} read=0x{read.Address:X} start={address} width={width}");
                                 continue;
                             }
                             if (!read.IsCall) continue;
                             CallShape? shape = read.Op == A64Op.Bl ? _ctx.ShapeOf(read.Target) : null;
-                            if (shape?.Slots == null || before[A64Instruction.Sp].Length != 1) return false;
+                            if (shape?.Slots == null || before[A64Instruction.Sp].Length != 1) return LandingProofReject();
                             int outgoing = shape.Slots.Where(s => s.Kind == ArgSlotKind.Stack)
                                 .Select(s => checked((s.Index + 1) * 8)).DefaultIfEmpty(0).Max();
-                            if (Overlaps(before[A64Instruction.Sp][0], outgoing, cell)) return false;
+                            if (Overlaps(before[A64Instruction.Sp][0], outgoing, cell)) return LandingProofReject();
                             if (shape.FrameMemoryOperation == 3)
                             {
-                                if (before[1].Length != 0) return false;
+                                if (before[1].Length != 0) return LandingProofReject();
                                 foreach (long address in before[0])
-                                    if (Overlaps(address, 8, cell)) return false;
+                                    if (Overlaps(address, 8, cell)) return LandingProofReject();
                                 continue;
                             }
                             if (shape.FrameMemoryOperation is 1 or 2)
                             {
-                                if (!LandingImmediateCount(readRaw.Instructions, at, out int count)) return false;
+                                if (!LandingImmediateCount(readRaw.Instructions, at, out int count)) return LandingProofReject();
                                 if (shape.FrameMemoryOperation == 1)
                                     foreach (long address in before[1])
-                                        if (Overlaps(address, count, cell)) return false;
+                                        if (Overlaps(address, count, cell)) return LandingProofReject();
                                 continue;
                             }
                             foreach (ArgSlot slot in shape.Slots)
@@ -96,8 +96,8 @@ public sealed partial class A64Lifter
                                 foreach (long address in before[slot.Index])
                                 {
                                     if (shape.FramePointeeBytes == null ||
-                                        !shape.FramePointeeBytes.TryGetValue(slot, out int extent) || extent <= 0) return false;
-                                    if (Overlaps(address, extent, cell)) return false;
+                                        !shape.FramePointeeBytes.TryGetValue(slot, out int extent) || extent <= 0) return LandingProofReject();
+                                    if (Overlaps(address, extent, cell)) return LandingProofReject();
                                 }
                             }
                         }

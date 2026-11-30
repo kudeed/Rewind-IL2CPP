@@ -2115,7 +2115,8 @@ public sealed partial class HirBuilder
                         if (node == null) arg = Missing(type);
                         else if (p.Pass == PassKind.Indirect)
                         {
-                            arg = LocationOf(node, type) ?? Value(node);
+                            arg = LocationOf(node, type) ??
+                                UnusedIndirectValueArgument(call, method, abi, p, node, shift) ?? Value(node);
                         }
                         else if (type is ByRefSig byRef)
                         {
@@ -2942,6 +2943,7 @@ public sealed partial class HirBuilder
                 if (type == null || a1 == null) break;
                 HExpr? location = LocationOf(a1, type);
                 if (location == null) break;
+                location = BoxedScalarPayload(location, type);
                 FinishCall(call, new HTypeExpr(HTypeOp.Box, type, location) { Type = _object }, ReturnKind.Integer, _object, tail);
                 return;
             }

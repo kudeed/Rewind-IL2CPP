@@ -1,0 +1,109 @@
+--- /data/gms/13_unity/cars-recovery-20261130/consolidated297/tool/Program.cs
++++ /data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Program.cs
+@@ -46,14 +46,14 @@
+ 
+     private static void Run(string[] args)
+     {
+-        Need(args.Length == 4, "Expected affected-input280, SHA, runtime-pins280, SHA");
++        Need(args.Length == 4, "Expected affected-input298, SHA, runtime-pins298, SHA");
+         Need(HashFile(args[0]) == args[1] && HashFile(args[2]) == args[3], "Frozen driver input changed");
+         using var affectedDocument = JsonDocument.Parse(File.ReadAllBytes(args[0]));
+         using var runtimeDocument = JsonDocument.Parse(File.ReadAllBytes(args[2]));
+         var affected = affectedDocument.RootElement;
+         var runtime = runtimeDocument.RootElement;
+-        Need(affected.GetProperty("schema").GetString() == "legacy-emission-refresh297-v1", "Wrong independent MeshTail schema");
+-        Need(affected.GetProperty("selectedRootCount").GetInt32() == 17, "Exact consolidated root count required");
++        Need(affected.GetProperty("schema").GetString() == "known-typed-emission298-v1", "Wrong typed-emission repair schema");
++        Need(affected.GetProperty("selectedRootCount").GetInt32() == 3, "Exact three-root repair count required");
+         foreach (var pin in affected.GetProperty("evidencePins").EnumerateArray())
+             Need(HashFile(pin.GetProperty("path").GetString()!) == pin.GetProperty("sha256").GetString(), "Original evidence pin drift");
+         foreach (var pin in runtime.GetProperty("files").EnumerateArray())
+@@ -72,7 +72,7 @@
+             loaded.Add(new { assembly = name, referencePath = reference, loadedPath = assembly.Location, sha256 = want });
+         }
+         string root = affected.GetProperty("output").GetString()!;
+-        Need(root == "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native", "Output must be the independent MeshTail280 directory");
++        Need(root == "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native", "Output must be the independent298 directory");
+         Need(!Directory.Exists(root), "Preserve existing native evidence");
+         Directory.CreateDirectory(root);
+         Save(Path.Combine(root, "runtime-loaded-pins280.json"), loaded);
+@@ -82,7 +82,7 @@
+         Need(Hash(metadata) == affected.GetProperty("metadata").GetProperty("sha256").GetString(), "Original metadata changed");
+         var frozen = affected.GetProperty("methods").EnumerateArray().ToDictionary(row => row.GetProperty("index").GetInt32(), row => row.Clone());
+         var selectedIndices = frozen.Keys.ToHashSet();
+-        Need(selectedIndices.SetEquals(new[] { 28411, 28413, 29489, 29634, 29690, 29715, 29784, 29995, 30196, 30372, 30410, 30412, 30446, 30546, 30571, 75745, 75855 }), "Exact MeshTail selection changed");
++        Need(selectedIndices.SetEquals(new[] { 29690, 29784, 30196 }), "Exact three-root298 selection changed");
+ 
+         foreach (var pair in frozen)
+         {
+@@ -136,10 +136,10 @@
+         };
+         NativeMethodInfoReadProof.RejectionTrace = (rootAddress, targetAddress, register, reason) =>
+         {
+-            if (rootAddress != 0x2602e04 && rootAddress != 0x2601a74 && rootAddress != 0x2834b7c) return;
++            if (rootAddress != 0x25fe9b0 || register != 3) return;
+             string key = $"root=0x{rootAddress:X} target=0x{targetAddress:X} x{register} {reason}";
+             if (proofRejections.TryAdd(key, 0) && proofRejections.Count <= 128)
+-                Console.Error.WriteLine("METHODINFO_PROOF " + key);
++                Console.Error.WriteLine("NATIVE_ARGUMENT_PROOF " + key);
+         };
+         // Original Session272 fully-shared metadata contract; no definition mutation.
+         var sharedByIndex = new Dictionary<int, MethodInst>();
+@@ -165,11 +165,11 @@
+                 classArguments = selectedInstance.ClassArguments.Select(t => t.DisplayName).ToArray(), methodArguments = selectedInstance.MethodArguments.Select(t => t.DisplayName).ToArray(),
+                 contract = "Exact Session272 sharing over this definition's own generic parameters; no metadata mutation" });
+         }
+-        Need(sharedByIndex.Keys.Order().SequenceEqual(new[] { 28411, 28413 }), "Both exact shared roots required");
++        Need(sharedByIndex.Count == 0, "No generic shared roots in this exact three-root repair");
+         Save(Path.Combine(root, "generic-native-sharing.json"), sharedProofs);
+         ulong BodyAddress(MethodDef method) => sharedByIndex.TryGetValue(method.Index, out var shared) ? shared.Address : method.Address;
+         var selected = model.Methods.Where(method => selectedIndices.Contains(method.Index)).OrderBy(method => method.Index).ToArray();
+-        Need(selected.Length == 17, "Selected metadata definitions missing");
++        Need(selected.Length == 3, "Selected metadata definitions missing");
+         foreach (var method in selected)
+         {
+             var row = frozen[method.Index];
+@@ -185,7 +185,7 @@
+                  method.DeclaringType.GenericParameters.Length == row.GetProperty("declaringTypeGenericArity").GetInt32() &&
+                  !method.IsAbstract && AssemblyEmitter.HasIlBody(method) &&
+                  (sharedByIndex.ContainsKey(method.Index) || !method.IsGenericDefinition && !method.DeclaringType.IsGenericDefinition),
+-                 "Complete original MeshTail method identity mismatch: " + method.Index);
++                 "Complete original298 method identity mismatch: " + method.Index);
+             Need(method.Parameters.Select(parameter => parameter.Type.DisplayName).SequenceEqual(row.GetProperty("parameterTypes").EnumerateArray().Select(x => x.GetString()!)),
+                  "Original parameter signature mismatch: " + method.Index);
+             var range = program.RangeOf(BodyAddress(method)) ?? throw new InvalidDataException("Original native function range absent");
+@@ -298,7 +298,7 @@
+                     sourceCompilationAccepted = false, formalSourceEdited = false
+                 })!.AsObject());
+                 Save(Path.Combine(root, "selected-methods.json"), rows.OrderBy(row => row.Key).Select(row => row.Value).ToArray());
+-                Console.WriteLine("LEGACY297_RECOVER index=" + method.Index + " problems=" + problems.Length);
++                Console.WriteLine("KNOWN298_RECOVER index=" + method.Index + " problems=" + problems.Length);
+             });
+ 
+         var cache = pending.ToDictionary(item => item.Method, item => item.Body);
+@@ -431,7 +431,7 @@
+                 SaveException(Path.Combine(root, item.Method.Index + ".emission-exception.txt"), exception);
+             }
+             rows[item.Method.Index]["emitError"] = error;
+-            Console.WriteLine("LEGACY297_EMIT index=" + item.Method.Index + " result=" + (error ?? "OK"));
++            Console.WriteLine("KNOWN298_EMIT index=" + item.Method.Index + " result=" + (error ?? "OK"));
+         }
+         Directory.CreateDirectory(Path.Combine(root, "assemblies"));
+         Save(Path.Combine(root, "padding-field-dependencies.json"), emitter.PaddingFieldDependencies);
+@@ -510,7 +510,7 @@
+                             x.line.Contains("__frame", StringComparison.Ordinal)).ToArray();
+                     rows[item.Method.Index]["strictDiagnostics"] = JsonSerializer.SerializeToNode(diagnostics);
+                     rows[item.Method.Index]["strictEmissionClean"] = diagnostics.Length == 0;
+-                    Console.WriteLine("LEGACY297_STRICT index=" + item.Method.Index + " diagnostics=" + diagnostics.Length);
++                    Console.WriteLine("KNOWN298_STRICT index=" + item.Method.Index + " diagnostics=" + diagnostics.Length);
+                 }
+                 catch (Exception exception)
+                 {
+@@ -554,6 +554,6 @@
+             nativeEmissionAccepted = invocationCountValid && cleanCount == selected.Length && companionComplete, sourceIntegrationAccepted = false, fullGameComplete = false
+         });
+         _exitCode = !invocationCountValid || rows.Count != selected.Length ? 2 : cleanCount == selected.Length && companionComplete ? 0 : 1;
+-        Console.WriteLine("LEGACY297_FINISHED roots=" + rows.Count + " clean=" + cleanCount + " companionsComplete=" + companionComplete + " exit=" + _exitCode);
++        Console.WriteLine("KNOWN298_FINISHED roots=" + rows.Count + " clean=" + cleanCount + " companionsComplete=" + companionComplete + " exit=" + _exitCode);
+     }
+ }

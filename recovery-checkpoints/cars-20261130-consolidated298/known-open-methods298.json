@@ -1,0 +1,4344 @@
+{
+  "schema": "cars-known-native-and-strict-methods298/v1",
+  "updatedUtc": "2026-11-30T19:33:16.462444+00:00",
+  "previous63LedgerPreserved": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/known-open-methods.json",
+    "sha256": "6eb7970ed9a067fe51a9fe1425e5a22ab87e974cef95f7e15dfe09f7547f5dc8"
+  },
+  "scope": "Deduplicated union of the original63 native/strict-emission ledger and17 legacy-emission refresh roots. Each accepted row comes from an actual completed recovery/strict report; this is evidence reuse, not a new80-method run or whole-game acceptance.",
+  "wholeGame": false,
+  "wholeGameValidated": false,
+  "fullGameComplete": false,
+  "sourceIntegrationComplete": false,
+  "gameCompiledByThisWork": false,
+  "unityExecutedByThisWork": false,
+  "newBuildOrRecoverExecutedByThisWork": false,
+  "original63Count": 63,
+  "legacyRefresh17Count": 17,
+  "cohortIntersection": [],
+  "uniqueKnownMethodCount": 80,
+  "nativeAndStrictAcceptedCount": 80,
+  "knownUnresolvedCount": 0,
+  "openNativeEmissionMethods": [],
+  "acceptedRowsByBatch": {
+    "297": 14,
+    "294": 62,
+    "298": 3,
+    "296": 1
+  },
+  "actualReportBundles": [
+    {
+      "batch": 294,
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "receipt": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/receipt.json",
+        "sha256": "cf338cfbba59d0f81272e26f45fb5dfa1d21691d91f66b3f03924cd0dde15526"
+      },
+      "selectedCount": 63,
+      "observedRootRecoverInvocations": 63,
+      "batchNativeEmissionAccepted": false,
+      "closedCompanionProof": true,
+      "dependencyAndTokenMapFiles": [
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/original-to-emitted-token-map.json",
+          "sha256": "93cf43d43fa84069aaf68321dda971bd5576bd0a6fdce3e20112490ae746fc16"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/padding-field-dependencies.json",
+          "sha256": "a61a4134b6ee511a347846860d8bf2ca750c2913a55e5e0a21ba535a5c603a79"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/zero-range-dependencies.json",
+          "sha256": "ca1ce9ff74d1ae913e3daeb984eb8ab37041a5352fbfb744996c7d6ca1127c69"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/generated-zero-range-methods.json",
+          "sha256": "1fd9e9f98eedd5371b6d911c092438b9a670483a4453483f96bd476acd0be244"
+        }
+      ]
+    },
+    {
+      "batch": 296,
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/report.json",
+        "sha256": "47bd21bf8a29bf48ff5b4a4bbe664abda4dfa107cb43770d009c276bb88a2428"
+      },
+      "receipt": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/receipt.json",
+        "sha256": "8626f72d7f9096b3358a326f12321c055c37db78e8be3d817f066b599a4a5669"
+      },
+      "selectedCount": 1,
+      "observedRootRecoverInvocations": 1,
+      "batchNativeEmissionAccepted": true,
+      "closedCompanionProof": true,
+      "dependencyAndTokenMapFiles": [
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/original-to-emitted-token-map.json",
+          "sha256": "ccee5430b897b074fd8016b7527238951a6e0d5a7760f768f6f4804201f6fcb8"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/padding-field-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/zero-range-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/generated-zero-range-methods.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        }
+      ]
+    },
+    {
+      "batch": 297,
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "receipt": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/receipt.json",
+        "sha256": "89f28590f05519bea09a01d1e9cba4fdd5e5a40aa7f6c02f9d49fc0abe2ac356"
+      },
+      "selectedCount": 17,
+      "observedRootRecoverInvocations": 17,
+      "batchNativeEmissionAccepted": false,
+      "closedCompanionProof": true,
+      "dependencyAndTokenMapFiles": [
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/original-to-emitted-token-map.json",
+          "sha256": "7b7038f466fc440154516912240017395dc6879c682bf83edc2ce8beb7611f93"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/padding-field-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/zero-range-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/generated-zero-range-methods.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        }
+      ]
+    },
+    {
+      "batch": 298,
+      "report": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+        "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+      },
+      "receipt": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/receipt.json",
+        "sha256": "261f67e53c5f9f44aea44b77269577791ce35f74e3ca1241142cf8edcd9c9728"
+      },
+      "selectedCount": 3,
+      "observedRootRecoverInvocations": 3,
+      "batchNativeEmissionAccepted": true,
+      "closedCompanionProof": true,
+      "dependencyAndTokenMapFiles": [
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/original-to-emitted-token-map.json",
+          "sha256": "a81988ac754a2418de203e4fd1c8c508857685ef2be58c5302d1c60a25bbc8b6"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/padding-field-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/zero-range-dependencies.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/generated-zero-range-methods.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        }
+      ]
+    }
+  ],
+  "methods": [
+    {
+      "index": 28411,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "Extensions/<>c__DisplayClass52_0`1",
+      "name": "<HasSameElementsAs>b__0",
+      "originalToken": "0x06000eef",
+      "nativeAddress": "0x2e7f368",
+      "definitionAddress": "0x0",
+      "genericShared": true,
+      "nativeEnd": "0x2e7f448",
+      "nativeSha256": "bb57a9f338aa50ac53ba8d11f9957dcf965f032130c7c3c11fa24979921469e1",
+      "isStatic": false,
+      "parameterTypes": [
+        "T"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "ddc1a5ab35b8250544b4fdf63c59f649b4b921dc86f926ee88fe465175eb16e7",
+      "emittedMetadataToken": "0x06000eef",
+      "emittedSignature": "System.Boolean Extensions/<>c__DisplayClass52_0`1::<HasSameElementsAs>b__0(T)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 28411,
+          "exactRowSha256": "ddc1a5ab35b8250544b4fdf63c59f649b4b921dc86f926ee88fe465175eb16e7",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 28413,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "Extensions/<>c__DisplayClass53_0`1",
+      "name": "<RemoveDuplicates>b__0",
+      "originalToken": "0x06000ef1",
+      "nativeAddress": "0x2e7f450",
+      "definitionAddress": "0x0",
+      "genericShared": true,
+      "nativeEnd": "0x2e7f530",
+      "nativeSha256": "ac1b3a25f757bbc21f069f13a203f2eba05f9cc1ba480d29665fca41eee664d6",
+      "isStatic": false,
+      "parameterTypes": [
+        "T"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "9f4cf08b5529a49f7eb6473051a7d3c65552d499eefdf29fc575b6fc2b91d69a",
+      "emittedMetadataToken": "0x06000ef1",
+      "emittedSignature": "System.Boolean Extensions/<>c__DisplayClass53_0`1::<RemoveDuplicates>b__0(T)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 28413,
+          "exactRowSha256": "9f4cf08b5529a49f7eb6473051a7d3c65552d499eefdf29fc575b6fc2b91d69a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 28748,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "Build",
+      "originalToken": "0x06001040",
+      "nativeAddress": "0x25a404c",
+      "definitionAddress": "0x25a404c",
+      "genericShared": false,
+      "nativeEnd": "0x25a58c8",
+      "nativeSha256": "41944253bb9fdf071a5e6d6482150429e870047f0016bb8dbbeab488804ffcab",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.MeshExportEntry>"
+      ],
+      "returnType": "byte[]",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "3e1ce3215886b2c41dca42595a3a0e29e75f00fe34b229c16f14c14029cf1062",
+      "emittedMetadataToken": "0x06001040",
+      "emittedSignature": "System.Byte[] EnvKit.TerrainGLBExporter/GlbBuilder::Build(System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/MeshExportEntry>)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 28748,
+          "exactRowSha256": "3e1ce3215886b2c41dca42595a3a0e29e75f00fe34b229c16f14c14029cf1062",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 28749,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "EnvKit.TerrainGLBExporter/GlbBuilder",
+      "name": "BuildJson",
+      "originalToken": "0x06001041",
+      "nativeAddress": "0x25a614c",
+      "definitionAddress": "0x25a614c",
+      "genericShared": false,
+      "nativeEnd": "0x25a6e98",
+      "nativeSha256": "a1ef49ce20adf6f7d348a13322abfe8f227135200b2a1d8595a960d6e0435b34",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.BufferViewDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.AccessorDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.GltfMeshDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.NodeDef>",
+        "System.Collections.Generic.List<EnvKit.TerrainGLBExporter.GlbBuilder.MaterialDef>",
+        "int"
+      ],
+      "returnType": "System.String",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "f569b04830b0b3da6075f935ad887f9b6089a0ecd7958c29ee237aa8a5b76446",
+      "emittedMetadataToken": "0x06001041",
+      "emittedSignature": "System.String EnvKit.TerrainGLBExporter/GlbBuilder::BuildJson(System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/GlbBuilder/BufferViewDef>,System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/GlbBuilder/AccessorDef>,System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/GlbBuilder/GltfMeshDef>,System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/GlbBuilder/NodeDef>,System.Collections.Generic.List`1<EnvKit.TerrainGLBExporter/GlbBuilder/MaterialDef>,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 28749,
+          "exactRowSha256": "f569b04830b0b3da6075f935ad887f9b6089a0ecd7958c29ee237aa8a5b76446",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29405,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "name": "Contains",
+      "originalToken": "0x060012d1",
+      "nativeAddress": "0x25df75c",
+      "definitionAddress": "0x25df75c",
+      "genericShared": false,
+      "nativeEnd": "0x25dfa2c",
+      "nativeSha256": "1dbeebd22a9afbfcf136a869dafc5b940151805e6dc8f2ffd7572c3e2390eb4b",
+      "isStatic": true,
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList4096Bytes<Unity.Mathematics.float3>",
+        "Unity.Mathematics.float3"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "f66c8cfac3e522cdbea418a03a52708066e3a2874e765d8c2255853c0a01e82e",
+      "emittedMetadataToken": "0x060012d1",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaBoxManifold::Contains(Unity.Collections.FixedList4096Bytes`1<Unity.Mathematics.float3>&,Unity.Mathematics.float3)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29405,
+          "exactRowSha256": "f66c8cfac3e522cdbea418a03a52708066e3a2874e765d8c2255853c0a01e82e",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29410,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaBoxManifold",
+      "name": "Validate",
+      "originalToken": "0x060012d6",
+      "nativeAddress": "0x25dfb88",
+      "definitionAddress": "0x25dfb88",
+      "genericShared": false,
+      "nativeEnd": "0x25e1b08",
+      "nativeSha256": "5e48a647c3cba33977e0f655850755a4f6a6990398703aa87e350107b2a03b4c",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "278e869c66f73695dacf4b90af854e23f26921a598dd296d0364841239f0c44c",
+      "emittedMetadataToken": "0x060012d6",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaBoxManifold::Validate()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29410,
+          "exactRowSha256": "278e869c66f73695dacf4b90af854e23f26921a598dd296d0364841239f0c44c",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29431,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "OverlapBoxCollider",
+      "originalToken": "0x060012eb",
+      "nativeAddress": "0x25e6fb8",
+      "definitionAddress": "0x25e6fb8",
+      "genericShared": false,
+      "nativeEnd": "0x25e8018",
+      "nativeSha256": "1295b159e71318337382f4fda258ab1c8abdbf1d466d8984ec06db4bf6eb6c11",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Quaternion"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "eef372b3d0ddf286857123284d455c07f085009f3daac142dd8d87fe87ef17f0",
+      "emittedMetadataToken": "0x060012eb",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::OverlapBoxCollider(EnvKit.ReplicaCollider,UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Quaternion)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29431,
+          "exactRowSha256": "eef372b3d0ddf286857123284d455c07f085009f3daac142dd8d87fe87ef17f0",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29432,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "PassThroughMeshContact",
+      "originalToken": "0x060012ec",
+      "nativeAddress": "0x25e87d0",
+      "definitionAddress": "0x25e87d0",
+      "genericShared": false,
+      "nativeEnd": "0x25e95b4",
+      "nativeSha256": "ed011944aded779f1e84cd4b9c51e5f936bd9fd72a0c23b3264654efaa7d7260",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "EnvKit.ReplicaMeshCollider",
+        "ref UnityEngine.Vector3"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "98583f0b9334e08db81f6686381aa06688d052623b5ec173c605771ed00441d1",
+      "emittedMetadataToken": "0x060012ec",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::PassThroughMeshContact(EnvKit.ReplicaCollider,EnvKit.ReplicaMeshCollider,UnityEngine.Vector3&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29432,
+          "exactRowSha256": "98583f0b9334e08db81f6686381aa06688d052623b5ec173c605771ed00441d1",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29436,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "RaycastClosestBatch",
+      "originalToken": "0x060012f0",
+      "nativeAddress": "0x25e9694",
+      "definitionAddress": "0x25e9694",
+      "genericShared": false,
+      "nativeEnd": "0x25ea184",
+      "nativeSha256": "e0a8aa8ac057ab7acde3a9aadc85d9631cb5d1046a20a542edff187d9525f137",
+      "isStatic": true,
+      "parameterTypes": [
+        "System.ReadOnlySpan<PhysicsReplicaBench.ReplicaTerrainQueries.RayRequest>",
+        "System.Span<PhysicsReplicaBench.ReplicaTerrainQueries.Hit>",
+        "int",
+        "UnityEngine.QueryTriggerInteraction",
+        "PhysicsReplicaBench.ReplicaBody"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "c3aa83e8f3e4614b2240cd978489c4e7ebcd40ba9675991822ca3b787363e07f",
+      "emittedMetadataToken": "0x060012f0",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaTerrainQueries::RaycastClosestBatch(System.ReadOnlySpan`1<PhysicsReplicaBench.ReplicaTerrainQueries/RayRequest>,System.Span`1<PhysicsReplicaBench.ReplicaTerrainQueries/Hit>,System.Int32,UnityEngine.QueryTriggerInteraction,PhysicsReplicaBench.ReplicaBody)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29436,
+          "exactRowSha256": "c3aa83e8f3e4614b2240cd978489c4e7ebcd40ba9675991822ca3b787363e07f",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29472,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "originalToken": "0x06001314",
+      "nativeAddress": "0x25efa38",
+      "definitionAddress": "0x25efa38",
+      "genericShared": false,
+      "nativeEnd": "0x25f15f4",
+      "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "5b6a2fcabf713dee617aa86c832dc3d0e2f80d23fe50974ea14a13ba23430040",
+      "emittedMetadataToken": "0x06001314",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::SphereCastAtTransform(EnvKit.ReplicaCollider,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3,System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29472,
+          "exactRowSha256": "5b6a2fcabf713dee617aa86c832dc3d0e2f80d23fe50974ea14a13ba23430040",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29489,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries/PreparedVerticalStrip",
+      "name": "Raycast",
+      "originalToken": "0x06001325",
+      "nativeAddress": "0x25f2100",
+      "definitionAddress": "0x25f2100",
+      "genericShared": false,
+      "nativeEnd": "0x25f2660",
+      "nativeSha256": "3e242d2ad89353aaa09cef79e00d54ca7aeb7fad01efd2d68992857554a962ca",
+      "isStatic": false,
+      "parameterTypes": [
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "72f57aa292926c60f6ce651e7dd18c2cdd8373aafec7cf87f3f0db2a8b119bd3",
+      "emittedMetadataToken": "0x06001325",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries/PreparedVerticalStrip::Raycast(System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29489,
+          "exactRowSha256": "72f57aa292926c60f6ce651e7dd18c2cdd8373aafec7cf87f3f0db2a8b119bd3",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29634,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaGjk",
+      "name": "InternalExtents",
+      "originalToken": "0x060013b6",
+      "nativeAddress": "0x2622bd4",
+      "definitionAddress": "0x2622bd4",
+      "genericShared": false,
+      "nativeEnd": "0x2623230",
+      "nativeSha256": "d34e5878cf3f8759f2c9d4ba49bc84077e266153098a11e9e79967e2ac506756",
+      "isStatic": true,
+      "parameterTypes": [
+        "Unity.Collections.NativeArray<Unity.Mathematics.float3>",
+        "Unity.Collections.NativeArray<Unity.Mathematics.float3>",
+        "Unity.Collections.NativeArray<Unity.Mathematics.int2>",
+        "Unity.Collections.NativeArray<int>",
+        "Unity.Collections.NativeArray<Unity.Mathematics.float3>"
+      ],
+      "returnType": "Unity.Mathematics.float3",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "7ceb8a5086d6fdec113761a7e4d97a7ea34a0217c05d137385902abe9519f03d",
+      "emittedMetadataToken": "0x060013b6",
+      "emittedSignature": "Unity.Mathematics.float3 PhysicsReplicaBench.ReplicaGjk::InternalExtents(Unity.Collections.NativeArray`1<Unity.Mathematics.float3>,Unity.Collections.NativeArray`1<Unity.Mathematics.float3>,Unity.Collections.NativeArray`1<Unity.Mathematics.int2>,Unity.Collections.NativeArray`1<System.Int32>,Unity.Collections.NativeArray`1<Unity.Mathematics.float3>)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29634,
+          "exactRowSha256": "7ceb8a5086d6fdec113761a7e4d97a7ea34a0217c05d137385902abe9519f03d",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29655,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaGjk",
+      "name": "Witnesses",
+      "originalToken": "0x060013cb",
+      "nativeAddress": "0x26270a4",
+      "definitionAddress": "0x26270a4",
+      "genericShared": false,
+      "nativeEnd": "0x2627598",
+      "nativeSha256": "6b40a1708088aaf65a7388ab9d91f7c40c50a57ca3eb354ddcb0f79b51dac9d5",
+      "isStatic": true,
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList512Bytes<PhysicsReplicaBench.ReplicaGjk.Vertex>",
+        "Unity.Mathematics.float3",
+        "ref Unity.Mathematics.float3",
+        "ref Unity.Mathematics.float3"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "d8fbdbd52a1923c9941d43c7fe7587b2b174e4f81ad710694aec33d86168d247",
+      "emittedMetadataToken": "0x060013cb",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaGjk::Witnesses(Unity.Collections.FixedList512Bytes`1<PhysicsReplicaBench.ReplicaGjk/Vertex>&,Unity.Mathematics.float3,Unity.Mathematics.float3&,Unity.Mathematics.float3&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29655,
+          "exactRowSha256": "d8fbdbd52a1923c9941d43c7fe7587b2b174e4f81ad710694aec33d86168d247",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29690,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateMeshPcm",
+      "originalToken": "0x060013ee",
+      "nativeAddress": "0x25fe004",
+      "definitionAddress": "0x25fe004",
+      "genericShared": false,
+      "nativeEnd": "0x25fe890",
+      "nativeSha256": "db33172a0a911c4fe0c27a7ba4ea706abf590c99f2798711fb01449e5c416b16",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 298,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+        "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+      },
+      "exactAcceptedRowSha256": "cdcf1914e6327fe667da1c65e232b3b417f052f6ca75b8b7ccc4056be8aac6eb",
+      "emittedMetadataToken": "0x060013ee",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ShadowStepJob::GenerateMeshPcm(System.Int32,PhysicsReplicaBench.BurstPairData&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6b204c1877b1743b889295939333cb8df07326bc51750a5c5ed36632cefd0df4"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29690,
+          "exactRowSha256": "5b408d8105e66a12894198cb71c1c3e378506ca0b11ec4c117e7acfb3b427ce6",
+          "nativeAndStrictClean": false,
+          "problemCount": 0,
+          "strictDiagnosticCount": 1,
+          "emitError": null
+        },
+        {
+          "batch": 298,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+            "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+          },
+          "rowIndex": 29690,
+          "exactRowSha256": "cdcf1914e6327fe667da1c65e232b3b417f052f6ca75b8b7ccc4056be8aac6eb",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29693,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GatherMeshPcm",
+      "originalToken": "0x060013f1",
+      "nativeAddress": "0x25fe9b0",
+      "definitionAddress": "0x25fe9b0",
+      "genericShared": false,
+      "nativeEnd": "0x25ffe08",
+      "nativeSha256": "69a5d3457bbe30ea71a376ed4c65736390c79ff04dc6a84ef1179999cb1071b2",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3x3"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "664eeacfb17418b2fa168f801b937935027604cdf5efcc6fc358f5191c2911f1",
+      "emittedMetadataToken": "0x060013f1",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::GatherMeshPcm(System.Int32,PhysicsReplicaBench.BurstPairData&,Unity.Mathematics.float3,Unity.Mathematics.float3x3)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29693,
+          "exactRowSha256": "664eeacfb17418b2fa168f801b937935027604cdf5efcc6fc358f5191c2911f1",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29698,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "MergeMeshBatch",
+      "originalToken": "0x060013f6",
+      "nativeAddress": "0x2602e04",
+      "definitionAddress": "0x2602e04",
+      "genericShared": false,
+      "nativeEnd": "0x2603abc",
+      "nativeSha256": "dac9cc729cfc4cf2fe31e626a6b2f2d6cc8fbd509ae9c9e18d64e1145630720d",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref Unity.Collections.FixedList4096Bytes<PhysicsReplicaBench.BurstCachedPoint>",
+        "ref Unity.Collections.FixedList4096Bytes<PhysicsReplicaBench.ShadowStepJob.MeshBatchPatch>",
+        "float"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "0139908a534ffe27ef18e28bf640f8aa8dfa87411e4b2be8dc352d2b06a69d60",
+      "emittedMetadataToken": "0x060013f6",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::MergeMeshBatch(System.Int32,Unity.Collections.FixedList4096Bytes`1<PhysicsReplicaBench.BurstCachedPoint>&,Unity.Collections.FixedList4096Bytes`1<PhysicsReplicaBench.ShadowStepJob/MeshBatchPatch>&,System.Single)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29698,
+          "exactRowSha256": "0139908a534ffe27ef18e28bf640f8aa8dfa87411e4b2be8dc352d2b06a69d60",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main prior35",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29715,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "RestoreStaticMeshContacts",
+      "originalToken": "0x06001407",
+      "nativeAddress": "0x26073d0",
+      "definitionAddress": "0x26073d0",
+      "genericShared": false,
+      "nativeEnd": "0x26075e0",
+      "nativeSha256": "2891de09f22ff3e3a3f26270e9257a768143719e4f920d55c75ec386412a3faf",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList4096Bytes<PhysicsReplicaBench.ShadowBurstContact>",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "0bf846810bccc2c50259fd54acab1e2ae5ac4a05474d4cc9d8f88f64293d2e5e",
+      "emittedMetadataToken": "0x06001407",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::RestoreStaticMeshContacts(Unity.Collections.FixedList4096Bytes`1<PhysicsReplicaBench.ShadowBurstContact>&,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29715,
+          "exactRowSha256": "0bf846810bccc2c50259fd54acab1e2ae5ac4a05474d4cc9d8f88f64293d2e5e",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29730,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "WriteStaticRows",
+      "originalToken": "0x06001416",
+      "nativeAddress": "0x2609d10",
+      "definitionAddress": "0x2609d10",
+      "genericShared": false,
+      "nativeEnd": "0x260a01c",
+      "nativeSha256": "7a1807292d8983c3f1fdf5a6a0f4fa42dcd4d3b4843ddd2137069341b543bbd8",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "f22ac49dd43ec700faa9650f667e05145a62c8f292a664f48e8abb1d2ada4b4b",
+      "emittedMetadataToken": "0x06001416",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::WriteStaticRows(PhysicsReplicaBench.ShadowStepJob/StaticPgsRows&,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29730,
+          "exactRowSha256": "f22ac49dd43ec700faa9650f667e05145a62c8f292a664f48e8abb1d2ada4b4b",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29784,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "AddMeshVertex",
+      "originalToken": "0x0600144c",
+      "nativeAddress": "0x2619cb0",
+      "definitionAddress": "0x2619cb0",
+      "genericShared": false,
+      "nativeEnd": "0x261a094",
+      "nativeSha256": "2d327843411aeb2a686f3f633428f169042ed2c423e02e019fb6971ed9807162",
+      "isStatic": false,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 298,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+        "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+      },
+      "exactAcceptedRowSha256": "1d4b69197dc836b8f3b7d40fe6fdaf98fe61e8f6a9a09f69748086ad27298bb8",
+      "emittedMetadataToken": "0x0600144c",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::AddMeshVertex(Unity.Mathematics.float3,Unity.Mathematics.float3)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6b204c1877b1743b889295939333cb8df07326bc51750a5c5ed36632cefd0df4"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29784,
+          "exactRowSha256": "63cfdbdcad237a14c8dcf3579e6ee51d514295af259672a2b03c83154bd2829e",
+          "nativeAndStrictClean": false,
+          "problemCount": 2,
+          "strictDiagnosticCount": 3,
+          "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)"
+        },
+        {
+          "batch": 298,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+            "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+          },
+          "rowIndex": 29784,
+          "exactRowSha256": "1d4b69197dc836b8f3b7d40fe6fdaf98fe61e8f6a9a09f69748086ad27298bb8",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29800,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateCapsuleFeatures",
+      "originalToken": "0x0600145c",
+      "nativeAddress": "0x261d9f0",
+      "definitionAddress": "0x261d9f0",
+      "genericShared": false,
+      "nativeEnd": "0x261e2c0",
+      "nativeSha256": "a6f5f8f509a68c95f0fa6c6fa705bc6fc66e7936bab21c61aad88d089da94fc8",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e0756061d01eba836162b2b6336084fdc55a97079f23a21d3f67fddcca274b0b",
+      "emittedMetadataToken": "0x0600145c",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::ValidateCapsuleFeatures()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29800,
+          "exactRowSha256": "e0756061d01eba836162b2b6336084fdc55a97079f23a21d3f67fddcca274b0b",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29801,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "ValidateMeshContacts",
+      "originalToken": "0x0600145d",
+      "nativeAddress": "0x261e2c0",
+      "definitionAddress": "0x261e2c0",
+      "genericShared": false,
+      "nativeEnd": "0x261ef38",
+      "nativeSha256": "bf7d8701e2c64518155c4420055205c3cd52cbca57cf86be5cc25cd62c1fcb78",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "35723f8c9df01ae1526e9176dc0e3ebefd6c0b83d7a1e15968b912d09896abf7",
+      "emittedMetadataToken": "0x0600145d",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::ValidateMeshContacts()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29801,
+          "exactRowSha256": "35723f8c9df01ae1526e9176dc0e3ebefd6c0b83d7a1e15968b912d09896abf7",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29808,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateBoxManifold",
+      "originalToken": "0x06001464",
+      "nativeAddress": "0x2615820",
+      "definitionAddress": "0x2615820",
+      "genericShared": false,
+      "nativeEnd": "0x2615c78",
+      "nativeSha256": "680e4ded3460d614d773bff3f31fd53a9d3bf9c2716e4ef1982230ae14bfad2c",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData",
+        "bool"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "67916346e0d4dd4543efc9c64cd666ec65d868d0e95fcad28117dda8d9430c86",
+      "emittedMetadataToken": "0x06001464",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ShadowStepJob::GenerateBoxManifold(System.Int32,PhysicsReplicaBench.BurstPairData&,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29808,
+          "exactRowSha256": "67916346e0d4dd4543efc9c64cd666ec65d868d0e95fcad28117dda8d9430c86",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29812,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "SolveContacts",
+      "originalToken": "0x06001468",
+      "nativeAddress": "0x260aedc",
+      "definitionAddress": "0x260aedc",
+      "genericShared": false,
+      "nativeEnd": "0x260c764",
+      "nativeSha256": "7307fd0a8dbdd1dfacd6f45579873378f3b78a2d4e4a463ad6c303d4b0a0ff83",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "351050f9b4c49e4777ae6ccecf69e6b13a99da3d9d44b0eb4b8d017719b1f342",
+      "emittedMetadataToken": "0x06001468",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::SolveContacts(PhysicsReplicaBench.BenchSimState&,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29812,
+          "exactRowSha256": "351050f9b4c49e4777ae6ccecf69e6b13a99da3d9d44b0eb4b8d017719b1f342",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29855,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar",
+      "name": "Initialize",
+      "originalToken": "0x06001493",
+      "nativeAddress": "0x262de64",
+      "definitionAddress": "0x262de64",
+      "genericShared": false,
+      "nativeEnd": "0x262eecc",
+      "nativeSha256": "073e8a997567724e414bcd6408e360c2925d7b487559d2dd2e5e82a377e61a29",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "fc70406c33fd2a9989b11aac5908c42fe13090214989d5c197c1067cdc3aabf1",
+      "emittedMetadataToken": "0x06001494",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar::Initialize()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29855,
+          "exactRowSha256": "fc70406c33fd2a9989b11aac5908c42fe13090214989d5c197c1067cdc3aabf1",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29911,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "Step",
+      "originalToken": "0x060014cb",
+      "nativeAddress": "0x264e4f4",
+      "definitionAddress": "0x264e4f4",
+      "genericShared": false,
+      "nativeEnd": "0x264ed08",
+      "nativeSha256": "7a92e89ed565a9aada707d181fd505824666c8d52448933c991dd6cd173bfcd9",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "b5ba305b20e81520c607bbd35fae10bc67e1b36cd88c0d4f14fd1d97eb75dc13",
+      "emittedMetadataToken": "0x060014cc",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession::Step(PhysicsReplicaBench.BenchSimState&,PhysicsReplicaBench.BenchSimState&,System.Single,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29911,
+          "exactRowSha256": "b5ba305b20e81520c607bbd35fae10bc67e1b36cd88c0d4f14fd1d97eb75dc13",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29914,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession",
+      "name": "ResolvePreparedGrounded",
+      "originalToken": "0x060014ce",
+      "nativeAddress": "0x2653580",
+      "definitionAddress": "0x2653580",
+      "genericShared": false,
+      "nativeEnd": "0x2653e64",
+      "nativeSha256": "a90828ab2f22bf84b00dc88832a6685351041986d9ea39cb0199b1539b05312c",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "float",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "ref PhysicsReplicaBench.ShadowStepJob.StaticPgsRows",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "42d922ba610473cdc45faea0df846f4dee286c3677c3d542f2bff222dc90a05f",
+      "emittedMetadataToken": "0x060014cf",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar/PlayerPairParitySession::ResolvePreparedGrounded(PhysicsReplicaBench.BenchSimState&,PhysicsReplicaBench.BenchSimState&,System.Single,PhysicsReplicaBench.ShadowStepJob/StaticPgsRows&,PhysicsReplicaBench.ShadowStepJob/StaticPgsRows&,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29914,
+          "exactRowSha256": "42d922ba610473cdc45faea0df846f4dee286c3677c3d542f2bff222dc90a05f",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29931,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar/FleetStepJob",
+      "name": "BoxBoxManifold",
+      "originalToken": "0x060014df",
+      "nativeAddress": "0x2658b1c",
+      "definitionAddress": "0x2658b1c",
+      "genericShared": false,
+      "nativeEnd": "0x2659f40",
+      "nativeSha256": "88214120095e9dc7854b52ce1cd497518c94f89504a7b7695b3f3eb05ba02d2d",
+      "isStatic": true,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.quaternion",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref Unity.Mathematics.float3",
+        "ref Unity.Collections.FixedList512Bytes<Unity.Mathematics.float3>",
+        "ref Unity.Collections.FixedList512Bytes<float>"
+      ],
+      "returnType": "System.Int32",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e5f517a763a8fd1dec72455b77ad0725636da7c203c4678e8ec97371a8a911ef",
+      "emittedMetadataToken": "0x060014e0",
+      "emittedSignature": "System.Int32 PhysicsReplicaBench.ReplicaNPCCar/FleetStepJob::BoxBoxManifold(Unity.Mathematics.float3,Unity.Mathematics.quaternion,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.quaternion,Unity.Mathematics.float3,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3&,Unity.Collections.FixedList512Bytes`1<Unity.Mathematics.float3>&,Unity.Collections.FixedList512Bytes`1<System.Single>&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29931,
+          "exactRowSha256": "e5f517a763a8fd1dec72455b77ad0725636da7c203c4678e8ec97371a8a911ef",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29989,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar/Fleet",
+      "name": "Flush",
+      "originalToken": "0x06001519",
+      "nativeAddress": "0x266379c",
+      "definitionAddress": "0x266379c",
+      "genericShared": false,
+      "nativeEnd": "0x2664ee4",
+      "nativeSha256": "da07354fd1279304c253249808ff85776a4bd909000184f36de7c11b68c981e4",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "64c97cd260ea95fc67dd70f1132ea076e2173950dce8c5b539cbe067242ed83e",
+      "emittedMetadataToken": "0x0600151a",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar/Fleet::Flush()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 29989,
+          "exactRowSha256": "64c97cd260ea95fc67dd70f1132ea076e2173950dce8c5b539cbe067242ed83e",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 29995,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaNPCCar/Fleet/FleetSnapshotJob",
+      "name": "Execute",
+      "originalToken": "0x0600151f",
+      "nativeAddress": "0x26660a0",
+      "definitionAddress": "0x26660a0",
+      "genericShared": false,
+      "nativeEnd": "0x2666238",
+      "nativeSha256": "0162deb5e6cf65c83fb8f86c94973f7e329d15a119c0beab4ce7bc1df2c371c8",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "c4a4c16241f0d572373e7c5b5b52e33266ea2cb5a7c8bc29a7fe63f32d20c414",
+      "emittedMetadataToken": "0x0600151f",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar/Fleet/FleetSnapshotJob::Execute()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 29995,
+          "exactRowSha256": "c4a4c16241f0d572373e7c5b5b52e33266ea2cb5a7c8bc29a7fe63f32d20c414",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30083,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaPenetrationQueries",
+      "name": "TestCompiled",
+      "originalToken": "0x06001577",
+      "nativeAddress": "0x2672754",
+      "definitionAddress": "0x2672754",
+      "genericShared": false,
+      "nativeEnd": "0x2673168",
+      "nativeSha256": "5acfea2f3c924f8f80926142b2a10291b0671309485cd596f41849396964a8f3",
+      "isStatic": true,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref PhysicsReplicaBench.ReplicaPenetrationQueries.Poly",
+        "ref Unity.Mathematics.float3",
+        "ref float"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "1253326af742f71623b098f82fafe15ffee2b97d0ebdd63f75c9a5bdb7a96423",
+      "emittedMetadataToken": "0x06001578",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaPenetrationQueries::TestCompiled(PhysicsReplicaBench.ReplicaPenetrationQueries/Poly&,PhysicsReplicaBench.ReplicaPenetrationQueries/Poly&,Unity.Mathematics.float3&,System.Single&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 30083,
+          "exactRowSha256": "1253326af742f71623b098f82fafe15ffee2b97d0ebdd63f75c9a5bdb7a96423",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30188,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "StepFixed",
+      "originalToken": "0x060015e0",
+      "nativeAddress": "0x267e39c",
+      "definitionAddress": "0x267e39c",
+      "genericShared": false,
+      "nativeEnd": "0x26805ec",
+      "nativeSha256": "d0298869086985f503d0ce4ae65ca78120eb978599968737abb2a258f5def9e6",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "df0430ac4f96c1aef35ec11db7683839ad4603a5905307f3e86aa23ae974a459",
+      "emittedMetadataToken": "0x060015e1",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaShadowCar::StepFixed()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 30188,
+          "exactRowSha256": "df0430ac4f96c1aef35ec11db7683839ad4603a5905307f3e86aa23ae974a459",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30196,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "ProbeLine",
+      "originalToken": "0x060015e8",
+      "nativeAddress": "0x2682ed8",
+      "definitionAddress": "0x2682ed8",
+      "genericShared": false,
+      "nativeEnd": "0x26838fc",
+      "nativeSha256": "0b85d4923572c60c5c6e6521b2bf24e1a2a0e801e1babb21426fb8a4eb5d3b2a",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.String",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 298,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+        "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+      },
+      "exactAcceptedRowSha256": "5a01ce7a317cda51f6c8889c9832ed65c638a8ff72e41245914338d52e587be6",
+      "emittedMetadataToken": "0x060015e8",
+      "emittedSignature": "System.String PhysicsReplicaBench.ReplicaShadowCar::ProbeLine()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6b204c1877b1743b889295939333cb8df07326bc51750a5c5ed36632cefd0df4"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30196,
+          "exactRowSha256": "fb1ddd8fb70d2eb16fad3edd2a397b4f9506b88f301995a4b87e04d4dd857300",
+          "nativeAndStrictClean": false,
+          "problemCount": 0,
+          "strictDiagnosticCount": 4,
+          "emitError": null
+        },
+        {
+          "batch": 298,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+            "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+          },
+          "rowIndex": 30196,
+          "exactRowSha256": "5a01ce7a317cda51f6c8889c9832ed65c638a8ff72e41245914338d52e587be6",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30291,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaVehicleMassData",
+      "name": "Get",
+      "originalToken": "0x06001647",
+      "nativeAddress": "0x268f654",
+      "definitionAddress": "0x268f654",
+      "genericShared": false,
+      "nativeEnd": "0x2690028",
+      "nativeSha256": "aba0f298a83b3c792337371628262d08fa0b89807225f3fcabbb5c0756c948c7",
+      "isStatic": true,
+      "parameterTypes": [
+        "PhysicsReplicaBench.ReplicaBody",
+        "PhysicsReplicaBench.ReplicaWheel[]"
+      ],
+      "returnType": "PhysicsReplicaBench.ReplicaVehicleMassData/Entry",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "4a7d351ad9004e35b3df956cf657b6959603403974005984103651f65ecbdfb0",
+      "emittedMetadataToken": "0x06001648",
+      "emittedSignature": "PhysicsReplicaBench.ReplicaVehicleMassData/Entry PhysicsReplicaBench.ReplicaVehicleMassData::Get(PhysicsReplicaBench.ReplicaBody,PhysicsReplicaBench.ReplicaWheel[])",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 30291,
+          "exactRowSha256": "4a7d351ad9004e35b3df956cf657b6959603403974005984103651f65ecbdfb0",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30372,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "name": "BakePending",
+      "originalToken": "0x06001698",
+      "nativeAddress": "0x2696974",
+      "definitionAddress": "0x2696974",
+      "genericShared": false,
+      "nativeEnd": "0x26972d0",
+      "nativeSha256": "a5d9d2d2bd450961ba3847bb6cd3f93dd12db312234d3d37902a7a589df1a857",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "d3aba1116f38894d8a02fec2df837190f0778ffe02367033515a9942b8026a71",
+      "emittedMetadataToken": "0x06001698",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaWorldIndex::BakePending()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30372,
+          "exactRowSha256": "d3aba1116f38894d8a02fec2df837190f0778ffe02367033515a9942b8026a71",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30378,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "name": "Census",
+      "originalToken": "0x0600169e",
+      "nativeAddress": "0x2694fb0",
+      "definitionAddress": "0x2694fb0",
+      "genericShared": false,
+      "nativeEnd": "0x2695538",
+      "nativeSha256": "6d65bac0f46d67c287b865b9f634650dbd5e78610c5fa3f045e707123e0ad0ff",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "003b647f920fb3684a399a3e451be3cc39b28601336e342421b4301317e750bc",
+      "emittedMetadataToken": "0x0600169f",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaWorldIndex::Census()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 30378,
+          "exactRowSha256": "003b647f920fb3684a399a3e451be3cc39b28601336e342421b4301317e750bc",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30410,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": ".ctor",
+      "originalToken": "0x060016be",
+      "nativeAddress": "0x269adac",
+      "definitionAddress": "0x269adac",
+      "genericShared": false,
+      "nativeEnd": "0x269cb6c",
+      "nativeSha256": "146bdf42a8d8c0a8c12984f777fae856a8c0844ce67850b4d748ce2f5a6c309d",
+      "isStatic": false,
+      "parameterTypes": [
+        "PhysicsReplicaBench.ShadowChassisContacts",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "2433fb5f3e8dbca96f099c44d24b35b4d310c9b9f2ed70595efd762f665763d2",
+      "emittedMetadataToken": "0x060016be",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::.ctor(PhysicsReplicaBench.ShadowChassisContacts,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30410,
+          "exactRowSha256": "2433fb5f3e8dbca96f099c44d24b35b4d310c9b9f2ed70595efd762f665763d2",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30412,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "ResetEpisode",
+      "originalToken": "0x060016c0",
+      "nativeAddress": "0x269a380",
+      "definitionAddress": "0x269a380",
+      "genericShared": false,
+      "nativeEnd": "0x269a50c",
+      "nativeSha256": "5da2503c36402f0c8db177672b0772c5d3a2f28e79e974efadadfda872be6553",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "25047ac9b026a3047e4b28742711f67e423c78d59b36b4ef552cd3e4ec8375b6",
+      "emittedMetadataToken": "0x060016c0",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::ResetEpisode()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30412,
+          "exactRowSha256": "25047ac9b026a3047e4b28742711f67e423c78d59b36b4ef552cd3e4ec8375b6",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30419,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "Step",
+      "originalToken": "0x060016c7",
+      "nativeAddress": "0x269ea94",
+      "definitionAddress": "0x269ea94",
+      "genericShared": false,
+      "nativeEnd": "0x26a0034",
+      "nativeSha256": "4265dfdaa5c7d1f4519e4866338acf8f43b25dfeac1a4e683daf457b267bba75",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref PhysicsReplicaBench.BenchSimConfig",
+        "ref PhysicsReplicaBench.ShadowParams",
+        "ref PhysicsReplicaBench.ShadowObserved",
+        "ref PhysicsReplicaBench.BenchSimState",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "ref PhysicsReplicaBench.ShadowWheelHit",
+        "float",
+        "bool",
+        "int",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "14eba560860a5c67d66cb1d3f8085ea93e1a479e1ae0867a87109e7b23776c07",
+      "emittedMetadataToken": "0x060016c8",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::Step(PhysicsReplicaBench.BenchSimConfig&,PhysicsReplicaBench.ShadowParams&,PhysicsReplicaBench.ShadowObserved&,PhysicsReplicaBench.BenchSimState&,PhysicsReplicaBench.ShadowWheelHit&,PhysicsReplicaBench.ShadowWheelHit&,PhysicsReplicaBench.ShadowWheelHit&,PhysicsReplicaBench.ShadowWheelHit&,System.Single,System.Boolean,System.Int32,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "b19f34683c378db9a702e20949e4f626123d8f673b62705a5b7e1febb3301cff"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 30419,
+          "exactRowSha256": "14eba560860a5c67d66cb1d3f8085ea93e1a479e1ae0867a87109e7b23776c07",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30446,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "EnableExperimentalMeshPcm",
+      "originalToken": "0x060016e2",
+      "nativeAddress": "0x26a17e8",
+      "definitionAddress": "0x26a17e8",
+      "genericShared": false,
+      "nativeEnd": "0x26a2274",
+      "nativeSha256": "05e4071af5267d7ce1ff3e6e2ec8293e70c11f915fcbc5c6eceeeb252ac5390a",
+      "isStatic": false,
+      "parameterTypes": [
+        "System.Func<string, int, int, PhysicsReplicaBench.ShadowBurstContacts.MeshTopologyBake>"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "75ebea830676397506c48203055e6a46fe5a9b5a8ffa0ec6372afb76287ea955",
+      "emittedMetadataToken": "0x060016e2",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::EnableExperimentalMeshPcm(System.Func`4<System.String,System.Int32,System.Int32,PhysicsReplicaBench.ShadowBurstContacts/MeshTopologyBake>)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30446,
+          "exactRowSha256": "75ebea830676397506c48203055e6a46fe5a9b5a8ffa0ec6372afb76287ea955",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30546,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowChassisContacts",
+      "name": "AddMeshVertex",
+      "originalToken": "0x06001746",
+      "nativeAddress": "0x26b4674",
+      "definitionAddress": "0x26b4674",
+      "genericShared": false,
+      "nativeEnd": "0x26b4e04",
+      "nativeSha256": "30ec87b170a68235f56d075dec023ed8137077c2d9b38a4065d18f1ca57fa684",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Bounds"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "2f65f38b52ca94b6a1c6f91670ceef4b6193bcd04b44f14a31ab214ef3ba4ea1",
+      "emittedMetadataToken": "0x06001746",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowChassisContacts::AddMeshVertex(UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Bounds)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30546,
+          "exactRowSha256": "2f65f38b52ca94b6a1c6f91670ceef4b6193bcd04b44f14a31ab214ef3ba4ea1",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 30571,
+      "assembly": "Assembly-CSharp",
+      "declaringType": "PhysicsReplicaBench.ShadowChassisContacts",
+      "name": "ExtractCookedHull",
+      "originalToken": "0x0600175f",
+      "nativeAddress": "0x26a93c8",
+      "definitionAddress": "0x26a93c8",
+      "genericShared": false,
+      "nativeEnd": "0x26aa1c4",
+      "nativeSha256": "9e506b15c8280e417391309ca7515dc445311d2e00666248eca7eb487eea8562",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaMeshCollider",
+        "bool"
+      ],
+      "returnType": "UnityEngine.Vector3[]",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "1036344729939779773af2a2dc0ffa4eff21c40b4ec79b90a790be42db01ec2d",
+      "emittedMetadataToken": "0x0600175f",
+      "emittedSignature": "UnityEngine.Vector3[] PhysicsReplicaBench.ShadowChassisContacts::ExtractCookedHull(EnvKit.ReplicaMeshCollider,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 30571,
+          "exactRowSha256": "1036344729939779773af2a2dc0ffa4eff21c40b4ec79b90a790be42db01ec2d",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "Main227",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75573,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainContactFXLayer",
+      "name": "LateUpdate",
+      "originalToken": "0x06000042",
+      "nativeAddress": "0x280931c",
+      "definitionAddress": "0x280931c",
+      "genericShared": false,
+      "nativeEnd": "0x28095f4",
+      "nativeSha256": "33931c3982eefce9855b1b4ec838171fd95aef20b45beea2bba56ae408cfca3f",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "25d0412f8f3488e14a923b7ec049c0b0b5988d573d4cafe3e597a835e397427d",
+      "emittedMetadataToken": "0x06000042",
+      "emittedSignature": "System.Void EnvKit.TerrainContactFXLayer::LateUpdate()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75573,
+          "exactRowSha256": "25d0412f8f3488e14a923b7ec049c0b0b5988d573d4cafe3e597a835e397427d",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75581,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainCache",
+      "name": "Clear",
+      "originalToken": "0x0600004a",
+      "nativeAddress": "0x2809e94",
+      "definitionAddress": "0x2809e94",
+      "genericShared": false,
+      "nativeEnd": "0x280a0bc",
+      "nativeSha256": "08494fb4d4e68829a5069b7bbf04af34816b97193d5c71e2e7583c91ef210a45",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e3ea03104387606248339186171b93b439e246397b652e6ffb1ff4d5a55f1f47",
+      "emittedMetadataToken": "0x0600004a",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainCache::Clear()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75581,
+          "exactRowSha256": "e3ea03104387606248339186171b93b439e246397b652e6ffb1ff4d5a55f1f47",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75744,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainGenerator",
+      "name": "MergeIntoSingleMeshes",
+      "originalToken": "0x060000ed",
+      "nativeAddress": "0x28171bc",
+      "definitionAddress": "0x28171bc",
+      "genericShared": false,
+      "nativeEnd": "0x28187d4",
+      "nativeSha256": "fce74f74660c92e5321d8833b78c9678f51a498d86c6242087d8d389ade6e3e2",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "b41f8220afbf08f7631b8026ae7f4d7e9f257648312772bba519676026cd8364",
+      "emittedMetadataToken": "0x060000ed",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainGenerator::MergeIntoSingleMeshes()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75744,
+          "exactRowSha256": "b41f8220afbf08f7631b8026ae7f4d7e9f257648312772bba519676026cd8364",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75745,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainGenerator",
+      "name": "TryAdoptSingleMeshMergeFromCache",
+      "originalToken": "0x060000ee",
+      "nativeAddress": "0x2818d30",
+      "definitionAddress": "0x2818d30",
+      "genericShared": false,
+      "nativeEnd": "0x2818e54",
+      "nativeSha256": "26e806bbd1491620c6e9182f18f7fb04ffd4700ce50c8204e63c9a7a3e367a2a",
+      "isStatic": false,
+      "parameterTypes": [
+        "System.Collections.Generic.List<System.ValueTuple<UnityEngine.GameObject, EnvKit.ScattererShadowSource, bool>>",
+        "int"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "e9b9b3ecb56d986142abd6254b29767d2824a1807973d31ee9885526fe2985ae",
+      "emittedMetadataToken": "0x060000ee",
+      "emittedSignature": "System.Boolean EnvKit.GPUTerrainGenerator::TryAdoptSingleMeshMergeFromCache(System.Collections.Generic.List`1<System.ValueTuple`3<UnityEngine.GameObject,EnvKit.ScattererShadowSource,System.Boolean>>,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/EnvKit.dll",
+        "sha256": "0cd7034095946025b8b2a4e4f1ee3a7f1be9a0e0805bf105517ad55f8d84f3c2"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 75745,
+          "exactRowSha256": "e9b9b3ecb56d986142abd6254b29767d2824a1807973d31ee9885526fe2985ae",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75748,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainGenerator",
+      "name": "ComputeSingleMeshMergeCacheHash",
+      "originalToken": "0x060000f1",
+      "nativeAddress": "0x28187d4",
+      "definitionAddress": "0x28187d4",
+      "genericShared": false,
+      "nativeEnd": "0x2818d30",
+      "nativeSha256": "f745f1089bffc51d42e2d5b70b3fbca2e4d55c804c47981b9c3d78c44d1d0f92",
+      "isStatic": false,
+      "parameterTypes": [
+        "System.Collections.Generic.List<System.ValueTuple<UnityEngine.GameObject, EnvKit.ScattererShadowSource, bool>>"
+      ],
+      "returnType": "System.Int32",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "647fa2441f0e1a1ddb546ead1594aec5bc18cb4f41b9cd99b7f76487633154f7",
+      "emittedMetadataToken": "0x060000f1",
+      "emittedSignature": "System.Int32 EnvKit.GPUTerrainGenerator::ComputeSingleMeshMergeCacheHash(System.Collections.Generic.List`1<System.ValueTuple`3<UnityEngine.GameObject,EnvKit.ScattererShadowSource,System.Boolean>>)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75748,
+          "exactRowSha256": "647fa2441f0e1a1ddb546ead1594aec5bc18cb4f41b9cd99b7f76487633154f7",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75855,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainHeightPass",
+      "name": "AdoptCached",
+      "originalToken": "0x0600015c",
+      "nativeAddress": "0x2820138",
+      "definitionAddress": "0x2820138",
+      "genericShared": false,
+      "nativeEnd": "0x2820300",
+      "nativeSha256": "e99d87cb2c1c82272ac97abf0372665351992fc08efb5f19b12c6bbf38456885",
+      "isStatic": false,
+      "parameterTypes": [
+        "EnvKit.GPUTerrainHeightPassCache.Entry"
+      ],
+      "returnType": "System.Void",
+      "cohort": "legacyEmissionRefresh17",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 297,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+        "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+      },
+      "exactAcceptedRowSha256": "47ed81a9b9edde6f84e23bfd35ccb569e8405474d7316fe960ede7ff59fe83ce",
+      "emittedMetadataToken": "0x0600015d",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainHeightPass::AdoptCached(EnvKit.GPUTerrainHeightPassCache/Entry)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/EnvKit.dll",
+        "sha256": "0cd7034095946025b8b2a4e4f1ee3a7f1be9a0e0805bf105517ad55f8d84f3c2"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 297,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+            "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+          },
+          "rowIndex": 75855,
+          "exactRowSha256": "47ed81a9b9edde6f84e23bfd35ccb569e8405474d7316fe960ede7ff59fe83ce",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75862,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainHeightPass",
+      "name": "Render",
+      "originalToken": "0x06000163",
+      "nativeAddress": "0x2820ec8",
+      "definitionAddress": "0x2820ec8",
+      "genericShared": false,
+      "nativeEnd": "0x2821e38",
+      "nativeSha256": "e600b715049108b66db4b65f21c52cc28ab223cfeba689b0378cc28f4861fc10",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "d5ea69d47bdd3a999debf181a4f99c366f70056e5391d3d3f2c61a611622c0fc",
+      "emittedMetadataToken": "0x06000164",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainHeightPass::Render(UnityEngine.Vector3)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75862,
+          "exactRowSha256": "d5ea69d47bdd3a999debf181a4f99c366f70056e5391d3d3f2c61a611622c0fc",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75870,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainHoleStamp",
+      "name": "OnDrawGizmosSelected",
+      "originalToken": "0x0600016b",
+      "nativeAddress": "0x2822580",
+      "definitionAddress": "0x2822580",
+      "genericShared": false,
+      "nativeEnd": "0x282281c",
+      "nativeSha256": "995ba59b93ca6dae59146d2abcad27f274c3ed4688ee8a25e8462e68e1b7de79",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "57047ce873e0da9e6033da50e2d241681a264ab03a00c9e54c6ebbc5e1a19fb6",
+      "emittedMetadataToken": "0x0600016c",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainHoleStamp::OnDrawGizmosSelected()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75870,
+          "exactRowSha256": "57047ce873e0da9e6033da50e2d241681a264ab03a00c9e54c6ebbc5e1a19fb6",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75941,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainMeshSystem",
+      "name": "TryGetRenderSurfaceSampler",
+      "originalToken": "0x060001b2",
+      "nativeAddress": "0x282f3c4",
+      "definitionAddress": "0x282f3c4",
+      "genericShared": false,
+      "nativeEnd": "0x282f660",
+      "nativeSha256": "09fa15e8cff7b8be66ed960f90a32acc64ab423fd0bab6d14d4c6a7ac85306dc",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "EnvKit.GPUTerrainMeshSystem/RenderSurfaceSampler",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e5b6f66c6f0bd3f3f0c6f64dd6999ba2cc4726caddd4708c36e23c94479cbb71",
+      "emittedMetadataToken": "0x060001b3",
+      "emittedSignature": "EnvKit.GPUTerrainMeshSystem/RenderSurfaceSampler EnvKit.GPUTerrainMeshSystem::TryGetRenderSurfaceSampler()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75941,
+          "exactRowSha256": "e5b6f66c6f0bd3f3f0c6f64dd6999ba2cc4726caddd4708c36e23c94479cbb71",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75964,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainMeshSystem",
+      "name": "BuildVoxelVisualMesh",
+      "originalToken": "0x060001c9",
+      "nativeAddress": "0x28322b8",
+      "definitionAddress": "0x28322b8",
+      "genericShared": false,
+      "nativeEnd": "0x2832F68",
+      "nativeSha256": "427c5ba7d45cf6e0eb525a41bba91608fdad8de48172b71ae2868d99c427cfaf",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "c0f62c0f69b069494ea93cd03fadd4af72dac61c1edc9bdc7dbc328652676c3f",
+      "emittedMetadataToken": "0x060001ca",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainMeshSystem::BuildVoxelVisualMesh(System.Int32,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75964,
+          "exactRowSha256": "c0f62c0f69b069494ea93cd03fadd4af72dac61c1edc9bdc7dbc328652676c3f",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 75983,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainMeshSystem/VoxelEmitJob",
+      "name": "AddQuad",
+      "originalToken": "0x060001dc",
+      "nativeAddress": "0x2834984",
+      "definitionAddress": "0x2834984",
+      "genericShared": false,
+      "nativeEnd": "0x2834b7c",
+      "nativeSha256": "ec8affdc8358a06da38f5ef40a8b94a2cf2e64befb2325d8cfa00c5d35c728c9",
+      "isStatic": false,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "float",
+        "float",
+        "float",
+        "float"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "4c7edb7b61e3cf93651374236887a5a98c8c709058f548a4e49a2eae1a4acc98",
+      "emittedMetadataToken": "0x060001dd",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainMeshSystem/VoxelEmitJob::AddQuad(Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,System.Single,System.Single,System.Single,System.Single)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 75983,
+          "exactRowSha256": "4c7edb7b61e3cf93651374236887a5a98c8c709058f548a4e49a2eae1a4acc98",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76010,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainPathDashes",
+      "name": "Rebuild",
+      "originalToken": "0x060001f7",
+      "nativeAddress": "0x28372b8",
+      "definitionAddress": "0x28372b8",
+      "genericShared": false,
+      "nativeEnd": "0x283886c",
+      "nativeSha256": "91604628607ef398275aac66cd5baa6f205970265a1c212159a7083b182e48d4",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "a7f7d9e8173333c09bfbf633da9e131bf8ef5f397bad2298c7bc215f19d08ff6",
+      "emittedMetadataToken": "0x060001f8",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainPathDashes::Rebuild()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76010,
+          "exactRowSha256": "a7f7d9e8173333c09bfbf633da9e131bf8ef5f397bad2298c7bc215f19d08ff6",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76018,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainPathDashes",
+      "name": "EmitStopLine",
+      "originalToken": "0x060001ff",
+      "nativeAddress": "0x2839d50",
+      "definitionAddress": "0x2839d50",
+      "genericShared": false,
+      "nativeEnd": "0x283aa30",
+      "nativeSha256": "a542d59712dc66a0f1fe8344dc2d8d3a8a28690a667707a9fab3727afe598e95",
+      "isStatic": false,
+      "parameterTypes": [
+        "EnvKit.VertexPath",
+        "float",
+        "UnityEngine.Matrix4x4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "6d2434fdfc94e0a66154c21330679859f74865a08d0073be041a90d416667287",
+      "emittedMetadataToken": "0x06000200",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainPathDashes::EmitStopLine(EnvKit.VertexPath,System.Single,UnityEngine.Matrix4x4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76018,
+          "exactRowSha256": "6d2434fdfc94e0a66154c21330679859f74865a08d0073be041a90d416667287",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76022,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainPathDashes",
+      "name": "EmitDotRun",
+      "originalToken": "0x06000203",
+      "nativeAddress": "0x283b40c",
+      "definitionAddress": "0x283b40c",
+      "genericShared": false,
+      "nativeEnd": "0x283c490",
+      "nativeSha256": "cf2dd77acd50a1dc783ad65d97f98a7634d4e58cd51c2802822d57694d49d9cf",
+      "isStatic": false,
+      "parameterTypes": [
+        "EnvKit.VertexPath",
+        "float",
+        "float",
+        "int",
+        "UnityEngine.Matrix4x4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "d313377facb0b8ed5f604810d96b02ec047a4fa0e9f1d74a5176f3a412784116",
+      "emittedMetadataToken": "0x06000204",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainPathDashes::EmitDotRun(EnvKit.VertexPath,System.Single,System.Single,System.Int32,UnityEngine.Matrix4x4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76022,
+          "exactRowSha256": "d313377facb0b8ed5f604810d96b02ec047a4fa0e9f1d74a5176f3a412784116",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76087,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainRendererCombiner",
+      "name": "CombineNow",
+      "originalToken": "0x06000244",
+      "nativeAddress": "0x28432b0",
+      "definitionAddress": "0x28432b0",
+      "genericShared": false,
+      "nativeEnd": "0x28440f0",
+      "nativeSha256": "aee7fe2ff4f79534ce183bb1b6a2f94029ca6b53daf47e84f0b85404df0ebf42",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "84a27912ea003e0bd60897132a33b0c0bdbc48dfc90a5fdb4b1c85baa5417931",
+      "emittedMetadataToken": "0x06000246",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainRendererCombiner::CombineNow()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76087,
+          "exactRowSha256": "84a27912ea003e0bd60897132a33b0c0bdbc48dfc90a5fdb4b1c85baa5417931",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76093,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.GPUTerrainRendererCombiner",
+      "name": "BuildMaterialPreservingMesh",
+      "originalToken": "0x0600024a",
+      "nativeAddress": "0x2844bb4",
+      "definitionAddress": "0x2844bb4",
+      "genericShared": false,
+      "nativeEnd": "0x284532c",
+      "nativeSha256": "6ed590e23ea462171bf606ca5cdb0a99de5b1224c0a8c4cff32f19e8098ca01e",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "System.Collections.Generic.List<EnvKit.GPUTerrainRendererCombiner.MaterialCombineGroup>"
+      ],
+      "returnType": "UnityEngine.Material[]",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "945a3fa566400143e68ece78dd8183bd1b81928f87a349ceaa81a059df80410a",
+      "emittedMetadataToken": "0x0600024c",
+      "emittedSignature": "UnityEngine.Material[] EnvKit.GPUTerrainRendererCombiner::BuildMaterialPreservingMesh(UnityEngine.Mesh,System.Collections.Generic.List`1<EnvKit.GPUTerrainRendererCombiner/MaterialCombineGroup>)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76093,
+          "exactRowSha256": "945a3fa566400143e68ece78dd8183bd1b81928f87a349ceaa81a059df80410a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76179,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MeshVoxelizer",
+      "name": "Voxelize",
+      "originalToken": "0x060002a0",
+      "nativeAddress": "0x284add0",
+      "definitionAddress": "0x284add0",
+      "genericShared": false,
+      "nativeEnd": "0x284bd7c",
+      "nativeSha256": "7287285334ab1f53a00098b9a514edbf1c87c0171b33cff4eb704650b742fb1a",
+      "isStatic": true,
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "float",
+        "int",
+        "bool",
+        "float"
+      ],
+      "returnType": "UnityEngine.Mesh",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "ba6ad4e81232e79f866b0c5f1c9f2ca304a746adf646bd8f03e772b9ced63b4d",
+      "emittedMetadataToken": "0x060002a3",
+      "emittedSignature": "UnityEngine.Mesh EnvKit.MeshVoxelizer::Voxelize(UnityEngine.Mesh,System.Single,System.Int32,System.Boolean,System.Single)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76179,
+          "exactRowSha256": "ba6ad4e81232e79f866b0c5f1c9f2ca304a746adf646bd8f03e772b9ced63b4d",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76184,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "ResolveOccupancy",
+      "originalToken": "0x060002a5",
+      "nativeAddress": "0x284befc",
+      "definitionAddress": "0x284befc",
+      "genericShared": false,
+      "nativeEnd": "0x284c4bc",
+      "nativeSha256": "295e2e3be3c91ae57a4d9759566fb50ea416aae4d35f57f5305527d01e4f365c",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "f64fb3579271d48145d42cfdcd538fbef8b6e7b9593ef3f2bc670c18f49ba43a",
+      "emittedMetadataToken": "0x060002a8",
+      "emittedSignature": "System.Void EnvKit.MeshVoxelizer/VoxelizeJob::ResolveOccupancy()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76184,
+          "exactRowSha256": "f64fb3579271d48145d42cfdcd538fbef8b6e7b9593ef3f2bc670c18f49ba43a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76187,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "AddQuad",
+      "originalToken": "0x060002a8",
+      "nativeAddress": "0x284c9e4",
+      "definitionAddress": "0x284c9e4",
+      "genericShared": false,
+      "nativeEnd": "0x284cd7c",
+      "nativeSha256": "780977b232a8aea900d927b991799ae8d7520cbf2fdfbe96f7b2534ba2100ae2",
+      "isStatic": false,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float4",
+        "byte"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "d0f139bb7a8e82ae3807eb826ff807b90f73f36462a7f7e4dce7ba5eb01709de",
+      "emittedMetadataToken": "0x060002ab",
+      "emittedSignature": "System.Void EnvKit.MeshVoxelizer/VoxelizeJob::AddQuad(Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float3,Unity.Mathematics.float4,System.Byte)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76187,
+          "exactRowSha256": "d0f139bb7a8e82ae3807eb826ff807b90f73f36462a7f7e4dce7ba5eb01709de",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76188,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MeshVoxelizer/VoxelizeJob",
+      "name": "Execute",
+      "originalToken": "0x060002a9",
+      "nativeAddress": "0x284cd7c",
+      "definitionAddress": "0x284cd7c",
+      "genericShared": false,
+      "nativeEnd": "0x284de98",
+      "nativeSha256": "891935a019f39e183907cdcdc995736717141b3b23ceaf495ec477b174743b20",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "a23bbb73914105782d2d99be0afab726b8e7a6d28e8ac813605d4c75e44b72e9",
+      "emittedMetadataToken": "0x060002ac",
+      "emittedSignature": "System.Void EnvKit.MeshVoxelizer/VoxelizeJob::Execute()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76188,
+          "exactRowSha256": "a23bbb73914105782d2d99be0afab726b8e7a6d28e8ac813605d4c75e44b72e9",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76213,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MoonCraterErosion",
+      "name": "BakeDistantBackground",
+      "originalToken": "0x060002c2",
+      "nativeAddress": "0x2850fc0",
+      "definitionAddress": "0x2850fc0",
+      "genericShared": false,
+      "nativeEnd": "0x28512f4",
+      "nativeSha256": "6df9631930d97c8124b71a6b932e387cadc3044f239b54f4d7916c4cd52129a8",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.RenderTexture",
+        "UnityEngine.RenderTexture",
+        "int",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "09777b4374dfbdc18fcc9bf13019f770bec48b0909bc7841559be377f3a18a2c",
+      "emittedMetadataToken": "0x060002c5",
+      "emittedSignature": "System.Void EnvKit.MoonCraterErosion::BakeDistantBackground(UnityEngine.RenderTexture,UnityEngine.RenderTexture,System.Int32,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76213,
+          "exactRowSha256": "09777b4374dfbdc18fcc9bf13019f770bec48b0909bc7841559be377f3a18a2c",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76219,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.MoonCraterErosion",
+      "name": "SelectTile",
+      "originalToken": "0x060002c8",
+      "nativeAddress": "0x2851798",
+      "definitionAddress": "0x2851798",
+      "genericShared": false,
+      "nativeEnd": "0x28518ec",
+      "nativeSha256": "1016e2d800777adee5760713aefeb97d140d9215bfb4212f0f3b3f1a78882a8a",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "717b460f52b1ae9b96b2fde40eee721228bbddb9c7d60ffd1660a0fbd8b31b3d",
+      "emittedMetadataToken": "0x060002cb",
+      "emittedSignature": "System.Void EnvKit.MoonCraterErosion::SelectTile(UnityEngine.Vector3,System.Boolean)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76219,
+          "exactRowSha256": "717b460f52b1ae9b96b2fde40eee721228bbddb9c7d60ffd1660a0fbd8b31b3d",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76253,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "BodySmearMatrix",
+      "originalToken": "0x060002ea",
+      "nativeAddress": "0x2854e14",
+      "definitionAddress": "0x2854e14",
+      "genericShared": false,
+      "nativeEnd": "0x28552b0",
+      "nativeSha256": "9d0c895b753cfc76c09df8fa8d918cf90063863d9d6c911dda70918bd9afcccc",
+      "isStatic": true,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Quaternion",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3"
+      ],
+      "returnType": "UnityEngine.Matrix4x4",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "5e01cdc4a81f0c63337889b191e5aa0dee0119f0aea2a7bd9bf15462707d35ce",
+      "emittedMetadataToken": "0x060002ed",
+      "emittedSignature": "UnityEngine.Matrix4x4 EnvKit.SnowTerrainNormalBake::BodySmearMatrix(UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Quaternion,UnityEngine.Vector3,UnityEngine.Vector3)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76253,
+          "exactRowSha256": "5e01cdc4a81f0c63337889b191e5aa0dee0119f0aea2a7bd9bf15462707d35ce",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76263,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "AddBodyMeshPose",
+      "originalToken": "0x060002f4",
+      "nativeAddress": "0x285782c",
+      "definitionAddress": "0x285782c",
+      "genericShared": false,
+      "nativeEnd": "0x28581b4",
+      "nativeSha256": "17d286ad09b20eabfce1f696872bde327bed21cf120beb41d365297d0b940d19",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Matrix4x4",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector2",
+        "UnityEngine.Vector2",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "726056f3583083159f7d6aaa931e669c711870d47e48c7d6d7b50c20108be909",
+      "emittedMetadataToken": "0x060002f7",
+      "emittedSignature": "System.Void EnvKit.SnowTerrainNormalBake::AddBodyMeshPose(UnityEngine.Matrix4x4,UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Vector2,UnityEngine.Vector2,UnityEngine.Vector4,UnityEngine.Vector4,UnityEngine.Vector4,UnityEngine.Vector4,UnityEngine.Vector4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76263,
+          "exactRowSha256": "726056f3583083159f7d6aaa931e669c711870d47e48c7d6d7b50c20108be909",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76276,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "UpdateSnowCache",
+      "originalToken": "0x06000301",
+      "nativeAddress": "0x285b42c",
+      "definitionAddress": "0x285b42c",
+      "genericShared": false,
+      "nativeEnd": "0x285bb3c",
+      "nativeSha256": "42b572b161f8c321f1abc02ff931933cf210279adbc87ceef01ce98ebaf987d0",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Material",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Texture",
+        "UnityEngine.Texture"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "20f9eaa80ee2b1ed7eb563666376df799167ac9d0ef27833fea87dc606b34e9a",
+      "emittedMetadataToken": "0x06000304",
+      "emittedSignature": "System.Boolean EnvKit.SnowTerrainNormalBake::UpdateSnowCache(UnityEngine.Material,UnityEngine.Vector4,UnityEngine.Vector4,UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Texture,UnityEngine.Texture)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76276,
+          "exactRowSha256": "20f9eaa80ee2b1ed7eb563666376df799167ac9d0ef27833fea87dc606b34e9a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76312,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "DrawTracks",
+      "originalToken": "0x06000325",
+      "nativeAddress": "0x285f4dc",
+      "definitionAddress": "0x285f4dc",
+      "genericShared": false,
+      "nativeEnd": "0x28605b0",
+      "nativeSha256": "7721b700ba9600fbc985ebe4caccf3b2fa84cf064de46ef54ef5803df981902d",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector4",
+        "UnityEngine.Vector4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 296,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/report.json",
+        "sha256": "47bd21bf8a29bf48ff5b4a4bbe664abda4dfa107cb43770d009c276bb88a2428"
+      },
+      "exactAcceptedRowSha256": "6910a97dd3ecada669d514b6ce405befba4dfb8a8cd15de1353041019ae2c80b",
+      "emittedMetadataToken": "0x06000325",
+      "emittedSignature": "System.Void EnvKit.SnowTerrainNormalBake::DrawTracks(UnityEngine.Vector4,UnityEngine.Vector4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/assemblies/EnvKit.dll",
+        "sha256": "9e3514e6a64e7d454fe60bf1096472e36bf6edafc8f1a4bf721b49927f61531a"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76312,
+          "exactRowSha256": "71ce7bc9dc8546ca82790f663e07b3fdfe9c27cc5387e09372384e95590c2f88",
+          "nativeAndStrictClean": false,
+          "problemCount": 1,
+          "strictDiagnosticCount": 1,
+          "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)"
+        },
+        {
+          "batch": 296,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/native/report.json",
+            "sha256": "47bd21bf8a29bf48ff5b4a4bbe664abda4dfa107cb43770d009c276bb88a2428"
+          },
+          "rowIndex": 76312,
+          "exactRowSha256": "6910a97dd3ecada669d514b6ce405befba4dfb8a8cd15de1353041019ae2c80b",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76334,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "OnCameraPreRender",
+      "originalToken": "0x0600033b",
+      "nativeAddress": "0x286173c",
+      "definitionAddress": "0x286173c",
+      "genericShared": false,
+      "nativeEnd": "0x28629b4",
+      "nativeSha256": "1584eb686d79683d3d8ebb7ddf58812359fe5b1491aac5dd71564acd8d275ff6",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Camera"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "c0f5a5a7d8b9b6d178056a0fe2de4b327a99ee772c53dd44d182addbb048e44f",
+      "emittedMetadataToken": "0x0600033e",
+      "emittedSignature": "System.Void EnvKit.SnowTerrainNormalBake::OnCameraPreRender(UnityEngine.Camera)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76334,
+          "exactRowSha256": "c0f5a5a7d8b9b6d178056a0fe2de4b327a99ee772c53dd44d182addbb048e44f",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76349,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake",
+      "name": "<SandDepth>g__Zone|134_1",
+      "originalToken": "0x0600034a",
+      "nativeAddress": "0x285cf08",
+      "definitionAddress": "0x285cf08",
+      "genericShared": false,
+      "nativeEnd": "0x285cfcc",
+      "nativeSha256": "2941bdb42cb52424b31a22e7e853fb6e4ae221f0316af37cfbab77639f45885c",
+      "isStatic": true,
+      "parameterTypes": [
+        "UnityEngine.Vector4",
+        "ref EnvKit.SnowTerrainNormalBake.<>c__DisplayClass134_0"
+      ],
+      "returnType": "System.Single",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "85205ec079a4f91b319bd073ab9668c7f943e8aa03c2538447ad6640d1720ef4",
+      "emittedMetadataToken": "0x0600034d",
+      "emittedSignature": "System.Single EnvKit.SnowTerrainNormalBake::<SandDepth>g__Zone|134_1(UnityEngine.Vector4,EnvKit.SnowTerrainNormalBake/<>c__DisplayClass134_0&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76349,
+          "exactRowSha256": "85205ec079a4f91b319bd073ab9668c7f943e8aa03c2538447ad6640d1720ef4",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76354,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.SnowTerrainNormalBake/BodyProxyScratch",
+      "name": "SetVertices",
+      "originalToken": "0x0600034f",
+      "nativeAddress": "0x2864a28",
+      "definitionAddress": "0x2864a28",
+      "genericShared": false,
+      "nativeEnd": "0x2864e44",
+      "nativeSha256": "8261f71a027f22de4fac8437551b0a3f4456199f3c29ed15d5a655176230bd14",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "float",
+        "UnityEngine.Matrix4x4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "0943633d95b2d6eadb2fee091581ab756cbe16f4ca1030c6e136362f40ec8d6a",
+      "emittedMetadataToken": "0x06000352",
+      "emittedSignature": "System.Void EnvKit.SnowTerrainNormalBake/BodyProxyScratch::SetVertices(UnityEngine.Vector3,System.Single,UnityEngine.Matrix4x4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76354,
+          "exactRowSha256": "0943633d95b2d6eadb2fee091581ab756cbe16f4ca1030c6e136362f40ec8d6a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76367,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainHoleField",
+      "name": "Build",
+      "originalToken": "0x0600035c",
+      "nativeAddress": "0x2865ca4",
+      "definitionAddress": "0x2865ca4",
+      "genericShared": false,
+      "nativeEnd": "0x28664d0",
+      "nativeSha256": "d816bc2c0a63211de20bd9c0413cb0eaab52fbc8d1bdab06d86a3bd3303177c9",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.GPUTerrainGenerator"
+      ],
+      "returnType": "EnvKit.TerrainHoleField",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "6a926f3f7169c5098acc33162f11bad00ae694531aba05b10952f181aef94991",
+      "emittedMetadataToken": "0x0600035f",
+      "emittedSignature": "EnvKit.TerrainHoleField EnvKit.TerrainHoleField::Build(EnvKit.GPUTerrainGenerator)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76367,
+          "exactRowSha256": "6a926f3f7169c5098acc33162f11bad00ae694531aba05b10952f181aef94991",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76372,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainHoleGeometry",
+      "name": "Cut",
+      "originalToken": "0x06000361",
+      "nativeAddress": "0x28667c8",
+      "definitionAddress": "0x28667c8",
+      "genericShared": false,
+      "nativeEnd": "0x2867d38",
+      "nativeSha256": "5cab88129715e9fa36c229fe6235fea86cf04df0fe75e8ab69ee7418c0674b03",
+      "isStatic": true,
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "UnityEngine.Vector3[]",
+        "int",
+        "int",
+        "UnityEngine.Matrix4x4",
+        "EnvKit.TerrainHoleField",
+        "int"
+      ],
+      "returnType": "EnvKit.TerrainHoleGeometry/Result",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "cef4289d352a3424bc1f3db08b815578a9a34b4c2b1f1d72284a28d50194191a",
+      "emittedMetadataToken": "0x06000364",
+      "emittedSignature": "EnvKit.TerrainHoleGeometry/Result EnvKit.TerrainHoleGeometry::Cut(UnityEngine.Mesh,UnityEngine.Vector3[],System.Int32,System.Int32,UnityEngine.Matrix4x4,EnvKit.TerrainHoleField,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76372,
+          "exactRowSha256": "cef4289d352a3424bc1f3db08b815578a9a34b4c2b1f1d72284a28d50194191a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76384,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainTriangleSampler",
+      "name": "X",
+      "originalToken": "0x0600036d",
+      "nativeAddress": "0x2868f68",
+      "definitionAddress": "0x2868f68",
+      "genericShared": false,
+      "nativeEnd": "0x2868fc4",
+      "nativeSha256": "fd56186c1c92cea2e512f440d67c76ec430b9f9dc01b1d95a912fff641a11010",
+      "isStatic": false,
+      "parameterTypes": [
+        "float"
+      ],
+      "returnType": "System.Int32",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "3f05105e9173129c9eb0607ac7a1563fc3f3efe25ab15b2fbb5817416ece4b19",
+      "emittedMetadataToken": "0x06000370",
+      "emittedSignature": "System.Int32 EnvKit.TerrainTriangleSampler::X(System.Single)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76384,
+          "exactRowSha256": "3f05105e9173129c9eb0607ac7a1563fc3f3efe25ab15b2fbb5817416ece4b19",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76385,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainTriangleSampler",
+      "name": "Z",
+      "originalToken": "0x0600036e",
+      "nativeAddress": "0x2868fc4",
+      "definitionAddress": "0x2868fc4",
+      "genericShared": false,
+      "nativeEnd": "0x2869020",
+      "nativeSha256": "6831f5fdb0f4ed44402ce36d1ac3825c5960514d88f2646e05c245f183c1e9c3",
+      "isStatic": false,
+      "parameterTypes": [
+        "float"
+      ],
+      "returnType": "System.Int32",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e9d991062f6ccc68ba792ed3a9bba1e6cdf65ccca2cb811026370bd9f98db34b",
+      "emittedMetadataToken": "0x06000371",
+      "emittedSignature": "System.Int32 EnvKit.TerrainTriangleSampler::Z(System.Single)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76385,
+          "exactRowSha256": "e9d991062f6ccc68ba792ed3a9bba1e6cdf65ccca2cb811026370bd9f98db34b",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76386,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainTriangleSampler",
+      "name": ".ctor",
+      "originalToken": "0x0600036f",
+      "nativeAddress": "0x2869020",
+      "definitionAddress": "0x2869020",
+      "genericShared": false,
+      "nativeEnd": "0x28696f4",
+      "nativeSha256": "2371be32f81aac769b7e6fb0f6018b7b7756317b70462ef361802ca9a9186ce2",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Mesh",
+        "UnityEngine.Matrix4x4"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "8c74bcc81434ab0bae2b36bd1f0aa78db3d529043b52a8645c4b6180e49d359b",
+      "emittedMetadataToken": "0x06000372",
+      "emittedSignature": "System.Void EnvKit.TerrainTriangleSampler::.ctor(UnityEngine.Mesh,UnityEngine.Matrix4x4)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76386,
+          "exactRowSha256": "8c74bcc81434ab0bae2b36bd1f0aa78db3d529043b52a8645c4b6180e49d359b",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76387,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.TerrainTriangleSampler",
+      "name": "Sample",
+      "originalToken": "0x06000370",
+      "nativeAddress": "0x28696f4",
+      "definitionAddress": "0x28696f4",
+      "genericShared": false,
+      "nativeEnd": "0x2869c60",
+      "nativeSha256": "d6be98ac7fa8ae237996901ad33e36559dbbe397e7d4d241291c211a1671c393",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "ref float",
+        "ref UnityEngine.Vector3"
+      ],
+      "returnType": "System.Boolean",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "99fefcaeeb6785bef0ed9bfd03a6083396adbebf612e952bdacb9dc137f2443a",
+      "emittedMetadataToken": "0x06000373",
+      "emittedSignature": "System.Boolean EnvKit.TerrainTriangleSampler::Sample(UnityEngine.Vector3,System.Single&,UnityEngine.Vector3&)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76387,
+          "exactRowSha256": "99fefcaeeb6785bef0ed9bfd03a6083396adbebf612e952bdacb9dc137f2443a",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76512,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.PathCreatorData",
+      "name": "HandlePathRemovedForWelds",
+      "originalToken": "0x060003ed",
+      "nativeAddress": "0x2872ef4",
+      "definitionAddress": "0x2872ef4",
+      "genericShared": false,
+      "nativeEnd": "0x2873178",
+      "nativeSha256": "ad2c7fc6682fcd59e829fa836c73eb8a3d16d8e2d294223c2745b8bfc614a8a7",
+      "isStatic": false,
+      "parameterTypes": [
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "e646e37eae9ed40cd9a18f7e4d047b38d21f26070c0a03a24f1c272d4a4b0aea",
+      "emittedMetadataToken": "0x060003f0",
+      "emittedSignature": "System.Void EnvKit.PathCreatorData::HandlePathRemovedForWelds(System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76512,
+          "exactRowSha256": "e646e37eae9ed40cd9a18f7e4d047b38d21f26070c0a03a24f1c272d4a4b0aea",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76530,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.PathTerrainLoops",
+      "name": "Flatten",
+      "originalToken": "0x060003ff",
+      "nativeAddress": "0x28756dc",
+      "definitionAddress": "0x28756dc",
+      "genericShared": false,
+      "nativeEnd": "0x28759d4",
+      "nativeSha256": "581ea782be07545b44744cd7d97aaa60c85963117898986cd38781713b5d1d91",
+      "isStatic": true,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "float",
+        "float",
+        "System.Collections.Generic.List<EnvKit.PathTerrainLoops.Sample>",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "d4655ffac51e2af2df15c80395ed96c26f1dd4b46703ac090d2245348c76ac97",
+      "emittedMetadataToken": "0x06000402",
+      "emittedSignature": "System.Void EnvKit.PathTerrainLoops::Flatten(UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Vector3,System.Single,System.Single,System.Collections.Generic.List`1<EnvKit.PathTerrainLoops/Sample>,System.Int32)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76530,
+          "exactRowSha256": "d4655ffac51e2af2df15c80395ed96c26f1dd4b46703ac090d2245348c76ac97",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76599,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.ReplicaCapsuleCollider",
+      "name": "CapsuleBounds",
+      "originalToken": "0x06000444",
+      "nativeAddress": "0x287b54c",
+      "definitionAddress": "0x287b54c",
+      "genericShared": false,
+      "nativeEnd": "0x287b67c",
+      "nativeSha256": "8dc92f801bc0929a2eedda2caadc99982f437a286cd5f45b233b38e9da78e623",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "UnityEngine.Bounds",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "5a1f24408a192d7eb2257d3fcb30d2610d969ada38dc7e68aec8d6d0f59006c0",
+      "emittedMetadataToken": "0x06000447",
+      "emittedSignature": "UnityEngine.Bounds EnvKit.ReplicaCapsuleCollider::CapsuleBounds()",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76599,
+          "exactRowSha256": "5a1f24408a192d7eb2257d3fcb30d2610d969ada38dc7e68aec8d6d0f59006c0",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    },
+    {
+      "index": 76710,
+      "assembly": "EnvKit",
+      "declaringType": "EnvKit.Utility.MathUtility",
+      "name": "ConstrainPosRot",
+      "originalToken": "0x060004b3",
+      "nativeAddress": "0x287f698",
+      "definitionAddress": "0x287f698",
+      "genericShared": false,
+      "nativeEnd": "0x287f814",
+      "nativeSha256": "8a345b661e67c23d9019299fc5918d9b0a0c7ffac4b95e6c7bfce4c0bb7fe37c",
+      "isStatic": true,
+      "parameterTypes": [
+        "ref UnityEngine.Vector3",
+        "ref UnityEngine.Quaternion",
+        "EnvKit.PathSpace"
+      ],
+      "returnType": "System.Void",
+      "cohort": "original63",
+      "nativeAndStrictClean": true,
+      "latestAcceptedBatch": 294,
+      "latestAcceptedReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+        "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+      },
+      "exactAcceptedRowSha256": "3c109e3f87f8e6629c2366debd268e088914ed513e1ea2736eb74c303c17bf28",
+      "emittedMetadataToken": "0x060004b6",
+      "emittedSignature": "System.Void EnvKit.Utility.MathUtility::ConstrainPosRot(UnityEngine.Vector3&,UnityEngine.Quaternion&,EnvKit.PathSpace)",
+      "outputAssembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/assemblies/EnvKit.dll",
+        "sha256": "a80431aa9f5ac846ac52a55ad84aef465a75f8ee06176fea7d20118b8db17509"
+      },
+      "evidenceHistory": [
+        {
+          "batch": 294,
+          "report": {
+            "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/report.json",
+            "sha256": "7610a38aa9ff4b275cfeb9f093a869898883ce81737955c0e9a1135c215e1010"
+          },
+          "rowIndex": 76710,
+          "exactRowSha256": "3c109e3f87f8e6629c2366debd268e088914ed513e1ea2736eb74c303c17bf28",
+          "nativeAndStrictClean": true,
+          "problemCount": 0,
+          "strictDiagnosticCount": 0,
+          "emitError": null
+        }
+      ],
+      "sourceRefreshMembership": "EnvKit50",
+      "sourceIntegrationAcceptanceInferred": false
+    }
+  ],
+  "sourceCoverage": {
+    "assessment": "Existing censuses and selections only; no new managed scanner/compiler/recovery executed.",
+    "mainNoteLedger": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/analysis/main-source-coverage292/completion/complete-note-ledger.json",
+      "sha256": "63d71aaaa18b48f492452d535b6bad0c48f15c9d6e06391b3f417e99bb36e542"
+    },
+    "mainRuntimePlan": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/runtime-plan.json",
+      "sha256": "f687f66ed46f24ef241a2bb99f4821f8fb98a14408260ac67fe999ea46a8393e"
+    },
+    "main263Partition": {
+      "Main227": 227,
+      "prior35": 35,
+      "authorizedSdkExclusions": [
+        28884
+      ],
+      "uncoveredOriginalNoteMethods": [],
+      "overlap": []
+    },
+    "mainBeforeAstCensus": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r3-main212/source/final/marker-census-before.json",
+      "sha256": "ee168ea1f78f4932d52dc923dd2c4c671450c23ac613658cb2a26837b61fa574"
+    },
+    "mainAfterAstCensus": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r3-main212/source/final/marker-census-after.json",
+      "sha256": "c2ab582238a47d215381ad85c6d0c2bf831ebc60e92d310132d28bb937a76171"
+    },
+    "mainAstScope": "The31 frozen owner files in this source batch; not all gameplay execution paths.",
+    "mainAfterMarkerMethodGroups": 94,
+    "mainProjectionRejectedKnownGroups": 78,
+    "mainOldStrictRefreshGroups": 15,
+    "mainAuthorizedSdkGroups": 1,
+    "mainAfterNoteLessGroups": 0,
+    "mainAfterFrameIdentifiers": 0,
+    "mainEmptySelectedIndexGroupMapping": [
+      {
+        "index": 28411,
+        "owner": "global::Extensions._c__DisplayClass52_0<T>",
+        "method": "HasSameElementsAs_b__0",
+        "markerCalls": 9,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 28413,
+        "owner": "global::Extensions._c__DisplayClass53_0<T>",
+        "method": "RemoveDuplicates_b__0",
+        "markerCalls": 9,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 28884,
+        "owner": "global::Heseri.Ads.AdLoadTelemetry",
+        "method": "AddErrorFields",
+        "markerCalls": 6,
+        "censusSelectedIndicesEmptyBecause": "authorized SDK exclusion"
+      },
+      {
+        "index": 29634,
+        "owner": "global::PhysicsReplicaBench.ReplicaGjk",
+        "method": "InternalExtents",
+        "markerCalls": 15,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 29995,
+        "owner": "global::PhysicsReplicaBench.ReplicaNPCCar.Fleet.FleetSnapshotJob",
+        "method": "Execute",
+        "markerCalls": 4,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30196,
+        "owner": "global::PhysicsReplicaBench.ReplicaShadowCar",
+        "method": "ProbeLine",
+        "markerCalls": 4,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 29489,
+        "owner": "global::PhysicsReplicaBench.ReplicaTerrainQueries.PreparedVerticalStrip",
+        "method": "Raycast",
+        "markerCalls": 5,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30372,
+        "owner": "global::PhysicsReplicaBench.ReplicaWorldIndex",
+        "method": "BakePending",
+        "markerCalls": 3,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30410,
+        "owner": "global::PhysicsReplicaBench.ShadowBurstContacts",
+        "method": ".ctor",
+        "markerCalls": 3,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30412,
+        "owner": "global::PhysicsReplicaBench.ShadowBurstContacts",
+        "method": "ResetEpisode",
+        "markerCalls": 2,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30446,
+        "owner": "global::PhysicsReplicaBench.ShadowBurstContacts",
+        "method": "EnableExperimentalMeshPcm",
+        "markerCalls": 6,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30546,
+        "owner": "global::PhysicsReplicaBench.ShadowChassisContacts",
+        "method": "AddMeshVertex",
+        "markerCalls": 7,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 30571,
+        "owner": "global::PhysicsReplicaBench.ShadowChassisContacts",
+        "method": "ExtractCookedHull",
+        "markerCalls": 8,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 29690,
+        "owner": "global::PhysicsReplicaBench.ShadowStepJob",
+        "method": "GenerateMeshPcm",
+        "markerCalls": 6,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 29715,
+        "owner": "global::PhysicsReplicaBench.ShadowStepJob",
+        "method": "RestoreStaticMeshContacts",
+        "markerCalls": 3,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      },
+      {
+        "index": 29784,
+        "owner": "global::PhysicsReplicaBench.ShadowStepJob",
+        "method": "AddMeshVertex",
+        "markerCalls": 1,
+        "censusSelectedIndicesEmptyBecause": "excluded old strict render; not one of selected212"
+      }
+    ],
+    "mainOldStrictReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/receipt.json",
+      "sha256": "071fe427360708ceeb11c51eb97aad5cd526509937a62d5fdf1774a2b4676254"
+    },
+    "mainMarkerGroupsOutsideRegisteredSelections": [],
+    "env77PlaceholderCensus": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-batch290/bad-body-map292/all77-placeholder-census.json",
+      "sha256": "5fbfb27a83b6757f052acf38142380b92da7c2c8643c04e11c8ccbbc9a520226"
+    },
+    "env50OriginalIdentitySelection": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-refresh293/frozen-scope.json",
+      "sha256": "a82e2cc77fc69c865d72f35ff7c65fd504ef9d106437b3b728bdbca030041007"
+    },
+    "env77NoteMethods": 46,
+    "env77NoteMethodsOutsideEnv50": [],
+    "envNonMarkerBadBodyIndicesOutsideEnv50": [],
+    "envOrphanOpaqueMethodsInExistingCensus": 0,
+    "envExistingCensusUnknownCalls": 0,
+    "envExistingCensusUnsupportedCalls": 0,
+    "env50ExtraNonMarkerMethods": [
+      75745,
+      75855,
+      75862,
+      76525
+    ],
+    "otherThirdPartyExpanded": false,
+    "newNativeFailureInferredFromSourceMarkers": false
+  },
+  "sourceAcceptanceNotInferredFromNativeOrStrictClean": true
+}

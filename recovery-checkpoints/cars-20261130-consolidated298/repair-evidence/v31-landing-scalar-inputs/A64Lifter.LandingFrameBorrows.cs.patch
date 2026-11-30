@@ -1,0 +1,12 @@
+--- a/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs
++++ b/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs
+@@ -171,7 +171,8 @@
+                     { if (Has(i.Rn)) return LandingProofReject(); }
+                     else if (A64Cfg.IsFpDestination(i) || i.Op is A64Op.FMovToGp or A64Op.FMovToGpHigh or
+                         A64Op.FCvtToInt or A64Op.FCmp or A64Op.FCmpe or A64Op.FCcmp or A64Op.FCcmpe) { }
+-                    else if (Has(i.Rn) || Has(i.Rm) || Has(i.Ra)) return LandingProofReject();
++                    else if (LandingScalarReadsAddress(i, Has))
++                        return LandingProofReject($"borrow scalar pc=0x{i.Address:X} op={i.Op} rn={i.Rn} rm={i.Rm} ra={i.Ra}");
+                     for (byte r = 0; r < 31; r++) if (A64Cfg.Writes(i, r)) state[r].Clear();
+                     if (produced != null && i.Rd < 31) state[i.Rd] = produced;
+                 }

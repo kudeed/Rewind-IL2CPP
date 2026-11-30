@@ -1,0 +1,63 @@
+{
+  "kind": "runtime-type-handle-receiver-candidate",
+  "base": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296",
+  "targetIndices": [
+    28411,
+    28413
+  ],
+  "files": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs",
+      "beforeSha256": "3d9930aea2ffd316cec8b7ee938fd7e8882ae2bdc621a54527ac3ff43e28b697",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v32-runtime-type-handles/overlay/src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs",
+      "afterSha256": "cbce8c77689fff4682c69eea23b29133837dffd79931ca18cda4111796de8151",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v32-runtime-type-handles/runtime-type-handle.patch",
+      "patchSha256": "7ea5615453334421b7eb22497d2a2fea2d6f61e0b8212b010445ebf82c7155e7"
+    }
+  ],
+  "evidence": [
+    "old272 emitted IL has ldtoken T immediately followed by Type.get_IsValueType, without Type.GetTypeFromHandle",
+    "current296 RuntimeRepresentations assigns System.Type annotation to an actual HTypeOp.TypeToken",
+    "current296 BodyEmitter.TypeOperation emits only ldtoken for TypeToken; driver already binds exact program.TypeFromHandle"
+  ],
+  "scope": "Typed HIR correction only; preserve generic identity, original flags guard and branch/order; exact existing corelib conversion, reject unavailable or mismatched signatures. No cast or synthetic runtime helper.",
+  "buildExecuted": false,
+  "recoveryExecuted": false,
+  "sdkEdited": false,
+  "evidencePins": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v32-runtime-type-handles/helper-metadata.json",
+      "sha256": "5fe776e72425908678405f2fbb6ffd1f94fe2c5db35c6677dedca69a39af04ec"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v32-runtime-type-handles/static-coverage297.json",
+      "sha256": "175d5b95cfe3c56888abc10b7d589a99ccdb7954e5aabde7d77dc85a0dca845a"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/main-strict15-296/old-precise-il-diagnostics.json",
+      "sha256": "00523ac0eddbeb66951828277d2776d559422f9d2d4bef88a454a9bf57f4444a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/src/Rewind.Output/BodyEmitter.cs",
+      "sha256": "c02101349c242234664a6ec547a429668f0ed2fc28e45f0c07b91d569721d8e3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated296/src/Rewind.Analysis/ProgramAnalysis.cs",
+      "sha256": "b3ebe206903e5714ffc5d84e13129780964467111fc0c3c3c3e57b608cf4e82d"
+    }
+  ],
+  "helperIdentity": {
+    "declaringType": "System.Type",
+    "name": "GetTypeFromHandle",
+    "static": true,
+    "genericArity": 0,
+    "return": "System.Type",
+    "parameters": [
+      "System.RuntimeTypeHandle"
+    ],
+    "metadataTokenDomain": "dummy-managed tokens in helper-metadata.json; runtime uses exact original Model MethodDef identity"
+  },
+  "readyForRootReview": true,
+  "executed": false
+}

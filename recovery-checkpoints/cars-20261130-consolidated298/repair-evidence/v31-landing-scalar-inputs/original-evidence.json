@@ -1,0 +1,101 @@
+{
+  "actualBatch295": {
+    "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated295/logs/recover-and-strict-76312-observe-once.log",
+    "sha256": "89c1a479f83596a977aec735eeb7be923d74c807c96bfac2fb8e7005b56cb1bc",
+    "firstReject": "A64Lifter.LandingFrameBorrows.cs:174",
+    "caller": "0x285F8C0",
+    "callee": "0x3ACF54C",
+    "input": "r0",
+    "address": -272,
+    "extent": 104
+  },
+  "originalNative": "/data/gms/03_native/libil2cpp.so",
+  "ranges": [
+    {
+      "name": "MoveNext",
+      "start": "0x3acf54c",
+      "end": "0x3acf5f0",
+      "fileOffset": "0x3acb54c",
+      "sha256": "fedd97e6e389416d21efc766c57e55038c0d46af11551472e9c8883f373142d3"
+    },
+    {
+      "name": "MoveNextRare",
+      "start": "0x3acf5f0",
+      "end": "0x3acf650",
+      "fileOffset": "0x3acb5f0",
+      "sha256": "1f416c8cc971b4a7f58668d2da6f86cbf866093876c1bd9c3bb645def439a3da"
+    }
+  ],
+  "sites": [
+    {
+      "pc": "0x3acf568",
+      "word": "0x6B0A013F",
+      "operation": "SubReg / CMP w9,w10",
+      "actualInputs": [
+        "Rn=9",
+        "Rm=10"
+      ],
+      "unusedFields": [
+        "Ra=0 (not a source)"
+      ]
+    },
+    {
+      "pc": "0x3acf5ac",
+      "word": "0x11000688",
+      "operation": "AddImm W8,W20,#1",
+      "actualInputs": [
+        "Rn=20"
+      ],
+      "unusedFields": [
+        "Rm=0 (not a source)",
+        "Ra=0 (not a source)"
+      ]
+    },
+    {
+      "pc": "0x3acf5d8",
+      "word": "0x2A1F03E0",
+      "operation": "Orr / MOV W0,WZR",
+      "actualInputs": [
+        "Rn=31",
+        "Rm=31"
+      ],
+      "unusedFields": [
+        "Ra=0 (not a source)"
+      ]
+    },
+    {
+      "pc": "0x3acf608",
+      "word": "0x6B0A013F",
+      "operation": "SubReg / CMP W9,W10",
+      "actualInputs": [
+        "Rn=9",
+        "Rm=10"
+      ],
+      "unusedFields": [
+        "Ra=0 (not a source)"
+      ]
+    },
+    {
+      "pc": "0x3acf630",
+      "word": "0x11000508",
+      "operation": "AddImm W8,W8,#1",
+      "actualInputs": [
+        "Rn=8"
+      ],
+      "unusedFields": [
+        "Rm=0 (not a source)",
+        "Ra=0 (not a source)"
+      ]
+    }
+  ],
+  "decoder": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated295/src/Rewind.Analysis/Arm64/A64Decoder.cs",
+    "sha256": "218de68ac18635b82b2cce487d8fa666c43cf804d39d85e89ecf476a2c14d1d9",
+    "facts": [
+      "Decode initializes unused fields to zero.",
+      "DataRegister sets Rd/Rn/Rm; only three-source family assigns Ra.",
+      "DataImmediate Add/Sub sets Rn/Rd and leaves Rm/Ra zero."
+    ]
+  },
+  "scope": "Only input-origin accounting. No instruction, state kill, CFG, call, memory, exception or return rewriting. Actual borrowed operands still reject; no claim of runtime acceptance."
+}

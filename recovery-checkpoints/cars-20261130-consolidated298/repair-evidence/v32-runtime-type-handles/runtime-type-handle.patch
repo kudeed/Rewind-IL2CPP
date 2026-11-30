@@ -1,0 +1,31 @@
+--- a/src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs
++++ b/src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs
+@@ -28,11 +28,26 @@
+             TypeDef? systemType = _m.FindType("System.Type");
+             MethodDef? getter = systemType?.Methods.SingleOrDefault(m => !m.IsStatic &&
+                 m.Name == "get_IsValueType" && m.Parameters.Length == 0 && m.ReturnType.Key == _bool.Key);
+-            if (getter == null) return null;
++            TypeDef? handleType = _m.FindType("System.RuntimeTypeHandle");
++            MethodDef? fromHandle = _p.TypeFromHandle;
++            if (systemType == null || getter == null || handleType is not { IsValueType: true } || fromHandle == null ||
++                !fromHandle.IsStatic || fromHandle.Name != "GetTypeFromHandle" ||
++                !ReferenceEquals(fromHandle.DeclaringType, systemType) || fromHandle.GenericParameters.Length != 0 ||
++                fromHandle.Parameters.Length != 1 || fromHandle.Parameters[0].Type.Key != handleType.Sig.Key ||
++                fromHandle.ReturnType.Key != systemType.Sig.Key) return null;
++            // LDTOKEN pushes RuntimeTypeHandle, not a System.Type reference.
++            // Preserve the original value-type test through the class library's
++            // exact handle-to-Type conversion before invoking IsValueType.
++            var reflectedType = new HCall
++            {
++                Method = fromHandle,
++                Arguments = [new HTypeExpr(HTypeOp.TypeToken, type, null) { Type = handleType.Sig }],
++                Type = systemType.Sig,
++            };
+             return new SVal(new HCall
+             {
+                 Method = getter,
+-                This = new HTypeExpr(HTypeOp.TypeToken, type, null) { Type = systemType!.Sig },
++                This = reflectedType,
+                 Arguments = [], Type = _bool,
+             });
+         }

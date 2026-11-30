@@ -24,9 +24,14 @@ public sealed partial class HirBuilder
         return !Open(element) && IsUnmanagedBlockType(element) ? element : null;
     }
 
-    private Place? NativeArrayElementBlockPlace(Node address, int size)
+    private Place? NativeArrayElementBlockPlace(Node address, int size) =>
+        NativeArrayElementBlockPlace(Decompose(address), size);
+
+    // Complete value-copy slices already carry an adjusted byte address. Keep
+    // the same closed NativeArray<T> buffer identity and original element
+    // stride when resolving those slices; their width never supplies T.
+    private Place? NativeArrayElementBlockPlace(AddressParts parts, int size)
     {
-        AddressParts parts = Decompose(address);
         if (size <= 0 || parts.BaseSem is not SVal value || NativeArrayBufferElement(value.Expr) is not { } element ||
             _p.Layouts.SizeOf(element) is not { Known: true, Size: > 0 } extent || size > extent.Size ||
             parts.Scale < 0) return null;

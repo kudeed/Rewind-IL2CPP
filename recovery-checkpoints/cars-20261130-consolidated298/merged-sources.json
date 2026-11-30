@@ -1,0 +1,1401 @@
+{
+  "parent": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated297/merged-sources.json",
+    "sha256": "dcdb366a1718d0446a703acc89a96d0f1b614425d1755f98a23f16b60f963451"
+  },
+  "readyToExecute": true,
+  "purpose": "Repair and verify exactly three actual297 remaining native/strict bodies; preserve fourteen accepted297 roots without another recovery.",
+  "overlays": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "sha256": "6b0307ce65dbb3dd75e9e4b7a91e54638cf482a58dbed3b54e1eef9c8e546f59",
+      "beforeSha256": "d64fc1c60bcdb6dd648b77ff134c8adfc72dad79d6ba86693db3b98bac05867c",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/prepared.json",
+      "manifestSha256": "b17e60dad190d39d14797cc293171bbb1c98704cffe2eaa4caf8874b2b8c3c27"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "sha256": "3f10757740ddec71ef599d8523ed1fb5f91f39291fce561a97c84bfa04e6b2c2",
+      "beforeSha256": "825c012e02f87e608d1c634da06a938339b142f0b460b9a6d8349e45ecf887e0",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/prepared.json",
+      "manifestSha256": "b17e60dad190d39d14797cc293171bbb1c98704cffe2eaa4caf8874b2b8c3c27"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "sha256": "e0f25c7459dd3230ba65e4c518526292029ba7e2382eb49c16473248cd8f74db",
+      "beforeSha256": "25ae31605c1111f20dd0f90fafadeda5fbf588c5219b5af9da32084419280bee",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/prepared.json",
+      "manifestSha256": "b17e60dad190d39d14797cc293171bbb1c98704cffe2eaa4caf8874b2b8c3c27"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.BoxedScalarPayloads.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.BoxedScalarPayloads.cs",
+      "sha256": "b2862a1b1b9abfc687d6fc26936696d71879f8d91bebe1b3ade6cd462d017a67",
+      "beforeSha256": null,
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/prepared.json",
+      "manifestSha256": "dd93b3055cb8a9121f74e8fa8b56cd69150af12ad9615f279385dcbdd9e66e30"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "sha256": "36f3ffdc295271177ddf8f5b21206969b50b76ad7d14292a0746a4aa348d67dd",
+      "beforeSha256": "4f0f2f7595f1fe996cd0ea02e6522e0241fce51a0f4aa424e77a67429f861794",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/prepared.json",
+      "manifestSha256": "dd93b3055cb8a9121f74e8fa8b56cd69150af12ad9615f279385dcbdd9e66e30"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.UnusedIndirectValues.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.UnusedIndirectValues.cs",
+      "sha256": "91bbbe04634730846aa06e540abe7026e0d36290b712e7c911a9b93a764493e8",
+      "beforeSha256": null,
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/prepared.json",
+      "manifestSha256": "dd93b3055cb8a9121f74e8fa8b56cd69150af12ad9615f279385dcbdd9e66e30"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "source": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "sha256": "41cfa4eb22997c19db2432c7d1609abef51e6fa085e9bb4ffaacfaa98db04610",
+      "beforeSha256": "8ca44858a97a282bb2987976470b431efc9be6f7e0a806d6f7272b94270ee758",
+      "manifest": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/prepared.json",
+      "manifestSha256": "dd93b3055cb8a9121f74e8fa8b56cd69150af12ad9615f279385dcbdd9e66e30"
+    }
+  ],
+  "files": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Abi/MethodAbi.cs",
+      "sha256": "99ba7d1ce45b1d2965f02f363253a096364f65ea369968258ce18b5464b3555c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Cfg.DominatingTableConstants.cs",
+      "sha256": "02840fdae2956982e78999a660560e50c57f9e397d24a4f93fb894a9e465dce7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Cfg.LoopTables.cs",
+      "sha256": "c4ec7d5296bbb259c664a2229fc1b95b19791a30f0403dd5c30c846d20ef3c52"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Cfg.cs",
+      "sha256": "264511d621bbcfea3a1e0952d9b85fb4f6fb3bbd46c194a4aacd3e39eb231c49"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Decoder.cs",
+      "sha256": "218de68ac18635b82b2cce487d8fa666c43cf804d39d85e89ecf476a2c14d1d9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Format.cs",
+      "sha256": "f4eec93b11d1864e09e14b44dcab03d5daf2a95736bc18f1eda1c79ef914e899"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Instruction.cs",
+      "sha256": "5ffdcbcf3f4379251c596ef82c40b5f245ee05e46c2ced5ad797956e68134c51"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64LandingPadSetup.cs",
+      "sha256": "7db43d17224fb2bc1a6ff724382e8019c3f9bbf3e1b8a50b34c0ee20bbc57662"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.EntryRegisterCopies.cs",
+      "sha256": "bc4c4f417e0de12a153408b04a4bc30b88b31b7862ac369fe89b46ee2b0e548b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.Exceptions.cs",
+      "sha256": "5dd02b375773b619d9b60a6a7fee896a8385a934c323f6d677fe2ca7f9063cbf"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.FixedConversion.cs",
+      "sha256": "9d718c02d108193ef14c6e8f4aaa5499c41f536228db45080557fd74d79174a1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.Inlining.cs",
+      "sha256": "a3b434c76d4c0079a97073207bbd6d5c2c232f532f821cc6dd00427966fba31a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingConstants.cs",
+      "sha256": "8516fe74af9ecb8601a8178d7b56f35cf8bddca98e7e47c03e314a037a742406"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingFloatSetup.cs",
+      "sha256": "e9e29d2d37ae9650042de00df76abefb5b4eb36b28d25a0b70b0ad58d4522cf5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "sha256": "798c3c8956dc95890c60f045d340451bf307652d51ac195ee661a9233e740d51"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingPrivateParks.cs",
+      "sha256": "e439448d93f5d1d64965b8e91b9ad989bab00532e1a11228cd10d7a6e9a368a6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingProofTrace.cs",
+      "sha256": "c8b3c182107874e1d8d70ce1de0ea832abc50cfe377926473c09e6d646f19304"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.LandingScalarInputs.cs",
+      "sha256": "828256778aaa55a8efb670413ca55002e849288b69443c6d15c8de866c8c1732"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.NativeCallBoundaries.cs",
+      "sha256": "89bef4c9b4223bfac014b20439494118792f12f3039870f5512bea0543776233"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs",
+      "sha256": "a4c73164c8276f619668a5f2befb951edf9e0892c09c977a977b822754dcdbf0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.StackGuard.cs",
+      "sha256": "069b749e523ec8def85bf7e66fd959427f02c38b71dd354d3e6285a07ff11bf2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Lifter.cs",
+      "sha256": "77508d56246431657cf516527828b3fb3c90a809741ec62bbc2c102bc26bb937"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "sha256": "62f05e6b0ed37a5df5c0e219bdae47f36a75b8af98dd72a90689068fdd6e3f92"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/Arm64DirectReceiverProof.cs",
+      "sha256": "ab9775b79c59d0ce5684504c67998d9e0f82a1a89f71ea8f3991201fa6ad3783"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Arm64/Arm64ReceiverProof.cs",
+      "sha256": "d61b8aaa76ce3b54fa8a35c664e0133245a76dd5d33a00753a3d6228b1ece4d1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/AssemblyInfo.cs",
+      "sha256": "1be23fa0342eb44be44e62cdb70830825bc4e23bb3f874b1dcd7a32c8c683f25"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/AssemblyScope.cs",
+      "sha256": "937eea96aab7ca1d5740d18e0c647cd209cdeb1e747440aa6ca51880d7cdf60b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Hir/Hir.cs",
+      "sha256": "17ce44ca3fe8b63a23c897e6b12e947616a0729f909fe0d3467e53aeb5d941cb"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Hir/HirCopy.cs",
+      "sha256": "89aa3994eacc8f1d8fa2b621bf842ab8f48d1382efb7c5aa0b30479924236638"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Hir/NativeArgumentMapping.cs",
+      "sha256": "d4337fe2b24f9ecf889c015e8a22284ba0c7d8ade060781e7d25af307d2e9b2d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Ir/Cfg.cs",
+      "sha256": "a7810b3b36e6cbced6a3754afbbfcb5dadec4ffe4e8405d307a534d18722431a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Ir/IrBuilder.cs",
+      "sha256": "aaa7ac45c6d836b01e96d90a766fc42e80edc60b3b348a62a529e1df77c2c9a9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Ir/Node.cs",
+      "sha256": "34a558efef83183ab70972e66b9eeecf4a7b8cbea20bc68981d6daf759224c9f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Ir/RegisterModel.cs",
+      "sha256": "873176ea410120eb1fa8107d906f4b3e320a539f1439de49e6224eb13246aabd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Ir/SsaBuilder.cs",
+      "sha256": "fbac74ab8a69a5a575852ba4d852f2f51daff5f86ba11f0398b2d08ca4d15e0f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/ModelCodeContext.cs",
+      "sha256": "50c8448e9d158faee08736aaf0a1edf00c9be0bb9d72344eda3814f7147a681c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/BlockCopies.cs",
+      "sha256": "1c8649b18bc34359bc5cab101050dc756e7e275364c544e0b412dc0e6554edd4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/BoundedStackEscapes.cs",
+      "sha256": "ab97d4a6a2ae743a761f24e57fd2b3aa6e396e0314d1585421327d700d3d841c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/CapturedOwnerReceivers.cs",
+      "sha256": "a359af1181362fdc15a630e696b3ce9ab0219c4326b75a17713a536cdf32d1bc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/ClassMerges.cs",
+      "sha256": "0d233556d65b8653e8f277583cb2e9fa4876d38acc119d5823931c2645fd7eb7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/ConstantDivisions.cs",
+      "sha256": "92de36e695e721b5f4a98e8b6859e4f845c1966b68ca4eb2d6137d992c40b3ad"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/DeadCode.cs",
+      "sha256": "b83584ca9c6c9c22a3d6637216f6098775747e6a9f1820336a73b3f31835d386"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/EquivalentBranches.cs",
+      "sha256": "73a2060be0f5005c5c4051ab564c8ae99500baedc4c4a8d29b247eeee195e6fe"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/ExceptionStacks.cs",
+      "sha256": "742e96a728eed3d62d5f7a668fe339b948720e776dd3c32dfc5c9b6cc19c6ac1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/FrameCopyProof.cs",
+      "sha256": "a5ac4b56a22a878229d9d527eb44d407b0b0359376570be12a95e5dd2489ce6b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/IndexedBaseMerges.cs",
+      "sha256": "3b26a9025b4f37d4a6637249fc92e28ff2ff4bc9c0a5b1ffb6184a02d017d143"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/LeaveTargets.cs",
+      "sha256": "261d8e3dce334411d5eed88cfc9eedd19b25586517475854007cc926e9f649a1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/LoopValues.cs",
+      "sha256": "eb9a2a675a11a822fb04b27f65ee64626ae38b775de4066cf1426b88e5a1eef6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/MathCalls.cs",
+      "sha256": "ce6a3ad8ec2c0cfa74cf7b549e528fad61dca6596c405f76d29b6f211f286a23"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/MetadataReceivers.cs",
+      "sha256": "ca75d1f649db773dcc166de947e41eaee61a6c62097141dffbb2bed416bb6858"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/NativeTryPrefix.cs",
+      "sha256": "dc3953f2b1a72b05ca7825b2dcdaf4b7e9c1a6342292aad4a2f983fd61b79115"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/OwnMetadataReceiverProof.cs",
+      "sha256": "5b0bc177a6801c635f6bf643b7bf7abf15c7fb01144e0917b911d2e6c2620bce"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/ParkedAddresses.cs",
+      "sha256": "18234974174131d70294f91fb39aa7fae6de16277ddf3533555a15b5a9538d0e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/StackPromotion.cs",
+      "sha256": "9af5d0eb6827c964d68719b161f27933bac112d5d8728add0ec376644e87b47d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/StackSplitting.cs",
+      "sha256": "04e70e59b5719021349b797d099cf17ad3063367eba07f16ce7c56783e775878"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/TryPrologues.cs",
+      "sha256": "ba39a14ef21f9f899e7a5d2bc3493953385643e3578130ffcc7d6391d6da1e9a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Passes/UndefinedValues.cs",
+      "sha256": "fdc23c4bd17c6fb1e110e6d635574fa2afe85ca0029ae54a7a1cee07c4b23ea7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/ProgramAnalysis.FrameAccessShapes.cs",
+      "sha256": "9455271f3a54be4a848c9963300c74f8ea3fe939b05decfc27d1b9d0ac8f333b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/ProgramAnalysis.cs",
+      "sha256": "b3ebe206903e5714ffc5d84e13129780964467111fc0c3c3c3e57b608cf4e82d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/AccessorFolding.cs",
+      "sha256": "d64ef7b6a831514d1779f1ea5c9cc1f266ea94a736115997b9142bb5bdad6307"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/AddressMerges.cs",
+      "sha256": "212b0e6889e2eaf03af6956f61f83da07c68b8e12b18be79223753b3e392b3f1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/AffineLoopOffsets.cs",
+      "sha256": "bec1cdbafbb2935208c472b8f5e1672f53c5bd71339114a0103169c5b84081a5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/AlignedStackAddresses.cs",
+      "sha256": "2d1af7375b22f0664dc1902c2cce90d66f05b1a92d5eb270e4e6e1d72f7fef0f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Arm64ChainedGetter.cs",
+      "sha256": "237fcee25662dc9da6708158ef2bb835d5e101b86f42a5b048dd671a370494ab"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Arm64TargetPositionSetter.cs",
+      "sha256": "145a4c532a0b6c322bfe996076867202e2e7c14083c95548d463085435e785f5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ArrayCursorRecovery.cs",
+      "sha256": "d2067eaea30af4572b6696c3d1dce6f4369381aae0987daf3962913fd4c26c83"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/BaseConstructorCalls.cs",
+      "sha256": "5eb5abc8f04f69a2c153895203ebf7f84207b471e745b5dab13af29c59addda9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/BranchConstructorFolding.cs",
+      "sha256": "4ddf84f878a32fa5be8d6cef2ce77b18d8dae4397831613886b8e1f854eb711d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/CaughtExceptionFacts.cs",
+      "sha256": "32de56834e6ced0188cd5cfc5ff5fb3e3d0ab767cf99b277e7c863f3f30e723c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstantTyping.cs",
+      "sha256": "0c38e0e9514f6608481252892f90d791fdc1f860770d66d1625ca35f4e0dfaaa"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorArgumentElision.cs",
+      "sha256": "243addf69b9350b58ed6c7396f4058de86fd45e5628f619f19c37494e7a0058c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorFlows.cs",
+      "sha256": "c4772b8353cad5661d2ec1314a1ebf7f3e862b4976041de9f4a6f02894472379"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorFolding.DirectOriginalCall.cs",
+      "sha256": "bd31c2ef4fffc3a7a08941876e8db6333f7886f8d42f193f2b58cfd9cce8494c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorFolding.ZeroInitialized.cs",
+      "sha256": "50e3925a55bb0d24f005dd05840036985061f70d18f1f25f9c6b0e3cfd63413d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorFolding.cs",
+      "sha256": "98ed4fe3198e07dd7e4945de8fb52a941ded5ef9aa82b8a0b63b41e549a85362"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ConstructorSharedTemplate.cs",
+      "sha256": "c1ebe2c3de0eb95462e03d9ed6da68df7ade5fccf97ceee4277691f7f83cfc95"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/DeadStores.cs",
+      "sha256": "768ccd86c8c03dc3c4f1eedd6087d9363c2738f0a81d33488ee737a6659f7416"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/DelegateChoiceFolding.cs",
+      "sha256": "7c9481c9838679f6a67761d0fedebb1340f5e06f10ec60bf9fad4d3a1d6c64c6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/DelegateFolding.cs",
+      "sha256": "9a2f21f324c0f224069fcdd9142109514703cd15c15fb038e30d7c43b9c8c962"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/DirectMethodInfoInputs.cs",
+      "sha256": "d3c892c20c326c8a6dbebe6e0570ffd3c8cc26a04f9f2a3685b4795e3a3f0f9e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ElementParts.cs",
+      "sha256": "f15aa76290e98254749a143d151f7a4cf1de4621df8416147fdf639a996f6ccc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/EntryConstantGuards.cs",
+      "sha256": "65286ab989ac6868112b307f5f660435a1d1b58945d66d7605fe6b35bb958cc8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/EnumeratorLoops.cs",
+      "sha256": "2f4c87765cad63e4459e31740a0d97353b06d6a1a67a5c570e1d56f70ca333c7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FieldForwarding.cs",
+      "sha256": "dc8a924e02fd44fd721f363c421044a855e18127025e8406333d257b91fd7790"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FieldOwners.cs",
+      "sha256": "32c663389465abb574c578720f69b72e925e056662827b402ecb825b5ff26e72"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FinallyFolding.cs",
+      "sha256": "dcc8c4507fe5e4ea95e5a6788f63d0101e6df5caa72242eb6f69ecf028cba128"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FinallyFoldingAccess.cs",
+      "sha256": "c43b1b2aa83e2d3cbadb420baf5ca8e7e50ce239efa1827401270cbbf45dc853"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FloatConditions.cs",
+      "sha256": "8ef6b44d9bb93b153221fd8d15740d304bb88a9c26c00b5da6b1f4777da1cd6a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/FusionWeaving.cs",
+      "sha256": "281c82a0556069a962592dddf9129040020c12247a4c4b25c9a562b3b9c2209a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/GuardedAccessorFolding.cs",
+      "sha256": "1444e2fc647c337b753463ec7b1684a7e1ff6c3823c2d07d1abd068c778d1572"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HiddenImplementations.cs",
+      "sha256": "b2a56e6c7c9a865081f414c12672cb6f4d47a44caa1360b7fccdcdae2d7d74be"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Aapcs.cs",
+      "sha256": "53afb7eb40d5d0085c8eb473f19033f2623c36c5538b20a4c82ea7cc32617e6b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ArgumentCompanions.cs",
+      "sha256": "0f991702bfac919fcf5512e8c46e1922f8453a03f68b28242be199031bb2f0f8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressOwnerBindings.cs",
+      "sha256": "8abecf0640ce7581d33a31141f390bb0f3d8b8b0c4381188d3e9639f43a6b8bc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ArrayAddressPhis.cs",
+      "sha256": "32188fd55b42c38573f1bb5d8dc12cb2c9f9c47401a00aad6069b982654fe155"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ArrayCopyAddressFacts.cs",
+      "sha256": "f07aa13f4dcf83d4b567c5562c59c0540379455c446a63135ec840edefab6213"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.AssignableClassTests.cs",
+      "sha256": "335290d377b7a58100f16bd8e0eef9b824cc3f23af21e30bbd06a023960950a5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.BitFragments.cs",
+      "sha256": "e4465f4e622b6943a8746f482d43cae79c3d3667e585014261c6c30b871c9cc6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Blocks.cs",
+      "sha256": "5c210f5adf9bb82a31292af93d49cdb08aa2574f49a7305c62734ddedfd21146"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.BoxedScalarPayloads.cs",
+      "sha256": "b2862a1b1b9abfc687d6fc26936696d71879f8d91bebe1b3ade6cd462d017a67"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.BurstDirectCalls.cs",
+      "sha256": "4f85d5c9191a4046643eab1e9bd9997882ac756f0191c052981aee2296476573"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ByteReferenceBuffers.cs",
+      "sha256": "5071827d48c4ec52ee74bd5e455bddd4c97ff1f4eb9bc51aa7c857f5649f95aa"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CallProjectionCache.cs",
+      "sha256": "5a694a641bba8022c7608428c5d44627932f57db894327e1990fbdade18b16b6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "sha256": "36f3ffdc295271177ddf8f5b21206969b50b76ad7d14292a0746a4aa348d67dd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CapturedNativeAddresses.cs",
+      "sha256": "97515e68e5f4e834733f1ad20e92ad421c77d7744a496d179cc7c7ee9d508840"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CheckedFieldReceivers.cs",
+      "sha256": "7a6c5e74cc264edc3de0adb0b2fc822b7eeeb7f604c12e3519c294e4c67c821a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CheckedUnboxElements.cs",
+      "sha256": "1154c51d92d24d5c0932baa343712369d2aa49d53d67cb83a8d0915d616f57e7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ClassGuards.cs",
+      "sha256": "436219d6fac924025df07911782e76dde2062086cd54bec6b2a33a3187f10b7f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ClosedParkedPointerPhis.cs",
+      "sha256": "c4af4294b0a29e40067da0a0df02ef7e4004af355b07a626a9ed2dea37eea464"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CompanionElementCursors.cs",
+      "sha256": "005a1fe5736c799a3fbf8c8fb28b099e860c72bf9b9efde680244ffaccdb0527"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CompleteLocalFieldCopies.cs",
+      "sha256": "d4c6135d8bb159bd32bca4c365039a0425f7bb4e56cc72288301e7b583040b61"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "sha256": "3f10757740ddec71ef599d8523ed1fb5f91f39291fce561a97c84bfa04e6b2c2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CopyScratchBuffers.cs",
+      "sha256": "d52c22094861025b1514ca527557d7cc578c38e0a01a44bb5272bcdc66567c69"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "sha256": "e0f25c7459dd3230ba65e4c518526292029ba7e2382eb49c16473248cd8f74db"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.DynamicClearFootprints.cs",
+      "sha256": "3a46d8affbe9a5105875e1d8fa0e7272eeefa4707c1c9189f2c670230c8101cd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.EmptyNativeBlocks.cs",
+      "sha256": "6432ac2ce59701df477411b7147fe07214067222db060ffd110227d71e9a3170"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.EntryThreadPointerSpills.cs",
+      "sha256": "5e72b01f117901d1ad96028082f8cd01cdc321d21a90f48bae87800c47760ab7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ExactCopyAddressPhis.cs",
+      "sha256": "f30121a200061da2ba0cbeb0021f205c20c88781a55db3cd443636a6893b9900"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ExactValueBytes.cs",
+      "sha256": "15c22a8e191d4f8a0c0b44b2e7356048e18748c6525538f004dba4e93b7bc079"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FiniteFieldChoices.cs",
+      "sha256": "d8b802dffc004fe15c2a636fd2f360c1fa31ef9ca384d63077a07897b5d8187b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FiniteFrameStores.cs",
+      "sha256": "e448a5497cba3a37f02bf3246dbe64a762fd61ca4f32a32a23aa201bb78ab846"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FixedListStorage.cs",
+      "sha256": "584f21ddcd17140e47c1aae4a42dedc5bb911c479ed3bd68fcb468f15bd8ece3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FixedStorageByteCopies.cs",
+      "sha256": "8036d49e4347938910eb327e85c572a62ff960595ab27fec2de63816d0561e10"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FixedStorageTailCopies.cs",
+      "sha256": "860d98477925d3e442a36b15184522fcb39baf439d763147f1ab4e4ab961cfba"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FloatingValueOrigins.cs",
+      "sha256": "6736b1432c35281c92a4c0f17e3f9b34d4b6f2e41e20fb9594191a8a8a7229fa"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ForwardedCopies.cs",
+      "sha256": "8d446ae270033c3682c28e344f41edc2605c578b09146a0216abef6ba2bfd0b5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FragmentAddressRoots.cs",
+      "sha256": "12afbb77ac1bffde2cae447c88506641831167b93f3e6a2eecde4cf9a28d85ce"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FragmentReturnRoots.cs",
+      "sha256": "40a34931f40bdc94a0013e56fb97b8d1ea29f7ad7df4b4c6544edf79f4541afa"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FragmentScalarInputs.cs",
+      "sha256": "f34a33614614f778574a5c9571284a021d70dca46c9613e90805430efaf7e225"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FragmentVirtualOrigins.cs",
+      "sha256": "9bf06fdca9bd9856e0357d2924293788b973eeb51106246cde18a9ca032cb5d2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FragmentedFrameStores.cs",
+      "sha256": "8e9dcf4dd4af90d86432ef5c68d74892b639f83ceaa6bc1c4b847a7f13a343b4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FrameFirstFields.cs",
+      "sha256": "04d5cb1ae88da987bde6404839f4905288ed0fca8f7523d8aa68ee95ead8fa7a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.FullFrameCopies.cs",
+      "sha256": "54013f189582f92557d255ec9ea5d749b2ee8c050d49ace66a0f1b348ce94c33"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.GuardedScalarSpills.cs",
+      "sha256": "abc777fdc57e1b68627f76a5ab0b121fdb3791e54ff010eecfd0c41677ffed10"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.IndexedBufferLifetimes.cs",
+      "sha256": "dff1d8ca97db2f043e264897477e1081366503092ff2f5ae5a184a845b8a5f30"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.IndexedFrameCells.cs",
+      "sha256": "43f54722cf6ac6fd521283fca83dde4698a585ec22077c247cb4158b654fbcf7"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.IndexedStackBuffers.cs",
+      "sha256": "8e417742a2240de713e2c2fe7b678b75f9713951d083275eaf2733dea128c3e2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.InitializedFieldCopies.cs",
+      "sha256": "bb54d74fccc8e1753a0a687b965eaadc17121fa68faa9a49a087dc60c9ea7026"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.LeadingZeroTransport.cs",
+      "sha256": "923dbcd35ee4de1cdb63992f4cd06cbf9fcbbddeba3f5c80f6303f97edb17774"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ManagedInteriorOwners.cs",
+      "sha256": "e733cadd6705a1e6f9bef8254c2f2003ba7c66720248b33d1111472f210b8b08"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MaterializedReferenceSpills.cs",
+      "sha256": "76c402b9dd119b399974396e0d5d681be914a00cbf18ef137dd76f767acb4bc2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MergedFieldReceivers.cs",
+      "sha256": "7dfefab3f296f1887c8e6c31e20e79a73c99ed435a31f0393a6a0cd536ec51a3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MetadataCastFacts.cs",
+      "sha256": "22a03eeff3ed41204e4cbaa393a3f34cbe9406de0943c09063d8ceb363c869da"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MetadataMerges.cs",
+      "sha256": "f08b6010096ff916cd1f957b413eb435a07bbff84812a7358644fa4fc2c1bdef"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MixedCopyScratchBuffers.cs",
+      "sha256": "2f398a2bac8066d6a4ef9e062eacb04fe585f9de47f3079e9289a89b2d1265b4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MixedFrameCopies.cs",
+      "sha256": "010d5664fbbcd14b7bc4189f9a3888b43d4812af8c2202e2ad73cb92a63ad6ac"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MixedScratchLoadRanges.cs",
+      "sha256": "4af404f749e2b657f1b476bd8c2070f418641d0a8f3a63dc4e15fa2bc809ed35"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.MixedTypedAddressPhis.cs",
+      "sha256": "d962d425d238d8d8d6f0735a538b25246a1c0061fb5a9ed7cc96f3115191cbc9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "sha256": "6b0307ce65dbb3dd75e9e4b7a91e54638cf482a58dbed3b54e1eef9c8e546f59"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayPrefixCopies.cs",
+      "sha256": "8a81de5850b7a592c593a03fa42711174161c7a6ed09e5f58315c4a448f50d71"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayTailCopies.cs",
+      "sha256": "9b2015bacd314f20ab72ae868747489bc534a0d3f2e3e6772420b222edcc2c47"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeBuffers.cs",
+      "sha256": "d1830fd7674858b52c8f365757b24f5bd24039556ccc1e0935d3945e5f004b2a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeElementCopyCursors.cs",
+      "sha256": "29dcfaf4bb19f072f9c3655d544e73ca34cfe983d9bb70e5c5676e784fc847e6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativePointerSpillUses.cs",
+      "sha256": "456e2a6d6f88cece19fb21f3d90ad0441844b2356c0ba943f0c8373c333ec78f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+      "sha256": "bcac7b9978140f8e6988ead4612ccc578baa8df1e572600c08e7b9b0e2b6a5f1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NativeUnreadInputs.cs",
+      "sha256": "7a40b7e93df24942dc2dc96ec4192bbeb85e33d2f92ff865c711c61c5a795b1a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NullableFrameAddresses.cs",
+      "sha256": "0624583cc11e8645fbe376f6041a4ac9d59ba288117f166480f3fbb2952908b2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NumericByteCells.cs",
+      "sha256": "ff8e046e62f5185d69ebb0880164f56b6dc3689a38fe26ce5d5ede85406e8888"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.NumericWindows.cs",
+      "sha256": "d179f38eb6195d2ea375e040f634820f178e8e89f8484421f0be4164f8da6614"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalInvokers.cs",
+      "sha256": "6b506bb80185fd46e7d755b0aab2ec7ff951d1f629b26b297c8511d8369fb678"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalMethodCodeInputs.cs",
+      "sha256": "4b83057aafc84ea26ce846af4e6a8f4c0c60953466670fa89ef716d9b1ec71ad"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalPaddingCopyPlans.cs",
+      "sha256": "4900627a180981579a1db674c1cca555bbe2a435ad1b14493abb9474e75be697"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalPaddingStores.cs",
+      "sha256": "4261f202850ae9b116243c71b926852b7c3f38c359146d5182fa9c15c0de9d51"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalSpanTransfers.cs",
+      "sha256": "6f9a6fbedd6fcd43a397008585cd1a91a87c559585f4a79c8f3933850bb607c3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalStackFootprints.cs",
+      "sha256": "64f562105a75a9a5534f5810ee09c1894de409d873146356f0d574bd928cd4ce"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.OriginalZeroRanges.cs",
+      "sha256": "661d917f802030641def5c5a4b2d8fb59ab5b3dad38c4a514ddbcdeec46832fc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PackedCallArguments.cs",
+      "sha256": "5caa228d4bc1f423a675bb440f73fc44dc0e833535a30fd816338d8937da082a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PackedFieldChoice.cs",
+      "sha256": "19cc329c932e045aaea89b87ab3951f527dd173b830c13ea3f2b3e11f1793152"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PackedIndexSpills.cs",
+      "sha256": "9b09997eeb6c8cc460d3a2845f9791687778fdb413fe6e6a68031f08a48c2b88"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PaddedCopies.cs",
+      "sha256": "222b89b95a619c0b2f14aee150560710641397344834af0c5aeb0a2404533856"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PaddingAddressLineage.cs",
+      "sha256": "5d8bdaffea0aa343b2eb430a1c83c5da1c1b9d2037ec26a9b01891862d6d8ba0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ParkedOwnerFootprints.cs",
+      "sha256": "bea34f4a682725125078f5b94325122f0646178aafc246937c7bfb3bc5d713bf"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PartialFrameCopies.cs",
+      "sha256": "cd924f2260cf0dc819e81bf84f38626e73098e2e339ba101ce9a18d7114df201"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PartialScratchCopies.cs",
+      "sha256": "4a110267b3a6b92a8daed9e36754f0e2cf9a01c64f30b74ba56b91297f1e86b5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Parts.cs",
+      "sha256": "8f80cd943cb93abdf2b94cfbc8296ebd4e22f109b8c6c9fe086c3d34612b3d44"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PrefixedNativeHeaderCopies.cs",
+      "sha256": "5dc84f2a348499e1c1c0a2f28bb479fe48eaa7b1613b600044db24429b9dd321"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PrimitiveByRefBytes.cs",
+      "sha256": "00aba9f87fcee20d0edccab76070a784579cc776990d7cfb3f8b32363cbd98c6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.PrimitiveFieldBytes.cs",
+      "sha256": "41dc2ba8379c732e373083d8cff35bb09ed7fab92fec389bd926ff9d020ce0fe"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ProvenCallInputs.cs",
+      "sha256": "764605403a1409795d31469fe18c381df3da896e215df88ff21c13664aa4dfd5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ProvenStackGuardAliases.cs",
+      "sha256": "194f7efbfd9818f1a4310d839a64a1b94a6a6a5f894f3d514315cca98cd7abac"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RebasedFramePhis.cs",
+      "sha256": "5b931b9982e7300d35e38b0a065391853c56d2e54cd2b3f2a4d37895a7699407"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ReceiverCasts.cs",
+      "sha256": "92f9bdfe688ad3588bda2c40e41b7e55f9803a08252974a05f9ea59c5c44b820"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ReceiverCompanions.cs",
+      "sha256": "b8c952da5cbad4c5036fdfbb50a2085a116fbe8141eedad99d5307385ab7ab87"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ReferenceCopySnapshots.cs",
+      "sha256": "e1d85022cb24c925e400de8aae9fc98e36907bced917d2b396bc19d43d839a5a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RegisterUnions.cs",
+      "sha256": "40579ca9dbf24b8afbc8ddac85781ec881738971e87ad9442c35d1e83948cec2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RepresentedPaddingCopies.cs",
+      "sha256": "ca7e0435d5370dee54d8be383bc723b247f046a58f9dbc06f866e8e4e246320f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RepresentedTiledZero.cs",
+      "sha256": "cb0eb8084e1c5cee3e798f4b03f4763ccc79232fe8ed823fd2d1cdc5494b55ff"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RuntimeFrameBounds.cs",
+      "sha256": "400db7780bb46a0691c2c48795f054bd7c94f68f84c54130c075b1fe2e2c0aa6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RuntimeRepresentations.cs",
+      "sha256": "cbce8c77689fff4682c69eea23b29133837dffd79931ca18cda4111796de8151"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.RuntimeValues.cs",
+      "sha256": "06978d1be5706dcad3e14c827445b5d7181e98f7ec5646c84e1816f001d3312c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ScalarFramePhis.cs",
+      "sha256": "4afee24c4faa0e655937b41e84d70b1086f567e23c6bdd009702b9c40e51cbbd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ScaleSingle.cs",
+      "sha256": "fd6187d2ed56280bf42350ceb97ffe01aa6e5a822449ad538896b4d52112fed0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.SelectedNumericWords.cs",
+      "sha256": "c71f242fd6721bf9ef64c2b0f8a86321ff346cc09ba68ea78966cbe88b111f16"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.SelectedVirtualCalls.cs",
+      "sha256": "d2d015bda53e5d1b1c0bdecff423a0e95fdac1aa14df8f89e31d7e7a7ddb34ed"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.SpanDataReference.cs",
+      "sha256": "fc9bd2acbae058765e54c57ef5f31914e02080183e0e0225c85df80ef9f1c308"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Spills.cs",
+      "sha256": "9cf5dc05af16fa1b3e5b01ae927409396127714fdc54a3f162503ea36e8e0ab4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.SplitPointerFrameStores.cs",
+      "sha256": "b6d0fa14940eee7faab3f800f950a13adc007950429af1651e762a9f75696583"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.StackBuffers.cs",
+      "sha256": "d571847a75226a378690a14b316160438ec9543c12e81a7d9588ab93260b05ba"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.StaticDescriptors.cs",
+      "sha256": "51264b2f997481d263a8ab19f89a562dc3edc75722b310b3fcb9f67d9b284f70"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.TiledFrameCopy.cs",
+      "sha256": "c4f3236d6e9c7f3b18f385ba0d396016d7cc98725df26785bbef4db3c63717e8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.TiledFrameCopySources.cs",
+      "sha256": "75d2724a817ab41dfb3a52abbc67e628aec190458511d81fc90a0bad56ffb9f2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.TiledFrameZero.cs",
+      "sha256": "19bdfcb4b2e8d36287bc2bc558ab446c6b093258b18f519125da06452c664464"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.TypeProofTrace.cs",
+      "sha256": "33f8aaf83e2faf4766fb4d187eb673c2792491e997cc2832f0f154fe6a5eb01f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.TypedWordPhis.cs",
+      "sha256": "2699a49d5fbe3159913ac94dad67942e3656ec6ebd8ef2b69a2755153e11a078"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.UnusedIndirectValues.cs",
+      "sha256": "91bbbe04634730846aa06e540abe7026e0d36290b712e7c911a9b93a764493e8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.Values.cs",
+      "sha256": "b5becd530fabf19682aed8c771d50585d884eb2cb642ba335643951c53e42a12"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ZeroFieldRanges.cs",
+      "sha256": "6f46b469b2c35fe77e617508fd4f4a33f7f166ed88f7d8985e53f7dbafcd01af"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ZeroFrameViews.cs",
+      "sha256": "42bec4b1e1bee5a707610fadc8ac7b73deab510f8bcd88736210d8d51350b186"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ZeroPrefixCopies.cs",
+      "sha256": "895fb25a8e6aca09656d5b4f69ccfa0f02167f651c09c13eba59d3e0ecb329f1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ZeroScratchCopies.cs",
+      "sha256": "1797f6b39f66571e00c8b1062551d90c976bee7255a68adce6ee029bba10f34a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.ZeroTransportBuffers.cs",
+      "sha256": "b24ac01f6256f7416317ef1ba14782dc615fc7c84f72140abb5183ca85369076"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirBuilder.cs",
+      "sha256": "8b35d6b3e62fc9f341f4d147397ffd819eec4dfea639ea6c503d6f11cc7ac6f6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirCleanup.cs",
+      "sha256": "2d54213108f9107badc627b00feb741cb53cbd761c527060193d38ffdcc076cb"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/HirDeadScalarCycles.cs",
+      "sha256": "d851cfb26943c915989630920a4715cf906584893f3fb07e2028dfa5183e59ff"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ImmutableImageLoad.cs",
+      "sha256": "c8aca6124e4873b1bf1922b894cdf2f5a9d951ad422ffcbc1fe096972f509da2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/InitializerOrder.cs",
+      "sha256": "887e2b8acbe56ac7f183d3e395ffaa7a1e28bdfda43c68e7163b7c8c0c761336"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/InlineBarriers.cs",
+      "sha256": "6c0fe2419d7ade3d46de9c3ff4c3bbe6ecff09c2bc1c51dc3e53e6aed3578d04"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/InlineFolding.cs",
+      "sha256": "3d0443983262d10ab82f50be3601e3389517a22593bbd2425bc88106a523b381"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/KnownInternalMemoryIcallProof.cs",
+      "sha256": "45031b4c0ee5923f90e6fd2b225ac7c30764cbfb2332023448ac1341d860ae8d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/LambdaCacheFolding.cs",
+      "sha256": "8cf4366682b0ba37cd8bfbd187907666c561e4f7279ea9711d5d02b2a9246638"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/LateMoves.cs",
+      "sha256": "031f77db2653381f2e93573a2a19bf5b99cf6996f53588306018ec955fd35b12"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/LibraryInternals.cs",
+      "sha256": "9d75599838c22b40475ea303549e536080943e9f7d1531e56a1feed5808c6c9b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ListAppendFolding.cs",
+      "sha256": "7c6a61fe347ad6af698a2fb57042f548a3aa0c40cc304c865b61a14ace73f106"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ListClearFolding.cs",
+      "sha256": "06cf14880db0107889d8aba6a02eeba4ee1bce864a33049e24ee494e87ad105c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ListValueClearFolding.cs",
+      "sha256": "46a701bc15a40c89b182eb1939041a1228336d84ce8b03ad6720cc578dfffa72"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/LiteralLookupTable.cs",
+      "sha256": "27df6231ac6b8e9f7bb399b98d131b082cf78f71a52a483bbfeb072948bbd84f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/MergedDelegateConstruction.cs",
+      "sha256": "59c721780aa3b73ec3576d0cb06eb69ddc15a3642c77c5f17f5ba547ae17c582"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/MetadataFlagRegionProof.cs",
+      "sha256": "083859635d9b6ed77fb3c1a99a62e0ff38c595d98db8264639560117c4d0cbfe"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/MetadataGotLoad.cs",
+      "sha256": "cf1ac7c62eddcd0e326b9a07673e134401c467617a1f7e1240000e8d9caf0552"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/MetadataGuardStoredReload.cs",
+      "sha256": "c51f07cb71c50e0a8a2a6f98ce61dc40e6d7301d11c95a6ba7849da30c566ad2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/MethodPipeline.cs",
+      "sha256": "70272dcb5fc6f44b08940e56bf3d314f0a1e588a7c4a08005c1a8ee722040692"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/NativeCallScratch.cs",
+      "sha256": "a36b2ae677668fe28902bdfe2921c31a7452017bd46a35acc4b79ad8ad867783"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "sha256": "41cfa4eb22997c19db2432c7d1609abef51e6fa085e9bb4ffaacfaa98db04610"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/NoReturnCallInlining.cs",
+      "sha256": "84c2bb29e2795cfcd7a7b12a8f3950e7d88d2184deea5cdd2fe465cf3e343c99"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ArrayReceivers.cs",
+      "sha256": "584604209279d8cb39dbd1abf73e1abfc9cfbcbd8e947efae46c18a820796bcc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassGuards.cs",
+      "sha256": "dc37f4f0ba7ea9f403d9887bc0b880b0c8f8a5c7c6cffdf4c977ed7516c4cee8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitDisjointStores.cs",
+      "sha256": "76fdcfc9bc030fe0addf18e9099e2d49e2ba2bfa2363be43181293fd68f12a86"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitDominance.cs",
+      "sha256": "42e2d6348e170a35613108b26be2abbea2deb17dc93d6ef183a03bec35971444"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitFlagFacts.cs",
+      "sha256": "33af8915077f295c4ed3062d0ee5bf7b1b2d3836a10f1466e3602809af90e904"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitIncomingReferences.cs",
+      "sha256": "2cb19edaeb40dc75c4818df31af0f140877e30af28266b4301ebf069b1877a20"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitSpills.cs",
+      "sha256": "930f103475a64d710fc12a16e4f94a37245bb70d3cf08dbe07c2bf57a580002e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ClassInitTryGates.cs",
+      "sha256": "2f32cc27a1a5bfb8cbd6c6318fb2882994cd79b39452a5eb62a47bce167277b0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.ImmutableImage.cs",
+      "sha256": "f0ef5a6cf4695f64fbadd0b1f67b729dee7a467d6bfa332609d7051d8fa60ead"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.KnownClassInit.cs",
+      "sha256": "f4c191957bb891c8695d141cdc5f72b51f2b10d064da8b1130ff09fea9a6300d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.MetadataFlag.cs",
+      "sha256": "e1ed49efc35e1bcd8da48117a97bece7fe46f3070a2445d58bd4f27d8a31737f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.MethodKlass.cs",
+      "sha256": "f8fb3c4f647b6f74afe62f15b68713ca2b65cc903eef06b5e6eb401c7d13b78b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.MethodRgctx.cs",
+      "sha256": "f08dde05f698e010053909475a41f6dffef84338c343cba6006ae7974ed3a082"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.PhiReloads.cs",
+      "sha256": "5c220f9a38e2e3d02fc190dd66f205d9553b8481be3bc2fbac6dbc5427ba4344"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.Receivers.cs",
+      "sha256": "a26a5e7c1f05f1151c494a2d43c85a903264fb71730078923c2ad1c0645e973a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.RgctxInitialization.cs",
+      "sha256": "a9588553aa78a849e342836e1a2992f29fb2968a7afc4917655a2c2e0841b631"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.Tables.cs",
+      "sha256": "1421a5e32619fa9f41bf3c5cad36bf6cb4ea663fa7f5b134f6723b81cdbd2a34"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Normalizer.cs",
+      "sha256": "743a8606f45ed42fa5293cb76f8feac031cb40c1f0aa484aa40bc3e15dd0aee8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/OriginalMethodCodeInputs.cs",
+      "sha256": "13123c59bbbcfd511d7c03de653213eba0d5c0f3ff5e8dc557e796921eb26031"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/RecoveryCache.cs",
+      "sha256": "0cee66f6c35e1595cbff9b7f24a4c07cf4c50a8c7274067107ab04464336f573"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/RecoveryInspection201.cs",
+      "sha256": "e5b68d4335c8cebcc6093ac584367a4cd14b6dff66678985ee8dcec53c810b2c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/RecoveryStats.cs",
+      "sha256": "cd973e654c914bdf5952df27c1617f9304c13a1f9cbe6ac60069b2f09a2158e3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/RecoveryThreads.cs",
+      "sha256": "ed6b60e2b72c18c5e645094fe2ceb1a7b1b85c8e34d23541c15f15498496b8ec"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/ScheduledConstructorReads.cs",
+      "sha256": "d91693fcb69290c76bd82c42aa23bd19f2359d543099b735a948160106dfb575"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/Sem.cs",
+      "sha256": "cb75d0e236e9651fac4c13e3d3e0d1566ba482a12f8df2e044c4cf5beddcb906"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/StableMetadataPagePhiProof.cs",
+      "sha256": "9bc107d003947919a7d1af536a1b02a10419fd8ad60387644c8bbf0b174eeca2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/StructConstruction.cs",
+      "sha256": "c6911c22c06f4cc275324be5eb280200ff4705cb0e6d801df4f4c259fd67bc5d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/StructFolding.cs",
+      "sha256": "7360e53a6641d6aeacd9f83b444555571e55c82e5f0d09d41839e9bd300d4c9d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/StructFromParts.cs",
+      "sha256": "195495e1a2d92580a883304bb24da1403a15e1ffcf300b77d144f26fbad2c94d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/SwitchRanges.cs",
+      "sha256": "306c7c8f048ca8e8ce37bd16b8e2de8b7a2f01e823483b9a6ddde2a4c3a1a735"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/TypeTestReceiverCasts.cs",
+      "sha256": "f8f37e3266a12837c2b38b4fe29a7add90ed402e1359fdbd9c00326f77199ee1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/UniformPhiDescriptor.cs",
+      "sha256": "dec69b8bf94eb3ed5883784029169f21a0354405ed64099925de96cdb474bd3b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/UnsetLocals.cs",
+      "sha256": "89235d99a14c3faf93f16f344b9a402b0a48df5240ae4758888f0598509d9a20"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/VectorListValue.cs",
+      "sha256": "3d73a896781410067f5d0f76729b90ab9bd05378d5f3cad13d57f6d4ac75efd4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/WrapperFolding.cs",
+      "sha256": "cdcff1b3505ceda3842daba0d23f07d06766fb95f64bd9c5ff525bad180d9f23"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Recover/WriteBacks.cs",
+      "sha256": "b24324e46aa4fd85a056f3aa6bd5bf3405f5256ca7debcb04dc2099be2ce949a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/Arm64CompareExchangeShape.cs",
+      "sha256": "fdb52ee27f3562dc873c2a231f771234354afb8d3aeb29070c77535322dba431"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/Copies.Arm64.cs",
+      "sha256": "87aa8d06e4e71f545e2b40965d12c1ad73b9d385ce35bbfe59b13f1497107435"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/CopyMatcher.cs",
+      "sha256": "c133e4556ae082e2b7592b33a863f74b370571bb192c5af700e3ef9f60196d0d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/FunctionFingerprint.Arm64.cs",
+      "sha256": "a5a5732ffb8e9f962695ea10c51e1b9c5f8fefc35b40a2e7041e3ae81930e0af"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/FunctionFingerprint.cs",
+      "sha256": "091fb7c6fc8f2a8be13e6198def0e035e18820cf5876d2ce78d641ecb7a99b6c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/HelperDiscovery.cs",
+      "sha256": "d827b2ac52b31e23fe57b85a18335e5edebe36c3c458f33e3a69f0cf50a8c72c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/HelperLibrary.cs",
+      "sha256": "52ab87d4ab16789ca06ca8caac496bbae19983470b3b9b129481e455b0f157b6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/HelperRoles.cs",
+      "sha256": "cba10885630b9ee9f4aef6b79730081043c0b3215b9a6eaa20682dfd16110aa1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/HelperShapes.NativeUnwind.cs",
+      "sha256": "5e001a711e6c45a5c05d664ca1f57dc10c4db05d0fb3b222cd9f46772fc4f450"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/HelperShapes.cs",
+      "sha256": "e1460c7ff80d0851ad9e2f20857868fb62e3e05bddc0a5b5c434fb8a62e9e5d9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/InlineCopies.cs",
+      "sha256": "a0fa9a99ed8a76f3f54cb5c59db5955eaaff5c1976ea86d9d7f201b2e1c14404"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/ItaniumNames.cs",
+      "sha256": "de65a1a4233bf3b183acdb5ae24b8c807738d4042bc95afe8c9bf3a152e5c6d4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/NearCopies.cs",
+      "sha256": "db3914d460ed6ff484d0381e1b5ee3a79a46b19b8f434173c1f33d322f2cb14f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/PInvokeImports.cs",
+      "sha256": "cd9f98587caa207d273355e65cb86bcdd092f55a3211ef0e3eeab8a123bb383f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/ReplicatedLayout.cs",
+      "sha256": "b87189d48b57cf41893f9e2e04112de3570dd76bd8898d0e2e55ede81f0579c9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/RuntimeHelpers.cs",
+      "sha256": "5cdb262a1beb0ce606febc9920361e0b7c6aa1affadcecdb2704fd45ecbef0c2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/RuntimeLayout.cs",
+      "sha256": "163aa5bb68e7d24ed1baa87a1da1e5e62a33391cbfc9209b830132e4a0e6d680"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/Runtime/SlotInvokers.cs",
+      "sha256": "bb92c80caaa9ddf1e82b107d6f9e6a61c775a6be8e97956b33623fd891915bc2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/X64/CalleeRegisters.cs",
+      "sha256": "bee6c99aa6c355a0c7292043abee18216341ba55eb1e3a58ac3b756d3b0311fc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/X64/UnwindData.cs",
+      "sha256": "a7fe066683815651f91c9ea4242a855b8e6139da3e80dcbe765342cb802fce27"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/X64/X64Cfg.cs",
+      "sha256": "08c5966d95487f29d94a672a993ee6d0acec964d650b0c4cb75af8e1b1f4a318"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Analysis/X64/X64Lifter.cs",
+      "sha256": "99fed9ecc7430781c98a2abea9f25ef09eafe9f3d33f58ce8c565162ee793611"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Binary/ElfImage.Exceptions.cs",
+      "sha256": "61662885454b776e0c0d4486de5280974865fef1f3c5620f7eb9a50810dd25cc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Binary/ElfImage.cs",
+      "sha256": "c5ca7d5302b04badaf1f7010ee8a52473e98a254765cb9b7b3f1b6f84cc263c2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Binary/MachOImage.cs",
+      "sha256": "bf8a5cdbba183c98c6cdc51b637787b67892ae4de1e7a1b9d289b938dae1d015"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Binary/NativeImage.cs",
+      "sha256": "b38b030bf070570c234d7db6b214d605f683fc6e673b63ef79c784a953e955f9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Binary/PeImage.cs",
+      "sha256": "bb0b0fd112a6e9ce193fcb5833be80feda69807f1cbb409ad223334ab7b994a3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/IO/ByteBlock.cs",
+      "sha256": "3b53b7736c714015c12b44f0781f4ab4e2c4fe831e79695aa8be34ef8a408b95"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Input/GameInput.cs",
+      "sha256": "8db89d4f82b76be90ba9bdc4c756c6ac7d7fad6ffc46136be975247c90cea398"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Metadata/MetadataFile.cs",
+      "sha256": "f72a26528601360b1545f4b0546c3b626e437908a3d43d4d4a6bb2e94b7ad5d6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Metadata/MetadataRows.cs",
+      "sha256": "893d14a272a1c8566a4062543d825dacadbe9650110f9d0bb66546df85795f98"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Metadata/RowLayout.cs",
+      "sha256": "5e2ed7aa7b1a91ff4ecb49bdf182d5b7bcb6ce96661721b621b0d6c42386aaea"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Metadata/UnityVersion.cs",
+      "sha256": "18b4d456167ac2fc90f66fa1c5a8fe54811500842b67091fbbe323264a5925a6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/Blobs.cs",
+      "sha256": "fba852acbd217d1ea70e0aa8cb13072970d82c6e0a76b870a4e90c296ce227cb"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/Definitions.cs",
+      "sha256": "62f1067e6e496f34d5d40ac6e357af763d70410cbe5468569bcb8ecedf9b842f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/Il2CppModel.cs",
+      "sha256": "f3710f179704f470f25206657b8016413aef333a0a73e6f9e5077761c3b418ca"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/LayoutCalculator.cs",
+      "sha256": "2c13f775e6e6f2aafd3e05878ed95fc08980aeafabeb1077a931b922212e5751"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/OriginalPaddingFields.cs",
+      "sha256": "712300449741cd72f1c8116244304ae8ef9d576c8f061ab276cb249f9f6e1fdc"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/OriginalZeroRanges.cs",
+      "sha256": "d870330cbef03afa36b5e35911d24fa23b1336c0f481d052b705df414149246d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/SigFactory.cs",
+      "sha256": "d91e498a6be14a098be194c075ce5a63af179052b8ac7de036387316b1d121d4"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Model/TypeSig.cs",
+      "sha256": "f7a829d43954ad85569fa94829a06296b4c397ff2b99345b711fd7103e9313f8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Runtime/Il2CppBinary.cs",
+      "sha256": "2b13fe50e70ae4cf8b4f76985e2b69e1795e9e9b7bd4124ffa86bc012fc1754e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Runtime/RegistrationLayouts.cs",
+      "sha256": "17819241ab007c5bda139a10ee032f342d5ba21b35b56f692de12f8e86f2c6a3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Core/Runtime/RuntimeRecords.cs",
+      "sha256": "99280a4c7f7e0880e292415dadcbced532e5526d8b7fb76ad3ea59c93b93f828"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/AssemblyEmitter.OriginalPadding.cs",
+      "sha256": "f826ebdc27b6db582cd77be6bac30bc589658c8743b0aae8e5d80681f720a310"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/AssemblyEmitter.OriginalZeroRanges.cs",
+      "sha256": "d4a581d0b093786171b7d8049be1e703873d8c983750d2b4b349b007e572ce31"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/AssemblyEmitter.cs",
+      "sha256": "2d6cc0bd6250ffedbd90c9e06402d66d0c8e3432c588dc6421effaf3036798d9"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/AssemblyInfo.cs",
+      "sha256": "befa5f208409a80bea2d7519e5c9fe82912182b97e09bee631dc8c8b88a8a70d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/BodyEmitter.ArgumentCompanions.cs",
+      "sha256": "c07a38f84efb66bc52fa66cb5048cab626feadf64ea3a1b2dd0509e4781dd490"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/BodyEmitter.ConstructorCompanions.cs",
+      "sha256": "006da9d1b8ca22867c2b9e3b0920e961ad75f9bc95b955b213f1e42cca7ee2d6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/BodyEmitter.ReceiverCompanions.cs",
+      "sha256": "05e884b2702609ddb3feca6a82462c86140abf09b1193fe5a08eb061eab94d95"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/BodyEmitter.cs",
+      "sha256": "c02101349c242234664a6ec547a429668f0ed2fc28e45f0c07b91d569721d8e3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/CSharpFormat.cs",
+      "sha256": "e24cfe500523802e363b56285cc1aeba828d6a176889d55fd0f4f66a98cfe997"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/ClosedArraySpecializations.cs",
+      "sha256": "f2d45715f814cd32324b7cccdde01e664bb42cfc4aec42ba3ba68d807090c5e8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/ClosureCheck.cs",
+      "sha256": "5c3abe0763f27f1401c8c740059d1e3379b09d5792c3a497f4aadb1497f26523"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/Decompiler.cs",
+      "sha256": "309148e047ff12ee059a106388e1d563de4fc9d549eabc45c498d9ae2013b0f6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/DumpWriter.cs",
+      "sha256": "d3f2c648520e4d02653e91838a8120beecb4f4f0bda8d3c58baf4db7b4537bdd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/IteratorCheck.cs",
+      "sha256": "ba045bdbd9956e505dc641bf9583829409efe8bad4409153d7c37eb44c8d631d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/PublicOverlayRead.cs",
+      "sha256": "acc49ae1a6c5c06d12e52b43ee5c4295d67d07f5ac3fc2d972b39ce98eb5fb99"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/RecoveryEvidence.cs",
+      "sha256": "5c70d295f67b3232ad2ad9128a53cb09b442072e5f725699645e8280b0a687ba"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/SanitizeIdentifiers.cs",
+      "sha256": "e520ecff804a4ec0bed31765eeddc4e4b317cd8a2e3e0500bab7e564b81d18ee"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/SourceCleanup.cs",
+      "sha256": "223201cd1473f33bbede982322942e30d257dcca9488754c422aa7ea043bdf81"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/src/Rewind.Output/SourceFloatBoundaries.cs",
+      "sha256": "0aed5d8c9976ecf41aec8828786ce43b1b12eb5d08e9bb61f1f17e891dc98d0f"
+    }
+  ],
+  "frozenUtc": "2026-11-30T19:25:48.720592+00:00"
+}

@@ -1,0 +1,1113 @@
+{
+  "complete": true,
+  "methods": [
+    {
+      "index": 28411,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "Extensions/\u003C\u003Ec__DisplayClass52_0\u00601",
+      "name": "\u003CHasSameElementsAs\u003Eb__0",
+      "token": "0x06000eef",
+      "nativeAddress": "0x2e7f368",
+      "definitionAddress": "0x0",
+      "genericShared": true,
+      "nativeEnd": "0x2e7f448",
+      "nativeSha256": "bb57a9f338aa50ac53ba8d11f9957dcf965f032130c7c3c11fa24979921469e1",
+      "isStatic": false,
+      "parameterTypes": [
+        "T"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "exact original call ABI/native proof removed 24 captured non-argument or unused MethodInfo slots",
+        "Original whole runtime-sized T copy retained at 0x2E7F3CC",
+        "Original MethodInfo invoker and argument-table contract retained at 0x2E7F3F8"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06000eef",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 28413,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "Extensions/\u003C\u003Ec__DisplayClass53_0\u00601",
+      "name": "\u003CRemoveDuplicates\u003Eb__0",
+      "token": "0x06000ef1",
+      "nativeAddress": "0x2e7f450",
+      "definitionAddress": "0x0",
+      "genericShared": true,
+      "nativeEnd": "0x2e7f530",
+      "nativeSha256": "ac1b3a25f757bbc21f069f13a203f2eba05f9cc1ba480d29665fca41eee664d6",
+      "isStatic": false,
+      "parameterTypes": [
+        "T"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "exact original call ABI/native proof removed 24 captured non-argument or unused MethodInfo slots",
+        "Original whole runtime-sized T copy retained at 0x2E7F4B4",
+        "Original MethodInfo invoker and argument-table contract retained at 0x2E7F4E0"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06000ef1",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29489,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries/PreparedVerticalStrip",
+      "name": "Raycast",
+      "token": "0x06001325",
+      "nativeAddress": "0x25f2100",
+      "definitionAddress": "0x25f2100",
+      "genericShared": false,
+      "nativeEnd": "0x25f2660",
+      "nativeSha256": "3e242d2ad89353aaa09cef79e00d54ca7aeb7fad01efd2d68992857554a962ca",
+      "isStatic": false,
+      "parameterTypes": [
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 6 sites",
+        "exact original call ABI/native proof removed 5 captured non-argument or unused MethodInfo slots"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06001325",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29634,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaGjk",
+      "name": "InternalExtents",
+      "token": "0x060013b6",
+      "nativeAddress": "0x2622bd4",
+      "definitionAddress": "0x2622bd4",
+      "genericShared": false,
+      "nativeEnd": "0x2623230",
+      "nativeSha256": "d34e5878cf3f8759f2c9d4ba49bc84077e266153098a11e9e79967e2ac506756",
+      "isStatic": true,
+      "parameterTypes": [
+        "Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E",
+        "Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E",
+        "Unity.Collections.NativeArray\u003CUnity.Mathematics.int2\u003E",
+        "Unity.Collections.NativeArray\u003Cint\u003E",
+        "Unity.Collections.NativeArray\u003CUnity.Mathematics.float3\u003E"
+      ],
+      "returnType": "Unity.Mathematics.float3",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 2 sites",
+        "exact original call ABI/native proof removed 16 captured non-argument or unused MethodInfo slots",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060013b6",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29690,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateMeshPcm",
+      "token": "0x060013ee",
+      "nativeAddress": "0x25fe004",
+      "definitionAddress": "0x25fe004",
+      "genericShared": false,
+      "nativeEnd": "0x25fe890",
+      "nativeSha256": "db33172a0a911c4fe0c27a7ba4ea706abf590c99f2798711fb01449e5c416b16",
+      "isStatic": false,
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "original metadata-only class initialization diamond at 0x25FE3B4",
+        "dominating original completion of same metadata class at 0x25FE5AC; original hot values retained",
+        "dominating original completion of same metadata class at 0x25FE6A8; original hot values retained",
+        "dominating original completion of same metadata class at 0x25FE7B0; original hot values retained",
+        "exact original call ABI/native proof removed 9 captured non-argument or unused MethodInfo slots",
+        "original metadata-only class initialization diamond at 0x25FE564",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 2",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060013ee",
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0832: Expected VT, but got I8",
+          "number": 7
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29715,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "RestoreStaticMeshContacts",
+      "token": "0x06001407",
+      "nativeAddress": "0x26073d0",
+      "definitionAddress": "0x26073d0",
+      "genericShared": false,
+      "nativeEnd": "0x26075e0",
+      "nativeSha256": "2891de09f22ff3e3a3f26270e9257a768143719e4f920d55c75ec386412a3faf",
+      "isStatic": false,
+      "parameterTypes": [
+        "ref Unity.Collections.FixedList4096Bytes\u003CPhysicsReplicaBench.ShadowBurstContact\u003E",
+        "int"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "dominating original completion of same metadata class at 0x2607488; original hot values retained",
+        "dominating original completion of same metadata class at 0x2607558; original hot values retained",
+        "original metadata-only class initialization diamond at 0x260744C",
+        "exact original call ABI/native proof removed 2 captured non-argument or unused MethodInfo slots",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06001407",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 29784,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "AddMeshVertex",
+      "token": "0x0600144c",
+      "nativeAddress": "0x2619cb0",
+      "definitionAddress": "0x2619cb0",
+      "genericShared": false,
+      "nativeEnd": "0x261a094",
+      "nativeSha256": "2d327843411aeb2a686f3f633428f169042ed2c423e02e019fb6971ed9807162",
+      "isStatic": false,
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3"
+      ],
+      "returnType": "System.Void",
+      "problems": [
+        "complete owner copy rejected: destination does not name the same complete original value",
+        "complete owner copy rejected: destination does not name the same complete original value"
+      ],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 2 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 2",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)",
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 1,
+      "emittedToken": "0x0600144c",
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_0271: Expected F4, but got I8",
+          "number": 6
+        },
+        {
+          "line": "\t//IL_037a: Expected I8, but got F4",
+          "number": 7
+        },
+        {
+          "line": "\t__Rewind.Note(\u00222 part(s) of this method were not recovered: complete owner copy rejected: destination does not name the same complete original value\u0022);",
+          "number": 8
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": false,
+      "consolidatedClean": false
+    },
+    {
+      "index": 29995,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaNPCCar/Fleet/FleetSnapshotJob",
+      "name": "Execute",
+      "token": "0x0600151f",
+      "nativeAddress": "0x26660a0",
+      "definitionAddress": "0x26660a0",
+      "genericShared": false,
+      "nativeEnd": "0x2666238",
+      "nativeSha256": "0162deb5e6cf65c83fb8f86c94973f7e329d15a119c0beab4ce7bc1df2c371c8",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 3",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x0600151f",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30196,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "ProbeLine",
+      "token": "0x060015e8",
+      "nativeAddress": "0x2682ed8",
+      "definitionAddress": "0x2682ed8",
+      "genericShared": false,
+      "nativeEnd": "0x26838fc",
+      "nativeSha256": "0b85d4923572c60c5c6e6521b2bf24e1a2a0e801e1babb21426fb8a4eb5d3b2a",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.String",
+      "problems": [],
+      "notes": [
+        "exact original call ABI/native proof removed 14 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 2",
+        "contains inlined code of List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060015e8",
+      "strictDiagnostics": [
+        {
+          "line": "\t//IL_016e: Expected F8, but got I8",
+          "number": 7
+        },
+        {
+          "line": "\t//IL_0276: Expected F8, but got I8",
+          "number": 8
+        },
+        {
+          "line": "\t//IL_04d3: Expected F8, but got I8",
+          "number": 9
+        },
+        {
+          "line": "\t//IL_0521: Expected F8, but got I8",
+          "number": 10
+        }
+      ],
+      "strictEmissionClean": false,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": false
+    },
+    {
+      "index": 30372,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "name": "BakePending",
+      "token": "0x06001698",
+      "nativeAddress": "0x2696974",
+      "definitionAddress": "0x2696974",
+      "genericShared": false,
+      "nativeEnd": "0x26972d0",
+      "nativeSha256": "a5d9d2d2bd450961ba3847bb6cd3f93dd12db312234d3d37902a7a589df1a857",
+      "isStatic": true,
+      "parameterTypes": [],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "exact original call ABI/native proof removed 4 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 3",
+        "public List.Add restored from complete inlined capacity diamond at 0x2696C9C",
+        "public List.Add restored from complete inlined capacity diamond at 0x2696D5C",
+        "contains inlined code of List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06001698",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30410,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": ".ctor",
+      "token": "0x060016be",
+      "nativeAddress": "0x269adac",
+      "definitionAddress": "0x269adac",
+      "genericShared": false,
+      "nativeEnd": "0x269cb6c",
+      "nativeSha256": "146bdf42a8d8c0a8c12984f777fae856a8c0844ce67850b4d748ce2f5a6c309d",
+      "isStatic": false,
+      "parameterTypes": [
+        "PhysicsReplicaBench.ShadowChassisContacts",
+        "bool"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 33 captured non-argument or unused MethodInfo slots",
+        "partial stack copy preserved 20 bytes as 5 complete fields",
+        "original represented-copy proof at 0x269C16C: original zero/padding certificate unavailable",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 9",
+        "public List.Add restored from complete inlined capacity diamond at 0x269C374",
+        "contains inlined code of NativeArray\u00601, List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060016be",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30412,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "ResetEpisode",
+      "token": "0x060016c0",
+      "nativeAddress": "0x269a380",
+      "definitionAddress": "0x269a380",
+      "genericShared": false,
+      "nativeEnd": "0x269a50c",
+      "nativeSha256": "5da2503c36402f0c8db177672b0772c5d3a2f28e79e974efadadfda872be6553",
+      "isStatic": false,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 1 captured non-argument or unused MethodInfo slots",
+        "contains inlined code of NativeArray\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060016c0",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30446,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowBurstContacts",
+      "name": "EnableExperimentalMeshPcm",
+      "token": "0x060016e2",
+      "nativeAddress": "0x26a17e8",
+      "definitionAddress": "0x26a17e8",
+      "genericShared": false,
+      "nativeEnd": "0x26a2274",
+      "nativeSha256": "05e4071af5267d7ce1ff3e6e2ec8293e70c11f915fcbc5c6eceeeb252ac5390a",
+      "isStatic": false,
+      "parameterTypes": [
+        "System.Func\u003Cstring, int, int, PhysicsReplicaBench.ShadowBurstContacts.MeshTopologyBake\u003E"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "exact original call ABI/native proof removed 12 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 1",
+        "contains inlined code of NativeArray\u00601, List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060016e2",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30546,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowChassisContacts",
+      "name": "AddMeshVertex",
+      "token": "0x06001746",
+      "nativeAddress": "0x26b4674",
+      "definitionAddress": "0x26b4674",
+      "genericShared": false,
+      "nativeEnd": "0x26b4e04",
+      "nativeSha256": "30ec87b170a68235f56d075dec023ed8137077c2d9b38a4065d18f1ca57fa684",
+      "isStatic": false,
+      "parameterTypes": [
+        "UnityEngine.Vector3",
+        "UnityEngine.Vector3",
+        "UnityEngine.Bounds"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "exact original call ABI/native proof removed 2 captured non-argument or unused MethodInfo slots"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06001746",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 30571,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ShadowChassisContacts",
+      "name": "ExtractCookedHull",
+      "token": "0x0600175f",
+      "nativeAddress": "0x26a93c8",
+      "definitionAddress": "0x26a93c8",
+      "genericShared": false,
+      "nativeEnd": "0x26aa1c4",
+      "nativeSha256": "9e506b15c8280e417391309ca7515dc445311d2e00666248eca7eb487eea8562",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaMeshCollider",
+        "bool"
+      ],
+      "returnType": "UnityEngine.Vector3[]",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 4 sites",
+        "exact original call ABI/native proof removed 9 captured non-argument or unused MethodInfo slots",
+        "contains inlined code of List\u00601 (private members shown directly)"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x0600175f",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 75745,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "type": "EnvKit.GPUTerrainGenerator",
+      "name": "TryAdoptSingleMeshMergeFromCache",
+      "token": "0x060000ee",
+      "nativeAddress": "0x2818d30",
+      "definitionAddress": "0x2818d30",
+      "genericShared": false,
+      "nativeEnd": "0x2818e54",
+      "nativeSha256": "26e806bbd1491620c6e9182f18f7fb04ffd4700ce50c8204e63c9a7a3e367a2a",
+      "isStatic": false,
+      "parameterTypes": [
+        "System.Collections.Generic.List\u003CSystem.ValueTuple\u003CUnityEngine.GameObject, EnvKit.ScattererShadowSource, bool\u003E\u003E",
+        "int"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 3 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 2"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-envkit-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x060000ee",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    },
+    {
+      "index": 75855,
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "type": "EnvKit.GPUTerrainHeightPass",
+      "name": "AdoptCached",
+      "token": "0x0600015c",
+      "nativeAddress": "0x2820138",
+      "definitionAddress": "0x2820138",
+      "genericShared": false,
+      "nativeEnd": "0x2820300",
+      "nativeSha256": "e99d87cb2c1c82272ac97abf0372665351992fc08efb5f19b12c6bbf38456885",
+      "isStatic": false,
+      "parameterTypes": [
+        "EnvKit.GPUTerrainHeightPassCache.Entry"
+      ],
+      "returnType": "System.Void",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 1 sites",
+        "exact original call ABI/native proof removed 8 captured non-argument or unused MethodInfo slots"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "legacy-envkit-emission-refresh-required",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x0600015d",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    }
+  ],
+  "selectedRootCount": 17,
+  "rootRecoverInvocations": 17,
+  "perRootRecoverCounts": [
+    {
+      "index": 28411,
+      "count": 1
+    },
+    {
+      "index": 28413,
+      "count": 1
+    },
+    {
+      "index": 29489,
+      "count": 1
+    },
+    {
+      "index": 29634,
+      "count": 1
+    },
+    {
+      "index": 29690,
+      "count": 1
+    },
+    {
+      "index": 29715,
+      "count": 1
+    },
+    {
+      "index": 29784,
+      "count": 1
+    },
+    {
+      "index": 29995,
+      "count": 1
+    },
+    {
+      "index": 30196,
+      "count": 1
+    },
+    {
+      "index": 30372,
+      "count": 1
+    },
+    {
+      "index": 30410,
+      "count": 1
+    },
+    {
+      "index": 30412,
+      "count": 1
+    },
+    {
+      "index": 30446,
+      "count": 1
+    },
+    {
+      "index": 30546,
+      "count": 1
+    },
+    {
+      "index": 30571,
+      "count": 1
+    },
+    {
+      "index": 75745,
+      "count": 1
+    },
+    {
+      "index": 75855,
+      "count": 1
+    }
+  ],
+  "extraCompanionRecoverInvocations": 2,
+  "companionClosureComplete": true,
+  "nativeCleanCount": 16,
+  "cleanCount": 14,
+  "remainingSelectedCount": 3,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "preNormalizationRawIrCaptured": false,
+  "observedIrStage": "Complete same-recovery BuildRounds graph after normalization; initial raw IR was not observed.",
+  "currentRuntimePinsSha256": "ec6f6d37b776f9d41da9e184ee220580e0f57737356f32c58cac9f64a370e9b4",
+  "originalSelectionSha256": "1dd79af79733ae354f38432d7ec700703bb6b4f85d18a58311fd29992b649ba2",
+  "nativeLibrarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+  "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465",
+  "selectedAssemblies": [
+    {
+      "assembly": "Assembly-CSharp",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "sha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "assembly": "EnvKit",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/EnvKit.dll",
+      "sha256": "0cd7034095946025b8b2a4e4f1ee3a7f1be9a0e0805bf105517ad55f8d84f3c2"
+    }
+  ],
+  "paddingFieldDependencies": [],
+  "zeroRangeDependencies": [],
+  "originalToEmittedTokens": [
+    {
+      "index": 28411,
+      "originalToken": "0x06000eef",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 3848,
+      "originalType": "Extensions/\u003C\u003Ec__DisplayClass52_0\u00601",
+      "originalName": "\u003CHasSameElementsAs\u003Eb__0",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "V893"
+      ],
+      "emittedToken": "0x06000eef",
+      "emittedSignature": "System.Boolean Extensions/\u003C\u003Ec__DisplayClass52_0\u00601::\u003CHasSameElementsAs\u003Eb__0(T)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 28413,
+      "originalToken": "0x06000ef1",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 3849,
+      "originalType": "Extensions/\u003C\u003Ec__DisplayClass53_0\u00601",
+      "originalName": "\u003CRemoveDuplicates\u003Eb__0",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "V894"
+      ],
+      "emittedToken": "0x06000ef1",
+      "emittedSignature": "System.Boolean Extensions/\u003C\u003Ec__DisplayClass53_0\u00601::\u003CRemoveDuplicates\u003Eb__0(T)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29489,
+      "originalToken": "0x06001325",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4054,
+      "originalType": "PhysicsReplicaBench.ReplicaTerrainQueries/PreparedVerticalStrip",
+      "originalName": "Raycast",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "P12",
+        "\u0026D4050"
+      ],
+      "emittedToken": "0x06001325",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries/PreparedVerticalStrip::Raycast(System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit\u0026)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29634,
+      "originalToken": "0x060013b6",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4078,
+      "originalType": "PhysicsReplicaBench.ReplicaGjk",
+      "originalName": "InternalExtents",
+      "originalReturnType": "D5780",
+      "originalParameterTypes": [
+        "G5918\u003CD5780\u003E",
+        "G5918\u003CD5780\u003E",
+        "G5918\u003CD5797\u003E",
+        "G5918\u003CP8\u003E",
+        "G5918\u003CD5780\u003E"
+      ],
+      "emittedToken": "0x060013b6",
+      "emittedSignature": "Unity.Mathematics.float3 PhysicsReplicaBench.ReplicaGjk::InternalExtents(Unity.Collections.NativeArray\u00601\u003CUnity.Mathematics.float3\u003E,Unity.Collections.NativeArray\u00601\u003CUnity.Mathematics.float3\u003E,Unity.Collections.NativeArray\u00601\u003CUnity.Mathematics.int2\u003E,Unity.Collections.NativeArray\u00601\u003CSystem.Int32\u003E,Unity.Collections.NativeArray\u00601\u003CUnity.Mathematics.float3\u003E)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29690,
+      "originalToken": "0x060013ee",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4098,
+      "originalType": "PhysicsReplicaBench.ShadowStepJob",
+      "originalName": "GenerateMeshPcm",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "P8",
+        "\u0026D4247"
+      ],
+      "emittedToken": "0x060013ee",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ShadowStepJob::GenerateMeshPcm(System.Int32,PhysicsReplicaBench.BurstPairData\u0026)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29715,
+      "originalToken": "0x06001407",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4098,
+      "originalType": "PhysicsReplicaBench.ShadowStepJob",
+      "originalName": "RestoreStaticMeshContacts",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "\u0026G8038\u003CD4244\u003E",
+        "P8"
+      ],
+      "emittedToken": "0x06001407",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::RestoreStaticMeshContacts(Unity.Collections.FixedList4096Bytes\u00601\u003CPhysicsReplicaBench.ShadowBurstContact\u003E\u0026,System.Int32)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29784,
+      "originalToken": "0x0600144c",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4098,
+      "originalType": "PhysicsReplicaBench.ShadowStepJob",
+      "originalName": "AddMeshVertex",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "D5780",
+        "D5780"
+      ],
+      "emittedToken": "0x0600144c",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowStepJob::AddMeshVertex(Unity.Mathematics.float3,Unity.Mathematics.float3)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 29995,
+      "originalToken": "0x0600151f",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4110,
+      "originalType": "PhysicsReplicaBench.ReplicaNPCCar/Fleet/FleetSnapshotJob",
+      "originalName": "Execute",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [],
+      "emittedToken": "0x0600151f",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ReplicaNPCCar/Fleet/FleetSnapshotJob::Execute()",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30196,
+      "originalToken": "0x060015e8",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4150,
+      "originalType": "PhysicsReplicaBench.ReplicaShadowCar",
+      "originalName": "ProbeLine",
+      "originalReturnType": "P14",
+      "originalParameterTypes": [],
+      "emittedToken": "0x060015e8",
+      "emittedSignature": "System.String PhysicsReplicaBench.ReplicaShadowCar::ProbeLine()",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30372,
+      "originalToken": "0x06001698",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4188,
+      "originalType": "PhysicsReplicaBench.ReplicaWorldIndex",
+      "originalName": "BakePending",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [],
+      "emittedToken": "0x06001698",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaWorldIndex::BakePending()",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30410,
+      "originalToken": "0x060016be",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4205,
+      "originalType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "originalName": ".ctor",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "D4224",
+        "P2"
+      ],
+      "emittedToken": "0x060016be",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::.ctor(PhysicsReplicaBench.ShadowChassisContacts,System.Boolean)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30412,
+      "originalToken": "0x060016c0",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4205,
+      "originalType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "originalName": "ResetEpisode",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [],
+      "emittedToken": "0x060016c0",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::ResetEpisode()",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30446,
+      "originalToken": "0x060016e2",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4205,
+      "originalType": "PhysicsReplicaBench.ShadowBurstContacts",
+      "originalName": "EnableExperimentalMeshPcm",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "G125\u003CP14,P8,P8,D4196\u003E"
+      ],
+      "emittedToken": "0x060016e2",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowBurstContacts::EnableExperimentalMeshPcm(System.Func\u00604\u003CSystem.String,System.Int32,System.Int32,PhysicsReplicaBench.ShadowBurstContacts/MeshTopologyBake\u003E)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30546,
+      "originalToken": "0x06001746",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4224,
+      "originalType": "PhysicsReplicaBench.ShadowChassisContacts",
+      "originalName": "AddMeshVertex",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "D6129",
+        "D6129",
+        "D6008"
+      ],
+      "emittedToken": "0x06001746",
+      "emittedSignature": "System.Void PhysicsReplicaBench.ShadowChassisContacts::AddMeshVertex(UnityEngine.Vector3,UnityEngine.Vector3,UnityEngine.Bounds)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 30571,
+      "originalToken": "0x0600175f",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4224,
+      "originalType": "PhysicsReplicaBench.ShadowChassisContacts",
+      "originalName": "ExtractCookedHull",
+      "originalReturnType": "S[D6129]",
+      "originalParameterTypes": [
+        "D9303",
+        "P2"
+      ],
+      "emittedToken": "0x0600175f",
+      "emittedSignature": "UnityEngine.Vector3[] PhysicsReplicaBench.ShadowChassisContacts::ExtractCookedHull(EnvKit.ReplicaMeshCollider,System.Boolean)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "6e1f1f75d6753916616063f59a7fdacdb70e7a5acbdb953aadeda2ed64013b7d"
+    },
+    {
+      "index": 75745,
+      "originalToken": "0x060000ee",
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "originalTypeIndex": 9190,
+      "originalType": "EnvKit.GPUTerrainGenerator",
+      "originalName": "TryAdoptSingleMeshMergeFromCache",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "G1495\u003CG297\u003CD6210,D9237,P2\u003E\u003E",
+        "P8"
+      ],
+      "emittedToken": "0x060000ee",
+      "emittedSignature": "System.Boolean EnvKit.GPUTerrainGenerator::TryAdoptSingleMeshMergeFromCache(System.Collections.Generic.List\u00601\u003CSystem.ValueTuple\u00603\u003CUnityEngine.GameObject,EnvKit.ScattererShadowSource,System.Boolean\u003E\u003E,System.Int32)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/EnvKit.dll",
+      "outputAssemblySha256": "0cd7034095946025b8b2a4e4f1ee3a7f1be9a0e0805bf105517ad55f8d84f3c2"
+    },
+    {
+      "index": 75855,
+      "originalToken": "0x0600015c",
+      "assembly": "EnvKit",
+      "image": "EnvKit.dll",
+      "originalTypeIndex": 9195,
+      "originalType": "EnvKit.GPUTerrainHeightPass",
+      "originalName": "AdoptCached",
+      "originalReturnType": "P1",
+      "originalParameterTypes": [
+        "D9160"
+      ],
+      "emittedToken": "0x0600015d",
+      "emittedSignature": "System.Void EnvKit.GPUTerrainHeightPass::AdoptCached(EnvKit.GPUTerrainHeightPassCache/Entry)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/assemblies/EnvKit.dll",
+      "outputAssemblySha256": "0cd7034095946025b8b2a4e4f1ee3a7f1be9a0e0805bf105517ad55f8d84f3c2"
+    }
+  ],
+  "generatedZeroRangeMethods": [],
+  "sparseAssemblyOnlySelectedRootsAndRequiredCompanionsRecovered": true,
+  "otherMethodsRevalidated": false,
+  "historicalEvidence": {
+    "rawSourceCount": 227,
+    "rawSourceStrictAccepted": 212,
+    "legacyStrictRejectedIndices": [
+      28411,
+      28413,
+      29489,
+      29634,
+      29690,
+      29715,
+      29784,
+      29995,
+      30196,
+      30372,
+      30410,
+      30412,
+      30446,
+      30546,
+      30571
+    ],
+    "classification": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/main-strict15-296/classification297.json",
+      "sha256": "3961375fbb4804a491d0d6f00bb3ffcc21ee1cb4faefdd4f2aacb6b563e09d16"
+    },
+    "currentNativeFailuresAsserted": false,
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false,
+    "envkitRawSourceCount": 50,
+    "envkitRawSourceStrictAccepted": 48,
+    "envkitLegacyStrictRejectedIndices": [
+      75745,
+      75855
+    ]
+  },
+  "originalNativeIdentityVerified": true,
+  "mainGameplayCountsChanged": false,
+  "sourceCompiled": false,
+  "formalSourceEdited": false,
+  "unityExecuted": false,
+  "nativeEmissionAccepted": false,
+  "sourceIntegrationAccepted": false,
+  "fullGameComplete": false
+}

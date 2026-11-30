@@ -1,0 +1,38 @@
+{
+  "kind": "landing-proof-real-scalar-inputs-candidate",
+  "base": "/var/tmp/cars-work/cars-recovery-20261130-consolidated295",
+  "target": 76312,
+  "changes": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/changes.json",
+    "sha256": "9c7ffb71524d4d4a753950fdf0a906ab9196c06702f539a9c6cab71262a8da1c"
+  },
+  "files": [
+    {
+      "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated295/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "beforeSha256": "700fbd1931918cfb6e987641db23e7065dfc77246748c122df7f9c3a48880552",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingFrameBorrows.cs",
+      "afterSha256": "798c3c8956dc95890c60f045d340451bf307652d51ac195ee661a9233e740d51",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/A64Lifter.LandingFrameBorrows.cs.patch",
+      "patchSha256": "e1cca17c9b2634a57ad4f5144cb343499d01b1c67cb3d76aed9c6620c322ea2f"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Arm64/A64Lifter.LandingScalarInputs.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated295/src/Rewind.Analysis/Arm64/A64Lifter.LandingScalarInputs.cs",
+      "beforeSha256": null,
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/overlay/src/Rewind.Analysis/Arm64/A64Lifter.LandingScalarInputs.cs",
+      "afterSha256": "828256778aaa55a8efb670413ca55002e849288b69443c6d15c8de866c8c1732",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/A64Lifter.LandingScalarInputs.cs.patch",
+      "patchSha256": "8d9b524d0827fb4c97ec98bb1ea3ebe89f9afdccdfccd9232e97460d39fc9016"
+    }
+  ],
+  "evidence": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v31-landing-scalar-inputs/original-evidence.json",
+    "sha256": "267e4f972f0e120eda3df129df29115cf3888bca8785afa752a903b7a26aa1f2"
+  },
+  "observer": "v30 preserved; replaced fallback adds exact original PC/opcode if another actual source rejects",
+  "buildExecuted": false,
+  "additionalRecover": false,
+  "sdkEdited": false,
+  "formalEdited": false
+}

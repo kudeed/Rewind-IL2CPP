@@ -1,0 +1,55 @@
+{
+  "readyToExecute": true,
+  "compiled": false,
+  "executed": false,
+  "selectedCount": 3,
+  "actualRemaining297RepairCount": 3,
+  "inherited297CleanCount": 14,
+  "sourceCount": 333,
+  "sourceManifestSha256": "16330c11e0ff6ce088be36e12d087a2935ada8830150cfa0cadc6ad3ab9d84ab",
+  "driverSha256": "556671ea6bbe4f28b4652a9158d66fba75ead7604e0f8b3dd5b8ff33408a4413",
+  "runnerSha256": "4ee0d82173e634cfd127bf33a8689b833d190d879cfb9529ce49fcbf1dbae229",
+  "inputSha256": "79cdb93640ae38f4c5e19c75717d72ce7a1fafbab726f9f16fbf02b9a043c795",
+  "reuseCore": true,
+  "wholeGameValidation": false,
+  "genericSharedContractsUsed": false,
+  "toolPins": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Program.cs",
+      "sha256": "556671ea6bbe4f28b4652a9158d66fba75ead7604e0f8b3dd5b8ff33408a4413"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Driver298.csproj",
+      "sha256": "707a9b7aa06c3d56cb6d71c5c42fbbdcddfb0e521d503784b508176250877ef8"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Directory.Build.props",
+      "sha256": "c527c70b13f47eb7ad0cf67a717a34f8961b4a8557671d4208e02cd6a65a890c"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/SameRecoveryDiagnostics277.cs",
+      "sha256": "70e2802e8dccf809ac0f53e9905a9a1ecc58530f8dfac824b62a3c137695bc92"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/NativeAddressTypeObserver276.cs",
+      "sha256": "54f967065c93303f9e37d93c454490b2b55efabe6ae5f8e952fb5661ab7614bb"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/NuGet.offline.config",
+      "sha256": "3eb413f39fb8791745d58c6769618f9ada15a480caca042d72838817c4b7c359"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated298/reused-core-build.json",
+      "sha256": "ab33928075f3a9b0b1f719d0358c054de5386b4782b47f7eb8c4fbc02f7c45b0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/analysis/Rewind.Analysis.csproj",
+      "sha256": "555e08613167957c0b125c1aaa78af85133c615f700e9996816dc39e5805286b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/output/Rewind.Output.csproj",
+      "sha256": "139baa5254726bc94a019006b50ccb70c8d9c70a09f04c62cc19ce3603246529"
+    }
+  ],
+  "nativeAndFixturesExecutedDuringPreparation": false
+}

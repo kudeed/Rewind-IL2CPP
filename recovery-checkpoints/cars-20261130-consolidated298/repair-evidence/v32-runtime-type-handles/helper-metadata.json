@@ -1,0 +1,39 @@
+{
+  "path": "/data/gms/06_il2cpp/dll_default/mscorlib.dll",
+  "sha256": "1e56ee80805e30522e07bc83c2b2906af970c552c4d1290bca8c72e4707c4271",
+  "types": [
+    {
+      "token": "0x20000ea",
+      "name": "System.Type",
+      "flags": "0x102081",
+      "fields": [],
+      "methods": [
+        {
+          "token": "0x6000a01",
+          "name": "get_IsValueType",
+          "flags": "0x9e6",
+          "implFlags": "0x0",
+          "signature": "instance bool()",
+          "customAttributes": []
+        },
+        {
+          "token": "0x6000a3e",
+          "name": "GetTypeFromHandle",
+          "flags": "0x96",
+          "implFlags": "0x0",
+          "signature": "static System.Type(System.RuntimeTypeHandle)",
+          "customAttributes": []
+        }
+      ]
+    },
+    {
+      "token": "0x2000154",
+      "name": "System.RuntimeTypeHandle",
+      "flags": "0x102109",
+      "fields": [],
+      "methods": []
+    }
+  ],
+  "metadataReadOnly": true,
+  "assemblyLoadedOrExecuted": false
+}

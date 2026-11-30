@@ -146,6 +146,18 @@ public sealed partial class HirBuilder
         return new SCompositeOwnerCopy(slices, captured.Parts);
     }
 
+    private Place CompositeOwnerDestination(AddressParts address, int size)
+    {
+        // A void* field belonging to the original closed NativeArray<T> still
+        // names T storage. The plain pointer resolver would discard that owner
+        // and produce an integer word even for a complete T field.
+        if (NativeArrayElementBlockPlace(address, size) is { } nativeElement)
+            return nativeElement;
+        Place place = ResolveParts(address, size);
+        return place is PUnknown && ManagedInteriorOwnerPlace(address, size) is { } interior
+            ? interior : place;
+    }
+
     private bool EmitCompositeOwnerCopy(Node store)
     {
         if (Eval(store.In[1]) is not SCompositeOwnerCopy source) return false;
@@ -157,27 +169,18 @@ public sealed partial class HirBuilder
         {
             int width = _p.Layouts.SizeOf(slice.Plan.Type).Size;
             var wholeAddress = address with { Offset = address.Offset + slice.Offset - slice.WithinOwner };
-            Place destination = ResolveParts(wholeAddress, width);
-            // Preserve the same original managed-interior owner restoration as
-            // ResolvePlace. This complete-value copy works with adjusted parts
-            // directly, so it must not lose that already-proved field origin.
-            if (destination is PUnknown && ManagedInteriorOwnerPlace(wholeAddress, width) is { } interior)
-                destination = interior;
+            Place destination = CompositeOwnerDestination(wholeAddress, width);
             if (destination is not PLocation whole || whole.Type.Key != slice.Plan.Type.Key)
                 return Reject("destination does not name the same complete original value");
             values.Add((new PChunk(whole.Location, whole.Type, slice.WithinOwner, slice.Size, "original complete copy"),
                 new SChunk(slice.Snapshot, slice.Plan.Type, slice.WithinOwner, slice.Size)));
         }
         var scalars = new List<(HExpr Target, HExpr Value)>();
-        PParts? containing = ResolveParts(address, 8) as PParts;
-        if (containing == null && ManagedInteriorOwnerPlace(address, 8) is PParts interiorParts)
-            containing = interiorParts;
+        PParts? containing = CompositeOwnerDestination(address, 8) as PParts;
         foreach (Part raw in source.Scalars)
         {
             var scalarAddress = address with { Offset = address.Offset + raw.Offset };
-            Place place = ResolveParts(scalarAddress, raw.Size);
-            if (place is PUnknown && ManagedInteriorOwnerPlace(scalarAddress, raw.Size) is { } interior)
-                place = interior;
+            Place place = CompositeOwnerDestination(scalarAddress, raw.Size);
             List<Part> fields;
             if (place is PInternal) fields = [];
             else if (place is PLocation location) fields = [new Part(0, raw.Size, location.Location)];

@@ -1,0 +1,608 @@
+{
+  "native": {
+    "path": "/data/gms/03_native/libil2cpp.so",
+    "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+  },
+  "metadata": {
+    "path": "/data/gms/03_native/global-metadata.dat",
+    "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+  },
+  "signaturePins": [
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2020.3.49f1-windows-x64.sig",
+      "sha256": "54e6892c3b293e6fb61c3c4e47ba1b0a880c35c3dfc85ffcc8cd9aabe92b41d2"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2021.3.45f2-windows-x64.sig",
+      "sha256": "3e2b8e8215a974729c984675d0b9237ef5c50a259fd44c902e6e5924a9d93fc1"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2022.3.62f3-windows-x64.sig",
+      "sha256": "72dbc45e28de5c75400d0d7f2614d3b88735b9d2e300a9e128606691991a3d4e"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.0.85f2-windows-x64.sig",
+      "sha256": "4d47fc531f56ead52d233cb7d029d3cc6ee40a1da8c4f63ca5460fdf9cb8fb1b"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.2.9f1-windows-x64.sig",
+      "sha256": "82961b2112ae8d1415f81630caf935262cf89bb98b7bd5f59d416ca46b47fd4f"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-android-arm64.sig",
+      "sha256": "2d343a500691dab47cb73251e114cfb39e2a51b15103c63b0d453e3c98967008"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-windows-x64.sig",
+      "sha256": "ffda82291996f5704df6e6b8075fcc844a42562c99e22a1036bfdc8cf73ec000"
+    }
+  ],
+  "schema": "known-typed-emission298-v1",
+  "selectedRootCount": 3,
+  "output": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native",
+  "methods": [
+    {
+      "index": 29690,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "GenerateMeshPcm",
+      "token": "0x060013ee",
+      "nativeAddress": "0x25fe004",
+      "nativeEnd": "0x25fe890",
+      "nativeSha256": "db33172a0a911c4fe0c27a7ba4ea706abf590c99f2798711fb01449e5c416b16",
+      "parameterTypes": [
+        "int",
+        "ref PhysicsReplicaBench.BurstPairData"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39821316,
+      "historicalStatus": "actual297-known-native-or-strict-emission-repair",
+      "definitionAddress": "0x25FE004",
+      "isStatic": false,
+      "returnTypeIdentity": "System.Boolean",
+      "parameterNames": [
+        "g",
+        "pair"
+      ],
+      "genericArity": 0,
+      "declaringTypeGenericArity": 0,
+      "originalIdentityEvidence": {
+        "originalIdentity": {
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "assembly_index": 2,
+          "method_index": 29690,
+          "metadata_token": "0x60013EE",
+          "declaring_type": "PhysicsReplicaBench.ShadowStepJob",
+          "method_name": "GenerateMeshPcm",
+          "return_type": "bool",
+          "parameter_types": [
+            "int",
+            "ref PhysicsReplicaBench.BurstPairData"
+          ],
+          "parameter_names": [
+            "g",
+            "pair"
+          ],
+          "generic_arity": 0,
+          "declaring_type_generic_arity": 0,
+          "is_static": false,
+          "is_virtual": false,
+          "definition_address": "0x25FE004",
+          "body_address": "0x25FE004",
+          "body_rva": "0x25FE004",
+          "native_range": {
+            "start": "0x25FE004",
+            "end": "0x25FE890",
+            "mapped_bytes_sha256": "db33172a0a911c4fe0c27a7ba4ea706abf590c99f2798711fb01449e5c416b16",
+            "source": "native_function_table"
+          }
+        },
+        "line": 5102,
+        "lineSha256": "d203065333bfa35f42c8277c652fb48ead36076b1951c354e167f5439e80b489"
+      },
+      "legacyNativeCleanReport": {
+        "path": "/var/tmp/cars-work/remaining-sdk-batch258/native/report.json",
+        "sha256": "e1bc64dc47972c1b287ad9d669bdb3e1a00589f4ddb4cf9fc24ffeb9811dfbb1"
+      },
+      "returnTypeDisplayName": "bool",
+      "actual297": {
+        "problems": [],
+        "strictDiagnostics": [
+          {
+            "line": "\t//IL_0832: Expected VT, but got I8",
+            "number": 7
+          }
+        ],
+        "pipelineFailure": null,
+        "emitError": null
+      }
+    },
+    {
+      "index": 29784,
+      "type": "PhysicsReplicaBench.ShadowStepJob",
+      "name": "AddMeshVertex",
+      "token": "0x0600144c",
+      "nativeAddress": "0x2619cb0",
+      "nativeEnd": "0x261a094",
+      "nativeSha256": "2d327843411aeb2a686f3f633428f169042ed2c423e02e019fb6971ed9807162",
+      "parameterTypes": [
+        "Unity.Mathematics.float3",
+        "Unity.Mathematics.float3"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39935152,
+      "historicalStatus": "actual297-known-native-or-strict-emission-repair",
+      "definitionAddress": "0x2619CB0",
+      "isStatic": false,
+      "returnTypeIdentity": "System.Void",
+      "parameterNames": [
+        "vertex",
+        "triangleNormal"
+      ],
+      "genericArity": 0,
+      "declaringTypeGenericArity": 0,
+      "originalIdentityEvidence": {
+        "originalIdentity": {
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "assembly_index": 2,
+          "method_index": 29784,
+          "metadata_token": "0x600144C",
+          "declaring_type": "PhysicsReplicaBench.ShadowStepJob",
+          "method_name": "AddMeshVertex",
+          "return_type": "void",
+          "parameter_types": [
+            "Unity.Mathematics.float3",
+            "Unity.Mathematics.float3"
+          ],
+          "parameter_names": [
+            "vertex",
+            "triangleNormal"
+          ],
+          "generic_arity": 0,
+          "declaring_type_generic_arity": 0,
+          "is_static": false,
+          "is_virtual": false,
+          "definition_address": "0x2619CB0",
+          "body_address": "0x2619CB0",
+          "body_rva": "0x2619CB0",
+          "native_range": {
+            "start": "0x2619CB0",
+            "end": "0x261A094",
+            "mapped_bytes_sha256": "2d327843411aeb2a686f3f633428f169042ed2c423e02e019fb6971ed9807162",
+            "source": "native_function_table"
+          }
+        },
+        "line": 5196,
+        "lineSha256": "8176c337b116762d5ff020ba066b2ef62b3a0274420b2d37353923a7f913e119"
+      },
+      "legacyNativeCleanReport": {
+        "path": "/var/tmp/cars-work/remaining-sdk-batch208/native/report.json",
+        "sha256": "28a8c7948383c890b6fa01c7c810855105bfbaf329923397533fb5e272af5138"
+      },
+      "returnTypeDisplayName": "void",
+      "actual297": {
+        "problems": [
+          "complete owner copy rejected: destination does not name the same complete original value",
+          "complete owner copy rejected: destination does not name the same complete original value"
+        ],
+        "strictDiagnostics": [
+          {
+            "line": "\t//IL_0271: Expected F4, but got I8",
+            "number": 6
+          },
+          {
+            "line": "\t//IL_037a: Expected I8, but got F4",
+            "number": 7
+          },
+          {
+            "line": "\t__Rewind.Note(\"2 part(s) of this method were not recovered: complete owner copy rejected: destination does not name the same complete original value\");",
+            "number": 8
+          }
+        ],
+        "pipelineFailure": null,
+        "emitError": "RESIDUAL_RECOVERY_MARKERS: IL_0005: call System.Void __Rewind::Note(System.String)"
+      }
+    },
+    {
+      "index": 30196,
+      "type": "PhysicsReplicaBench.ReplicaShadowCar",
+      "name": "ProbeLine",
+      "token": "0x060015e8",
+      "nativeAddress": "0x2682ed8",
+      "nativeEnd": "0x26838fc",
+      "nativeSha256": "0b85d4923572c60c5c6e6521b2bf24e1a2a0e801e1babb21426fb8a4eb5d3b2a",
+      "parameterTypes": [],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 40365784,
+      "historicalStatus": "actual297-known-native-or-strict-emission-repair",
+      "definitionAddress": "0x2682ED8",
+      "isStatic": false,
+      "returnTypeIdentity": "System.String",
+      "parameterNames": [],
+      "genericArity": 0,
+      "declaringTypeGenericArity": 0,
+      "originalIdentityEvidence": {
+        "originalIdentity": {
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "assembly_index": 2,
+          "method_index": 30196,
+          "metadata_token": "0x60015E8",
+          "declaring_type": "PhysicsReplicaBench.ReplicaShadowCar",
+          "method_name": "ProbeLine",
+          "return_type": "string",
+          "parameter_types": [],
+          "parameter_names": [],
+          "generic_arity": 0,
+          "declaring_type_generic_arity": 0,
+          "is_static": false,
+          "is_virtual": false,
+          "definition_address": "0x2682ED8",
+          "body_address": "0x2682ED8",
+          "body_rva": "0x2682ED8",
+          "native_range": {
+            "start": "0x2682ED8",
+            "end": "0x26838FC",
+            "mapped_bytes_sha256": "0b85d4923572c60c5c6e6521b2bf24e1a2a0e801e1babb21426fb8a4eb5d3b2a",
+            "source": "native_function_table"
+          }
+        },
+        "line": 5608,
+        "lineSha256": "f873a5fade36b361fca5a3ffc00e7b50621fd63226d593972c6a2cc2f8b66dd5"
+      },
+      "legacyNativeCleanReport": {
+        "path": "/tmp/cars-remaining-native35/report.json",
+        "sha256": "7a27f3f74defad45483a950584551ffdd0d54413c33c5f48af406f915f87a5bf"
+      },
+      "returnTypeDisplayName": "string",
+      "actual297": {
+        "problems": [],
+        "strictDiagnostics": [
+          {
+            "line": "\t//IL_016e: Expected F8, but got I8",
+            "number": 7
+          },
+          {
+            "line": "\t//IL_0276: Expected F8, but got I8",
+            "number": 8
+          },
+          {
+            "line": "\t//IL_04d3: Expected F8, but got I8",
+            "number": 9
+          },
+          {
+            "line": "\t//IL_0521: Expected F8, but got I8",
+            "number": 10
+          }
+        ],
+        "pipelineFailure": null,
+        "emitError": null
+      }
+    }
+  ],
+  "evidencePins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/runtime-plan.json",
+      "sha256": "f687f66ed46f24ef241a2bb99f4821f8fb98a14408260ac67fe999ea46a8393e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/receipt.json",
+      "sha256": "071fe427360708ceeb11c51eb97aad5cd526509937a62d5fdf1774a2b4676254"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/native/report.json",
+      "sha256": "2029840766cbc233d3825ac5387fb301f13fcd5c00d06bdda8b884d36dcf0263"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/28411.precision.cs.txt",
+      "sha256": "7482e5f70ccddcc66c0e0e969e5b594255aaf01710935e5090ae166eacd75898"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/28411.canonical-il.txt",
+      "sha256": "22f5951d9e9d1d7beb00d5a6ecce806edd10f9434591687022650ec8b9257d06"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/28413.precision.cs.txt",
+      "sha256": "867fccecd3bde0d832601fc0f596c623f4c6d4a56c11ef63e2b06f50944d6cb3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/28413.canonical-il.txt",
+      "sha256": "188b48bfc31510b26f9e76104bd9dbf5a794f8026dc807dc7a9ee1e6ca7cc3cd"
+    },
+    {
+      "path": "/tmp/cars-remaining-native35/report.json",
+      "sha256": "7a27f3f74defad45483a950584551ffdd0d54413c33c5f48af406f915f87a5bf"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29489.precision.cs.txt",
+      "sha256": "19a0b13ce4851593b37ea216777b030174fae9049a761d2701697a7f42c6ab9f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29489.canonical-il.txt",
+      "sha256": "95a0f7b48d7fa8204b9d812e7fb88dd8855b5bf4c29678fbb95c11d72d42b5f3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29634.precision.cs.txt",
+      "sha256": "1f4b371c287c1b0f359ad880deb7fe6df12115fd3f2447d1f20b113a1881f638"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29634.canonical-il.txt",
+      "sha256": "eb81ce35b93428279cacc64882e840080d1bfd64082261d14c78f791fbceda3f"
+    },
+    {
+      "path": "/var/tmp/cars-work/remaining-sdk-batch258/native/report.json",
+      "sha256": "e1bc64dc47972c1b287ad9d669bdb3e1a00589f4ddb4cf9fc24ffeb9811dfbb1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29690.precision.cs.txt",
+      "sha256": "466cdfa56f48a60c51a943272db0434ea9e1342ae4d4d7783db0841fd7c3afa6"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29690.canonical-il.txt",
+      "sha256": "7ba745d1a8180911915432ede911ffc701acf86bcc3f4475c02a19ead8a495d5"
+    },
+    {
+      "path": "/var/tmp/cars-work/remaining-sdk-batch186/native/report.json",
+      "sha256": "4b2488e813e1419a736561e533fac618ce3e3aa0fe03882d986afdd599672b8b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29715.precision.cs.txt",
+      "sha256": "2d5608aadfd92e011a5298509bc64bb8168cd2e3919a925dbd3ef1f30f97f07f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29715.canonical-il.txt",
+      "sha256": "01f410fbfe068ec946fac0222eed597fd8c786d5db1b9aeab00d01ecec2e57e5"
+    },
+    {
+      "path": "/var/tmp/cars-work/remaining-sdk-batch208/native/report.json",
+      "sha256": "28a8c7948383c890b6fa01c7c810855105bfbaf329923397533fb5e272af5138"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29784.precision.cs.txt",
+      "sha256": "394fd501b750077d119a69748fdd073afe1db17fd0e2e5797b405d2ed3917d78"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29784.canonical-il.txt",
+      "sha256": "8072c47de17b1e76b2374e987dab2c2242766b09ef257fa7ddfc4ecc570256dd"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29995.precision.cs.txt",
+      "sha256": "97f16d1618bea80705cd1cde9f916cb69451c74e67493538e41fbcb3717df82a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/29995.canonical-il.txt",
+      "sha256": "c7afb15d14b25fccd4fd835215962d4be41460467459be08b720fdaf65806e51"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30196.precision.cs.txt",
+      "sha256": "3a53c315e590ca101d1567cdabd4db235f66606e8a8f185af3726c7472cc4ca8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30196.canonical-il.txt",
+      "sha256": "28e96c2df6205e17bb513ff00dffd2d5c92a3d706533b9c86dc69bf3e3d3fec1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30372.precision.cs.txt",
+      "sha256": "0d59cbbfab3ee2bc0eebf6bf041176ca25fbae4d3361626e5986750947a32dbb"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30372.canonical-il.txt",
+      "sha256": "18f1ba1184870fb7f0fa5b15e8786bf2ec8e558225bf1d0dd4c787ef4aab9463"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30410.precision.cs.txt",
+      "sha256": "36c6d1de5a06ed32f82e3799484ea71dbe2b4ad47c32a03bd46f35d36c0e541a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30410.canonical-il.txt",
+      "sha256": "56b71867501d16443551846f5b84c4c724ed9da33f80a2e65089c8f69cfee383"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30412.precision.cs.txt",
+      "sha256": "25287cb65287c93c584e54aac0d3deb09742e2eb08ace6fcaaf117dcc468ee0b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30412.canonical-il.txt",
+      "sha256": "1ddd9c982ba700b371db188c1db74d9ac107ea82f3c903f288362d8f7cc75385"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30446.precision.cs.txt",
+      "sha256": "9ae6a707ee94b094bf84d1b321e3b92bf6cd65e6a015274790eabbdd9bbcc9e0"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30446.canonical-il.txt",
+      "sha256": "7176a44226dbd0ad9ccfeb1ab6b82f2878f5f5a269e38bc69cbb53f3c6ed9197"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30546.precision.cs.txt",
+      "sha256": "e5e040c920628c024761a16b5afca10f205a31f26e69382c7b3dfeb284ca97d1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30546.canonical-il.txt",
+      "sha256": "531ee7bcca9f9071b98113bd57730a5e798c0307a49d17416d0b835ac3ab0b4d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30571.precision.cs.txt",
+      "sha256": "977a9d7782d03907389ef47e627cb217c400a7e39631445618d491ab754ae357"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/source/raw/30571.canonical-il.txt",
+      "sha256": "f3e54f47f17ebd9304534626144f28c58e34dcc89694bab6b083ad3c41dc0a0d"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/main-strict15-296/classification297.json",
+      "sha256": "3961375fbb4804a491d0d6f00bb3ffcc21ee1cb4faefdd4f2aacb6b563e09d16"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/inputs/affected-input267.json",
+      "sha256": "25dd83d813090c9bc82ede2cbc066190a8f0d38cc5f8825e9dbb35a6adffd86d"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/sdk/tools/Session272/Program.cs",
+      "sha256": "36b2443de8679a0da33f260b447a5e5c18617519ffa286155f71c139b257b321"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/source-manifest272.json",
+      "sha256": "59b55f77be417c18af978e924a5bf5a05f87205102f782da95ff065dd4a329ea"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/native-batch272/native/generic-native-sharing.json",
+      "sha256": "9e9fc09d61a874a571b89785f5db56e09b4d191c6422531ff62e4301e22a352b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/receipt.json",
+      "sha256": "cd55dcd92628378f1dc22369cb20a5e0be6d8696298c97821bd5f5ce9b7b9aa7"
+    },
+    {
+      "path": "/var/tmp/cars-work/relocated/cars-envkit/stack-lifetime-final-recovered/recovery-evidence.jsonl",
+      "sha256": "55caaaf349568e7dbe87148bcd8477df94da5bb0b1e795848c6d3dda75d0f0b3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75745.precision.cs.txt",
+      "sha256": "6d864ac9dfc40f501f0c42da6c10fbcb4aef9d68c1e223c991e26ab4e413fac8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75745.identifiers.cs.txt",
+      "sha256": "6d864ac9dfc40f501f0c42da6c10fbcb4aef9d68c1e223c991e26ab4e413fac8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75745.original-canonical-il.txt",
+      "sha256": "681e180372fd5597d7d410f81873e019f1491da07264146db29443566fc3e744"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75745.precision-canonical-il.txt",
+      "sha256": "681e180372fd5597d7d410f81873e019f1491da07264146db29443566fc3e744"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-refresh293/strict2-297/75745.original-native.bin",
+      "sha256": "26e806bbd1491620c6e9182f18f7fb04ffd4700ce50c8204e63c9a7a3e367a2a"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75855.precision.cs.txt",
+      "sha256": "5d8147662cf7f62d4e954c175b5f96e052c2373fb126db20105bb6b6d26688f1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75855.identifiers.cs.txt",
+      "sha256": "5d8147662cf7f62d4e954c175b5f96e052c2373fb126db20105bb6b6d26688f1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75855.original-canonical-il.txt",
+      "sha256": "c621452bda73080339549156b696357eaaf9e53fef2e43bdd376a44298e3007e"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-envkit-mixed294296-render/raw/75855.precision-canonical-il.txt",
+      "sha256": "c621452bda73080339549156b696357eaaf9e53fef2e43bdd376a44298e3007e"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-refresh293/strict2-297/75855.original-native.bin",
+      "sha256": "e99d87cb2c1c82272ac97abf0372665351992fc08efb5f19b12c6bbf38456885"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/envkit-refresh293/strict2-297/addition-inputs297.json",
+      "sha256": "5ad2dfe114ff4de2a1ef96afae262a5e20a3fb8781b4c3ff28597879bbd63504"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated297/affected-input297.before-envkit17.json",
+      "sha256": "30a71733f5efe859a9db978f6906071cbdfa970366d84aa6da74804c947d2cb3"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v32-runtime-type-handles/prepared.json",
+      "sha256": "45d0ae7fd238bc37c3e63f7a64d372a6571b1aa759f9634e073a1b5d1296b1ab"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated297/affected-input297.json",
+      "sha256": "1dd79af79733ae354f38432d7ec700703bb6b4f85d18a58311fd29992b649ba2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/receipt.json",
+      "sha256": "89f28590f05519bea09a01d1e9cba4fdd5e5a40aa7f6c02f9d49fc0abe2ac356"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+      "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/prepared.json",
+      "sha256": "b17e60dad190d39d14797cc293171bbb1c98704cffe2eaa4caf8874b2b8c3c27"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/prepared.json",
+      "sha256": "dd93b3055cb8a9121f74e8fa8b56cd69150af12ad9615f279385dcbdd9e66e30"
+    }
+  ],
+  "scope": "Exactly actual297 remaining three roots; preserve original identities/whole native ranges. W297 source plus reviewed v33/v34, reused accepted Core290. Each selected original root recovered once with same-recovery observations and strict actual-emitted-token audit. No fixtures, no repeated successful14 roots, no source compilation/formal edit.",
+  "historicalEvidence": {
+    "rawSourceCount": 227,
+    "rawSourceStrictAccepted": 212,
+    "legacyStrictRejectedIndices": [
+      28411,
+      28413,
+      29489,
+      29634,
+      29690,
+      29715,
+      29784,
+      29995,
+      30196,
+      30372,
+      30410,
+      30412,
+      30446,
+      30546,
+      30571
+    ],
+    "classification": {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/main-strict15-296/classification297.json",
+      "sha256": "3961375fbb4804a491d0d6f00bb3ffcc21ee1cb4faefdd4f2aacb6b563e09d16"
+    },
+    "currentNativeFailuresAsserted": true,
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false,
+    "envkitRawSourceCount": 50,
+    "envkitRawSourceStrictAccepted": 48,
+    "envkitLegacyStrictRejectedIndices": [
+      75745,
+      75855
+    ],
+    "parentActual297Report": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+      "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+    },
+    "actual297SelectedCount": 17,
+    "actual297NativeCleanCount": 16,
+    "actual297StrictAcceptedCount": 14,
+    "inherited297CleanIndices": [
+      28411,
+      28413,
+      29489,
+      29634,
+      29715,
+      29995,
+      30372,
+      30410,
+      30412,
+      30446,
+      30546,
+      30571,
+      75745,
+      75855
+    ],
+    "actual297RemainingIndices": [
+      29690,
+      29784,
+      30196
+    ]
+  },
+  "genericSharedSelectionRequired": [],
+  "genericSharing": []
+}

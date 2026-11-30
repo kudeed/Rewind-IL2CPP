@@ -1,0 +1,25 @@
+{
+  "files": [
+    {
+      "assembly": "Rewind.Analysis",
+      "referencePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/analysis/bin/Rewind.Analysis.dll",
+      "sha256": "8aacc0b437621851d6fe4ac1c4ad54f20d27add95c2c8d344d4455f456104221"
+    },
+    {
+      "assembly": "Rewind.Core",
+      "referencePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/core/bin/Rewind.Core.dll",
+      "sha256": "a0558a558446c3aa2c265f2af74c752e94074618877aee1fdbd194c2a4c421ac"
+    },
+    {
+      "assembly": "Rewind.Output",
+      "referencePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/output/bin/Rewind.Output.dll",
+      "sha256": "905c7c21d5caeaa68efd12f32a06a9934d719cc4379de7f565cc1c5825482e90"
+    },
+    {
+      "assembly": "Mono.Cecil",
+      "referencePath": "/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Mono.Cecil.dll",
+      "sha256": "831dca77470d85cb6ffbea3072daa7a3df5b7c9fcfd9c3f43674a9be99d4bfcf"
+    }
+  ],
+  "sourceManifestSha256": "16330c11e0ff6ce088be36e12d087a2935ada8830150cfa0cadc6ad3ab9d84ab"
+}

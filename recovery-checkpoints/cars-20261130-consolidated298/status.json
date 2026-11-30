@@ -1,0 +1,18 @@
+{
+  "schema": "cars-github-checkpoint298-v1",
+  "createdUtc": "2026-11-30T19:33:46.532450+00:00",
+  "nativeKnown63Evidence": "62 passed in294, final76312 passed in296; prior full-game claims are not implied",
+  "legacySourceEmission17Evidence": "14 passed in297, final3 passed in298",
+  "actual298CleanCount": 3,
+  "actual298RemainingSelectedCount": 0,
+  "allKnownLedger": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/known-open-methods298.json",
+    "sha256": "318e3560e5d7b864a46d92804dba5b76617ad41d5ebd90e642eb67d8578fcca2"
+  },
+  "sourceIntegrationComplete": false,
+  "formalSourcesChangedByThisCheckpoint": false,
+  "unityExecutedForThisCheckpoint": false,
+  "fullGameComplete": false,
+  "canonicalSourceCount": 333,
+  "changedRewindSourceFiles": 13
+}

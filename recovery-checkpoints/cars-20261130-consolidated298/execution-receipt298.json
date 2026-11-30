@@ -1,0 +1,282 @@
+{
+  "startedUtc": "2026-11-30T19:29:03.637834+00:00",
+  "stage": "complete",
+  "complete": true,
+  "accepted": true,
+  "commands": [
+    {
+      "label": "restore-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/analysis/Rewind.Analysis.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 1.969,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/restore-analysis.log",
+      "sha256": "79ddcb08e097d065fdad97bffb244ead68db0595eebfce0176603aa765a56778"
+    },
+    {
+      "label": "build-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/analysis/Rewind.Analysis.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 32.725,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/build-analysis.log",
+      "sha256": "7a6ea1e9754f1e7ddd68fc2437abf0cdddd0fdd332a2acc1578100847db3d9bc"
+    },
+    {
+      "label": "restore-output",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/output/Rewind.Output.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 0.794,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/restore-output.log",
+      "sha256": "da53c06f26b01856bebe41d884002f4539036a6caa1d20378003857c878bc1a1"
+    },
+    {
+      "label": "build-output",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/output/Rewind.Output.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 3.973,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/build-output.log",
+      "sha256": "6cdee77536a96d51ee11672a06f7c47bddca204c79f539b3ddb2f8a09f30de1a"
+    },
+    {
+      "label": "restore-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Driver298.csproj",
+        "--configfile",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 0.741,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/restore-driver.log",
+      "sha256": "2bb4b7a74fa7c93ad7e911658e863b83ef62ead95100767e7f1b239a4564ba1a"
+    },
+    {
+      "label": "build-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/tool/Driver298.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 3.316,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/build-driver.log",
+      "sha256": "ba08e50d823af9d0cae161755785bf6a8fb718b2a5a55ee9e0b936a692836a32"
+    },
+    {
+      "label": "recover-and-strict-3-once",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/driver/bin/Driver298.dll",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/affected-input298.json",
+        "79cdb93640ae38f4c5e19c75717d72ce7a1fafbab726f9f16fbf02b9a043c795",
+        "/data/gms/13_unity/cars-recovery-20261130/consolidated298/runtime-pins298.json",
+        "543ba63bbc3fc568fa01024ee7cba8ac3bd1fb7bbd1969ac9d483289ea0ca329"
+      ],
+      "completed": true,
+      "exitCode": 0,
+      "seconds": 32.482,
+      "log": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/logs/recover-and-strict-3-once.log",
+      "sha256": "d46d8a2500e63dfb1f981376c289ea2dc703c0c310b39db14bff016c861199ba"
+    }
+  ],
+  "formalSourceEdited": false,
+  "fullGameComplete": false,
+  "reusedSuccessfulCoreBuild": {
+    "receipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/receipt.json",
+      "sha256": "3d1e3119e5fb82e82b568be103a4adfff06d2cd2796e32f2a3402b6442954026"
+    },
+    "coreSourcePins": [
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Binary/ElfImage.Exceptions.cs",
+        "sha256": "61662885454b776e0c0d4486de5280974865fef1f3c5620f7eb9a50810dd25cc"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Binary/ElfImage.cs",
+        "sha256": "c5ca7d5302b04badaf1f7010ee8a52473e98a254765cb9b7b3f1b6f84cc263c2"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Binary/MachOImage.cs",
+        "sha256": "bf8a5cdbba183c98c6cdc51b637787b67892ae4de1e7a1b9d289b938dae1d015"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Binary/NativeImage.cs",
+        "sha256": "b38b030bf070570c234d7db6b214d605f683fc6e673b63ef79c784a953e955f9"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Binary/PeImage.cs",
+        "sha256": "bb0b0fd112a6e9ce193fcb5833be80feda69807f1cbb409ad223334ab7b994a3"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/IO/ByteBlock.cs",
+        "sha256": "3b53b7736c714015c12b44f0781f4ab4e2c4fe831e79695aa8be34ef8a408b95"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Input/GameInput.cs",
+        "sha256": "8db89d4f82b76be90ba9bdc4c756c6ac7d7fad6ffc46136be975247c90cea398"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Metadata/MetadataFile.cs",
+        "sha256": "f72a26528601360b1545f4b0546c3b626e437908a3d43d4d4a6bb2e94b7ad5d6"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Metadata/MetadataRows.cs",
+        "sha256": "893d14a272a1c8566a4062543d825dacadbe9650110f9d0bb66546df85795f98"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Metadata/RowLayout.cs",
+        "sha256": "5e2ed7aa7b1a91ff4ecb49bdf182d5b7bcb6ce96661721b621b0d6c42386aaea"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Metadata/UnityVersion.cs",
+        "sha256": "18b4d456167ac2fc90f66fa1c5a8fe54811500842b67091fbbe323264a5925a6"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/Blobs.cs",
+        "sha256": "fba852acbd217d1ea70e0aa8cb13072970d82c6e0a76b870a4e90c296ce227cb"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/Definitions.cs",
+        "sha256": "62f1067e6e496f34d5d40ac6e357af763d70410cbe5468569bcb8ecedf9b842f"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/Il2CppModel.cs",
+        "sha256": "f3710f179704f470f25206657b8016413aef333a0a73e6f9e5077761c3b418ca"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/LayoutCalculator.cs",
+        "sha256": "2c13f775e6e6f2aafd3e05878ed95fc08980aeafabeb1077a931b922212e5751"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/OriginalPaddingFields.cs",
+        "sha256": "712300449741cd72f1c8116244304ae8ef9d576c8f061ab276cb249f9f6e1fdc"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/OriginalZeroRanges.cs",
+        "sha256": "d870330cbef03afa36b5e35911d24fa23b1336c0f481d052b705df414149246d"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/SigFactory.cs",
+        "sha256": "d91e498a6be14a098be194c075ce5a63af179052b8ac7de036387316b1d121d4"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Model/TypeSig.cs",
+        "sha256": "f7a829d43954ad85569fa94829a06296b4c397ff2b99345b711fd7103e9313f8"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Runtime/Il2CppBinary.cs",
+        "sha256": "2b13fe50e70ae4cf8b4f76985e2b69e1795e9e9b7bd4124ffa86bc012fc1754e"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Runtime/RegistrationLayouts.cs",
+        "sha256": "17819241ab007c5bda139a10ee032f342d5ba21b35b56f692de12f8e86f2c6a3"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated290/src/Rewind.Core/Runtime/RuntimeRecords.cs",
+        "sha256": "99280a4c7f7e0880e292415dadcbced532e5526d8b7fb76ad3ea59c93b93f828"
+      }
+    ],
+    "files": [
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/core/bin/Rewind.Core.deps.json",
+        "sha256": "8c1563713ff99d3c9a393a33eb921486d028df7b2c40aab5fd1927cfd18a39d0",
+        "original": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/core/bin/Rewind.Core.deps.json"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/core/bin/Rewind.Core.dll",
+        "sha256": "a0558a558446c3aa2c265f2af74c752e94074618877aee1fdbd194c2a4c421ac",
+        "original": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/core/bin/Rewind.Core.dll"
+      },
+      {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/core/bin/Rewind.Core.pdb",
+        "sha256": "c9b7342fd3a719097d12d6e5c2cb47bbce2e44e1437f077961da9ed65dc2ad9c",
+        "original": "/var/tmp/cars-work/cars-recovery-20261130-consolidated293/core/bin/Rewind.Core.pdb"
+      }
+    ],
+    "viaCompletedBuildReceipt": {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/receipt.json",
+      "sha256": "89f28590f05519bea09a01d1e9cba4fdd5e5a40aa7f6c02f9d49fc0abe2ac356",
+      "scope": "Completed297 build; native acceptance false is preserved separately."
+    }
+  },
+  "inherited297CleanCount": 14,
+  "inherited297Report": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+    "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+  },
+  "selectedCount": 3,
+  "nativeCleanCount": 3,
+  "consolidatedCleanCount": 3,
+  "remainingSelectedCount": 0,
+  "report": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated298/native/report.json",
+    "sha256": "c9bb6b818dd3904215cccf3ccaf8d4ad0e5ccddfade17c6ed9aa5d7e280a1690"
+  },
+  "remaining": [],
+  "finishedUtc": "2026-11-30T19:30:19.664331+00:00"
+}

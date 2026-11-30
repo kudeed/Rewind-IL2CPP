@@ -29,15 +29,22 @@ public sealed partial class HirBuilder
         bool IntegerSlice(TypeSig type, int shift) => readIntegerSlices && shift is 0 or 4 &&
             type is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 };
 
-        bool crossesStruct = false;
+        bool crossesTypedBoundary = false;
         foreach (var (start, type) in _frameTypes)
         {
             var layout = _p.Layouts.SizeOf(type);
             if ((!layout.Known || layout.Size <= 0) && start < end) return null;
             if (start >= end || offset >= (long)start + layout.Size) continue;
-            if (IsStructType(type) && (offset < start || end > (long)start + layout.Size)) crossesStruct = true;
+            // An address-observed four-byte primitive also owns only its four
+            // real bytes. A word spanning it and the neighboring raw integer
+            // must retain both lanes, even when only the first is in _frameTypes.
+            // The same per-lane numeric, overlap and assignability proofs below
+            // still apply; no pointer, partial field or padding is manufactured.
+            bool numericScalar = type is PrimitiveSig && layout.Size == 4 && NumericFrameRange(type, 0, 4, 0);
+            if ((IsStructType(type) || numericScalar) &&
+                (offset < start || end > (long)start + layout.Size)) crossesTypedBoundary = true;
         }
-        if (!crossesStruct) return null;
+        if (!crossesTypedBoundary) return null;
 
         // Prove each lane before constructing any locations. A pointer/reference,
         // a partial scalar, padding, a union, or contradictory retained frame view

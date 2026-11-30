@@ -1,0 +1,73 @@
+{
+  "kind": "original-native-array-owner-and-crossing-scalar-word",
+  "base": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297",
+  "targetIndices": [
+    29784
+  ],
+  "files": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "beforeSha256": "d64fc1c60bcdb6dd648b77ff134c8adfc72dad79d6ba86693db3b98bac05867c",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeArrayCopies.cs",
+      "afterSha256": "6b0307ce65dbb3dd75e9e4b7a91e54638cf482a58dbed3b54e1eef9c8e546f59",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/HirBuilder.NativeArrayCopies.cs.diff",
+      "patchSha256": "200faacfe6b476c912eac5ab9be9f868c261965a58f334ad0ccd9b8d274dc54f"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "beforeSha256": "825c012e02f87e608d1c634da06a938339b142f0b460b9a6d8349e45ecf887e0",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.CompositeOwnerCopies.cs",
+      "afterSha256": "3f10757740ddec71ef599d8523ed1fb5f91f39291fce561a97c84bfa04e6b2c2",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/HirBuilder.CompositeOwnerCopies.cs.diff",
+      "patchSha256": "7088f58e08f124bcfc0d9a8581a7f72c430d59c95a82cfb796b6a7331ac440c7"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "beforeSha256": "25ae31605c1111f20dd0f90fafadeda5fbf588c5219b5af9da32084419280bee",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/overlay/src/Rewind.Analysis/Recover/HirBuilder.CrossingFrameWords.cs",
+      "afterSha256": "e0f25c7459dd3230ba65e4c518526292029ba7e2382eb49c16473248cd8f74db",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v33-native-owner-crossing/HirBuilder.CrossingFrameWords.cs.diff",
+      "patchSha256": "50e211b5c9caa558b96afc17fb8e3cc753f3763088453f3bbaffa2abc017a1e8"
+    }
+  ],
+  "evidencePins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+      "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29784.hir.txt",
+      "sha256": "d6b14c4a45dcc83cc0e4e143bb821dd5575851c2ca5fd37c7efaf0a4b45624d1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29784.post-normalization-ir.txt",
+      "sha256": "6912604aee48d08a1f479e26865bdc015e047122e06fb670f947d3de72766e6d"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29784.final-frame201.json.gz",
+      "sha256": "8cf3f2f4b9849084bd4aa547c144d7eb4b4256f0bb1422cfa22babc06bb11064"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29784.original-native-bytes.bin",
+      "sha256": "2d327843411aeb2a686f3f633428f169042ed2c423e02e019fb6971ed9807162"
+    }
+  ],
+  "reason": [
+    "Original meshVertexMemo has stride 36. Complete copied float3 at element +12 must retain closed NativeArray element identity, not generic void* integer storage.",
+    "Native 0x2619E10 stores I64 at frame -120, and 0x2619EAC loads I64 there: low float distance and high int generation. Earlier FramePlace clipped the high generation lane because only float4 is address-observed.",
+    "Original generation comparison at native0x2619E14 must read the captured high lane; no zero fill or dropped lane."
+  ],
+  "guards": [
+    "NativeArrayBufferElement original assembly/declaring field/closed generic identity unchanged.",
+    "Exact original unmanaged element layout and integer whole-element stride unchanged.",
+    "Every four-byte lane numeric coverage and conflicting raw/typed view checks unchanged.",
+    "No omitted original operation; no new padding; no relaxed strict/precision checks."
+  ],
+  "buildExecuted": false,
+  "recoveryExecuted": false,
+  "sdkEdited": false,
+  "readyForRootReview": true
+}

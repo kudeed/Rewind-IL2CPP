@@ -1,0 +1,50 @@
+--- a/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs
++++ b/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs
+@@ -37,6 +37,32 @@
+             original.ReturnSize != abi.ReturnSize || original.ReturnCount != abi.ReturnCount) return null;
+         if (abi.Params.Any(p => p.Role != ParamRole.MethodInfo && !IsFloat(p.Pass) && p.Position <= register && p.Position + p.Count > register)) return null;
+         return Prove(method.Address, register) ? new UnusedMethodInfoInput(abi, new(ArgSlotKind.IntReg, register)) : null;
++    }
++
++    // An unused indirect value formal has no payload read at all. This uses
++    // the same original-instruction proof as a hidden GP input, but binds an
++    // exact ordinary formal and its complete original ABI before scanning.
++    internal bool ProvesUnusedIndirectValueArgument(MethodDef method, MethodAbi abi, int argumentIndex)
++    {
++        _rootAddress = method.Address;
++        if (program.Model.Image.Arch != CpuArch.Arm64 || !abi.Known || method.Address == 0 ||
++            method.IsGenericDefinition || method.DeclaringType.IsGenericDefinition || method.IsConstructor ||
++            method.IsAbstract || method.IsVirtual || !method.ReturnType.IsVoid ||
++            argumentIndex < 0 || argumentIndex >= method.Parameters.Length ||
++            !program.Model.MethodsByAddress.TryGetValue(method.Address, out var definitions) ||
++            definitions.Count != 1 || !ReferenceEquals(definitions[0], method) ||
++            program.Model.InstsByAddress.ContainsKey(method.Address)) return false;
++        var formals = abi.Params.Where(p => p.Role == ParamRole.Argument && p.ArgumentIndex == argumentIndex).ToArray();
++        if (formals.Length != 1 || formals[0] is not { Position: >= 0 and <= 7,
++            Pass: PassKind.Indirect, Count: 1, Size: > 0, Type: { IsValueType: true } type } parameter ||
++            type.Key != method.Parameters[argumentIndex].Type.Key) return false;
++        var original = program.Abi.For(method, [], []);
++        if (!original.Known || !original.Params.SequenceEqual(abi.Params) || original.Return != abi.Return ||
++            original.ReturnSize != abi.ReturnSize || original.ReturnCount != abi.ReturnCount) return false;
++        byte register = checked((byte)parameter.Position);
++        if (abi.Params.Any(p => !ReferenceEquals(p, parameter) && !IsFloat(p.Pass) &&
++            p.Position <= register && p.Position + p.Count > register)) return false;
++        return Prove(method.Address, register);
+     }
+ 
+     private static bool IsFloat(PassKind pass) => pass is PassKind.Float or PassKind.FloatAggregate;
+@@ -302,6 +328,14 @@
+                 case A64Op.Madd or A64Op.Msub or A64Op.Smaddl or A64Op.Smsubl or A64Op.Umaddl or A64Op.Umsubl:
+                     if (i.Rn == register || i.Rm == register || i.Ra == register) return Reject();
+                     kill = i.Rd == register; break;
++                // Original LD1 of one SIMD lane reads only its GP base.
++                // This non-writeback form neither reads an equally numbered
++                // GP destination nor changes any GP register. The memory read
++                // remains in the callee; an incoming base still rejects.
++                case A64Op.Ld1Lane when i.Vector && i.Mode == A64Mode.Offset && i.Imm == 0 &&
++                    i.ElemSize is 1 or 2 or 4 or 8 && i.Size == i.ElemSize && i.Amount < 16 / i.ElemSize:
++                    if (i.Rn == register) return Reject();
++                    break;
+                 case A64Op.Ldr or A64Op.Ldp or A64Op.Str or A64Op.Stp:
+                     if (i.Rn == register || i.Mode == A64Mode.RegOffset && i.Rm == register) return Reject();
+                     if (!i.Vector)

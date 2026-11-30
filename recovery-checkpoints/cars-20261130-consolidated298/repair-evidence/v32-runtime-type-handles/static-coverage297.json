@@ -1,0 +1,81 @@
+{
+  "kind": "legacy-emission-refresh-static-classification",
+  "basis": "Original emitted IL only; no current Recover result inferred",
+  "audit": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/source/main-strict15-296/old-precise-il-diagnostics.json",
+    "sha256": "00523ac0eddbeb66951828277d2776d559422f9d2d4bef88a454a9bf57f4444a"
+  },
+  "methods": [
+    {
+      "indices": [
+        28411,
+        28413
+      ],
+      "category": "RuntimeTypeHandle used as System.Type receiver",
+      "currentCandidate": "v32 exact original GetTypeFromHandle call",
+      "currentCoverage": "definite current-source defect corrected; not executed"
+    },
+    {
+      "indices": [
+        29489,
+        30372,
+        30546,
+        30571
+      ],
+      "category": "struct rvalue used as address receiver",
+      "currentCandidate": "accepted278 BodyEmitter.Owner/Address spill once then ldloca",
+      "currentCoverage": "same old IL category; current native output still required"
+    },
+    {
+      "indices": [
+        29634,
+        29995,
+        30412,
+        29715
+      ],
+      "category": "native pointer plus I8 byte offset",
+      "currentCandidate": "accepted276 native Add/Sub and accepted indexedv15 native/scalar ValueAs",
+      "currentCoverage": "same old IL category; current native output still required"
+    },
+    {
+      "indices": [
+        30410,
+        30446
+      ],
+      "category": "packed UInt64 used as NativeArray<int2> value argument; 30446 also native/I8",
+      "currentCandidate": "late RebuildPackedCallArguments accepted for29693 plus existing276",
+      "currentCoverage": "same exact closed int2 setter and packed-lane category; current native output still required"
+    },
+    {
+      "indices": [
+        29690
+      ],
+      "category": "native/I8 plus literal Int64 zero passed as float3x3 value argument",
+      "currentCandidate": "existing276 covers native offset; default struct producer must be observed",
+      "currentCoverage": "float3x3 parameter has no statically confirmed equivalent fix; pending297 actual HIR, do not cast old source"
+    },
+    {
+      "indices": [
+        30196
+      ],
+      "category": "boxed Double consumes Int64 raw bits from DoubleToInt64Bits",
+      "currentCandidate": "current typed frame/Box LocationOf and lifetime rules",
+      "currentCoverage": "not claimed fixed; pending297 current HIR/IL"
+    },
+    {
+      "indices": [
+        29784
+      ],
+      "category": "Int64-to-Single local store then Single-to-Int64 stobj storage mismatch",
+      "currentCandidate": "current frame type/lifetime rules",
+      "currentCoverage": "not claimed fixed; pending297 current HIR/IL"
+    }
+  ],
+  "floatBoundaries": {
+    "all15SourceCountsEqualOriginalConvR4": true,
+    "all15PrecisionIlCountsEqualOriginalConvR4": true,
+    "strictCommentsNotSuppressed": true
+  },
+  "sdkBuildExecuted": false,
+  "recoverExecuted": false
+}

@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Driver298</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <UseAppHost>false</UseAppHost>
+    <OutputPath>/var/tmp/cars-work/cars-recovery-20261130-consolidated298/driver/bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="SameRecoveryDiagnostics277.cs" />
+    <Compile Include="NativeAddressTypeObserver276.cs" />
+    <Reference Include="Gee.External.Capstone">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Gee.External.Capstone.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="ICSharpCode.Decompiler">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/ICSharpCode.Decompiler.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Iced">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Iced.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Mono.Cecil.Mdb">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Mono.Cecil.Mdb.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Mono.Cecil.Pdb">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Mono.Cecil.Pdb.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Mono.Cecil.Rocks">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Mono.Cecil.Rocks.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Mono.Cecil">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/Mono.Cecil.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Rewind.Analysis">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-consolidated298/analysis/bin/Rewind.Analysis.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Rewind.Core">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-consolidated298/core/bin/Rewind.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Rewind.Output">
+      <HintPath>/var/tmp/cars-work/cars-recovery-20261130-consolidated298/output/bin/Rewind.Output.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <None Include="/var/tmp/cars-work/cars-recovery-20261130-mesh-tail280-identity-r3-managed/fixture/bin/libcapstone.so" Link="libcapstone.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,110 @@
+{
+  "kind": "typed-box-payload-and-original-unused-indirect-value",
+  "base": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297",
+  "targetIndices": [
+    29690,
+    30196
+  ],
+  "files": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.BoxedScalarPayloads.cs",
+      "beforePath": null,
+      "beforeSha256": null,
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.BoxedScalarPayloads.cs",
+      "afterSha256": "b2862a1b1b9abfc687d6fc26936696d71879f8d91bebe1b3ade6cd462d017a67",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/HirBuilder.BoxedScalarPayloads.patch",
+      "patchSha256": "16a24416332d45c9255a5dc6962e29c0a7f699725d846f84ceb2218277138d2c"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "beforeSha256": "4f0f2f7595f1fe996cd0ea02e6522e0241fce51a0f4aa424e77a67429f861794",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "afterSha256": "36f3ffdc295271177ddf8f5b21206969b50b76ad7d14292a0746a4aa348d67dd",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/HirBuilder.Calls.patch",
+      "patchSha256": "a2ea334dd1498357d900fa135dd5eb620a8c27d494eb8ab06faecec02af9f060"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.UnusedIndirectValues.cs",
+      "beforePath": null,
+      "beforeSha256": null,
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/HirBuilder.UnusedIndirectValues.cs",
+      "afterSha256": "91bbbe04634730846aa06e540abe7026e0d36290b712e7c911a9b93a764493e8",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/HirBuilder.UnusedIndirectValues.patch",
+      "patchSha256": "cf6ea596794f776d35b997c933ac4ff622825946948703e61fffea63d851f747"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "beforePath": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "beforeSha256": "8ca44858a97a282bb2987976470b431efc9be6f7e0a806d6f7272b94270ee758",
+      "afterPath": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/overlay/src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs",
+      "afterSha256": "41cfa4eb22997c19db2432c7d1609abef51e6fa085e9bb4ffaacfaa98db04610",
+      "patch": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/NativeMethodInfoReadProof.patch",
+      "patchSha256": "2cf7a712b927bf283296f093df672d04805ec060efd3b62c3ddbebbf8fb6a4bf"
+    }
+  ],
+  "evidencePins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/report.json",
+      "sha256": "179c0e9cc1c98d4f9ac6e98ddb1a135885ba1a9c95bbb636cde5d4ee01914bd1"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29690.same-recovery201.json.gz",
+      "sha256": "aaaf43333b4af2a9275df0dad9f31c652e8199887b94dfb0700fbbe3d8f0023f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29690.hir.txt",
+      "sha256": "0e3029e88459143b430a98e5d71e721b70d826e7f9f1749907d03ca4dcf74912"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/29690.complete-emitted-il.txt",
+      "sha256": "466712a5f03ac8aa55eeb3945d18377a58c5d2a33299a323ede0b8ed225cb8a3"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/30196.same-recovery201.json.gz",
+      "sha256": "61eb8acb237ad3e4be89fd6167b74fcbd559f5c50add75a0a3e1362571753f3b"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/30196.hir.txt",
+      "sha256": "9dd80895de8cc640c6f219d4184b4519042cd026f9a4e21a009b2d232f2ba358"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/native/30196.complete-emitted-il.txt",
+      "sha256": "8cb580394e7232fe37b759711a0f4d3ec77c3c6d9f767b42fe9ccddb710df7ec"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/29693.original-native-bytes.bin",
+      "sha256": "69a5d3457bbe30ea71a376ed4c65736390c79ff04dc6a84ef1179999cb1071b2"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated294/native/29693.same-recovery201.json.gz",
+      "sha256": "f87990233b465e0235396a46c544b20772f10f5d05661fd6b69e18a44392c778"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "sha256": "62f05e6b0ed37a5df5c0e219bdae47f36a75b8af98dd72a90689068fdd6e3f92"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Abi/MethodAbi.cs",
+      "sha256": "99ba7d1ce45b1d2965f02f363253a096364f65ea369968258ce18b5464b3555c"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-consolidated297/src/Rewind.Analysis/Recover/HirBuilder.Parts.cs",
+      "sha256": "8f80cd943cb93abdf2b94cfbc8296ebd4e22f109b8c6c9fe086c3d34612b3d44"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/consolidated284/types/v34-box-payload-and-unused-indirect/actual-evidence.json",
+      "sha256": "cd2208d4842b38dde619dd135484d3553c16e78b0171585a99b3e4be4637c521"
+    }
+  ],
+  "scope": [
+    "Only HelperKind.Box same-width floating scalar read and failed indirect struct location with pure zero argument.",
+    "Only exact unique nonvirtual nongeneric void original method plus identical original ABI can use the unused-indirect proof.",
+    "An original zero is never sufficient: whole original native CFG and all direct callees must prove that the complete incoming GP register is not read.",
+    "No arbitrary pointer reinterpretation, no numeric floating conversion, no original frame storage rewrite, no ignored original effects, no new diagnostics suppression."
+  ],
+  "readyForRootReview": true,
+  "compiled": false,
+  "recoverExecuted": false,
+  "sdkEdited": false
+}
