@@ -15,9 +15,12 @@ internal static partial class BurstAotBindings
         internal ulong GetAllocator, FallbackLabel, FindOwner, TryRelease, Registration, Unregistration;
         internal ulong BaseConstructor, BaseDestructor, HeapConstructor, BackendConstructor;
         internal ulong Backend, Heap, Tls, Guard, Debug, Dual, Bucket, Job;
-        internal ulong TlsCreator, TlsInitializer, PointerSlot;
+        internal ulong TlsCreator, TlsInitializer, PointerSlot, InitialRelocation, Bookkeeping;
+        internal ulong DualConstructor, BucketConstructor, JobConstructor;
+        internal readonly Dictionary<ulong, (ulong Address, bool Write)> ScalarAccesses = [];
+        internal readonly Dictionary<ulong, bool> OwnerChecks = [];
         internal readonly Dictionary<ulong, A64Instruction[]> Owners = [];
-        internal readonly Dictionary<(ulong Target, byte Register), long> Consumers = [];
+        internal readonly Dictionary<(ulong Target, byte Register, ulong Offset), bool> Consumers = [];
         internal readonly Dictionary<ulong, ulong> PointerCells = [];
     }
 
@@ -50,7 +53,8 @@ internal static partial class BurstAotBindings
             ctor[20].Target != ctor[16].Target || backendCtor[23].Target != ctor[16].Target ||
             !UnitySlot(create[53], create[55], 8, out ulong cursor) ||
             !UnitySlot(post[3], post[7], 8, out ulong postCursor) || cursor != postCursor ||
-            !image.IsMapped(cursor, 8) || image.U64(cursor) == 0 ||
+            !image.TryInitialRelativePointer(cursor, out ulong arenaStart, out ulong initialRelocation) || arenaStart == 0 ||
+            image.U64(cursor) != arenaStart ||
             image.SectionAt(image.U64(cursor)) is not { IsWritable: true } arena ||
             image.U64(cursor) > ulong.MaxValue - 57984 || image.U64(cursor) + 57984 > arena.End)
             return false;
@@ -161,11 +165,15 @@ internal static partial class BurstAotBindings
             BaseDestructor = destructor, HeapConstructor = heapCtor[0].Address,
             BackendConstructor = backendCtor[0].Address, Backend = backend, Heap = heap,
             Tls = tls, Guard = guard, Debug = debug, Dual = dual, Bucket = bucket, Job = job,
-            TlsCreator = tlsCreator, PointerSlot = pointerSlot,
+            TlsCreator = tlsCreator, PointerSlot = pointerSlot, InitialRelocation = initialRelocation,
+            Bookkeeping = bookkeeping[0].Address, DualConstructor = dualCtor[0].Address,
+            BucketConstructor = bucketCtor[0].Address, JobConstructor = jobCtor[0].Address,
         };
         result.PointerCells.Add(pointerSlot, singleton);
         result.PointerCells.Add(relocation, pointerSlot);
         result.PointerCells.Add(relocation + 16, singleton);
+        result.PointerCells.Add(initialRelocation, cursor);
+        result.PointerCells.Add(initialRelocation + 16, arenaStart);
         foreach (var body in new[] {alloc,realloc,free,lazy,createThunk,create,ctor,post,backendCtor,
             initialize,thread,guardSetup,tlsCtor,guardCtor,debugCtor,heapCtor,dualCtor,bucketFactory,
             bucketCtor,jobCtor,baseCtor,baseDtor,core,resizeCore,get,fallbackLabel,bookkeeping})
@@ -182,6 +190,7 @@ internal static partial class BurstAotBindings
         // label records; both warning flags are retained. Labels >=173/custom allocators are not
         // added to this source set. Valid owned allocations, not corrupted/freed native objects,
         // are the domain of the component prefix contracts.
+        if (!UnityManagerBindSourceOperations(image, result)) return false;
         source = result;
         return true;
     }

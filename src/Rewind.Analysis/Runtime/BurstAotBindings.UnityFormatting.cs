@@ -38,6 +38,11 @@ internal static partial class BurstAotBindings
             !Imported(image, format[141].Target, "__stack_chk_fail") ||
             !Imported(image, type[50].Target, "__stack_chk_fail") ||
             !Imported(image, hashFormat[29].Target, "__stack_chk_fail")) return false;
+        // Bind every actual temporary-string destruction in the original request to the same
+        // manager release entry used by the formatted type intermediates. A format/resize proof
+        // cannot silently approve a different free callback in the outer request.
+        if (new[] {46,77,86,104,146,156}.Any(i => aot[i].Target != format[78].Target) ||
+            aot[169].Target != format[141].Target) return false;
         return UnitySignatureStrings(image, format, type, hashFormat, maximumStringBytes);
     }
 
@@ -60,11 +65,11 @@ internal static partial class BurstAotBindings
             return false;
         if (format[78].Target != format[118].Target || type[50].Target != format[141].Target ||
             hashFormat[29].Target != format[141].Target) return false;
-        // The complete formatting bodies and UnityRequestAllocationBound establish every
-        // allocation's maximumStringBytes and fixed UnityRequestStringAlignment. The independent
-        // engine allocator gate must bind grow[51] (allocate), grow[23] (reallocate), and release
-        // of the temporary strings before this route can be accepted.
-        return false;
+        // All three identities come from this request's original bodies. The object-source,
+        // full scalar-writer closure and private TLS lifetime are independently required; a
+        // matching allocator vtable or a finite registry count alone does not admit the route.
+        return UnityRequestAllocatorDomain(image, grow[51].Target, grow[23].Target,
+            format[78].Target, maximumStringBytes, UnityRequestStringAlignment);
     }
 
     private static bool Literal(ElfImage image, A64Instruction page, A64Instruction add, string text) =>

@@ -5,11 +5,19 @@ public sealed partial class ElfImage
     // This narrow query authenticates an ordinary ELF64 RELA pointer from the immutable input.
     // It does not infer a relocation from pointer-looking bytes. Other relocation encodings
     // remain unsupported here; they continue to load normally through the existing ELF reader.
-    public bool TryReadOnlyRelativePointer(ulong slot, out ulong value, out ulong record)
+    public bool TryReadOnlyRelativePointer(ulong slot, out ulong value, out ulong record) =>
+        TryOriginalRelativePointer(slot, true, out value, out record);
+
+    // This is only the loader's initial value. A writable cell's later loads do not inherit
+    // this identity; callers must separately close every writer and every alias use.
+    public bool TryInitialRelativePointer(ulong slot, out ulong value, out ulong record) =>
+        TryOriginalRelativePointer(slot, false, out value, out record);
+
+    private bool TryOriginalRelativePointer(ulong slot, bool requireReadOnly, out ulong value, out ulong record)
     {
         value = record = 0;
         if (!_is64 || Arch != CpuArch.Arm64 || ImageBase != 0 || slot > ulong.MaxValue - 8 ||
-            !IsMapped(slot, 8) || !ReadOnly(slot) || !ReadOnly(slot + 7) ||
+            !IsMapped(slot, 8) || requireReadOnly && (!ReadOnly(slot) || !ReadOnly(slot + 7)) ||
             ImportSlots.ContainsKey(slot) || SlotSymbols.ContainsKey(slot)) return false;
         var f = _file;
         if (!f.InRange(0, 64)) return false;

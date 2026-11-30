@@ -214,9 +214,38 @@ internal static partial class BurstAotBindings
         return UnityPrivateScalarStorage(image, scalars, approveCompleteOwner, false, aliases);
     }
 
+
+    // A mutable source cell is authenticated only at ELF initialization. It stays a scalar in
+    // the complete writer domain, never an immutable alias for later loads. Its two read-only
+    // RELA address fields are included in the same source-use scan.
+    private static bool UnityPrivateInitializedObjectDomain(ElfImage image,
+        (ulong Address, int Size)[] objects, IReadOnlyCollection<ulong> readOnlyPointers,
+        IReadOnlyCollection<ulong> mutableInitialPointers, Func<FunctionRange, bool> approveCompleteOwner)
+    {
+        var aliases = new Dictionary<ulong, ulong>();
+        var initialValues = new Dictionary<ulong, ulong>();
+        bool Inside(ulong target) => objects.Any(o => o.Size > 0 && target >= o.Address &&
+            target - o.Address < (uint)o.Size);
+        bool Add(ulong slot, ulong target) => !aliases.TryGetValue(slot, out ulong old)
+            ? aliases.TryAdd(slot, target) : old == target;
+        foreach (ulong slot in readOnlyPointers)
+        {
+            if (!image.TryReadOnlyRelativePointer(slot, out ulong target, out ulong record) || !Inside(target) ||
+                !Add(slot, target) || !Add(record, slot) || !Add(record + 16, target)) return false;
+        }
+        foreach (ulong slot in mutableInitialPointers)
+        {
+            if (!objects.Any(o => o.Address == slot && o.Size == 8) || aliases.ContainsKey(slot) ||
+                !image.TryInitialRelativePointer(slot, out ulong target, out ulong record) || !Inside(target) ||
+                !initialValues.TryAdd(slot, target) || !Add(record, slot) || !Add(record + 16, target)) return false;
+        }
+        return UnityPrivateScalarStorage(image, objects, approveCompleteOwner, false, aliases, initialValues);
+    }
+
     private static bool UnityPrivateScalarStorage(ElfImage image, (ulong Address, int Size)[] scalars,
         Func<FunctionRange, bool>? approveCompleteOwner, bool requireZero,
-        IReadOnlyDictionary<ulong, ulong>? aliases)
+        IReadOnlyDictionary<ulong, ulong>? aliases,
+        IReadOnlyDictionary<ulong, ulong>? initialPointers = null)
     {
         bool Interior(ulong address)
         {
@@ -237,8 +266,9 @@ internal static partial class BurstAotBindings
             (bytes <= 0 || address > ulong.MaxValue - (uint)bytes ||
                 aliases.Keys.Any(cell => address < cell + 8 && cell < address + (uint)bytes));
         bool Exposed(ulong address) => Interior(address) || AliasInterior(address);
-        bool KnownInitializer(ulong at, ulong value) => aliases != null &&
-            aliases.TryGetValue(at, out ulong expected) && value == expected;
+        bool KnownInitializer(ulong at, ulong value) =>
+            aliases != null && aliases.TryGetValue(at, out ulong expected) && value == expected ||
+            initialPointers != null && initialPointers.TryGetValue(at, out ulong initial) && value == initial;
         foreach (var scalar in scalars)
             if (scalar.Size <= 0 || scalar.Address > ulong.MaxValue - (uint)scalar.Size ||
                 image.SectionAt(scalar.Address) is not { IsWritable: true } section ||
