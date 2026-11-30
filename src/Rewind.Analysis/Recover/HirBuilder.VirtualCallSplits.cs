@@ -13,7 +13,7 @@ public sealed partial class HirBuilder
     // incoming paths, instead of selecting one signature for a widened object-valued phi.
     private void RequestVirtualCallSplit(Node call, Node target)
     {
-        if (NoMergedDispatch || call.Op != Op.Call || target.Op != Op.Phi || target.Dead ||
+        if (NoMergedDispatch || call.Op is not (Op.Call or Op.TailCall) || target.Op != Op.Phi || target.Dead ||
             call.Block is not { } block || !ReferenceEquals(target.Block, block) ||
             _fn.TryRegions.Count != 0 || block.Scope != -1 || block.Preds.Count is < 2 or > 4 ||
             block.Nodes.Count > 64 || !_cfg.IsReachable(block) ||
@@ -22,6 +22,13 @@ public sealed partial class HirBuilder
             !ReferenceEquals(call.In[0], target) || info.Slots.Distinct().Count() != info.Slots.Count ||
             info.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 || Projections(call).Values.Any(IsUsed) ||
             !VirtualSplitBlock(block)) return;
+        // A tail call has no result projection; that does not make its return value unused.
+        // Admit only a real terminal void-to-void dispatch. The per-edge proof below still
+        // requires every candidate's exact void ABI, receiver, descriptor and arguments.
+        if (call.Op == Op.TailCall && (!_abi.Known || _abi.Return != ReturnKind.Void ||
+            !_abi.ReturnType.IsVoid || _abi.ReturnBuffer != null || !_method.ReturnType.IsVoid ||
+            block.Succs.Count != 0 || !ReferenceEquals(block.Terminator, call) ||
+            !ReferenceEquals(block.Nodes.LastOrDefault(node => !node.Dead), call))) return;
 
         int budget = 64;
         var active = new HashSet<Node>();

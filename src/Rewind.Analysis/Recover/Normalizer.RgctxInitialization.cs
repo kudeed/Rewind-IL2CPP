@@ -66,6 +66,24 @@ public sealed partial class Normalizer
             SameMethodMetadata(left, right);
     }
 
+    // Lazy binding of an independently identified metadata slot is already projected by
+    // RemoveNoOpHelpers. It is not a class constructor or an arbitrary call. Keep the
+    // exact void ABI and original encoded-slot identity when it precedes a nested test.
+    private bool RgctxMetadataSetup(Node node)
+    {
+        if (node.Op != Op.Call || node.Aux is not CallInfo
+            { Indirect: false, Intrinsic: null, NoReturn: false } call ||
+            program.Helpers.At(call.Target) is not
+            {
+                Kind: HelperKind.MetadataInit, IntArgs: 1, FloatArgs: 0, IsDouble: false,
+                NoReturn: false, BufferFirst: false, ReturnsValue: false,
+            } || call.Slots.Count != 1 || node.In.Length != 1 ||
+            call.Slots[0] is not { Kind: ArgSlotKind.IntReg, Index: 0 } ||
+            node.In[0].Type != VT.I64 || !InvariantInteger(node.In[0], out ulong slot) ||
+            (slot & 7) != 0 || !program.Model.Image.IsMapped(slot, 8)) return false;
+        return program.Model.ResolveUsageSlot(slot) != null;
+    }
+
     private bool RgctxInfrastructureRead(Node load, Node method, Block guard, bool initialized)
     {
         if (load is not { Op: Op.Load, In.Length: 1 }) return false;
@@ -100,9 +118,36 @@ public sealed partial class Normalizer
             {
                 if (node.Dead || node.IsTerminator || !node.IsEffect) continue;
                 if (node.Op == Op.Load && RgctxInfrastructureRead(node, method, guard, !slowPath || initialized)) continue;
+                if (slowPath && RgctxMetadataSetup(node)) continue;
                 if (!slowPath || initialized || !ExactRgctxInitializer(node) || IntArg(node, 0) is not { } argument ||
                     !SameRgctxMethod(argument, method)) return false;
                 initialized = true;
+            }
+            return true;
+        }
+
+        // The added nested case owns every block until the existing ready join. No other
+        // entrance, intermediate merge, handler or cycle can lend an initialized state.
+        bool OwnedNestedRegion(Block split, Block join)
+        {
+            if (!_fn.Blocks.Contains(split) || !_fn.Blocks.Contains(join) ||
+                split.Scope != guard.Scope || join.Scope != guard.Scope ||
+                split.Preds.Count != 1 || split.Phis.Count != 0) return false;
+            var seen = new HashSet<Block> { split };
+            var pending = new Stack<(Block From, Block To)>();
+            foreach (Block next in split.Succs) pending.Push((split, next));
+            while (pending.TryPop(out var edge))
+            {
+                Block block = edge.To;
+                if (ReferenceEquals(block, join)) continue;
+                if (seen.Count >= 64 || !seen.Add(block) || !_fn.Blocks.Contains(block) ||
+                    ReferenceEquals(block, guard) || block.Scope != guard.Scope || block.Phis.Count != 0 ||
+                    block.Preds.Count != 1 || !ReferenceEquals(block.Preds[0], edge.From) ||
+                    block.Terminator is not { } terminator ||
+                    (terminator.Op == Op.Jump ? terminator.In.Length != 0 || block.Succs.Count != 1 :
+                     terminator.Op != Op.Branch || terminator.In.Length != 1 || block.Succs.Count != 2 ||
+                     Function.IsTryEntry(terminator.In[0]))) return false;
+                foreach (Block next in block.Succs) pending.Push((block, next));
             }
             return true;
         }
@@ -119,6 +164,16 @@ public sealed partial class Normalizer
                 bool slowPrefix = Prefix(pending, true, initialized, out bool after);
                 if (slowPrefix && pending.Terminator is { Op: Op.Jump } && pending.Succs.Count == 1)
                     return valid = Walk(fast, pending.Succs[0], after);
+                if (slowPrefix && pending.Terminator is { Op: Op.Branch, In.Length: 1 } nested &&
+                    pending.Succs.Count == 2 && !ReferenceEquals(pending.Succs[0], pending.Succs[1]) &&
+                    RgctxInitializationTest(nested.In[0], out Node testedMethod, out bool nonzero) &&
+                    SameRgctxMethod(testedMethod, method) && OwnedNestedRegion(pending, fast))
+                {
+                    // A successful full-width read of this same MethodInfo proves only the
+                    // ready arm. Every still-unready arm must retain the exact initializer.
+                    return valid = Walk(fast, pending.Succs[nonzero ? 0 : 1], true) &&
+                        Walk(fast, pending.Succs[nonzero ? 1 : 0], after);
+                }
                 bool fastPrefix = Prefix(fast, false, initialized, out _);
                 if (fastPrefix && fast.Terminator is { Op: Op.Jump } && fast.Succs.Count == 1)
                     return valid = Walk(fast.Succs[0], pending, initialized);
