@@ -15,7 +15,7 @@ using Rewind.Output;
 using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private static int assertions;
@@ -88,8 +88,33 @@ internal static class Program
                 case "small": Fields(Struct, ("x", i2, 0), ("y", i2, 2)); break;
                 case "padding": Fields(Struct, ("x", Primitive(Il2CppTypeEnum.U1), 0), ("y", i4, 4)); break;
                 case "overlap":
-                    Struct.Flags = TypeDef.ExplicitLayout | 1;
+                    Struct.Flags = TypeDef.ExplicitLayout | TypeDef.Sealed | 1;
                     Fields(Struct, ("x", i4, 0), ("y", i4, 0), ("z", i4, 4)); break;
+                case "union-bytes":
+                    Struct.Flags = TypeDef.ExplicitLayout | TypeDef.Sealed | 1;
+                    Fields(Struct, ("a", Primitive(Il2CppTypeEnum.U1), 0), ("b", Primitive(Il2CppTypeEnum.U1), 1),
+                        ("c", Primitive(Il2CppTypeEnum.U1), 2), ("d", Primitive(Il2CppTypeEnum.U1), 3));
+                    AddField(Struct, "word", Primitive(Il2CppTypeEnum.U4), 0, attrs: 3); break;
+                case "union-reference":
+                case "union-pointer":
+                case "union-native":
+                case "union-bool":
+                    Struct.Flags = TypeDef.ExplicitLayout | TypeDef.Sealed | 1;
+                    Fields(Struct, ("word", Primitive(Il2CppTypeEnum.U8), 0));
+                    TypeSig hidden = shape switch
+                    {
+                        "union-reference" => Primitive(Il2CppTypeEnum.Object),
+                        "union-pointer" => Model.Sigs.Pointer(i4),
+                        "union-native" => Primitive(Il2CppTypeEnum.I),
+                        _ => Primitive(Il2CppTypeEnum.Boolean),
+                    };
+                    AddField(Struct, "alternative", hidden, 0); break;
+                case "union-padding":
+                    Struct.Flags = TypeDef.ExplicitLayout | TypeDef.Sealed | 1;
+                    Fields(Struct, ("a", Primitive(Il2CppTypeEnum.U1), 0), ("alias", Primitive(Il2CppTypeEnum.U1), 0), ("tail", i4, 4)); break;
+                case "union-unknown":
+                    Struct.Flags = TypeDef.ExplicitLayout | TypeDef.Sealed | 1;
+                    Fields(Struct, ("word", i4, 0), ("alias", i4, 0)); Struct.Fields[1].Offset = -1; break;
                 case "reference": Fields(Struct, ("value", Primitive(Il2CppTypeEnum.Object), 0)); break;
                 // A single complete pointer word has its own recovery path; a pair is not an integer pack.
                 case "pointer": Fields(Struct, ("first", Model.Sigs.Pointer(i4), 0), ("second", Model.Sigs.Pointer(i4), 8)); break;
@@ -178,7 +203,7 @@ internal static class Program
         object value = Activator.CreateInstance(runtime)!;
         foreach (FieldDef field in definition.Fields.Where(x => !x.IsStatic))
         {
-            var rf = runtime.GetField(field.Name)!;
+            var rf = runtime.GetField(field.Name, All)!;
             byte[] bytes = data[(field.Offset - 16)..];
             TypeSig type = field.Type;
             object part;
@@ -307,7 +332,7 @@ internal static class Program
         }
         foreach (var (shape, target) in new (string, Il2CppTypeEnum)[]
         {
-            ("padding", Il2CppTypeEnum.I8), ("overlap", Il2CppTypeEnum.I8),
+            ("padding", Il2CppTypeEnum.I8),
             ("reference", Il2CppTypeEnum.I8), ("pointer", Il2CppTypeEnum.I8), ("native", Il2CppTypeEnum.I8),
             ("bool", Il2CppTypeEnum.I8), ("float", Il2CppTypeEnum.I8), ("large", Il2CppTypeEnum.I8),
             ("unknown", Il2CppTypeEnum.I8), ("small", Il2CppTypeEnum.I8),
@@ -330,9 +355,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <scalar-clr|capture-and-rejections|all> and/or --report <file>.");
+            else throw new ArgumentException("Expected --group <scalar-clr|capture-and-rejections|scalar-unions|all> and/or --report <file>.");
         }
-        var groups = new Dictionary<string, Action> { ["scalar-clr"] = ScalarClr, ["capture-and-rejections"] = CaptureAndRejections };
+        var groups = new Dictionary<string, Action> { ["scalar-clr"] = ScalarClr, ["capture-and-rejections"] = CaptureAndRejections, ["scalar-unions"] = ScalarUnions };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

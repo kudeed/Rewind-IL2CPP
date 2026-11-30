@@ -22,8 +22,18 @@ public sealed partial class HirBuilder
             layout.Size * 8 < bits)
             return null; // The bits above a smaller aggregate are not established by its fields.
 
-        var parts = new List<Part>();
-        if (!Leaves(whole, type, 0, layout.Size, 0, parts) || parts.Count == 0) return null;
+        List<Part>? Parts(HExpr owner)
+        {
+            var fields = new List<Part>();
+            if (Leaves(owner, type, 0, layout.Size, 0, fields) && fields.Count != 0) return fields;
+            // Reuse the complete numeric-union proof, including every overlaid alternative.
+            // The existing public-field-first view avoids introducing a private overlay access
+            // where public scalar fields already cover these exact bytes.
+            if (RegisterUnionLeaves(owner, type, 0, layout.Size) == null ||
+                !UnionLeaves(owner, type, layout.Size, fields)) return null;
+            return fields;
+        }
+        if (Parts(whole) is not { } parts) return null;
         parts.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         int end = 0;
         foreach (Part part in parts)
@@ -46,8 +56,7 @@ public sealed partial class HirBuilder
         // Reading each field directly could repeat a getter or observe different versions of memory.
         // A value copy gives all parts the same source evaluation, including nested value types.
         HVar snapshot = SnapshotOf(whole, type, _node?.Addr ?? 0);
-        var held = new List<Part>();
-        if (!Leaves(new HLocal(snapshot) { Type = type }, type, 0, layout.Size, 0, held))
+        if (Parts(new HLocal(snapshot) { Type = type }) is not { } held)
             throw new InvalidOperationException("A verified integer layout changed while taking its snapshot.");
         for (int i = 0; i < held.Count; i++)
         {
