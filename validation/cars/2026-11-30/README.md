@@ -14,7 +14,7 @@ Local MSBuild path overrides were confined to the ma validation SDK and are not 
 
 The same 51 original methods were recovered once after six affected fixtures passed. Rejected roots decreased from 47 to 43; 29520, 29660, 29706 and 30230 became clean. The four previously clean sentinels remain clean and there are no new regressions.
 
-PreparePair (30045) lost its unresolved memcpy but retains two gaps (3 to 2). ShadowStepJob.SetupBuffers (30419) lost eight split NativeArray header gaps but remains rejected (27 to 19). 30044, 28748, 28749 and 61228 are unchanged and are not claimed repaired. Exact identities and per-method changes are recorded in delta-audit271-to272.json.
+PreparePair (30045) lost its unresolved memcpy but retains two gaps (3 to 2). ShadowBurstContacts.Step (30419) lost eight split NativeArray header gaps but remains rejected (27 to 19). 30044, 28748, 28749 and 61228 are unchanged and are not claimed repaired. Exact identities and per-method changes are recorded in delta-audit271-to272.json.
 
 New fixtures cover metadata binding/cast facts, class-init flag facts, complete local field copies, split pointer frame stores and non-frame address roots. The directly affected existing bit-fragment fixture also passed. Fixture construction errors were corrected against the real model contract; failed logs and receipts remain available. No game behavior, native input, old expectations or production rejection checks were weakened to obtain a pass.
 
