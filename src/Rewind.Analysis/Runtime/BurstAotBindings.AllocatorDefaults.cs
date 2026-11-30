@@ -5,7 +5,7 @@ namespace Rewind.Analysis.Runtime;
 
 internal static partial class BurstAotBindings
 {
-    private sealed record AllocatorLiteral(int Page, int Use, int Width, ulong Value, bool Writable, bool Pointer = false);
+    private sealed record AllocatorLiteral(int Page, int Use, int Width, ulong Value, bool Writable, bool Pointer = false, ulong High = 0);
     private sealed record AllocatorTemplate(Pattern Shape, AllocatorLiteral[] Literals);
 
     // Allocation contracts below are complete native implementations, including every failure
@@ -32,13 +32,15 @@ internal static partial class BurstAotBindings
             }
             else if (literal.Writable)
             {
-                // The atomic feature flag chooses LDADD versus LDXR/STXR. Both branches add
-                // to the same supplied counter; the flag is never a payload address.
+                // Atomic feature flags choose equivalent instruction implementations. An 8-byte
+                // live singleton slot is bound separately to the published manager by its caller.
+                // Neither kind supplies a mutable payload-address constant.
                 if (literal.Width is not (1 or 8) || !image.IsMapped(at, size) ||
                     image.SectionAt(at) is not { IsWritable: true }) return null;
             }
             else if (!image.TrySpan(at, size, out _) || !image.IsReadOnlyAfterLoad(at) || !image.IsReadOnlyAfterLoad(at + (ulong)size - 1) ||
-                literal.Width == 8 && image.U64(at) != literal.Value)
+                (literal.Width is 8 or 16) && image.U64(at) != literal.Value ||
+                literal.Width == 16 && image.U64(at + 8) != literal.High)
                 return null;
         }
         return code;
@@ -47,7 +49,7 @@ internal static partial class BurstAotBindings
     private static bool AllocatorSlot(ElfImage image, ulong table, int offset, out ulong target)
     {
         target = 0;
-        if (offset < 0 || (offset & 7) != 0 || table == 0 ||
+        if (offset < 0 || (offset & 7) != 0 || table == 0 || table > ulong.MaxValue - (uint)offset - 8 ||
             !image.TrySpan(table + (ulong)offset, 8, out _) ||
             !image.IsReadOnlyAfterLoad(table + (ulong)offset) ||
             !image.IsReadOnlyAfterLoad(table + (ulong)offset + 7)) return false;
