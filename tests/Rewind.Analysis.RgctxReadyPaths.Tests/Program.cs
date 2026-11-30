@@ -15,7 +15,7 @@ internal static class Program
 {
     private const BindingFlags Instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
     private const string Group = "rgctx-nested-ready";
-    private const string Scope = "Synthetic registered MethodRef and RGCTX metadata, exact nested readiness control and rejecting effects/entry boundaries; no native lift or recovery.";
+    private const string Scope = "Synthetic registered MethodRef and RGCTX metadata, exact nested readiness and complementary integer branches with rejecting effects/entry boundaries; no native lift or recovery.";
     private static int assertions;
     private static readonly List<string> cases = [];
     private static void Check(bool condition, string message)
@@ -250,6 +250,231 @@ internal static class Program
         cases.Add(name);
     }
 
+    // A separate complete graph keeps the original nested fixtures unchanged. Both
+    // arms retain their own scalar expression, branch, successor order and return.
+    private sealed class PairedGraph
+    {
+        public readonly Fixture Fixture = new();
+        public readonly Function Function = new() { Address = 0x1000, End = 0x4000, Regs = RegisterModel.Arm64 };
+        public readonly Block Entry, Ready, Slow, Equal, Different;
+        public readonly Node Method, OtherMethod, Scalar, Table, OuterCondition, OuterBranch;
+        public readonly Node ReadyValue, SlowValue, ReadyCondition, SlowCondition, Initialize, SideUse;
+        public readonly bool OuterNonzero;
+        public readonly VT Width;
+
+        public PairedGraph(VT width = VT.I32, bool readyEquals = true, bool outerNonzero = false)
+        {
+            Width = width; OuterNonzero = outerNonzero;
+            Entry = Block(); Ready = Block(); Slow = Block(); Equal = Block(); Different = Block();
+            Method = Load(Entry, Constant(0x5000));
+            OtherMethod = Load(Entry, Constant(0x5010));
+            Scalar = Function.NewNode(Op.Param, VT.I64, null); Scalar.Imm = 0;
+            Function.Params[Function.Regs.IntArgs[0]] = Scalar;
+            Table = Load(Entry, Add(Entry, Op.Add, VT.I64, Method, Constant(7 * Fixture.Image.PointerSize)));
+            OuterCondition = Add(Entry, outerNonzero ? Op.CmpNe : Op.CmpEq, VT.I1, Table, Constant(0));
+            OuterBranch = Add(Entry, Op.Branch, VT.None, OuterCondition);
+            if (outerNonzero) { Graph.Edge(Entry, Ready); Graph.Edge(Entry, Slow); }
+            else { Graph.Edge(Entry, Slow); Graph.Edge(Entry, Ready); }
+            ReadyValue = width == VT.I32 ? Add(Ready, Op.Trunc, width, Scalar) : Scalar;
+            ReadyCondition = Add(Ready, readyEquals ? Op.CmpEq : Op.CmpNe, VT.I1, ReadyValue, Constant(0, width));
+            Add(Ready, Op.Branch, VT.None, ReadyCondition);
+            Initialize = Add(Slow, Op.Call, VT.None, Method);
+            Initialize.Aux = new CallInfo { Target = 0x1410, Slots = [new(ArgSlotKind.IntReg, 0)] };
+            Load(Slow, Add(Slow, Op.Add, VT.I64, Method, Constant(7 * Fixture.Image.PointerSize)));
+            SlowValue = width == VT.I32 ? Add(Slow, Op.Trunc, width, Scalar) : Scalar;
+            SlowCondition = Add(Slow, readyEquals ? Op.CmpNe : Op.CmpEq, VT.I1, SlowValue, Constant(0, width));
+            Add(Slow, Op.Branch, VT.None, SlowCondition);
+            if (readyEquals)
+            {
+                Graph.Edge(Ready, Equal); Graph.Edge(Ready, Different);
+                Graph.Edge(Slow, Different); Graph.Edge(Slow, Equal);
+            }
+            else
+            {
+                Graph.Edge(Ready, Different); Graph.Edge(Ready, Equal);
+                Graph.Edge(Slow, Equal); Graph.Edge(Slow, Different);
+            }
+            SideUse = Add(Equal, Op.Select, VT.I64, OuterCondition, Constant(3), Constant(7));
+            Add(Equal, Op.Return, VT.None, Constant(11, VT.I32));
+            Add(Different, Op.Return, VT.None, Constant(29, VT.I32));
+        }
+
+        public Block Block()
+        {
+            var block = new Block { Id = Function.Blocks.Count, Scope = -1,
+                Start = 0x1000 + (ulong)Function.Blocks.Count * 0x80,
+                End = 0x1080 + (ulong)Function.Blocks.Count * 0x80 };
+            Function.Blocks.Add(block); return block;
+        }
+        public Node Constant(long value, VT type = VT.I64)
+        {
+            Node node = Function.NewNode(Op.Const, type, null); node.Imm = value; return node;
+        }
+        public Node Add(Block block, Op op, VT type, params Node[] inputs)
+        {
+            Node node = Function.NewNode(op, type, block, inputs); block.Nodes.Add(node); return node;
+        }
+        public Node BeforeTerminator(Block block, Op op, VT type, params Node[] inputs)
+        {
+            Node node = Function.NewNode(op, type, block, inputs); block.Nodes.Insert(block.Nodes.Count - 1, node); return node;
+        }
+        public Node Before(Node use, Op op, VT type, params Node[] inputs)
+        {
+            Block block = use.Block!;
+            Node node = Function.NewNode(op, type, block, inputs);
+            block.Nodes.Insert(block.Nodes.IndexOf(use), node); return node;
+        }
+        public Node Load(Block block, Node address)
+        {
+            Node load = Add(block, Op.Load, VT.I64, address);
+            load.Addr = block.Start + (ulong)(block.Nodes.Count - 1) * 4;
+            Fixture.Image.Word(load.Addr, 0xF9400000U);
+            return load;
+        }
+        public void Normalize()
+        {
+            var normalizer = new Normalizer(Fixture.Analysis);
+            typeof(Normalizer).GetField("_fn", Instance)!.SetValue(normalizer, Function);
+            typeof(Normalizer).GetField("_b", Instance)!.SetValue(normalizer, new IrBuilder(Function));
+            typeof(Normalizer).GetField("_result", Instance)!.SetValue(normalizer, new NormalizeResult());
+            typeof(Normalizer).GetMethod("NormalizeRgctxInitializationGuards", Instance)!.Invoke(normalizer, null);
+        }
+        public bool Folded => OuterBranch.In[0].IsConstValue(OuterNonzero ? 1 : 0);
+
+        public bool Predicate(Node condition, ulong value)
+        {
+            ulong Value(Node node)
+            {
+                if (ReferenceEquals(node, Scalar)) return value;
+                if (node.IsConst) return node.UImm & node.Type.Mask();
+                if (node.Op == Op.Trunc) return Value(node.In[0]) & node.Type.Mask();
+                if (node.Op == Op.Add) return unchecked(Value(node.In[0]) + Value(node.In[1])) & node.Type.Mask();
+                throw new InvalidOperationException("The scalar oracle never evaluates loads or unknown operations.");
+            }
+            ulong left = Value(condition.In[0]), right = Value(condition.In[1]);
+            return condition.Op switch
+            {
+                Op.CmpEq => left == right, Op.CmpNe => left != right,
+                _ => throw new InvalidOperationException("The oracle requires exact integer equality.")
+            };
+        }
+    }
+
+    private static void PairedAccepted(PairedGraph graph, string name)
+    {
+        Check(graph.Fixture.Model.ResolveUsageSlot(0x5000) is { Method: { } method } &&
+            ReferenceEquals(method, graph.Fixture.Method), "Paired control reaches the registered MethodRef resolver");
+        Node[] nodes = graph.Function.Blocks.SelectMany(b => b.Nodes).ToArray();
+        var states = nodes.Select(n => (Node: n, n.Op, n.Type, n.Imm, n.Aux, Inputs: n.In.ToArray())).ToArray();
+        var edges = graph.Function.Blocks.Select(b => (Block: b, Preds: b.Preds.ToArray(), Succs: b.Succs.ToArray())).ToArray();
+        foreach (ulong value in new ulong[] { 0, 1, 7, 8, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x100000000,
+            0x7FFFFFFFFFFFFFFF, 0x8000000000000000, ulong.MaxValue })
+        {
+            Block ready = graph.Ready.Succs[graph.Predicate(graph.ReadyCondition, value) ? 0 : 1];
+            Block slow = graph.Slow.Succs[graph.Predicate(graph.SlowCondition, value) ? 0 : 1];
+            Check(ReferenceEquals(ready, slow), "The original two predicates select the same successor at scalar boundaries");
+        }
+        graph.Normalize();
+        Check(graph.Folded, name);
+        Check(nodes.SequenceEqual(graph.Function.Blocks.SelectMany(b => b.Nodes)) &&
+            states.All(s => !s.Node.Dead && s.Node.Op == s.Op && s.Node.Type == s.Type && s.Node.Imm == s.Imm &&
+                ReferenceEquals(s.Node.Aux, s.Aux) && (ReferenceEquals(s.Node, graph.OuterBranch) || s.Node.In.SequenceEqual(s.Inputs))),
+            "Only the outer guard input changes; no original scalar, initializer, branch or return is rewritten");
+        Check(edges.All(e => e.Block.Preds.SequenceEqual(e.Preds) && e.Block.Succs.SequenceEqual(e.Succs)),
+            "Complement proof preserves every original successor and predecessor order");
+        Check(ReferenceEquals(graph.SideUse.In[0], graph.OuterCondition),
+            "Other consumers retain the original full-width MethodInfo test");
+        cases.Add(name);
+    }
+
+    private static void PairedCases()
+    {
+        PairedAccepted(new PairedGraph(), "paired_i32_equal_and_not_equal");
+        PairedAccepted(new PairedGraph(readyEquals: false), "paired_i32_not_equal_and_equal");
+        PairedAccepted(new PairedGraph(VT.I64), "paired_i64_equal_and_not_equal");
+        PairedAccepted(new PairedGraph(VT.I64, readyEquals: false, outerNonzero: true), "paired_i64_reverse_outer_ready");
+        var leftZero = new PairedGraph();
+        leftZero.ReadyCondition.In = [leftZero.ReadyCondition.In[1], leftZero.ReadyCondition.In[0]];
+        leftZero.SlowCondition.In = [leftZero.SlowCondition.In[1], leftZero.SlowCondition.In[0]];
+        PairedAccepted(leftZero, "paired_constant_on_same_left_side");
+        var nonzero = new PairedGraph();
+        nonzero.ReadyCondition.In[1] = nonzero.Constant(7, VT.I32);
+        nonzero.SlowCondition.In[1] = nonzero.Constant(7, VT.I32);
+        PairedAccepted(nonzero, "paired_equal_nonzero_scalar");
+        var computed = new PairedGraph();
+        computed.ReadyCondition.In[0] = computed.Before(computed.ReadyCondition, Op.Add, VT.I32, computed.ReadyValue, computed.Constant(1, VT.I32));
+        computed.SlowCondition.In[0] = computed.Before(computed.SlowCondition, Op.Add, VT.I32, computed.SlowValue, computed.Constant(1, VT.I32));
+        PairedAccepted(computed, "paired_pure_same_width_expression");
+        var unchanged = new PairedGraph();
+        unchanged.SlowCondition.Op = unchanged.ReadyCondition.Op;
+        unchanged.Slow.Succs.Reverse();
+        PairedAccepted(unchanged, "paired_existing_same_condition_path");
+
+        void Reject(string name, Action<PairedGraph> mutate)
+        {
+            var graph = new PairedGraph(); mutate(graph);
+            Node condition = graph.OuterBranch.In[0];
+            Node[] nodes = graph.Function.Blocks.SelectMany(b => b.Nodes).ToArray();
+            var inputs = nodes.Select(n => (Node: n, Inputs: n.In.ToArray())).ToArray();
+            graph.Normalize();
+            Check(!graph.Folded && ReferenceEquals(graph.OuterBranch.In[0], condition),
+                name + " retains the original slow path");
+            Check(nodes.SequenceEqual(graph.Function.Blocks.SelectMany(b => b.Nodes)) &&
+                inputs.All(pair => pair.Node.In.SequenceEqual(pair.Inputs)) && !graph.Initialize.Dead,
+                "Rejected paired proof does not rewrite any original input or consume its initializer");
+            cases.Add(name);
+        }
+        Reject("paired_same_predicate_wrong_successors", g => g.SlowCondition.Op = g.ReadyCondition.Op);
+        Reject("paired_complement_wrong_successors", g => g.Slow.Succs.Reverse());
+        Reject("paired_different_scalar_parameter", g =>
+        {
+            Node other = g.Function.NewNode(Op.Param, VT.I64, null); other.Imm = 1;
+            g.Function.Params[g.Function.Regs.IntArgs[1]] = other; g.SlowValue.In[0] = other;
+        });
+        Reject("paired_different_comparison_constant", g => g.SlowCondition.In[1] = g.Constant(7, VT.I32));
+        Reject("paired_different_operand_width", g =>
+        {
+            g.SlowCondition.In[0] = g.Scalar; g.SlowCondition.In[1] = g.Constant(0);
+        });
+        Reject("paired_mixed_width_comparison", g => g.SlowCondition.In[1] = g.Constant(0));
+        Reject("paired_non_boolean_condition", g => g.SlowCondition.Type = VT.I32);
+        Reject("paired_comparison_annotation", g => g.SlowCondition.Aux = new object());
+        Reject("paired_different_comparison_immediate", g => g.SlowCondition.Imm = 1);
+        Reject("paired_unknown_predicate", g => g.SlowCondition.Op = Op.CmpLtS);
+        Reject("paired_float_operands", g =>
+        {
+            g.ReadyValue.Type = g.SlowValue.Type = VT.F32;
+            g.ReadyCondition.In[1] = g.Constant(0, VT.F32); g.SlowCondition.In[1] = g.Constant(0, VT.F32);
+        });
+        Reject("paired_separate_metadata_loads", g =>
+        {
+            Node left = g.Function.NewNode(Op.Load, VT.I64, g.Ready, g.Constant(0x5000));
+            Node right = g.Function.NewNode(Op.Load, VT.I64, g.Slow, g.Constant(0x5000));
+            left.Addr = g.Ready.Start; right.Addr = g.Slow.Start + 4;
+            g.Fixture.Image.Word(left.Addr, 0xF9400000U); g.Fixture.Image.Word(right.Addr, 0xF9400000U);
+            g.Ready.Nodes.Insert(0, left); g.Slow.Nodes.Insert(1, right);
+            g.ReadyCondition.In = [left, g.Constant(0)]; g.SlowCondition.In = [right, g.Constant(0)];
+        });
+        Reject("paired_other_method_initializer", g => g.Initialize.In[0] = g.OtherMethod);
+        Reject("paired_unknown_initializer", g => ((CallInfo)g.Initialize.Aux!).Target = 0x1430);
+        Reject("paired_initializer_wrong_return_contract", g => g.Fixture.Helpers.Add(0x1410,
+            new HelperInfo(HelperKind.RgctxInitSlow, 1, false, false, "wrong_return_contract")));
+        Reject("paired_initializer_noreturn", g => ((CallInfo)g.Initialize.Aux!).NoReturn = true);
+        Reject("paired_missing_initializer", g => g.Slow.Nodes.Remove(g.Initialize));
+        Reject("paired_store_after_initializer", g => g.BeforeTerminator(g.Slow, Op.Store, VT.None, g.Scalar, g.Constant(1)));
+        Reject("paired_read_after_initializer", g => g.BeforeTerminator(g.Slow, Op.Load, VT.I64, g.Scalar));
+        Reject("paired_effect_on_ready_arm", g =>
+        {
+            Node call = g.BeforeTerminator(g.Ready, Op.Call, VT.None, g.Method);
+            call.Aux = new CallInfo { Target = 0x1420, Slots = [new(ArgSlotKind.IntReg, 0)] };
+        });
+        Reject("paired_foreign_slow_scope", g => g.Slow.Scope = 0);
+        Reject("paired_alternative_slow_entry", g =>
+        {
+            Block foreign = g.Block(); g.Add(foreign, Op.Jump, VT.None); Graph.Edge(foreign, g.Slow);
+        });
+    }
+
     private static void RunCases()
     {
         Accepted(new Graph(), "nested_metadata_setup_and_same_method_ready");
@@ -314,5 +539,6 @@ internal static class Program
             g.Slow.Succs[0] = g.Setup; g.Join.Preds.Remove(g.Slow); g.Setup.Preds.Add(g.Slow);
         });
         Reject("nested_arms_same_block", g => g.Setup.Succs[1] = g.Setup.Succs[0]);
+        PairedCases();
     }
 }

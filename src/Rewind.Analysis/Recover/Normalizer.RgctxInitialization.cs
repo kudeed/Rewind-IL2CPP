@@ -181,8 +181,13 @@ public sealed partial class Normalizer
                     return false;
                 if (left.Op == Op.Branch && right.Op == Op.Branch && left.In.Length == 1 && right.In.Length == 1 &&
                     fast.Succs.Count == 2 && pending.Succs.Count == 2 && !Function.IsTryEntry(left.In[0]) &&
-                    !Function.IsTryEntry(right.In[0]) && SameRgctxControlValue(left.In[0], right.In[0], 0))
-                    return valid = Walk(fast.Succs[0], pending.Succs[0], after) && Walk(fast.Succs[1], pending.Succs[1], after);
+                    !Function.IsTryEntry(right.In[0]))
+                {
+                    if (SameRgctxControlValue(left.In[0], right.In[0], 0))
+                        return valid = Walk(fast.Succs[0], pending.Succs[0], after) && Walk(fast.Succs[1], pending.Succs[1], after);
+                    if (OppositeRgctxIntegerCondition(left.In[0], right.In[0]))
+                        return valid = Walk(fast.Succs[0], pending.Succs[1], after) && Walk(fast.Succs[1], pending.Succs[0], after);
+                }
                 if (left.Op == Op.Return && right.Op == Op.Return && left.In.Length == right.In.Length && after)
                     return valid = left.In.Zip(right.In).All(pair => SameRgctxControlValue(pair.First, pair.Second, 0));
                 return false;
@@ -191,6 +196,24 @@ public sealed partial class Normalizer
         }
 
         return Walk(ready, slow, false);
+    }
+
+    // Native scheduling can reverse an equality test after the initializer. Prove the
+    // same 32/64-bit scalar operands before swapping successors; this does not equate
+    // independently reloaded values or extend the ready-region effect/metadata contract.
+    private bool OppositeRgctxIntegerCondition(Node left, Node right)
+    {
+        left = Resolve(left); right = Resolve(right);
+        if (left.Type != VT.I1 || right.Type != VT.I1 || left.Dead || right.Dead ||
+            left.Op is not (Op.CmpEq or Op.CmpNe) ||
+            right.Op != (left.Op == Op.CmpEq ? Op.CmpNe : Op.CmpEq) ||
+            left.In.Length != 2 || right.In.Length != 2 || left.Imm != right.Imm ||
+            left.Aux != null || right.Aux != null) return false;
+        Node a = Resolve(left.In[0]), b = Resolve(left.In[1]);
+        Node c = Resolve(right.In[0]), d = Resolve(right.In[1]);
+        if (a.Type is not (VT.I32 or VT.I64) || b.Type != a.Type || c.Type != a.Type || d.Type != a.Type)
+            return false;
+        return SameRgctxControlValue(a, c, 1) && SameRgctxControlValue(b, d, 1);
     }
 
     private bool SameRgctxControlValue(Node left, Node right, int depth)
