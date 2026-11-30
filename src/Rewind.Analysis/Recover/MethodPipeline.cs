@@ -993,8 +993,15 @@ public sealed class MethodPipeline
             ParkedAddresses.Canonicalize(fn);
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
+            int MarkOnlyRead(Node call, int input) =>
+                !NoHelperExtents && call.Aux is CallInfo info
+                    ? MarkOnlyBarrierStackRead.Of(call, input, _program.Helpers.At(info.Target), fn.Regs)
+                    : -1;
             int Extent(Node call, int input)
             {
+                // A proved mark-only barrier observes a slot address, not every object above it.
+                // Keep it with the preceding reference write without joining unrelated lifetimes.
+                if (MarkOnlyRead(call, input) is > 0 and var markRead) return markRead;
                 int extent = EscapeExtent(call, input, fn, boxes, current);
                 if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } ||
                     current.ChosenCalls.ContainsKey(call)) return extent;
@@ -1005,7 +1012,9 @@ public sealed class MethodPipeline
                 return reach;
             }
             if (StackSplitting.Run(fn, current.FrameConflicts, Extent,
-                    (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, current.ReachThrough,
+                    (call, input) => WritesOnly(call, input, current),
+                    (call, input) => MarkOnlyRead(call, input) > 0 || ReadsOnly(call, input),
+                    WritesAndNothingElse, current.ReachThrough,
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts) <= 0)
                 break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
