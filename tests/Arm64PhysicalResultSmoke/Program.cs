@@ -13,6 +13,7 @@ using Rewind.Analysis.X64;
 using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
+using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 // Exercises production lifting followed by a genuinely unknown CaptureArguments.
