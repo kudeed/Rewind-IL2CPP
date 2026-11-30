@@ -23,7 +23,7 @@ public sealed class CallShape
     public List<ArgSlot>? Slots;
     /// <summary>AArch64: how many integer (x0, x1) and floating-point (v0-v3) registers the result arrives in.</summary>
     public int IntResults = 1, FloatResults = 1;
-    /// <summary>Exact physical writes of a proved complete ARM64 void callee; absent for ordinary/unknown calls.</summary>
+    /// <summary>Exact physical writes of a proved complete ARM64 callee; absent without a complete native body proof.</summary>
     public A64CallClobbers? Arm64Clobbers;
 }
 

@@ -745,16 +745,25 @@ public sealed partial class A64Lifter : IMachineLifter
         bool wide = any || returns == CallReturn.Double;
         int[] lane0 = [CallResult.FloatLane0, CallResult.Float1Lane0, CallResult.Float2Lane0, CallResult.Float3Lane0];
         int[] lane1 = [CallResult.FloatLane1, CallResult.Float1Lane1, CallResult.Float2Lane1, CallResult.Float3Lane1];
+        // A logical result may still be unknown after a complete native body proved
+        // its physical writes. An untouched FP register is the old SSA value, not a
+        // fresh result of this call. Only Unknown uses this refinement: an explicit
+        // Float/Double ABI keeps its declared result lanes even with a contradictory
+        // mask. Absence of a proof must never be treated as an empty write set.
+        uint? exactVectorWrites = any ? shape?.Arm64Clobbers?.VectorRegisters : null;
         for (int v = 0; v < 32; v++)
         {
+            if (exactVectorWrites is { } writes && (writes & (1U << v)) == 0) continue;
             bool result = floating && v < floats;
-            bool preserved = v is >= 8 and < 16;
+            // A proven write also invalidates the low halves of v8-v15. Ordinary
+            // calls without that proof retain their existing ABI preservation.
+            bool preserved = exactVectorWrites == null && v is >= 8 and < 16;
             if (!preserved || result)
             {
                 SetLane(v, 0, result ? Proj(lane0[v], VT.I32) : _b.Undef(VT.I32));
                 SetLane(v, 1, result && wide ? Proj(lane1[v], VT.I32) : _b.Undef(VT.I32));
             }
-            // Only the bottom 64 bits of v8-v15 survive a call.
+            // Without an exact proof, only the bottom 64 bits of v8-v15 survive a call.
             SetLane(v, 2, _b.Undef(VT.I32));
             SetLane(v, 3, _b.Undef(VT.I32));
         }

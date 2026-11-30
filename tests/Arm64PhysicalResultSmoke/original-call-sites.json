@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "scope": "Existing original instruction words embedded in synthetic lifter observation probes; no original method execution or acceptance.",
+  "source_readiness": {
+    "path": "/dev/shm/rewind-bus-b16-metadata-v10/metadata-readiness-v10.json",
+    "sha256": "ac7292378a88010e236c0050a2ea4eb708dd50b75e2be369ec31a0aaf6295a5c"
+  },
+  "source_native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "sites": [
+    {
+      "identity": "Assembly-CSharp:0x06001E67",
+      "native_range": {
+        "start": "0x388AB30",
+        "end": "0x388AE88",
+        "mapped_bytes_sha256": "b96b6792258cf85c23fe978babad80c8460a1743ed8e4ff615040d1b439d7ddb",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388ABA0",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388AB88",
+      "window_bytes": "681240f9e00314aa086140f9081140f9084140f901010191f68a9a97020040f9221000b4",
+      "window_sha256": "8aa0c0aa420c00c2c36bb7b65365b3c57116cb3f7bd70b8c9da141e32288c861",
+      "call_word_hex": "f68a9a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4B"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001E68",
+      "native_range": {
+        "start": "0x388AE88",
+        "end": "0x388AF9C",
+        "mapped_bytes_sha256": "0e782da96562ec35c1a7119a8e26f4177a38283cac960543ed7e60af897b4920",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388AEC0",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388AEA8",
+      "window_bytes": "e00313aaf40303aa086140f9081140f9084140f9010101912e8a9a97020040f9820600b4",
+      "window_sha256": "af899bb119fc95f7a98ba846c384c206f24ff6d2e4abf5287c8d38a0dc43c658",
+      "call_word_hex": "2e8a9a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4B"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001E68",
+      "native_range": {
+        "start": "0x388AE88",
+        "end": "0x388AF9C",
+        "mapped_bytes_sha256": "0e782da96562ec35c1a7119a8e26f4177a38283cac960543ed7e60af897b4920",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388AF10",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388AEF8",
+      "window_bytes": "881240f9e00313aa086140f9081140f9084140f9010101911a8a9a97020040f9020400b4",
+      "window_sha256": "c0a6ed83e471a1eb00157a224d45c5e10e5d20ea2504857dfa63549ccba9e953",
+      "call_word_hex": "1a8a9a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4B"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001E68",
+      "native_range": {
+        "start": "0x388AE88",
+        "end": "0x388AF9C",
+        "mapped_bytes_sha256": "0e782da96562ec35c1a7119a8e26f4177a38283cac960543ed7e60af897b4920",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388AF58",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388AF40",
+      "window_bytes": "881240f9e00315aa086140f9081140f9084140f901810091088a9a97020040f9c20100b4",
+      "window_sha256": "7297c1e08bb15c90f2e4bf348f8e434efe7b8dc42279c9651fa5345c1d144788",
+      "call_word_hex": "088a9a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4A"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001E69",
+      "native_range": {
+        "start": "0x388AF9C",
+        "end": "0x388B060",
+        "mapped_bytes_sha256": "c63b391afec0a56b312f46b412bf85f3476444f37a25a230f9d3422b4a2025fd",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388AFCC",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388AFB4",
+      "window_bytes": "f40303aa086140f9f50302aa081140f9084140f901010191eb899a97020040f9420400b4",
+      "window_sha256": "00c0ed98e93ab5364a8d8037e49b95761af3bd7ceb11e89149c7639d99e6ec96",
+      "call_word_hex": "eb899a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4B"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001E69",
+      "native_range": {
+        "start": "0x388AF9C",
+        "end": "0x388B060",
+        "mapped_bytes_sha256": "c63b391afec0a56b312f46b412bf85f3476444f37a25a230f9d3422b4a2025fd",
+        "source": "native_function_table"
+      },
+      "native_site": "0x388B01C",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x388B004",
+      "window_bytes": "881240f9e00315aa086140f9081140f9084140f901810091d7899a97020040f9c20100b4",
+      "window_sha256": "1fd2c252e6152027fc828deb001a64798b562f91171339c5249fcaa50464ff0a",
+      "call_word_hex": "d7899a97",
+      "following_read_word_hex": "020040f9",
+      "read_width": 8,
+      "field_original_token": "0x04001E4A"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002022",
+      "native_range": {
+        "start": "0x2D2F128",
+        "end": "0x2D2F24C",
+        "mapped_bytes_sha256": "7f432444b9b8e4e7e1c1c0ba452c31061dd73865b85c1a20f7a5c92abdb0c9db",
+        "source": "native_function_table"
+      },
+      "native_site": "0x2D2F164",
+      "helper": "0x1F2D778",
+      "original_membership": "B15_510_OPEN_METADATA21",
+      "window_start": "0x2D2F14C",
+      "window_bytes": "8777c897e80300aa086140f9e00313aa080140f9014140f985f9c797080040b948040035",
+      "window_sha256": "3818ed563fa7ddeb000b3940d28b0f9a5f8d5c1d47b47373b6c6486d3021a5f3",
+      "call_word_hex": "85f9c797",
+      "following_read_word_hex": "080040b9",
+      "read_width": 4,
+      "field_original_token": "0x04001FB3"
+    }
+  ]
+}
