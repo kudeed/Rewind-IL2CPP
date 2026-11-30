@@ -14,17 +14,27 @@ internal static class RuntimeChecks
         // native interface search is outside this managed fragment; no stand-in
         // claims to prove that unresolved search or the game's class initializer.
         var clones = original.Blocks.ToDictionary(b => b, b => new HBlock { Id = b.Id, Scope = b.Scope });
-        HBlock nativeStart = original.Blocks.Single(b => b.Id == f.Start.Id);
-        HBlock nativeInvoke = original.Blocks.Single(b => b.Id == f.Join.Id);
-        int invocationAt = nativeInvoke.Statements.FindIndex(s => Program.Expressions(s).OfType<HCall>()
-            .Any(c => ReferenceEquals(c.Method, f.Invoke)));
+        // HIR block IDs follow the function's current block order, not MIR IDs;
+        // cleanup can also renumber them. Bind this fragment to the original PCs
+        // and exact recovered producers instead of reinterpreting those IDs.
+        static bool CallAt(HStmt statement, MethodDef method, ulong address) =>
+            statement.Address == address && Program.Expressions(statement).OfType<HCall>()
+                .Any(c => ReferenceEquals(c.Method, method));
+        ulong stageAddress = f.Argument.In[0].Addr;
+        HBlock nativeStart = original.Blocks.Single(b => b.Statements.Any(s => CallAt(s, f.Stage, stageAddress)));
+        HBlock nativeInvoke = original.Blocks.Single(b => b.Statements.Any(s => CallAt(s, f.Invoke, f.Dispatch.Addr)));
+        HBlock nativeEntry = original.Blocks.Single(b => b.Statements.Any(s =>
+            s is HBranch && s.Address == graph.Entry.Terminator!.Addr));
+        Program.Check(ReferenceEquals(nativeEntry, original.Blocks[0]), "fragment starts at the actual recovered entry branch");
+        Program.Check(nativeStart.Statements.Count(s => CallAt(s, f.Stage, stageAddress)) == 1,
+            "fragment preserves the single original argument producer at its native PC");
+        int invocationAt = nativeInvoke.Statements.FindIndex(s => CallAt(s, f.Invoke, f.Dispatch.Addr));
         Program.Check(invocationAt >= 0, "fragment uses the actual typed interface invocation");
         foreach (HBlock block in original.Blocks)
         {
             IEnumerable<HStmt> statements = block.Statements;
             if (ReferenceEquals(block, nativeStart))
-                statements = block.Statements.Where(s => Program.Expressions(s).OfType<HCall>()
-                    .Any(c => ReferenceEquals(c.Method, f.Stage))).Append(new HJump(nativeInvoke));
+                statements = block.Statements.Where(s => CallAt(s, f.Stage, stageAddress)).Append(new HJump(nativeInvoke));
             if (ReferenceEquals(block, nativeInvoke)) statements = block.Statements.Skip(invocationAt);
             foreach (HStmt statement in statements)
             {
@@ -39,7 +49,7 @@ internal static class RuntimeChecks
             }
         }
         var blocks = new List<HBlock>(); var seen = new HashSet<HBlock>(); var pending = new Queue<HBlock>();
-        pending.Enqueue(clones[original.Blocks.Single(b => b.Id == graph.Entry.Id)]);
+        pending.Enqueue(clones[nativeEntry]);
         while (pending.TryDequeue(out HBlock? block))
         {
             if (!seen.Add(block)) continue;
