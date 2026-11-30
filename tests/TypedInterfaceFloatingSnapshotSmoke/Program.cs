@@ -65,6 +65,8 @@ internal static class Program
     {
         (Node Load, Node Store, Node Low, Node High) copy = default;
         Context c = Make((f, fp) => copy = Copy(f, fp));
+        if (copy.Load is null || copy.Store is null || copy.Low is null || copy.High is null)
+            throw new InvalidOperationException("Native-copy fixture preparation did not populate all four nodes.");
         return (c, copy.Load, copy.Store, copy.Low, copy.High);
     }
 
