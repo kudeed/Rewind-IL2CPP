@@ -974,6 +974,20 @@ public sealed class MethodPipeline
                 lifted.Normalization.ReceiverNotes.Add($"typed interface stack snapshots: removed {trimmed} unused speculative inputs, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
+        // Integer snapshots are separate from the already-proven FP/stack rules.
+        // Their consumer must have completed the full typed invocation proof first.
+        // Trim only ABI-unused pure inputs, then let normal DCE expose whether an
+        // earlier return lane was genuinely live or only an unknown-call capture.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_INTEGER_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceIntegerSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceIntegerSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface integer snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
         // Use the already typed call choices to prove array cursor recovery.
         // Rebuild from SSA only after a complete bounded shape was recognized.
         if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&
