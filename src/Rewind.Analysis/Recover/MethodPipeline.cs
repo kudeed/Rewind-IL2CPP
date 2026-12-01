@@ -572,6 +572,7 @@ public sealed class MethodPipeline
         // branch): with the read put back they are one run, which may be one struct made in one go.
         if ((_guardedAccessors ??= new GuardedAccessorFolding(this)).Run(result) && !NoStructsAgain) StructFolding.Run(result, _program, this);
         ElementParts.Run(result);
+        IteratorCalls.Run(result, this);
         Inline.Run(result);
         if (WrapperFolding.Lift(result, this))
         {
