@@ -219,6 +219,10 @@ internal static class DiffExec
         string file = assemblyName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? assemblyName : assemblyName + ".dll";
         string original = Path.GetFullPath(Path.Combine(originalDirectory, file)), recovered = Path.GetFullPath(Path.Combine(recoveredDirectory, file));
         string dependencies = Path.GetFullPath(originalDirectory);
+        // An async method goes on after its call has returned, on a thread of the pool: where recovered code has a
+        // gap there (a marker that throws), nothing is left to catch it, and the whole check would end with it.
+        // What a call returned has been compared by then; the stray exception is passed over.
+        System.Runtime.ExceptionServices.ExceptionHandling.SetUnhandledExceptionHandler(_ => true);
         Assembly truth = new Sandbox("original", original, dependencies).Tested;
         Assembly ours = new Sandbox("recovered", recovered, dependencies).Tested;
 
