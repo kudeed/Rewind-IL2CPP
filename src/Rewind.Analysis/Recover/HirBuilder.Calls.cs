@@ -2426,7 +2426,13 @@ public sealed partial class HirBuilder
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type is not SzArraySig array || a1 == null) break;
-                FinishCall(call, new HNewArray(array.ElementType, IntValue(a1)) { Type = type }, ReturnKind.Integer, type, tail);
+                // The length is an int: the runtime takes it widened to an unsigned word and refuses what is
+                // negative as an int, as "newarr" does. Written "new T[(uint)n]", a negative n asked for four
+                // billion elements instead of raising OverflowException.
+                Node count = !NoSignedLengths && a1.Op == Op.ZExt && a1.In[0].Type == VT.I32 ? a1.In[0] : a1;
+                HExpr length = IntValue(count);
+                if (!NoSignedLengths && length is HConv { Kind: HConvKind.U4 or HConvKind.U8 or HConvKind.U, Operand: { } signed } && ReferenceEquals(signed.Type, _int)) length = signed;
+                FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
                 return;
             }
             case HelperKind.Box:

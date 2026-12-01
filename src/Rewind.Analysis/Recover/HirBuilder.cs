@@ -637,6 +637,7 @@ public sealed partial class HirBuilder
     }
 
     private static readonly bool NoAssignableFacts = Environment.GetEnvironmentVariable("REWIND_NO_ASSIGNABLE_FACTS") != null;
+    private static readonly bool NoSignedLengths = Environment.GetEnvironmentVariable("REWIND_NO_SIGNED_LENGTHS") != null;
 
     /// <summary>The answers of class_is_assignable_from(T, class of o) calls: the object asked about and T.</summary>
     private readonly Dictionary<Node, (Node Object, TypeSig Type)> _assignableTests = [];
