@@ -1,0 +1,970 @@
+{
+  "schema_version": 1,
+  "source_base": "775848db44ae81f39b6557317b3143e0bc8947f9",
+  "source_head": "0c534a3",
+  "commits": [
+    "1d73e6c",
+    "38a6051",
+    "157314e",
+    "0464a64",
+    "0c534a3"
+  ],
+  "qualification": "Frozen originals are native-byte/source candidates. Every existing B20 gap remains open until centralized original-method output validation. These counts do not count matches as repaired methods. Assembly-CSharp membership alone is not an independently proven DFS reachability claim.",
+  "counts": {
+    "distinct_original_methods": 27,
+    "Assembly_CSharp": 21,
+    "other_dependency_assemblies": 6,
+    "only_targeted_baseline_problems": 20,
+    "game_only_targeted_baseline_problems": 16,
+    "verified_closed_original_methods": 0,
+    "repair_credit": 0,
+    "test_runs": 0,
+    "builds": 0,
+    "exports": 0
+  },
+  "original_methods": [
+    {
+      "identity": "Assembly-CSharp:0x06000407",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06000407",
+      "name": "ModuleCollections.Guide.Guide_CarRule_GateQueue::IsGateQueueVehicle",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x21C6CE0",
+        "end": "0x21C6DC4",
+        "mapped_bytes_sha256": "9b44cc1ebf9d0e4625d5f863e3cb1a546b81acb82f505499b5a7b9d078e3302f",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06000822",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06000822",
+      "name": "BusJam.Vehicle::get_Layer",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x228134C",
+        "end": "0x22813E8",
+        "mapped_bytes_sha256": "fb8c1db430c112f9bfe7da194fead437d97cdc6e425ee297bb3338e6b2ba896d",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06000A5B",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06000A5B",
+      "name": "BusJam.TravelTreasure.TravelTreasureRewardLayout::Show",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x22A2978",
+        "end": "0x22A3304",
+        "mapped_bytes_sha256": "68087d1821d8a4c74ab49c0c0b1aea6b257d7c0d114b6aa051caa27f83b76490",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%13062 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "System.Nullable<StateRole> used as a number",
+        "unidentified call at 0x22A2E30: used integer return lane x1 not recovered",
+        "Klass value used as data (%13064 SlotValue)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<StateRole> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%13062 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "unidentified call at 0x22A2E30: used integer return lane x1 not recovered",
+        "Klass value used as data (%13064 SlotValue)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06000ECD",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06000ECD",
+      "name": "BusJam.Ranking.RankingModel/<>c::<AfterRegister>b__48_0",
+      "source_families": [
+        "nullable_boolean_unsigned_boundary"
+      ],
+      "native_range": {
+        "start": "0x22F84F0",
+        "end": "0x22F85B8",
+        "mapped_bytes_sha256": "7e5e704fff6670c8ce1f30dd5efaad67b167d879722b6d3e122f744275f88d6b",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/boolean-original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06000EEA",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06000EEA",
+      "name": "BusJam.Ranking.RankingModel/<SubmitGlobalScoreIfNeededAsync>d__79::MoveNext",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x22FA9BC",
+        "end": "0x22FB7F4",
+        "mapped_bytes_sha256": "811e0fe58ee929a1faf657abe06e1701f468ff6fab4b06778c65060d8b8f7e4c",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%16823 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%16441 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "Frame value used as data (%16829 Add)",
+        "call to unidentified native function 0x49CF3BC",
+        "Frame value used as data (%16835 Add)",
+        "Klass value used as data (%16446 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (mulhi)",
+        "native operation left in the code (native_0x49CF3BC)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%16823 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%16441 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "Frame value used as data (%16829 Add)",
+        "call to unidentified native function 0x49CF3BC",
+        "Frame value used as data (%16835 Add)",
+        "Klass value used as data (%16446 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (native_0x49CF3BC)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060010E5",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060010E5",
+      "name": "BusJam.Life.LifeModel::HasVipPass",
+      "source_families": [
+        "nullable_boolean_unsigned_boundary"
+      ],
+      "native_range": {
+        "start": "0x20C2C6C",
+        "end": "0x20C2D24",
+        "mapped_bytes_sha256": "0a75d5cbcde1145c91893a5cf05c3aa8cb4d334b1e347f5323274c5a50fa6815",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/boolean-original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060010F9",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060010F9",
+      "name": "BusJam.Life.LifeModel::IsNotCountingDown",
+      "source_families": [
+        "nullable_boolean_unsigned_boundary"
+      ],
+      "native_range": {
+        "start": "0x20C1DFC",
+        "end": "0x20C1E9C",
+        "mapped_bytes_sha256": "eb851091bad47c73f4543813b2a953ed88abcdb527db04adb413dfa4a787a02c",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/boolean-original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x0600112C",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x0600112C",
+      "name": "BusJam.Life.MoreLivesPopup::GetCountDown",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x20C4434",
+        "end": "0x20C4578",
+        "mapped_bytes_sha256": "dd379bf4a08408defa1a28452e4f3025f87fb8971b59f025491c42a80bc60702",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001227",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06001227",
+      "name": "BusJam.FeverPass.FeverPassPanel::ShowCompletedProgress",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20D8468",
+        "end": "0x20D8630",
+        "mapped_bytes_sha256": "a316b9a5b87af75cafe72f0a9796666930b0fc34fa0ee7a86cf6bd004a74a4fc",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001228",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06001228",
+      "name": "BusJam.FeverPass.FeverPassPanel::ShowStageProgress",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20D86D4",
+        "end": "0x20D8A80",
+        "mapped_bytes_sha256": "ccdeba8f34cf435ce0b050410ec57eb4b3e15f8af3122f81ce6afa3f8f9cdeca",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060012BB",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060012BB",
+      "name": "BusJam.FeverPass.FeverPassRecyclingList::GetScrollPosition",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20E8CD4",
+        "end": "0x20E8E10",
+        "mapped_bytes_sha256": "7a3661dc46d1cb19bfcc08c76d5706780a9dd9ae0a61e86d402bf6d36f7ca2d5",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060012E5",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060012E5",
+      "name": "BusJam.FeverPass.FeverPassRewardItem::Bind",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20ED8F4",
+        "end": "0x20EDC14",
+        "mapped_bytes_sha256": "b48dd216cd00e4a0dbf7a4636e3350c55be0cec80806b516d34481c614605890",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<int> used as a number",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060012E6",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060012E6",
+      "name": "BusJam.FeverPass.FeverPassRewardItem::BindTrack",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20EDD44",
+        "end": "0x20EE410",
+        "mapped_bytes_sha256": "a99f579020bf0dfb47346dea3f5f855196b3a35fd7448d912686dc207f256189",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x0600131E",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x0600131E",
+      "name": "BusJam.FeverPass.FeverPassUI::Sample",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x20EB300",
+        "end": "0x20EB484",
+        "mapped_bytes_sha256": "42dc45f5602028ad8f8b305c2973264d440afe39dcf9841b97478741d1b7e4dc",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x0600171E",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x0600171E",
+      "name": "BusJam.GamePlay.GameCacheRequirements::BuildAssetPoolCounts",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x2139490",
+        "end": "0x213998C",
+        "mapped_bytes_sha256": "e744402515da3577a504dcbaee4ec1c734cbfcefc54361355deab08450752b6a",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%6021 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6022 SlotValue)",
+        "Klass value used as data (%6023 SlotValue)",
+        "unidentified call at 0x21396DC: used integer return lane x1 not recovered",
+        "a value kept in a callee-saved register is used after a caught exception",
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (load2)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%6021 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6022 SlotValue)",
+        "Klass value used as data (%6023 SlotValue)",
+        "unidentified call at 0x21396DC: used integer return lane x1 not recovered",
+        "a value kept in a callee-saved register is used after a caught exception",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (load2)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001768",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06001768",
+      "name": "BusJam.GamePlay.StateLoading/<PrewarmAssetsAsync>d__22::MoveNext",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x2147C38",
+        "end": "0x2149904",
+        "mapped_bytes_sha256": "43328b28e4d838c99fe15a2d3efc3d37dc21ab7acc24c8f7a53a95eaeb32da25",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%3 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%4612 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6174 Load)",
+        "Klass value used as data (%7698 Load)",
+        "Frame value used as data (%34205 Add)",
+        "Klass value used as data (%33791 SlotValue)",
+        "Klass value used as data (%11665 Load)",
+        "Frame value used as data (%34211 Add)",
+        "Frame value used as data (%34217 Add)",
+        "System.Nullable<int> used as a number",
+        "Frame value used as data (%34229 Add)",
+        "Frame value used as data (%34235 Add)",
+        "Frame value used as data (%34241 Add)",
+        "unproven instance receiver at 0x214912C: BusJam.VehiclePool is not assignable to BusJam.GamePlay.StateLoading",
+        "Frame value used as data (%34247 Add)",
+        "Klass value used as data (%33802 SlotValue)",
+        "Klass value used as data (%33790 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (unproven_receiver)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%3 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%4612 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6174 Load)",
+        "Klass value used as data (%7698 Load)",
+        "Frame value used as data (%34205 Add)",
+        "Klass value used as data (%33791 SlotValue)",
+        "Klass value used as data (%11665 Load)",
+        "Frame value used as data (%34211 Add)",
+        "Frame value used as data (%34217 Add)",
+        "Frame value used as data (%34229 Add)",
+        "Frame value used as data (%34235 Add)",
+        "Frame value used as data (%34241 Add)",
+        "unproven instance receiver at 0x214912C: BusJam.VehiclePool is not assignable to BusJam.GamePlay.StateLoading",
+        "Frame value used as data (%34247 Add)",
+        "Klass value used as data (%33802 SlotValue)",
+        "Klass value used as data (%33790 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unproven_receiver)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x060017A2",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x060017A2",
+      "name": "BusJam.GamePlay.StatePlay::CheckNoVehicleCanDriveOut",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x2154704",
+        "end": "0x2154B48",
+        "mapped_bytes_sha256": "098ad3ba2571fffc24235ff6cf51b37e3aabe4bcf8bcb02976d5ba990f0c97d2",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06001D49",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06001D49",
+      "name": "BusJam.DailyMission.DailyMissionProgress::IsDisplayClaimable",
+      "source_families": [
+        "nullable_low_byte"
+      ],
+      "native_range": {
+        "start": "0x21EF9E4",
+        "end": "0x21EFAB0",
+        "mapped_bytes_sha256": "ce89ce220c3b1d98040d23010600bcbbdf269fa573164b3214b5c8876ccf4153",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/NullableFlagMaskSmoke/original-methods.json",
+      "baseline_problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002322",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06002322",
+      "name": "BusJam.Home.ResourceLife::RefreshLife",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x224B830",
+        "end": "0x224B9B8",
+        "mapped_bytes_sha256": "b504a047708ad73202198d0f3d358d186f8cba5f3e04c933e084a616aa468bbe",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002324",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06002324",
+      "name": "BusJam.Home.ResourceLife::GetCountDownString",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x224BE30",
+        "end": "0x224BFB4",
+        "mapped_bytes_sha256": "eb363bb1d61d73e465eb82417e8c72dfecbbba8ea9b43631a223ee9d2ffa02d6",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi_un)",
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi_un)",
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002326",
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x06002326",
+      "name": "BusJam.Home.ResourceLife::GetBuffCountdownString",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x224BFB4",
+        "end": "0x224C178",
+        "mapped_bytes_sha256": "1ccfa92ec40a5c5630c016f17f466a08693507e2c584cc0690c72a2037715bee",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Foundation.UDB.Runtime:0x06000113",
+      "assembly": "Foundation.UDB.Runtime",
+      "metadata_token": "0x06000113",
+      "name": "UDB.Box.LegacyMemoryDump::DrawGUI",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x248AB50",
+        "end": "0x248B0A8",
+        "mapped_bytes_sha256": "e9e5c7c95bf0485fae8ab3c037411f7af2ed09d656bab5bda343ddf93a6e604d",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Foundation.UDB.Runtime:0x06000130",
+      "assembly": "Foundation.UDB.Runtime",
+      "metadata_token": "0x06000130",
+      "name": "UDB.Box.MemoryDump::DrawGUI",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x248D888",
+        "end": "0x248E058",
+        "mapped_bytes_sha256": "7ee78b1f21cf439e0c4319dfe5dc2dedd45466ec14ef226c7722f8b08d3b8b38",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%14188 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%14188 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Newtonsoft.Json:0x06000248",
+      "assembly": "Newtonsoft.Json",
+      "metadata_token": "0x06000248",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::UniversalTicksToJavaScriptTicks",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x3D42AA8",
+        "end": "0x3D42B24",
+        "mapped_bytes_sha256": "b13a04fe5b20d42b87e90d224f1f25221cdbbc05cc028c8bd5a4c2ea8f2c01c3",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Newtonsoft.Json:0x06000259",
+      "assembly": "Newtonsoft.Json",
+      "metadata_token": "0x06000259",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::WriteDefaultIsoDate",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x3D44E88",
+        "end": "0x3D452B4",
+        "mapped_bytes_sha256": "4554f84221eef10c55fff6dce1ebf504402f92ddc7a49c822fce061425a3aea4",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "Newtonsoft.Json:0x0600025D",
+      "assembly": "Newtonsoft.Json",
+      "metadata_token": "0x0600025D",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::GetDateValues",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x3D452B4",
+        "end": "0x3D454E4",
+        "mapped_bytes_sha256": "feed976ef6d7a9e7f1889bfdbe5570bc6fbd192d24f65e48390741cb47bc51a7",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    },
+    {
+      "identity": "SolitarySpark.Saver:0x06000142",
+      "assembly": "SolitarySpark.Saver",
+      "metadata_token": "0x06000142",
+      "name": "SolitarySpark.Saver.SaverTransactionStorage::ReadJournal",
+      "source_families": [
+        "multiply_high_64"
+      ],
+      "native_range": {
+        "start": "0x3F768E8",
+        "end": "0x3F77344",
+        "mapped_bytes_sha256": "993043619c95d1e72323157d1d79104924735adb18522b6b8945b20ec78af507",
+        "source": "native_function_table"
+      },
+      "source_evidence": "tests/MultiplyHigh64Smoke/original-methods.json",
+      "baseline_problems": [
+        "load: indexed static access",
+        "load: address with several index terms",
+        "Klass value used as data (%16766 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (mulhi)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "targeted_diagnostics_not_yet_verified": [
+        "native operation left in the code (mulhi)"
+      ],
+      "untouched_baseline_problems": [
+        "load: indexed static access",
+        "load: address with several index terms",
+        "Klass value used as data (%16766 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (load8)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "status": "SOURCE_CHANGED_UNVALIDATED",
+      "verified_closed": false,
+      "repair_credit": 0
+    }
+  ]
+}
