@@ -60,10 +60,15 @@ public enum RgctxKind { Invalid = 0, Type = 1, Class = 2, Method = 3, Array = 4,
 public readonly record struct RawRgctxEntry(RgctxKind Kind, int Index, uint EncodedMethod);
 
 /// <summary>
-/// One entry of a runtime generic context, resolved: a type (for Type, Class, Array, and for Constrained the
-/// type the call is made on) or a method.
+/// One entry of a runtime generic context, resolved: a type (for Type, Class and Array), a method, or both for
+/// Constrained. A constrained MethodDef retains its definition with empty argument lists; the consumer must
+/// prove any required generic arguments before treating it as an instantiated call contract.
 /// </summary>
-public readonly record struct RgctxItem(RgctxKind Kind, Rewind.Model.TypeSig? Type, Rewind.Model.MethodInst? Method);
+public readonly record struct RgctxItem(RgctxKind Kind, Rewind.Model.TypeSig? Type, Rewind.Model.MethodInst? Method)
+{
+    /// <summary>The original constrained MethodDef/MethodRef identity, including when it cannot be resolved.</summary>
+    public uint EncodedMethod { get; init; }
+}
 
 public sealed class RawCodeGenModule
 {

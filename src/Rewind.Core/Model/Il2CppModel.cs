@@ -740,7 +740,8 @@ public sealed class Il2CppModel
                             RawRgctxEntry e = module.Rgctxs[range.Start + i];
                             items[i] = e.Kind switch
                             {
-                                RgctxKind.Type or RgctxKind.Class or RgctxKind.Array or RgctxKind.Constrained => new RgctxItem(e.Kind, TypeAt(e.Index), null),
+                                RgctxKind.Type or RgctxKind.Class or RgctxKind.Array => new RgctxItem(e.Kind, TypeAt(e.Index), null),
+                                RgctxKind.Constrained => ResolveConstrainedRgctx(e),
                                 RgctxKind.Method => new RgctxItem(e.Kind, null, e.Index >= 0 && e.Index < MethodInsts.Length ? MethodInsts[e.Index] : null),
                                 _ => new RgctxItem(e.Kind, null, null),
                             };
@@ -751,6 +752,16 @@ public sealed class Il2CppModel
             }
             return _rgctx.TryGetValue((imageName, token), out RgctxItem[]? found) ? found : [];
         }
+    }
+
+    private RgctxItem ResolveConstrainedRgctx(RawRgctxEntry entry)
+    {
+        // The constrained entry stores an encoded method usage, not a method-spec index. In particular,
+        // MethodDef and MethodRef use different tables; keep the definition/instantiation the token names.
+        var (method, inst) = DecodeVTableEntry(entry.EncodedMethod);
+        return new RgctxItem(entry.Kind, TypeAt(entry.Index),
+            inst ?? (method != null ? new MethodInst { SpecIndex = -1, Method = method } : null))
+        { EncodedMethod = entry.EncodedMethod };
     }
 
     /// <summary>

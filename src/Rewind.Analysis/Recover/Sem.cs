@@ -233,11 +233,14 @@ internal sealed class SLostRegister : SJunk
 /// <summary>
 /// What shared code hands a method it calls through a constraint ("constrained. T; callvirt Dispose", as a
 /// foreach over a struct enumerator ends): the runtime's record of that method as the type has it. No value
-/// of the program, but it says which type the call is made on.
+/// of the program, but it says which type the call is made on. Contract, when present, is the exact metadata
+/// method with all required generic arguments bound in the caller's context; it is not a dispatch target proof.
 /// </summary>
-internal sealed class SConstrained(TypeSig on) : SJunk
+internal sealed class SConstrained(TypeSig on, MethodInst? contract = null, uint encodedMethod = 0) : SJunk
 {
     public TypeSig On = on;
+    public MethodInst? Contract = contract;
+    public uint EncodedMethod = encodedMethod;
 }
 
 /// <summary>The runtime size of one managed T, or the stride of one T[] element. Never an inferred constant.</summary>
