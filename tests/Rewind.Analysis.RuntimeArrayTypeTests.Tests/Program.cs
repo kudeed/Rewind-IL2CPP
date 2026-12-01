@@ -96,6 +96,17 @@ internal static class Program
             Assembly = new AssemblyModel { Name = name, ImageName = name + ".dll" };
             Assembly.References.Add(Core); Model.Assemblies = [Core, Assembly];
             ObjectType = Define(Core, "System", "Object");
+            // The in-memory core model must include every primitive used by these signatures.
+            // AssemblyEmitter marks their built-in element types before defining any members;
+            // Cecil cannot read a missing primitive from a newly created core module's image.
+            TypeDef valueType = Define(Core, "System", "ValueType");
+            valueType.BaseType = ObjectType.Sig; valueType.Flags |= TypeDef.Abstract;
+            foreach (string primitive in new[] { "Void", "Boolean", "Int32" })
+            {
+                TypeDef type = Define(Core, "System", primitive);
+                type.BaseType = valueType.Sig; type.IsValueType = true;
+                type.Flags |= TypeDef.Sealed | TypeDef.SequentialLayout;
+            }
             TypeType = Define(Core, "System", "Type"); TypeType.BaseType = ObjectType.Sig;
             Owner = Define(Assembly, "Fixture", "ArrayStore"); Owner.BaseType = ObjectType.Sig;
             Object = Model.Sigs.Primitive(Il2CppTypeEnum.Object);
@@ -247,7 +258,25 @@ internal static class Program
             var emitter = new AssemblyEmitter(Model); emitter.Build();
             // The framework model supplies real API identities; only the fixture assembly is written.
             // Its references resolve to this process's real runtime, not to placeholder framework bodies.
-            emitter.Assemblies[Core].Name.PublicKeyToken = typeof(object).Assembly.GetName().GetPublicKeyToken();
+            AssemblyName runtimeCore = typeof(object).Assembly.GetName();
+            emitter.Assemblies[Core].Name.PublicKeyToken = runtimeCore.GetPublicKeyToken();
+            ModuleDefinition module = emitter.Assemblies[Assembly].MainModule;
+            // Build may already have imported a scope from the unsigned in-memory core model.
+            // Bind those existing scope objects too, before BodyEmitter imports further members.
+            foreach (AssemblyNameReference reference in module.AssemblyReferences.Where(r => r.Name == Core.Name))
+                reference.PublicKeyToken = runtimeCore.GetPublicKeyToken();
+            (TypeSig Type, MetadataType Metadata)[] primitives =
+            [
+                (Model.Sigs.Primitive(Il2CppTypeEnum.Void), MetadataType.Void),
+                (Boolean, MetadataType.Boolean), (Int32, MetadataType.Int32), (Object, MetadataType.Object)
+            ];
+            foreach (var primitive in primitives)
+            {
+                TypeReference imported = emitter.Import(module, primitive.Type);
+                Check(imported.MetadataType == primitive.Metadata &&
+                    imported.Scope is AssemblyNameReference scope && scope.FullName == runtimeCore.FullName,
+                    "fixture primitive signatures retain built-in element types and the real runtime core identity");
+            }
             Check(new BodyEmitter(emitter, Model).Emit(Method, Hir) == null, "production BodyEmitter must support the recovered expression");
             var instructions = emitter[Method].Body.Instructions;
             string[] calls = instructions.Where(i => i.OpCode.Code is Code.Call or Code.Callvirt)
@@ -258,6 +287,10 @@ internal static class Program
                 "runtime Type methods must dispatch virtually");
             Check(instructions.Count(i => i.OpCode.Code is Code.Stelem_Any or Code.Stelem_Ref) == 1,
                 "there is one original array store, no compatibility probe store");
+            Check(instructions.Where(i => i.OpCode.Code is Code.Call or Code.Callvirt or Code.Newobj)
+                .Select(i => (MethodReference)i.Operand).All(member =>
+                    member.DeclaringType.Scope is AssemblyNameReference scope && scope.FullName == runtimeCore.FullName),
+                "all runtime APIs and exception constructors bind to the real core assembly");
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);
             return System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.ArrayStore", true)!.GetMethod("Store")!;
         }
