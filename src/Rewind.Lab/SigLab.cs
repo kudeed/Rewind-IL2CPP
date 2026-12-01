@@ -19,6 +19,132 @@ internal static class SigLab
     }
 
     /// <summary>
+    /// role-check &lt;input&gt; &lt;sig&gt;: what is named without a library, held against what the library names. Every
+    /// function both name must be named the same ("WRONG" otherwise); and how much of what the compiled methods call
+    /// each way gives a name to.
+    /// </summary>
+    public static int RoleCheck(Il2CppModel model, string libraryPath)
+    {
+        var (context, index) = Open(model);
+        HelperLibrary library = HelperLibrary.Load(libraryPath);
+        RuntimeHelpers withLibrary = library.Match(index, model.Image, context.FunctionStarts.Where(a => !context.IsManaged(a)), out HelperMatchReport report,
+            context.FunctionStarts.Where(context.IsManaged));
+        HelperDiscovery.AddImportStubs(model.Image, withLibrary);
+        HelperDiscovery.Complete(model, context, index, withLibrary);
+        Console.WriteLine($"with {Path.GetFileName(libraryPath)}: {report.ToString().Split(';')[0]}");
+
+        var without = new RuntimeHelpers();
+        HelperDiscovery.AddImportStubs(model.Image, without);
+        foreach (string line in HelperDiscovery.Complete(model, context, index, without)) Console.WriteLine(line);
+
+        // (The two metadata initializers are one thing to what reads the code; so are a helper and what it jumps to.)
+        static HelperKind Same(HelperKind kind) => kind == HelperKind.MetadataInit ? HelperKind.MetadataInitInline : kind;
+        HelperKind? Library(ulong address) => (withLibrary.At(address) ?? withLibrary.At(index.ThunkTarget(address)))?.Kind;
+        int agree = 0, wrong = 0, alone = 0;
+        foreach (var (address, info) in without.ByAddress.OrderBy(kv => kv.Key))
+        {
+            HelperKind? other = Library(address);
+            if (other == null)
+            {
+                alone++;
+                Console.WriteLine($"  only without a library: 0x{address:X} {info.Kind} ({info.Name})");
+            }
+            else if (Same(other.Value) == Same(info.Kind)) agree++;
+            else
+            {
+                wrong++;
+                Console.WriteLine($"  WRONG: 0x{address:X} named {info.Kind} without a library, {other} by the library");
+            }
+        }
+        Console.WriteLine($"addresses named without a library: {without.ByAddress.Count}; the library agrees on {agree}, has no name for {alone}, WRONG {wrong}");
+
+        Dictionary<ulong, int> calls = CallCensus.Count(model, context);
+        long toRuntime = 0, namedWith = 0, namedWithout = 0;
+        var missed = new Dictionary<HelperKind, long>();
+        foreach (var (target, count) in calls)
+        {
+            if (context.IsManaged(target) || context.IsManaged(index.ThunkTarget(target))) continue;
+            toRuntime += count;
+            HelperKind? known = Library(target);
+            if (known != null) namedWith += count;
+            bool here = without.At(target) != null || without.At(index.ThunkTarget(target)) != null;
+            if (here) namedWithout += count;
+            else if (known != null) missed[known.Value] = missed.GetValueOrDefault(known.Value) + count;
+        }
+        Console.WriteLine($"calls of functions that are no methods: {toRuntime}; named with the library {namedWith} ({100.0 * namedWith / Math.Max(1, toRuntime):F1}%), without {namedWithout} ({100.0 * namedWithout / Math.Max(1, toRuntime):F1}%)");
+        Console.WriteLine("named by the library only, by calls: " + string.Join(", ", missed.OrderByDescending(kv => kv.Value).Take(24).Select(kv => $"{kv.Key} {kv.Value}")));
+        return wrong == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// role-census &lt;input&gt; &lt;sig|none&gt; [symbols.tsv] [count]: for the functions without a name that a sample of the
+    /// compiled methods calls most, what their calls look like (see RoleCensus): the share of calls with each trait.
+    /// With symbols, each function's real name: what the rules that recognize functions by their use are made from.
+    /// </summary>
+    public static int Census(Il2CppModel model, string libraryPath, string? symbolsPath, int count)
+    {
+        ProgramAnalysis program = LiftLab.MakeProgram(model, libraryPath);
+        var index = new CodeIndex(program.Context);
+        Dictionary<ulong, List<string>>? symbols = symbolsPath is null or "-" ? null : CallStats.LoadSymbols(model.Image, symbolsPath);
+        var watch = Stopwatch.StartNew();
+        Dictionary<ulong, FunctionRole> roles = RoleCensus.Take(model, program.Context, index, program.Helpers);
+        Console.WriteLine($"census: {roles.Count} functions without a name called from the sample ({watch.ElapsedMilliseconds} ms)");
+        SiteTrait[] traits = Enum.GetValues<SiteTrait>().Where(t => t != SiteTrait.None).ToArray();
+        foreach (FunctionRole role in roles.Values.OrderByDescending(r => r.Sites).Take(count))
+        {
+            string name = symbols != null && symbols.TryGetValue(role.Address, out List<string>? names) ? names[0] : "";
+            if (name.Length > 90) name = name[..90];
+            Console.WriteLine($"0x{role.Address:X}  {role.Sites} calls  {name}");
+            var shown = traits.Where(t => role.Share(t) >= 0.05).Select(t => $"{t} {role.Share(t) * 100:F0}%");
+            Console.WriteLine("    " + string.Join(", ", shown));
+            if (role.FlagOffsets.Count != 0)
+                Console.WriteLine("    read before the test: " + string.Join(", ", role.FlagOffsets.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"+0x{kv.Key:X} x{kv.Value}")));
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// helper-use &lt;input&gt; &lt;sig|none&gt; [symbols.tsv]: how often the game's compiled methods call each kind of runtime
+    /// function, and which functions they call most that have no name. What matters for recognizing a runtime
+    /// without a library is in the first lines; with symbols, the unnamed ones are given their names.
+    /// </summary>
+    public static int Use(Il2CppModel model, string libraryPath, string? symbolsPath)
+    {
+        ProgramAnalysis program = LiftLab.MakeProgram(model, libraryPath);
+        var index = new CodeIndex(program.Context);
+        Dictionary<ulong, List<string>>? symbols = symbolsPath == null ? null : CallStats.LoadSymbols(model.Image, symbolsPath);
+        Dictionary<ulong, int> calls = CallCensus.Count(model, program.Context);
+        var byKind = new Dictionary<HelperKind, (int Sites, HashSet<ulong> Functions)>();
+        var unknown = new Dictionary<ulong, int>();
+        long managed = 0, total = 0;
+        foreach (var (target, count) in calls)
+        {
+            total += count;
+            if (program.Context.IsManaged(target)) { managed += count; continue; }
+            ulong onward = index.ThunkTarget(target);
+            ulong function = onward != 0 ? onward : target;
+            HelperInfo? info = program.Helpers.At(target) ?? program.Helpers.At(function);
+            if (info == null && program.Context.IsManaged(function)) { managed += count; continue; }
+            if (info == null) { unknown[function] = unknown.GetValueOrDefault(function) + count; continue; }
+            if (!byKind.TryGetValue(info.Kind, out var entry)) entry = (0, []);
+            entry.Functions.Add(function);
+            byKind[info.Kind] = (entry.Sites + count, entry.Functions);
+        }
+        long named = byKind.Values.Sum(e => (long)e.Sites), unnamed = unknown.Values.Sum(c => (long)c);
+        Console.WriteLine($"direct calls from compiled methods: {total}; to other methods {managed}, to named runtime functions {named}, to functions without a name {unnamed}");
+        Console.WriteLine("calls by kind of runtime function (call sites, functions):");
+        foreach (var (kind, entry) in byKind.OrderByDescending(kv => kv.Value.Sites))
+            Console.WriteLine($"  {entry.Sites,9}  {entry.Functions.Count,4}  {kind}");
+        Console.WriteLine("most called functions without a name:");
+        foreach (var (address, count) in unknown.OrderByDescending(kv => kv.Value).Take(40))
+        {
+            string name = symbols != null && symbols.TryGetValue(address, out List<string>? names) ? string.Join(" / ", names.Take(2)) : "";
+            Console.WriteLine($"  {count,9}  0x{address:X}  {name}");
+        }
+        return 0;
+    }
+
+    /// <summary>
     /// How close each library signature comes to the functions at the given addresses: the near-identical-code
     /// stage's score (CodeIndex.Similarity of the sketches) and whether the instruction counts are close enough for
     /// that stage to compare them at all. For finding out why a helper was not identified.

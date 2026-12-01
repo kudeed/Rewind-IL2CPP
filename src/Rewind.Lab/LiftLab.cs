@@ -31,15 +31,25 @@ internal static class LiftLab
     public static ProgramAnalysis MakeProgram(Il2CppModel model, string symbolsPath)
     {
         // A ".sig" file is a signature library: the path every symbol-less game takes.
-        if (symbolsPath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
+        // ("none": no library at all, only what is found without one.)
+        if (symbolsPath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase) || symbolsPath == "none")
         {
             var context = new ModelCodeContext(model);
             context.DiscoverCallTargets();
             var index = new Rewind.Analysis.Runtime.CodeIndex(context);
-            var library = Rewind.Analysis.Runtime.HelperLibrary.Load(symbolsPath);
-            var matched = library.Match(index, model.Image, context.FunctionStarts.Where(a => !context.IsManaged(a)), out var report,
-                context.FunctionStarts.Where(context.IsManaged));
-            Console.WriteLine($"helpers from {Path.GetFileName(symbolsPath)}: {report}");
+            Rewind.Analysis.Runtime.RuntimeHelpers matched;
+            if (symbolsPath == "none")
+            {
+                matched = new Rewind.Analysis.Runtime.RuntimeHelpers();
+                Console.WriteLine("helpers: no signature library");
+            }
+            else
+            {
+                var library = Rewind.Analysis.Runtime.HelperLibrary.Load(symbolsPath);
+                matched = library.Match(index, model.Image, context.FunctionStarts.Where(a => !context.IsManaged(a)), out var report,
+                    context.FunctionStarts.Where(context.IsManaged));
+                Console.WriteLine($"helpers from {Path.GetFileName(symbolsPath)}: {report}");
+            }
             // (As the decompiler does: functions named by the stubs they are called through.)
             int stubs = Rewind.Analysis.Runtime.HelperDiscovery.AddImportStubs(model.Image, matched);
             if (stubs != 0) Console.WriteLine($"helpers from import stubs: {stubs}");

@@ -224,8 +224,10 @@ internal static class Program
         bool otherX64 = image.Arch == CpuArch.X64 && image.Format != ImageFormat.PE;
         if (image.Arch is CpuArch.X64 or CpuArch.Arm64 && !otherX64)
         {
+            // ("--signatures none": no library, only what Rewind finds without one.)
             IEnumerable<string> files = o.Signatures == null
                 ? Rewind.Analysis.Runtime.HelperDiscovery.DefaultSignatureFiles()
+                : o.Signatures == "none" ? []
                 : Directory.Exists(o.Signatures) ? Directory.EnumerateFiles(o.Signatures, "*.sig") : [o.Signatures];
             var found = Rewind.Analysis.Runtime.HelperDiscovery.Discover(model, files, Console.WriteLine);
             Console.WriteLine($"runtime:  {found.Kinds} kinds of support function identified using {found.Source}");
