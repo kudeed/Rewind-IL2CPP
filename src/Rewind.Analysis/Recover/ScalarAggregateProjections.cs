@@ -89,7 +89,7 @@ internal static class ScalarAggregateProjections
 
     // An annotation is a view, not proof that the producer actually returns/loads a value of that type.
     // Unknown expressions and byref/pointer-producing calls cannot become aggregates by annotation.
-    private static TypeSig? Declared(HExpr value, SigFactory sigs, Func<int, TypeSig?>? argumentType)
+    internal static TypeSig? Declared(HExpr value, SigFactory sigs, Func<int, TypeSig?>? argumentType)
     {
         switch (value)
         {

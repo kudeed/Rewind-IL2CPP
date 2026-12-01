@@ -1,0 +1,91 @@
+using System.Runtime.CompilerServices;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Model;
+using Rewind.Runtime;
+
+[assembly: InternalsVisibleTo("NullableFlagMaskSmoke")]
+
+namespace Rewind.Analysis.Recover;
+
+/// <summary>
+/// Reading precisely the leading byte of a closed nullable value is a public
+/// HasValue call only when layout and its instantiated native getter both prove it.
+/// A W-register mask can see that byte through a pure narrowing conversion without
+/// interpreting the other bytes of the aggregate as a number.
+/// </summary>
+internal static class NullableFlagMask
+{
+    internal static Node? Carrier(Node mask)
+    {
+        if (mask.Dead || mask.Op != Op.And || mask.Type is not (VT.I32 or VT.I64) ||
+            mask.Aux != null || mask.Imm != 0 || mask.In.Length != 2 ||
+            mask.In.Any(n => n.Dead || n.Type != mask.Type)) return null;
+        Node value = mask.In[0], constant = mask.In[1];
+        if (value.IsConst) (value, constant) = (constant, value);
+        if (!constant.IsConstValue(255) || value.IsConst) return null;
+        // Every accepted conversion preserves all eight selected bits. In
+        // particular a 1-bit truncation is not a complete flag-byte read.
+        var seen = new HashSet<Node>();
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (value.Dead || !seen.Add(value) ||
+                value.Type is not (VT.I8 or VT.I16 or VT.I32 or VT.I64)) return null;
+            if (value.Op is not (Op.Trunc or Op.ZExt or Op.SExt)) return value;
+            if (value.Aux != null || value.Imm != 0 || value.In.Length != 1 ||
+                value.In[0].Type is not (VT.I8 or VT.I16 or VT.I32 or VT.I64)) return null;
+            int from = value.In[0].Type.Bits(), to = value.Type.Bits();
+            if (value.Op == Op.Trunc ? from <= to : from >= to) return null;
+            value = value.In[0];
+        }
+        return null;
+    }
+
+    internal static HCall? Read(HExpr value, Func<TypeSig, TypeLayout> layouts,
+        SigFactory sigs, Func<MethodDef, IEnumerable<MethodInst>> instances,
+        Func<ulong, bool> nativeGetter, Func<int, TypeSig?>? argumentType = null)
+    {
+        if (value.Type is not GenericInstSig type || type.ContainsGenericParameter ||
+            type.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false } owner ||
+            owner.Assembly.Name != "mscorlib" || owner.ReflectionName != "System.Nullable`1" ||
+            owner.GenericParameters.Length != 1 || type.Arguments.Length != 1 ||
+            !ReferenceEquals(ScalarAggregateProjections.Declared(value, sigs, argumentType), type) ||
+            !Payload(type.Arguments[0]) ||
+            layouts(type) is not { Known: true, Size: 8, DataSize: 8, Align: 4 } layout ||
+            layout.Fields.Length != 2) return null;
+        FieldDef[] fields = owner.Fields.Where(f => !f.IsStatic).ToArray();
+        if (fields.Length != 2 || layout.Fields.Select(f => f.Field).Distinct().Count() != 2 ||
+            layout.Fields.Any(f => f.Field.IsStatic || f.Field.DeclaringType != owner ||
+                !fields.Contains(f.Field) ||
+                !ReferenceEquals(sigs.Substitute(f.Field.Type, type.Arguments, []), f.Type))) return null;
+        if (!layout.Fields.Any(f => f.Offset == 0 && f.Size == 1 && f.Field.Name == "hasValue" &&
+                f.Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) ||
+            !layout.Fields.Any(f => f.Offset == 4 && f.Size == 4 && f.Field.Name == "value" &&
+                ReferenceEquals(f.Type, type.Arguments[0]))) return null;
+        MethodDef[] getters = owner.Properties.Where(p => p.Name == "HasValue" && p.Getter != null)
+            .Select(p => p.Getter!).ToArray();
+        if (getters.Length != 1) return null;
+        MethodDef getter = getters[0];
+        if (getter.DeclaringType != owner || !owner.Methods.Contains(getter) ||
+            getter.IsStatic || getter.IsVirtual || getter.IsAbstract || getter.IsConstructor ||
+            getter.Parameters.Length != 0 || getter.GenericParameters.Length != 0 ||
+            (getter.Flags & MethodDef.AccessMask) != 6 ||
+            getter.ReturnType is not PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) return null;
+        MethodInst[] bodies = instances(getter).Where(i => i.Address != 0 &&
+            ReferenceEquals(i.Method, getter) && i.MethodArguments.Length == 0 &&
+            i.ClassArguments.Length == 1 && i.ClassArguments[0].Key == type.Arguments[0].Key).ToArray();
+        if (bodies.Length == 0 || bodies.Any(i => !nativeGetter(i.Address))) return null;
+        return new HCall { Method = getter, DeclaringType = type, This = value,
+            Arguments = [], Type = sigs.Primitive(Il2CppTypeEnum.Boolean) };
+    }
+
+    // These are the eight-byte nullable carriers seen in the original game.
+    // Wider values, references and smaller packed nullable values need a separate
+    // layout/use proof; accepting them is not necessary to recover this byte read.
+    private static bool Payload(TypeSig type)
+    {
+        if (type is PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.R4 }) return true;
+        return type is TypeDefSig { Definition.IsEnum: true } &&
+            type.Definition.EnumUnderlyingType is PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 };
+    }
+}

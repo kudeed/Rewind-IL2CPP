@@ -1,0 +1,487 @@
+{
+  "schema_version": 1,
+  "base_commit": "775848db44ae81f39b6557317b3143e0bc8947f9",
+  "source_evidence": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+  "source_evidence_sha256": "d1b3455481e703662d4bba9af62f1993df317d10b6e2578d8b2dd3377ce05134",
+  "native_image": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+  "validation_status": "SOURCE_PREPARED_NOT_BUILT_OR_TESTED",
+  "repair_credit": 0,
+  "excluded": "Nullable<bool> packed two-byte comparison is a separate unresolved family",
+  "original_methods": [
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6000407",
+      "declaring_type": "ModuleCollections.Guide.Guide_CarRule_GateQueue",
+      "method_name": "IsGateQueueVehicle",
+      "native_range": {
+        "start": "0x21C6CE0",
+        "end": "0x21C6DC4",
+        "mapped_bytes_sha256": "9b44cc1ebf9d0e4625d5f863e3cb1a546b81acb82f505499b5a7b9d078e3302f",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x21C6D90: 1f1d0072  tst w8, #0xff",
+          "context": [
+            "0x21C6D88: b12b2694  bl #0x2b51c4c",
+            "0x21C6D8C: e80740f9  ldr x8, [sp, #8]",
+            "0x21C6D90: 1f1d0072  tst w8, #0xff",
+            "0x21C6D94: 08fd60d3  lsr x8, x8, #0x20",
+            "0x21C6D98: e9079f1a  cset w9, ne",
+            "0x21C6D9C: 1f1100f1  cmp x8, #4"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6000822",
+      "declaring_type": "BusJam.Vehicle",
+      "method_name": "get_Layer",
+      "native_range": {
+        "start": "0x228134C",
+        "end": "0x22813E8",
+        "mapped_bytes_sha256": "fb8c1db430c112f9bfe7da194fead437d97cdc6e425ee297bb3338e6b2ba896d",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x22813C0: 1f1d0072  tst w8, #0xff",
+          "context": [
+            "0x22813B8: 25422394  bl #0x2b51c4c",
+            "0x22813BC: e80740f9  ldr x8, [sp, #8]",
+            "0x22813C0: 1f1d0072  tst w8, #0xff",
+            "0x22813C4: a0000054  b.eq #0x22813d8",
+            "0x22813C8: 00fd60d3  lsr x0, x8, #0x20",
+            "0x22813CC: 08080051  sub w8, w0, #2"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6000A5B",
+      "declaring_type": "BusJam.TravelTreasure.TravelTreasureRewardLayout",
+      "method_name": "Show",
+      "native_range": {
+        "start": "0x22A2978",
+        "end": "0x22A3304",
+        "mapped_bytes_sha256": "68087d1821d8a4c74ab49c0c0b1aea6b257d7c0d114b6aa051caa27f83b76490",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%13062 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "System.Nullable<StateRole> used as a number",
+        "unidentified call at 0x22A2E30: used integer return lane x1 not recovered",
+        "Klass value used as data (%13064 SlotValue)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x22A2DC0: df1e0072  tst w22, #0xff",
+          "context": [
+            "0x22A2DB8: e2031faa  mov x2, xzr",
+            "0x22A2DBC: 90c79194  bl #0x4714bfc",
+            "0x22A2DC0: df1e0072  tst w22, #0xff",
+            "0x22A2DC4: 80000054  b.eq #0x22a2dd4",
+            "0x22A2DC8: c8fe60d3  lsr x8, x22, #0x20",
+            "0x22A2DCC: e80b00f9  str x8, [sp, #0x10]"
+          ]
+        }
+      ],
+      "other_gap_families": true,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6001227",
+      "declaring_type": "BusJam.FeverPass.FeverPassPanel",
+      "method_name": "ShowCompletedProgress",
+      "native_range": {
+        "start": "0x20D8468",
+        "end": "0x20D8630",
+        "mapped_bytes_sha256": "a316b9a5b87af75cafe72f0a9796666930b0fc34fa0ee7a86cf6bd004a74a4fc",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20D852C: ff1e0072  tst w23, #0xff",
+          "context": [
+            "0x20D8524: 1f01146b  cmp w8, w20",
+            "0x20D8528: 8d070054  b.le #0x20d8618",
+            "0x20D852C: ff1e0072  tst w23, #0xff",
+            "0x20D8530: 60000054  b.eq #0x20d853c",
+            "0x20D8534: e0fe60d3  lsr x0, x23, #0x20",
+            "0x20D8538: 0d000014  b #0x20d856c"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6001228",
+      "declaring_type": "BusJam.FeverPass.FeverPassPanel",
+      "method_name": "ShowStageProgress",
+      "native_range": {
+        "start": "0x20D86D4",
+        "end": "0x20D8A80",
+        "mapped_bytes_sha256": "ccdeba8f34cf435ce0b050410ec57eb4b3e15f8af3122f81ce6afa3f8f9cdeca",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20D87A8: df1e0072  tst w22, #0xff",
+          "context": [
+            "0x20D87A0: 1f01146b  cmp w8, w20",
+            "0x20D87A4: ad000054  b.le #0x20d87b8",
+            "0x20D87A8: df1e0072  tst w22, #0xff",
+            "0x20D87AC: e0010054  b.eq #0x20d87e8",
+            "0x20D87B0: c8fe60d3  lsr x8, x22, #0x20",
+            "0x20D87B4: 19000014  b #0x20d8818"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60012BB",
+      "declaring_type": "BusJam.FeverPass.FeverPassRecyclingList",
+      "method_name": "GetScrollPosition",
+      "native_range": {
+        "start": "0x20E8CD4",
+        "end": "0x20E8E10",
+        "mapped_bytes_sha256": "7a3661dc46d1cb19bfcc08c76d5706780a9dd9ae0a61e86d402bf6d36f7ca2d5",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20E8DB4: 7f1e0072  tst w19, #0xff",
+          "context": [
+            "0x20E8DAC: 0101221e  scvtf s1, w8",
+            "0x20E8DB0: 0008211e  fmul s0, s0, s1",
+            "0x20E8DB4: 7f1e0072  tst w19, #0xff",
+            "0x20E8DB8: 6b29201e  fadd s11, s11, s0",
+            "0x20E8DBC: 80000054  b.eq #0x20e8dcc",
+            "0x20E8DC0: 68fe60d3  lsr x8, x19, #0x20"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60012E5",
+      "declaring_type": "BusJam.FeverPass.FeverPassRewardItem",
+      "method_name": "Bind",
+      "native_range": {
+        "start": "0x20ED8F4",
+        "end": "0x20EDC14",
+        "mapped_bytes_sha256": "b48dd216cd00e4a0dbf7a4636e3350c55be0cec80806b516d34481c614605890",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<int> used as a number",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20ED9B0: d91e0012  and w25, w22, #0xff",
+          "context": [
+            "0x20ED9A8: 401300b4  cbz x0, #0x20edc10",
+            "0x20ED9AC: e1031faa  mov x1, xzr",
+            "0x20ED9B0: d91e0012  and w25, w22, #0xff",
+            "0x20ED9B4: 1b90ff97  bl #0x20d1a20",
+            "0x20ED9B8: f60300aa  mov x22, x0",
+            "0x20ED9BC: 59010034  cbz w25, #0x20ed9e4"
+          ]
+        },
+        {
+          "site": "0x20ED9F4: 5f1f0072  tst w26, #0xff",
+          "context": [
+            "0x20ED9EC: 887240b9  ldr w8, [x20, #0x70]",
+            "0x20ED9F0: 49ff60d3  lsr x9, x26, #0x20",
+            "0x20ED9F4: 5f1f0072  tst w26, #0xff",
+            "0x20ED9F8: f903002a  mov w25, w0",
+            "0x20ED9FC: 1b00891a  csel w27, w0, w9, eq",
+            "0x20EDA00: 1f01156b  cmp w8, w21"
+          ]
+        }
+      ],
+      "other_gap_families": true,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60012E6",
+      "declaring_type": "BusJam.FeverPass.FeverPassRewardItem",
+      "method_name": "BindTrack",
+      "native_range": {
+        "start": "0x20EDD44",
+        "end": "0x20EE410",
+        "mapped_bytes_sha256": "a99f579020bf0dfb47346dea3f5f855196b3a35fd7448d912686dc207f256189",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20EDEE8: df1e0072  tst w22, #0xff",
+          "context": [
+            "0x20EDEE0: 97e0ff97  bl #0x20e613c",
+            "0x20EDEE4: 80010036  tbz w0, #0, #0x20edf14",
+            "0x20EDEE8: df1e0072  tst w22, #0xff",
+            "0x20EDEEC: 80010054  b.eq #0x20edf1c",
+            "0x20EDEF0: a85c01b0  adrp x8, #0x4c82000",
+            "0x20EDEF4: 767240b9  ldr w22, [x19, #0x70]"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x600131E",
+      "declaring_type": "BusJam.FeverPass.FeverPassUI",
+      "method_name": "Sample",
+      "native_range": {
+        "start": "0x20EB300",
+        "end": "0x20EB484",
+        "mapped_bytes_sha256": "42dc45f5602028ad8f8b305c2973264d440afe39dcf9841b97478741d1b7e4dc",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<float> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x20EB42C: 7f1e0072  tst w19, #0xff",
+          "context": [
+            "0x20EB424: e1031faa  mov x1, xzr",
+            "0x20EB428: b5999894  bl #0x4711afc",
+            "0x20EB42C: 7f1e0072  tst w19, #0xff",
+            "0x20EB430: f50300aa  mov x21, x0",
+            "0x20EB434: a0000054  b.eq #0x20eb448",
+            "0x20EB438: 68fe60d3  lsr x8, x19, #0x20"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x600171E",
+      "declaring_type": "BusJam.GamePlay.GameCacheRequirements",
+      "method_name": "BuildAssetPoolCounts",
+      "native_range": {
+        "start": "0x2139490",
+        "end": "0x213998C",
+        "mapped_bytes_sha256": "e744402515da3577a504dcbaee4ec1c734cbfcefc54361355deab08450752b6a",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%6021 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6022 SlotValue)",
+        "Klass value used as data (%6023 SlotValue)",
+        "unidentified call at 0x21396DC: used integer return lane x1 not recovered",
+        "a value kept in a callee-saved register is used after a caught exception",
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (load2)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x2139880: 1f1d0072  tst w8, #0xff",
+          "context": [
+            "0x2139878: e8031faa  mov x8, xzr",
+            "0x213987C: 09fd60d3  lsr x9, x8, #0x20",
+            "0x2139880: 1f1d0072  tst w8, #0xff",
+            "0x2139884: 28159f1a  csinc w8, w9, wzr, ne",
+            "0x2139888: 140200b4  cbz x20, #0x21398c8",
+            "0x213988C: c30240f9  ldr x3, [x22]"
+          ]
+        }
+      ],
+      "other_gap_families": true,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6001768",
+      "declaring_type": "BusJam.GamePlay.StateLoading/<PrewarmAssetsAsync>d__22",
+      "method_name": "MoveNext",
+      "native_range": {
+        "start": "0x2147C38",
+        "end": "0x2149904",
+        "mapped_bytes_sha256": "43328b28e4d838c99fe15a2d3efc3d37dc21ab7acc24c8f7a53a95eaeb32da25",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%3 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%4612 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "Klass value used as data (%6174 Load)",
+        "Klass value used as data (%7698 Load)",
+        "Frame value used as data (%34205 Add)",
+        "Klass value used as data (%33791 SlotValue)",
+        "Klass value used as data (%11665 Load)",
+        "Frame value used as data (%34211 Add)",
+        "Frame value used as data (%34217 Add)",
+        "System.Nullable<int> used as a number",
+        "Frame value used as data (%34229 Add)",
+        "Frame value used as data (%34235 Add)",
+        "Frame value used as data (%34241 Add)",
+        "unproven instance receiver at 0x214912C: BusJam.VehiclePool is not assignable to BusJam.GamePlay.StateLoading",
+        "Frame value used as data (%34247 Add)",
+        "Klass value used as data (%33802 SlotValue)",
+        "Klass value used as data (%33790 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (struct_bits)",
+        "native operation left in the code (unproven_receiver)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x2148AF8: 1f1d0072  tst w8, #0xff",
+          "context": [
+            "0x2148AF0: e80340f9  ldr x8, [sp]",
+            "0x2148AF4: 09fd60d3  lsr x9, x8, #0x20",
+            "0x2148AF8: 1f1d0072  tst w8, #0xff",
+            "0x2148AFC: 28159f1a  csinc w8, w9, wzr, ne",
+            "0x2148B00: d45800b4  cbz x20, #0x2149618",
+            "0x2148B04: e9590190  adrp x9, #0x4c84000"
+          ]
+        }
+      ],
+      "other_gap_families": true,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60017A2",
+      "declaring_type": "BusJam.GamePlay.StatePlay",
+      "method_name": "CheckNoVehicleCanDriveOut",
+      "native_range": {
+        "start": "0x2154704",
+        "end": "0x2154B48",
+        "mapped_bytes_sha256": "098ad3ba2571fffc24235ff6cf51b37e3aabe4bcf8bcb02976d5ba990f0c97d2",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x2154900: 1f1d0072  tst w8, #0xff",
+          "context": [
+            "0x21548F8: 3f0d00f1  cmp x9, #3",
+            "0x21548FC: c1000054  b.ne #0x2154914",
+            "0x2154900: 1f1d0072  tst w8, #0xff",
+            "0x2154904: f9031aaa  mov x25, x26",
+            "0x2154908: fa031caa  mov x26, x28",
+            "0x215490C: 81fbff54  b.ne #0x215487c"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6001D49",
+      "declaring_type": "BusJam.DailyMission.DailyMissionProgress",
+      "method_name": "IsDisplayClaimable",
+      "native_range": {
+        "start": "0x21EF9E4",
+        "end": "0x21EFAB0",
+        "mapped_bytes_sha256": "ce89ce220c3b1d98040d23010600bcbbdf269fa573164b3214b5c8876ccf4153",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<int> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "low_byte_mask_sites": [
+        {
+          "site": "0x21EFA44: bf1e0072  tst w21, #0xff",
+          "context": [
+            "0x21EFA3C: 1f050071  cmp w8, #1",
+            "0x21EFA40: e1000054  b.ne #0x21efa5c",
+            "0x21EFA44: bf1e0072  tst w21, #0xff",
+            "0x21EFA48: a0000054  b.eq #0x21efa5c",
+            "0x21EFA4C: 68624039  ldrb w8, [x19, #0x18]",
+            "0x21EFA50: 28010034  cbz w8, #0x21efa74"
+          ]
+        }
+      ],
+      "other_gap_families": false,
+      "classification": "candidate_only_requires_closed_getter_and_HIR_confirmation"
+    }
+  ]
+}

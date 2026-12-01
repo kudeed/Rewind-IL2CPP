@@ -370,13 +370,17 @@ public sealed partial class HirBuilder
             return new SVal(field);
         }
 
-        // AArch64 passes small Nullable<float> values in integer registers.
-        // For a complete low-byte test, recover the public HasValue accessor
-        // only when its closed native body proves that exact field read.
-        if (n.Op == Op.And && n.Type == VT.I64 && n.In[1].IsConstValue(255) &&
-            Eval(n.In[0]) is SVal { Expr: { } optional } &&
+        // AArch64 tests the low nullable flag with either W or X registers. Find
+        // its typed carrier before evaluating a narrowing conversion: interpreting
+        // trunc(Nullable<T>) as a number first would manufacture a struct_bits gap.
+        // Only the complete low byte is selected; no payload or padding is read.
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 &&
+            NullableFlagMask.Carrier(n) is { } carrier &&
+            Eval(carrier) is SVal { Expr: { } optional } &&
             NullableFlagValue(optional) is { } flag)
-            return new SVal(new HConv(HConvKind.U8, flag) { Type = _ulong });
+            return new SVal(n.Type == VT.I64
+                ? new HConv(HConvKind.U8, flag) { Type = _ulong }
+                : new HConv(HConvKind.U4, flag) { Type = _uint });
 
         bool isShift = n.Op is Op.Shl or Op.ShrU or Op.ShrS;
         HExpr left = IntValue(n.In[0]), right = isShift ? ShiftCount(n.In[1], n.Type.Bits()) : IntValue(n.In[1]);
@@ -438,30 +442,11 @@ public sealed partial class HirBuilder
         return new SVal(new HBinary(op, left, right) { Type = type });
     }
 
-    private HCall? NullableFlagValue(HExpr value)
-    {
-        if (Environment.GetEnvironmentVariable("REWIND_NO_NULLABLE_FLAG_VALUE")!=null ||
-            _m.Image.Arch!=Rewind.Binary.CpuArch.Arm64 ||
-            value.Type is not GenericInstSig g ||
-            g.Definition.Assembly.Name!="mscorlib" ||
-            g.Definition.ReflectionName!="System.Nullable`1" ||
-            g.Arguments is not [PrimitiveSig {Element:Il2CppTypeEnum.R4}] ||
-            _p.Layouts.Of(g) is not {Known:true,Size:8} layout ||
-            layout.Fields.Length!=2 ||
-            !layout.Fields.Any(f=>f.Offset==0&&f.Size==1&&f.Field.Name=="hasValue"&&
-                f.Type is PrimitiveSig {Element:Il2CppTypeEnum.Boolean}) ||
-            !layout.Fields.Any(f=>f.Offset==4&&f.Size==4&&f.Field.Name=="value"&&
-                f.Type is PrimitiveSig {Element:Il2CppTypeEnum.R4})) return null;
-        var getters=g.Definition.Properties.Where(p=>p.Name=="HasValue"&&p.Getter!=null).Select(p=>p.Getter!).ToArray();
-        if(getters.Length!=1)return null;
-        var getter=getters[0];
-        if(getter.IsStatic||getter.IsVirtual||getter.Parameters.Length!=0||getter.GenericParameters.Length!=0||
-            (getter.Flags&MethodDef.AccessMask)!=6||getter.ReturnType is not PrimitiveSig{Element:Il2CppTypeEnum.Boolean})return null;
-        var insts=_p.InstsOf(getter).Where(i=>i.Address!=0&&i.MethodArguments.Length==0&&
-            i.ClassArguments.Length==1&&i.ClassArguments[0].Key==g.Arguments[0].Key).ToArray();
-        if(insts.Length==0||insts.Any(i=>!NullableFlagGetterCode(_m.Image,i.Address)))return null;
-        return new HCall{Method=getter,DeclaringType=g,This=value,Arguments=[],Type=_bool};
-    }
+    private HCall? NullableFlagValue(HExpr value) =>
+        Environment.GetEnvironmentVariable("REWIND_NO_NULLABLE_FLAG_VALUE") != null ||
+        _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 || _ptr != 8 ? null :
+        NullableFlagMask.Read(value, _p.Layouts.Of, _m.Sigs, _p.InstsOf,
+            address => NullableFlagGetterCode(_m.Image, address), ProjectionArgumentType);
 
     internal static bool NullableFlagGetterCode(Rewind.Binary.NativeImage image,ulong address)
     {
