@@ -48,6 +48,8 @@ public sealed class DecompileResult
     /// <summary>Methods of generic types and generic methods: with a body their reference-type instantiations share, and how many of those were recovered completely.</summary>
     public int GenericShared, GenericClean, GenericWithGaps;
     public int Types, TypesWithErrors;
+    /// <summary>Advisory source diagnostics, separate from native recovery and ILSpy rejection counts.</summary>
+    public int SourceTypesWithDiagnostics, SourceDiagnostics;
     public Dictionary<string, int> EmitFailures = [];
     public List<string> AssembliesWritten = [];
 }
@@ -188,7 +190,7 @@ public static partial class Decompiler
                 if (path.Length == 0) continue;
                 WriteSource(path, assemblyDirectory, Path.Combine(sourceDirectory, asm.Name), result, options);
             }
-            options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected ({sw.ElapsedMilliseconds} ms)");
+            options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected, {result.SourceTypesWithDiagnostics} with retained source diagnostics ({sw.ElapsedMilliseconds} ms)");
         }
         return result;
     }
@@ -293,7 +295,8 @@ public static partial class Decompiler
             return;
         }
 
-        int errors = 0, iteratorsKept = 0, closuresKept = 0, markersUsed = 0;
+        int errors = 0, iteratorsKept = 0, closuresKept = 0, markersUsed = 0, sourceTypes = 0;
+        var sourceDiagnostics = new ConcurrentBag<(string File, SourceDiagnostic Diagnostic)>();
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -366,7 +369,10 @@ public static partial class Decompiler
                         }
                     }
                     SanitizeIdentifiers(ref text);
-                    SourceCleanup(ref text);
+                    IReadOnlyList<SourceDiagnostic> diagnostics = SourceCleanup(ref text);
+                    if (diagnostics.Count != 0) Interlocked.Increment(ref sourceTypes);
+                    foreach (SourceDiagnostic diagnostic in diagnostics)
+                        sourceDiagnostics.Add((item.File, diagnostic));
                     if (text.Contains("__Rewind.", StringComparison.Ordinal)) Interlocked.Exchange(ref markersUsed, 1);
                     if (failed) Interlocked.Increment(ref errors);
                     string file = Path.Combine(targetDirectory, item.File);
@@ -385,10 +391,17 @@ public static partial class Decompiler
             log($"note:     {iteratorsKept} types written with their iterators as state machine classes: the C# decompiler's \"yield return\" for them could not advance");
         if (closuresKept != 0)
             log($"note:     {closuresKept} types written with their lambdas and local functions as closure classes: a body named a closure class the C# decompiler left out");
+        Directory.CreateDirectory(targetDirectory);
+        string sourceReport = Path.Combine(targetDirectory, "source-diagnostics.tsv");
+        File.WriteAllText(sourceReport, SourceDiagnosticReport(sourceDiagnostics));
+        if (!sourceDiagnostics.IsEmpty)
+            log($"warning: retained source diagnostics for {sourceTypes} types: {sourceReport}; no semantic text cleanup was applied");
         lock (result)
         {
             result.Types += types.Count;
             result.TypesWithErrors += errors;
+            result.SourceTypesWithDiagnostics += sourceTypes;
+            result.SourceDiagnostics += sourceDiagnostics.Count;
         }
     }
 
@@ -408,25 +421,6 @@ public static partial class Decompiler
             internal static T Opaque<T>(string what) { throw new System.NotSupportedException(what); }
             internal static void Effect(string what) { throw new System.NotSupportedException(what); }
             internal static void Note(string what) { }
-            internal static ref T Ref<T>(T value) => ref RefCell<T>.Value;
-            internal static int Sign(System.Numerics.BigInteger value) => value.Sign;
-            private static class RefCell<T> { internal static T Value; }
-            internal static uint StringHash(string s) { uint num = 0u; if (s != null) { num = 2166136261u; for (int i = 0; i < s.Length; i++) num = (s[i] ^ num) * 16777619u; } return num; }
-            internal static UnityEngine.Vector3 Slerp(in UnityEngine.Vector3 a, in UnityEngine.Vector3 b, float t) => UnityEngine.Vector3.Slerp(a, b, t);
-            internal static UnityEngine.Vector3 RotateTowards(in UnityEngine.Vector3 current, in UnityEngine.Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta) => UnityEngine.Vector3.RotateTowards(current, target, maxRadiansDelta, maxMagnitudeDelta);
-            internal static UnityEngine.Vector3 Normalize(in UnityEngine.Vector3 v) => UnityEngine.Vector3.Normalize(v);
-            internal static UnityEngine.Vector3 Cross(in UnityEngine.Vector3 a, in UnityEngine.Vector3 b) => UnityEngine.Vector3.Cross(a, b);
-            internal static UnityEngine.Vector3 Project(in UnityEngine.Vector3 v, in UnityEngine.Vector3 onNormal) => UnityEngine.Vector3.Project(v, onNormal);
-            internal static UnityEngine.Vector3 ProjectOnPlane(in UnityEngine.Vector3 v, in UnityEngine.Vector3 planeNormal) => UnityEngine.Vector3.ProjectOnPlane(v, planeNormal);
-            internal static UnityEngine.Quaternion Slerp(in UnityEngine.Quaternion a, in UnityEngine.Quaternion b, float t) => UnityEngine.Quaternion.Slerp(a, b, t);
-            internal static UnityEngine.Quaternion Lerp(in UnityEngine.Quaternion a, in UnityEngine.Quaternion b, float t) => UnityEngine.Quaternion.Lerp(a, b, t);
-            internal static UnityEngine.Quaternion AngleAxis(float angle, in UnityEngine.Vector3 axis) => UnityEngine.Quaternion.AngleAxis(angle, axis);
-            internal static UnityEngine.Quaternion FromToRotation(in UnityEngine.Vector3 from, in UnityEngine.Vector3 to) => UnityEngine.Quaternion.FromToRotation(from, to);
-            internal static UnityEngine.Quaternion Inverse(in UnityEngine.Quaternion q) => UnityEngine.Quaternion.Inverse(q);
-            internal static UnityEngine.Quaternion LookRotation(in UnityEngine.Vector3 forward, in UnityEngine.Vector3 upwards) => UnityEngine.Quaternion.LookRotation(forward, upwards);
-            internal static UnityEngine.Matrix4x4 TRS(in UnityEngine.Vector3 pos, in UnityEngine.Quaternion q, in UnityEngine.Vector3 s) => UnityEngine.Matrix4x4.TRS(pos, q, s);
-            internal static UnityEngine.Matrix4x4 Inverse(in UnityEngine.Matrix4x4 m) => m.inverse;
-            internal static bool TestPlanesAABB(UnityEngine.Plane[] planes, in UnityEngine.Bounds bounds) => UnityEngine.GeometryUtility.TestPlanesAABB(planes, bounds);
         }
         """ + "\n";
 
@@ -449,7 +443,7 @@ public static partial class Decompiler
             if (trimmed.StartsWith(FailedMember, StringComparison.Ordinal))
             {
                 sb.Append(line[..(line.Length - trimmed.Length)]);
-                sb.Append("__Rewind.Note(\"the C# decompiler could not write this member: its code is in the rebuilt assembly only\");");
+                sb.Append("__Rewind.Effect(\"the C# decompiler could not write this member: its code is in the rebuilt assembly only\");");
                 sb.Append(line.EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
             }
             sb.Append(line);

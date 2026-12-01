@@ -77,13 +77,15 @@ Check("List<T>P; List<T>d;", "List<T>P; List<T>d;");
 Check("List</* note */int>d__3 = new();", "List</* note */int>d__3 = new();");
 Check("List<int>d__3 = new();", "List<int>d__3 = new();");
 Check("item.<Value>k__BackingField.Text = F(\"; <Work>d__3\");",
-      "{ var __b = item.Value; __b.Text = F(\"; <Work>d__3\"); item.Value = __b; }");
+      "item._rewind_cg_Value_k__BackingField.Text = F(\"; <Work>d__3\");");
 string accessor = "string IThing.get_Name()\n{\nreturn \"{ <Work>d__3 }\";\n}\n";
-string converted = Decompiler.SanitizeForTest(accessor);
-if (!converted.Contains("string IThing.Name") || !converted.Contains("get\n")
-    || !converted.Contains("\"{ <Work>d__3 }\"") || converted.Contains("get_Name"))
-    throw new Exception("Explicit accessor regression: " + converted);
-cases++;
+Check(accessor, accessor);
+string setter = "void IThing.set_Name(string incoming)\n{\nStore(incoming);\n}\n";
+Check(setter, setter);
+Check("void Use(\n    in Value data) { Consume(\n        in data); }", "void Use(\n    in Value data) { Consume(\n        in data); }");
+Check("new Buffer { in value };", "new Buffer { in value };");
+Check("ref Value alias = ref item.<Value>k__BackingField; alias.X = 1;",
+      "ref Value alias = ref item._rewind_cg_Value_k__BackingField; alias.X = 1;");
 var protectedFixture = SourceTextProtection.Mask("string s = \"keep\";");
 bool rejected = false;
 try { protectedFixture.Restore("string s = \"lost\";"); }
@@ -100,6 +102,27 @@ public static class Fixture
 {
     static int Calls;
     static string Next() { Calls++; return "ok"; }
+    public struct Value { public int X; }
+    public sealed class Box
+    {
+        public Value <Value>k__BackingField;
+        public int Gets, Sets;
+        public Value Value
+        {
+            get { Gets++; return <Value>k__BackingField; }
+            set { Sets++; <Value>k__BackingField = value; }
+        }
+    }
+    static Box box = new Box();
+    static int Receivers;
+    static Box Receiver() { Receivers++; return box; }
+    public static int RunBackingField()
+    {
+        Receiver().<Value>k__BackingField.X = 7;
+        ref Value alias = ref box.<Value>k__BackingField;
+        alias.X = 8;
+        return Receivers * 100 + box.Gets * 1000 + box.Sets * 10000 + box.<Value>k__BackingField.X;
+    }
     public static string Run()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -126,6 +149,9 @@ var assembly = Assembly.Load(bytes.ToArray());
 var output = (string)assembly.GetType("Fixture")!.GetMethod("Run")!.Invoke(null, null)!;
 const string expectedOutput = "{<literal>d__3} ok ok 2.50 ok | \"<literal>d__3\" ok | ok <literal>d__3 | 3";
 if (output != expectedOutput) throw new Exception("Interpolation runtime behavior: " + output);
+int fieldOutput = (int)assembly.GetType("Fixture")!.GetMethod("RunBackingField")!.Invoke(null, null)!;
+if (fieldOutput != 108) throw new Exception("Backing field was turned into property calls or duplicated a receiver: " + fieldOutput);
+cases++;
 cases++;
 Console.WriteLine($"PASS {cases} source-sanitization cases (literal preservation, idempotence, C#9 compilation and evaluation count)");
 

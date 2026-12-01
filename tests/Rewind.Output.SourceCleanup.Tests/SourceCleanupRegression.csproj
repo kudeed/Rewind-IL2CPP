@@ -12,6 +12,8 @@
   <ItemGroup>
     <Compile Include="$(SourceCleanupPath)" Link="SourceCleanup.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="../../src/Rewind.Output/SanitizeIdentifiers.cs" Link="SanitizeIdentifiers.cs" />
+    <Compile Include="../../src/Rewind.Output/SourceTextProtection.cs" Link="SourceTextProtection.cs" />
     <Reference Include="Microsoft.CodeAnalysis">
       <HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath>
     </Reference>
