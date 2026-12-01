@@ -7,7 +7,8 @@ namespace Rewind.Analysis.Runtime;
 /// <summary>
 /// An API-anchored IsInst implementation, registered separately from unrestricted IsInst.
 /// Its COM/interface arm is real code, not an Android no-op. The consumer must prove
-/// either an ordinary class target or an interface target with a non-COM source.
+/// either an ordinary class target or an interface target with a non-COM source. The separately
+/// proven RuntimeIsInstEffects flag permits a closed interface consumer that preserves all effects.
 /// </summary>
 internal static class Arm64ManagedIsInstShape
 {

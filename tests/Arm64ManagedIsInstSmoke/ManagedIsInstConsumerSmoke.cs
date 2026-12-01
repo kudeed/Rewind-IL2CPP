@@ -68,12 +68,45 @@ internal static class ManagedIsInstConsumerSmoke
         No(ManagedClassIsInstProof.Create(target, Argument(), caller, otherRoot, fixture.Signatures) != null,
             "a same-named non-corlib root is not the native defaults.object_class");
 
+        bool RuntimeAccept(TypeSig t, HExpr value, MethodDef? owner = null) =>
+            ManagedClassIsInstProof.CreateRuntimeInterface(t, value, owner ?? caller,
+                fixture.ObjectRoot, fixture.Signatures) != null;
+        Yes(RuntimeAccept(fixture.Interface.Sig, Argument()), "full runtime interface preserves possible COM effects");
+        MethodDef unsealedCaller = fixture.Caller("unsealed", fixture.Target.Sig);
+        Yes(RuntimeAccept(fixture.Interface.Sig, new HArg(0) { Type = fixture.Target.Sig }, unsealedCaller),
+            "an independently declared unsealed reference source is eligible only for the full effectful operation");
+        Yes(RuntimeAccept(fixture.Interface.Sig, new HCall { Method = fixture.Producer, Type = fixture.ObjectType }),
+            "effectful source remains a single operand");
+        No(RuntimeAccept(target, Argument()), "new full path is limited to interface targets");
+        No(RuntimeAccept(fixture.Interface.Sig, Argument(), scalarCaller), "full path also rejects spoofed scalar argument");
+        No(RuntimeAccept(fixture.Interface.Sig, new HLocal(new HVar { Type = fixture.IntType }) { Type = fixture.ObjectType }),
+            "full path also rejects spoofed scalar local");
+        No(RuntimeAccept(fixture.Interface.Sig, new HOpaque("unknown") { Type = fixture.ObjectType }), "unknown producer remains explicit");
+        No(RuntimeAccept(fixture.Interface.Sig, new HArg(2) { Type = fixture.ObjectType }), "full path requires an actual parameter");
+        var open = new GenericParam { OwnerMethod = caller, IsMethodParameter = true, Name = "T", Index = 20,
+            Flags = GenericParam.ReferenceTypeConstraint, Constraints = [fixture.Interface.Sig] };
+        caller.GenericParameters = [open];
+        No(RuntimeAccept(fixture.Signatures.GenericParam(open), Argument()), "class-constrained open T remains GAP");
+        No(RuntimeAccept(fixture.Struct.Sig, Argument()), "full path never treats an unboxed value result as an object");
+        No(ManagedClassIsInstProof.CreateRuntimeInterface(fixture.Interface.Sig, Argument(),
+            caller, otherRoot, fixture.Signatures) != null, "full path requires the canonical object root");
+        uint interfaceFlags = fixture.Interface.Flags;
+        fixture.Interface.Flags |= 0x1000;
+        No(RuntimeAccept(fixture.Interface.Sig, Argument()), "imported interface requires a separate runtime contract");
+        fixture.Interface.Flags = interfaceFlags | 0x4000;
+        No(RuntimeAccept(fixture.Interface.Sig, Argument()), "WinRT target stays explicit");
+        fixture.Interface.Flags = interfaceFlags;
+        fixture.Interface.Interfaces = [fixture.Interface.Sig];
+        No(RuntimeAccept(fixture.Interface.Sig, Argument()), "cyclic interface hierarchy stays explicit");
+        fixture.Interface.Interfaces = [];
+
         var cases = new List<(string Name, bool Producer, string Mode, TypeDef Target, bool RuntimeEffects)>();
-        foreach (TypeDef t in new[] { fixture.Target, fixture.Derived })
+        foreach (TypeDef t in new[] { fixture.Target, fixture.Derived, fixture.Interface })
         foreach (bool producer in new[] { false, true })
         foreach (bool runtimeEffects in new[] { false, true })
         foreach (string mode in new[] { "return", "equal-null", "not-null", "unused" })
         {
+            if (t.IsInterface && !runtimeEffects) continue;
             string name = "Case" + cases.Count;
             fixture.Emit(name, t.Sig, producer, mode, runtimeEffects);
             cases.Add((name, producer, mode, t, runtimeEffects));
@@ -98,7 +131,7 @@ internal static class ManagedIsInstConsumerSmoke
                 {
                     calls.SetValue(null, 0); trace.SetValue(null, 0); produced.SetValue(null, input); failure.SetValue(null, null);
                     object? result = method.Invoke(null, [input]);
-                    bool matches = ReferenceEquals(input, derivedObject) || ReferenceEquals(test.Target, fixture.Target) && ReferenceEquals(input, baseObject);
+                    bool matches = ReferenceEquals(input, derivedObject) || (ReferenceEquals(test.Target, fixture.Target) || test.Target.IsInterface) && ReferenceEquals(input, baseObject);
                     if (test.Mode == "return") Check(ReferenceEquals(result, matches ? input : null), "original object identity or null");
                     else if (test.Mode == "unused") Check(result == null, "unused result does not become a fabricated object");
                     else Check(Equals(result, test.Mode == "equal-null" ? !matches : matches), "typed null test");
@@ -171,6 +204,11 @@ internal static class ManagedIsInstConsumerSmoke
             Generic.GenericParameters = [new GenericParam { OwnerType = Generic, Name = "T", Index = 0 }];
             var targetCtor = AddRuntimeClass(Target, module.TypeSystem.Object, module.ImportReference(typeof(object).GetConstructor(Type.EmptyTypes)!));
             AddRuntimeClass(Derived, _types[Target], targetCtor);
+            var emittedInterface = new TypeDefinition("Fixture", "IQuery",
+                TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract, null);
+            module.Types.Add(emittedInterface); _types.Add(Interface, emittedInterface);
+            _types[Target].Interfaces.Add(new InterfaceImplementation(emittedInterface));
+            Target.Interfaces = [Interface.Sig];
             TypeDef other = Define("Other", ObjectType);
             AddRuntimeClass(other, module.TypeSystem.Object, module.ImportReference(typeof(object).GetConstructor(Type.EmptyTypes)!));
             _hostModel = Define("Host", ObjectType, TypeDef.Abstract | TypeDef.Sealed);
@@ -239,9 +277,12 @@ internal static class ManagedIsInstConsumerSmoke
             method.Parameters.Add(new ParameterDefinition("input", Mono.Cecil.ParameterAttributes.None, Assembly.MainModule.TypeSystem.Object));
             _methods.Add(model, method);
             HExpr input = producer ? new HCall { Method = Producer, Type = ObjectType } : new HArg(0) { Type = ObjectType };
-            HTypeExpr test = ManagedClassIsInstProof.Create(target, input, model, ObjectRoot, Signatures)
+            HTypeExpr test = (runtimeEffects && target.Definition?.IsInterface == true
+                ? ManagedClassIsInstProof.CreateRuntimeInterface(target, input, model, ObjectRoot, Signatures)
+                : ManagedClassIsInstProof.Create(target, input, model, ObjectRoot, Signatures))
                 ?? throw new InvalidOperationException("positive consumer fixture rejected");
-            // This exercises HIR effect retention and actual CIL emission, not a COM/runtime contract proof.
+            // Closed-interface cases use the production consumer gate. Class twins additionally
+            // exercise HIR/CIL effects; neither fixture claims desktop COM or Android execution parity.
             if (runtimeEffects) test.Op = HTypeOp.RuntimeIsInst;
             var block = new HBlock { Id = 0 };
             var hir = new HMethod { Method = model, Blocks = [block] };
@@ -259,9 +300,9 @@ internal static class ManagedIsInstConsumerSmoke
             block.Statements.Add(new HReturn(returned) { Address = 0x108 });
             HirCleanup.Run(hir);
             string? error = _writer.Emit(model, hir);
-            Check(error == null, "production emitter rejected class IsInst: " + error);
+            Check(error == null, "production emitter rejected reference IsInst: " + error);
             var instructions = method.Body.Instructions;
-            Check(instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any)), "class test must not box/unbox the return");
+            Check(instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any)), "reference test must not box/unbox the return");
             if (mode != "unused" || runtimeEffects) Check(instructions.Count(i => i.OpCode.Code == Code.Isinst) == 1, "one actual Isinst operation, including unused effectful results");
             Check(instructions.Count(i => i.Operand is MethodReference m && m.Name == "Produce") == (producer ? 1 : 0), "one actual producer call");
         }
