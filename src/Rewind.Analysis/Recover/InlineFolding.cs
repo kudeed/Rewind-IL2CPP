@@ -2250,7 +2250,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         var effects = new Effects();
         bool calls = false;
-        FinallyFolding.Visit(s, e => calls |= e is HCall or HOpaque or HCachedDelegate or HNewObject);
+        FinallyFolding.Visit(s, e => calls |= e is HCall or HOpaque or HCachedDelegate or HNewObject ||
+            e is HTypeExpr { Op: HTypeOp.RuntimeIsInst });
         effects.Calls = calls;
         if (s is HAssign { Target: var target })
             switch (target)
@@ -2355,6 +2356,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             case HCompare c: Scan(c.Left, false, s); Scan(c.Right, false, s); return;
             case HConv c: Scan(c.Operand, false, s); return;
             case HSelect sel: Scan(sel.Condition, false, s); Scan(sel.WhenTrue, false, s); Scan(sel.WhenFalse, false, s); return;
+            case HTypeExpr { Op: HTypeOp.RuntimeIsInst }:
+                // A COM query may depend on external state as well as its explicit object operand.
+                s.Unknown = true;
+                return;
             case HTypeExpr t: Scan(t.Operand, false, s); return;
             default:
                 s.Unknown = true;

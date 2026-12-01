@@ -1,4 +1,8 @@
+using System.Reflection;
+using Rewind.Analysis;
 using Rewind.Analysis.Hir;
+using Rewind.Binary;
+using Rewind.Metadata;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
@@ -13,7 +17,7 @@ internal static class RuntimeIsInstEffectsCases
         TypeSig nothing = sigs.Primitive(Il2CppTypeEnum.Void);
         var owner = new TypeDef { Namespace = "Fixture", Name = "Host" };
         owner.Sig = sigs.TypeDef(owner);
-        var target = new TypeDef { Namespace = "Fixture", Name = "IQuery", Flags = TypeDef.Interface | TypeDef.Abstract };
+        var target = new TypeDef { Index = 1, Namespace = "Fixture", Name = "IQuery", Flags = TypeDef.Interface | TypeDef.Abstract };
         target.Sig = sigs.TypeDef(target);
         MethodDef Method(string name) => new()
         {
@@ -78,11 +82,141 @@ internal static class RuntimeIsInstEffectsCases
             move, new HEval(Test()), new HReturn(new HLocal(destination) { Type = obj }),
         ] };
         var moves = new HMethod { Method = Method("AddressExposed"), Blocks = [ordered] };
+        moves.Method.ReturnType = obj;
         moves.Locals.Add(source); moves.Locals.Add(destination);
         LateMoves.Run(moves);
         Check(ReferenceEquals(ordered.Statements[0], move), "address-exposed input is not re-read after a runtime query");
 
+        CheckArgumentSnapshots(sigs, owner, target, obj);
+        CheckInliningPass();
         Console.WriteLine("RUNTIME_ISINST_EFFECTS_PASS");
+    }
+
+    private static void CheckArgumentSnapshots(SigFactory sigs, TypeDef owner, TypeDef target, TypeSig obj)
+    {
+        // Exercise the actual BeforeEach -> Scan -> Threatens path used by synthesized-call
+        // argument validation. These checks do not infer COM behavior from a desktop runtime.
+        var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        Type folding = typeof(InlineFolding);
+        var beforeEach = folding.GetMethod("BeforeEach", flags)!;
+        var scan = folding.GetMethod("Scan", flags)!;
+        var threatens = folding.GetMethod("Threatens", flags)!;
+        Type sensitivityType = folding.GetNestedType("Sensitivity", System.Reflection.BindingFlags.NonPublic)!;
+        TypeSig number = sigs.Primitive(Il2CppTypeEnum.I4);
+        var field = new FieldDef { DeclaringType = owner, Name = "Mutable", Attrs = FieldDef.Static, Type = number };
+        HField Read() => new() { Field = field, Type = number };
+        HTypeExpr Test(bool effectful) => new(effectful ? HTypeOp.RuntimeIsInst : HTypeOp.IsInst,
+            target.Sig, new HArg(0) { Type = obj }) { Type = target.Sig };
+        bool Threatened(HStmt earlier, HExpr candidate)
+        {
+            var use = new HReturn(new HArg(1) { Type = number });
+            var block = new HBlock { Id = 0, Statements = [earlier, use] };
+            var flow = new HMethod { Method = new MethodDef
+            {
+                DeclaringType = owner, Name = "Snapshot", Flags = MethodDef.Static, ReturnType = number,
+                Parameters = [new ParamDef { Name = "object", Type = obj }, new ParamDef { Name = "value", Type = number }],
+            }, Blocks = [block] };
+            var before = (System.Collections.IDictionary)beforeEach.Invoke(null, [flow])!;
+            object sensitivity = Activator.CreateInstance(sensitivityType, nonPublic: true)!;
+            scan.Invoke(null, [candidate, false, sensitivity]);
+            return (bool)threatens.Invoke(null, [before[use], sensitivity])!;
+        }
+        foreach (bool effectful in new[] { false, true })
+        {
+            Check(Threatened(new HEval(Test(effectful)), Read()) == effectful,
+                "a mutable field argument cannot be read before an earlier runtime query callback");
+            Check(Threatened(new HAssign(Read(), new HConst(1, number)), Test(effectful)) == effectful,
+                "the runtime query itself cannot be hoisted across a write to externally visible state");
+        }
+    }
+
+    private static void CheckInliningPass()
+    {
+        // A private field supplies the real Pass/Measure member anchor. The positive pure
+        // twin ensures this is an eligible synthesized call, not a vacuous no-match case.
+        foreach (bool effectful in new[] { false, true })
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var image = new InlineImage();
+            var metadata = typeof(MetadataFile).GetConstructor(hidden, null,
+                [typeof(byte[]), typeof(int), typeof(int)], null)!;
+            var binary = typeof(Il2CppBinary).GetConstructor(hidden, null,
+                [typeof(NativeImage), typeof(int)], null)!;
+            var model = new Il2CppModel(image,
+                (MetadataFile)metadata.Invoke([Array.Empty<byte>(), 31, MetaVersion.V31_1]),
+                (Il2CppBinary)binary.Invoke([image, MetaVersion.V31_1]));
+            var assembly = new AssemblyModel { Name = "RuntimeIsInstInlineFixture" };
+            int nextType = 0;
+            TypeDef NewType(string name, uint flags = 1)
+            {
+                var type = new TypeDef { Index = nextType++, Name = name, Namespace = "Fixture", Flags = flags, Assembly = assembly };
+                type.Sig = model.Sigs.TypeDef(type);
+                return type;
+            }
+            TypeDef owner = NewType("Owner"), callerType = NewType("Caller"), global = NewType("Global");
+            TypeDef target = NewType("IQuery", 1 | TypeDef.Interface | TypeDef.Abstract);
+            TypeSig obj = model.Sigs.Primitive(Il2CppTypeEnum.Object),
+                number = model.Sigs.Primitive(Il2CppTypeEnum.I4),
+                boolean = model.Sigs.Primitive(Il2CppTypeEnum.Boolean);
+            var bias = new FieldDef { Name = "privateBias", DeclaringType = owner, Type = number, Attrs = 1 | FieldDef.Static };
+            var mutable = new FieldDef { Index = 1, Name = "mutableValue", DeclaringType = global, Type = number, Attrs = 6 | FieldDef.Static };
+            var callee = new MethodDef { Name = "F", DeclaringType = owner, ReturnType = number, Flags = 6 | MethodDef.Static,
+                Parameters = [new ParamDef { Name = "o", Position = 0, Type = obj },
+                    new ParamDef { Name = "v", Position = 1, Type = number }] };
+            var caller = new MethodDef { Index = 1, Name = "Call", DeclaringType = callerType, ReturnType = number, Flags = 6 | MethodDef.Static,
+                Parameters = [new ParamDef { Name = "o", Position = 0, Type = obj }] };
+            owner.Fields = [bias]; owner.Methods = [callee];
+            global.Fields = [mutable]; callerType.Methods = [caller];
+            model.Types = [owner, callerType, global, target]; assembly.Types.AddRange(model.Types); model.Assemblies = [assembly];
+            model.Fields = [bias, mutable]; model.Methods = [callee, caller];
+            HField Field(FieldDef value) => new() { Field = value, Type = value.Type };
+            HMethod Flow(MethodDef method, HExpr value)
+            {
+                var flow = new HMethod { Method = method };
+                HVar capture = flow.NewLocal(target.Sig, "query");
+                HLocal Local() => new(capture) { Type = target.Sig };
+                var entry = new HBlock { Id = 0 };
+                var yes = new HBlock { Id = 1, Statements = [new HReturn(
+                    new HBinary(HBinaryOp.Add, value, Field(bias)) { Type = number })] };
+                var no = new HBlock { Id = 2, Statements = [new HReturn(new HConst(0, number))] };
+                entry.Statements.Add(new HAssign(Local(), new HTypeExpr(
+                    effectful ? HTypeOp.RuntimeIsInst : HTypeOp.IsInst, target.Sig,
+                    new HArg(0) { Type = obj }) { Type = target.Sig }));
+                entry.Statements.Add(new HBranch(new HCompare(HCompareOp.Ne, Local(),
+                    new HConst(null, obj)) { Type = boolean }, yes, no));
+                flow.Blocks = [entry, yes, no];
+                return flow;
+            }
+            var analysis = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+            var pipeline = new MethodPipeline(analysis);
+            HMethod templateFlow = Flow(callee, new HArg(1) { Type = number });
+            object template = typeof(InlineFolding).GetMethod("MakeFlow", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, [callee, templateFlow]) ?? throw new InvalidOperationException("production MakeFlow rejected the test template");
+            Type listType = typeof(List<>).MakeGenericType(template.GetType());
+            var templates = (System.Collections.IList)Activator.CreateInstance(listType)!;
+            templates.Add(template);
+            int levels = (int)typeof(InlineFolding).GetField("Levels", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            // Seed only the normal template cache. Run still performs member discovery, flow
+            // matching, binding, BeforeEach/Threatens validation, and CFG replacement.
+            for (int level = -1; level <= levels; level++) pipeline.Kept.Templates[(owner, level)] = templates;
+            HMethod site = Flow(caller, Field(mutable));
+            new InlineFolding(pipeline, analysis).Run(site);
+            int folded = 0, queries = 0;
+            foreach (HStmt statement in site.Blocks.SelectMany(b => b.Statements))
+                FinallyFolding.Visit(statement, e =>
+                {
+                    if (e is HCall c && ReferenceEquals(c.Method, callee)) folded++;
+                    if (e is HTypeExpr { Op: HTypeOp.RuntimeIsInst }) queries++;
+                });
+            Check(effectful ? folded == 0 && queries == 1 : folded == 1,
+                "the full Pass retains a mutable field read after the runtime query; its pure twin remains foldable");
+        }
+    }
+
+    private sealed class InlineImage : NativeImage
+    {
+        public override ImageFormat Format => ImageFormat.Elf;
+        internal InlineImage() { Arch = CpuArch.Arm64; Os = TargetOs.Android; PointerSize = 8; }
     }
 
     private static void Check(bool value, string message)
