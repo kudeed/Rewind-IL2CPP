@@ -8,6 +8,25 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class ArrayAllocationRangeProof
 {
+    /// <summary>
+    /// CSEL keeps one of two physical words. Each selected arm must be independently bounded
+    /// or bounded by the very condition choosing that same SSA word. Nothing is evaluated,
+    /// replaced or moved: in particular, a signed lower clamp is not an unsigned upper clamp.
+    /// </summary>
+    internal static bool IsBoundedSelection(Node selection, bool low32, Func<Node, bool> independentlyBounded)
+    {
+        if (!low32 || selection is not { Op: Op.Select, Type: VT.I32, Dead: false, In.Length: 3 } ||
+            selection.In[0] is not { Type: VT.I1, Dead: false } condition ||
+            selection.In[1] is not { Type: VT.I32, Dead: false } yes ||
+            selection.In[2] is not { Type: VT.I32, Dead: false } no ||
+            ReferenceEquals(selection, yes) || ReferenceEquals(selection, no))
+            return false;
+
+        bool Arm(Node value, bool chosen) =>
+            Word(value) is { } word && Proves(condition, chosen, word, 0) || independentlyBounded(value);
+        return Arm(yes, true) && Arm(no, false);
+    }
+
     internal static bool IsBounded(Function function, Cfg cfg, Node call, Node length, bool low32)
     {
         // This extension proves the exact codegen wrapper's uint32 argument. A

@@ -22,6 +22,9 @@ public sealed partial class HirBuilder
         }
         if (value.Op == Op.Trunc && value.Type == VT.I32 && value.In.Length == 1)
             return ProvenArrayAllocationLength(value.In[0], true, depth + 1);
+        if (value.Op == Op.Select)
+            return ArrayAllocationRangeProof.IsBoundedSelection(value, low32,
+                arm => ProvenArrayAllocationLength(arm, low32, depth + 1));
         if (value.Op == Op.And && value.In.Length == 2)
         {
             Node? mask = value.In[0].IsConst ? value.In[0] : value.In[1].IsConst ? value.In[1] : null;
