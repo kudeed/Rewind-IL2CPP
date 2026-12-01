@@ -135,7 +135,7 @@ Options:
 | `-o`, `--out <dir>` | where to write the output (default `./rewind-out`) |
 | `--assembly <name>` | only decompile this assembly; repeat it for more than one |
 | `--no-source` | write the rebuilt assemblies only, skip the C# |
-| `--csharp <version>` | write source for an older C# version, for example `9` for a Unity 2021.2+ project |
+| `--csharp <version>` | write source for an older C# version. Unity's own compiler is C# 9 (Unity 2021.2 and later), so source that is to go back into a Unity project needs `--csharp 9` |
 | `--state-machines` | show iterators and async methods as the classes the compiler made of them, instead of `yield return` and `await` |
 | `--sanitize-names` | in the source, write every name that isn't a legal C# identifier as a legal one, and list them in `name-map.tsv` (see below) |
 | `--signatures <path>` | the signature file or folder to use for recognizing runtime functions, or `none` to use no library at all |
@@ -153,14 +153,18 @@ Running `rewind` with no arguments prints the same list.
 
 | Path | What's in it |
 | --- | --- |
-| `assemblies/` | one .NET assembly per original assembly, with every type, member and attribute, and the method bodies Rewind recovered |
-| `src/<Assembly>/` | C# source, one file per top-level type |
+| `assemblies/` | one .NET assembly per original assembly, with every type, member and attribute, and the method bodies Rewind recovered. Each has the original's name, version and public key (`mscorlib, Version=4.0.0.0, PublicKeyToken=b77a5c561934e089`), so what refers to the original finds it; it is not signed |
+| `src/<Assembly>/` | C# source, one file per top-level type, and `__Rewind.cs` (the markers described below) |
 | `recovery-report.tsv` | every method that wasn't fully recovered, and the reason |
 | `name-map.tsv` | only with `--sanitize-names`: each name that was written differently, and what it was written as |
 
 When Rewind can't fully work out part of a method, it doesn't guess. That part shows up as a call to
 `__Rewind.Opaque<T>("...")` or `__Rewind.Effect("...")`, and the method starts with a `__Rewind.Note("...")`
-that says what's missing. That way the gaps are easy to spot.
+that says what's missing. That way the gaps are easy to spot. Two more markers keep such code C# that
+compiles: `__Rewind.Reference<T>(number)` where a value whose type wasn't found is used as an object, and
+`ref T place = ref __Rewind.Unset<T>.Value` where a `ref` variable gets its place later, on more than one way
+(C# can't declare one without a place). The markers are a small class in each rebuilt assembly, written to
+`__Rewind.cs` with the rest of the source.
 
 Rewind keeps every name exactly as the game's metadata has it. Some of those names can't be written in C#: the
 ones the C# compiler makes up for what it generates (`<>1__state`, `<Count>k__BackingField`), and whatever a
