@@ -138,7 +138,7 @@ Options:
 | `--csharp <version>` | write source for an older C# version, for example `9` for a Unity 2021.2+ project |
 | `--state-machines` | show iterators and async methods as the classes the compiler made of them, instead of `yield return` and `await` |
 | `--sanitize-names` | in the source, write every name that isn't a legal C# identifier as a legal one, and list them in `name-map.tsv` (see below) |
-| `--signatures <path>` | the signature file or folder to use for recognizing runtime functions |
+| `--signatures <path>` | the signature file or folder to use for recognizing runtime functions, or `none` to use no library at all |
 | `--threads <n>` | how many threads recover method bodies (default: one per processor, or the `REWIND_THREADS` environment variable). The output is the same for any number |
 | `--metadata <file>`, `--binary <file>` | use these files instead of searching for them |
 | `--abi <name>` | which Android ABI to use from a package (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) |
@@ -325,6 +325,15 @@ calls to runtime functions the library didn't recognize, and data read from fixe
   tested. Unity 6.5 and later (metadata v104 and up) isn't supported. Mach-O input hasn't been tested either.
 
 ## Supporting another Unity version
+
+Rewind names the runtime functions a game's code calls most without any library: by the API names the binary
+exports, and by the part each function plays in the game's own code (what it is handed, what is done with what
+it returns, what test leads to the call). That is what it falls back on for everything a library doesn't name,
+and with `--signatures none` it uses nothing else. Without any library, 458 of the Windows test project's 516
+bodies come out complete (508 with its library), 466 of the Android one's (502 with), and 89.6% of the real
+Android game's own assembly (95.5% with). On the 25 test builds that have a library, no function was named
+differently from what the library says. A library still gives the best result, because it also names the
+functions that are called too rarely, or in too many forms, to be told by their use.
 
 Rewind works best with a signature library for the exact Unity version a game was built with. It comes with
 libraries for 2020.3.49f1, 2021.3.45f2, 2022.3.62f3, 6000.0.85f2, 6000.2.9f1 and 6000.3.12f1 (Windows x64),
