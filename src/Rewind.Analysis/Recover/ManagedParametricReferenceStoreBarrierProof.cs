@@ -1,0 +1,165 @@
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Model;
+
+namespace Rewind.Analysis.Recover;
+
+/// <summary>
+/// A retained reference store into a generic class whose full instance/base layout
+/// is independent of its open arguments. The existing managed assignment already
+/// performs the GC write. Only its immediately following proved mark-only helper
+/// is consumed; no source evaluation, store, class initialization or exception moves.
+/// </summary>
+internal static class ManagedParametricReferenceStoreBarrierProof
+{
+    internal sealed record ValueShape(HExpr Expression, TypeSig Type, HVar? Variable, int Argument,
+        MethodDef? Method, TypeSig? DeclaringType, TypeSig[] MethodArguments, HExpr? Receiver,
+        HExpr[] Arguments, bool Virtual, TypeSig? Constrained, MethodDef? ReceiverIndependentTarget,
+        object? Constant);
+    internal sealed record Witness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
+        HField Target, HExpr Value, HExpr ValueBinding, HExpr Root, HExpr RootBinding, Node NativeRoot,
+        TypeSig OwnerType, TypeSig FieldType, FieldDef Field, int FieldOffset, HVar? RootVariable,
+        int RootArgument, LayoutCalculator Layouts, SigFactory Sigs, IReadOnlyList<Block> Blocks,
+        MethodAbi? SourceCallAbi, ValueShape Source);
+
+    internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
+        HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
+        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi)
+    {
+        if (rootOffset != 0 || root is not (HArg or HLocal) || root.Type == null ||
+            assignment.Target is not HField { Object: { } receiver, Type: { } type } target ||
+            !ReferenceEquals(receiver, root) || !Same(root.Type, target.DeclaringType) ||
+            store.In.Length != 2 ||
+            !ParametricReferenceFieldLayout.TryField(root.Type, target.Field, type, layouts, sigs, out FieldSlot slot) ||
+            !Shape(assignment.Value, sigs, out ValueShape? source)) return null;
+        var proof = new Witness(store, store.In[0], store.In[1], assignment, target, assignment.Value,
+            valueBinding, root, rootBinding, nativeRoot, root.Type, type, target.Field, slot.Offset,
+            (root as HLocal)?.Variable, (root as HArg)?.Index ?? int.MinValue,
+            layouts, sigs, blocks, sourceCallAbi, source!);
+        return Validate(proof, out _) ? proof : null;
+    }
+
+    internal static bool CanElide(Witness p, Node call, Node? address, HBlock current,
+        bool managedVoid, Func<Node, bool> used)
+    {
+        if (!Validate(p, out Block? block) || address == null ||
+            current.Statements.Count == 0 || !ReferenceEquals(current.Statements[^1], p.Assignment) ||
+            call is not { Dead: false, Type: VT.None } || call.Op is not (Op.Call or Op.TailCall) ||
+            !ReferenceEquals(call.Block, block) ||
+            call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            call.In.Length != 1 || !ReferenceEquals(call.In[0], address) || info.Slots.Count != 1 ||
+            info.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) || call.Op == Op.TailCall && !managedVoid ||
+            !At(address, p.NativeRoot, out long offset) || offset != p.FieldOffset) return false;
+        foreach (Node node in p.Blocks.SelectMany(b => b.Nodes))
+            if (!node.Dead && node.Op == Op.Proj && node.In.Length == 1 &&
+                ReferenceEquals(node.In[0], call) && used(node)) return false;
+        int before = block!.Nodes.IndexOf(p.Store), after = block.Nodes.IndexOf(call);
+        if (before < 0 || after <= before) return false;
+        for (int i = before + 1; i < after; i++)
+            if (!block.Nodes[i].Dead && block.Nodes[i].IsEffect) return false;
+        return true;
+    }
+
+    private static bool Validate(Witness p, out Block? block)
+    {
+        block = null;
+        if (p.Store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2, Block: { } native } ||
+            !p.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
+            !ReferenceEquals(p.Store.In[0], p.Address) || !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
+            p.Address.Type != VT.I64 || p.StoredValue.Type != VT.I64 || p.StoredValue.Dead ||
+            p.StoredValue.Op == Op.Undef || p.NativeRoot.Dead || p.NativeRoot.Type != VT.I64 ||
+            p.NativeRoot.Op is not (Op.Param or Op.Proj or Op.Phi) ||
+            !ReferenceEquals(p.Assignment.Target, p.Target) || !ReferenceEquals(p.Assignment.Value, p.Value) ||
+            p.Assignment.Address != p.Store.Addr || !ReferenceEquals(p.Target.Object, p.Root) ||
+            !ReferenceEquals(p.Target.Field, p.Field) || !Same(p.Target.Type, p.FieldType) ||
+            !Same(p.Target.DeclaringType, p.OwnerType) || !Same(p.Root.Type, p.OwnerType) ||
+            !StableRoot(p.Root) || !StableRoot(p.RootBinding) ||
+            !ReferenceEquals((p.Root as HLocal)?.Variable, p.RootVariable) ||
+            ((p.Root as HArg)?.Index ?? int.MinValue) != p.RootArgument ||
+            !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Root, p.RootBinding) ||
+            !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Value, p.ValueBinding) ||
+            !ParametricReferenceFieldLayout.TryField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs, out FieldSlot slot) ||
+            slot.Offset != p.FieldOffset || !At(p.Address, p.NativeRoot, out long stored) || stored != p.FieldOffset ||
+            !Shape(p.Value, p.Sigs, out ValueShape? shape) || !SameShape(p.Source, shape!) ||
+            !(p.Value is HConst { Value: null } ? p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 } :
+                Same(p.Value.Type, p.FieldType)) || !Producer(p, native)) return false;
+        block = native;
+        return true;
+    }
+
+    private static bool StableRoot(HExpr root) => root switch
+    {
+        HArg => root.Type?.Definition is { IsValueType: false },
+        HLocal local => Same(local.Type, local.Variable.Type) && local.Type?.Definition is { IsValueType: false },
+        _ => false,
+    };
+
+    private static bool Producer(Witness p, Block block)
+    {
+        if (p.Value is HCall)
+        {
+            if (p.StoredValue is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } projection ||
+                projection.In[0] is not { Op: Op.Call, Type: VT.None, Dead: false } producer ||
+                !ReferenceEquals(projection.Block, block) || !ReferenceEquals(producer.Block, block) ||
+                producer.Aux is not CallInfo { Intrinsic: null, NoReturn: false } ||
+                p.SourceCallAbi is not { Known: true, Return: ReturnKind.Integer, ReturnSize: 8,
+                    UsesFullySharedRuntime: false, UsesFullySharedReturnBuffer: false } abi ||
+                !Same(abi.ReturnType, p.Value.Type)) return false;
+            int called = block.Nodes.IndexOf(producer), stored = block.Nodes.IndexOf(p.Store);
+            return called >= 0 && stored > called;
+        }
+        return p.SourceCallAbi == null && (p.Value switch
+        {
+            HArg or HLocal => true,
+            HConst { Value: null } => p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 },
+            HConst { Value: string } => p.StoredValue is { Op: Op.SlotValue, In.Length: 0 },
+            _ => false,
+        });
+    }
+
+    private static bool Shape(HExpr value, SigFactory sigs, out ValueShape? result)
+    {
+        result = null;
+        if (value.Type is not { } type || !ParametricReferenceFieldLayout.Reference(type)) return false;
+        switch (value)
+        {
+            case HArg argument:
+                result = new(value, type, null, argument.Index, null, null, [], null, [], false, null, null, null);
+                return true;
+            case HLocal local when Same(type, local.Variable.Type):
+                result = new(value, type, local.Variable, 0, null, null, [], null, [], false, null, null, null);
+                return true;
+            case HConst constant when constant.Value == null || constant.Value is string &&
+                type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.String }:
+                result = new(value, type, null, 0, null, null, [], null, [], false, null, null, constant.Value);
+                return true;
+            case HCall call when call.Method != null && call.Alternatives.Count == 0:
+            {
+                TypeSig owner = call.DeclaringType ?? call.Method.DeclaringType.Sig;
+                if (!ParametricReferenceFieldLayout.OwnerSignature(owner) ||
+                    !ReferenceEquals(owner.Definition, call.Method.DeclaringType) ||
+                    call.Arguments.Length != call.Method.Parameters.Length ||
+                    call.MethodArguments.Length != call.Method.GenericParameters.Length ||
+                    call.MethodArguments.Any(a => !ParametricReferenceFieldLayout.Signature(a)) ||
+                    !Same(sigs.Substitute(call.Method.ReturnType, owner is GenericInstSig g ? g.Arguments : [],
+                        call.MethodArguments), type)) return false;
+                result = new(value, type, null, 0, call.Method, call.DeclaringType, call.MethodArguments.ToArray(),
+                    call.This, call.Arguments.ToArray(), call.Virtual, call.Constrained,
+                    call.ReceiverIndependentTarget, null);
+                return true;
+            }
+            default: return false;
+        }
+    }
+
+    private static bool SameShape(ValueShape saved, ValueShape current) =>
+        (saved with { MethodArguments = null!, Arguments = null! }) ==
+            (current with { MethodArguments = null!, Arguments = null! }) &&
+        saved.MethodArguments.SequenceEqual(current.MethodArguments) && saved.Arguments.SequenceEqual(current.Arguments);
+
+    private static bool At(Node address, Node root, out long offset) =>
+        ManagedRetainedReferenceStoreBarrierProof.TryAddress(address, out Node actual, out offset) && ReferenceEquals(actual, root);
+    private static bool Same(TypeSig? first, TypeSig? second) =>
+        first != null && second != null && first.Key == second.Key;
+}

@@ -1,6 +1,7 @@
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Binary;
 using Rewind.Model;
 
 namespace Rewind.Analysis.Recover;
@@ -73,7 +74,13 @@ public sealed partial class HirBuilder
             binding = assignment.Value;
         var proof = ManagedRetainedReferenceStoreBarrierProof.Record(store, assignment, binding,
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
-        return proof == null ? null : new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
-            { RetainedReferenceStore = proof };
+        if (proof != null)
+            return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
+                { RetainedReferenceStore = proof };
+        if (_m.Image.Arch != CpuArch.Arm64) return null;
+        var parametric = ManagedParametricReferenceStoreBarrierProof.Record(store, assignment, binding,
+            root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
+        return parametric == null ? null : new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
+            { ParametricReferenceStore = parametric };
     }
 }
