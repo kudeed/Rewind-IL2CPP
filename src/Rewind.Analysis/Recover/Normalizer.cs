@@ -1372,6 +1372,24 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     // ---- implicit checks -----------------------------------------------------------------------------------
 
     /// <summary>Recognizes a block that does nothing but raise one of the exceptions IL raises implicitly.</summary>
+    private static readonly bool NoThrowSideSaves = Environment.GetEnvironmentVariable("REWIND_NO_THROW_SIDE_SAVES") != null;
+
+    /// <summary>
+    /// A register's value as the function was entered with it, put into the function's own stack frame: the
+    /// frame set up on the failing side of a check alone. A function that calls nothing on its usual way needs no
+    /// frame there, and clang then makes one only where the check fails ("stp x29, x30, [sp, #-16]!" before the
+    /// call that raises the exception). No part of the check: nothing reads those slots but the unwinder.
+    /// </summary>
+    private bool SavesRegister(Node store)
+    {
+        if (NoThrowSideSaves || !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0)) return false;
+        Node at = Resolve(store.In[0]);
+        if (at.Op is Op.Add or Op.Sub && Resolve(at.In[1]).IsConst) at = Resolve(at.In[0]);
+        if (!ReferenceEquals(at, sp0)) return false;
+        Node value = Resolve(store.In[1]);
+        return value.Op == Op.Param && !ReferenceEquals(value, sp0);
+    }
+
     private ThrowKind ClassifyThrowBlock(Block b, out Node? first, out Node? second)
     {
         first = second = null;
@@ -1382,7 +1400,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (n.Dead) continue;
             // Saves for exception handlers belong to the throw; where the check goes, the throwing call that
             // takes its place saves the same values.
-            if (n.Op == Op.Store && n.Aux is not HandlerSave) return ThrowKind.None;
+            if (n.Op == Op.Store && n.Aux is not HandlerSave && !SavesRegister(n)) return ThrowKind.None;
             if (n.Op == Op.Call) calls.Add(n);
         }
         if (calls.Count == 1)
