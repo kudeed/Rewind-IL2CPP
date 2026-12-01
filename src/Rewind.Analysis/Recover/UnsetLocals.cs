@@ -54,6 +54,27 @@ internal static class UnsetLocals
         }
         // A method that comes back to its first block has no place "before everything" to write at.
         if (entryIsTarget) return;
+
+        // The other way round: a variable set to zero first thing - before anything names it - holds zero already,
+        // as every local of a method does. IL2CPP declares each local with a zero ("int32_t V_1 = 0;") whether
+        // the method relies on it or not; where every use comes after another assignment anyway, the zero is no
+        // statement of the program ("Resource resource = null;", "int num = 0;" that nothing reads), and it stands
+        // between a state machine's read of its state and the tests of it, which the C# decompiler wants side by
+        // side. Whether a zero is needed is what the flow below tells: these stores are left out of it, and the
+        // ones whose variable turns out to be used unset stay where they are.
+        var zeros = new Dictionary<HStmt, HVar>();
+        if (!NoEntryZeros)
+        {
+            var named = new HashSet<HVar>();
+            foreach (HStmt s in method.Blocks[0].Statements)
+            {
+                // (Also a variable whose address is taken later: taking it names the variable, which counts as a use.)
+                if (s is HAssign { Target: HLocal { Variable: var set }, Value: var value } && !named.Contains(set) &&
+                    IsNothing(value, set.Type) && Nothing(set.Type) != null && index.ContainsKey(set) && !zeros.ContainsValue(set))
+                    zeros[s] = set;
+                FinallyFolding.Visit(s, e => { if (e is HLocal l) named.Add(l.Variable); });
+            }
+        }
         var handlerOf = new Dictionary<int, int>();
         var caught = new HashSet<HVar>();
         foreach (HTryRegion region in method.TryRegions.Values)
@@ -88,6 +109,7 @@ internal static class UnsetLocals
                 switch (s)
                 {
                     case HAssign { Target: HLocal whole } a:
+                        if (zeros.ContainsKey(s)) break; // (as if it were not there: see above)
                         Use(a.Value, set, record);
                         if (index.TryGetValue(whole.Variable, out int n)) set[n >> 6] |= 1UL << (n & 63);
                         break;
@@ -144,6 +166,12 @@ internal static class UnsetLocals
             Array.Copy(into[b], scratch, words);
             Flow(b, scratch, true);
         }
+        // The zeros nothing relies on go; one that is relied on stays, and is the first value of its variable.
+        if (zeros.Count != 0)
+        {
+            method.Blocks[0].Statements.RemoveAll(s => zeros.TryGetValue(s, out HVar? v) && !unset.Contains(v));
+            foreach (HVar v in zeros.Values) unset.Remove(v);
+        }
         if (unset.Count == 0) return;
 
         var first = new List<HStmt>();
@@ -167,6 +195,21 @@ internal static class UnsetLocals
         }
         method.Blocks[0].Statements.InsertRange(at, first);
     }
+
+    private static readonly bool NoEntryZeros = Environment.GetEnvironmentVariable("REWIND_NO_ENTRY_ZEROS") != null;
+
+    /// <summary>Whether a value is what a variable of the type holds before anything is put in it: zero, false, null, default.</summary>
+    private static bool IsNothing(HExpr value, TypeSig type) => value switch
+    {
+        HConst { Value: null } => !type.IsValueType || type is PointerSig,
+        HConst { Value: int i } => i == 0,
+        HConst { Value: long l } => l == 0,
+        HConst { Value: bool b } => !b,
+        HConst { Value: float f } => BitConverter.SingleToInt32Bits(f) == 0,
+        HConst { Value: double d } => BitConverter.DoubleToInt64Bits(d) == 0,
+        HTypeExpr { Op: HTypeOp.Default, Target: var of } => of.Key == type.Key,
+        _ => false,
+    };
 
     /// <summary>What a variable of a type holds before anything is put in it; null for a type that has no such thing to write.</summary>
     private static HExpr? Nothing(TypeSig? type)
