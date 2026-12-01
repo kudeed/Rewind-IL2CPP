@@ -417,6 +417,10 @@ public sealed class MethodPipeline
         }
         CheckShape(fn, "class merges");
         if (Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_CONSTANTS") == null) FoldWidenedConstants(fn);
+        // Preserve division recognition above, then lower any residual high product
+        // before HIR determines single-evaluation temporaries from the final use graph.
+        MultiplyHigh64.Run(fn);
+        CheckShape(fn, "64-bit high multiplication");
         return new LiftedMethod
         {
             Method = method,

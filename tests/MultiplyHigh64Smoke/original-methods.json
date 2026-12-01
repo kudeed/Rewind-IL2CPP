@@ -1,0 +1,364 @@
+{
+  "source_base": "775848db44ae81f39b6557317b3143e0bc8947f9",
+  "input_evidence_path": "/dev/shm/rewind-bus-b20-heavy-a1/export/recovery-evidence.jsonl",
+  "input_evidence_sha256": "d1b3455481e703662d4bba9af62f1993df317d10b6e2578d8b2dd3377ce05134",
+  "observed_originals": 11,
+  "Assembly_CSharp_originals": 5,
+  "repair_credit": 0,
+  "builds": 0,
+  "tests_run": 0,
+  "methods": [
+    {
+      "identity": "Assembly-CSharp:0x06000EEA",
+      "name": "BusJam.Ranking.RankingModel/<SubmitGlobalScoreIfNeededAsync>d__79::MoveNext",
+      "native_range": {
+        "start": "0x22FA9BC",
+        "end": "0x22FB7F4",
+        "mapped_bytes_sha256": "811e0fe58ee929a1faf657abe06e1701f468ff6fab4b06778c65060d8b8f7e4c",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%16823 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%16441 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "Frame value used as data (%16829 Add)",
+        "call to unidentified native function 0x49CF3BC",
+        "Frame value used as data (%16835 Add)",
+        "Klass value used as data (%16446 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (mulhi)",
+        "native operation left in the code (native_0x49CF3BC)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x22fac9c",
+          "word": "9B487EA8",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 21,
+          "Rm": 8
+        },
+        {
+          "pc": "0x22fb224",
+          "word": "9B487EA8",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 21,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Assembly-CSharp:0x0600112C",
+      "name": "BusJam.Life.MoreLivesPopup::GetCountDown",
+      "native_range": {
+        "start": "0x20C4434",
+        "end": "0x20C4578",
+        "mapped_bytes_sha256": "dd379bf4a08408defa1a28452e4f3025f87fb8971b59f025491c42a80bc60702",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x20c44ec",
+          "word": "9B497D09",
+          "operation": "SMULH",
+          "Rd": 9,
+          "Rn": 8,
+          "Rm": 9
+        },
+        {
+          "pc": "0x20c44f0",
+          "word": "9B4A7D08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 8,
+          "Rm": 10
+        },
+        {
+          "pc": "0x20c4518",
+          "word": "9B487EA8",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 21,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002322",
+      "name": "BusJam.Home.ResourceLife::RefreshLife",
+      "native_range": {
+        "start": "0x224B830",
+        "end": "0x224B9B8",
+        "mapped_bytes_sha256": "b504a047708ad73202198d0f3d358d186f8cba5f3e04c933e084a616aa468bbe",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x224b920",
+          "word": "9B497D08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 8,
+          "Rm": 9
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002324",
+      "name": "BusJam.Home.ResourceLife::GetCountDownString",
+      "native_range": {
+        "start": "0x224BE30",
+        "end": "0x224BFB4",
+        "mapped_bytes_sha256": "eb363bb1d61d73e465eb82417e8c72dfecbbba8ea9b43631a223ee9d2ffa02d6",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi_un)",
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x224beac",
+          "word": "9BC97D08",
+          "operation": "UMULH",
+          "Rd": 8,
+          "Rn": 8,
+          "Rm": 9
+        },
+        {
+          "pc": "0x224bf00",
+          "word": "9BC87E68",
+          "operation": "UMULH",
+          "Rd": 8,
+          "Rn": 19,
+          "Rm": 8
+        },
+        {
+          "pc": "0x224bf4c",
+          "word": "9B487E68",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 19,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002326",
+      "name": "BusJam.Home.ResourceLife::GetBuffCountdownString",
+      "native_range": {
+        "start": "0x224BFB4",
+        "end": "0x224C178",
+        "mapped_bytes_sha256": "1ccfa92ec40a5c5630c016f17f466a08693507e2c584cc0690c72a2037715bee",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x224c0ac",
+          "word": "9B4B7EC8",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 22,
+          "Rm": 11
+        },
+        {
+          "pc": "0x224c10c",
+          "word": "9B487EC8",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 22,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Newtonsoft.Json:0x06000248",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::UniversalTicksToJavaScriptTicks",
+      "native_range": {
+        "start": "0x3D42AA8",
+        "end": "0x3D42B24",
+        "mapped_bytes_sha256": "b13a04fe5b20d42b87e90d224f1f25221cdbbc05cc028c8bd5a4c2ea8f2c01c3",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x3d42b10",
+          "word": "9B497D08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 8,
+          "Rm": 9
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Newtonsoft.Json:0x06000259",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::WriteDefaultIsoDate",
+      "native_range": {
+        "start": "0x3D44E88",
+        "end": "0x3D452B4",
+        "mapped_bytes_sha256": "4554f84221eef10c55fff6dce1ebf504402f92ddc7a49c822fce061425a3aea4",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x3d45184",
+          "word": "9B487C08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Newtonsoft.Json:0x0600025D",
+      "name": "Newtonsoft.Json.Utilities.DateTimeUtils::GetDateValues",
+      "native_range": {
+        "start": "0x3D452B4",
+        "end": "0x3D454E4",
+        "mapped_bytes_sha256": "feed976ef6d7a9e7f1889bfdbe5570bc6fbd192d24f65e48390741cb47bc51a7",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x3d4533c",
+          "word": "9B487C08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "SolitarySpark.Saver:0x06000142",
+      "name": "SolitarySpark.Saver.SaverTransactionStorage::ReadJournal",
+      "native_range": {
+        "start": "0x3F768E8",
+        "end": "0x3F77344",
+        "mapped_bytes_sha256": "993043619c95d1e72323157d1d79104924735adb18522b6b8945b20ec78af507",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "load: indexed static access",
+        "load: address with several index terms",
+        "Klass value used as data (%16766 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (mulhi)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x3f76b40",
+          "word": "9B487C08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Foundation.UDB.Runtime:0x06000113",
+      "name": "UDB.Box.LegacyMemoryDump::DrawGUI",
+      "native_range": {
+        "start": "0x248AB50",
+        "end": "0x248B0A8",
+        "mapped_bytes_sha256": "e9e5c7c95bf0485fae8ab3c037411f7af2ed09d656bab5bda343ddf93a6e604d",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x248ac90",
+          "word": "9B487C08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    },
+    {
+      "identity": "Foundation.UDB.Runtime:0x06000130",
+      "name": "UDB.Box.MemoryDump::DrawGUI",
+      "native_range": {
+        "start": "0x248D888",
+        "end": "0x248E058",
+        "mapped_bytes_sha256": "7ee78b1f21cf439e0c4319dfe5dc2dedd45466ec14ef226c7722f8b08d3b8b38",
+        "source": "native_function_table"
+      },
+      "remaining_baseline_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%14188 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (mulhi)"
+      ],
+      "original_multiply_high_instructions": [
+        {
+          "pc": "0x248db6c",
+          "word": "9B487C08",
+          "operation": "SMULH",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 8
+        }
+      ],
+      "source_change_unverified": true
+    }
+  ]
+}
