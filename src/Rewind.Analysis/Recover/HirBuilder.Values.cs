@@ -625,6 +625,22 @@ public sealed partial class HirBuilder
         return covered == size ? result : null;
     }
 
+    private static readonly bool NoStructLeafCompares = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_LEAF_COMPARES") != null;
+
+    /// <summary>
+    /// The one field a struct value consists of (through structs of one field inside it), where its bits are that
+    /// field's: an integer, bool, char, enum, pointer or reference that fills the struct. Null otherwise.
+    /// </summary>
+    private HExpr? OnlyLeaf(HExpr value)
+    {
+        var (size, _, known) = _p.Layouts.SizeOf(value.Type!);
+        if (!known || size is not (1 or 2 or 4 or 8)) return null;
+        if (StructLeaves(value, value.Type!, 0, size) is not [{ Offset: 0 } one] || one.Size != size) return null;
+        TypeSig? type = one.Value.Type;
+        bool whole = IsReference(type) || type is PointerSig || (!IsFloat(type) && !IsStructType(type) && BitsOf(type) == 8 * size);
+        return whole ? one.Value : null;
+    }
+
     private Sem CompareSem(Node n)
     {
         HCompareOp op = n.Op switch
@@ -683,7 +699,12 @@ public sealed partial class HirBuilder
                 : IsStructType(right.Type) && Nothing(left) ? FieldwiseCompare(right, null, n.Op == Op.CmpEq)
                 : null;
             if (fieldwise != null) return new SVal(fieldwise);
-            Problem($"{(IsStructType(left.Type) ? left : right).Type!.DisplayName} used as a number");
+            // A struct that is one field, against a value that is no struct ("other.m_Mode == this" inside the
+            // struct, "this" being the four bytes of its one field): that field against the value.
+            HExpr? leaf = NoStructLeafCompares || IsStructType(left.Type) == IsStructType(right.Type) ? null : OnlyLeaf(IsStructType(left.Type) ? left : right);
+            if (leaf != null && IsStructType(left.Type)) left = leaf;
+            else if (leaf != null) right = leaf;
+            else Problem($"{(IsStructType(left.Type) ? left : right).Type!.DisplayName} used as a number");
         }
 
         // Comparing a reference with the constant 0 is a null test.
