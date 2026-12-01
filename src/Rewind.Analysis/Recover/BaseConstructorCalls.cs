@@ -27,6 +27,9 @@ internal static class BaseConstructorCalls
 
     public const string Missing = "base constructor call not recovered";
     public const string Defaulted = "arguments a base constructor never reads are given default values";
+    /// <summary>How the note on a method whose body IL2CPP removed begins (HirBuilder writes it).</summary>
+    public const string Stripped = "this method throws NotSupportedException when called";
+    private static readonly bool NoStrippedConstructors = Environment.GetEnvironmentVariable("REWIND_NO_STRIPPED_CONSTRUCTORS") != null;
 
     public static void Run(HMethod method, MethodPipeline pipeline, ProgramAnalysis program)
     {
@@ -58,6 +61,9 @@ internal static class BaseConstructorCalls
             if (Trace) Console.Error.WriteLine($"[base-ctor] {ctor.FullName}: {empty.FullName} called");
             return;
         }
+        // A constructor IL2CPP removed the body of (all that is left throws NotSupportedException) never ran a
+        // base constructor in this build, and none is missing from it: it stays as it is.
+        if (!NoStrippedConstructors && method.Notes.Any(n => n.StartsWith(Stripped, StringComparison.Ordinal))) return;
         if (Trace) Console.Error.WriteLine($"[base-ctor] {ctor.FullName}: {baseType.FullName} not recovered");
         string problem = $"{Missing} ({baseType.Name})";
         if (method.Problems.Count < 64) method.Problems.Add(problem);
@@ -240,6 +246,11 @@ internal static class BaseConstructorCalls
                     continue;
                 }
                 if (IsEmptyConstructorCall(wanted, candidate, pipeline, program, 0)) continue;
+                // A field the base constructor sets and the constructor sets again before anything reads it
+                // ("HResult = E_INVALIDARG" in the base, "HResult = E_POINTER" right after): the compiler left
+                // the first store out of the pasted-in statements.
+                if (!NoOverwrittenStores && wanted is HAssign { Target: HField { Object: HArg { Index: < 0 }, Field: var field }, Value: var first } &&
+                    HirBuilder.IsPure(first) && SetAgain(entry, i, field)) continue;
                 ok = false;
                 break;
             }
@@ -273,6 +284,22 @@ internal static class BaseConstructorCalls
             return (matched, arguments);
         }
         return null;
+    }
+
+    private static readonly bool NoOverwrittenStores = Environment.GetEnvironmentVariable("REWIND_NO_OVERWRITTEN_BASE_STORES") != null;
+
+    /// <summary>Whether, from <paramref name="at"/> on, the object's field is stored to before anything but plain stores of other fields happens.</summary>
+    private static bool SetAgain(List<HStmt> entry, int at, FieldDef field)
+    {
+        for (int k = at; k < entry.Count; k++)
+        {
+            if (entry[k] is not HAssign { Target: HField { Object: HArg { Index: < 0 }, Field: var set }, Value: var value } || !HirBuilder.IsPure(value)) return false;
+            bool reads = false;
+            FinallyFolding.Visit(value, e => reads |= e is HField { Field: var read } && ReferenceEquals(read, field));
+            if (reads) return false;
+            if (ReferenceEquals(set, field)) return true;
+        }
+        return false;
     }
 
     private static bool ChangedArgument(List<HStmt> entry, List<int> matched, HExpr argument)
