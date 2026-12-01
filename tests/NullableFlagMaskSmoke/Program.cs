@@ -25,6 +25,8 @@ foreach (bool reverse in new[] { false, true })
     Node source = new() { Op = Op.Param, Type = VT.I64 };
     Node input = width == VT.I32 ? new() { Op = Op.Trunc, Type = width, In = [source] } : source;
     Require(NullableFlagMask.Carrier(Mask(input, width, reverse: reverse)) == source, "Lost exact low-byte source.");
+    Require(NullableFlagMask.Carrier(Mask(input, width, reverse: reverse), _ => false) == input,
+        "Crossed a scheduled snapshot instead of reading its saved value.");
     Require(NullableFlagMask.Carrier(Mask(input, width, 1, reverse)) == null, "A bit test is not a byte read.");
     Require(NullableFlagMask.Carrier(Mask(input, width, 65535, reverse)) == null, "Payload/padding admitted.");
 }

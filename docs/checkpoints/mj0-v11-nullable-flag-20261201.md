@@ -15,6 +15,7 @@ Core originals include `Guide_CarRule_GateQueue.IsGateQueueVehicle` (`0x06000407
 ## Proof boundaries
 
 * Accept only a 32- or 64-bit And with a complete `0xff` mask. Operand order is irrelevant. Pure Trunc/ZExt/SExt nodes may be crossed only when both widths retain all eight low bits and their declared width relation is valid. Cycles, malformed metadata, one-bit narrowing and masks selecting other bits are rejected.
+* Scheduled conversion temporaries are snapshot boundaries. Carrier tracing stops at them and uses their saved semantic value; it never walks back to a field/call that may precede later effects. A saved scalar or unresolved struct_bits value still fails the declared aggregate gate.
 * The semantic producer must retain its declared closed value type, checked from the actual argument signature, local storage, field or call return. An annotation cannot turn a scalar or byref into a nullable carrier.
 * Accept only the known eight-byte closed `mscorlib:System.Nullable<T>` layout: Boolean hasValue at byte 0, four-byte value at byte 4, exact field membership/substitution and no overlap. The payload is Int32, UInt32, Single or a 32-bit enum. Payload/padding bits are not synthesized or inspected.
 * Emit a public instance HasValue getter only when metadata identifies that exact property and **every compiled matching closed instance** is exactly `ldrb w0,[x0]; ret`. No effectful, throwing, virtual or foreign getter is admitted.

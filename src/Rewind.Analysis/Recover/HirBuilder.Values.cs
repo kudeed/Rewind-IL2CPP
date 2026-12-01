@@ -375,7 +375,7 @@ public sealed partial class HirBuilder
         // trunc(Nullable<T>) as a number first would manufacture a struct_bits gap.
         // Only the complete low byte is selected; no payload or padding is read.
         if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 &&
-            NullableFlagMask.Carrier(n) is { } carrier &&
+            NullableFlagMask.Carrier(n, conversion => !_materialize.Contains(conversion)) is { } carrier &&
             Eval(carrier) is SVal { Expr: { } optional } &&
             NullableFlagValue(optional) is { } flag)
             return new SVal(n.Type == VT.I64

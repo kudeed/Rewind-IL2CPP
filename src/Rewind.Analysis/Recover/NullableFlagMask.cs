@@ -16,7 +16,7 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class NullableFlagMask
 {
-    internal static Node? Carrier(Node mask)
+    internal static Node? Carrier(Node mask, Func<Node, bool>? maySkip = null)
     {
         if (mask.Dead || mask.Op != Op.And || mask.Type is not (VT.I32 or VT.I64) ||
             mask.Aux != null || mask.Imm != 0 || mask.In.Length != 2 ||
@@ -32,6 +32,11 @@ internal static class NullableFlagMask
             if (value.Dead || !seen.Add(value) ||
                 value.Type is not (VT.I8 or VT.I16 or VT.I32 or VT.I64)) return null;
             if (value.Op is not (Op.Trunc or Op.ZExt or Op.SExt)) return value;
+            // A scheduled temporary is a snapshot boundary. Its original input
+            // may have been a field/call before another effect; never reread that
+            // input instead of the saved value. The caller can still use this
+            // node if its saved semantic value is the complete typed aggregate.
+            if (maySkip != null && !maySkip(value)) return value;
             if (value.Aux != null || value.Imm != 0 || value.In.Length != 1 ||
                 value.In[0].Type is not (VT.I8 or VT.I16 or VT.I32 or VT.I64)) return null;
             int from = value.In[0].Type.Bits(), to = value.Type.Bits();
