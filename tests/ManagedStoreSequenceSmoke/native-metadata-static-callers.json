@@ -1,0 +1,679 @@
+{
+  "schema": "mj0-v11-metadata-static-one-method-evidence-v1",
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "architecture": "Android ARM64",
+    "unity": "2022.3.62f2c1"
+  },
+  "original_input_pins_reused_from_verified_extraction": [
+    {
+      "role": "native",
+      "target": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "bytes": 83363552,
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6"
+    },
+    {
+      "role": "metadata",
+      "target": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "bytes": 12193928,
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    }
+  ],
+  "input_pin_observation": "Existing full input hashes reused; only the selected native range and current B20 DLL hash were freshly checked.",
+  "inputs": {
+    "extraction_receipt": {
+      "path": "/data/projects/bus-fever/inputs/extraction-receipt.json",
+      "size": 3802,
+      "sha256": "1cfa706e27503fae0deb7310b2c94dd4e54b0d846acbabd462cfb53ad84fc7b6"
+    },
+    "prior_stage2_receipt": {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-arithmetic/parametric-reference-static-v1.json",
+      "size": 1448395,
+      "sha256": "1bb0f9e5defab6339f3c78d71345f82b9630b72f5e9b6a265366d9eaa81d3d28"
+    },
+    "policy": {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/static-dfs-v11.policy-tasks.jsonl.gz",
+      "size": 542596,
+      "sha256": "8372a54706f64db3ce829f74089d913be9d0e9b5c2b1da94ebe5f9543313f4de"
+    },
+    "census_pin_reused": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/structural/candidate-census.jsonl",
+      "size": 54018269,
+      "sha256": "32cfa1f01d7db345487352118efcf294f790354ab44e98173a43922a956f6ec5"
+    },
+    "assembly": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/assemblies/Assembly-CSharp.dll",
+      "size": 4235264,
+      "sha256": "2978182ac98093993dab23985f006243f4df5b9b4791741aabf568c685efc5b3"
+    },
+    "cli_reader": {
+      "path": "/data/projects/bus-fever/continuation-v11/tools/bounded_cli_metadata_v1_c1.py",
+      "size": 26531,
+      "sha256": "668bf677b6a5d6f63152cae41b984b669ae64022139389b3e4b17933172b0864"
+    },
+    "existing_cil_reader": {
+      "path": "/data/projects/bus-fever/continuation-v11/tools/project_registered_assembly_identity_v11.py",
+      "size": 45989,
+      "sha256": "929d6d870fc2fd072a08a12d38f1a22bbe1a5fe6d53a09bb98b6c36ce25bce91"
+    },
+    "native_reader": {
+      "path": "/data/projects/rewind-v11-arithmetic/tools/native_disasm.py",
+      "size": 3894,
+      "sha256": "6de2726c3bbe51fb20a2de089a6ce9e662aea3bc5161c4237b8379e13dd7de24"
+    }
+  },
+  "original": {
+    "id": "Assembly-CSharp:0x06001EAC",
+    "method_index": 19399,
+    "policy": {
+      "kind": "task",
+      "original_id": "Assembly-CSharp:0x06001EAC",
+      "emitted_id": "Assembly-CSharp:0x06001EAC",
+      "method": "BusJam.Common.ModelBase`1::get_Get",
+      "current_status": "gaps",
+      "state": "diagnostic-pending",
+      "policy_group": "primary_game_candidate",
+      "reachability": "direct",
+      "action": "recover_diagnostic_on_direct_reference_path",
+      "next_candidate_rank": 1,
+      "current_native_range": {
+        "start": "0x2B1961C",
+        "end": "0x2B19714",
+        "mapped_bytes_sha256": "d4a1ba394ac450ca5be49ab5f5c011a9d0fadefae07ee5b620d1184a47a00978",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "runtime helper WriteBarrier not translated",
+        "Statics value used as data (%1240 Load)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (statics)"
+      ],
+      "old_ledger": {
+        "old_state": "pending",
+        "old_priority": 973,
+        "old_owner_family": "game_other_open",
+        "old_scope": "primary_game_candidate",
+        "old_claims": [],
+        "historical_whole_method_accepted": false
+      },
+      "claimed_by_this_generation": false,
+      "recovery_run_by_this_generation": false,
+      "whole_method_verified": false,
+      "parent": {
+        "root_group": "script:02",
+        "parent": "Assembly-CSharp:0x060005B3",
+        "edge": 11296,
+        "depth": 1,
+        "root_method": "Assembly-CSharp:0x060005B3"
+      },
+      "target_only_prior_candidate_rank": 1,
+      "policy_safe_direct_reached": true,
+      "policy_parent": {
+        "parent": "Assembly-CSharp:0x060005B3",
+        "edge": 11296,
+        "depth": 1,
+        "root_method": "Assembly-CSharp:0x060005B3",
+        "root_group": "script:02"
+      },
+      "direct_reference_path_without_deferred_sdk": [
+        {
+          "method": "Assembly-CSharp:0x060005B3",
+          "original_id": "Assembly-CSharp:0x060005B3",
+          "incoming_edge": null
+        },
+        {
+          "method": "Assembly-CSharp:0x06001EAC",
+          "original_id": "Assembly-CSharp:0x06001EAC",
+          "incoming_edge": 11296
+        }
+      ]
+    },
+    "census": {
+      "record_type": "method",
+      "assembly": "Assembly-CSharp",
+      "emitted_token": "0x06001EAC",
+      "identity": {
+        "full_name": "T BusJam.Common.ModelBase`1::get_Get()",
+        "declaring_type": "BusJam.Common.ModelBase`1",
+        "method_name": "get_Get",
+        "return_type": "T",
+        "parameter_types": [],
+        "parameter_scopes": [],
+        "is_static": true,
+        "is_virtual": false,
+        "is_abstract": false,
+        "attributes": 2198,
+        "impl_attributes": 0,
+        "generic_parameters": [],
+        "type_generic_parameters": [
+          {
+            "name": "T",
+            "index": 0,
+            "attributes": 0,
+            "constraints": [
+              "BusJam.Common.ModelBase`1<T>@Assembly-CSharp.dll"
+            ]
+          }
+        ]
+      },
+      "identity_sha256": "a462e7d6ecac0530f9c986cc66562933fad7b168b6d06fcc00b1be1d07fa629d",
+      "has_body": true,
+      "body_sha256": "630f9a7f70d42fc5b676c7c83dd851598ad770831c87edace8c69fd13a53d6b3",
+      "instruction_count": 21,
+      "active_instructions": 18,
+      "throw_instructions": 0,
+      "return_instructions": 1,
+      "small_unconditional_throw_body": false,
+      "trivial_return_body": false,
+      "markers": [
+        {
+          "kind": "Note",
+          "method": "System.Void __Rewind::Note(System.String)",
+          "index": 1,
+          "message": "4 part(s) of this method were not recovered: runtime helper WriteBarrier not translated; Statics value used as data (%1240 Load); native operation left in the code (WriteBarrier); native operation left in the code (statics)",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Note(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 14,
+          "message": "__statics()",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Effect",
+          "method": "System.Void __Rewind::Effect(System.String)",
+          "index": 17,
+          "message": "__WriteBarrier(__statics())",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Effect(System.String)@Assembly-CSharp.dll"
+        }
+      ]
+    },
+    "native": {
+      "start": 45192732,
+      "end": 45192980,
+      "bytes_hex": "fe0f1ef8f44f01a9f30300aa001040f908d44439480000374dced097086040f9000940f908d444394800003748ced097085c40f9080140f9480400b5601240f908d444394800003741ced097086040f9000d40f9e308f197681240f9f40300aa09d5443989000037e00308aa38ced097e80300aa086140f9000940f908d444394800003732ced097085c40f9140100f9601240f908d44439480000372cced097086040f9000940f908d444394800003727ced097005c40f9e10314aa0850d097601240f908d444394800003720ced097086040f9000940f908d44439480000371bced097085c40f9f44f41a9000140f9fe0742f8c0035fd6",
+      "sha256": "d4a1ba394ac450ca5be49ab5f5c011a9d0fadefae07ee5b620d1184a47a00978",
+      "instructions": [
+        {
+          "pc": "0x2b1961c",
+          "bytes": "fe0f1ef8",
+          "op": "str",
+          "operands": "x30, [sp, #-0x20]!"
+        },
+        {
+          "pc": "0x2b19620",
+          "bytes": "f44f01a9",
+          "op": "stp",
+          "operands": "x20, x19, [sp, #0x10]"
+        },
+        {
+          "pc": "0x2b19624",
+          "bytes": "f30300aa",
+          "op": "mov",
+          "operands": "x19, x0"
+        },
+        {
+          "pc": "0x2b19628",
+          "bytes": "001040f9",
+          "op": "ldr",
+          "operands": "x0, [x0, #0x20]"
+        },
+        {
+          "pc": "0x2b1962c",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b19630",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b19638"
+        },
+        {
+          "pc": "0x2b19634",
+          "bytes": "4dced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b19638",
+          "bytes": "086040f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xc0]"
+        },
+        {
+          "pc": "0x2b1963c",
+          "bytes": "000940f9",
+          "op": "ldr",
+          "operands": "x0, [x8, #0x10]"
+        },
+        {
+          "pc": "0x2b19640",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b19644",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b1964c"
+        },
+        {
+          "pc": "0x2b19648",
+          "bytes": "48ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b1964c",
+          "bytes": "085c40f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xb8]"
+        },
+        {
+          "pc": "0x2b19650",
+          "bytes": "080140f9",
+          "op": "ldr",
+          "operands": "x8, [x8]"
+        },
+        {
+          "pc": "0x2b19654",
+          "bytes": "480400b5",
+          "op": "cbnz",
+          "operands": "x8, #0x2b196dc"
+        },
+        {
+          "pc": "0x2b19658",
+          "bytes": "601240f9",
+          "op": "ldr",
+          "operands": "x0, [x19, #0x20]"
+        },
+        {
+          "pc": "0x2b1965c",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b19660",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b19668"
+        },
+        {
+          "pc": "0x2b19664",
+          "bytes": "41ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b19668",
+          "bytes": "086040f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xc0]"
+        },
+        {
+          "pc": "0x2b1966c",
+          "bytes": "000d40f9",
+          "op": "ldr",
+          "operands": "x0, [x8, #0x18]"
+        },
+        {
+          "pc": "0x2b19670",
+          "bytes": "e308f197",
+          "op": "bl",
+          "operands": "#0x275b9fc"
+        },
+        {
+          "pc": "0x2b19674",
+          "bytes": "681240f9",
+          "op": "ldr",
+          "operands": "x8, [x19, #0x20]"
+        },
+        {
+          "pc": "0x2b19678",
+          "bytes": "f40300aa",
+          "op": "mov",
+          "operands": "x20, x0"
+        },
+        {
+          "pc": "0x2b1967c",
+          "bytes": "09d54439",
+          "op": "ldrb",
+          "operands": "w9, [x8, #0x135]"
+        },
+        {
+          "pc": "0x2b19680",
+          "bytes": "89000037",
+          "op": "tbnz",
+          "operands": "w9, #0, #0x2b19690"
+        },
+        {
+          "pc": "0x2b19684",
+          "bytes": "e00308aa",
+          "op": "mov",
+          "operands": "x0, x8"
+        },
+        {
+          "pc": "0x2b19688",
+          "bytes": "38ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b1968c",
+          "bytes": "e80300aa",
+          "op": "mov",
+          "operands": "x8, x0"
+        },
+        {
+          "pc": "0x2b19690",
+          "bytes": "086140f9",
+          "op": "ldr",
+          "operands": "x8, [x8, #0xc0]"
+        },
+        {
+          "pc": "0x2b19694",
+          "bytes": "000940f9",
+          "op": "ldr",
+          "operands": "x0, [x8, #0x10]"
+        },
+        {
+          "pc": "0x2b19698",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b1969c",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b196a4"
+        },
+        {
+          "pc": "0x2b196a0",
+          "bytes": "32ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b196a4",
+          "bytes": "085c40f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xb8]"
+        },
+        {
+          "pc": "0x2b196a8",
+          "bytes": "140100f9",
+          "op": "str",
+          "operands": "x20, [x8]"
+        },
+        {
+          "pc": "0x2b196ac",
+          "bytes": "601240f9",
+          "op": "ldr",
+          "operands": "x0, [x19, #0x20]"
+        },
+        {
+          "pc": "0x2b196b0",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b196b4",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b196bc"
+        },
+        {
+          "pc": "0x2b196b8",
+          "bytes": "2cced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b196bc",
+          "bytes": "086040f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xc0]"
+        },
+        {
+          "pc": "0x2b196c0",
+          "bytes": "000940f9",
+          "op": "ldr",
+          "operands": "x0, [x8, #0x10]"
+        },
+        {
+          "pc": "0x2b196c4",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b196c8",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b196d0"
+        },
+        {
+          "pc": "0x2b196cc",
+          "bytes": "27ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b196d0",
+          "bytes": "005c40f9",
+          "op": "ldr",
+          "operands": "x0, [x0, #0xb8]"
+        },
+        {
+          "pc": "0x2b196d4",
+          "bytes": "e10314aa",
+          "op": "mov",
+          "operands": "x1, x20"
+        },
+        {
+          "pc": "0x2b196d8",
+          "bytes": "0850d097",
+          "op": "bl",
+          "operands": "#0x1f2d6f8"
+        },
+        {
+          "pc": "0x2b196dc",
+          "bytes": "601240f9",
+          "op": "ldr",
+          "operands": "x0, [x19, #0x20]"
+        },
+        {
+          "pc": "0x2b196e0",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b196e4",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b196ec"
+        },
+        {
+          "pc": "0x2b196e8",
+          "bytes": "20ced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b196ec",
+          "bytes": "086040f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xc0]"
+        },
+        {
+          "pc": "0x2b196f0",
+          "bytes": "000940f9",
+          "op": "ldr",
+          "operands": "x0, [x8, #0x10]"
+        },
+        {
+          "pc": "0x2b196f4",
+          "bytes": "08d44439",
+          "op": "ldrb",
+          "operands": "w8, [x0, #0x135]"
+        },
+        {
+          "pc": "0x2b196f8",
+          "bytes": "48000037",
+          "op": "tbnz",
+          "operands": "w8, #0, #0x2b19700"
+        },
+        {
+          "pc": "0x2b196fc",
+          "bytes": "1bced097",
+          "op": "bl",
+          "operands": "#0x1f4cf68"
+        },
+        {
+          "pc": "0x2b19700",
+          "bytes": "085c40f9",
+          "op": "ldr",
+          "operands": "x8, [x0, #0xb8]"
+        },
+        {
+          "pc": "0x2b19704",
+          "bytes": "f44f41a9",
+          "op": "ldp",
+          "operands": "x20, x19, [sp, #0x10]"
+        },
+        {
+          "pc": "0x2b19708",
+          "bytes": "000140f9",
+          "op": "ldr",
+          "operands": "x0, [x8]"
+        },
+        {
+          "pc": "0x2b1970c",
+          "bytes": "fe0742f8",
+          "op": "ldr",
+          "operands": "x30, [sp], #0x20"
+        },
+        {
+          "pc": "0x2b19710",
+          "bytes": "c0035fd6",
+          "op": "ret",
+          "operands": ""
+        }
+      ]
+    },
+    "existing_cil": {
+      "bytes_hex": "7246970b702875230006007ef80f000a8cc701001b14fe0116fe012d200028fb04002b80f80f000a72dc4d0170280200002b2672f44d01702874230006007ef80f000a2a",
+      "sha256": "ac63118ad651d6d9c11c8f769a309da2f2152d0bf5a47d1db47a753e4413a9a2",
+      "retained_call": "0x2B0004FB",
+      "retained_static_store": "0x0A000FF8",
+      "field": {
+        "token": "0x04001E7B",
+        "declaring_type_token": "0x02000662",
+        "declaration_index": 1,
+        "name": "s_instance",
+        "flags": 17,
+        "signature_hex": "061300",
+        "signature": {
+          "kind": "type_parameter",
+          "position": 0
+        },
+        "evidence": {
+          "file": {
+            "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/assemblies/Assembly-CSharp.dll",
+            "size": 4235264,
+            "sha256": "2978182ac98093993dab23985f006243f4df5b9b4791741aabf568c685efc5b3"
+          },
+          "token": "0x04001E7B",
+          "table_stream_offset": 118496,
+          "row_size": 10,
+          "raw_row_sha256": "7f70f455d1247cb9be9c038e7f9d493789293e030e921c1499b9a066b3fbee52"
+        }
+      },
+      "exact_static_owner_typespec": {
+        "token": "0x1B0003C1",
+        "signature_hex": "15129988011300",
+        "signature": {
+          "kind": "generic_instance",
+          "value_type": false,
+          "definition_token": "0x02000662",
+          "arguments": [
+            {
+              "kind": "type_parameter",
+              "position": 0
+            }
+          ]
+        },
+        "evidence": {
+          "file": {
+            "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/assemblies/Assembly-CSharp.dll",
+            "size": 4235264,
+            "sha256": "2978182ac98093993dab23985f006243f4df5b9b4791741aabf568c685efc5b3"
+          },
+          "token": "0x1B0003C1",
+          "table_stream_offset": 515552,
+          "row_size": 4,
+          "raw_row_sha256": "9bbbf8a4e95fa1bcaac9f2e1d1089f2cc150e11c0a1a34565dc2e9efbe4adee4"
+        }
+      },
+      "unresolved_markers_unchanged": [
+        {
+          "kind": "Note",
+          "method": "System.Void __Rewind::Note(System.String)",
+          "index": 1,
+          "message": "4 part(s) of this method were not recovered: runtime helper WriteBarrier not translated; Statics value used as data (%1240 Load); native operation left in the code (WriteBarrier); native operation left in the code (statics)",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Note(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 14,
+          "message": "__statics()",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Effect",
+          "method": "System.Void __Rewind::Effect(System.String)",
+          "index": 17,
+          "message": "__WriteBarrier(__statics())",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Effect(System.String)@Assembly-CSharp.dll"
+        }
+      ]
+    },
+    "recovery_native_binding": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+      "assembly": "Assembly-CSharp",
+      "token": "0x6001EAC",
+      "method_index": 19399,
+      "native_range": {
+        "start": "0x2B1961C",
+        "end": "0x2B19714",
+        "mapped_bytes_sha256": "d4a1ba394ac450ca5be49ab5f5c011a9d0fadefae07ee5b620d1184a47a00978",
+        "source": "native_function_table"
+      }
+    }
+  },
+  "interpretation": "The B20 store already exists. A new proof may consume only the mark-only barrier after exact immutable metadata reloads; no live initializer, branch, ordinary read/store or physical return may be hidden.",
+  "source_rule_executed": false,
+  "Rewind_model_loaded": false,
+  "CLR_loaded": false,
+  "build_test_export_editor": false,
+  "new_rule_matches_verified": 0,
+  "whole_methods_verified": 0,
+  "repair_credit": 0
+}

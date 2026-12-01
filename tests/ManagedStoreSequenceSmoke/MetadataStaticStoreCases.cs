@@ -1,8 +1,12 @@
+using System.Buffers.Binary;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Analysis;
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
@@ -21,6 +25,7 @@ internal static class MetadataStaticStoreCases
     {
         int checks = 0;
         void Check(bool value, string label) { if (!value) throw new InvalidOperationException(label); checks++; }
+        NativeEvidence(Check);
         var positive = new MetadataStaticStoreFixture();
         Check(!positive.FactoryAbi.Known, "the actual bare-T ABI uncertainty is represented by the fixture");
         Node[] nodes = positive.Block.Nodes.ToArray(); HStmt[] statements = positive.Hir.Statements.ToArray();
@@ -79,6 +84,16 @@ internal static class MetadataStaticStoreCases
             f.Semantics[f.Projection] = new SVal(new HOpaque("later_unknown") { Type = f.Data.Parameter }));
         Reject("the stored source projection cannot be reassigned to another physical producer", f =>
             f.Projection.In = [new Node { Op = Op.Call, Type = VT.None, Block = f.Block }]);
+        Reject("native producer target cannot drift behind the retained ChosenCalls binding", f =>
+            ((CallInfo)f.Projection.In[0].Aux!).Target = 0x8000);
+        Reject("native producer direct/indirect convention is frozen", f =>
+            ((CallInfo)f.Projection.In[0].Aux!).Indirect = true);
+        Reject("native producer input slots cannot drift in place", f =>
+            ((CallInfo)f.Projection.In[0].Aux!).Slots[0] = new(ArgSlotKind.IntReg, 1));
+        Reject("native producer input identity is frozen", f =>
+            f.Projection.In[0].In = [new Node { Op = Op.Const, Type = VT.I64, Imm = 0x7000 }]);
+        Reject("native producer dependency value is frozen, not only its SSA object", f =>
+            f.Projection.In[0].In[0].Imm = 0x7008);
         Reject("changed source generic arguments invalidate the retained invocation", f =>
             f.Source.MethodArguments = [f.Data.Text]);
         Reject("a metadata-looking load cannot cross a still-live initializer", f =>
@@ -110,6 +125,33 @@ internal static class MetadataStaticStoreCases
         CheckVariablePrefix(Check);
         CheckEmitted(positive, Check);
         Console.WriteLine($"METADATA_STATIC_STORE_SMOKE_PASS checks={checks}");
+    }
+
+    private static void NativeEvidence(Action<bool, string> check)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-metadata-static-callers.json")));
+        JsonElement original = document.RootElement.GetProperty("original");
+        JsonElement native = original.GetProperty("native");
+        byte[] code = Convert.FromHexString(native.GetProperty("bytes_hex").GetString()!);
+        ulong start = native.GetProperty("start").GetUInt64();
+        check(start == 0x2B1961C && code.Length == 248 &&
+            Convert.ToHexString(SHA256.HashData(code)).ToLowerInvariant() == "d4a1ba394ac450ca5be49ab5f5c011a9d0fadefae07ee5b620d1184a47a00978",
+            "original Android ModelBase.get_Get complete function bytes remain pinned");
+        A64Instruction Decode(ulong pc) => A64Decoder.Decode(BinaryPrimitives.ReadUInt32LittleEndian(code.AsSpan(checked((int)(pc - start)))), pc);
+        foreach (var row in new (ulong Pc, int Rd, int Rn, long Offset)[]
+        {
+            (0x2B19674, 8, 19, 32), (0x2B19690, 8, 8, 192), (0x2B19694, 0, 8, 16), (0x2B196A4, 8, 0, 184),
+            (0x2B196AC, 0, 19, 32), (0x2B196BC, 8, 0, 192), (0x2B196C0, 0, 8, 16), (0x2B196D0, 0, 0, 184),
+        })
+        {
+            A64Instruction load = Decode(row.Pc);
+            check(load.Op == A64Op.Ldr && load.Size == 8 && load.Rd == row.Rd && load.Rn == row.Rn && load.Imm == row.Offset,
+                "native metadata load role at " + row.Pc.ToString("X"));
+        }
+        check(Decode(0x2B196A8) is { Op: A64Op.Str, Rd: 20, Rn: 8, Imm: 0, Size: 8 }, "original pointer-width retained static store");
+        check(Decode(0x2B196D8) is { Op: A64Op.Bl, Target: HirFixture.Barrier }, "original mark-only helper target remains the existing contract");
+        check(original.GetProperty("census").GetProperty("identity").GetProperty("type_generic_parameters")[0]
+            .GetProperty("attributes").GetInt32() == 0, "original reference proof comes from a class constraint, not an explicit class flag");
     }
 
     private static void CheckVariablePrefix(Action<bool, string> check)
@@ -227,7 +269,8 @@ internal sealed class MetadataStaticStoreFixture
         MethodInfo = new Node { Op = Op.Param, Type = VT.I64, Imm = Function.Regs.IntArgs[0] };
         Function.Params.Add(Function.Regs.IntArgs[0], MethodInfo);
         var producer = Add(new Node { Op = Op.Call, Type = VT.None, Addr = 0x2B19670,
-            Aux = new CallInfo { Target = 0x275B9FC } });
+            In = [new Node { Op = Op.Const, Type = VT.I64, Imm = 0x7000 }],
+            Aux = new CallInfo { Target = 0x275B9FC, Slots = [new(ArgSlotKind.IntReg, 0)] } });
         Projection = Add(new Node { Op = Op.Proj, Type = VT.I64, In = [producer], Imm = CallResult.IntReturn, Addr = 0x2B19670 });
         StoreLoads = Chain(MethodInfo, [0x2B19674, 0x2B19690, 0x2B19694, 0x2B196A4]);
         Store = Add(new Node { Op = Op.Store, Type = VT.None, In = [StoreLoads[^1], Projection], Addr = 0x2B196A8 });

@@ -17,13 +17,16 @@ internal static class MetadataStaticStoreBarrierProof
     internal sealed record Step(Node Load, NativeShape Shape, int Offset, string Role, string Identity);
     internal sealed record Path(Node Root, NativeShape RootShape, string RootIdentity,
         Step[] Steps, TypeSig Owner, int FieldOffset);
+    internal sealed record CallShape(ulong Target, bool Indirect, string? Intrinsic, bool NoReturn, ArgSlot[] Slots);
+    internal sealed record ProducerNode(Node Node, NativeShape Shape, CallShape? Call);
     internal sealed record Source(HExpr Expression, TypeSig Type, HVar? Variable, int Argument,
         MethodDef? Method, TypeSig? DeclaringType, TypeSig[] MethodArguments, HExpr? Receiver,
         HExpr[] Arguments, bool Virtual, TypeSig? Constrained, MethodDef? ReceiverIndependentTarget, object? Constant);
     internal sealed record Witness(Node Store, NativeShape StoreShape, Node Address, Node StoredValue,
         NativeShape ValueShape, HAssign Assignment, HField Target, HExpr Value, HExpr ValueBinding,
         FieldDef Field, TypeSig Owner, TypeSig FieldType, Path StoredPath, Source Source,
-        MethodAbi? SourceCallAbi, LayoutCalculator Layouts, SigFactory Sigs, Function Function, Cfg Cfg);
+        MethodAbi? SourceCallAbi, ProducerNode[] ProducerGraph,
+        LayoutCalculator Layouts, SigFactory Sigs, Function Function, Cfg Cfg);
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding, Path path,
         MethodAbi? sourceCallAbi, LayoutCalculator layouts, SigFactory sigs, Function function, Cfg cfg)
@@ -31,10 +34,11 @@ internal static class MetadataStaticStoreBarrierProof
         if (store.In.Length != 2 || assignment.Target is not HField { Object: null, Type: { } type } target ||
             !Same(target.DeclaringType, path.Owner) ||
             !ReferenceConstrainedStaticLayout.TryField(path.Owner, target.Field, type, path.FieldOffset, layouts, sigs) ||
-            !CaptureSource(assignment.Value, sigs, out Source? source)) return null;
+            !CaptureSource(assignment.Value, sigs, out Source? source) ||
+            !CaptureProducer(store.In[1], assignment.Value, out ProducerNode[] producer)) return null;
         var proof = new Witness(store, Capture(store), store.In[0], store.In[1], Capture(store.In[1]),
             assignment, target, assignment.Value, valueBinding, target.Field, path.Owner, type, path, source!,
-            sourceCallAbi, layouts, sigs, function, cfg);
+            sourceCallAbi, producer, layouts, sigs, function, cfg);
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -133,16 +137,48 @@ internal static class MetadataStaticStoreBarrierProof
                 projection.In[0] is not { Op: Op.Call, Type: VT.None, Dead: false } producer ||
                 !ReferenceEquals(projection.Block, block) || !ReferenceEquals(producer.Block, block) ||
                 producer.Aux is not CallInfo { Intrinsic: null, NoReturn: false } ||
+                p.ProducerGraph.Length == 0 || !ReferenceEquals(p.ProducerGraph[0].Node, producer) ||
+                !p.ProducerGraph.All(ProducerUnchanged) ||
                 !IntegerReferenceReturn(p.SourceCallAbi, (HCall)p.Value)) return false;
             return block.Nodes.IndexOf(producer) >= 0 && block.Nodes.IndexOf(producer) < block.Nodes.IndexOf(p.Store);
         }
-        return p.SourceCallAbi == null && (p.Value switch
+        return p.SourceCallAbi == null && p.ProducerGraph.Length == 0 && (p.Value switch
         {
             HArg or HLocal => true,
             HConst { Value: null } => p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 },
             HConst { Value: string } => p.StoredValue is { Op: Op.SlotValue, In.Length: 0 },
             _ => false,
         });
+    }
+
+    private static bool CaptureProducer(Node value, HExpr managed, out ProducerNode[] snapshots)
+    {
+        snapshots = [];
+        if (managed is not HCall) return true;
+        if (value is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
+            value.In[0] is not { Op: Op.Call, Aux: CallInfo }) return false;
+        var saved = new List<ProducerNode>(); var seen = new HashSet<Node>();
+        bool Visit(Node node)
+        {
+            if (seen.Contains(node)) return true;
+            if (seen.Count >= 128 || node.Dead || node.Aux != null && node.Aux is not CallInfo) return false;
+            seen.Add(node);
+            CallShape? call = node.Aux is CallInfo info
+                ? new(info.Target, info.Indirect, info.Intrinsic, info.NoReturn, info.Slots.ToArray()) : null;
+            saved.Add(new(node, Capture(node), call));
+            return node.In.All(Visit);
+        }
+        if (!Visit(value.In[0])) return false;
+        snapshots = saved.ToArray();
+        return true;
+    }
+
+    private static bool ProducerUnchanged(ProducerNode saved)
+    {
+        if (saved.Node.Dead || !Unchanged(saved.Node, saved.Shape)) return false;
+        if (saved.Call is not { } call) return saved.Node.Aux == null;
+        return saved.Node.Aux is CallInfo info && info.Target == call.Target && info.Indirect == call.Indirect &&
+            info.Intrinsic == call.Intrinsic && info.NoReturn == call.NoReturn && info.Slots.SequenceEqual(call.Slots);
     }
 
     private static bool IntegerReferenceReturn(MethodAbi? abi, HCall call)
