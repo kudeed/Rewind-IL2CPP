@@ -165,6 +165,15 @@ foreach (bool reverse in new[] { false, true })
         "Payload comparison ignored its saved value or changed its predicate.");
     var body = (HMethod)typeof(HirBuilder).GetField("_h", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
     Require(body.Problems.Count == 0, "Exact payload comparison manufactured a gap.");
+    // Exercise the actual BinarySem mask path with the same saved operand. Its
+    // lower producer is deliberately invalid; bypassing the snapshot would fail.
+    var materialized = (HashSet<Node>)typeof(HirBuilder).GetField("_materialize", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
+    materialized.Add(input);
+    var flagResult = (SVal)typeof(HirBuilder).GetMethod("BinarySem", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .Invoke(builder, [Mask(input, width)])!;
+    Require(flagResult.Expr is HConv { Operand: HCall { This: HLocal flagHeld, Method.Name: "get_HasValue" } } &&
+        ReferenceEquals(flagHeld.Variable, saved) && body.Problems.Count == 0,
+        "BinarySem crossed the saved nullable snapshot and reread its producer.");
     input.Op = Op.SExt;
     Require(!NullableBooleanComparison.Match(compare, out _, out _), "Sign-extended ushort accepted.");
     input.Op = Op.ZExt; constant.Imm++;
