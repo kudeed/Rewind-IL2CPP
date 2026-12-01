@@ -1,13 +1,16 @@
 {
   "schema_version": 1,
   "source_base": "775848db44ae81f39b6557317b3143e0bc8947f9",
-  "source_head": "0c534a3",
+  "source_head": "f6e6b53",
   "commits": [
     "1d73e6c",
     "38a6051",
     "157314e",
     "0464a64",
-    "0c534a3"
+    "0c534a3",
+    "1b4a419",
+    "9c1c6e6",
+    "f6e6b53"
   ],
   "qualification": "Frozen originals are native-byte/source candidates. Every existing B20 gap remains open until centralized original-method output validation. These counts do not count matches as repaired methods. Assembly-CSharp membership alone is not an independently proven DFS reachability claim.",
   "counts": {
@@ -966,5 +969,22 @@
       "verified_closed": false,
       "repair_credit": 0
     }
-  ]
+  ],
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "platform": "Android",
+    "native_arch": "ARM64",
+    "unity": "2022.3.62f2c1",
+    "qualification": "All original behavior and native ABI evidence are pinned to this mobile baseline. Linux Editor import and CLR arithmetic smoke are supporting evidence only and are not mobile execution acceptance."
+  },
+  "deferred_dependency": {
+    "target": "0x1F2D778",
+    "implementation": "0x1F637EC..0x1F6380C",
+    "kind": "metadata field address",
+    "source_existing_rule": "src/Rewind.Analysis/Runtime/Arm64MetadataFieldHelperShape.cs",
+    "decision": "No broad getter rule added. Preserve existing rejection of class-owned escaping byrefs/tail returns until the same original call site proves a nonnull owner and exact target.",
+    "reason": "The native helper computes an address without dereferencing the class receiver. Managed ldflda would add a null check; local TryPop/TryPush nonnull evidence cannot be generalized to every getter entry."
+  }
 }
