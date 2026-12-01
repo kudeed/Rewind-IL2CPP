@@ -1985,9 +1985,18 @@ public sealed partial class HirBuilder
         static bool Boxed(TypeSig t) => t.IsValueType && t is not SzArraySig and not ArraySig && !t.IsVoid;
         if (TestedType(obj) is { } tested && Boxed(tested)) return tested;
         if (ProvenClass(obj, _block) is { } proven && Boxed(proven)) return proven;
-        if (_castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && Boxed(casts[0])) return casts[0];
+        // (The class check of a cast counts where it holds, like any other use of it: one on another way - "if (o
+        // is int) ... if (o is float) ... (Weekday)o" with the value read once for all three - made the int and
+        // the float an unboxed Weekday, which throws for the float.)
+        if (NoBoxedCheckPlaces)
+        {
+            if (_castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && Boxed(casts[0])) return casts[0];
+        }
+        else if (CheckedClassHere(obj) is { } checkedHere && Boxed(checkedHere)) return checkedHere;
         return null;
     }
+
+    private static readonly bool NoBoxedCheckPlaces = Environment.GetEnvironmentVariable("REWIND_NO_BOXED_CHECK_PLACES") != null;
 
     /// <summary>
     /// The value type an object is known to be a boxed instance of where <paramref name="at"/> runs: an exact
