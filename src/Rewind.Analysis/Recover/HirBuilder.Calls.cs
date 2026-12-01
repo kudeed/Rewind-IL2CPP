@@ -2711,6 +2711,11 @@ public sealed partial class HirBuilder
             }
             case HelperKind.IsInst:
             {
+                if (a0 != null && a1 != null && RuntimeArrayInstanceTest(call, a0, a1) is { } dynamicTest)
+                {
+                    FinishCall(call, dynamicTest, ReturnKind.Integer, dynamicTest.Type!, tail);
+                    return;
+                }
                 TypeSig? type = a1 != null ? EvalKlass(a1) : null;
                 if (type == null || a0 == null) break;
                 FinishCall(call, new HTypeExpr(HTypeOp.IsInst, type, Value(a0)) { Type = type }, ReturnKind.Integer, type, tail);

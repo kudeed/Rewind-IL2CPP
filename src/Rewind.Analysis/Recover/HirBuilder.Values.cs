@@ -2007,6 +2007,8 @@ public sealed partial class HirBuilder
                 return elementSize;
             case SObjKlass arrayClass when ExactArrayElementClass(n, a, arrayClass) is { } exactElement:
                 return exactElement;
+            case SObjKlass arrayClass when RuntimeArrayElementClass(n, a, arrayClass) is { } runtimeElement:
+                return runtimeElement;
             case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
                 return observedElementSize;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.Fields && n.Type == (_ptr == 8 ? VT.I64 : VT.I32):
