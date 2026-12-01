@@ -1,4 +1,5 @@
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
 using Rewind.Metadata;
 
 namespace Rewind.Analysis.Recover;
