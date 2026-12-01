@@ -6,7 +6,7 @@ using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
-/// <summary>Caller proof for the API-anchored IsInst contract; its COM branch must be unreachable.</summary>
+/// <summary>Caller proofs for the non-COM path and the separately certified, effectful runtime interface path.</summary>
 internal static class ManagedClassIsInstProof
 {
     private const uint Import = 0x1000, WindowsRuntime = 0x4000;
@@ -84,6 +84,19 @@ internal static class ManagedClassIsInstProof
         if (!classTarget && !NonComInterfaceSource(operand, declared, caller, objectRoot, signatures, model))
             return null;
         return new HTypeExpr(HTypeOp.IsInst, target, operand) { Type = target };
+    }
+
+    internal static HTypeExpr? CreateRuntimeInterface(TypeSig target, HExpr operand, MethodDef caller,
+        TypeDef objectRoot, SigFactory signatures)
+    {
+        // The full helper is the same standard operation as CLI isinst. This first consumer is
+        // deliberately limited to closed ordinary interfaces and an independently declared
+        // reference source. In particular no finite AOT inventory admits an open target T.
+        if (!ClosedManagedInterface(target, objectRoot, signatures)) return null;
+        TypeSig? declared = OperandType(operand, caller, signatures);
+        if (operand is not HConst { Value: null } &&
+            (!ClosedReference(declared) || operand.Type != null && !SameType(operand.Type, declared!))) return null;
+        return new HTypeExpr(HTypeOp.RuntimeIsInst, target, operand) { Type = target };
     }
 
     // For an ordinary interface target the native helper's failed-assignability
@@ -214,7 +227,7 @@ internal static class ManagedClassIsInstProof
 
 public sealed partial class HirBuilder
 {
-    private bool TryManagedClassIsInst(Node call, Node? source, Node? klass, bool tail)
+    private bool TryManagedClassIsInst(Node call, Node? source, Node? klass, bool tail, bool fullRuntimeContract = false)
     {
         if (source == null || klass == null ||
             _m.FindType("System.Object") is not { } objectRoot) return false;
@@ -231,6 +244,8 @@ public sealed partial class HirBuilder
         HTypeExpr? test = exactArrayElement != null
             ? ManagedClassIsInstProof.CreateExactArrayElement(target, operand, _method, objectRoot, _m.Sigs, _m)
             : ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
+        if (test == null && fullRuntimeContract)
+            test = ManagedClassIsInstProof.CreateRuntimeInterface(target, operand, _method, objectRoot, _m.Sigs);
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);

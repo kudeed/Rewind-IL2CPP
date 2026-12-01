@@ -140,6 +140,8 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     public bool MetadataFieldCallerProof { get; init; }
     /// <summary>Exact native scalar store size, or zero for the address-only helper.</summary>
     public int MetadataFieldStoreWidth { get; init; }
+    /// <summary>Full Object::IsInst plus RCW/allocator/EH contract; permits only an effect-preserving caller path.</summary>
+    public bool RuntimeIsInstEffects { get; init; }
     /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
     public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }

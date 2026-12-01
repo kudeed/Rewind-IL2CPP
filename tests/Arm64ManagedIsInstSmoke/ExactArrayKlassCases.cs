@@ -314,7 +314,7 @@ internal static partial class ExactArrayKlassCases
             Check(!Sem.TryGetValue(Element, out Sem? resolved) || resolved is not SKlass,
                 "candidate type is not cached on the original native class load");
             string native = NativeSnapshot();
-            bool ok = (bool)Invoke(Builder, "TryManagedClassIsInst", Test, Source, Element, false)!;
+            bool ok = (bool)Invoke(Builder, "TryManagedClassIsInst", Test, Source, Element, false, false)!;
             Check(native == NativeSnapshot(), "type recovery does not alter original native guard/CFG");
             if (!ok) return false;
             _completed = true;

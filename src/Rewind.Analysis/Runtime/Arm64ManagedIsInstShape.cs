@@ -25,9 +25,26 @@ internal static class Arm64ManagedIsInstShape
         Contract? contract = FromExports(Export, bodies.Read, ReadPointer,
             at => ReadOnlyAnchorText(model.Image, at), layout);
         if (contract == null) return 0;
+        // The old non-COM consumer remains available on its own. The additional flag requires
+        // the entire Android runtime operation, including the cache helpers' exceptional paths.
+        Arm64RuntimeIsInstEffectsShape.Anchors? effects =
+            model.Image.Os == TargetOs.Android && model.Image is ElfImage
+                ? Arm64RuntimeIsInstEffectsShape.FromExports(Export, bodies.Read) : null;
+        Arm64RuntimeIsInstEffectsShape.CppUnwind? Unwind(ulong start, ulong end) =>
+            model.Image is ElfImage elf && elf.TryGetCanonicalArm64CppUnwind(start, end, out var table, out var cfi)
+                ? new Arm64RuntimeIsInstEffectsShape.CppUnwind(table!, cfi) : null;
+        string? Import(ulong at) => (model.Image as ElfImage)?.ImportStubs.GetValueOrDefault(at);
+        string? Symbol(ulong at) => (model.Image as ElfImage)?.SlotSymbols.GetValueOrDefault(at);
         var found = new HashSet<ulong>();
+        var full = new HashSet<ulong>();
         foreach (ulong start in bodies.StartsOfSize(252))
-            if (Matches(bodies.Read(start), contract, bodies.Read, ReadPointer)) found.Add(start);
+        {
+            A64Instruction[] code = bodies.Read(start);
+            if (!Matches(code, contract, bodies.Read, ReadPointer)) continue;
+            found.Add(start);
+            if (effects != null && Arm64RuntimeIsInstEffectsShape.Matches(code, contract, effects, bodies.Read,
+                    ReadPointer, Import, Symbol, at => ReadOnlyAnchorText(model.Image, at), Unwind)) full.Add(start);
+        }
         // Entire B-only FDEs are aliases; argument-changing wrappers and interior addresses are not.
         bool changed;
         do
@@ -36,7 +53,11 @@ internal static class Arm64ManagedIsInstShape
             foreach (ulong start in bodies.StartsOfSize(4))
             {
                 A64Instruction[] code = bodies.Read(start);
-                if (code is [{ Op: A64Op.B } branch] && found.Contains(branch.Target) && found.Add(start)) changed = true;
+                if (code is [{ Op: A64Op.B } branch] && found.Contains(branch.Target) && found.Add(start))
+                {
+                    if (full.Contains(branch.Target)) full.Add(start);
+                    changed = true;
+                }
             }
         } while (changed);
         int added = 0;
@@ -44,9 +65,12 @@ internal static class Arm64ManagedIsInstShape
         {
             // Replace a previous broad classification of this exact contract, never another helper kind.
             if (helpers.At(start) is { Kind: not (HelperKind.IsInst or HelperKind.ManagedClassIsInst) }) continue;
-            if (helpers.KindAt(start) == HelperKind.ManagedClassIsInst) continue;
+            bool retainsEffects = full.Contains(start);
+            if (helpers.At(start) is { Kind: HelperKind.ManagedClassIsInst } existing &&
+                existing.RuntimeIsInstEffects == retainsEffects) continue;
             helpers.Add(start, new HelperInfo(HelperKind.ManagedClassIsInst, 2, false, true,
-                "IsInst (complete ARM64 API anchors; caller target/source proof required)"));
+                "IsInst (complete ARM64 API anchors; caller target/source proof required)")
+                { RuntimeIsInstEffects = retainsEffects });
             added++;
         }
         return added;

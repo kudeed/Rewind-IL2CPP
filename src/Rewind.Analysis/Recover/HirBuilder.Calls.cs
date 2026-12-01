@@ -2921,7 +2921,7 @@ public sealed partial class HirBuilder
                 return;
             }
             case HelperKind.ManagedClassIsInst:
-                if (TryManagedClassIsInst(call, a0, a1, tail)) return;
+                if (TryManagedClassIsInst(call, a0, a1, tail, helper.RuntimeIsInstEffects)) return;
                 break;
             case HelperKind.IsInst:
             {
