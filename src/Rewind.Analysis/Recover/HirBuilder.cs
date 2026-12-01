@@ -948,7 +948,6 @@ public sealed partial class HirBuilder
         CheckFrameVariables();
         CheckStructAssignments();
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
-        RetainConstrainedClassInitializers();
         HirCleanup.Run(_h);
         if (HirCleanup.CheckTryRegions(_h) is { } broken) Problem("exception handling not reconstructed: " + broken);
         return _h;

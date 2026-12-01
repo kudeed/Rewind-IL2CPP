@@ -32,7 +32,7 @@ internal static class RuntimeConstrainedCallCases
         Program.Check(Match(relocated)?.Address == contract.Address + 0x200000,
             "the entire contract may relocate; no absolute game helper address is a rule");
 
-        foreach (int index in new[] { 0, 3, 9, 10, 13, 15, 18, 21, 23, 25, 29, 34, 43, 44, 48, 53, 55, 56, 58, 61, 64, 66, 67 })
+        foreach (int index in new[] { 0, 3, 9, 10, 13, 15, 18, 19, 20, 21, 23, 25, 29, 34, 41, 42, 43, 44, 48, 53, 55, 56, 58, 61, 64, 66, 67 })
         {
             var changed = new NativeFixture(data);
             ulong at = changed.Helper + (ulong)index * 4;
@@ -61,28 +61,44 @@ internal static class RuntimeConstrainedCallCases
         try
         {
             var caller = new CallerFixture(contract);
-            Program.Check(caller.Try(), "actual metadata ref T plus its abstract interface constraint may bind");
+            Program.Check(caller.Try(), "actual metadata ref T with explicit class and interface constraints may bind");
             HEval after = new(new HOpaque("later-observable-effect") { Type = caller.F.Long });
             caller.Body.Blocks[0].Statements.Add(after);
-            caller.PlaceInitializers();
-            Program.Check(caller.Body.Blocks.Count == 3 && caller.Body.Blocks.All(b => b.Scope == 3),
-                "the conditional initializer split must keep the original EH scope");
-            HBlock first = caller.Body.Blocks[0], initialize = caller.Body.Blocks[1], continuation = caller.Body.Blocks[2];
-            Program.Check(first.Statements is [var before, HBranch branch] && ReferenceEquals(before, caller.Before) &&
-                ReferenceEquals(branch.WhenTrue, initialize) && ReferenceEquals(branch.WhenFalse, continuation),
-                "prior effects stay before the type test and reference T skips initialization");
-            Program.Check(initialize.Statements is [HEval { Expression: HCall init }, HJump jump] &&
-                ReferenceEquals(init.Method, caller.Constructor) && ReferenceEquals(jump.Target, continuation),
-                "value T retains exactly one explicit RunClassConstructor before dispatch");
-            Program.Check(continuation.Statements is [HEval { Expression: HCall invoke }, var later] &&
+            Program.Check(caller.Body.Blocks is [var block] && block.Scope == 3 &&
+                block.Statements is [var before, HEval { Expression: HCall invoke } effect, var later] &&
+                ReferenceEquals(before, caller.Before) && ReferenceEquals(later, after) &&
                 ReferenceEquals(invoke.Method, caller.F.Invoke) && ReferenceEquals(invoke.Constrained, caller.On) &&
-                invoke.This is HDeref { Pointer: HArg { Index: 0 } } && ReferenceEquals(later, after),
-                "constrained invocation reuses the actual managed ref and preserves following effects");
-            Program.Check(initialize.Statements.All(s => s.Address == caller.Call.Addr) &&
-                continuation.Statements[0].Address == caller.Call.Addr, "new conditional effects retain the native call address");
+                invoke.Virtual && invoke.This is HDeref { Pointer: HArg { Index: 0 } } &&
+                effect.Address == caller.Call.Addr,
+                "reference T emits only its constrained call at the existing point and EH scope, with no type test or cctor");
+
+            var classWithConstructor = new CallerFixture(contract);
+            classWithConstructor.Parameter.Flags |= GenericParam.DefaultConstructorConstraint;
+            Program.Check(classWithConstructor.Try(), "an additional new() constraint does not weaken an explicit class constraint");
+
+            // Keep the original contract abstract while a value type's actual vtable implementation belongs
+            // to a derived interface. An extra inherited interface does not turn that owner into the value type.
+            foreach (bool inherited in new[] { false, true })
+            {
+                var valueDefault = new CallerFixture(contract);
+                MethodDef implementation = valueDefault.ValueTypeDefaultImplementation(inherited);
+                Program.Check(valueDefault.F.Invoke.IsAbstract && implementation.DeclaringType.IsInterface &&
+                    !implementation.IsAbstract && !ReferenceEquals(implementation.DeclaringType, valueDefault.F.Pair) &&
+                    valueDefault.F.Pair.IsValueType && valueDefault.F.Pair.HasStaticConstructor,
+                    "default implementation counterexample keeps an abstract contract and a distinct method owner");
+                Program.Check(!valueDefault.Try() && valueDefault.Body.Blocks is [var untouched] &&
+                    untouched.Statements is [var prior] && ReferenceEquals(prior, valueDefault.Before),
+                    "value T with " + (inherited ? "inherited " : "") +
+                    "default interface implementation must retain the native call and initialization choice");
+            }
 
             foreach (var (name, change) in new (string, Action<CallerFixture>)[]
             {
+                ("interface-only-unknown-kind", f => f.Parameter.Flags = 0),
+                ("value-type-constraint", f => f.Parameter.Flags = GenericParam.NotNullableValueTypeConstraint),
+                ("constructor-only-constraint", f => f.Parameter.Flags = GenericParam.DefaultConstructorConstraint),
+                ("contradictory-reference-value-constraints", f => f.Parameter.Flags =
+                    GenericParam.ReferenceTypeConstraint | GenericParam.NotNullableValueTypeConstraint),
                 ("missing-constraint", f => f.Parameter.Constraints = []),
                 ("foreign-parameter", f => f.Parameter.OwnerMethod = f.F.Stage),
                 ("nonabstract-interface-member", f => f.F.Invoke.Flags &= unchecked((ushort)~MethodDef.Abstract)),
@@ -100,9 +116,6 @@ internal static class RuntimeConstrainedCallCases
                     ((CallInfo)f.Call.Aux!).Slots.Add(new(ArgSlotKind.IntReg, 0));
                 }),
                 ("live-secondary-return", f => f.UseSecondary()),
-                ("missing-type-predicate", f => f.RuntimeType.Methods = [f.FromHandle]),
-                ("wrong-type-predicate-result", f => f.IsValue.ReturnType = f.F.Long),
-                ("ambiguous-constructor", f => f.Constructor.DeclaringType.Methods = [f.Constructor, f.Constructor]),
             })
             {
                 var rejected = new CallerFixture(contract); change(rejected);
@@ -171,8 +184,6 @@ internal static class RuntimeConstrainedCallCases
         internal readonly Fixture F = new(Result.Void);
         internal readonly GenericParam Parameter;
         internal readonly TypeSig On;
-        internal readonly TypeDef RuntimeType;
-        internal readonly MethodDef Constructor, FromHandle, IsValue;
         internal readonly Function Function = new() { Regs = RegisterModel.Arm64, Address = 0x9000, End = 0x9100 };
         internal readonly Node Call, ParameterNode;
         internal readonly HEval Before;
@@ -188,37 +199,13 @@ internal static class RuntimeConstrainedCallCases
         {
             _contract = contract;
             Parameter = new GenericParam { Index = 100, Position = 0, Name = "TState",
-                IsMethodParameter = true, OwnerMethod = F.Caller, Constraints = [F.Interface.Sig] };
+                IsMethodParameter = true, OwnerMethod = F.Caller, Flags = GenericParam.ReferenceTypeConstraint,
+                Constraints = [F.Interface.Sig] };
             F.Caller.GenericParameters = [Parameter];
             On = F.Model.Sigs.GenericParam(Parameter); Klass = On;
             F.Caller.Parameters = [new() { Position = 0, Name = "state", Type = F.Model.Sigs.ByRef(On) }];
             F.Caller.ReturnType = F.Model.Sigs.Primitive(Il2CppTypeEnum.Void);
             F.Invoke.Parameters = [];
-            TypeDef AddType(string name, bool value = false)
-            {
-                var type = new TypeDef { Index = F.Model.Types.Length, Assembly = F.Object.Assembly,
-                    Namespace = "System", Name = name, Flags = 1, IsValueType = value };
-                type.Sig = F.Model.Sigs.TypeDef(type);
-                F.Model.Types = F.Model.Types.Append(type).ToArray();
-                ((Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(F.Model)!)
-                    .Add(type.FullName, type);
-                return type;
-            }
-            RuntimeType = AddType("Type");
-            TypeDef handle = AddType("RuntimeTypeHandle", value: true);
-            TypeDef helpers = AddType("RuntimeHelpers");
-            ((Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(F.Model)!)
-                .Remove(helpers.FullName);
-            helpers.Namespace = "System.Runtime.CompilerServices";
-            ((Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(F.Model)!)
-                .Add(helpers.FullName, helpers);
-            Constructor = new MethodDef { Name = "RunClassConstructor", DeclaringType = helpers, Flags = MethodDef.Static | 6,
-                ReturnType = F.Caller.ReturnType, Parameters = [new() { Position = 0, Type = handle.Sig }] };
-            FromHandle = new MethodDef { Name = "GetTypeFromHandle", DeclaringType = RuntimeType, Flags = MethodDef.Static | 6,
-                ReturnType = RuntimeType.Sig, Parameters = [new() { Position = 0, Type = handle.Sig }] };
-            IsValue = new MethodDef { Name = "get_IsValueType", DeclaringType = RuntimeType, Flags = 6,
-                ReturnType = F.Model.Sigs.Primitive(Il2CppTypeEnum.Boolean) };
-            helpers.Methods = [Constructor]; RuntimeType.Methods = [FromHandle, IsValue];
             Function.Blocks.Add(_block);
             ParameterNode = new Node { Id = Function.NextId++, Op = Op.Param, Type = VT.I64, Imm = 0 };
             Function.Params[0] = ParameterNode;
@@ -262,7 +249,42 @@ internal static class RuntimeConstrainedCallCases
             return (bool)typeof(HirBuilder).GetMethod("TryEmitConstrainedInterfaceVoidCall", Private)!
                 .Invoke(_builder, [Call, false, _contract])!;
         }
-        internal void PlaceInitializers() =>
-            typeof(HirBuilder).GetMethod("RetainConstrainedClassInitializers", Private)!.Invoke(_builder, []);
+        internal MethodDef ValueTypeDefaultImplementation(bool inherited)
+        {
+            Parameter.Flags = GenericParam.NotNullableValueTypeConstraint;
+            TypeDef Interface(string name, TypeSig parent)
+            {
+                var type = new TypeDef { Index = F.Model.Types.Length, Assembly = F.Interface.Assembly,
+                    Namespace = "Fixture", Name = name, Flags = 1 | TypeDef.Interface | TypeDef.Abstract,
+                    Interfaces = [parent] };
+                type.Sig = F.Model.Sigs.TypeDef(type);
+                F.Model.Types = F.Model.Types.Append(type).ToArray();
+                type.Assembly.Types.Add(type);
+                return type;
+            }
+            TypeDef owner = Interface("IDerivedDefault", F.Interface.Sig);
+            var implementation = new MethodDef
+            {
+                Index = F.Model.Methods.Length, DeclaringType = owner, Name = "ITypedReceiver.Invoke",
+                Flags = 1 | MethodDef.Virtual | MethodDef.Final, Slot = 0, ReturnType = F.Invoke.ReturnType,
+            };
+            owner.Methods = [implementation];
+            F.Model.Methods = F.Model.Methods.Append(implementation).ToArray();
+            uint encoded = ((uint)UsageKind.MethodDef << 29) | ((uint)implementation.Index << 1);
+            owner.InterfaceOffsets = [(F.Interface.Sig, 0)];
+            owner.VTable = [encoded];
+            TypeDef implemented = inherited ? Interface("IInheritedDefault", owner.Sig) : owner;
+            if (inherited)
+            {
+                implemented.InterfaceOffsets = [(F.Interface.Sig, 0), (owner.Sig, 0)];
+                implemented.VTable = [encoded];
+            }
+            F.Pair.Interfaces = [implemented.Sig];
+            F.Pair.InterfaceOffsets = [(F.Interface.Sig, 0), (owner.Sig, 0)];
+            F.Pair.VTable = [encoded];
+            F.Pair.HasStaticConstructor = true;
+            F.Pair.Flags |= TypeDef.BeforeFieldInit;
+            return implementation;
+        }
     }
 }
