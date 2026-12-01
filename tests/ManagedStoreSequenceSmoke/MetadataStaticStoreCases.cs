@@ -243,7 +243,7 @@ internal sealed class MetadataStaticStoreFixture
     internal readonly HField Target;
     internal readonly HAssign Assignment;
 
-    internal MetadataStaticStoreFixture()
+    internal MetadataStaticStoreFixture(bool record = true)
     {
         Data.Owner.Token = 0x02000662; Owner = Data.Model.Sigs.GenericInst(Data.Owner, [Data.Parameter]);
         Data.Generic.Constraints = [Owner];
@@ -287,7 +287,7 @@ internal sealed class MetadataStaticStoreFixture
         Semantics.Add(Projection, new SVal(Source)); Builder.ChosenCalls.Add(producer, (Factory, FactoryAbi, 0));
         typeof(HirBuilder).GetField("_cfg", Program.Private)!.SetValue(Builder, new Cfg(Function));
         typeof(HirBuilder).GetField("_cur", Program.Private)!.SetValue(Builder, Hir);
-        Record();
+        if (record) Record();
     }
     private Node Add(Node node) { node.Block = Block; Block.Nodes.Add(node); return node; }
     internal Node At(Node root, long offset) => new() { Op = Op.Add, Type = VT.I64,

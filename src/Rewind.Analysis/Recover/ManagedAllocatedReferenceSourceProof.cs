@@ -54,7 +54,7 @@ internal static class ManagedAllocatedReferenceSourceProof
             !p.Meanings.TryGetValue(p.NativeValue, out Sem? now) || !ReferenceEquals(now, p.Symbol) ||
             !p.Symbol.Constructed || p.Symbol.Shared || p.Symbol.CopiedEarly ||
             !ReferenceEquals(p.Symbol.Variable, p.Variable) || !Same(p.Symbol.Type, p.Type) ||
-            !Same(p.Variable.Type, p.Type) || !ParametricReferenceFieldLayout.Reference(p.Type) ||
+            p.Variable.AddressTaken || !Same(p.Variable.Type, p.Type) || !ParametricReferenceFieldLayout.Reference(p.Type) ||
             p.Type.Definition is not { IsValueType: false, IsInterface: false } ||
             !ReferenceEquals(p.Assignment.Value, p.Value) || !ReferenceEquals(p.Value.Variable, p.Variable) ||
             !Same(p.Value.Type, p.Type) ||
