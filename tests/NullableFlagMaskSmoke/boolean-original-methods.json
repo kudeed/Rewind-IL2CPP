@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "base_commit": "775848db44ae81f39b6557317b3143e0bc8947f9",
+  "source_evidence": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+  "validation_status": "SOURCE_PREPARED_NOT_BUILT_OR_TESTED",
+  "repair_credit": 0,
+  "original_methods": [
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x6000ECD",
+      "declaring_type": "BusJam.Ranking.RankingModel/<>c",
+      "method_name": "<AfterRegister>b__48_0",
+      "native_range": {
+        "start": "0x22F84F0",
+        "end": "0x22F85B8",
+        "mapped_bytes_sha256": "7e5e704fff6670c8ce1f30dd5efaad67b167d879722b6d3e122f744275f88d6b",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "packed_boolean_comparison": {
+        "comparison": "0x22F8584: 3ffd0371  cmp w9, #0xff",
+        "context": [
+          "0x22F857C: b3552194  bl #0x2b4dc48",
+          "0x22F8580: e91b4079  ldrh w9, [sp, #0xc]",
+          "0x22F8584: 3ffd0371  cmp w9, #0xff",
+          "0x22F8588: e8979f1a  cset w8, hi",
+          "0x22F858C: 3f1d0072  tst w9, #0xff",
+          "0x22F8590: e9079f1a  cset w9, ne",
+          "0x22F8594: 05000014  b #0x22f85a8",
+          "0x22F8598: e0031f2a  mov w0, wzr",
+          "0x22F859C: 04000014  b #0x22f85ac",
+          "0x22F85A0: e9031f2a  mov w9, wzr"
+        ]
+      },
+      "classification": "candidate_only_requires_closed_getters_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60010E5",
+      "declaring_type": "BusJam.Life.LifeModel",
+      "method_name": "HasVipPass",
+      "native_range": {
+        "start": "0x20C2C6C",
+        "end": "0x20C2D24",
+        "mapped_bytes_sha256": "0a75d5cbcde1145c91893a5cf05c3aa8cb4d334b1e347f5323274c5a50fa6815",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "packed_boolean_comparison": {
+        "comparison": "0x20C2CF8: 3ffd0371  cmp w9, #0xff",
+        "context": [
+          "0x20C2CF0: d62b2a94  bl #0x2b4dc48",
+          "0x20C2CF4: e91b4079  ldrh w9, [sp, #0xc]",
+          "0x20C2CF8: 3ffd0371  cmp w9, #0xff",
+          "0x20C2CFC: e8979f1a  cset w8, hi",
+          "0x20C2D00: 3f1d0072  tst w9, #0xff",
+          "0x20C2D04: e9079f1a  cset w9, ne",
+          "0x20C2D08: 03000014  b #0x20c2d14",
+          "0x20C2D0C: e9031f2a  mov w9, wzr",
+          "0x20C2D10: e8031f2a  mov w8, wzr",
+          "0x20C2D14: 2001080a  and w0, w9, w8"
+        ]
+      },
+      "classification": "candidate_only_requires_closed_getters_and_HIR_confirmation"
+    },
+    {
+      "assembly": "Assembly-CSharp",
+      "metadata_token": "0x60010F9",
+      "declaring_type": "BusJam.Life.LifeModel",
+      "method_name": "IsNotCountingDown",
+      "native_range": {
+        "start": "0x20C1DFC",
+        "end": "0x20C1E9C",
+        "mapped_bytes_sha256": "eb851091bad47c73f4543813b2a953ed88abcdb527db04adb413dfa4a787a02c",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "System.Nullable<bool> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "packed_boolean_comparison": {
+        "comparison": "0x20C1E7C: 1f010471  cmp w8, #0x100",
+        "context": [
+          "0x20C1E74: 08c04079  ldrh w8, [x0, #0x60]",
+          "0x20C1E78: f44f41a9  ldp x20, x19, [sp, #0x10]",
+          "0x20C1E7C: 1f010471  cmp w8, #0x100",
+          "0x20C1E80: e9279f1a  cset w9, lo",
+          "0x20C1E84: 1f1d0072  tst w8, #0xff",
+          "0x20C1E88: e8179f1a  cset w8, eq",
+          "0x20C1E8C: 2001082a  orr w0, w9, w8",
+          "0x20C1E90: fe0742f8  ldr x30, [sp], #0x20",
+          "0x20C1E94: c0035fd6  ret ",
+          "0x20C1E98: d5aef997  bl #0x1f2d9ec"
+        ]
+      },
+      "classification": "candidate_only_requires_closed_getters_and_HIR_confirmation"
+    }
+  ]
+}

@@ -446,14 +446,16 @@ public sealed partial class HirBuilder
         Environment.GetEnvironmentVariable("REWIND_NO_NULLABLE_FLAG_VALUE") != null ||
         _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 || _ptr != 8 ? null :
         NullableFlagMask.Read(value, _p.Layouts.Of, _m.Sigs, _p.InstsOf,
-            address => NullableFlagGetterCode(_m.Image, address), ProjectionArgumentType);
+            (address, offset) => NullableFlagGetterCode(_m.Image, address, offset), ProjectionArgumentType);
 
-    internal static bool NullableFlagGetterCode(Rewind.Binary.NativeImage image,ulong address)
+    internal static bool NullableFlagGetterCode(Rewind.Binary.NativeImage image, ulong address, int offset = 0)
     {
-        // ldrb w0, [x0]; ret (no extra effects).
-        return address!=0&&image.Arch==Rewind.Binary.CpuArch.Arm64&&
-            image.SectionAt(address) is {IsExecutable:true} s&&address+8<=s.End&&
-            image.IsMapped(address,8)&&image.U32(address)==0x39400000&&image.U32(address+4)==0xd65f03c0;
+        // ldrb w0, [x0, #offset]; ret (no extra effects). Only the two proven
+        // nullable Boolean byte positions are allowed by this bounded witness.
+        return offset is 0 or 1 && address != 0 && image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            image.SectionAt(address) is { IsExecutable: true } section && address + 8 <= section.End &&
+            image.IsMapped(address, 8) && image.U32(address) == (0x39400000u | ((uint)offset << 10)) &&
+            image.U32(address + 4) == 0xd65f03c0;
     }
 
     private static readonly bool NoWholeStructTruncation = Environment.GetEnvironmentVariable("REWIND_NO_WHOLE_STRUCT_TRUNCATION") != null;
@@ -624,6 +626,9 @@ public sealed partial class HirBuilder
             _ => HCompareOp.LeUn,
         };
         if (TypeTestCompare(n) is { } typeTest) return typeTest;
+        // The whole zero-extended ushort of Nullable<bool> compares with 0x100
+        // according only to its payload byte. Keep its flag test independent.
+        if (NullableBooleanPayloadComparison(n) is { } nullablePayload) return new SVal(nullablePayload);
         // A signed register comparison with zero observes only its highest bit. A complete small
         // struct in that register can expose that bit through its exact, public signed top field.
         // This is a view for this comparison only: the struct keeps its managed type everywhere else.

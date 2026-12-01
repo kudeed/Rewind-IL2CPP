@@ -126,6 +126,85 @@ void Runtime<T>() where T : struct
     }
 }
 Runtime<int>(); Runtime<uint>(); Runtime<float>(); Runtime<ProbeEnum>();
+
+// Exact two-byte Nullable<bool> machine comparison, including its real HIR hook.
+foreach (VT width in new[] { VT.I32, VT.I64 })
+foreach (Op operation in new[] { Op.CmpLtU, Op.CmpLeU })
+foreach (bool reverse in new[] { false, true })
+{
+    var f = new Fixture(Il2CppTypeEnum.Boolean);
+    Require(f.Read() is { Method.Name: "get_HasValue" } && f.ReadPayload() is { Method.Name: "GetValueOrDefault" },
+        "Both packed Boolean bytes require distinct public native-proven getters.");
+    Node source = new() { Id = 1, Op = Op.Param, Type = VT.I16 };
+    Node input = new() { Id = 2, Op = Op.ZExt, Type = width, In = [source] };
+    long threshold = reverse ? operation == Op.CmpLtU ? 255 : 256 : operation == Op.CmpLtU ? 256 : 255;
+    var constant = new Node { Op = Op.Const, Type = width, Imm = threshold };
+    var compare = new Node { Op = operation, Type = VT.I1, In = reverse ? [constant, input] : [input, constant] };
+    Require(NullableBooleanComparison.Match(compare, out Node operand, out bool zero) && operand == input && zero == !reverse,
+        "Incorrect ushort threshold relation.");
+    Il2CppModel model = f.Model();
+    var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+    var owner = new TypeDef { Index = 90, Name = "BooleanCaller", Flags = 1,
+        Assembly = new AssemblyModel { Name = "Fixture" } }; owner.Sig = model.Sigs.TypeDef(owner);
+    var method = new MethodDef { DeclaringType = owner, Name = "Check", Flags = MethodDef.Static | 6,
+        ReturnType = model.Sigs.Primitive(Il2CppTypeEnum.Boolean), Parameters = [new ParamDef { Position = 0, Type = f.Type }] };
+    var block = new Block { Id = 0 };
+    var function = new Function { Regs = RegisterModel.Arm64, Blocks = [block] };
+    MethodAbi abi = program.Abi.For(method, [], []);
+    var builder = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function });
+    var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
+    // Deliberately save the complete comparison operand as a local, while the
+    // earlier source is invalid. A valid rewrite must consume the saved snapshot.
+    var saved = new HVar { Type = f.Type };
+    semantics[input] = new SVal(new HLocal(saved) { Type = f.Type });
+    semantics[source] = new SVal(new HOpaque("must_not_be_reread") { Type = f.Type });
+    var result = (SVal)typeof(HirBuilder).GetMethod("CompareSem", BindingFlags.Instance | BindingFlags.NonPublic)!
+        .Invoke(builder, [compare])!;
+    Require(result.Expr is HCompare { Left: HConv { Operand: HCall { This: HLocal held, Method.Name: "GetValueOrDefault" } } } actual &&
+        ReferenceEquals(held.Variable, saved) && actual.Op == (zero ? HCompareOp.Eq : HCompareOp.Ne),
+        "Payload comparison ignored its saved value or changed its predicate.");
+    var body = (HMethod)typeof(HirBuilder).GetField("_h", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
+    Require(body.Problems.Count == 0, "Exact payload comparison manufactured a gap.");
+    input.Op = Op.SExt;
+    Require(!NullableBooleanComparison.Match(compare, out _, out _), "Sign-extended ushort accepted.");
+    input.Op = Op.ZExt; constant.Imm++;
+    Require(!NullableBooleanComparison.Match(compare, out _, out _), "Wrong boundary accepted.");
+    constant.Imm--; source.Type = VT.I32;
+    Require(!NullableBooleanComparison.Match(compare, out _, out _), "Unknown high register bits accepted.");
+}
+{
+    var f = new Fixture(Il2CppTypeEnum.Boolean);
+    f.PayloadInst.Address = 0;
+    Require(f.ReadPayload() == null && f.Read() != null, "Missing payload witness borrowed the flag getter.");
+    f.PayloadInst.Address = 0x1000;
+    Require(f.ReadPayload() == null, "Payload getter read the wrong byte.");
+    f.PayloadInst.Address = 0x1008; f.PayloadGetter.Parameters = [new ParamDef { Type = f.Sigs.Primitive(Il2CppTypeEnum.Boolean) }];
+    Require(f.ReadPayload() == null, "GetValueOrDefault(defaultValue) overload admitted.");
+    Require(new Fixture(Il2CppTypeEnum.I4).ReadPayload() == null, "Non-Boolean payload interpreted as one byte.");
+}
+// CLR IL reproduces the exact getter + numeric zero comparison. Exhaust every
+// possible ushort, including noncanonical bool bytes and an empty flag carrying
+// a true payload. This checks both >= 0x100 and < 0x100 without assuming canonical
+// payload bits or replacing GetValueOrDefault with the throwing Value property.
+foreach (bool zero in new[] { false, true })
+{
+    var dm = new DynamicMethod("NullableBooleanPayload", typeof(bool), [typeof(bool?)], typeof(Program).Module);
+    ILGenerator il = dm.GetILGenerator();
+    il.Emit(OpCodes.Ldarga_S, (byte)0);
+    il.Emit(OpCodes.Call, typeof(bool?).GetMethod("GetValueOrDefault", Type.EmptyTypes)!);
+    il.Emit(OpCodes.Conv_U4); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ceq);
+    if (!zero) { il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ceq); }
+    il.Emit(OpCodes.Ret);
+    var read = (Func<bool?, bool>)dm.CreateDelegate(typeof(Func<bool?, bool>));
+    for (uint bits = 0; bits <= ushort.MaxValue; bits++)
+    {
+        ushort raw = (ushort)bits;
+        bool? value = Unsafe.As<ushort, bool?>(ref raw);
+        Require(read(value) == (zero ? bits < 256 : bits > 255), "Packed Boolean threshold differs from original ushort compare.");
+        runtimeCases++;
+    }
+}
+
 Console.WriteLine($"NULLABLE_FLAG_MASK_PASS checks={checks} runtime_cases={runtimeCases} inherited_cases=0");
 
 public enum ProbeEnum { Zero, Negative = -1 }
@@ -137,9 +216,11 @@ sealed class Fixture
     internal readonly TypeLayout Layout;
     internal readonly MethodDef Getter;
     internal readonly MethodInst Inst;
+    internal readonly MethodDef PayloadGetter;
+    internal readonly MethodInst PayloadInst;
     internal HExpr Value;
     internal TypeSig ArgumentType;
-    internal CodeImage Image = new(0x39400000, 0xd65f03c0);
+    internal CodeImage Image = new(0x39400000, 0xd65f03c0, 0x39400400, 0xd65f03c0);
     internal Fixture(Il2CppTypeEnum element, bool enumeration = false)
     {
         Owner = new TypeDef { Index = 1, Namespace = "System", Name = "Nullable`1", IsValueType = true,
@@ -154,26 +235,33 @@ sealed class Fixture
             e.Sig = Sigs.TypeDef(e); payload = e.Sig;
         }
         Type = Sigs.GenericInst(Owner, [payload]);
+        int width = element == Il2CppTypeEnum.Boolean ? 1 : 4;
         Owner.Fields = [new FieldDef { Index = 1, DeclaringType = Owner, Name = "hasValue", Type = Sigs.Primitive(Il2CppTypeEnum.Boolean), Attrs = 1, Offset = 16 },
-            new FieldDef { Index = 2, DeclaringType = Owner, Name = "value", Type = Sigs.GenericParam(Owner.GenericParameters[0]), Attrs = 1, Offset = 20 }];
-        Layout = new() { Known = true, Size = 8, DataSize = 8, Align = 4,
-            Fields = [new(Owner.Fields[0], Owner.Fields[0].Type, 0, 1), new(Owner.Fields[1], payload, 4, 4)] };
+            new FieldDef { Index = 2, DeclaringType = Owner, Name = "value", Type = Sigs.GenericParam(Owner.GenericParameters[0]), Attrs = 1, Offset = 16 + width }];
+        Layout = new() { Known = true, Size = width * 2, DataSize = width * 2, Align = width,
+            Fields = [new(Owner.Fields[0], Owner.Fields[0].Type, 0, 1), new(Owner.Fields[1], payload, width, width)] };
         Getter = new MethodDef { Index = 1, DeclaringType = Owner, Name = "get_HasValue", Flags = 6,
             ReturnType = Sigs.Primitive(Il2CppTypeEnum.Boolean) };
-        Owner.Methods = [Getter];
+        PayloadGetter = new MethodDef { Index = 2, DeclaringType = Owner, Name = "GetValueOrDefault", Flags = 6,
+            ReturnType = Sigs.GenericParam(Owner.GenericParameters[0]) };
+        Owner.Methods = [Getter, PayloadGetter];
         Owner.Properties = [new PropertyDef { Name = "HasValue", Getter = Getter }];
         Inst = new MethodInst { Method = Getter, Address = 0x1000, ClassArguments = [payload] };
+        PayloadInst = new MethodInst { Method = PayloadGetter, Address = 0x1008, ClassArguments = [payload] };
         Value = new HArg(0) { Type = Type }; ArgumentType = Type;
     }
-    internal HCall? Read() => NullableFlagMask.Read(Value, _ => Layout, Sigs, _ => [Inst],
-        a => HirBuilder.NullableFlagGetterCode(Image, a), i => i == 0 ? ArgumentType : null);
+    internal IEnumerable<MethodInst> Instances(MethodDef method) => method == Getter ? [Inst] : [PayloadInst];
+    internal HCall? Read() => NullableFlagMask.Read(Value, _ => Layout, Sigs, Instances,
+        (a, offset) => HirBuilder.NullableFlagGetterCode(Image, a, offset), i => i == 0 ? ArgumentType : null);
+    internal HCall? ReadPayload() => NullableFlagMask.ReadBooleanValue(Value, _ => Layout, Sigs, Instances,
+        (a, offset) => HirBuilder.NullableFlagGetterCode(Image, a, offset), i => i == 0 ? ArgumentType : null);
     internal Il2CppModel Model()
     {
         var meta = (MetadataFile)typeof(MetadataFile).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([Array.Empty<byte>(), 31, MetaVersion.V31_1]);
         var binary = (Il2CppBinary)typeof(Il2CppBinary).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(NativeImage), typeof(int)], null)!.Invoke([Image, MetaVersion.V31_1]);
-        return new Il2CppModel(Image, meta, binary) { MethodInsts = [Inst] };
+        return new Il2CppModel(Image, meta, binary) { MethodInsts = [Inst, PayloadInst] };
     }
 }
 sealed class CodeImage : NativeImage
