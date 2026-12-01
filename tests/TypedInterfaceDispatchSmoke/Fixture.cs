@@ -28,10 +28,10 @@ internal sealed class Fixture
         Table, Key, Offset, FastEntry, Lookup, Entry, Pointer, Descriptor, Dispatch, First, Second, Argument;
     internal readonly Result Return;
 
-    internal Fixture(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reversePhi = false)
+    internal Fixture(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reversePhi = false, NativeImage? image = null)
     {
         Return = result;
-        Model = EmptyModel();
+        Model = EmptyModel(image);
         Long = Model.Sigs.Primitive(Il2CppTypeEnum.I8);
         var core = new AssemblyModel { Name = "System.Private.CoreLib" };
         var assembly = new AssemblyModel { Name = "TypedDispatchFixture" };
@@ -164,9 +164,9 @@ internal sealed class Fixture
     { foreach (Block b in to) { from.Succs.Add(b); b.Preds.Add(from); } }
     private TypeDef Type(int index, string ns, string name, AssemblyModel assembly, uint flags)
     { var t = new TypeDef { Index = index, Namespace = ns, Name = name, Assembly = assembly, Flags = flags }; t.Sig = Model.Sigs.TypeDef(t); assembly.Types.Add(t); return t; }
-    private static Il2CppModel EmptyModel()
+    private static Il2CppModel EmptyModel(NativeImage? supplied = null)
     {
-        var image = new EmptyImage();
+        var image = supplied ?? new EmptyImage();
         var md = typeof(MetadataFile).GetConstructor(Private, null, [typeof(byte[]), typeof(int), typeof(int)], null)!;
         var binary = typeof(Il2CppBinary).GetConstructor(Private, null, [typeof(NativeImage), typeof(int)], null)!;
         return new Il2CppModel(image, (MetadataFile)md.Invoke([Array.Empty<byte>(), 31, MetaVersion.V31_1]),

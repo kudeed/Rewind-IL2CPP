@@ -26,6 +26,7 @@ internal static class Program
         ConstrainedRgctxCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();
+        ArrayGetterReceiverCases.Run();
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();
         HMethod pairBody = Accepted(pair, "pair"); positive++;

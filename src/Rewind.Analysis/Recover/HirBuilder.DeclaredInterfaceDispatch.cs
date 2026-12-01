@@ -53,9 +53,19 @@ public sealed partial class HirBuilder
         abi = null!;
         binding = null;
         if (!_building || _peeking != 0 || !ReferenceEquals(_node, call) ||
-            !StableDeclaredInterfaceReceiver(search, out TypeSig declared) ||
-            ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot) is not { } selected)
-            return false;
+            !StableDeclaredInterfaceReceiver(search, out TypeSig declared, out HField? arrayField)) return false;
+        ClosedInterfaceDispatchContract? selected;
+        if (arrayField is { } capturedArray)
+        {
+            // AccessorFolding runs after this builder. Read only its original getter
+            // contract here; keep the already captured native field value unchanged.
+            bool StillCaptured() => StableDeclaredInterfaceReceiver(search, out TypeSig current, out HField? capturedField) &&
+                ReferenceEquals(capturedField, capturedArray) && ReferenceEquals(current, declared) && OriginalArrayGetterOwner(search.Receiver, capturedArray);
+            ExactArrayGetterInterfaceWitness? getterSource = ExactArrayGetterInterfaceWitness.Create(_p, capturedArray, StillCaptured);
+            selected = getterSource == null ? null : ClosedInterfaceDispatchContract.SelectForArrayGetter(_m, searched, getterSource, search.Slot);
+        }
+        else selected = ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot);
+        if (selected == null) return false;
         MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
         // pair and retained complete search supply the runtime implementation selection.
@@ -71,10 +81,32 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    private bool OriginalArrayGetterOwner(Node arrayLoad, HField field)
+    {
+        if (arrayLoad is not { Op: Op.Load, In.Length: 1, Block: { } loadBlock } || field.Object == null ||
+            !ManagedRetainedReferenceStoreBarrierProof.TryAddress(arrayLoad.In[0], out Node nativeOwner, out long offset) ||
+            offset != field.Field.Offset || !_sem.TryGetValue(nativeOwner, out Sem? meaning) ||
+            meaning is not SVal { Expr: HArg or HLocal } value || !ReferenceEquals(value.Expr, field.Object) ||
+            DispatchOwnerSourceType(field.Object, 0, []) is not { } original ||
+            !ReferenceEquals(original, field.Field.DeclaringType.Sig) || !ReferenceEquals(field.Object.Type, original)) return false;
+        if (value.Expr is HArg argument)
+            return IncomingInterfaceArgument(nativeOwner, argument, original) && UnwrittenInterfaceArgument(argument);
+        // An ordinary owner loaded from an original field must itself be a captured
+        // immutable load, before this array read. A typed local alone is not a root.
+        if (nativeOwner is not { Op: Op.Load, Block: { } ownerBlock } ||
+            !_materialize.Contains(nativeOwner) || _lookedAt.ContainsKey(nativeOwner) ||
+            !DeclaredInterfaceDispatchProof.ImmutableSource(_fn, nativeOwner) ||
+            !_cfg.IsReachable(ownerBlock) || !_cfg.IsReachable(loadBlock) || ownerBlock.Scope != loadBlock.Scope) return false;
+        return ReferenceEquals(ownerBlock, loadBlock)
+            ? _position.TryGetValue(nativeOwner, out int before) && _position.TryGetValue(arrayLoad, out int after) && before < after
+            : _cfg.Dominates(ownerBlock, loadBlock);
+    }
+
     private bool StableDeclaredInterfaceReceiver(RetainedInterfaceSearchProof.Match search,
-        out TypeSig declared)
+        out TypeSig declared, out HField? arrayField)
     {
         declared = null!;
+        arrayField = null;
         Node receiver = search.Receiver;
         // Inspect only an existing value. A deferred field/getter must not be evaluated
         // again after the search or its effectful miss helper.
@@ -82,12 +114,14 @@ public sealed partial class HirBuilder
             !_sem.TryGetValue(receiver, out Sem? meaning) ||
             meaning is not SVal { Expr: HArg or HLocal } value ||
             DispatchOperandType(value.Expr) is not { } type ||
-            !ClosedInterfaceDispatchContract.IsClosedInterface(_m, type) ||
+            !(ClosedInterfaceDispatchContract.IsClosedInterface(_m, type) || type is SzArraySig) ||
             value.Expr.Type == null || !SameDispatchType(type, value.Expr.Type)) return false;
 
         if (value.Expr is HArg argument)
         {
-            if (!IncomingInterfaceArgument(receiver, argument, type) || !UnwrittenInterfaceArgument(argument)) return false;
+            // This increment admits only arrays captured from a proved original field.
+            if (type is SzArraySig || !IncomingInterfaceArgument(receiver, argument, type) ||
+                !UnwrittenInterfaceArgument(argument)) return false;
             declared = type;
             return true;
         }
@@ -132,6 +166,11 @@ public sealed partial class HirBuilder
         if (escaped || assignment == null || assignment.Value.Type == null ||
             !SameDispatchType(assignment.Value.Type, type) ||
             !ExactInterfaceSnapshotSource(receiver, definition, local.Variable, assignment.Value, type)) return false;
+        if (type is SzArraySig)
+        {
+            if (assignment.Value is not HField field) return false;
+            arrayField = field;
+        }
         declared = type;
         return true;
     }

@@ -16,6 +16,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private readonly TypeSig _declared;
     private readonly int _slot;
     private readonly string _signatureStamp;
+    private readonly ExactArrayGetterInterfaceWitness? _arrayGetter;
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -23,16 +24,26 @@ internal sealed class ClosedInterfaceDispatchContract
     internal TypeSig[] ParameterTypes { get; }
 
     private ClosedInterfaceDispatchContract(Il2CppModel model, TypeSig searched, TypeSig declared,
-        int slot, MethodDef method, TypeSig[] arguments, TypeSig result, TypeSig[] parameters)
+        int slot, MethodDef method, TypeSig[] arguments, TypeSig result, TypeSig[] parameters,
+        ExactArrayGetterInterfaceWitness? arrayGetter)
     {
-        _model = model; Owner = searched; _declared = declared; _slot = slot;
+        _model = model; Owner = searched; _declared = declared; _slot = slot; _arrayGetter = arrayGetter;
         Method = method; ClassArguments = [.. arguments]; ReturnType = result; ParameterTypes = parameters;
         _signatureStamp = Stamp(searched) + "|" + Stamp(result) + "|" + string.Join(";", parameters.Select(Stamp));
     }
 
     internal static ClosedInterfaceDispatchContract? Select(Il2CppModel model,
-        TypeSig searched, TypeSig declared, int slot)
+        TypeSig searched, TypeSig declared, int slot) => SelectCore(model, searched, declared, slot, null);
+
+    internal static ClosedInterfaceDispatchContract? SelectForArrayGetter(Il2CppModel model,
+        TypeSig searched, ExactArrayGetterInterfaceWitness source, int slot) =>
+        SelectCore(model, searched, source.Interface, slot, source);
+
+    private static ClosedInterfaceDispatchContract? SelectCore(Il2CppModel model,
+        TypeSig searched, TypeSig declared, int slot, ExactArrayGetterInterfaceWitness? arrayGetter)
     {
+        if (arrayGetter != null && (!ReferenceEquals(arrayGetter.Interface, declared) ||
+            !arrayGetter.Unchanged() || !arrayGetter.Supports(searched))) return null;
         if (slot is < 0 or >= ushort.MaxValue || !InterfaceTree(model, searched, searched) ||
             !InterfaceTree(model, declared, searched) ||
             !OwnerArguments(model, searched.Definition!, searched, out TypeSig[] arguments)) return null;
@@ -51,14 +62,14 @@ internal sealed class ClosedInterfaceDispatchContract
         for (int i = 0; i < parameters.Length; i++)
             if (method.Parameters[i].Position != i ||
                 !InflateMember(model, owner, searched, method.Parameters[i].Type, false, out parameters[i])) return null;
-        return new(model, searched, declared, slot, method, arguments, result, parameters);
+        return new(model, searched, declared, slot, method, arguments, result, parameters, arrayGetter);
     }
 
     internal bool Unchanged()
     {
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
-        ClosedInterfaceDispatchContract? current = Select(_model, Owner, _declared, _slot);
+        ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter);
         return current != null && ReferenceEquals(current.Method, Method) &&
             current._signatureStamp == _signatureStamp &&
             current.ClassArguments.SequenceEqual(ClassArguments) &&
