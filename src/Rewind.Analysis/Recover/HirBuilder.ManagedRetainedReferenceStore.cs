@@ -13,7 +13,8 @@ public sealed partial class HirBuilder
         if (_ptr != 8 || assignment.Target is not HField { Object: { } root } ||
             store.In.Length != 2 ||
             !ManagedRetainedReferenceStoreBarrierProof.TryAddress(store.In[0], out Node nativeRoot, out _) ||
-            !_sem.TryGetValue(store.In[1], out Sem? valueSemantic) || valueSemantic is not SVal source) return null;
+            !RetainedReferenceStoreSource(store, assignment, out HExpr? source,
+                out ManagedAllocatedReferenceSourceProof.Witness? allocated)) return null;
 
         // Inline value fields contribute offsets; a reference-valued receiver is the
         // actual native pointer base, including an already retained field-load result.
@@ -61,7 +62,7 @@ public sealed partial class HirBuilder
                 _ => null,
             };
         if (rootBinding == null) return null;
-        HExpr binding = source.Expr;
+        HExpr binding = source!;
         MethodAbi? callAbi = null;
         if (assignment.Value is HCall invocation)
         {
@@ -76,12 +77,13 @@ public sealed partial class HirBuilder
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
         if (proof != null)
             return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
-                { RetainedReferenceStore = proof };
+                { RetainedReferenceStore = proof, AllocatedSource = allocated };
         if (_m.Image.Arch != CpuArch.Arm64) return null;
         var parametric = ManagedParametricReferenceStoreBarrierProof.Record(store, assignment, binding,
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi,
             _managedStoreBarrier?.ParametricReferenceStore);
         return parametric == null ? null : new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
-            { ParametricReferenceStore = parametric };
+            { ParametricReferenceStore = parametric, AllocatedSource = parametric.IsReference ? allocated :
+                _managedStoreBarrier?.AllocatedSource };
     }
 }

@@ -24,6 +24,7 @@ internal static class ManagedStoreBarrierProof
         internal ManagedSingleReferenceStoreBarrierProof.Witness? SingleReferenceStore { get; init; }
         internal ManagedRetainedReferenceStoreBarrierProof.Witness? RetainedReferenceStore { get; init; }
         internal ManagedParametricReferenceStoreBarrierProof.Witness? ParametricReferenceStore { get; init; }
+        internal ManagedAllocatedReferenceSourceProof.Witness? AllocatedSource { get; init; }
         internal HExpr? ByRefPointer { get; init; }
         internal OwnerLink[]? InlineOwner { get; init; }
     }
@@ -51,6 +52,8 @@ internal static class ManagedStoreBarrierProof
     internal static bool CanElide(Witness? witness, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
+        if (witness?.AllocatedSource is { } allocated && !ManagedAllocatedReferenceSourceProof.Valid(allocated, current))
+            return false;
         if (witness?.ParametricReferenceStore is { } parametricReferenceStore)
             return ManagedParametricReferenceStoreBarrierProof.CanElide(parametricReferenceStore, call, address, current, managedVoid, used);
         if (witness?.RetainedReferenceStore is { } retainedReferenceStore)
@@ -81,7 +84,8 @@ internal static class ManagedStoreBarrierProof
         if (after < 0) return false;
         for (int budget = 32; witness != null && budget-- > 0; witness = witness.Previous)
         {
-            if (statement < 0 || !ReferenceEquals(current.Statements[statement], witness.Assignment) ||
+            if (witness.AllocatedSource is { } source && !ManagedAllocatedReferenceSourceProof.Valid(source, current) ||
+                statement < 0 || !ReferenceEquals(current.Statements[statement], witness.Assignment) ||
                 witness.Store.Dead || !ReferenceEquals(witness.Store.Block, block) ||
                 witness.Store.Op != Op.Store || witness.Store.Aux != null || witness.Store.In.Length != 2 ||
                 !ReferenceEquals(witness.Store.In[0], witness.Address) ||

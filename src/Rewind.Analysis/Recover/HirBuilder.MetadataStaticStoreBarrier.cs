@@ -18,28 +18,31 @@ public sealed partial class HirBuilder
             _cur.Statements.Count == 0 || !ReferenceEquals(_cur.Statements[^1], assignment) ||
             assignment.Target is not HField { Object: null } || store.In.Length != 2 ||
             CaptureMetadataStaticPath(store.In[0]) is not { } path ||
-            !MetadataStaticSource(store, assignment, out HExpr? value, out MethodAbi? abi)) return null;
+            !MetadataStaticSource(store, assignment, out HExpr? value, out MethodAbi? abi,
+                out ManagedAllocatedReferenceSourceProof.Witness? allocated)) return null;
         return MetadataStaticStoreBarrierProof.Record(store, assignment, value!, path, abi,
-            _p.Layouts, _m.Sigs, _fn, _cfg);
+            _p.Layouts, _m.Sigs, _fn, _cfg, allocated);
     }
 
     private bool CanElideMetadataStaticStoreBarrier(Node call, Node? address, bool managedVoid)
     {
         if (_metadataStaticStoreBarrier is not { } proof || _ptr != 8 || _m.Image.Arch != CpuArch.Arm64 ||
             _m.Image.Os != TargetOs.Android ||
-            !MetadataStaticSource(proof.Store, proof.Assignment, out HExpr? value, out MethodAbi? abi) ||
+            !MetadataStaticSource(proof.Store, proof.Assignment, out HExpr? value, out MethodAbi? abi,
+                out ManagedAllocatedReferenceSourceProof.Witness? allocated) ||
+            (proof.AllocatedSource == null ? allocated != null :
+                allocated == null || !ReferenceEquals(proof.AllocatedSource.Symbol, allocated.Symbol)) ||
             !ManagedRetainedReferenceStoreBarrierProof.SameExpression(proof.ValueBinding, value!) ||
             !ReferenceEquals(proof.SourceCallAbi, abi)) return false;
         return MetadataStaticStoreBarrierProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed,
             CaptureMetadataStaticPath);
     }
 
-    private bool MetadataStaticSource(Node store, HAssign assignment, out HExpr? value, out MethodAbi? abi)
+    private bool MetadataStaticSource(Node store, HAssign assignment, out HExpr? value, out MethodAbi? abi,
+        out ManagedAllocatedReferenceSourceProof.Witness? allocated)
     {
-        value = null; abi = null;
-        if (store.In.Length != 2 || !_sem.TryGetValue(store.In[1], out Sem? semantic) || semantic is not SVal source)
-            return false;
-        value = source.Expr;
+        abi = null;
+        if (!RetainedReferenceStoreSource(store, assignment, out value, out allocated)) return false;
         if (assignment.Value is HConst { Value: null } && store.In[1] is { Op: Op.Const, In.Length: 0, UImm: 0 })
             value = assignment.Value;
         if (assignment.Value is not HCall invocation) return true;

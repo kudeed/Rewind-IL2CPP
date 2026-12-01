@@ -26,10 +26,14 @@ internal static class MetadataStaticStoreBarrierProof
         NativeShape ValueShape, HAssign Assignment, HField Target, HExpr Value, HExpr ValueBinding,
         FieldDef Field, TypeSig Owner, TypeSig FieldType, Path StoredPath, Source Source,
         MethodAbi? SourceCallAbi, ProducerNode[] ProducerGraph,
-        LayoutCalculator Layouts, SigFactory Sigs, Function Function, Cfg Cfg);
+        LayoutCalculator Layouts, SigFactory Sigs, Function Function, Cfg Cfg)
+    {
+        internal ManagedAllocatedReferenceSourceProof.Witness? AllocatedSource { get; init; }
+    }
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding, Path path,
-        MethodAbi? sourceCallAbi, LayoutCalculator layouts, SigFactory sigs, Function function, Cfg cfg)
+        MethodAbi? sourceCallAbi, LayoutCalculator layouts, SigFactory sigs, Function function, Cfg cfg,
+        ManagedAllocatedReferenceSourceProof.Witness? allocatedSource = null)
     {
         if (store.In.Length != 2 || assignment.Target is not HField { Object: null, Type: { } type } target ||
             !Same(target.DeclaringType, path.Owner) ||
@@ -38,7 +42,7 @@ internal static class MetadataStaticStoreBarrierProof
             !CaptureProducer(store.In[1], assignment.Value, out ProducerNode[] producer)) return null;
         var proof = new Witness(store, Capture(store), store.In[0], store.In[1], Capture(store.In[1]),
             assignment, target, assignment.Value, valueBinding, target.Field, path.Owner, type, path, source!,
-            sourceCallAbi, producer, layouts, sigs, function, cfg);
+            sourceCallAbi, producer, layouts, sigs, function, cfg) { AllocatedSource = allocatedSource };
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -46,6 +50,7 @@ internal static class MetadataStaticStoreBarrierProof
         bool managedVoid, Func<Node, bool> used, Func<Node, Path?> capturePath)
     {
         if (p == null || address == null || !Validate(p, out Block? block) ||
+            p.AllocatedSource is { } allocated && !ManagedAllocatedReferenceSourceProof.Valid(allocated, current) ||
             current.Statements.Count == 0 || !ReferenceEquals(current.Statements[^1], p.Assignment) ||
             call is not { Dead: false, Type: VT.None } || call.Op is not (Op.Call or Op.TailCall) ||
             !ReferenceEquals(call.Block, block) ||
@@ -72,7 +77,10 @@ internal static class MetadataStaticStoreBarrierProof
     private static bool Validate(Witness p, out Block? block)
     {
         block = null;
-        if (p.Store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2, Block: { } native } ||
+        if (p.AllocatedSource is { } allocated &&
+                (!ReferenceEquals(allocated.Store, p.Store) || !ReferenceEquals(allocated.Assignment, p.Assignment) ||
+                 !ManagedAllocatedReferenceSourceProof.Valid(allocated)) ||
+            p.Store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2, Block: { } native } ||
             !p.Function.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
             !Unchanged(p.Store, p.StoreShape) || !ReferenceEquals(p.Store.In[0], p.Address) ||
             !ReferenceEquals(p.Store.In[1], p.StoredValue) || !Unchanged(p.StoredValue, p.ValueShape) ||
@@ -157,6 +165,12 @@ internal static class MetadataStaticStoreBarrierProof
         if (managed is not HCall) return true;
         if (value is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
             value.In[0] is not { Op: Op.Call, Aux: CallInfo }) return false;
+        return CaptureProducerGraph(value.In[0], out snapshots);
+    }
+
+    internal static bool CaptureProducerGraph(Node producer, out ProducerNode[] snapshots)
+    {
+        snapshots = [];
         var saved = new List<ProducerNode>(); var seen = new HashSet<Node>();
         bool Visit(Node node)
         {
@@ -168,12 +182,12 @@ internal static class MetadataStaticStoreBarrierProof
             saved.Add(new(node, Capture(node), call));
             return node.In.All(Visit);
         }
-        if (!Visit(value.In[0])) return false;
+        if (!Visit(producer)) return false;
         snapshots = saved.ToArray();
         return true;
     }
 
-    private static bool ProducerUnchanged(ProducerNode saved)
+    internal static bool ProducerUnchanged(ProducerNode saved)
     {
         if (saved.Node.Dead || !Unchanged(saved.Node, saved.Shape)) return false;
         if (saved.Call is not { } call) return saved.Node.Aux == null;
@@ -234,7 +248,7 @@ internal static class MetadataStaticStoreBarrierProof
             (second with { MethodArguments = null!, Arguments = null! }) &&
         first.MethodArguments.SequenceEqual(second.MethodArguments) && first.Arguments.SequenceEqual(second.Arguments);
     internal static NativeShape Capture(Node node) => new(node.Op, node.Type, node.Imm, node.Aux, node.In.ToArray(), node.Block, node.Addr);
-    private static bool Unchanged(Node node, NativeShape shape) => node.Op == shape.Op && node.Type == shape.Type &&
+    internal static bool Unchanged(Node node, NativeShape shape) => node.Op == shape.Op && node.Type == shape.Type &&
         node.Imm == shape.Immediate && ReferenceEquals(node.Aux, shape.Auxiliary) &&
         ReferenceEquals(node.Block, shape.Block) && node.Addr == shape.Address && node.In.SequenceEqual(shape.Inputs);
     private static bool Same(TypeSig? first, TypeSig? second) =>
