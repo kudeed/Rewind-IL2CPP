@@ -214,6 +214,7 @@ foreach (bool zero in new[] { false, true })
     }
 }
 
+checks += SnapshotBoundaryCases.Run();
 Console.WriteLine($"NULLABLE_FLAG_MASK_PASS checks={checks} runtime_cases={runtimeCases} inherited_cases=0");
 
 public enum ProbeEnum { Zero, Negative = -1 }
