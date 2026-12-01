@@ -630,7 +630,13 @@ public sealed class BodyEmitter
         private bool NumberForReference(HExpr e, TypeSig? wanted) =>
             // (A T of the method's own: in the code all classes share, what a T holds is a reference. A callee's T -
             // "Task.FromResult<int>(5)" - is whatever the call makes it.)
-            !NoNumberReferences && IsNumber(e.Type) && (IsReferenceType(wanted) || Own(wanted) != null);
+            !NoNumberReferences && IsNumber(Held(e)) && (IsReferenceType(wanted) || Own(wanted) != null);
+
+        /// <summary>
+        /// The type of what an expression pushes: for a variable, the type the variable is declared with - a
+        /// variable that holds a number stays one where a use of it is written as the object the use wants.
+        /// </summary>
+        private static TypeSig? Held(HExpr e) => e is HLocal { Variable.Type: { } declared } ? declared : e.Type;
 
         /// <summary>
         /// Pushes a number as the object it is used as: nothing, for a zero; a placeholder of the wanted type where
@@ -659,7 +665,7 @@ public sealed class BodyEmitter
                 return;
             }
             Value(e);
-            if (Bits(e.Type) != 64) _il.Emit(IsUnsigned(e.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+            if (Bits(Held(e)) != 64) _il.Emit(IsUnsigned(Held(e)) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
             var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Reference);
             marker.GenericArguments.Add(Ref(wanted));
             _il.Emit(OpCodes.Call, marker);
