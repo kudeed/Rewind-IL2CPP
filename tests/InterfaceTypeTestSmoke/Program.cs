@@ -76,20 +76,25 @@ internal static class InterfaceTypeTestSmoke
         f.Interface.Flags = flags;
         Yes(ManagedClassIsInstProof.Create(f.Target.Sig, Arg(f.ObjectType), f.Caller("old", f.ObjectType), f.ObjectRoot, f.Signatures) != null, "old class target still accepts unknown reference source");
 
-        // Open method-generic targets are accepted only when every compiled AOT
-        // instantiation proves a class. A reference-type constraint alone also
-        // permits interfaces and must retain the native helper.
+        // A finite set of AOT records is not a completeness certificate for an
+        // open method-generic target. In particular, class-only observations or
+        // absent native addresses cannot exclude the legal interface/COM branch.
         var genericTarget = f.GenericClassCaller("genericClassTarget");
         f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
             MethodArguments = [f.Target.Sig], Address = 0x1000 }];
-        Yes(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
-            f.ObjectRoot, f.Signatures, f.Model) != null, "AOT method instantiations prove open generic class target");
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "class-only observed AOT records do not close the generic target domain");
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Target.Sig], Address = 0x1000 },
+            new MethodInst { Method = genericTarget.Method, MethodArguments = [f.Interface.Sig], Address = 0 }];
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "a zero-address interface MethodSpec cannot be silently excluded");
         GenericParam callerClassParameter = f.Generic.GenericParameters[0];
         callerClassParameter.Constraints = [f.Target.Sig];
         f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
             MethodArguments = [f.Signatures.GenericParam(callerClassParameter)], Address = 0x1000 }];
-        Yes(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
-            f.ObjectRoot, f.Signatures, f.Model) != null, "open caller type argument with class-base constraint proves class");
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "a constraint on an observed argument does not strengthen the original callee's parameter");
         callerClassParameter.Constraints = [];
         f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
             MethodArguments = [f.Interface.Sig], Address = 0x1000 }];

@@ -71,8 +71,10 @@ internal static class ManagedClassIsInstProof
             !objectRoot.IsGenericDefinition && (objectRoot.Flags & (Import | WindowsRuntime)) == 0 &&
             (target is PrimitiveSig { Element: Il2CppTypeEnum.Object } ||
              target is TypeDefSig named && ReferenceEquals(named.Definition, objectRoot));
-        bool classTarget = ClosedClass(target, objectRoot) || rootTarget ||
-            AotGenericClassTarget(target, caller, objectRoot, model);
+        // MethodInsts records observed metadata/native registrations, not all legal runtime type arguments.
+        // Neither a finite class-only sample nor filtering out Address == 0 proves that an open T is a class.
+        // Keep the interface/COM arm explicit until the actual target or a declaration-level proof closes it.
+        bool classTarget = ClosedClass(target, objectRoot) || rootTarget;
         if (!classTarget && !ClosedManagedInterface(target, objectRoot, signatures)) return null;
         TypeSig? declared = OperandType(operand, caller, signatures);
         if (operand is not HConst { Value: null } && !ClosedReference(declared)) return null;
@@ -82,74 +84,6 @@ internal static class ManagedClassIsInstProof
         if (!classTarget && !NonComInterfaceSource(operand, declared, caller, objectRoot, signatures, model))
             return null;
         return new HTypeExpr(HTypeOp.IsInst, target, operand) { Type = target };
-    }
-
-    /// <summary>
-    /// A method-generic target is not a closed type in the shared native body. It is
-    /// safe to use the ordinary class IsInst branch only when every compiled AOT
-    /// instantiation of this exact method supplies a class (or a generic parameter
-    /// with an explicit class-base constraint). A reference-type constraint alone
-    /// is insufficient because interfaces are reference types and retain the
-    /// native interface/COM query path. Missing or partially unknown instantiations
-    /// deliberately keep the original helper opaque.
-    /// </summary>
-    private static bool AotGenericClassTarget(TypeSig target, MethodDef caller,
-        TypeDef objectRoot, Il2CppModel? model)
-    {
-        if (target is not GenericParamSig generic || model == null ||
-            !generic.Parameter.IsMethodParameter ||
-            !ReferenceEquals(generic.Parameter.OwnerMethod, caller) ||
-            (generic.Parameter.Flags & GenericParam.ReferenceTypeConstraint) == 0 ||
-            generic.Parameter.Position < 0 || generic.Parameter.Position >= caller.GenericParameters.Length ||
-            !ReferenceEquals(caller.GenericParameters[generic.Parameter.Position], generic.Parameter) ||
-            !CanonicalObject(objectRoot)) return false;
-
-        MethodInst[] instantiations = model.MethodInsts.Where(inst =>
-            ReferenceEquals(inst.Method, caller) && inst.Address != 0).ToArray();
-        if (instantiations.Length == 0) return false;
-        foreach (MethodInst inst in instantiations)
-        {
-            int position = generic.Parameter.Position;
-            if (inst.MethodArguments.Length != caller.GenericParameters.Length ||
-                position >= inst.MethodArguments.Length ||
-                !ProvenAotClass(inst.MethodArguments[position], objectRoot)) return false;
-        }
-        return true;
-    }
-
-    private static bool ProvenAotClass(TypeSig type, TypeDef objectRoot)
-    {
-        if (type is GenericParamSig parameter)
-        {
-            // A class-base constraint proves a class; ReferenceTypeConstraint
-            // alone also permits interface instantiations and is not enough.
-            return parameter.Parameter.Constraints.Any(constraint =>
-                constraint.Definition is { IsInterface: false, IsValueType: false } definition &&
-                ManagedClassDefinition(definition, objectRoot));
-        }
-        return type switch
-        {
-            TypeDefSig definition => ManagedClassDefinition(definition.Definition, objectRoot),
-            GenericInstSig instance => !instance.IsValueType &&
-                ManagedClassDefinition(instance.Definition, objectRoot),
-            _ => false,
-        };
-    }
-
-    private static bool ManagedClassDefinition(TypeDef definition, TypeDef objectRoot)
-    {
-        if (ReferenceEquals(definition, objectRoot) || definition.IsInterface || definition.IsValueType ||
-            (definition.Flags & (Import | WindowsRuntime)) != 0) return false;
-        var seen = new HashSet<TypeDef>();
-        TypeDef? current = definition;
-        for (int depth = 0; current != null && depth < 64 && seen.Add(current); depth++)
-        {
-            if (current.IsInterface || current.IsValueType ||
-                (current.Flags & (Import | WindowsRuntime)) != 0) return false;
-            if (ReferenceEquals(current, objectRoot)) return true;
-            current = current.BaseType?.Definition;
-        }
-        return false;
     }
 
     // For an ordinary interface target the native helper's failed-assignability
