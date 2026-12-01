@@ -81,25 +81,50 @@ public sealed partial class HirBuilder
         return true;
     }
 
-    private bool OriginalArrayGetterOwner(Node arrayLoad, HField field)
+    private bool OriginalArrayGetterOwner(Node arrayLoad, HField field) =>
+        OriginalInstanceFieldOwner(arrayLoad, field, 0, []);
+
+    private bool OriginalInstanceFieldOwner(Node load, HField field, int depth, HashSet<Node> active)
     {
-        if (arrayLoad is not { Op: Op.Load, In.Length: 1, Block: { } loadBlock } || field.Object == null ||
-            !ManagedRetainedReferenceStoreBarrierProof.TryAddress(arrayLoad.In[0], out Node nativeOwner, out long offset) ||
-            offset != field.Field.Offset || !_sem.TryGetValue(nativeOwner, out Sem? meaning) ||
-            meaning is not SVal { Expr: HArg or HLocal } value || !ReferenceEquals(value.Expr, field.Object) ||
-            DispatchOwnerSourceType(field.Object, 0, []) is not { } original ||
-            !ReferenceEquals(original, field.Field.DeclaringType.Sig) || !ReferenceEquals(field.Object.Type, original)) return false;
-        if (value.Expr is HArg argument)
-            return IncomingInterfaceArgument(nativeOwner, argument, original) && UnwrittenInterfaceArgument(argument);
-        // An ordinary owner loaded from an original field must itself be a captured
-        // immutable load, before this array read. A typed local alone is not a root.
-        if (nativeOwner is not { Op: Op.Load, Block: { } ownerBlock } ||
-            !_materialize.Contains(nativeOwner) || _lookedAt.ContainsKey(nativeOwner) ||
-            !DeclaredInterfaceDispatchProof.ImmutableSource(_fn, nativeOwner) ||
-            !_cfg.IsReachable(ownerBlock) || !_cfg.IsReachable(loadBlock) || ownerBlock.Scope != loadBlock.Scope) return false;
-        return ReferenceEquals(ownerBlock, loadBlock)
-            ? _position.TryGetValue(nativeOwner, out int before) && _position.TryGetValue(arrayLoad, out int after) && before < after
-            : _cfg.Dominates(ownerBlock, loadBlock);
+        if (depth >= 16 || !active.Add(load)) return false;
+        try
+        {
+            TypeDef declaring = field.Field.DeclaringType;
+            if (load is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Block: { } loadBlock } ||
+                field.Object == null || field.Field.IsStatic || declaring.IsValueType || declaring.IsInterface ||
+                declaring.IsGenericDefinition || declaring.Fields.Count(f => ReferenceEquals(f, field.Field)) != 1 ||
+                ExactDispatchFieldType(field, 0) is not { } fieldType || !ReferenceEquals(fieldType, field.Type) ||
+                !ManagedRetainedReferenceStoreBarrierProof.TryAddress(load.In[0], out Node nativeOwner, out long offset) ||
+                offset != field.Field.Offset || offset < 16 || offset % 8 != 0 ||
+                !_sem.TryGetValue(nativeOwner, out Sem? meaning) ||
+                meaning is not SVal { Expr: HArg or HLocal } value || !ReferenceEquals(value.Expr, field.Object) ||
+                DispatchOwnerSourceType(field.Object, 0, []) is not { } original ||
+                !ReferenceEquals(original, declaring.Sig) || !ReferenceEquals(field.Object.Type, original)) return false;
+            if (value.Expr is HArg argument)
+                return IncomingInterfaceArgument(nativeOwner, argument, original) && UnwrittenInterfaceArgument(argument);
+
+            // Every owner prefix is itself an original captured instance-field load.
+            // Its HIR address/receiver must agree with that exact native load, down
+            // to an original ABI argument. Static/singleton roots remain unproved.
+            HLocal local = (HLocal)value.Expr;
+            if (!_h.Locals.Contains(local.Variable) || !ReferenceEquals(local.Variable.Type, original) ||
+                nativeOwner is not { Op: Op.Load, Block: { } ownerBlock } ||
+                !_materialize.Contains(nativeOwner) || _lookedAt.ContainsKey(nativeOwner) ||
+                !DeclaredInterfaceDispatchProof.ImmutableSource(_fn, nativeOwner) ||
+                !_cfg.IsReachable(ownerBlock) || !_cfg.IsReachable(loadBlock) || ownerBlock.Scope != loadBlock.Scope ||
+                !_hblock.TryGetValue(ownerBlock, out HBlock? emitted)) return false;
+            bool precedes = ReferenceEquals(ownerBlock, loadBlock)
+                ? _position.TryGetValue(nativeOwner, out int before) && _position.TryGetValue(load, out int after) && before < after
+                : _cfg.Dominates(ownerBlock, loadBlock);
+            HAssign[] writes = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
+                .Where(a => a.Target is HLocal target && ReferenceEquals(target.Variable, local.Variable)).ToArray();
+            if (!precedes || writes.Length != 1 || !emitted.Statements.Contains(writes[0]) ||
+                !ReferenceEquals(writes[0].Target.Type, original) || !ReferenceEquals(writes[0].Value.Type, original) ||
+                writes[0].Address != nativeOwner.Addr || writes[0].Value is not HField prefix ||
+                !_fieldTemps.TryGetValue(local.Variable, out HField? captured) || !ReferenceEquals(captured, prefix)) return false;
+            return OriginalInstanceFieldOwner(nativeOwner, prefix, depth + 1, active);
+        }
+        finally { active.Remove(load); }
     }
 
     private bool StableDeclaredInterfaceReceiver(RetainedInterfaceSearchProof.Match search,

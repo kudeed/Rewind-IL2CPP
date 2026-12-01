@@ -66,10 +66,11 @@ internal static class ArrayGetterReceiverCases
         });
 
         // A successful selection is not permission to consume a stale snapshot.
-        foreach (string change in new[] { "source-address-escape", "owner-parameter-index", "native-getter-body", "property-link", "duplicate-property-link", "stale-view-key" })
+        foreach (string change in new[] { "source-address-escape", "owner-parameter-index", "nested-owner-parameter-index", "native-getter-body", "property-link", "duplicate-property-link", "stale-view-key" })
         {
-            Case c = Create(false);
+            Case c = Create(false, change == "nested-owner-parameter-index");
             if (change == "owner-parameter-index") c.Fixture.Caller.Parameters[2].Type = c.Fixture.Receiver.Sig;
+            if (change == "nested-owner-parameter-index") c.Fixture.Caller.Parameters[2].Type = c.Fixture.Host.Sig;
             var built = Build(c); ClosedInterfaceDispatchContract binding = Binding(built.Builder);
             Program.Check(binding.Unchanged(), change + ": initially exact binding");
             switch (change)
@@ -81,6 +82,10 @@ internal static class ArrayGetterReceiverCases
                 case "owner-parameter-index":
                     ((HArg)Program.Expressions(built.Body).OfType<HField>()
                         .Single(x => ReferenceEquals(x.Field, c.Field)).Object!).Index = 2;
+                    break;
+                case "nested-owner-parameter-index":
+                    ((HArg)Program.Expressions(built.Body).OfType<HField>()
+                        .Single(x => x.Field.Name == "HeldOwner").Object!).Index = 2;
                     break;
                 case "native-getter-body": c.Image.SetLoad(0xf9403400); break;
                 case "property-link": c.Property.Getter = null; break;
