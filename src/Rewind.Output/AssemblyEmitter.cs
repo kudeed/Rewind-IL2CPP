@@ -254,7 +254,12 @@ public sealed class AssemblyEmitter
                 return Import(module, d.Definition);
             case GenericInstSig g:
             {
-                var instance = new GenericInstanceType(Import(module, g.Definition));
+                // Hierarchy signatures may reference a definition before its Cecil base type is assigned.
+                // Preserve the original model's class/value discriminator on the closed TypeSpec.
+                var instance = new GenericInstanceType(Import(module, g.Definition))
+                {
+                    IsValueType = g.IsValueType
+                };
                 foreach (TypeSig a in g.Arguments) instance.GenericArguments.Add(Import(module, a));
                 return instance;
             }
