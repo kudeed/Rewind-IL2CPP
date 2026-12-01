@@ -10,11 +10,15 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 internal static class Arm64RuntimeIsInstEffectsShape
 {
-    internal sealed record Anchors(ulong Enter, ulong Exit, ulong Callbacks);
+    internal sealed record Anchors(ulong Enter, ulong Exit, ulong Callbacks)
+    {
+        internal Arm64CppUnwindEndpoints.Contract? Unwind { get; init; }
+    }
     internal sealed record CppUnwind(ItaniumExceptionTable Table, byte[] Cfi, byte[] RawLsda);
 
     internal static Anchors? FromExports(Func<string, ulong?> export,
-        Func<ulong, A64Instruction[]> body)
+        Func<ulong, A64Instruction[]> body, Func<ulong, string?> import,
+        Func<ulong, string?> symbolAtSlot, Func<ulong, string?> text, Func<ulong, bool> executable)
     {
         ulong? Target(string name)
         {
@@ -32,7 +36,9 @@ internal static class Arm64RuntimeIsInstEffectsShape
                 [0xAD408002, 0xF9401808, 0x3DC00001, 0, 0, 0xF9001928, 0xAD008122, 0x3D800121, 0xD65F03C0]) ||
             Literal(set[3], set[4], 9) is not { } callbacks || callbacks > ulong.MaxValue - 56 ||
             !Callback(body(alloc), callbacks, 0, 1) || !Callback(body(free), callbacks, 16, 1)) return null;
-        return new Anchors(enter, exit, callbacks);
+        Arm64CppUnwindEndpoints.Contract? unwind = Arm64CppUnwindEndpoints.FromExports(
+            export, body, import, symbolAtSlot, text, executable);
+        return unwind == null ? null : new Anchors(enter, exit, callbacks) { Unwind = unwind };
     }
 
     internal static bool Matches(A64Instruction[] code, Arm64ManagedIsInstShape.Contract ordinary, Anchors known,
@@ -40,7 +46,7 @@ internal static class Arm64RuntimeIsInstEffectsShape
         Func<ulong, string?> symbolAtSlot, Func<ulong, string?> text,
         Func<ulong, ulong, CppUnwind?> unwind)
     {
-        if (!Arm64ManagedIsInstShape.Matches(code, ordinary, body, pointer)) return false;
+        if (known.Unwind == null || !Arm64ManagedIsInstShape.Matches(code, ordinary, body, pointer)) return false;
         A64Instruction[] get = body(code[28].Target), put = body(code[41].Target);
         if (!Words(get, LookupWords) || !Words(put, InsertWords) ||
             !Call(get[4], known.Enter) || !Call(get[30], known.Exit) ||
@@ -48,7 +54,7 @@ internal static class Arm64RuntimeIsInstEffectsShape
             get[35].Op != A64Op.Bl || !Call(put[68], get[35].Target) || !Call(put[69], get[35].Target) ||
             !Terminate(body(get[35].Target), import) ||
             put[38].Op != A64Op.Bl || !Callback(body(put[38].Target), known.Callbacks, 40, 2) ||
-            put[67].Op != A64Op.Bl || !UnwindResume(body(put[67].Target), body, import, symbolAtSlot, text)) return false;
+            put[67].Op != A64Op.Bl || !UnwindResume(body(put[67].Target), known.Unwind, body, import, symbolAtSlot, text)) return false;
         // Both normal and exceptional Monitor::Exit calls are retained. The allocator can
         // unwind through Exit; exceptions from the noexcept destructor terminate, as in RCW.cpp.
         return Unwind(get, unwind, "480E20930294049E08000000000000",
@@ -83,16 +89,17 @@ internal static class Arm64RuntimeIsInstEffectsShape
         code[1].Op == A64Op.Bl && import(code[1].Target) == "__cxa_begin_catch" &&
         code[2].Op == A64Op.Bl && import(code[2].Target) == "_ZSt9terminatev";
 
-    private static bool UnwindResume(A64Instruction[] code, Func<ulong, A64Instruction[]> body,
+    private static bool UnwindResume(A64Instruction[] code, Arm64CppUnwindEndpoints.Contract known,
+        Func<ulong, A64Instruction[]> body,
         Func<ulong, string?> import, Func<ulong, string?> slotSymbol, Func<ulong, string?> text)
     {
         // The complete libunwind ABI entry preserves the exception object, selects ordinary/forced
-        // phase two from its private words and cannot return. Immutable diagnostics plus libc imports
-        // bind the otherwise hidden _Unwind_Resume endpoint; no original image address is hard-coded.
-        if (!Words(code, ResumeWords) ||
-            code[7].Op != A64Op.Bl || code[13].Op != A64Op.Bl || code[19].Op != A64Op.Bl ||
-            new[] { code[7].Target, code[13].Target, code[19].Target }.Distinct().Count() != 3 ||
-            new[] { code[7], code[13], code[19] }.Any(x => body(x.Target).Length == 0) ||
+        // phase two from its private words and cannot return. The public C++ rethrow ABI
+        // independently binds its context and normal phase-two endpoints; the forced phase
+        // must implement the full ABI schedule using the same cursor operations. Diagnostics
+        // are additional identity evidence, not substitutes for these endpoint relationships.
+        if (!Words(code, ResumeWords) || !Call(code[7], known.Context) || !Call(code[13], known.Phase2) ||
+            code[19].Op != A64Op.Bl || !Arm64CppUnwindEndpoints.Forced(body(code[19].Target), known) ||
             Slot(code[20], code[21], 8, 8) is not { } stderr || slotSymbol(stderr) != "__sF" ||
             Literal(code[22], code[26], 1) is not { } format || text(format) != "libunwind: %s - %s\n" ||
             Literal(code[23], code[27], 2) is not { } name || text(name) != "_Unwind_Resume" ||

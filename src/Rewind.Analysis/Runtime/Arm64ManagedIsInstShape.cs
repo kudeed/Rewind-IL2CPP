@@ -29,7 +29,10 @@ internal static class Arm64ManagedIsInstShape
         // the entire Android runtime operation, including the cache helpers' exceptional paths.
         Arm64RuntimeIsInstEffectsShape.Anchors? effects =
             model.Image.Os == TargetOs.Android && model.Image is ElfImage
-                ? Arm64RuntimeIsInstEffectsShape.FromExports(Export, bodies.Read) : null;
+                ? Arm64RuntimeIsInstEffectsShape.FromExports(Export, bodies.Read, Import, Symbol,
+                    at => ReadOnlyAnchorText(model.Image, at),
+                    at => !context.IsManaged(at) && model.Image.SectionAt(at) is { IsExecutable: true } &&
+                        model.Image.TrySpan(at, 4, out _)) : null;
         Arm64RuntimeIsInstEffectsShape.CppUnwind? Unwind(ulong start, ulong end) =>
             model.Image is ElfImage elf && elf.TryGetCanonicalArm64CppUnwind(start, end, out var table, out var cfi, out var lsda)
                 ? new Arm64RuntimeIsInstEffectsShape.CppUnwind(table!, cfi, lsda) : null;
