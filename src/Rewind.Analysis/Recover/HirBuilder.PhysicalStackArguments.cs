@@ -12,15 +12,19 @@ public sealed partial class HirBuilder
     /// can qualify; a real load, rewritten input, alias, additional user, deferred
     /// producer or already materialized value stays subject to the existing guards.
     /// </summary>
-    private bool UntakenSpeculativeStackInput(Node call, Node snapshot, MethodAbi abi)
+    private bool UntakenSpeculativeStackInput(Node call, Node snapshot, MethodAbi abi,
+        bool provedDirectRegisterOnly = false)
     {
+        // The direct form is reserved for the complete runtime-constrained bridge proof: six register
+        // arguments and no caller stack arguments. Existing indirect-call users keep the original gate.
         if (_m.Image.Arch != Rewind.Binary.CpuArch.Arm64 || _ptr != 8 ||
             !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
             abi.ReturnBuffer != null ||
             abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 ||
                 p.Position is < 0 or > 7) ||
             call is not { Dead: false, Op: Op.Call, Block: { } block,
-                Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } info } ||
+                Aux: CallInfo { Intrinsic: null, NoReturn: false } info } ||
+            !info.Indirect && !provedDirectRegisterOnly ||
             info.Slots.Count != call.In.Length ||
             info.SpeculativeStackInputs == null ||
             !info.SpeculativeStackInputs.TryGetValue(snapshot, out var captured) ||

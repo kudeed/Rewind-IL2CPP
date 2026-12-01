@@ -7,6 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Fixtures/runtime-constrained-bridge-arm64.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" />
     <ProjectReference Include="../../src/Rewind.Output/Rewind.Output.csproj" />
   </ItemGroup>

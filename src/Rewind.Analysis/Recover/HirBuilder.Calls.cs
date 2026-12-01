@@ -694,6 +694,8 @@ public sealed partial class HirBuilder
             return;
         }
         CallTarget target = _p.Resolve(info.Target);
+        if (!target.IsManaged && (target.Helper is null or { Kind: HelperKind.RuntimeConstrainedCall }) &&
+            TryEmitRuntimeConstrainedCall(call, tail)) return;
         if (!target.IsManaged && target.Helper == null && InvokerShape(info.Target) is { } invoker)
         {
             EmitHelperCall(call, invoker, tail);
