@@ -1,4 +1,9 @@
+using System.Reflection.Metadata.Ecma335;
+using ICSharpCode.Decompiler.CSharp;
 using ICSharpCode.Decompiler.CSharp.Syntax;
+using ICSharpCode.Decompiler.IL;
+using ICSharpCode.Decompiler.IL.Transforms;
+using ICSharpCode.Decompiler.TypeSystem;
 
 namespace Rewind.Output;
 
@@ -10,20 +15,71 @@ namespace Rewind.Output;
 /// ordinary variable, the writes that advanced it are dropped as part of the machine, and what is left switches
 /// on a variable nothing ever changes - the first "yield return" again and again, for ever. Such a body is
 /// detected here (a switch on a local that, through the copies made of it, is only ever given its first value),
-/// and the type is then written with its state machines as the classes the compiler made of them, which say
-/// exactly what the recovered code does.
+/// and the method is then written as the compiler made it: the few statements that create the state machine, and
+/// the state machine as a class, which say exactly what the recovered code does. Likewise a rebuilt iterator that
+/// is no C#: one that needs pointers ("unsafe" and "yield" do not go together), and "yield return" that ended up
+/// in a lambda (the lambda held a pasted-in copy of an iterator's first statements).
 /// </summary>
 internal static class IteratorCheck
 {
-    public static bool HasStuckIterator(AstNode tree)
+    /// <summary>
+    /// The methods (by metadata token) whose rebuilt "yield return" body is not to be used; null when one of
+    /// them cannot be named, and only the whole type as state machines will do.
+    /// </summary>
+    public static List<int>? Unfit(AstNode tree)
     {
+        var tokens = new List<int>();
         foreach (AstNode body in tree.Descendants.Where(n => n is BlockStatement && n.Parent is EntityDeclaration or Accessor))
         {
             if (!body.Descendants.Any(n => n is YieldReturnStatement or YieldBreakStatement)) continue;
-            if (Stuck((BlockStatement)body)) return true;
+            bool pointers = Unsafe(body.Parent!);
+            if (!pointers && !Stuck((BlockStatement)body)) continue;
+            if (body.Parent!.GetSymbol() is not IMethod { MetadataToken.IsNil: false } method) return null;
+            tokens.Add(MetadataTokens.GetToken(method.MetadataToken));
         }
-        return false;
+        return tokens;
     }
+
+    /// <summary>Whether the declaration, or the property or event an accessor belongs to, is marked "unsafe".</summary>
+    private static bool Unsafe(AstNode declaration) =>
+        (declaration as EntityDeclaration ?? declaration.Parent as EntityDeclaration) is { } entity && entity.HasModifier(Modifiers.Unsafe);
+
+    /// <summary>"yield" inside a lambda or an anonymous method: nothing C# allows.</summary>
+    public static bool YieldsInAnonymousFunction(AstNode tree) =>
+        tree.Descendants.Any(n => n is YieldReturnStatement or YieldBreakStatement &&
+                                  n.Ancestors.Any(a => a is LambdaExpression or AnonymousMethodExpression));
+
+    /// <summary>
+    /// Takes out the iterator classes nothing in the type names any more. Where every method keeps the C#
+    /// decompiler's "yield return" but the listed ones, all state machine classes are written first; those of the
+    /// methods that were turned back are then left over.
+    /// </summary>
+    public static void RemoveUnusedMachines(AstNode tree)
+    {
+        foreach (TypeDeclaration machine in tree.Descendants.OfType<TypeDeclaration>().Where(t => IsIteratorClass(t)).ToList())
+        {
+            bool named = false;
+            foreach (AstNode n in tree.Descendants)
+            {
+                string? name = n switch
+                {
+                    SimpleType s => s.Identifier,
+                    MemberType m => m.MemberName,
+                    _ => null,
+                };
+                if (name != machine.Name || n.Ancestors.Contains(machine)) continue;
+                named = true;
+                break;
+            }
+            if (!named) machine.Remove();
+        }
+    }
+
+    /// <summary>A class the compiler made for an iterator: "&lt;Name&gt;d__7", with the state it is in.</summary>
+    private static bool IsIteratorClass(TypeDeclaration t) =>
+        t.Name.StartsWith('<') && t.Name.Contains(">d__", StringComparison.Ordinal) && t.ClassType == ClassType.Class &&
+        t.Members.OfType<FieldDeclaration>().Any(f => f.Variables.Any(v => v.Name == "<>1__state")) &&
+        t.Members.OfType<MethodDeclaration>().Any(m => m.Name == "MoveNext" && m.ReturnType is ICSharpCode.Decompiler.CSharp.Syntax.PrimitiveType { Keyword: "bool" });
 
     private static bool Stuck(BlockStatement body)
     {
@@ -82,5 +138,28 @@ internal static class IteratorCheck
             }
         }
         return false;
+    }
+}
+
+/// <summary>
+/// The C# decompiler's own step that turns an iterator back into "yield return", for every method but the listed
+/// ones. The decompiler it stands in is set to write state machines as classes (so that none is left out of the
+/// output); for the methods not listed the step is run as if it were not.
+/// </summary>
+internal sealed class SelectiveYield(IILTransform inner, HashSet<int> skip) : IILTransform
+{
+    public void Run(ILFunction function, ILTransformContext context)
+    {
+        if (function.Method is { MetadataToken.IsNil: false } method && skip.Contains(MetadataTokens.GetToken(method.MetadataToken))) return;
+        bool before = context.Settings.YieldReturn;
+        context.Settings.YieldReturn = true;
+        try
+        {
+            inner.Run(function, context);
+        }
+        finally
+        {
+            context.Settings.YieldReturn = before;
+        }
     }
 }

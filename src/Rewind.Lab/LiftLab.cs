@@ -409,7 +409,38 @@ internal static class LiftLab
     /// <summary>eh-dump &lt;input&gt; &lt;filter&gt;: the Itanium exception tables (call sites, landing pads, filters) of matching methods.</summary>
     public static int ExceptionTables(Il2CppModel model, string filter)
     {
-        if (model.Image is not Rewind.Binary.ElfImage elf) return 1;
+        if (model.Image is not Rewind.Binary.ElfImage elf)
+        {
+            // Windows: MSVC's tables - the states by address, the try blocks, each handler's funclet and where it goes on.
+            var ranges = new Dictionary<ulong, Rewind.Binary.FunctionRange>();
+            foreach (Rewind.Binary.FunctionRange f in model.Image.FunctionTable)
+                if (!f.Chained)
+                    ranges.TryAdd(f.Start, f);
+            foreach (MethodDef method in model.Methods)
+            {
+                if (method.Address == 0 || !method.FullName.Contains(filter, StringComparison.Ordinal)) continue;
+                Console.WriteLine($"=== {method.FullName} 0x{method.Address:X}");
+                if (!ranges.TryGetValue(method.Address, out Rewind.Binary.FunctionRange range) ||
+                    !Rewind.Analysis.X64.UnwindData.TryGetHandler(model.Image, range, out _, out ulong data) ||
+                    Rewind.Analysis.X64.UnwindData.ReadFh4(model.Image, method.Address, data) is not { } info)
+                {
+                    Console.WriteLine("  no exception tables");
+                    continue;
+                }
+                foreach (var (address, state) in info.IpToState) Console.WriteLine($"  from 0x{address:X}: state {state}");
+                for (int t = 0; t < info.TryBlocks.Count; t++)
+                {
+                    Rewind.Analysis.X64.CxxTryBlock block = info.TryBlocks[t];
+                    Console.WriteLine($"  try {t}: states {block.TryLow}..{block.TryHigh}, catch up to {block.CatchHigh}");
+                    foreach (Rewind.Analysis.X64.CxxHandler h in block.Handlers)
+                        Console.WriteLine($"    handler 0x{h.Funclet:X}, adjectives 0x{h.Adjectives:X}, type 0x{h.TypeDescriptor:X}, object at {h.CatchObjectOffset}, " +
+                                          $"goes on at {string.Join(", ", h.Continuations.Select(c => "0x" + c.ToString("X")))}");
+                }
+                for (int u = 0; u < info.UnwindMap.Count; u++)
+                    Console.WriteLine($"  unwind {u}: to state {info.UnwindMap[u].NextState}, kind {info.UnwindMap[u].Kind}, action 0x{info.UnwindMap[u].Action:X}");
+            }
+            return 0;
+        }
         foreach (MethodDef method in model.Methods)
         {
             if (method.Address == 0 || !method.FullName.Contains(filter, StringComparison.Ordinal)) continue;

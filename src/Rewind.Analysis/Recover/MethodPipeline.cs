@@ -329,9 +329,10 @@ public sealed class MethodPipeline
         MethodAbi abi = _program.Abi.For(method, classArgs, methodArgs);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
         CheckShape(fn, "lifting");
-        // (Landing pads: only calls raise exceptions, so what a try statement stores before its first call is
-        // stored before it.)
-        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn);
+        // (Only calls raise exceptions - with landing pads as with MSVC's funclets - so what a try statement stores
+        // before its first call is stored before it.)
+        if ((!fn.Regs.SharedPositions || Environment.GetEnvironmentVariable("REWIND_NO_X64_TRY_PROLOGUES") == null) &&
+            Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
         NormalizeResult normalization = _normalizer.Run(fn);
@@ -571,6 +572,7 @@ public sealed class MethodPipeline
         // branch): with the read put back they are one run, which may be one struct made in one go.
         if ((_guardedAccessors ??= new GuardedAccessorFolding(this)).Run(result) && !NoStructsAgain) StructFolding.Run(result, _program, this);
         ElementParts.Run(result);
+        IteratorCalls.Run(result, this);
         Inline.Run(result);
         if (WrapperFolding.Lift(result, this))
         {
@@ -587,6 +589,7 @@ public sealed class MethodPipeline
         InitializerOrder.Run(result);
         UnsetLocals.Run(result);
         FlagMarkers(result);
+        CatchBodies.Run(result);
         return result;
     }
 
@@ -982,6 +985,7 @@ public sealed class MethodPipeline
         DeadStores.Run(result);
         EnumeratorLoops.Run(result, _program);
         if (LateMoves.Run(result)) StructConstruction.Run(result);
+        for (int round = 0; round < 4 && ShiftedTests.Run(result); round++) { }
         SwitchRanges.Run(result);
         return result;
     }
@@ -1336,6 +1340,7 @@ public sealed class MethodPipeline
     /// registers this method has no parameter for.
     /// </summary>
     private static readonly bool NoSavedLeftovers = Environment.GetEnvironmentVariable("REWIND_NO_SAVED_LEFTOVERS") != null;
+    private static readonly bool NoPairSecondRegister = Environment.GetEnvironmentVariable("REWIND_NO_PAIR_SECOND_REGISTER") != null;
 
     private static Func<Node, bool> Leftovers(Function fn, MethodAbi abi)
     {
@@ -1367,7 +1372,13 @@ public sealed class MethodPipeline
         {
             var taken = new HashSet<int>();
             foreach (AbiParam p in abi.Params)
-                if (p.Pass != PassKind.Float && regs.IntRegisterOf(p.Position) is int r and >= 0) taken.Add(r);
+                if (p.Pass is not (PassKind.Float or PassKind.FloatAggregate) && regs.IntRegisterOf(p.Position) is int r and >= 0)
+                {
+                    taken.Add(r);
+                    // (A struct in two registers takes the next one too. Counted as a leftover, the second half
+                    // of a decimal handed on to another call was passed as zero.)
+                    if (p.Pass == PassKind.IntegerPair && !NoPairSecondRegister) taken.Add(r + 1);
+                }
             for (int position = 0; position < regs.IntArgs.Length; position++)
                 if (!taken.Contains(position)) Add(regs.IntArgs[position]);
         }

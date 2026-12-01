@@ -114,6 +114,7 @@ public static class HelperDiscovery
         var lines = new List<string>();
         if (HelperShapes.Identify(model, context, index, helpers) is { } shapes) lines.Add(shapes);
         if (HelperRoles.Identify(model, context, index, helpers) is { } roles) lines.Add(roles);
+        if (ThrowRoles.Identify(model, context, index, helpers) is { } throwers) lines.Add(throwers);
         return lines;
     }
 }

@@ -96,7 +96,7 @@ public static class HirCleanup
         return any;
     }
 
-    private static void RemoveUnreachable(HMethod method)
+    internal static void RemoveUnreachable(HMethod method)
     {
         if (method.Blocks.Count == 0) return;
         var reached = new HashSet<HBlock> { method.Blocks[0] };

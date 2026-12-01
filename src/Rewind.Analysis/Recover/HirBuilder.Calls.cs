@@ -2426,7 +2426,13 @@ public sealed partial class HirBuilder
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type is not SzArraySig array || a1 == null) break;
-                FinishCall(call, new HNewArray(array.ElementType, IntValue(a1)) { Type = type }, ReturnKind.Integer, type, tail);
+                // The length is an int: the runtime takes it widened to an unsigned word and refuses what is
+                // negative as an int, as "newarr" does. Written "new T[(uint)n]", a negative n asked for four
+                // billion elements instead of raising OverflowException.
+                Node count = !NoSignedLengths && a1.Op == Op.ZExt && a1.In[0].Type == VT.I32 ? a1.In[0] : a1;
+                HExpr length = IntValue(count);
+                if (!NoSignedLengths && length is HConv { Kind: HConvKind.U4 or HConvKind.U8 or HConvKind.U, Operand: { } signed } && ReferenceEquals(signed.Type, _int)) length = signed;
+                FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
                 return;
             }
             case HelperKind.Box:
@@ -2527,6 +2533,8 @@ public sealed partial class HirBuilder
                 if (a0 == null || a1 == null || EvalKlass(a0) is not { } type || Eval(a1) is not SObjKlass { Object: var subject }) break;
                 // (Of a struct type the object is a boxed one: there is one or there is none, as with any object.)
                 HExpr test = new HCompare(HCompareOp.Ne, new HTypeExpr(HTypeOp.IsInst, type, Value(subject)) { Type = type }, new HConst(null, IsReference(type) ? type : _object)) { Type = _bool };
+                // (A branch on the answer says what the object is on its "yes" side: see InstanceTestOf.)
+                if (result != null && !NoAssignableFacts) _assignableTests[result] = (subject, type);
                 FinishCall(call, test, ReturnKind.Integer, _bool, tail);
                 return;
             }
@@ -2616,7 +2624,7 @@ public sealed partial class HirBuilder
                 return; // part of calling a declaration with SetLastError, which the call itself does
             case HelperKind.Rethrow:
                 // Outside a catch clause (the code after a try/finally's handler) this throws the stored exception again.
-                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null), call.Addr);
+                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null) { Again = true }, call.Addr);
                 return;
             case HelperKind.ThrowNullReference:
                 Emit(new HThrow(NewException("System.NullReferenceException")), call.Addr);

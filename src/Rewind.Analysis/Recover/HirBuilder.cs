@@ -631,9 +631,27 @@ public sealed partial class HirBuilder
         for (Block? b = _block; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
             if (_typeFacts.TryGetValue(b, out List<(Node Object, TypeSig Type)>? facts))
                 foreach (var (o, t) in facts)
-                    if (ReferenceEquals(o, obj))
+                    if (ReferenceEquals(o, obj) || SameCaught(o, obj))
                         return t;
         return null;
+    }
+
+    private static readonly bool NoAssignableFacts = Environment.GetEnvironmentVariable("REWIND_NO_ASSIGNABLE_FACTS") != null;
+    private static readonly bool NoSignedLengths = Environment.GetEnvironmentVariable("REWIND_NO_SIGNED_LENGTHS") != null;
+
+    /// <summary>The answers of class_is_assignable_from(T, class of o) calls: the object asked about and T.</summary>
+    private readonly Dictionary<Node, (Node Object, TypeSig Type)> _assignableTests = [];
+
+    /// <summary>
+    /// Two values that are both the exception a catch clause caught: it is read again wherever the clause's code
+    /// needs it (out of the handler's slot, off the stack of active exceptions), and each read is another value
+    /// of the machine code - but the same object, which a test of one of them has told the class of.
+    /// </summary>
+    private bool SameCaught(Node a, Node b)
+    {
+        if (NoAssignableFacts || !_sem.TryGetValue(a, out Sem? x) || !_sem.TryGetValue(b, out Sem? y)) return false;
+        return x is SVal { Expr: HLocal { Variable: var v } } && y is SVal { Expr: HLocal { Variable: var w } } && ReferenceEquals(v, w) &&
+               _h.TryRegions.Values.Any(r => ReferenceEquals(r.Exception, v));
     }
 
     /// <summary>When a branch condition is a type test: the object, the type, and which way means "is an instance".</summary>
@@ -642,6 +660,14 @@ public sealed partial class HirBuilder
         if (condition.Op is not (Op.CmpEq or Op.CmpNe)) return null;
         bool equal = condition.Op == Op.CmpEq;
         Node x = condition.In[0], y = condition.In[1];
+        // The answer of class_is_assignable_from(T, class of o), tested: o is a T where it was "yes".
+        if (y.IsConstValue(0) && _assignableTests.Count != 0)
+        {
+            Node asked = x;
+            while (asked.Op is Op.Trunc or Op.ZExt or Op.SExt || (asked.Op == Op.And && asked.In.Length == 2 && (ReferenceEquals(asked.In[0], asked.In[1]) || asked.In[1].IsConst)))
+                asked = asked.In[0];
+            if (_assignableTests.TryGetValue(asked, out var answer)) return (answer.Object, answer.Type, !equal);
+        }
         // (obj as T) compared with null, where "as" is still in its machine form.
         if (y.IsConstValue(0) && x.Op == Op.Select && TypeTestSelect(x) is SVal { Expr: HTypeExpr { Op: HTypeOp.IsInst } cast })
         {
