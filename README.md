@@ -137,7 +137,8 @@ Options:
 | `--no-source` | write the rebuilt assemblies only, skip the C# |
 | `--csharp <version>` | write source for an older C# version, for example `9` for a Unity 2021.2+ project |
 | `--state-machines` | show iterators and async methods as the classes the compiler made of them, instead of `yield return` and `await` |
-| `--signatures <path>` | the signature file or folder to use for recognizing runtime functions |
+| `--sanitize-names` | in the source, write every name that isn't a legal C# identifier as a legal one, and list them in `name-map.tsv` (see below) |
+| `--signatures <path>` | the signature file or folder to use for recognizing runtime functions, or `none` to use no library at all |
 | `--threads <n>` | how many threads recover method bodies (default: one per processor, or the `REWIND_THREADS` environment variable). The output is the same for any number |
 | `--metadata <file>`, `--binary <file>` | use these files instead of searching for them |
 | `--abi <name>` | which Android ABI to use from a package (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) |
@@ -155,10 +156,28 @@ Running `rewind` with no arguments prints the same list.
 | `assemblies/` | one .NET assembly per original assembly, with every type, member and attribute, and the method bodies Rewind recovered |
 | `src/<Assembly>/` | C# source, one file per top-level type |
 | `recovery-report.tsv` | every method that wasn't fully recovered, and the reason |
+| `name-map.tsv` | only with `--sanitize-names`: each name that was written differently, and what it was written as |
 
 When Rewind can't fully work out part of a method, it doesn't guess. That part shows up as a call to
 `__Rewind.Opaque<T>("...")` or `__Rewind.Effect("...")`, and the method starts with a `__Rewind.Note("...")`
 that says what's missing. That way the gaps are easy to spot.
+
+Rewind keeps every name exactly as the game's metadata has it. Some of those names can't be written in C#: the
+ones the C# compiler makes up for what it generates (`<>1__state`, `<Count>k__BackingField`), and whatever a
+renaming tool turned a game's names into. Source with such names reads, but doesn't compile. `--sanitize-names`
+("Legal C# names" in the app) writes them as legal identifiers in the source:
+
+- a compiler-made name keeps what it says (`<interval>5__2` becomes `interval__5__2`, `<>1__state` becomes
+  `__1__state`);
+- a name with nothing legal in it becomes a placeholder that says what it names and carries a hash of the old
+  name (`Type_3fa94c1b07`, `Method_…`, `field_…`).
+
+The new name depends on the old name alone, so the same name gets the same new name in every file, every run and
+every version of a game that keeps it, and everything that goes by name in C# still fits together (an override
+and what it overrides, an interface's method and its implementation). Names that are already legal aren't
+touched. Only the source changes: the rebuilt assemblies keep the original names, and so does everything in a
+game's data that refers to code by name (serialized fields, methods called by name), which `name-map.tsv` is
+there to help with. It doesn't bring original names back; where a tool removed them, they're gone.
 
 ## How it works
 
@@ -247,7 +266,10 @@ versions it made next to no difference (8 methods at most).
 
 The 6000.3.12f1 test project was also built for Android (ARM64, Release) and decompiled from its APK with the
 library `unity-6000.3.12f1-android-arm64.sig`. That library was made from this same build's symbols, so these
-numbers don't say how well it recognizes the runtime of other Android builds.
+numbers don't say how well it recognizes the runtime of other Android builds. A second Android library, for
+6000.1.17f1, was made the same way from that version's builds of the project (Release and Master). Each of the
+two libraries, applied to the other version's build, made no wrong identification; it recognized 147 of 184 and
+149 of 185 functions there.
 
 | What was checked | Android ARM64 | The same project for Windows x64 |
 | --- | --- | --- |
@@ -261,8 +283,8 @@ to nothing of their own (so nothing tells which method they copy), and calls who
 because the method never reads it.
 
 A real game shows what happens without a library that fits. An Android ARM64 game, decompiled with its
-developer's permission and called "Generic Game" here, was built with a Unity version Rewind has no Android
-library for. The 6000.3.12f1 library recognized most of its runtime, but not two functions that nearly every
+developer's permission and called "Generic Game" here, was built with a Unity version Rewind had no Android
+library for when this was measured. The 6000.3.12f1 library recognized most of its runtime, but not two functions that nearly every
 method calls: the one a failed bounds check calls, and the metadata initializer. With those two unknown, 140,699
 of the 162,306 bodies in the game's own assembly came out complete (86.7%). Rewind now finds both by the way the
 game's code uses them, and 154,977 are complete (95.5%). On the test builds, where a library names these
@@ -287,7 +309,7 @@ calls to runtime functions the library didn't recognize, and data read from fixe
   What is left uses the other class's private members directly: it reads correctly, but it doesn't compile, and
   the rebuilt assembly fails at that spot when run.
 - Signature libraries come with Rewind for the six Unity versions in the table above for Windows x64, and
-  for 6000.3.12f1 for Android ARM64. A game built with another version is read with whichever library
+  for 6000.1.17f1 and 6000.3.12f1 for Android ARM64. A game built with another version is read with whichever library
   recognizes most of its runtime, helped by the few functions Rewind finds by their use, and fewer bodies come
   out complete the further apart the versions are (the numbers are under the table). The best result needs a
   library built for the game's exact version (see below).
@@ -304,9 +326,18 @@ calls to runtime functions the library didn't recognize, and data read from fixe
 
 ## Supporting another Unity version
 
+Rewind names the runtime functions a game's code calls most without any library: by the API names the binary
+exports, and by the part each function plays in the game's own code (what it is handed, what is done with what
+it returns, what test leads to the call). That is what it falls back on for everything a library doesn't name,
+and with `--signatures none` it uses nothing else. Without any library, 458 of the Windows test project's 516
+bodies come out complete (508 with its library), 466 of the Android one's (502 with), and 89.6% of the real
+Android game's own assembly (95.5% with). On the 25 test builds that have a library, no function was named
+differently from what the library says. A library still gives the best result, because it also names the
+functions that are called too rarely, or in too many forms, to be told by their use.
+
 Rewind works best with a signature library for the exact Unity version a game was built with. It comes with
 libraries for 2020.3.49f1, 2021.3.45f2, 2022.3.62f3, 6000.0.85f2, 6000.2.9f1 and 6000.3.12f1 (Windows x64),
-and for 6000.3.12f1 (Android ARM64). For any other version it tries every library it has, nearest version first, and uses the one that recognizes
+and for 6000.1.17f1 and 6000.3.12f1 (Android ARM64). For any other version it tries every library it has, nearest version first, and uses the one that recognizes
 the most kinds of runtime function. To make a library for another version:
 
 1. Install that Unity version and build any project with IL2CPP for Windows x64. Keep the

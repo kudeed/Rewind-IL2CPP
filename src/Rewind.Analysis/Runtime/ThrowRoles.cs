@@ -147,7 +147,7 @@ public static class ThrowRoles
 
     // ---- ARM64 ---------------------------------------------------------------------------------------------------
 
-    private static void ScanArm64(Il2CppModel model, ModelCodeContext context, ulong start, Action<ulong> call, Action<ulong> isNull, Action<ulong> outOfRange)
+    internal static void ScanArm64(Il2CppModel model, ModelCodeContext context, ulong start, Action<ulong> call, Action<ulong> isNull, Action<ulong> outOfRange)
     {
         NativeImage image = model.Image;
         ulong end = context.NextFunctionStart(start);
@@ -202,7 +202,7 @@ public static class ThrowRoles
 
     // ---- x64 -----------------------------------------------------------------------------------------------------
 
-    private static void ScanX64(Il2CppModel model, ModelCodeContext context, ulong start, Action<ulong> call, Action<ulong> isNull, Action<ulong> outOfRange)
+    internal static void ScanX64(Il2CppModel model, ModelCodeContext context, ulong start, Action<ulong> call, Action<ulong> isNull, Action<ulong> outOfRange)
     {
         ulong end = context.NextFunctionStart(start);
         ulong length = end > start ? Math.Min(end - start, MaximumFunctionBytes) : 0x400;

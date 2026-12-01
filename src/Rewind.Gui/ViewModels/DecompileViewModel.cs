@@ -74,6 +74,7 @@ public sealed partial class DecompileViewModel : ObservableObject
         };
         _writeSource = settings.WriteSource;
         _stateMachines = settings.StateMachines;
+        _sanitizeNames = settings.SanitizeNames;
         _verbose = settings.Verbose;
 
         CSharpChoices =
@@ -241,6 +242,10 @@ public sealed partial class DecompileViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CommandLine))]
     private bool _stateMachines;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CommandLine))]
+    private bool _sanitizeNames;
 
     public IReadOnlyList<Choice<int>> ThreadChoices { get; }
 
@@ -459,6 +464,7 @@ public sealed partial class DecompileViewModel : ObservableObject
             if (!WriteSource) arguments.Add("--no-source");
             else if (CSharp.Value != "latest") arguments.AddRange(["--csharp", CSharp.Value]);
             if (StateMachines && WriteSource) arguments.Add("--state-machines");
+            if (SanitizeNames && WriteSource) arguments.Add("--sanitize-names");
             if (Threads.Value > 0) arguments.AddRange(["--threads", Threads.Value.ToString(CultureInfo.InvariantCulture)]);
             if (Signatures.Trim().Length > 0) arguments.AddRange(["--signatures", Full(Signatures.Trim().Trim('"'))]);
         }
@@ -623,6 +629,7 @@ public sealed partial class DecompileViewModel : ObservableObject
         _s.WriteSource = WriteSource;
         _s.CSharp = CSharp.Value;
         _s.StateMachines = StateMachines;
+        _s.SanitizeNames = SanitizeNames;
         _s.Threads = Threads.Value;
         _s.Verbose = Verbose;
         _s.RecentInputs.RemoveAll(r => string.Equals(r, input, StringComparison.OrdinalIgnoreCase));

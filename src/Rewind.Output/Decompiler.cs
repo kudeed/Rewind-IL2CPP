@@ -35,6 +35,12 @@ public sealed class DecompileOptions
     /// </summary>
     public bool StateMachines;
     /// <summary>
+    /// Write every name that is no C# identifier (what the compiler makes up for generated members, what a
+    /// renaming tool left) as a legal one in the source, and list them in name-map.tsv (see NameSanitizer). The
+    /// rebuilt assemblies keep the metadata's names.
+    /// </summary>
+    public bool SanitizeNames;
+    /// <summary>
     /// How many threads recover method bodies; zero for the default (REWIND_THREADS, else one per processor).
     /// What comes out is the same for any number.
     /// </summary>
@@ -176,13 +182,20 @@ public static class Decompiler
         {
             sw.Restart();
             string sourceDirectory = Path.Combine(options.OutputDirectory, "src");
+            NameSanitizer? sanitizer = options.SanitizeNames ? new NameSanitizer(model) : null;
             foreach (AssemblyModel asm in model.Assemblies)
             {
                 if (!selected.Contains(asm)) continue;
                 string path = result.AssembliesWritten.FirstOrDefault(p =>
                     string.Equals(Path.GetFileNameWithoutExtension(p), Path.GetFileNameWithoutExtension(asm.ImageName), StringComparison.OrdinalIgnoreCase)) ?? "";
                 if (path.Length == 0) continue;
-                WriteSource(path, assemblyDirectory, Path.Combine(sourceDirectory, asm.Name), result, options);
+                WriteSource(path, assemblyDirectory, Path.Combine(sourceDirectory, asm.Name), result, options, sanitizer);
+            }
+            if (sanitizer != null)
+            {
+                string map = Path.Combine(options.OutputDirectory, "name-map.tsv");
+                sanitizer.WriteMap(map);
+                options.Log($"names:    {sanitizer.Written} names that are no C# identifiers written as legal ones in the source; the list is {map}");
             }
             options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected ({sw.ElapsedMilliseconds} ms)");
         }
@@ -271,7 +284,8 @@ public static class Decompiler
     }
 
     /// <summary>Decompiles one rebuilt assembly into one C# file per top-level type.</summary>
-    private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options)
+    private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options,
+        NameSanitizer? sanitizer)
     {
         Action<string> log = options.Log;
         List<(string File, FullTypeName Name)> types = [];
@@ -286,7 +300,14 @@ public static class Decompiler
                 if (!definition.GetDeclaringType().IsNil) continue; // nested types come with their parent
                 string name = reader.GetString(definition.Name), ns = reader.GetString(definition.Namespace);
                 if (name is "<Module>" or "__Rewind") continue;
-                string relative = Path.Combine(ns.Length == 0 ? "" : Path.Combine(ns.Split('.').Select(SafeName).ToArray()), SafeName(name));
+                // (Files are named as the source names the type: with legal names where those are asked for.)
+                string Written(string part)
+                {
+                    if (sanitizer == null) return part;
+                    int arity = part.IndexOf('`');
+                    return arity > 0 ? sanitizer.Map(part[..arity]) + part[arity..] : sanitizer.Map(part);
+                }
+                string relative = Path.Combine(ns.Length == 0 ? "" : Path.Combine(ns.Split('.').Select(part => SafeName(Written(part))).ToArray()), SafeName(Written(name)));
                 string unique = relative;
                 for (int n = 2; !used.Add(unique); n++) unique = relative + "_" + n;
                 types.Add((unique + ".cs", handle.GetFullTypeName(reader)));
@@ -373,6 +394,7 @@ public static class Decompiler
                         }
                         machinesUsed = false;
                         selectiveUsed = false;
+                        sanitizer?.Apply(tree);
                         var writer = new StringWriter();
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
                         text = writer.ToString();
@@ -380,7 +402,7 @@ public static class Decompiler
                     catch (Exception e)
                     {
                         failed = true;
-                        text = DecompileMemberwise(decompiler, item.Name, e);
+                        text = DecompileMemberwise(decompiler, item.Name, e, sanitizer, format);
                     }
                     if (MarkFailedMembers(ref text)) failed = true;
                     if (failed) Interlocked.Increment(ref errors);
@@ -448,7 +470,8 @@ public static class Decompiler
     /// When a whole type cannot be decompiled because one member trips the C# decompiler, decompile the members
     /// one by one so that a single bad method costs only itself.
     /// </summary>
-    private static string DecompileMemberwise(CSharpDecompiler decompiler, FullTypeName name, Exception whole)
+    private static string DecompileMemberwise(CSharpDecompiler decompiler, FullTypeName name, Exception whole, NameSanitizer? sanitizer,
+        CSharpFormattingOptions format)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"// The C# decompiler could not process this type as a whole ({whole.GetType().Name}); members follow one by one.");
@@ -462,7 +485,15 @@ public static class Decompiler
                 if (member.MetadataToken.IsNil) continue;
                 try
                 {
-                    sb.AppendLine(decompiler.DecompileAsString(member.MetadataToken));
+                    if (sanitizer == null) sb.AppendLine(decompiler.DecompileAsString(member.MetadataToken));
+                    else
+                    {
+                        SyntaxTree tree = decompiler.Decompile(member.MetadataToken);
+                        sanitizer.Apply(tree);
+                        var writer = new StringWriter();
+                        tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
+                        sb.AppendLine(writer.ToString());
+                    }
                 }
                 catch (Exception e)
                 {

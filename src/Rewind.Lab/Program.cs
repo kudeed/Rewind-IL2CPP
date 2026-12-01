@@ -67,6 +67,9 @@ internal static class Program
                 "code" => CodeLab.Run(LoadModel(args[1]), args[2], args[3..]),
                 "sig-apply" => SigLab.Apply(args[1], LoadModel(args[2]), args.Length > 3 ? args[3] : null),
                 "sig-near" => SigLab.Near(args[1], LoadModel(args[2]), args[3..]),
+                "helper-use" => SigLab.Use(LoadModel(args[1]), args[2], args.Length > 3 ? args[3] : null),
+                "role-check" => SigLab.RoleCheck(LoadModel(args[1]), args[2]),
+                "role-census" => SigLab.Census(LoadModel(args[1]), args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? int.Parse(args[4]) : 40),
                 "klass-probe" => KlassLab.Probe(LoadModel(args[1])),
                 _ => Fail($"unknown command '{args[0]}'"),
             };
