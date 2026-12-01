@@ -60,6 +60,12 @@ public enum SiteTrait : uint
     EndsMethod = 1 << 22,
     /// <summary>The call is reached through a test for zero of a pointer read from the first argument.</summary>
     BehindNull0 = 1 << 23,
+    /// <summary>The third argument is a small constant.</summary>
+    Small2 = 1 << 24,
+    /// <summary>The first argument is an address the method itself wrote out: a constant, or a place in its own frame.</summary>
+    Address0 = 1 << 25,
+    /// <summary>The call is reached through a test of the first argument itself for zero.</summary>
+    BehindTest0 = 1 << 26,
 }
 
 /// <summary>What the calls of one function look like, counted over the methods looked at.</summary>
@@ -250,6 +256,8 @@ public static class RoleCensus
                 if (a0 is { IsConst: true } && a0.Imm is >= 0 and < 0x10000) traits |= SiteTrait.Small0;
                 if (a0 is { IsConst: true } && a0.UImm >= 0x10000 && IsMemberText(model, texts, a0.UImm)) traits |= SiteTrait.Text0;
                 if (a1 != null && sp0 != null && ReferenceEquals(Split(a1).Base, sp0)) traits |= SiteTrait.Frame1;
+                if (a2 is { IsConst: true } && a2.Imm is >= 0 and < 0x10000) traits |= SiteTrait.Small2;
+                if (a0 != null && ((a0.IsConst && a0.UImm >= 0x10000) || (sp0 != null && ReferenceEquals(Split(a0).Base, sp0)))) traits |= SiteTrait.Address0;
 
                 // The stores right before (up to the last call): one the call's arguments repeat.
                 for (int back = k - 1, looked = 0; back >= 0 && looked < 4; back--)
@@ -278,7 +286,12 @@ public static class RoleCensus
                 {
                     // (Handed on to the method's own return, or merged on the way there, is no use: whatever is in
                     // the result register when a method returns goes there, meant or not.)
-                    if (readers.Any(reader => reader.Op is not (Op.Return or Op.Phi or Op.TailCall))) traits |= SiteTrait.ResultUsed;
+                    // (Merged with another value first: used if what is merged is.)
+                    bool Used(Node reader, int depth) =>
+                        reader.Op == Op.Phi
+                            ? depth < 3 && users.TryGetValue(reader, out List<Node>? onward) && onward.Any(next => Used(next, depth + 1))
+                            : reader.Op is not (Op.Return or Op.TailCall);
+                    if (readers.Any(reader => Used(reader, 0))) traits |= SiteTrait.ResultUsed;
                     foreach (Node reader in readers)
                     {
                         if (reader.Op is Op.CmpEq or Op.CmpNe && (reader.In[0].IsConstValue(0) || reader.In[1].IsConstValue(0))) traits |= SiteTrait.ResultTested;
@@ -322,6 +335,9 @@ public static class RoleCensus
                         foreach (Node input in n.In) Walk(input, depth + 1);
                     }
                     Walk(branch.In[0], 0);
+                    if (a0 != null && branch.In[0] is { Op: Op.CmpEq or Op.CmpNe } zero &&
+                        ((ReferenceEquals(zero.In[0], a0) && zero.In[1].IsConstValue(0)) || (ReferenceEquals(zero.In[1], a0) && zero.In[0].IsConstValue(0))))
+                        traits |= SiteTrait.BehindTest0;
                 }
 
                 if (!roles.TryGetValue(function, out FunctionRole? role)) roles[function] = role = new FunctionRole { Address = function };

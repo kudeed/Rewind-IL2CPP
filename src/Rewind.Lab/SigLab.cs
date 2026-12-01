@@ -86,6 +86,11 @@ internal static class SigLab
         ProgramAnalysis program = LiftLab.MakeProgram(model, libraryPath);
         var index = new CodeIndex(program.Context);
         Dictionary<ulong, List<string>>? symbols = symbolsPath is null or "-" ? null : CallStats.LoadSymbols(model.Image, symbolsPath);
+        // (REWIND_CENSUS_LIBRARY=<sig>: what that library calls each function, where the build has no symbols.)
+        RuntimeHelpers? named = Environment.GetEnvironmentVariable("REWIND_CENSUS_LIBRARY") is { Length: > 0 } reference
+            ? HelperLibrary.Load(reference).Match(index, model.Image, program.Context.FunctionStarts.Where(a => !program.Context.IsManaged(a)), out _,
+                program.Context.FunctionStarts.Where(program.Context.IsManaged))
+            : null;
         var watch = Stopwatch.StartNew();
         Dictionary<ulong, FunctionRole> roles = RoleCensus.Take(model, program.Context, index, program.Helpers);
         Console.WriteLine($"census: {roles.Count} functions without a name called from the sample ({watch.ElapsedMilliseconds} ms)");
@@ -94,6 +99,7 @@ internal static class SigLab
         {
             string name = symbols != null && symbols.TryGetValue(role.Address, out List<string>? names) ? names[0] : "";
             if (name.Length > 90) name = name[..90];
+            if (named?.At(role.Address) is { } known) name = $"[{known.Kind}] {name}";
             Console.WriteLine($"0x{role.Address:X}  {role.Sites} calls  {name}");
             var shown = traits.Where(t => role.Share(t) >= 0.05).Select(t => $"{t} {role.Share(t) * 100:F0}%");
             Console.WriteLine("    " + string.Join(", ", shown));

@@ -86,7 +86,7 @@ public static class RoleRules
         }
 
         // (Nothing left to name: the methods need not be read.)
-        HelperKind[] named = [HelperKind.ClassInitSlow, HelperKind.ClassInit, HelperKind.Throw, HelperKind.ThrowInvalidCast, HelperKind.RaiseProfileException, HelperKind.Box,
+        HelperKind[] named = [HelperKind.ClassInitSlow, HelperKind.ClassInit, HelperKind.Throw, HelperKind.ThrowInvalidCast, HelperKind.RaiseProfileException, HelperKind.Box, HelperKind.Unbox, HelperKind.Rethrow, HelperKind.InterfaceInvokeDataSlow,
             HelperKind.IsInst, HelperKind.SzArrayNew, HelperKind.ObjectNew, HelperKind.WriteBarrier, HelperKind.RgctxInitSlow, HelperKind.ResolveICall,
             HelperKind.GetArrayTypeMismatchException, HelperKind.NullCheck];
         if (named.All(kind => helpers.ByAddress.Values.Any(i => i.Kind == kind)))
@@ -97,6 +97,10 @@ public static class RoleRules
         var byRole = new List<string>();
         for (int round = 0; round < 2; round++)
         {
+            // (What is known not to come back ends the code behind its calls: the methods read true to that.)
+            foreach (var (address, info) in helpers.ByAddress)
+                if (info.NoReturn)
+                    context.NoReturn.Add(address);
             Dictionary<ulong, FunctionRole> roles = RoleCensus.Take(model, context, code, helpers);
             if (Debug)
                 foreach (FunctionRole role in roles.Values.OrderByDescending(r => r.Sites).Take(25))
@@ -116,7 +120,7 @@ public static class RoleRules
             // Does not come back: the compiler put a trap behind the call (x64), or - where it puts none (ARM64) - the
             // call is, often enough, the last instruction of its method, and what it would return is never used.
             static bool Leaves(FunctionRole r) =>
-                r.Share(SiteTrait.NoReturn) >= 0.7 || (r.Share(SiteTrait.EndsMethod) >= 0.05 && r.Share(SiteTrait.ResultUsed) < 0.03);
+                r.Share(SiteTrait.NoReturn) >= 0.7 || r.Share(SiteTrait.EndsMethod) >= 0.2 || (r.Share(SiteTrait.EndsMethod) >= 0.05 && r.Share(SiteTrait.ResultUsed) < 0.03);
             static bool ComesBack(FunctionRole r) => r.Share(SiteTrait.NoReturn) < 0.02 && r.Share(SiteTrait.EndsMethod) < 0.01;
 
             // Called only behind a test of a flag read from the class it is handed (a class's flags stand far into its
@@ -153,7 +157,7 @@ public static class RoleRules
             // Called right after a store, with the address stored to: the garbage collector's write barrier.
             Name(HelperKind.WriteBarrier, 2, false, false, "Il2CppCodeGenWriteBarrier",
                 r => r.Sites >= 100 && r.Share(SiteTrait.StoredAt0) >= 0.6 && r.Share(SiteTrait.Stored01) >= 0.4 && r.Share(SiteTrait.NoReturn) < 0.02 &&
-                     r.Share(SiteTrait.ResultUsed) < 0.2);
+                     r.Share(SiteTrait.ResultUsed) < 0.35);
             // Called only behind a test of something read from what it is handed, which is no class: a generic
             // method's context, filled in on first use.
             Name(HelperKind.RgctxInitSlow, 1, false, true, "InitRgctxFromCodegenSlow",
@@ -199,9 +203,25 @@ public static class RoleRules
             }
             // Handed a class and an address in the method's own frame; what it returns is used as an object: a
             // value boxed.
+            // (The class is more often a generic method's than one read from its slot: not asked for.)
             Name(HelperKind.Box, 2, false, true, "Box",
-                r => r.Sites >= 100 && r.Share(SiteTrait.Class0) >= 0.6 && r.Share(SiteTrait.Frame1) >= 0.6 && r.Share(SiteTrait.ResultUsed) >= 0.95 &&
-                     r.Share(SiteTrait.ResultConstructed) < 0.02 && r.Share(SiteTrait.BehindFlag0) < 0.1 && ComesBack(r));
+                r => r.Sites >= 100 && r.Share(SiteTrait.Frame1) >= 0.8 && r.Share(SiteTrait.ResultUsed) >= 0.8 && r.Share(SiteTrait.ResultTested) < 0.5 &&
+                     r.Share(SiteTrait.ResultConstructed) < 0.02 && r.Share(SiteTrait.Address0) < 0.1 && r.Share(SiteTrait.Small0) < 0.05 &&
+                     r.Share(SiteTrait.BehindFlag0) < 0.1 && ComesBack(r));
+            // Handed an object; what it returns is read through, nearly every time: the value inside a boxed one.
+            Name(HelperKind.Unbox, 1, false, true, "Unbox_internal",
+                r => r.Sites >= 100 && r.Share(SiteTrait.ResultDereferenced) >= 0.9 && r.Share(SiteTrait.ResultUsed) >= 0.95 && r.Share(SiteTrait.Class0) < 0.05 &&
+                     r.Share(SiteTrait.Address0) < 0.05 && r.Share(SiteTrait.Small0) < 0.05 && r.Share(SiteTrait.Frame1) < 0.1 && r.Share(SiteTrait.Small1) < 0.1 &&
+                     ComesBack(r));
+            // Never comes back, and is called where the exception kept from a try was found to be there: thrown on.
+            Name(HelperKind.Rethrow, 1, true, false, "il2cpp_codegen_rethrow_exception",
+                r => Leaves(r) && r.Share(SiteTrait.BehindTest0) >= 0.5 && r.Share(SiteTrait.Made0) < 0.05 && r.Share(SiteTrait.Class1) < 0.05 &&
+                     r.Share(SiteTrait.Method0) < 0.05 && r.Share(SiteTrait.Address0) < 0.05);
+            // Handed an object, a class and a small number; what it returns is used: where an interface's method is
+            // for that object, looked up the long way.
+            Name(HelperKind.InterfaceInvokeDataSlow, 3, false, true, "GetInterfaceInvokeDataFromVTableSlowPath",
+                r => r.Share(SiteTrait.Class1) >= 0.4 && r.Share(SiteTrait.Small2) >= 0.8 && r.Share(SiteTrait.ResultUsed) >= 0.9 && r.Share(SiteTrait.ResultTested) < 0.2 &&
+                     r.Share(SiteTrait.Small0) < 0.05 && r.Share(SiteTrait.Class0) < 0.05 && ComesBack(r));
             if (byRole.Count == before) break;
         }
 
