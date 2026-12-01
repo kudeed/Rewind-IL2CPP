@@ -37,4 +37,5 @@ field.Attrs=FieldDef.Static;Check(!Test(),"static field");field.Attrs=0;
 field.Offset=0x4c;Check(!Test(),"unaligned field");field.Offset=0x48;
 getter.Parameters=[new ParamDef{Type=parent.Sig}];Check(!Test(),"extra argument");getter.Parameters=[];
 Check(Test(),"restore valid fixture");
+ArrayGetterCases.Run();
 Console.WriteLine("WIDER_GETTER_SMOKE_PASS positive=3 negative=16 native_shape_and_interface_ancestry=1");

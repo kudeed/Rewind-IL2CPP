@@ -55,7 +55,9 @@ internal static class WiderGetterResult
            r.Start!=getter.Address||r.End-r.Start!=8||!image.IsCodeAddress(r.Start)||
            !image.IsMapped(r.Start,8))return null;
         if(!ProvesFieldReturn(getter,field.Field,field.Type,image.U32(r.Start),
-              image.U32(r.Start+4),8,image.Arch==CpuArch.Arm64,image.PointerSize))return null;
+              image.U32(r.Start+4),8,image.Arch==CpuArch.Arm64,image.PointerSize) &&
+           !ExactArrayGetterResult.Proves(program.Model,getter,field.Field,field.Type,
+              image.U32(r.Start),image.U32(r.Start+4),8,image.Arch==CpuArch.Arm64,image.PointerSize))return null;
         call.Type=getter.ReturnType;
         return new HTypeExpr(HTypeOp.CastClass,field.Field.Type,call){Type=field.Field.Type};
     }
