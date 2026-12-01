@@ -1483,6 +1483,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
     private static readonly bool NoGuardedInRegion = Environment.GetEnvironmentVariable("REWIND_NO_GUARDED_IN_REGION") != null;
     private static readonly bool GuardedTrace = Environment.GetEnvironmentVariable("REWIND_GUARDED_TRACE") != null;
+    private static readonly bool NoLateGuardCuts = Environment.GetEnvironmentVariable("REWIND_NO_LATE_GUARD_CUTS") != null;
 
     /// <summary>The try region whose handler an exception raised in the block arrives at first (-1: none).</summary>
     private int CatchingRegion(Block b)
@@ -1564,7 +1565,29 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         }
         if (found < 0) return Give("the guarded operation was not found");
 
-        if (found + 1 < other.Nodes.Count)
+        // Where to cut: as late as nothing else can raise an exception - before the block's first call, or at its
+        // end. What belongs together then stays in one block: the stores that fill one struct, the statements of a
+        // method pasted in (cut right behind the guarded operation, "items[n] = new Sample(a, b, c)" came out as
+        // three field stores on two sides of the try, and a pasted-in List.Add was no longer found to be one).
+        // A block that ends in a plain jump or an ordinary branch joins the region whole.
+        int last = found;
+        bool whole = false;
+        if (!NoLateGuardCuts)
+            for (int k = found + 1; k < other.Nodes.Count; k++)
+            {
+                Node n = other.Nodes[k];
+                if (n.Dead) continue;
+                if (n.Op is Op.Call or Op.TailCall) break;
+                if (n.IsTerminator)
+                {
+                    whole = n.Op == Op.Jump || (n.Op == Op.Branch && !Function.IsTryEntry(n.In[0]));
+                    break;
+                }
+                last = k;
+            }
+        found = last;
+
+        if (!whole && found + 1 < other.Nodes.Count)
         {
             var rest = new Block { Start = other.Start, End = other.End, Scope = other.Scope };
             for (int k = found + 1; k < other.Nodes.Count; k++)
