@@ -2624,7 +2624,7 @@ public sealed partial class HirBuilder
                 return; // part of calling a declaration with SetLastError, which the call itself does
             case HelperKind.Rethrow:
                 // Outside a catch clause (the code after a try/finally's handler) this throws the stored exception again.
-                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null), call.Addr);
+                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null) { Again = true }, call.Addr);
                 return;
             case HelperKind.ThrowNullReference:
                 Emit(new HThrow(NewException("System.NullReferenceException")), call.Addr);

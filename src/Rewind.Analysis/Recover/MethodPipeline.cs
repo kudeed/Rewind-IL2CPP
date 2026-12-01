@@ -588,6 +588,7 @@ public sealed class MethodPipeline
         InitializerOrder.Run(result);
         UnsetLocals.Run(result);
         FlagMarkers(result);
+        CatchBodies.Run(result);
         return result;
     }
 
