@@ -79,7 +79,8 @@ public sealed partial class HirBuilder
                 { RetainedReferenceStore = proof };
         if (_m.Image.Arch != CpuArch.Arm64) return null;
         var parametric = ManagedParametricReferenceStoreBarrierProof.Record(store, assignment, binding,
-            root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
+            root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi,
+            _managedStoreBarrier?.ParametricReferenceStore);
         return parametric == null ? null : new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
             { ParametricReferenceStore = parametric };
     }

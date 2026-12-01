@@ -12,20 +12,24 @@ namespace Rewind.Analysis.Recover;
 internal static class ParametricReferenceFieldLayout
 {
     internal static bool TryField(TypeSig owner, FieldDef field, TypeSig type,
-        LayoutCalculator layouts, SigFactory sigs, out FieldSlot selected)
+        LayoutCalculator layouts, SigFactory sigs, out FieldSlot selected, bool allowScalar = false)
     {
         selected = default;
         if (owner.Definition is not { IsValueType: false, IsInterface: false } definition ||
             definition.GenericParameters.Length == 0 || !OwnerSignature(owner) ||
             field.IsStatic || !ReferenceEquals(field.DeclaringType, definition) ||
-            !definition.Fields.Contains(field) || !Reference(type) ||
+            !definition.Fields.Contains(field) || !(Reference(type) || allowScalar && Scalar(type)) ||
             !Same(sigs.Substitute(field.Type, Arguments(owner), []), type) ||
             !Layout(owner, layouts, sigs, new HashSet<TypeSig>(), 0)) return false;
         FieldSlot[] slots = layouts.Of(owner).Fields.Where(s => ReferenceEquals(s.Field, field)).ToArray();
-        if (slots.Length != 1 || slots[0].Size != 8 || !Same(slots[0].Type, type)) return false;
+        int size = type is PrimitiveSig { Element: Il2CppTypeEnum.I4 } ? 4 : 8;
+        if (slots.Length != 1 || slots[0].Size != size || !Same(slots[0].Type, type)) return false;
         selected = slots[0];
-        return selected.Offset >= 16 && (selected.Offset & 7) == 0;
+        return selected.Offset >= 16 && selected.Offset % size == 0;
     }
+
+    internal static bool Scalar(TypeSig? type) => type is
+        PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.I8 };
 
     internal static bool Reference(TypeSig? type) => type switch
     {

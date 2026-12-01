@@ -34,6 +34,14 @@ internal static class ParametricReferenceStoreCases
             Check(nodes.SequenceEqual(f.Block.Nodes) && statements.SequenceEqual(f.Hir.Statements),
                 "source and assignment are observed without evaluation or replacement");
         }
+        var fixedBase = new ParametricReferenceProofFixture(); fixedBase.GenericBase(false); fixedBase.Record();
+        Check(fixedBase.Match(), "array<T> in generic base retains a parameter-independent size");
+        var paddedBase = new ParametricReferenceProofFixture(); paddedBase.TailPaddedBase(); paddedBase.Record();
+        Check(paddedBase.Match(), "Android Itanium base tail padding retains the exact recorded scalar sibling");
+        paddedBase.Witness!.Layouts.ReuseBaseTailPadding = false;
+        Check(!paddedBase.Match(), "a desktop base-size policy cannot reinterpret the recorded Android tail padding");
+        var packed = new ParametricReferenceProofFixture(constructed: true); packed.Data.Owner.PackingSize = 8; packed.Record();
+        Check(packed.Match(), "explicit Pack=8 retains aligned reference slots");
         void Reject(string label, Action<ParametricReferenceProofFixture> change, bool rebuild = false)
         {
             var f = new ParametricReferenceProofFixture(); change(f); if (rebuild) f.Record();
@@ -41,6 +49,7 @@ internal static class ParametricReferenceStoreCases
         }
         Reject("bare T is not an invariant width, even in shared reference context", f =>
             f.Data.Owner.Fields[0].Type = f.Data.Parameter, true);
+        Reject("parameter-dependent generic base remains open", f => f.GenericBase(true), true);
         Reject("a generic value field with bare T remains variable", f =>
         {
             var value = f.Data.Base.Task;
@@ -50,6 +59,10 @@ internal static class ParametricReferenceStoreCases
             f.Data.Owner.Flags = (f.Data.Owner.Flags & ~ModelType.LayoutMask) | ModelType.ExplicitLayout, true);
         Reject("unrecorded instance field is not ignored", f =>
             f.Data.Owner.Fields[0].Offset = -1, true);
+        var unaligned = new ParametricReferenceProofFixture(constructed: true);
+        unaligned.Data.Owner.PackingSize = 1;
+        unaligned.Data.Owner.Fields[0].Type = unaligned.Data.Model.Sigs.Primitive(Il2CppTypeEnum.U1);
+        unaligned.Record(); Check(!unaligned.Match(), "Pack=1 unaligned reference field stays outside the rule");
         Reject("field type annotation is not a substitution proof", f => f.Target.Type = f.Data.Callback, true);
         Reject("target is an instance field, not a static-storage alias", f =>
             f.Target.Field.Attrs |= FieldDef.Static, true);
@@ -63,6 +76,14 @@ internal static class ParametricReferenceStoreCases
         Reject("a class-init/control-flow edge cannot be crossed", f => f.Insert(new Node { Op = Op.Jump }));
         Reject("another managed effect remains", f => f.Hir.Statements.Add(new HEval(new HOpaque("effect"))));
         Reject("source native width stays pointer-sized", f => f.Store.In[1].Type = VT.I32, true);
+        Reject("receiver native producer mutation invalidates the witness", f =>
+            f.NativeRoot.Op = Op.Phi);
+        Reject("receiver native operands remain the captured SSA value", f =>
+            f.NativeRoot.In = [new Node { Op = Op.Param, Type = VT.I64 }]);
+        Reject("source native producer mutation invalidates the witness", f =>
+            f.Store.In[1].Op = Op.Load);
+        Reject("receiver managed binding cannot be substituted", f =>
+            f.Target.Object = new HArg(4) { Type = f.Root.Type });
         Reject("an opaque source cannot become a reference", f =>
             f.Assignment.Value = f.Binding = new HOpaque("unresolved") { Type = f.Data.Text }, true);
         Reject("a different saved local is not the retained source", f =>
@@ -81,6 +102,18 @@ internal static class ParametricReferenceStoreCases
         call = new ParametricReferenceProofFixture(); call.CallSource(); call.Record();
         ((HCall)call.Assignment.Value).MethodArguments = [call.Data.Parameter];
         Check(!call.Match(), "changed generic call arguments invalidate the retained source");
+
+        var siblings = new ParametricReferenceProofFixture(); siblings.ScalarSiblings();
+        Check(siblings.Match(), "same-owner Int32 and Int64 parameter stores retain the earlier reference barrier proof");
+        siblings.Hir.Statements.RemoveAt(1);
+        Check(!siblings.Match(), "missing intermediate managed sibling store invalidates the chain");
+        siblings = new ParametricReferenceProofFixture(); siblings.ScalarSiblings();
+        siblings.Call.In[0] = siblings.At(siblings.NativeRoot, 32);
+        Check(!siblings.Match(), "a scalar sibling cannot itself authorize a GC marker");
+        siblings = new ParametricReferenceProofFixture(); siblings.ScalarSiblings();
+        siblings.Block.Nodes.Insert(1, new Node { Op = Op.Load, Type = VT.I64, Block = siblings.Block,
+            In = [siblings.Store.In[0]] });
+        Check(!siblings.Match(), "unretained native read between sibling stores stops the proof");
 
         foreach (bool callback in new[] { false, true })
         {
@@ -216,6 +249,49 @@ internal sealed class ParametricReferenceProofFixture
             In = [producer], Imm = CallResult.IntReturn };
         Block.Nodes.InsertRange(0, [producer, projection]); Store.In[1] = projection;
         Abi = new MethodAbi { Return = ReturnKind.Integer, ReturnSize = 8, ReturnType = Data.Text };
+    }
+    internal void GenericBase(bool dependent)
+    {
+        var parent = new ModelType { Index = 20, Name = "GenericBase`1", Flags = 1, Assembly = Data.Owner.Assembly,
+            BaseType = Data.Owner.BaseType, Sizes = new RawTypeSizes(24, 24, 0, 0) };
+        var parameter = new GenericParam { Index = 22, Position = 0, Name = "T", OwnerType = parent };
+        parent.GenericParameters = [parameter]; parent.Sig = Data.Model.Sigs.TypeDef(parent);
+        TypeSig open = Data.Model.Sigs.GenericParam(parameter);
+        parent.Fields = [new FieldDef { Index = 40, Name = "BaseValue", DeclaringType = parent, Offset = 16,
+            Type = dependent ? open : Data.Model.Sigs.SzArray(open), Attrs = 6 }];
+        Data.Owner.BaseType = Data.Model.Sigs.GenericInst(parent, [Data.Parameter]);
+        Data.Owner.Sizes = new RawTypeSizes(56, 56, 0, 0);
+        foreach (FieldDef field in Data.Owner.Fields) field.Offset += 8;
+        Store.In[0] = At(NativeRoot, Target.Field.Offset); Call.In[0] = At(NativeRoot, Target.Field.Offset);
+    }
+    internal void TailPaddedBase()
+    {
+        var parent = new ModelType { Index = 20, Name = "TailPaddedBase", Flags = 1, Assembly = Data.Owner.Assembly,
+            BaseType = Data.Owner.BaseType, Sizes = new RawTypeSizes(24, 24, 0, 0) };
+        parent.Sig = Data.Model.Sigs.TypeDef(parent);
+        TypeSig integer = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
+        parent.Fields = [new FieldDef { Index = 40, Name = "Count", DeclaringType = parent, Offset = 16, Type = integer, Attrs = 6 }];
+        Data.Owner.BaseType = parent.Sig; Data.Owner.Fields[0].Type = integer; Data.Owner.Fields[0].Offset = 20;
+    }
+    internal void ScalarSiblings()
+    {
+        Data.Owner.Fields[2].Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
+        Data.Owner.Fields[3].Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8); Record();
+        for (int index = 2; index < 4; index++)
+        {
+            FieldDef field = Data.Owner.Fields[index];
+            var target = new HField { Object = Root, DeclaringType = Root.Type, Field = field, Type = field.Type };
+            var source = new HArg(index) { Type = field.Type };
+            ulong address = 0x1010UL + (ulong)(index - 1) * 4;
+            var store = new Node { Op = Op.Store, Type = VT.None, Block = Block, Addr = address,
+                In = [At(NativeRoot, field.Offset), new Node { Op = Op.Param, Type = index == 2 ? VT.I32 : VT.I64 }] };
+            var assignment = new HAssign(target, source) { Address = address };
+            Block.Nodes.Insert(Block.Nodes.IndexOf(Call), store); Hir.Statements.Add(assignment);
+            Witness = ManagedParametricReferenceStoreBarrierProof.Record(store, assignment, source, Root, Root, NativeRoot, 0,
+                new LayoutCalculator(Data.Model) { ReferenceParameters = [Data.Generic] }, Data.Model.Sigs,
+                [Block, Other], null, Witness);
+        }
+        Call.Addr = 0x101c;
     }
 }
 
