@@ -23,8 +23,18 @@ internal static class Program
     private static int assertions;
     private static object Get(object target, string field) => target.GetType().GetField(field, Instance)!.GetValue(target)!;
     private static void Set(object target, string field, object value) => target.GetType().GetField(field, Instance)!.SetValue(target, value);
-    private static object? Invoke(object target, string method, params object?[] values) =>
-        target.GetType().GetMethod(method, Instance)!.Invoke(target, values);
+    private static MethodInfo BuilderMethod(string name, params Type[] parameters) =>
+        typeof(HirBuilder).GetMethod(name, Instance, null, parameters, null) ??
+        throw new MissingMethodException(typeof(HirBuilder).FullName, name);
+    private static readonly MethodInfo MaterializeValue = BuilderMethod("Materialize", typeof(Node),
+        typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.Sem", true)!, typeof(bool));
+    private static readonly MethodInfo ReadClassData = BuilderMethod("ClassDataLoad", typeof(Node));
+    private static readonly MethodInfo EmitRuntimeHelper = BuilderMethod("EmitHelperCall",
+        typeof(Node), typeof(HelperInfo), typeof(bool));
+    private static readonly MethodInfo TestRuntimeArrayInstance = BuilderMethod("RuntimeArrayInstanceTest",
+        typeof(Node), typeof(Node), typeof(Node));
+    private static object? Invoke(object target, MethodInfo method, params object?[] values) =>
+        method.Invoke(target, values);
     private static object Meaning(string name, params object?[] args) =>
         Activator.CreateInstance(typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover." + name, true)!, Instance, null, args, null)!;
     private static void Check(bool condition, string why) { assertions++; if (!condition) throw new InvalidOperationException(why); }
@@ -144,10 +154,10 @@ internal static class Program
             ((ISet<Node>)Get(Builder, "_materialize")).Add(CastResult);
             ArrayOrigin = new HArg(0) { Type = ArrayType }; SubjectOrigin = new HArg(1) { Type = Object };
             Select(Entry);
-            Invoke(Builder, "Materialize", Array, Meaning("SVal", ArrayOrigin), false);
+            Invoke(Builder, MaterializeValue, Array, Meaning("SVal", ArrayOrigin), false);
             SavedArray = (HLocal)Output[0].Statements.OfType<HAssign>().Single().Target;
             Select(ValueBlock);
-            Invoke(Builder, "Materialize", Subject, Meaning("SVal", SubjectOrigin), false);
+            Invoke(Builder, MaterializeValue, Subject, Meaning("SVal", SubjectOrigin), false);
             SavedSubject = (HLocal)Output[1].Statements.OfType<HAssign>().Single().Target;
             Select(TypeBlock); Meanings[ClassRead] = Meaning("SObjKlass", Array);
         }
@@ -190,13 +200,13 @@ internal static class Program
                 }
         }
         public void Select(Block block) { Set(Builder, "_cur", Output[block.Id]); Set(Builder, "_block", block); }
-        public object? ElementClass() => Invoke(Builder, "ClassDataLoad", ElementRead);
+        public object? ElementClass() => Invoke(Builder, ReadClassData, ElementRead);
         public HExpr TranslateIsInst()
         {
             object meaning = ElementClass() ?? throw new InvalidOperationException("runtime element class was not proved");
             Check(meaning.GetType().Name == "SRuntimeArrayElementClass", "a dynamic element descriptor must never become a fixed SKlass");
             Meanings[ElementRead] = meaning;
-            Invoke(Builder, "EmitHelperCall", CastCall, IsInstance, false);
+            Invoke(Builder, EmitRuntimeHelper, CastCall, IsInstance, false);
             return Output[2].Statements.OfType<HAssign>().Single().Value;
         }
         public string NativeShape() => string.Join("|", Function.Blocks.Select(block =>
@@ -320,7 +330,7 @@ internal static class Program
         var f = new Fixture();
         f.Meanings[f.ElementRead] = f.ElementClass() ?? throw new InvalidOperationException("fixture descriptor must initially be valid");
         change(f); string before = f.NativeShape();
-        Check(Invoke(f.Builder, "RuntimeArrayInstanceTest", f.CastCall, f.Subject, f.ElementRead) == null,
+        Check(Invoke(f.Builder, TestRuntimeArrayInstance, f.CastCall, f.Subject, f.ElementRead) == null,
             name + " must retain unsupported semantics instead of moving or re-reading a value");
         Check(before == f.NativeShape() && f.Output[2].Statements.Count == 0, name + " must not emit partial replacement code");
         cases.Add(name);

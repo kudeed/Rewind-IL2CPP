@@ -25,7 +25,23 @@ public sealed partial class HirBuilder
         List<Part>? Parts(HExpr owner)
         {
             var fields = new List<Part>();
-            if (Leaves(owner, type, 0, layout.Size, 0, fields) && fields.Count != 0) return fields;
+            // Recorded fields retain declaration order. A later overlay can evade Leaves'
+            // adjacent overlap check. Accept its ordinary view only after checking the sorted
+            // complete byte coverage; otherwise require the full union proof below. Keep valid
+            // nonoverlapping explicit layouts, including their existing Boolean-byte handling.
+            bool distinct = Leaves(owner, type, 0, layout.Size, 0, fields);
+            fields.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+            int covered = 0;
+            foreach (Part field in fields)
+            {
+                if (field.Offset != covered || field.Size <= 0 || field.Size > layout.Size - covered)
+                {
+                    distinct = false;
+                    break;
+                }
+                covered += field.Size;
+            }
+            if (distinct && covered == layout.Size) return fields;
             // Reuse the complete numeric-union proof, including every overlaid alternative.
             // The existing public-field-first view avoids introducing a private overlay access
             // where public scalar fields already cover these exact bytes.
