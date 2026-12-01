@@ -578,6 +578,52 @@ public sealed partial class HirBuilder
     }
 
     private static readonly bool NoHeldSigned = Environment.GetEnvironmentVariable("REWIND_NO_HELD_SIGNED") != null;
+    private static readonly bool NoStructCompares = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_COMPARES") != null;
+
+    /// <summary>
+    /// "Every field of the one equals that field of the other" (or, for unequal, "some field differs") for two
+    /// values of one struct type whose bits were compared whole; with no <paramref name="right"/>, the struct
+    /// against all bits zero: every field is zero or null. Only where the bits are the fields': integer, bool,
+    /// char, enum, pointer and reference fields that fill the struct (a float's bits equal is not the float
+    /// equal, and bytes between fields belong to no field). A union is compared by fields that cover it once.
+    /// Null otherwise.
+    /// </summary>
+    private HExpr? FieldwiseCompare(HExpr left, HExpr? right, bool equal)
+    {
+        // (Read once for each field: reading must do nothing, or - an unboxing - the same every time.)
+        static bool Repeats(HExpr e) => IsPure(e) || (e is HTypeExpr { Op: HTypeOp.UnboxAny, Operand: { } boxed } && IsPure(boxed));
+        if (!Repeats(left) || (right != null && (left.Type!.Key != right.Type!.Key || !Repeats(right)))) return null;
+        var (size, _, known) = _p.Layouts.SizeOf(left.Type);
+        if (!known || size is <= 0 or > 16) return null;
+        List<Part>? Cover(HExpr value)
+        {
+            if (StructLeaves(value, value.Type!, 0, size) is { } leaves) return leaves;
+            var union = new List<Part>();
+            return UnionLeaves(value, value.Type!, size, union) ? union : null;
+        }
+        List<Part>? a = Cover(left), b = right != null ? Cover(right) : a;
+        if (a == null || b == null || a.Count != b.Count) return null;
+        int covered = 0;
+        HExpr? result = null;
+        for (int i = 0; i < a.Count; i++)
+        {
+            TypeSig? type = a[i].Value.Type;
+            bool whole = IsReference(type) || type is PointerSig || (!IsFloat(type) && !IsStructType(type) && BitsOf(type) == 8 * a[i].Size);
+            if (a[i].Offset != b[i].Offset || a[i].Size != b[i].Size || a[i].Offset != covered || !whole) return null;
+            covered += a[i].Size;
+            HExpr other = right != null ? b[i].Value
+                : IsReference(type) || type is PointerSig ? new HConst(null, type)
+                : IsBool(type) ? new HConst(false, type)
+                : BitsOf(type) == 64 ? new HConst(0L, type) : new HConst(0, type);
+            HExpr one = new HCompare(equal ? HCompareOp.Eq : HCompareOp.Ne, a[i].Value, other) { Type = _bool };
+            result = result == null
+                ? one
+                : equal
+                    ? new HSelect(result, one, new HConst(false, _bool)) { Type = _bool }
+                    : new HSelect(result, new HConst(true, _bool), one) { Type = _bool };
+        }
+        return covered == size ? result : null;
+    }
 
     private Sem CompareSem(Node n)
     {
@@ -624,6 +670,20 @@ public sealed partial class HirBuilder
             if (right is HTypeExpr { Op: HTypeOp.IsInst } && left is HConst) (left, right) = (right, left);
             if (left is HTypeExpr { Op: HTypeOp.IsInst, Target: var tested } && !IsReference(tested) && right is HConst { Value: null or 0 or 0L or false })
                 return new SVal(new HCompare(op, left, new HConst(null, _object)) { Type = _bool });
+        }
+
+        // Two structs compared as the bits they travel in (a struct of two ints in one register each: "cmp x0,
+        // x1"): equal when every field is. Left as "a == b" it was no IL at all (a comparison of two structs),
+        // and as C# the struct's own operator - inside that operator, a call of itself without end.
+        if (n.Op is Op.CmpEq or Op.CmpNe && !NoStructCompares && (IsStructType(left.Type) || IsStructType(right.Type)))
+        {
+            static bool Nothing(HExpr e) => e is HConst { Value: null or 0 or 0L or false };
+            HExpr? fieldwise = IsStructType(left.Type) && IsStructType(right.Type) ? FieldwiseCompare(left, right, n.Op == Op.CmpEq)
+                : IsStructType(left.Type) && Nothing(right) ? FieldwiseCompare(left, null, n.Op == Op.CmpEq)
+                : IsStructType(right.Type) && Nothing(left) ? FieldwiseCompare(right, null, n.Op == Op.CmpEq)
+                : null;
+            if (fieldwise != null) return new SVal(fieldwise);
+            Problem($"{(IsStructType(left.Type) ? left : right).Type!.DisplayName} used as a number");
         }
 
         // Comparing a reference with the constant 0 is a null test.
