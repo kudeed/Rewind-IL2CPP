@@ -80,6 +80,9 @@ internal static class FinallyFolding
             if (trace) Console.Error.WriteLine($"[finally] try {r.Index}: {outcome}");
             Count(outcome, method);
             any |= outcome is Folded or Removed;
+            // What a folded statement no longer leads to (the copies of its clean-up code, the re-throw) is gone
+            // for the statement around it too: left in, it counts as another way into that one's code.
+            if (outcome is Folded or Removed && !NoEarlySweep) HirCleanup.RemoveUnreachable(method);
         }
         if (!any) return;
         HirCleanup.Run(method);
@@ -262,6 +265,7 @@ internal static class FinallyFolding
     private static readonly bool NoTailCopies = Environment.GetEnvironmentVariable("REWIND_NO_TAIL_COPIES") != null;
     private static readonly bool NoMidCopies = Environment.GetEnvironmentVariable("REWIND_NO_MID_COPIES") != null;
     private static readonly bool NoKeptTwice = Environment.GetEnvironmentVariable("REWIND_NO_KEPT_TWICE") != null;
+    private static readonly bool NoEarlySweep = Environment.GetEnvironmentVariable("REWIND_NO_EARLY_SWEEP") != null;
 
     /// <summary>
     /// Where the C++ handler ends before the copies that prepare its way on (clang ends the catch as soon as it
