@@ -137,6 +137,7 @@ Options:
 | `--no-source` | write the rebuilt assemblies only, skip the C# |
 | `--csharp <version>` | write source for an older C# version, for example `9` for a Unity 2021.2+ project |
 | `--state-machines` | show iterators and async methods as the classes the compiler made of them, instead of `yield return` and `await` |
+| `--sanitize-names` | in the source, write every name that isn't a legal C# identifier as a legal one, and list them in `name-map.tsv` (see below) |
 | `--signatures <path>` | the signature file or folder to use for recognizing runtime functions |
 | `--threads <n>` | how many threads recover method bodies (default: one per processor, or the `REWIND_THREADS` environment variable). The output is the same for any number |
 | `--metadata <file>`, `--binary <file>` | use these files instead of searching for them |
@@ -155,10 +156,28 @@ Running `rewind` with no arguments prints the same list.
 | `assemblies/` | one .NET assembly per original assembly, with every type, member and attribute, and the method bodies Rewind recovered |
 | `src/<Assembly>/` | C# source, one file per top-level type |
 | `recovery-report.tsv` | every method that wasn't fully recovered, and the reason |
+| `name-map.tsv` | only with `--sanitize-names`: each name that was written differently, and what it was written as |
 
 When Rewind can't fully work out part of a method, it doesn't guess. That part shows up as a call to
 `__Rewind.Opaque<T>("...")` or `__Rewind.Effect("...")`, and the method starts with a `__Rewind.Note("...")`
 that says what's missing. That way the gaps are easy to spot.
+
+Rewind keeps every name exactly as the game's metadata has it. Some of those names can't be written in C#: the
+ones the C# compiler makes up for what it generates (`<>1__state`, `<Count>k__BackingField`), and whatever a
+renaming tool turned a game's names into. Source with such names reads, but doesn't compile. `--sanitize-names`
+("Legal C# names" in the app) writes them as legal identifiers in the source:
+
+- a compiler-made name keeps what it says (`<interval>5__2` becomes `interval__5__2`, `<>1__state` becomes
+  `__1__state`);
+- a name with nothing legal in it becomes a placeholder that says what it names and carries a hash of the old
+  name (`Type_3fa94c1b07`, `Method_…`, `field_…`).
+
+The new name depends on the old name alone, so the same name gets the same new name in every file, every run and
+every version of a game that keeps it, and everything that goes by name in C# still fits together (an override
+and what it overrides, an interface's method and its implementation). Names that are already legal aren't
+touched. Only the source changes: the rebuilt assemblies keep the original names, and so does everything in a
+game's data that refers to code by name (serialized fields, methods called by name), which `name-map.tsv` is
+there to help with. It doesn't bring original names back; where a tool removed them, they're gone.
 
 ## How it works
 

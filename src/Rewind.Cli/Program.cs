@@ -33,6 +33,9 @@ internal static class Program
                                  default: the latest)
           --state-machines       decompile: write iterators and async methods as the classes the compiler made of
                                  them (no "yield return" or "await")
+          --sanitize-names       decompile: in the source, write names that are no C# identifiers (compiler-made
+                                 names, names a renaming tool left) as legal ones, the same one for the same name
+                                 everywhere, and list them in name-map.tsv; the assemblies keep the original names
           --signatures <path>    decompile: signature file or folder for recognizing runtime functions
           --threads <n>          decompile: recover method bodies on this many threads (default: one per processor,
                                  or REWIND_THREADS). The output is the same for any number; 1 keeps the debugging
@@ -44,7 +47,7 @@ internal static class Program
     {
         public string Command = "";
         public string? Input, OutDir, Metadata, Binary, Abi, Unity, Signatures, CSharp;
-        public bool StateMachines;
+        public bool StateMachines, SanitizeNames;
         public int Threads;
         public List<string> Assemblies = [];
         public bool Verbose, NoSource;
@@ -135,6 +138,7 @@ internal static class Program
                 case "--signatures": o.Signatures = Next(); break;
                 case "--csharp": o.CSharp = Next(); break;
                 case "--state-machines": o.StateMachines = true; break;
+                case "--sanitize-names": o.SanitizeNames = true; break;
                 case "--threads":
                     if (!int.TryParse(Next(), out o.Threads) || o.Threads < 1)
                     {
@@ -249,6 +253,7 @@ internal static class Program
         };
         if (o.CSharp != null) options.Language = ParseLanguage(o.CSharp);
         options.StateMachines = o.StateMachines;
+        options.SanitizeNames = o.SanitizeNames;
         options.Threads = o.Threads;
         if (o.Assemblies.Count != 0)
         {

@@ -147,6 +147,16 @@
                 </StackPanel>
               </DockPanel>
             </Border>
+            <Border Style="{StaticResource M3.Row}" IsEnabled="{Binding WriteSource}">
+              <DockPanel>
+                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource M3.Switch}" IsChecked="{Binding SanitizeNames}" AutomationProperties.Name="Legal C# names" Margin="16,0,0,0" />
+                <materialDesign:PackIcon DockPanel.Dock="Left" Kind="RenameBox" Style="{StaticResource M3.RowIcon}" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Legal C# names" Style="{StaticResource M3.BodyLarge}" />
+                  <TextBlock Text="Names C# cannot write get legal ones in the source, listed in name-map.tsv" Style="{StaticResource M3.Supporting}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
             <Border Style="{StaticResource M3.Row}">
               <DockPanel>
                 <ComboBox DockPanel.Dock="Right" Style="{StaticResource M3.Combo}" Width="230" Margin="16,0,0,0" VerticalAlignment="Center"
