@@ -555,9 +555,37 @@ internal static class Program
             ((Dictionary<Block, HBlock>)Get(Builder, "_hblock"))[Block] = Output;
             Set(Builder, "_cur", Output); Set(Builder, "_block", Block); Set(Builder, "_node", Call);
             // Actual own-ABI binding creates SParts, never a synthesized successful pair verdict.
-            Invoke(Builder, "BindParameters");
+            WithOwnTemplate(() => Invoke(Builder, "BindParameters"));
             Meanings[Descriptor] = Meaning("SFieldInfo", Field, OwnerType);
             Argument = SourceArgument() ?? new HArg(sourceFirst ? 0 : 1) { Type = PayloadType };
+        }
+
+        private void WithOwnTemplate(Action action)
+        {
+            // These direct internal entry points bypass MethodPipeline.RecoverAt. Carry the actual
+            // lifted method's own parameters through the same nameability scope, and restore the
+            // caller's context even if the fixture fails. This fixture's value-constrained T has no
+            // proved reference-sharing layout: inline T must remain unknown, not pointer-sized.
+            var lifted = (LiftedMethod)Get(Builder, "_l");
+            HashSet<GenericParam> own = lifted.ClassArguments.Concat(lifted.MethodArguments)
+                .OfType<GenericParamSig>().Select(p => p.Parameter).ToHashSet();
+            FieldInfo ownField = typeof(HirBuilder).GetField("OwnParameters", BindingFlags.Static | BindingFlags.NonPublic)!;
+            FieldInfo valuesField = typeof(HirBuilder).GetField("RuntimeValueParameters", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object? previousOwn = ownField.GetValue(null), previousValues = valuesField.GetValue(null);
+            HashSet<GenericParam>? previousReferences = Analysis.Layouts.ReferenceParameters;
+            try
+            {
+                ownField.SetValue(null, own.Count == 0 ? null : own);
+                valuesField.SetValue(null, own.Count == 0 ? null : own);
+                Analysis.Layouts.ReferenceParameters = own.Count == 0 ? null : [];
+                action();
+            }
+            finally
+            {
+                ownField.SetValue(null, previousOwn);
+                valuesField.SetValue(null, previousValues);
+                Analysis.Layouts.ReferenceParameters = previousReferences;
+            }
         }
 
         private HArg? SourceArgument()
@@ -607,7 +635,7 @@ internal static class Program
             var positions = (Dictionary<Node, int>)Get(Builder, "_position"); positions.Clear();
             foreach (Block block in Function.Blocks)
                 for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
-            Invoke(Builder, "EmitHelperCall", Call, Helper, Call.Op == Op.TailCall);
+            WithOwnTemplate(() => Invoke(Builder, "EmitHelperCall", Call, Helper, Call.Op == Op.TailCall));
         }
         public HAssign[] Writes() => Output.Statements.OfType<HAssign>()
             .Where(a => a.Target is HField field && ReferenceEquals(field.Field, Field)).ToArray();

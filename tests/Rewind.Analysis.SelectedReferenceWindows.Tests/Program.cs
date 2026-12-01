@@ -500,8 +500,20 @@ internal static class Program
         Check(new BodyEmitter(emitter, fixture.Model).Emit(fixture.Method, fixture.Hir) == null,
             name + " actual recovered managed-byref body emits");
         var emitted = emitter[fixture.Root].Methods.Single(m => m.Name == fixture.Method.Name);
-        Check(emitted.Body.Instructions.Count(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ldind_I8) == 1,
-            name + " IL retains one eight-byte indirect load");
+        var indirectReads = emitted.Body.Instructions.Where(i => i.OpCode.Code is
+            Mono.Cecil.Cil.Code.Ldobj or Mono.Cecil.Cil.Code.Ldind_I or
+            Mono.Cecil.Cil.Code.Ldind_I1 or Mono.Cecil.Cil.Code.Ldind_U1 or
+            Mono.Cecil.Cil.Code.Ldind_I2 or Mono.Cecil.Cil.Code.Ldind_U2 or
+            Mono.Cecil.Cil.Code.Ldind_I4 or Mono.Cecil.Cil.Code.Ldind_U4 or
+            Mono.Cecil.Cil.Code.Ldind_I8 or Mono.Cecil.Cil.Code.Ldind_R4 or
+            Mono.Cecil.Cil.Code.Ldind_R8 or Mono.Cecil.Cil.Code.Ldind_Ref).ToArray();
+        // ldobj Int64/UInt64 and ldind.i8 each read one eight-byte integer at the selected
+        // address. Do not require one encoding, or accept another ldobj operand by name alone.
+        Check(indirectReads is [var read] && (read.OpCode.Code == Mono.Cecil.Cil.Code.Ldind_I8 ||
+            read.OpCode.Code == Mono.Cecil.Cil.Code.Ldobj && read.Operand is Mono.Cecil.TypeReference operand &&
+            (operand.MetadataType == Mono.Cecil.MetadataType.Int64 && operand.FullName == "System.Int64" ||
+             operand.MetadataType == Mono.Cecil.MetadataType.UInt64 && operand.FullName == "System.UInt64")),
+            name + " IL retains one eight-byte integer indirect load");
         Check(!emitted.Body.Instructions.Any(i => i.OpCode.Code is Mono.Cecil.Cil.Code.Ldind_I4 or Mono.Cecil.Cil.Code.Ldind_U4),
             name + " IL does not split the original access into two four-byte reads");
         using var stream = new MemoryStream(); emitter.Assemblies[fixture.Assembly].Write(stream);
