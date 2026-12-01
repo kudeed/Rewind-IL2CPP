@@ -25,6 +25,9 @@ public sealed partial class A64Lifter
 {
     private static readonly bool NoWidenedTries = Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_TRIES") != null;
     private static readonly bool NoNestedHandlerEntries = Environment.GetEnvironmentVariable("REWIND_NO_NESTED_HANDLER_ENTRIES") != null;
+    private static readonly bool NoLateTryStarts = Environment.GetEnvironmentVariable("REWIND_NO_LATE_TRY_STARTS") != null;
+    /// <summary>Addresses where a try statement begins inside what would be one block: blocks are cut there (see Lift).</summary>
+    private readonly HashSet<ulong> _lateStarts = [], _newStarts = [];
     private string? _ehFailure;
     private readonly Dictionary<Block, int> _gates = [];
     private readonly Dictionary<Block, (int Region, long Selector, List<int> Lost)> _landings = [];
@@ -409,6 +412,16 @@ public sealed partial class A64Lifter
                 if (!Dominates(widened, stray) || ReferenceEquals(widened, entry)) break;
                 entry = widened;
                 body = Body(entry);
+            }
+            // The table lists the calls a landing pad protects, not where the try statement begins. Where its ways
+            // part in a block that holds none of those calls, the statement begins no earlier than the branch that
+            // ends the block: what stands before the branch - calls no pad protects among it, as the "new T()" of a
+            // using statement - is before the try statement, and registers set there are set when the handler runs.
+            if (!NoLateTryStarts && !must.Contains(entry) && rawOf.TryGetValue(entry, out A64Block? parting) && parting.Instructions.Count > 1 &&
+                parting.End is BlockEnd.Branch or BlockEnd.Switch)
+            {
+                ulong at = parting.Instructions[^1].Address;
+                if (!_lateStarts.Contains(at)) _newStarts.Add(at);
             }
             if (body.Any(continuations[t].Contains)) return Fail("the catch continues inside its own try region");
             if (ReferenceEquals(entry, own[0])) return Fail("try region entry not found");
