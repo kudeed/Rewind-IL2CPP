@@ -205,12 +205,12 @@ public static class RoleRules
             // value boxed.
             // (The class is more often a generic method's than one read from its slot: not asked for.)
             Name(HelperKind.Box, 2, false, true, "Box",
-                r => r.Sites >= 100 && r.Share(SiteTrait.Frame1) >= 0.8 && r.Share(SiteTrait.ResultUsed) >= 0.8 && r.Share(SiteTrait.ResultTested) < 0.5 &&
+                r => r.Sites >= 100 && r.Share(SiteTrait.Frame1) >= 0.8 && r.Share(SiteTrait.ResultUsed) >= 0.5 && r.Share(SiteTrait.ResultTested) < 0.5 &&
                      r.Share(SiteTrait.ResultConstructed) < 0.02 && r.Share(SiteTrait.Address0) < 0.1 && r.Share(SiteTrait.Small0) < 0.05 &&
                      r.Share(SiteTrait.BehindFlag0) < 0.1 && ComesBack(r));
             // Handed an object; what it returns is read through, nearly every time: the value inside a boxed one.
             Name(HelperKind.Unbox, 1, false, true, "Unbox_internal",
-                r => r.Sites >= 100 && r.Share(SiteTrait.ResultDereferenced) >= 0.9 && r.Share(SiteTrait.ResultUsed) >= 0.95 && r.Share(SiteTrait.Class0) < 0.05 &&
+                r => r.Sites >= 100 && r.Share(SiteTrait.ResultDereferenced) >= 0.8 && r.Share(SiteTrait.ResultUsed) >= 0.95 && r.Share(SiteTrait.Class0) < 0.05 &&
                      r.Share(SiteTrait.Address0) < 0.05 && r.Share(SiteTrait.Small0) < 0.05 && r.Share(SiteTrait.Frame1) < 0.1 && r.Share(SiteTrait.Small1) < 0.1 &&
                      ComesBack(r));
             // Never comes back, and is called where the exception kept from a try was found to be there: thrown on.

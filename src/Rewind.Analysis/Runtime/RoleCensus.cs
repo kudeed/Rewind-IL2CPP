@@ -226,6 +226,7 @@ public static class RoleCensus
             return true;
         }
         Node? sp0 = fn.Params.GetValueOrDefault(fn.Regs.StackPointer);
+        IReadOnlyDictionary<ulong, string>? imported = (model.Image as ElfImage)?.ImportStubs;
         // (Where the method ends, and how long a call instruction is: 4 bytes on ARM64, 5 on x64.)
         ulong end = context.NextFunctionStart(fn.Address);
         ulong callLength = model.Image.Arch == CpuArch.Arm64 ? 4UL : 5UL;
@@ -241,6 +242,8 @@ public static class RoleCensus
                 ulong onward = code.ThunkTarget(target);
                 ulong function = onward != 0 ? onward : target;
                 if (context.IsManaged(function)) continue;
+                // (A function the binary imports by name is the C or C++ runtime's, whatever its calls look like.)
+                if (imported != null && (imported.ContainsKey(target) || imported.ContainsKey(function))) continue;
 
                 SiteTrait traits = SiteTrait.None;
                 Node? a0 = Normalizer.IntArg(call, 0), a1 = Normalizer.IntArg(call, 1), a2 = Normalizer.IntArg(call, 2);
