@@ -28,6 +28,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
     private readonly KeyValuePair<Node, (int Slot, Node Address)>[] _stackSnapshot;
     private readonly MethodDef _method;
     private readonly MethodAbi _abi;
+    private readonly ClosedInterfaceDispatchContract? _binding;
     private readonly AbiParam[] _parameters;
     private readonly ReturnKind _return;
     private readonly TypeSig _returnType;
@@ -51,14 +52,14 @@ internal sealed class TypedInterfaceFloatingSnapshot
     }
 
     private TypedInterfaceFloatingSnapshot(Function function, Node call, CallInfo info,
-        MethodDef method, MethodAbi abi)
+        MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding)
     {
         _function = function; _call = call; _block = call.Block!; _address = call.Addr;
         _info = info; _inputArray = call.In; _inputs = [.. call.In];
         _slotList = info.Slots; _slots = [.. info.Slots];
         _stackOrigins = info.SpeculativeStackInputs;
         _stackSnapshot = _stackOrigins?.ToArray() ?? [];
-        _method = method; _abi = abi; _parameters = [.. abi.Params];
+        _method = method; _abi = abi; _binding = binding; _parameters = [.. abi.Params];
         _return = abi.Return; _returnType = abi.ReturnType; _returnSize = abi.ReturnSize;
         _copiedWords = CaptureCopiedWords(function);
     }
@@ -68,28 +69,34 @@ internal sealed class TypedInterfaceFloatingSnapshot
     /// emitted BuildCall without adding a problem. Selection guesses are not witnesses.
     /// </summary>
     internal static TypedInterfaceFloatingSnapshot? CaptureSuccessfulInvocation(
-        Function function, Node call, MethodDef method, MethodAbi abi)
+        Function function, Node call, MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
-            !IntegerInterfaceAbi(method, abi) || !OriginalSnapshot(call) ||
+            !IntegerInterfaceAbi(method, abi, binding) || !OriginalSnapshot(call) ||
             call.Block is not { } block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call)) return null;
-        return new(function, call, (CallInfo)call.Aux!, method, abi);
+        return new(function, call, (CallInfo)call.Aux!, method, abi, binding);
     }
 
-    internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi)
+    internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi,
+        ClosedInterfaceDispatchContract? binding = null)
     {
+        TypeSig owner = binding?.Owner ?? method.DeclaringType.Sig;
+        TypeSig result = binding?.ReturnType ?? method.ReturnType;
+        TypeSig[] parameters = binding?.ParameterTypes ?? method.Parameters.Select(p => p.Type).ToArray();
         if (method.IsStatic || !method.IsVirtual || method.IsConstructor || method.IsGenericDefinition ||
-            method.AdjustorThunk != 0 || method.DeclaringType is not
-                { IsInterface: true, IsGenericDefinition: false, IsValueType: false } ||
-            !Closed(method.ReturnType) || method.Parameters.Any(p => !Closed(p.Type)) || abi.ReturnType == null ||
-            !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
+            method.AdjustorThunk != 0 || !method.DeclaringType.IsInterface || method.DeclaringType.IsValueType ||
+            (binding == null
+                ? method.DeclaringType.IsGenericDefinition || !Closed(result) || parameters.Any(p => !Closed(p))
+                : !binding.MatchesAbi(method, abi) || ClosedIntegerSize(result) < 0 ||
+                    parameters.Any(p => ClosedIntegerSize(p) <= 0)) ||
+            abi.ReturnType == null || !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
             abi.ReturnBuffer != null || abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
-            abi.ReturnIsDouble || abi.ReturnCount != 1 ||
-            abi.ReturnType.Key != method.ReturnType.Key ||
-            (abi.Return == ReturnKind.Void ? !method.ReturnType.IsVoid || abi.ReturnSize != 0
-                : method.ReturnType.IsVoid || abi.ReturnSize is < 1 or > 8) ||
-            abi.Params.Count != method.Parameters.Length + 2 || abi.Params.Count > 8) return false;
+            abi.ReturnIsDouble || abi.ReturnCount != 1 || abi.ReturnType.Key != result.Key ||
+            (abi.Return == ReturnKind.Void ? !result.IsVoid || abi.ReturnSize != 0
+                : result.IsVoid || abi.ReturnSize is < 1 or > 8) ||
+            binding != null && abi.ReturnSize != ClosedIntegerSize(result) ||
+            abi.Params.Count != parameters.Length + 2 || abi.Params.Count > 8) return false;
         for (int i = 0; i < abi.Params.Count; i++)
         {
             AbiParam p = abi.Params[i];
@@ -98,7 +105,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
             if (i == 0)
             {
                 if (p.Role != ParamRole.This || p.ArgumentIndex != -1 || p.Size != 8 ||
-                    p.Type?.Key != method.DeclaringType.Sig.Key) return false;
+                    p.Type?.Key != owner.Key) return false;
             }
             else if (i == abi.Params.Count - 1)
             {
@@ -106,9 +113,23 @@ internal sealed class TypedInterfaceFloatingSnapshot
                     p.Type != null || p.Size != 8) return false;
             }
             else if (p.Role != ParamRole.Argument || p.ArgumentIndex != i - 1 ||
-                     p.Type?.Key != method.Parameters[i - 1].Type.Key) return false;
+                p.Type?.Key != parameters[i - 1].Key ||
+                binding != null && p.Size != ClosedIntegerSize(parameters[i - 1])) return false;
         }
         return true;
+    }
+
+    private static int ClosedIntegerSize(TypeSig type)
+    {
+        if (type is PrimitiveSig primitive)
+            return primitive.Element is Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8
+                ? -1 : primitive.SizeOf(8);
+        if (type.Definition is { IsValueType: true, IsEnum: true, EnumUnderlyingType: PrimitiveSig underlying })
+            return underlying.Element is Rewind.Runtime.Il2CppTypeEnum.I1 or Rewind.Runtime.Il2CppTypeEnum.U1 or
+                Rewind.Runtime.Il2CppTypeEnum.I2 or Rewind.Runtime.Il2CppTypeEnum.U2 or
+                Rewind.Runtime.Il2CppTypeEnum.I4 or Rewind.Runtime.Il2CppTypeEnum.U4 or
+                Rewind.Runtime.Il2CppTypeEnum.I8 or Rewind.Runtime.Il2CppTypeEnum.U8 ? underlying.SizeOf(8) : -1;
+        return type is SzArraySig or ArraySig || type.Definition is { IsValueType: false } ? 8 : -1;
     }
 
     private static bool Closed(TypeSig? type) => type != null && !type.ContainsGenericParameter &&
@@ -172,7 +193,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         ReferenceEquals(_info.SpeculativeStackInputs, _stackOrigins) &&
         (_stackOrigins?.Count ?? 0) == _stackSnapshot.Length &&
         _stackSnapshot.All(p => _stackOrigins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
-        IntegerInterfaceAbi(_method, _abi) && _abi.Params.SequenceEqual(_parameters) &&
+        IntegerInterfaceAbi(_method, _abi, _binding) && _abi.Params.SequenceEqual(_parameters) &&
         _abi.Return == _return && ReferenceEquals(_abi.ReturnType, _returnType) && _abi.ReturnSize == _returnSize;
 
     private static CopiedWord[] CaptureCopiedWords(Function function)

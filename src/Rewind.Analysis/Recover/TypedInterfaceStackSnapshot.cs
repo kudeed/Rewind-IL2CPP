@@ -48,13 +48,14 @@ internal sealed class TypedInterfaceStackSnapshot
     private readonly TypeSig[] _methodParameterTypes;
     private readonly string[] _methodParameterKeys;
     private readonly MethodAbi _abi;
+    private readonly ClosedInterfaceDispatchContract? _binding;
     private readonly List<AbiParam> _parameterList;
     private readonly AbiParam[] _parameters;
     private readonly TypeSig _returnType;
     private readonly ReturnKind _return;
     private readonly int _returnSize;
 
-    private TypedInterfaceStackSnapshot(Function fn,Node call,MethodDef method,MethodAbi abi,Captured[] loads,Func<Node,bool> stillUnused)
+    private TypedInterfaceStackSnapshot(Function fn,Node call,MethodDef method,MethodAbi abi,Captured[] loads,Func<Node,bool> stillUnused,ClosedInterfaceDispatchContract? binding)
     {
         _function=fn;_functionAddress=fn.Address;_functionEnd=fn.End;_call=call;_block=call.Block!;
         _info=(CallInfo)call.Aux!;_callShape=Shape.Of(call);_inputShapes=call.In.Select(Shape.Of).ToArray();
@@ -63,7 +64,7 @@ internal sealed class TypedInterfaceStackSnapshot
         _methodAddress=method.Address;_methodToken=method.Token;_methodReturnKey=method.ReturnType.Key;
         _ownerKey=_owner.Sig.Key;_methodParameterTypes=method.Parameters.Select(p=>p.Type).ToArray();
         _methodParameterKeys=_methodParameterTypes.Select(t=>t.Key).ToArray();
-        _abi=abi;_parameterList=abi.Params;_parameters=[..abi.Params];
+        _abi=abi;_binding=binding;_parameterList=abi.Params;_parameters=[..abi.Params];
         _returnType=abi.ReturnType;_return=abi.Return;_returnSize=abi.ReturnSize;
     }
 
@@ -71,10 +72,10 @@ internal sealed class TypedInterfaceStackSnapshot
     // UntakenSpeculativeStackInput guard still proves absence of semantic/materialized use.
     // Selection guesses, stale provenance and promoted values are not inputs to this API.
     internal static TypedInterfaceStackSnapshot? CaptureSuccessfulInvocation(
-        Function function,Node call,MethodDef method,MethodAbi abi,IReadOnlyCollection<Node> provenUnusedLoads,Func<Node,bool> stillUnused)
+        Function function,Node call,MethodDef method,MethodAbi abi,IReadOnlyCollection<Node> provenUnusedLoads,Func<Node,bool> stillUnused,ClosedInterfaceDispatchContract? binding=null)
     {
         if(stillUnused==null || !ReferenceEquals(function.Regs,RegisterModel.Arm64) ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(method,abi) ||
+            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(method,abi,binding) ||
             !PhysicalSnapshot(call) || call.Block is not {} block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call) || call.Addr<function.Address || call.Addr>=function.End ||
             provenUnusedLoads.Count is <1 or >4 || provenUnusedLoads.Distinct().Count()!=provenUnusedLoads.Count)
@@ -90,7 +91,7 @@ internal sealed class TypedInterfaceStackSnapshot
                 PureStackAddress(function,origin.Address) is not {} slice) return null;
             captured.Add(new(load,origin.Slot,origin.Address,Shape.Of(load),slice));
         }
-        return new(function,call,method,abi,[..captured],stillUnused);
+        return new(function,call,method,abi,[..captured],stillUnused,binding);
     }
 
     // The original A64 target/x0-x8 prefix remains exact. The existing FP pass may
@@ -190,7 +191,7 @@ internal sealed class TypedInterfaceStackSnapshot
             _method.Parameters.Length!=_methodParameterTypes.Length ||
             !_method.Parameters.Select(p=>p.Type).SequenceEqual(_methodParameterTypes) ||
             !_method.Parameters.Select(p=>p.Type.Key).SequenceEqual(_methodParameterKeys) ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(_method,_abi) ||
+            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(_method,_abi,_binding) ||
             !ReferenceEquals(_abi.Params,_parameterList) || !_abi.Params.SequenceEqual(_parameters) ||
             !ReferenceEquals(_abi.ReturnType,_returnType) || _abi.Return!=_return || _abi.ReturnSize!=_returnSize)
             return false;

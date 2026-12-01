@@ -18,16 +18,18 @@ public sealed partial class HirBuilder
         if (tail || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
             RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
             !_cfg.Dominates(search.Start, call.Block!) ||
-            Peek(search.Interface) is not SKlass { Type: TypeDefSig interfaceType } ||
-            interfaceType.Definition is not { IsInterface: true, IsGenericDefinition: false } iface) return false;
+            Peek(search.Interface) is not SKlass { Type: { } interfaceType } ||
+            !ClosedInterfaceDispatchContract.IsClosedInterface(_m, interfaceType) ||
+            interfaceType.Definition is not { } iface) return false;
 
         // A declared interface proves a dynamic interface contract; it does not identify
         // a concrete receiver or permit weakening the original sealed-class proof.
         bool declaredReceiver = TryBindDeclaredInterfaceInvocation(call, search, interfaceType,
-            out MethodDef method, out MethodAbi abi);
+            out MethodDef method, out MethodAbi abi, out ClosedInterfaceDispatchContract? binding);
         if (!declaredReceiver)
         {
-            if (_m.FindType("System.Object") is not { } objectRoot ||
+            if (interfaceType is not TypeDefSig || iface.IsGenericDefinition ||
+                _m.FindType("System.Object") is not { } objectRoot ||
                 ExactInterfaceReceiver(search.Receiver) is not TypeDefSig receiverType ||
                 !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return false;
             TypeDef concrete = receiverType.Definition;
@@ -58,6 +60,7 @@ public sealed partial class HirBuilder
             !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
             !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(call, abi) ||
+            !ExactRetainedInterfaceContext(binding, info) ||
             call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
                 !UntakenSpeculativeStackInput(call, n, abi))) return false;
@@ -86,14 +89,14 @@ public sealed partial class HirBuilder
             Emit(new HEval(Value(read)), read.Addr);
 
         int problemsBeforeInvocation = _h.Problems.Count;
-        BuildCall(call, method, [], [], isVirtual: true, tail: false, alternatives: null,
+        BuildCall(call, method, binding?.ClassArguments ?? [], [], isVirtual: true, tail: false, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
         if (_h.Problems.Count == problemsBeforeInvocation)
         {
-            RecordTypedInterfaceFloatingSnapshot(call, method, abi);
-            RecordTypedInterfaceStackSnapshot(call, method, abi);
+            RecordTypedInterfaceFloatingSnapshot(call, method, abi, binding);
+            RecordTypedInterfaceStackSnapshot(call, method, abi, binding);
         }
-        _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; " +
+        _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {interfaceType.DisplayName} slot {search.Slot}; " +
             (declaredReceiver ? "declared interface receiver; " : "") + "exact search and miss effect retained");
         return true;
     }
@@ -108,16 +111,51 @@ public sealed partial class HirBuilder
             expression.Type != null && SameDispatchType(declared, expression.Type) ? declared : null;
     }
 
-    private TypeSig? DispatchOperandType(HExpr expression) => expression switch
+    private bool ExactRetainedInterfaceContext(ClosedInterfaceDispatchContract? binding, Node info)
     {
-        HLocal local => local.Variable.Type,
-        HArg { Index: -1 } => _method.IsStatic ? null : _method.DeclaringType.Sig,
-        HArg arg => arg.Index >= 0 && arg.Index < _method.Parameters.Length ? _method.Parameters[arg.Index].Type : null,
-        HField field when field.DeclaringType is not GenericInstSig => field.Field.Type,
-        HCall c when c.DeclaringType is not GenericInstSig && c.MethodArguments.Length == 0 => c.Method.ReturnType,
-        HConst => expression.Type,
-        _ => null,
-    };
+        if (binding == null) return true;
+        if (!binding.Unchanged()) return false;
+        // BuildCall normally recovers type arguments again from a MethodInfo or constrained
+        // record. Such a record cannot replace this independently bound closed contract.
+        Sem descriptor = Peek(info);
+        if (descriptor is SConstrained) return false;
+        return descriptor is not SMethod { Inst: { } inst } method ||
+            !ReferenceEquals(method.Method, binding.Method) ||
+            inst.MethodArguments.Length == 0 && inst.ClassArguments.SequenceEqual(binding.ClassArguments);
+    }
+
+    private TypeSig? DispatchOperandType(HExpr expression, int depth = 0)
+    {
+        if (depth >= 16) return null;
+        return expression switch
+        {
+            HLocal local => local.Variable.Type,
+            HArg { Index: -1 } => _method.IsStatic ? null : _method.DeclaringType.Sig,
+            HArg arg => arg.Index >= 0 && arg.Index < _method.Parameters.Length ? _method.Parameters[arg.Index].Type : null,
+            HField field => ExactDispatchFieldType(field, depth),
+            HCall c when c.MethodArguments.Length == 0 && !c.Method.IsGenericDefinition &&
+                ClosedInterfaceDispatchContract.InflateMember(_m, c.Method.DeclaringType, c.DeclaringType,
+                    c.Method.ReturnType, true, out TypeSig result) => result,
+            HConst => expression.Type,
+            _ => null,
+        };
+    }
+
+    private TypeSig? ExactDispatchFieldType(HField field, int depth)
+    {
+        if (!ClosedInterfaceDispatchContract.InflateMember(_m, field.Field.DeclaringType, field.DeclaringType,
+                field.Field.Type, false, out TypeSig type)) return null;
+        if (field.DeclaringType is GenericInstSig owner && field.Field.Type.ContainsGenericParameter)
+        {
+            // A raw !0 is owned by this exact field's declaring type. In addition to the
+            // original typed-load witness, bind the captured object's constructed context;
+            // a foreign same-position !0, wrong owner, or annotation alone is insufficient.
+            if (field.Object == null || DispatchOperandType(field.Object, depth + 1) is not { } actual ||
+                field.Object.Type == null || !SameDispatchType(actual, owner) ||
+                !SameDispatchType(actual, field.Object.Type)) return null;
+        }
+        return type;
+    }
 
     private bool DispatchArgument(Node argument, TypeSig expected)
     {

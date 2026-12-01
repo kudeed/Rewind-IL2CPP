@@ -11,30 +11,9 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class DeclaredInterfaceDispatchProof
 {
-    private const uint Import = 0x1000, WindowsRuntime = 0x4000;
-
     internal static MethodDef? Select(Il2CppModel model, TypeDefSig searched,
-        TypeDefSig declared, int slot)
-    {
-        if (slot is < 0 or >= ushort.MaxValue ||
-            !InterfaceTree(model, searched, searched.Definition) ||
-            !InterfaceTree(model, declared, searched.Definition)) return null;
-        TypeDef owner = searched.Definition;
-        MethodDef[] candidates = owner.Methods.Where(m => m.HasSlot && m.Slot == slot).ToArray();
-        if (candidates.Length != 1) return null;
-        MethodDef method = candidates[0];
-        // The slot is declared on the searched interface. Inherited contracts are searched
-        // through their own TypeInfo, never found by a name/slot scan across unrelated owners.
-        if (!ReferenceEquals(method.DeclaringType, owner) ||
-            method.Index < 0 || method.Index >= model.Methods.Length ||
-            !ReferenceEquals(model.Methods[method.Index], method) ||
-            method.IsStatic || !method.IsVirtual || !method.IsAbstract || method.IsConstructor ||
-            method.IsGenericDefinition || method.GenericParameters.Length != 0 ||
-            (method.Flags & 7) != 6 || method.AdjustorThunk != 0 ||
-            !ClosedSignature(method.ReturnType, allowVoid: true) ||
-            method.Parameters.Any(p => !ClosedSignature(p.Type, allowVoid: false))) return null;
-        return method;
-    }
+        TypeDefSig declared, int slot) =>
+        ClosedInterfaceDispatchContract.Select(model, searched, declared, slot)?.Method;
 
     // Inspect the complete immutable MIR, including successors/backedges not yet emitted.
     // A single incoming value or fresh load/projection may be captured. A receiver merge,
@@ -63,67 +42,21 @@ internal static class DeclaredInterfaceDispatchProof
             return node.Op == Op.Sub && node.In[1].IsConstValue(0) && Identity(node.In[0], depth + 1);
         }
     }
-
-    private static bool InterfaceTree(Il2CppModel model, TypeDefSig root, TypeDef required)
-    {
-        var active = new HashSet<TypeDef>();
-        var complete = new HashSet<TypeDef>();
-        bool found = false;
-        bool Visit(TypeDefSig signature, int depth)
-        {
-            TypeDef type = signature.Definition;
-            if (depth >= 64 || complete.Count >= 128 ||
-                type.Index < 0 || type.Index >= model.Types.Length ||
-                !ReferenceEquals(model.Types[type.Index], type) ||
-                !type.IsInterface || type.IsValueType || type.IsGenericDefinition ||
-                type.GenericParameters.Length != 0 || type.BaseType != null ||
-                (type.Flags & (Import | WindowsRuntime)) != 0) return false;
-            if (ReferenceEquals(type, required)) found = true;
-            if (complete.Contains(type)) return true;
-            if (!active.Add(type)) return false;
-            foreach (TypeSig parent in type.Interfaces)
-                if (parent is not TypeDefSig named || !Visit(named, depth + 1)) return false;
-            active.Remove(type);
-            complete.Add(type);
-            return true;
-        }
-        return Visit(root, 0) && found;
-    }
-
-    private static bool ClosedSignature(TypeSig type, bool allowVoid) =>
-        !type.ContainsGenericParameter && (type switch
-        {
-            PrimitiveSig p => allowVoid && p.IsVoid ||
-                p.Element is Rewind.Runtime.Il2CppTypeEnum.Boolean or Rewind.Runtime.Il2CppTypeEnum.Char or
-                    Rewind.Runtime.Il2CppTypeEnum.I1 or Rewind.Runtime.Il2CppTypeEnum.U1 or
-                    Rewind.Runtime.Il2CppTypeEnum.I2 or Rewind.Runtime.Il2CppTypeEnum.U2 or
-                    Rewind.Runtime.Il2CppTypeEnum.I4 or Rewind.Runtime.Il2CppTypeEnum.U4 or
-                    Rewind.Runtime.Il2CppTypeEnum.I8 or Rewind.Runtime.Il2CppTypeEnum.U8 or
-                    Rewind.Runtime.Il2CppTypeEnum.I or Rewind.Runtime.Il2CppTypeEnum.U or
-                    Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8 or
-                    Rewind.Runtime.Il2CppTypeEnum.Object or Rewind.Runtime.Il2CppTypeEnum.String,
-            TypeDefSig d => !d.Definition.IsGenericDefinition && !d.Definition.IsByRefLike,
-            GenericInstSig g => !g.Definition.IsByRefLike &&
-                g.Arguments.Length == g.Definition.GenericParameters.Length &&
-                g.Arguments.All(a => ClosedSignature(a, allowVoid: false)),
-            SzArraySig a => ClosedSignature(a.ElementType, allowVoid: false),
-            ArraySig a => ClosedSignature(a.ElementType, allowVoid: false),
-            _ => false
-        });
 }
 
 public sealed partial class HirBuilder
 {
     private bool TryBindDeclaredInterfaceInvocation(Node call, RetainedInterfaceSearchProof.Match search,
-        TypeDefSig searched, out MethodDef method, out MethodAbi abi)
+        TypeSig searched, out MethodDef method, out MethodAbi abi, out ClosedInterfaceDispatchContract? binding)
     {
         method = null!;
         abi = null!;
+        binding = null;
         if (!_building || _peeking != 0 || !ReferenceEquals(_node, call) ||
-            !StableDeclaredInterfaceReceiver(search, out TypeDefSig declared) ||
-            DeclaredInterfaceDispatchProof.Select(_m, searched, declared, search.Slot) is not { } selected)
+            !StableDeclaredInterfaceReceiver(search, out TypeSig declared) ||
+            ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot) is not { } selected)
             return false;
-        MethodAbi contract = _p.Abi.For(selected, [], []);
+        MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
         // pair and retained complete search supply the runtime implementation selection.
         // No concrete implementation, unboxing thunk, or default result is fabricated.
@@ -132,13 +65,14 @@ public sealed partial class HirBuilder
                 { Position: 0, Pass: PassKind.Integer, Count: 1, Size: 8 } ||
             contract.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair))
             return false;
-        method = selected;
+        method = selected.Method;
         abi = contract;
+        binding = selected;
         return true;
     }
 
     private bool StableDeclaredInterfaceReceiver(RetainedInterfaceSearchProof.Match search,
-        out TypeDefSig declared)
+        out TypeSig declared)
     {
         declared = null!;
         Node receiver = search.Receiver;
@@ -147,8 +81,8 @@ public sealed partial class HirBuilder
         if (!DeclaredInterfaceDispatchProof.ImmutableSource(_fn, receiver) ||
             !_sem.TryGetValue(receiver, out Sem? meaning) ||
             meaning is not SVal { Expr: HArg or HLocal } value ||
-            DispatchOperandType(value.Expr) is not TypeDefSig
-                { Definition: { IsInterface: true, IsGenericDefinition: false } } type ||
+            DispatchOperandType(value.Expr) is not { } type ||
+            !ClosedInterfaceDispatchContract.IsClosedInterface(_m, type) ||
             value.Expr.Type == null || !SameDispatchType(type, value.Expr.Type)) return false;
 
         if (value.Expr is HArg argument)
@@ -202,7 +136,7 @@ public sealed partial class HirBuilder
         return true;
     }
 
-    private bool IncomingInterfaceArgument(Node receiver, HArg argument, TypeDefSig type)
+    private bool IncomingInterfaceArgument(Node receiver, HArg argument, TypeSig type)
     {
         if (receiver.Op != Op.Param || !_abi.Known || _abi.UsesFullySharedRuntime ||
             _abi.UsesFullySharedReturnBuffer) return false;
@@ -248,26 +182,16 @@ public sealed partial class HirBuilder
     }
 
     private bool ExactInterfaceSnapshotSource(Node receiver, Node definition, HVar variable,
-        HExpr expression, TypeDefSig type)
+        HExpr expression, TypeSig type)
     {
         if (expression is HField field)
         {
             if (receiver.Op != Op.Load || !_fieldTemps.TryGetValue(variable, out HField? captured) ||
                 !ReferenceEquals(captured, field) || field.Field.Index < 0 ||
                 field.Field.Index >= _m.Fields.Length || !ReferenceEquals(_m.Fields[field.Field.Index], field.Field) ||
-                field.Field.Type is not TypeDefSig original || !SameDispatchType(original, type)) return false;
-            // The interface field itself is not a substituted !0. For a constructed
-            // owner its exact closed arguments must still belong to that field owner.
-            return field.DeclaringType switch
-            {
-                null => !field.Field.DeclaringType.IsGenericDefinition,
-                TypeDefSig owner => ReferenceEquals(owner.Definition, field.Field.DeclaringType) &&
-                    !owner.Definition.IsGenericDefinition,
-                GenericInstSig owner => ReferenceEquals(owner.Definition, field.Field.DeclaringType) &&
-                    !owner.ContainsGenericParameter &&
-                    owner.Arguments.Length == owner.Definition.GenericParameters.Length,
-                _ => false
-            };
+                ExactDispatchFieldType(field, 0) is not { } original ||
+                !SameDispatchType(original, type)) return false;
+            return true;
         }
         if (expression is HElement element)
         {
@@ -278,17 +202,20 @@ public sealed partial class HirBuilder
                 ArraySig a => a.ElementType,
                 _ => null
             };
-            return receiver.Op == Op.Load && original is TypeDefSig &&
+            return receiver.Op == Op.Load && original != null &&
                 SameDispatchType(original, type) && element.Array.Type != null &&
                 SameDispatchType(array!, element.Array.Type);
         }
         if (expression is not HCall call || receiver.Op != Op.Proj ||
             call.MethodArguments.Length != 0 || call.Method.IsGenericDefinition ||
-            call.Method.DeclaringType.IsGenericDefinition || call.Constrained != null ||
+            call.Constrained != null ||
             call.Alternatives.Count != 0 || call.ReceiverIndependentTarget != null ||
-            call.Method.ReturnType is not TypeDefSig result || !SameDispatchType(result, type) ||
+            !ClosedInterfaceDispatchContract.InflateMember(_m, call.Method.DeclaringType, call.DeclaringType,
+                call.Method.ReturnType, false, out TypeSig result) || !SameDispatchType(result, type) ||
             !ChosenCalls.TryGetValue(definition, out var chosen) || chosen.Shift != 0 ||
-            !ReferenceEquals(chosen.Method, call.Method) || !chosen.Abi.Known ||
+            !ReferenceEquals(chosen.Method, call.Method) ||
+            !ReferenceEquals(chosen.Abi, _p.Abi.For(call.Method,
+                call.DeclaringType is GenericInstSig owner ? owner.Arguments : [], [])) || !chosen.Abi.Known ||
             chosen.Abi.Return != ReturnKind.Integer || chosen.Abi.ReturnSize != 8 ||
             !SameDispatchType(chosen.Abi.ReturnType, type)) return false;
         return true;
