@@ -6,16 +6,18 @@ namespace Rewind.Analysis.Recover;
 public sealed partial class HirBuilder
 {
     private ManagedStoreBarrierProof.Witness? _managedStoreBarrier;
+    private ManagedStoreBarrierProof.Witness? _managedLayoutStoreBarrier;
 
     private void RecordManagedStoreBarrier(Node store, HAssign assignment)
     {
         // Emit can discard a redundant self-store. It cannot witness a barrier if it was not retained.
-        _managedStoreBarrier = _cur.Statements.Count != 0 && ReferenceEquals(_cur.Statements[^1], assignment)
-            // Prefer the full-layout/source witness so an ordinary reference field can
-            // carry that exact proof across later scalar siblings. The fallback rules keep
-            // their previous order when the stronger witness cannot be established.
-            ? RecordManagedRetainedReferenceStore(store, assignment, independentLayoutOnly: true) ??
-              ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
+        bool retained = _cur.Statements.Count != 0 && ReferenceEquals(_cur.Statements[^1], assignment);
+        // Keep this independent of the older chain: that rule may cross reference writes,
+        // while the full-layout proof deliberately permits only scalar siblings.
+        _managedLayoutStoreBarrier = retained
+            ? RecordManagedRetainedReferenceStore(store, assignment, independentLayoutOnly: true) : null;
+        _managedStoreBarrier = retained
+            ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
               RecordManagedSingleReferenceStore(store, assignment) ?? RecordManagedClosedFieldStore(store, assignment) ??
               RecordManagedRetainedReferenceStore(store, assignment) : null;
         _metadataStaticStoreBarrier = RecordMetadataStaticStoreBarrier(store, assignment);

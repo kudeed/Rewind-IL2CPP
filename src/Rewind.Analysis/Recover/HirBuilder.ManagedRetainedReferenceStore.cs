@@ -62,7 +62,9 @@ public sealed partial class HirBuilder
                 SNewObject { Constructed: true } allocation => new HLocal(allocation.Variable) { Type = allocation.Type },
                 _ => null,
             };
-        if (rootBinding == null) return null;
+        if (rootBinding == null || independentLayoutOnly &&
+            (_m.Image.Arch != CpuArch.Arm64 || _m.Image.Os != TargetOs.Android ||
+             root.Type is not TypeDefSig { Definition.GenericParameters.Length: 0 })) return null;
         HExpr binding = source!;
         MethodAbi? callAbi = null;
         if (assignment.Value is HCall invocation)
@@ -79,12 +81,15 @@ public sealed partial class HirBuilder
         if (proof != null)
             return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
                 { RetainedReferenceStore = proof, AllocatedSource = allocated };
-        if (_m.Image.Arch != CpuArch.Arm64) return null;
+        if (_m.Image.Arch != CpuArch.Arm64 || !independentLayoutOnly &&
+            root.Type?.Definition?.GenericParameters.Length == 0) return null;
+        ManagedStoreBarrierProof.Witness? previous = independentLayoutOnly
+            ? _managedLayoutStoreBarrier : _managedStoreBarrier;
         var parametric = ManagedParametricReferenceStoreBarrierProof.Record(store, assignment, binding,
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi,
-            _managedStoreBarrier?.ParametricReferenceStore);
+            previous?.ParametricReferenceStore);
         return parametric == null ? null : new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
             { ParametricReferenceStore = parametric, AllocatedSource = parametric.IsReference ? allocated :
-                _managedStoreBarrier?.AllocatedSource };
+                previous?.AllocatedSource };
     }
 }
