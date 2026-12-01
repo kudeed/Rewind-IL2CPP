@@ -44,7 +44,7 @@ internal static class ClosedSiblingStoreCases
         Reject("overlapping scalar/reference slots remain open", f => f.Data.Owner.Fields[1].Offset = 16, true);
         Reject("unknown native field offset remains open", f => f.Data.Owner.Fields[1].Offset = -1, true);
         Reject("foreign declaring owner remains open", f => f.Targets[1].DeclaringType = f.Data.Base.State.Sig, true);
-        Reject("a derived receiver is not an exact field owner", f => f.Root.Type = f.Data.Base.State.Sig, true);
+        Reject("an unrelated receiver is not a field owner", f => f.Root.Type = f.Data.Base.State.Sig, true);
         Reject("scalar write cannot witness a GC slot", f => f.Call.In[0] = f.At(24));
         Reject("missing retained assignment rejects the whole chain", f => f.Hir.Statements.RemoveAt(1));
         Reject("a different managed argument is not the captured value", f => ((HArg)f.Values[1]).Index = 7);
@@ -69,6 +69,58 @@ internal static class ClosedSiblingStoreCases
                 var projection = new Node { Op = Op.Proj, Type = VT.I64, Imm = lane, In = [f.Call], Block = f.Other };
                 f.Other.Nodes.Add(projection); f.Used.Add(projection);
             });
+
+        ModelType Inherit(ClosedSiblingProofFixture f, int levels = 1)
+        {
+            ModelType owner = f.Data.Owner;
+            for (int i = 0; i < levels; i++) owner = f.Data.AddDerived(owner);
+            f.Root.Type = owner.Sig;
+            foreach (HField target in f.Targets) target.DeclaringType = owner.Sig;
+            f.Record(); return owner;
+        }
+        var inherited = new ClosedSiblingProofFixture(); Inherit(inherited, 2);
+        Check(inherited.Match(), "exact inherited fields retain their base offsets through two ordinary classes");
+        inherited.Call.Op = Op.TailCall;
+        Check(inherited.Match(), "a void tail helper uses the same unchanged inherited-store witness");
+        Check(!ManagedParametricReferenceStoreBarrierProof.CanElide(inherited.Witness!, inherited.Call,
+            inherited.Call.In[0], inherited.Hir, false, inherited.Used.Contains), "nonvoid tail helpers remain open");
+        void RejectInherited(string why, Action<ClosedSiblingProofFixture, ModelType> change, bool record = false)
+        {
+            var f = new ClosedSiblingProofFixture(); ModelType owner = Inherit(f);
+            change(f, owner); if (record) f.Record(); Check(!f.Match(), why);
+        }
+        RejectInherited("changing the actual base chain invalidates the witness", (f, d) => d.BaseType = f.Data.Owner.BaseType);
+        RejectInherited("a base cycle is rejected before layout lookup", (f, d) => f.Data.Owner.BaseType = d.Sig, true);
+        RejectInherited("an explicit base layout remains open", (f, d) => f.Data.Owner.Flags |= ModelType.ExplicitLayout, true);
+        RejectInherited("a changed original base-field offset is not an alias", (f, d) => f.Data.Owner.Fields[0].Offset = 17, true);
+        RejectInherited("duplicate base-field membership is rejected", (f, d) =>
+            f.Data.Owner.Fields = [.. f.Data.Owner.Fields, f.Data.Owner.Fields[0]], true);
+        RejectInherited("a hidden same-name field is not a substitute", (f, d) =>
+        {
+            d.Fields = [new FieldDef { Index = f.Data.Model.Fields.Length, Name = "Reference", Type = f.Data.Text,
+                Offset = 48, DeclaringType = d, Attrs = 6 }]; d.Sizes = new RawTypeSizes(56, 56, 0, 0);
+        }, true);
+        RejectInherited("an open generic receiver stays outside the inheritance extension", (f, d) =>
+            d.GenericParameters = [new GenericParam { OwnerType = d, Position = 0, Name = "T" }], true);
+        RejectInherited("a constructed generic base also stays outside the extension", (f, d) =>
+        {
+            f.Data.Owner.GenericParameters = [new GenericParam { OwnerType = f.Data.Owner, Position = 0, Name = "T" }];
+            d.BaseType = f.Data.Model.Sigs.GenericInst(f.Data.Owner, [f.Data.Text]);
+        }, true);
+        RejectInherited("a base annotation cannot replace the captured derived receiver", (f, d) =>
+            f.Targets[0].DeclaringType = f.Data.Owner.Sig, true);
+        RejectInherited("an intervening native load is retained for inherited stores", (f, d) =>
+            f.Block.Nodes.Insert(1, new Node { Op = Op.Load, Type = VT.I64, Block = f.Block, In = [f.At(16)] }));
+        RejectInherited("a native call still splits inherited stores", (f, d) =>
+            f.Block.Nodes.Insert(1, new Node { Op = Op.Call, Type = VT.None, Block = f.Block,
+                Aux = new CallInfo { Target = 0x9000 } }));
+        var inheritedBuilt = new ClosedSiblingBuilderFixture(inherited: true).Build();
+        Check(!inheritedBuilt.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)) &&
+            inheritedBuilt.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Count(s => s.Target is HField) == 3,
+            "HirBuilder retains three inherited assignments and consumes only the proved marker");
+        var inheritedRead = new ClosedSiblingBuilderFixture(readBetween: true, inherited: true).Build();
+        Check(inheritedRead.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
+            "the actual builder does not cross a native load for inherited stores");
 
         var built = new ClosedSiblingBuilderFixture().Build();
         Check(!built.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
@@ -113,6 +165,13 @@ internal sealed class ClosedSiblingMetadata
             .Select((v, i) => new FieldDef { Index = Model.Fields.Length + 1 + i, Name = v.Item1, Type = v.Item2,
                 Offset = v.Item3, DeclaringType = Owner, Attrs = 6 }).ToArray();
         Model.Types = [.. Model.Types, Owner, Kind]; Model.Fields = [.. Model.Fields, .. Kind.Fields, .. Owner.Fields];
+    }
+    internal ModelType AddDerived(ModelType parent)
+    {
+        var derived = new ModelType { Index = Model.Types.Length, Name = "Derived" + Model.Types.Length,
+            Namespace = "SiblingFixture", Flags = 1, BaseType = parent.Sig, Assembly = parent.Assembly,
+            Sizes = new RawTypeSizes(48, 48, 0, 0) };
+        derived.Sig = Model.Sigs.TypeDef(derived); Model.Types = [.. Model.Types, derived]; return derived;
     }
 }
 
@@ -170,15 +229,16 @@ internal sealed class ClosedSiblingBuilderFixture
     private readonly MethodDef _caller;
     private readonly Function _function = new() { Regs = RegisterModel.Arm64, Address = 0x1000, End = 0x2000 };
     private readonly Block _block = new() { Id = 0, Start = 0x1000, End = 0x2000 };
-    internal ClosedSiblingBuilderFixture(bool proved = true, bool readBetween = false)
+    internal ClosedSiblingBuilderFixture(bool proved = true, bool readBetween = false, bool inherited = false)
     {
         var model = _data.Model;
-        _caller = new MethodDef { Index = 0, Name = "Store", DeclaringType = _data.Owner, Flags = 6,
+        ModelType ownerType = inherited ? _data.AddDerived(_data.Owner) : _data.Owner;
+        _caller = new MethodDef { Index = 0, Name = "Store", DeclaringType = ownerType, Flags = 6,
             ReturnType = model.Sigs.Primitive(Il2CppTypeEnum.Void), Parameters =
             [new ParamDef { Position = 0, Name = "source", Type = _data.Text },
              new ParamDef { Position = 1, Name = "kind", Type = _data.Kind.Sig },
              new ParamDef { Position = 2, Name = "wide", Type = _data.Wide }] };
-        model.Methods = [_caller]; _data.Owner.Methods = [_caller];
+        model.Methods = [_caller]; ownerType.Methods = [_caller];
         var helpers = new Helpers();
         helpers.Add(HirFixture.Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "fixture proved marker")
             { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) });

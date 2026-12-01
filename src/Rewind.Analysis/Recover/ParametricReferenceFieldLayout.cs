@@ -16,17 +16,42 @@ internal static class ParametricReferenceFieldLayout
         LayoutCalculator layouts, SigFactory sigs, out FieldSlot selected, bool allowScalar = false)
     {
         selected = default;
-        if (owner.Definition is not { IsValueType: false, IsInterface: false } definition ||
-            !OwnerSignature(owner) ||
-            field.IsStatic || !ReferenceEquals(field.DeclaringType, definition) ||
-            !definition.Fields.Contains(field) || !(Reference(type) || allowScalar && Scalar(type)) ||
-            !Same(sigs.Substitute(field.Type, Arguments(owner), []), type) ||
+        if (owner.Definition is not { IsValueType: false, IsInterface: false } ||
+            !OwnerSignature(owner) || field.IsStatic ||
+            FieldOwner(owner, field) is not { } declaring ||
+            !declaring.Definition!.Fields.Contains(field) || !(Reference(type) || allowScalar && Scalar(type)) ||
+            !Same(sigs.Substitute(field.Type, Arguments(declaring), []), type) ||
             !Layout(owner, layouts, sigs, new HashSet<TypeSig>(), 0)) return false;
-        FieldSlot[] slots = layouts.Of(owner).Fields.Where(s => ReferenceEquals(s.Field, field)).ToArray();
+        FieldSlot[] slots = layouts.Of(declaring).Fields.Where(s => ReferenceEquals(s.Field, field)).ToArray();
         int size = Reference(type) ? 8 : ScalarSize(type);
         if (slots.Length != 1 || slots[0].Size != size || !Same(slots[0].Type, type)) return false;
         selected = slots[0];
         return selected.Offset >= 16 && selected.Offset % size == 0;
+    }
+
+    // An inherited field keeps its original declaring definition and absolute object offset.
+    // Only a finite, ordinary closed-class base chain is admitted; a same-name field is
+    // never a substitute and hidden/duplicate names keep this extension conservative.
+    private static TypeSig? FieldOwner(TypeSig owner, FieldDef field)
+    {
+        if (ReferenceEquals(owner.Definition, field.DeclaringType)) return owner;
+        if (owner is not TypeDefSig { Definition.GenericParameters.Length: 0 }) return null;
+        var seen = new HashSet<TypeDef>();
+        TypeSig? current = owner, found = null;
+        for (int depth = 0; current != null && depth < 16; depth++)
+        {
+            if (current is not (TypeDefSig or PrimitiveSig { Element: Il2CppTypeEnum.Object }) ||
+                current.Definition is not { IsValueType: false, IsInterface: false, IsEnum: false,
+                    GenericParameters.Length: 0 } definition || !seen.Add(definition)) return null;
+            if (ReferenceEquals(definition, field.DeclaringType))
+            {
+                if (found != null || definition.Fields.Count(f => f.Name == field.Name) != 1) return null;
+                found = current;
+            }
+            else if (definition.Fields.Any(f => f.Name == field.Name)) return null;
+            current = definition.BaseType;
+        }
+        return current == null ? found : null;
     }
 
     internal static bool Scalar(TypeSig? type) => ScalarSize(type) != 0;
