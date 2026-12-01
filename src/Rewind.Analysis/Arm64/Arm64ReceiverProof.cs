@@ -213,6 +213,18 @@ public static class Arm64ReceiverProof
                 // catch-all Vector operation or any unknown encoding here.
                 case A64Op.VMov or A64Op.Movi or A64Op.FMov or A64Op.FMovImm:
                     break;
+                // These fully decoded scalar FP operations read and write only
+                // the FP bank (and, for compares/selects, NZCV). An s0/d0 operand
+                // is not incoming GP x0; an FP destination is not a GP kill.
+                // Continue until an actual GP overwrite. GP/FP conversions are
+                // deliberately handled by their direction-specific cases below.
+                // Do not extend this to the catch-all Vector/Unknown families.
+                case A64Op.FAbs or A64Op.FNeg or A64Op.FSqrt or A64Op.FCvt or A64Op.FRint or
+                     A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or
+                     A64Op.FMax or A64Op.FMin or A64Op.FMaxNm or A64Op.FMinNm or A64Op.FNMul or
+                     A64Op.FMAdd or A64Op.FMSub or A64Op.FNMAdd or A64Op.FNMSub or
+                     A64Op.FCmp or A64Op.FCmpe or A64Op.FCcmp or A64Op.FCcmpe or A64Op.FCsel:
+                    break;
                 // GP -> SIMD copies/conversions read Rn, never GP Rd.
                 // SIMD register numbers overlap GP numbers; treating a vector
                 // destination as a GP write would falsely prove a kill.

@@ -63,6 +63,38 @@ internal static class SimdReceiverCases
         Prove("function ending after a move is not overwrite proof", [0x4EA01C08u], false);
     }
 
+    internal static void RunFloatingPoint()
+    {
+        (uint Word, A64Op Op, string Name)[] operations =
+        [
+            (0x1E220820u, A64Op.FMul, "single multiply with s0 destination"),
+            (0x1E620820u, A64Op.FMul, "double multiply with d0 destination"),
+            (0x1E222820u, A64Op.FAdd, "single add with s0 destination"),
+            (0x1E623820u, A64Op.FSub, "double subtraction with d0 destination"),
+            (0x1E221820u, A64Op.FDiv, "single division with s0 destination"),
+            (0x1E20C020u, A64Op.FAbs, "single absolute value with s0 destination"),
+            (0x1E212000u, A64Op.FCmp, "single comparison reads s0"),
+            (0x1E220C20u, A64Op.FCsel, "single conditional select with s0 destination"),
+            (0x1F020C20u, A64Op.FMAdd, "single fused multiply add with s0 destination")
+        ];
+        foreach (var (word, op, name) in operations)
+        {
+            Program.Check(A64Decoder.Decode(word, Start).Op == op, name + ": exact scalar FP decoder family");
+            Prove(name + " before actual GP overwrite", [word, Kill, Ret], true);
+            Prove(name + " alone cannot prove a GP overwrite", [word, Ret], false);
+            Prove(name + " cannot hide a later GP read", [word, Read, Kill, Ret], false);
+            Prove(name + " does not overwrite another GP register", [word, Ret], false, register: 3);
+        }
+        Prove("FP arithmetic cannot hide GP-to-FP receiver consumption", [0x1E220820u, 0x9E670008u, Kill, Ret], false);
+        Prove("FP arithmetic cannot hide an address read through x0", [0x1E220820u, 0x3DC00008u, Kill, Ret], false);
+        Prove("FP arithmetic keeps all branch paths live", [0x1E220820u, 0xB4000061u, Kill, Ret, Ret], false);
+        Prove("FP arithmetic permits every-path explicit GP kills", [0x1E220820u, 0xB4000061u, Kill, Ret, Kill, Ret], true);
+        Prove("FP arithmetic does not permit a GP receiver branch", [0x1E220820u, 0xB4000060u, Kill, Ret, Kill, Ret], false);
+        Prove("FP arithmetic does not permit unknown SIMD", [0x1E220820u, 0x4EE81C00u, Kill, Ret], false);
+        Prove("FP arithmetic does not permit an unknown direct call", [0x1E220820u, 0x94000100u, Kill, Ret], false);
+        Prove("FP arithmetic does not permit an indirect call", [0x1E220820u, 0xD63F0100u, Kill, Ret], false);
+    }
+
     private static void Prove(string name, uint[] words, bool expected, byte register = 0)
     {
         var image = new ProofImage(Start, words.Length * 4);

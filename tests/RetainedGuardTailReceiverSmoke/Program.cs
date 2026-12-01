@@ -11,7 +11,7 @@ using Rewind.Runtime;
 using Rewind.Binary;
 using Rewind.Metadata;
 
-internal enum TailShape { Simple, Transitive, AlreadyCorrect, ReadsThis, WrongTransfer, EffectfulReceiver, Store, Call, Protected, NotTail, SimdCopies, SimdGpRead }
+internal enum TailShape { Simple, Transitive, AlreadyCorrect, ReadsThis, WrongTransfer, EffectfulReceiver, Store, Call, Protected, NotTail, SimdCopies, SimdGpRead, FpArithmetic, FpGpRead }
 
 internal static class Program
 {
@@ -28,15 +28,18 @@ internal static class Program
             return 0;
         }
         bool simdOnly = args.Length is 1 or 2 && args[0] == "--simd-only";
-        if (args.Length != 0 && !simdOnly) throw new ArgumentException("Expected no arguments, --simd-only [native-evidence-path] or --simd-native-evidence <path>");
-        SimdReceiverCases.Run();
-        if (simdOnly && args.Length == 2) SimdReceiverCases.CheckNativeEvidence(args[1]);
-        TailShape[] shapes = simdOnly ? [TailShape.SimdCopies, TailShape.SimdGpRead] : Enum.GetValues<TailShape>();
+        bool fpOnly = args.Length is 1 or 2 && args[0] == "--fp-only";
+        if (args.Length != 0 && !simdOnly && !fpOnly) throw new ArgumentException("Expected no arguments, --fp-only [native-evidence-path], --simd-only [native-evidence-path] or --simd-native-evidence <path>");
+        if (!fpOnly) SimdReceiverCases.Run();
+        if (!simdOnly) SimdReceiverCases.RunFloatingPoint();
+        if ((simdOnly || fpOnly) && args.Length == 2) SimdReceiverCases.CheckNativeEvidence(args[1]);
+        TailShape[] shapes = fpOnly ? [TailShape.FpArithmetic, TailShape.FpGpRead] :
+            simdOnly ? [TailShape.SimdCopies, TailShape.SimdGpRead] : Enum.GetValues<TailShape>();
         int runtime = 0;
         foreach (TailShape kind in shapes)
         {
             var test = new TailFixture(kind);
-            bool restored = kind is TailShape.Simple or TailShape.Transitive or TailShape.AlreadyCorrect or TailShape.SimdCopies;
+            bool restored = kind is TailShape.Simple or TailShape.Transitive or TailShape.AlreadyCorrect or TailShape.SimdCopies or TailShape.FpArithmetic;
             Node original = test.Call.In[0];
             for (int pass = 0; pass < 2; pass++)
             {
@@ -59,7 +62,7 @@ internal static class Program
             using var emitted = new TailEmission(test, body);
             runtime += emitted.Run();
         }
-        Console.WriteLine($"{(simdOnly ? "SIMD_RECEIVER" : "RETAINED_GUARD_TAIL")}_PASS checks={_checks} shapes={shapes.Length} runtime_cases={runtime}");
+        Console.WriteLine($"{(fpOnly ? "FP_RECEIVER" : simdOnly ? "SIMD_RECEIVER" : "RETAINED_GUARD_TAIL")}_PASS checks={_checks} shapes={shapes.Length} runtime_cases={runtime}");
         return 0;
     }
 }
@@ -126,6 +129,13 @@ internal sealed class TailFixture
         {
             Put(ReceiverFixture.Target, 0x4EA01C08u); // mov v8.16b, v0.16b
             Put(ReceiverFixture.Target + 4, kind == TailShape.SimdGpRead ? 0x9E670008u : 0x6F00E400u);
+            Put(ReceiverFixture.Target + 8, 0xD2800000u); // actual x0 overwrite
+            Put(ReceiverFixture.Target + 12, 0xD65F03C0u);
+        }
+        if (kind is TailShape.FpArithmetic or TailShape.FpGpRead)
+        {
+            Put(ReceiverFixture.Target, 0x1E220820u); // fmul s0, s1, s2; no GP write
+            Put(ReceiverFixture.Target + 4, kind == TailShape.FpGpRead ? 0x9E670008u : 0x1E222820u);
             Put(ReceiverFixture.Target + 8, 0xD2800000u); // actual x0 overwrite
             Put(ReceiverFixture.Target + 12, 0xD65F03C0u);
         }
