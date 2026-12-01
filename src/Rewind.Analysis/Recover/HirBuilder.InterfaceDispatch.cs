@@ -141,8 +141,11 @@ public sealed partial class HirBuilder
         };
     }
 
-    private TypeSig? ExactDispatchFieldType(HField field, int depth)
+    private TypeSig? ExactDispatchFieldType(HField field, int depth, HashSet<HVar>? active = null)
     {
+        active ??= [];
+        if (depth >= 16 || field.Field.Index < 0 || field.Field.Index >= _m.Fields.Length ||
+            !ReferenceEquals(_m.Fields[field.Field.Index], field.Field)) return null;
         if (!ClosedInterfaceDispatchContract.InflateMember(_m, field.Field.DeclaringType, field.DeclaringType,
                 field.Field.Type, false, out TypeSig type)) return null;
         if (field.DeclaringType is GenericInstSig owner && field.Field.Type.ContainsGenericParameter)
@@ -150,11 +153,79 @@ public sealed partial class HirBuilder
             // A raw !0 is owned by this exact field's declaring type. In addition to the
             // original typed-load witness, bind the captured object's constructed context;
             // a foreign same-position !0, wrong owner, or annotation alone is insufficient.
-            if (field.Object == null || DispatchOperandType(field.Object, depth + 1) is not { } actual ||
+            if (field.Object == null || DispatchOwnerSourceType(field.Object, depth + 1, active) is not { } actual ||
                 field.Object.Type == null || !SameDispatchType(actual, owner) ||
                 !SameDispatchType(actual, field.Object.Type)) return null;
         }
         return type;
+    }
+
+    private TypeSig? DispatchOwnerSourceType(HExpr expression, int depth, HashSet<HVar> active)
+    {
+        if (depth >= 16) return null;
+        TypeSig? type;
+        if (expression is HArg argument)
+            type = argument.Index == -1 ? (_method.IsStatic ? null : _method.DeclaringType.Sig)
+                : argument.Index >= 0 && argument.Index < _method.Parameters.Length ? _method.Parameters[argument.Index].Type : null;
+        else if (expression is HField field)
+            type = ExactDispatchFieldType(field, depth + 1, active);
+        else if (expression is HLocal local)
+        {
+            HVar variable = local.Variable;
+            if (variable.Type == null || variable.AddressTaken || _phiVar.Values.Contains(variable) || !active.Add(variable)) return null;
+            try
+            {
+                HAssign[] writes = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
+                    .Where(a => a.Target is HLocal target && ReferenceEquals(target.Variable, variable)).ToArray();
+                if (writes.Length != 1 || writes[0].Target.Type == null ||
+                    !SameDispatchType(writes[0].Target.Type, variable.Type)) return null;
+                HAssign write = writes[0];
+                bool escaped = false;
+                foreach (HStmt statement in _hblock.Values.SelectMany(b => b.Statements))
+                    FinallyFolding.Visit(statement, value =>
+                    {
+                        if (value is HAddressOf { Target: HLocal address } && ReferenceEquals(address.Variable, variable))
+                            escaped = true;
+                    });
+                if (escaped) return null;
+                // _fieldTemps is recorded only by Materialize for this original typed native
+                // load. An arbitrary HLocal/HVar.Type annotation is not an owner witness.
+                if (write.Value is HField original)
+                {
+                    if (!_fieldTemps.TryGetValue(variable, out HField? captured) ||
+                        !ReferenceEquals(captured, original) ||
+                        !_sem.Any(pair => pair.Key.Op == Op.Load && pair.Key.Addr == write.Address &&
+                            DeclaredInterfaceDispatchProof.ImmutableSource(_fn, pair.Key) &&
+                            pair.Value is SVal { Expr: HLocal value } && ReferenceEquals(value.Variable, variable))) return null;
+                    type = ExactDispatchFieldType(original, depth + 1, active);
+                }
+                else if (write.Value is HCall producer && producer.MethodArguments.Length == 0 &&
+                    !producer.Method.IsGenericDefinition && producer.Constrained == null &&
+                    producer.Alternatives.Count == 0 && producer.ReceiverIndependentTarget == null &&
+                    ClosedInterfaceDispatchContract.InflateMember(_m, producer.Method.DeclaringType, producer.DeclaringType,
+                        producer.Method.ReturnType, false, out TypeSig result))
+                {
+                    MethodAbi expected = _p.Abi.For(producer.Method,
+                        producer.DeclaringType is GenericInstSig owner ? owner.Arguments : [], []);
+                    if (!expected.Known || expected.UsesFullySharedRuntime || expected.UsesFullySharedReturnBuffer ||
+                        expected.ReturnBuffer != null || expected.Return is not (ReturnKind.Integer or ReturnKind.StructInRegisterPair) ||
+                        !_sem.Any(pair => pair.Key is { Op: Op.Proj, In.Length: 1 } projection &&
+                            (projection.Imm == CallResult.IntReturn || expected.Return == ReturnKind.StructInRegisterPair &&
+                                projection.Imm == CallResult.IntReturn2) &&
+                            projection.In[0] is { Op: Op.Call } call && call.Addr == write.Address &&
+                            DeclaredInterfaceDispatchProof.ImmutableSource(_fn, projection) &&
+                            pair.Value is SVal { Expr: HLocal value } && ReferenceEquals(value.Variable, variable) &&
+                            ChosenCalls.TryGetValue(call, out var chosen) && chosen.Shift == 0 &&
+                            ReferenceEquals(chosen.Method, producer.Method) && ReferenceEquals(chosen.Abi, expected))) return null;
+                    type = result;
+                }
+                else return null;
+                if (type == null || !SameDispatchType(variable.Type, type)) return null;
+            }
+            finally { active.Remove(variable); }
+        }
+        else return null;
+        return type != null && expression.Type != null && SameDispatchType(type, expression.Type) ? type : null;
     }
 
     private bool DispatchArgument(Node argument, TypeSig expected)

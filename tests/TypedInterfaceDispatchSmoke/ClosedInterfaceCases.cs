@@ -33,6 +33,9 @@ internal static class ClosedInterfaceCases
         Program.Check(Program.Expressions(capturedBody).OfType<HField>().Count(f => ReferenceEquals(f.Field, source)) == 1,
             "the original generic field is read once before the retained miss effect");
 
+        OwnerOriginNegatives();
+        DescriptorContextNegatives();
+
         Fixture array = Create();
         CaptureArray(array);
         Accepted(array, "closed-generic-array-element-snapshot");
@@ -149,6 +152,54 @@ internal static class ClosedInterfaceCases
         Usages(f)[0x6000] = new MetadataUsage(UsageKind.TypeInfo, 2) { Type = target };
     private static ClosedInterfaceDispatchContract? Binding(Fixture f) =>
         ClosedInterfaceDispatchContract.Select(f.Model, Target(f), f.Caller.Parameters[0].Type, f.Invoke.Slot);
+
+    private static HirBuilder NewBuilder(Fixture f) => new(f.Analysis, new LiftedMethod
+        { Method = f.Caller, Function = f.Function, Abi = f.Analysis.Abi.For(f.Caller, [], []), Normalization = new NormalizeResult() });
+
+    private static void OwnerOriginNegatives()
+    {
+        Fixture f = Create(); FieldDef source = CaptureGenericField(f);
+        TypeSig owner = f.Caller.Parameters[0].Type, target = Target(f);
+        HirBuilder builder = NewBuilder(f);
+        var gate = typeof(HirBuilder).GetMethod("ExactDispatchFieldType", Fixture.Private)!;
+        TypeSig? Probe(HExpr instance, TypeSig declaredOwner) => (TypeSig?)gate.Invoke(builder,
+            [new HField { Object = instance, DeclaringType = declaredOwner, Field = source, Type = target }, 0, null]);
+        Program.Check(Probe(new HArg(0) { Type = owner }, owner)?.Key == target.Key,
+            "owner source gate is anchored to the actual method parameter declaration");
+
+        var invented = new HVar { Type = owner };
+        Program.Check(Probe(new HLocal(invented) { Type = owner }, owner) == null,
+            "matching HLocal/HVar.Type annotations without an original owner definition are insufficient");
+        TypeSig other = f.Model.Sigs.GenericInst(source.DeclaringType, [f.Payload.Sig]);
+        invented.Type = other;
+        Program.Check(Probe(new HLocal(invented) { Type = other }, other) == null,
+            "changing both local and variable annotations does not create a new constructed owner");
+        Program.Check(Probe(new HArg(0) { Type = other }, other) == null,
+            "the original parameter's closed arguments cannot be replaced by an expression annotation");
+    }
+
+    private static void DescriptorContextNegatives()
+    {
+        Fixture f = Create(); HirBuilder builder = NewBuilder(f);
+        ClosedInterfaceDispatchContract binding = Binding(f)!;
+        var meanings = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", Fixture.Private)!.GetValue(builder)!;
+        var gate = typeof(HirBuilder).GetMethod("ExactRetainedInterfaceContext", Fixture.Private)!;
+        bool Probe(Sem descriptor)
+        {
+            meanings[f.Descriptor] = descriptor;
+            return (bool)gate.Invoke(builder, [binding, f.Descriptor])!;
+        }
+        Program.Check(Probe(new SMethod(f.Invoke, new MethodInst
+            { Method = f.Invoke, ClassArguments = [f.Long] })), "same original closed descriptor context remains admissible");
+        Program.Check(!Probe(new SMethod(f.Invoke, new MethodInst
+            { Method = f.Invoke, ClassArguments = [f.Payload.Sig] })),
+            "BuildCall must not overwrite the bound owner with another closed MethodInfo instantiation");
+        Program.Check(!Probe(new SMethod(f.Invoke, new MethodInst
+            { Method = f.Invoke, ClassArguments = [f.Long], MethodArguments = [f.Long] })),
+            "extra descriptor method arguments cannot change a nongeneric interface slot");
+        Program.Check(!Probe(new SConstrained(Target(f))),
+            "a constrained descriptor cannot silently reroute the retained closed-interface contract");
+    }
 
     private static FieldDef CaptureGenericField(Fixture f)
     {
