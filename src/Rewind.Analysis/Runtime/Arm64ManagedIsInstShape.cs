@@ -31,8 +31,8 @@ internal static class Arm64ManagedIsInstShape
             model.Image.Os == TargetOs.Android && model.Image is ElfImage
                 ? Arm64RuntimeIsInstEffectsShape.FromExports(Export, bodies.Read) : null;
         Arm64RuntimeIsInstEffectsShape.CppUnwind? Unwind(ulong start, ulong end) =>
-            model.Image is ElfImage elf && elf.TryGetCanonicalArm64CppUnwind(start, end, out var table, out var cfi)
-                ? new Arm64RuntimeIsInstEffectsShape.CppUnwind(table!, cfi) : null;
+            model.Image is ElfImage elf && elf.TryGetCanonicalArm64CppUnwind(start, end, out var table, out var cfi, out var lsda)
+                ? new Arm64RuntimeIsInstEffectsShape.CppUnwind(table!, cfi, lsda) : null;
         string? Import(ulong at) => (model.Image as ElfImage)?.ImportStubs.GetValueOrDefault(at);
         string? Symbol(ulong at) => (model.Image as ElfImage)?.SlotSymbols.GetValueOrDefault(at);
         var found = new HashSet<ulong>();

@@ -4,13 +4,13 @@ public sealed partial class ElfImage
 {
     /// <summary>
     /// A positive, bounded proof of this ARM64 C++ FDE's personality, range and LSDA.
-    /// The caller must compare the returned CFI and call sites with its complete native contract.
+    /// The caller must compare the returned CFI, raw LSDA and call sites with its complete native contract.
     /// Unknown or malformed tables never mean "no exceptional effects".
     /// </summary>
     public bool TryGetCanonicalArm64CppUnwind(ulong start, ulong end,
-        out ItaniumExceptionTable? table, out byte[] cfi)
+        out ItaniumExceptionTable? table, out byte[] cfi, out byte[] rawLsda)
     {
-        table = null; cfi = [];
+        table = null; cfi = []; rawLsda = [];
         try
         {
             if (Arch != CpuArch.Arm64 || PointerSize != 8 || end <= start ||
@@ -38,14 +38,26 @@ public sealed partial class ElfImage
                 q != fde + 16 || U8(q++) != 8 ||
                 !ReadEncoded(ref q, 0x1C, out ulong lsda) || q != fde + 25 || lsda == 0 ||
                 !TrySpan(q, checked((int)(fdeEnd - q)), out ReadOnlySpan<byte> instructions)) return false;
+            // Do not let the permissive diagnostic reader erase an indirect/unknown encoding.
+            // This contract uses omitted LPStart, indirect PC-relative 8-byte type entries, a
+            // canonical one-byte type-table offset, and direct ULEB128 call-site fields.
+            if (!IsMapped(lsda, 4) || U8(lsda) != 0xFF || U8(lsda + 1) != 0x9C ||
+                U8(lsda + 2) is < 9 or > 127 || U8(lsda + 3) != 1) return false;
+            int lsdaLength = 3 + U8(lsda + 2);
+            if (SectionAt(lsda) is not { } section || (section.Flags & SectionFlags.Read) == 0 ||
+                (section.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0 ||
+                (ulong)lsdaLength > section.End - lsda ||
+                !TrySpan(lsda, lsdaLength, out ReadOnlySpan<byte> bytes) ||
+                Sections.Any(s => s.Va < lsda + (ulong)lsdaLength && s.End > lsda &&
+                    (s.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0)) return false;
             ItaniumExceptionTable? parsed = ExceptionTableOf(start);
             if (parsed == null || parsed.Lsda != lsda) return false;
-            table = parsed; cfi = instructions.ToArray();
+            table = parsed; cfi = instructions.ToArray(); rawLsda = bytes.ToArray();
             return true;
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
-            table = null; cfi = [];
+            table = null; cfi = []; rawLsda = [];
             return false;
         }
     }

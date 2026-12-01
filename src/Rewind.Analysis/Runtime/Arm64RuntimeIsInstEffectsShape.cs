@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Runtime;
 internal static class Arm64RuntimeIsInstEffectsShape
 {
     internal sealed record Anchors(ulong Enter, ulong Exit, ulong Callbacks);
-    internal sealed record CppUnwind(ItaniumExceptionTable Table, byte[] Cfi);
+    internal sealed record CppUnwind(ItaniumExceptionTable Table, byte[] Cfi, byte[] RawLsda);
 
     internal static Anchors? FromExports(Func<string, ulong?> export,
         Func<ulong, A64Instruction[]> body)
@@ -52,18 +52,21 @@ internal static class Arm64RuntimeIsInstEffectsShape
         // Both normal and exceptional Monitor::Exit calls are retained. The allocator can
         // unwind through Exit; exceptions from the noexcept destructor terminate, as in RCW.cpp.
         return Unwind(get, unwind, "480E20930294049E08000000000000",
+                   "FF9C1501090074000074088C010101000000000000000000",
                    [(0, 116, 0, 0, false), (116, 8, 140, 1, true)]) &&
                Unwind(put, unwind, "4C0E309302940495069608970A9E0C",
+                   "FF9C29011C0098010000980104FC0100C8010894020180020890020188021000000100000000000000000000",
                    [(0, 152, 0, 0, false), (152, 4, 252, 0, false),
                     (200, 8, 276, 1, true), (256, 8, 272, 1, true), (264, 16, 0, 0, false)]);
     }
 
-    private static bool Unwind(A64Instruction[] code, Func<ulong, ulong, CppUnwind?> read, string cfi,
+    private static bool Unwind(A64Instruction[] code, Func<ulong, ulong, CppUnwind?> read, string cfi, string lsda,
         (int Start, int Length, int Pad, int Action, bool CatchAll)[] expected)
     {
         ulong start = code[0].Address, end = code[^1].Address + 4;
         CppUnwind? actual = read(start, end);
         if (actual == null || !actual.Cfi.AsSpan().SequenceEqual(Convert.FromHexString(cfi)) ||
+            !actual.RawLsda.AsSpan().SequenceEqual(Convert.FromHexString(lsda)) ||
             actual.Table.CallSites.Count != expected.Length) return false;
         for (int i = 0; i < expected.Length; i++)
         {
