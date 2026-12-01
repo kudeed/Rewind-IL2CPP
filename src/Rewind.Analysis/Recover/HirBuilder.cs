@@ -1030,7 +1030,7 @@ public sealed partial class HirBuilder
         foreach (SNewObject fresh in _freshObjects)
         {
             if (fresh.Claims.Count == 0 || fresh.Allocation == null) continue;
-            if (!fresh.CopiedEarly && !fresh.Shared && (NoClaimDominance || ClaimComesFirst(fresh)))
+            if (!fresh.CopiedEarly && (fresh.Shared ? !NoSharedClaims && EachWayClaimsOnce(fresh) : NoClaimDominance || ClaimComesFirst(fresh)))
             {
                 foreach (HBlock block in _h.Blocks)
                     if (block.Statements.Remove(fresh.Allocation))
@@ -1061,6 +1061,65 @@ public sealed partial class HirBuilder
         foreach (var (block, first) in fresh.Uses)
             if (ReferenceEquals(block, at) ? first < clock : !_cfg.Dominates(at, block))
                 return false;
+        return true;
+    }
+
+    private static readonly bool NoSharedClaims = Environment.GetEnvironmentVariable("REWIND_NO_SHARED_CLAIMS") != null;
+
+    /// <summary>
+    /// One allocation before a branch and a constructor call on each arm ("x = a != null ? new List(a) : new
+    /// List()", the allocation both arms need done once ahead of the test): whether each arm's call can be
+    /// "new T(args)" there, with the bare allocation gone. It can when every way from the allocation runs exactly
+    /// one of the calls before anything else sees the object: each call in a block of its own, none in the
+    /// allocation's; no read of the object before the call in a call's block, none in a block that can be reached
+    /// from the allocation without passing a call; and no way from one call to another (or round to itself) that
+    /// does not allocate again.
+    /// </summary>
+    private bool EachWayClaimsOnce(SNewObject fresh)
+    {
+        if (_cfg == null || fresh.ClaimSites.Count < 2 || fresh.Allocation == null) return false;
+        Block? allocated = null;
+        foreach (var (block, written) in _hblock)
+            if (written.Statements.Contains(fresh.Allocation))
+            {
+                allocated = block;
+                break;
+            }
+        if (allocated == null) return false;
+        var claims = new Dictionary<Block, long>();
+        foreach (var (block, clock) in fresh.ClaimSites)
+            if (ReferenceEquals(block, allocated) || !claims.TryAdd(block, clock))
+                return false;
+
+        // The blocks reached from a block's successors without going on past a block of the given kind.
+        HashSet<Block> Reached(Block from, Func<Block, bool> stops)
+        {
+            var seen = new HashSet<Block>();
+            var work = new Stack<Block>();
+            foreach (Block s in from.Succs) work.Push(s);
+            while (work.Count > 0)
+            {
+                Block b = work.Pop();
+                if (!seen.Add(b) || stops(b)) continue;
+                foreach (Block s in b.Succs) work.Push(s);
+            }
+            return seen;
+        }
+
+        HashSet<Block> unclaimed = Reached(allocated, claims.ContainsKey);
+        foreach (var (block, first) in fresh.Uses)
+        {
+            if (claims.TryGetValue(block, out long clock))
+            {
+                if (first < clock) return false;
+                continue;
+            }
+            if (ReferenceEquals(block, allocated) || unclaimed.Contains(block)) return false;
+        }
+        foreach (Block claim in claims.Keys)
+            foreach (Block reached in Reached(claim, b => ReferenceEquals(b, allocated)))
+                if (claims.ContainsKey(reached))
+                    return false;
         return true;
     }
 

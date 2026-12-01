@@ -975,6 +975,7 @@ public sealed class MethodPipeline
         FusionWeaving.Run(result);
         FinallyFolding.Run(result, _program);
         WrapperFolding.Retype(result, _program);
+        ConstructorTails.Run(result);
         StructFolding.Run(result, _program, this);
         StructConstruction.Run(result);
         ConstructorFolding.Run(result, _program, this);
