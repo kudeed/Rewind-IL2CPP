@@ -283,12 +283,25 @@ public static class Decompiler
         return decompiler;
     }
 
+    /// <summary>
+    /// The C# source of one assembly that was rebuilt before (a "decompile" output's assemblies folder), written
+    /// again: what the source step alone makes of it, without recovering anything. Names stay as they are.
+    /// </summary>
+    public static DecompileResult WriteSourceAgain(string assemblyPath, string targetDirectory, DecompileOptions options)
+    {
+        var result = new DecompileResult();
+        WriteSource(assemblyPath, Path.GetDirectoryName(Path.GetFullPath(assemblyPath))!, targetDirectory, result, options, null);
+        return result;
+    }
+
     /// <summary>Decompiles one rebuilt assembly into one C# file per top-level type.</summary>
     private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options,
         NameSanitizer? sanitizer)
     {
         Action<string> log = options.Log;
         List<(string File, FullTypeName Name)> types = [];
+        // Whether the assembly has the markers' class with "Unset<T>" in it (see RefLocals).
+        bool hasMarkers = false;
         try
         {
             using var probe = new PEFile(assemblyPath);
@@ -299,7 +312,10 @@ public static class Decompiler
                 TypeDefinition definition = reader.GetTypeDefinition(handle);
                 if (!definition.GetDeclaringType().IsNil) continue; // nested types come with their parent
                 string name = reader.GetString(definition.Name), ns = reader.GetString(definition.Namespace);
-                if (name is "<Module>" or "__Rewind") continue;
+                // (The markers' own class is written too: source that names "__Rewind.Opaque" compiles with it.)
+                if (name == "<Module>") continue;
+                if (name == "__Rewind" && ns.Length == 0)
+                    hasMarkers = definition.GetNestedTypes().Any(n => reader.GetString(reader.GetTypeDefinition(n).Name) == "Unset`1");
                 // (Files are named as the source names the type: with legal names where those are asked for.)
                 string Written(string part)
                 {
@@ -319,7 +335,8 @@ public static class Decompiler
             return;
         }
 
-        int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0;
+        int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0, storageNamed = 0, hiddenDeclared = 0, hiddenNamed = 0,
+            refLocalsGiven = 0;
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -330,9 +347,13 @@ public static class Decompiler
                 CSharpDecompiler decompiler;
                 CSharpDecompiler? machines = null, closures = null, selective = null;
                 var keptIterators = new HashSet<int>();
+                var backingFields = new BackingFieldUses();
                 bool machinesUsed = false, selectiveUsed = false;
                 // (What DecompileTypeAsString writes with: the formatting of these settings, which NewDecompiler keeps.)
-                CSharpFormattingOptions format = new DecompilerSettings(options.Language).CSharpFormattingOptions;
+                var languageSettings = new DecompilerSettings(options.Language);
+                CSharpFormattingOptions format = languageSettings.CSharpFormattingOptions;
+                // (C# 14's "field": see BackingFieldUses.)
+                bool fieldKeyword = languageSettings.FieldKeyword;
                 try
                 {
                     decompiler = NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines);
@@ -394,6 +415,11 @@ public static class Decompiler
                         }
                         machinesUsed = false;
                         selectiveUsed = false;
+                        var (typesDeclared, typesNamed) = HiddenTypes.Apply(tree, decompiler);
+                        Interlocked.Add(ref hiddenDeclared, typesDeclared);
+                        Interlocked.Add(ref hiddenNamed, typesNamed);
+                        if (!fieldKeyword) Interlocked.Add(ref storageNamed, backingFields.Apply(tree));
+                        if (hasMarkers) Interlocked.Add(ref refLocalsGiven, RefLocals.Apply(tree));
                         sanitizer?.Apply(tree);
                         var writer = new StringWriter();
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
@@ -423,6 +449,14 @@ public static class Decompiler
             log($"note:     {lambdaIteratorsKept} types have a lambda that creates an iterator's state machine itself (a pasted-in copy of the iterator's first statements); that class is written as well");
         if (closuresKept != 0)
             log($"note:     {closuresKept} types written with their lambdas and local functions as closure classes: a body named a closure class the C# decompiler left out");
+        if (hiddenDeclared != 0)
+            log($"note:     {hiddenDeclared} compiler-made types (state machines, closures) written out: the code names them and the C# decompiler had left them out");
+        if (hiddenNamed != 0)
+            log($"note:     {hiddenNamed} types in attributes named by the type itself: the C# decompiler had not found them by the name kept there");
+        if (refLocalsGiven != 0)
+            log($"note:     {refLocalsGiven} \"ref\" variables that are set on more than one way declared as referring to __Rewind.Unset<T>.Value first: C# has no declaration of one without a place");
+        if (storageNamed != 0)
+            log($"note:     {storageNamed} uses of an automatic property's storage written as the property (found by its accessor's code: its name does not say which property it belongs to)");
         lock (result)
         {
             result.Types += types.Count;

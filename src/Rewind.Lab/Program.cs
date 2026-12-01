@@ -71,6 +71,9 @@ internal static class Program
                 "role-check" => SigLab.RoleCheck(LoadModel(args[1]), args[2]),
                 "role-census" => SigLab.Census(LoadModel(args[1]), args[2], args.Length > 3 ? args[3] : null, args.Length > 4 ? int.Parse(args[4]) : 40),
                 "klass-probe" => KlassLab.Probe(LoadModel(args[1])),
+                // source <rebuilt assembly .dll> <out dir> [C# version]: the source step alone, on an assembly a
+                // "decompile" wrote before (to try what that step does without recovering the game again).
+                "source" => SourceAgain(args[1], args[2], args.Length > 3 ? args[3] : null),
                 _ => Fail($"unknown command '{args[0]}'"),
             };
             // REWIND_RECOVERY_STATS: where the time of recovering went (gap-cover reports it itself, with more).
@@ -88,6 +91,17 @@ internal static class Program
     {
         Console.Error.WriteLine(message);
         return 2;
+    }
+
+    private static int SourceAgain(string assemblyPath, string outDirectory, string? language)
+    {
+        var options = new Rewind.Output.DecompileOptions { OutputDirectory = outDirectory, Log = Console.WriteLine };
+        if (language != null && int.TryParse(language, out int major))
+            options.Language = (ICSharpCode.Decompiler.CSharp.LanguageVersion)(major * 100);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Rewind.Output.DecompileResult result = Rewind.Output.Decompiler.WriteSourceAgain(assemblyPath, outDirectory, options);
+        Console.WriteLine($"{result.Types} types written, {result.TypesWithErrors} with errors ({sw.ElapsedMilliseconds} ms)");
+        return 0;
     }
 
     /// <summary>type-info &lt;input&gt; &lt;reflection name&gt;...: raw metadata facts about types, for debugging.</summary>

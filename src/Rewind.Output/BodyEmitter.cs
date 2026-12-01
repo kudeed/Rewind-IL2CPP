@@ -30,7 +30,7 @@ public sealed class BodyEmitter
 
     private sealed class Markers
     {
-        public MethodDefinition Opaque = null!, Effect = null!, Note = null!;
+        public MethodDefinition Opaque = null!, Effect = null!, Note = null!, Reference = null!;
     }
 
     public BodyEmitter(AssemblyEmitter emitter, Il2CppModel model)
@@ -49,6 +49,9 @@ public sealed class BodyEmitter
         MethodBody saved = target.Body;
         try
         {
+            // (An assembly that gets recovered code has the markers' class, used or not: the C# written from it may
+            // name "__Rewind.Unset<T>.Value" for a "ref" variable - see RefLocals - whatever the code itself needed.)
+            MarkersFor(target.Module);
             var body = new MethodBody(target) { InitLocals = true };
             new Writer(this, method, h, target, body).Run();
             body.OptimizeMacros();
@@ -103,11 +106,41 @@ public sealed class BodyEmitter
             return m;
         }
 
+        // T Reference<T>(long bits): a number the recovered code uses as an object (a value whose type was not
+        // found, read as its bits). It says so where C# would otherwise need a cast no compiler takes
+        // ("(Enemy)number"), and throws like the other markers: what the object was is not known.
+        MethodDefinition DefineReference()
+        {
+            var m = new MethodDefinition("Reference", MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig, voidType);
+            var t = new GenericParameter("T", m);
+            m.GenericParameters.Add(t);
+            m.ReturnType = t;
+            m.Parameters.Add(new ParameterDefinition("bits", ParameterAttributes.None, _emitter.Import(module, _model.Sigs.Primitive(Il2CppTypeEnum.I8))));
+            m.Body = new MethodBody(m);
+            ILProcessor il = m.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldstr, "a number used as an object: what object it was is not known");
+            il.Emit(OpCodes.Newobj, _emitter.ImportMethod(module, exceptionCtor));
+            il.Emit(OpCodes.Throw);
+            holder.Methods.Add(m);
+            return m;
+        }
+
+        // Unset<T>.Value: what a "ref" variable refers to in C# before it is given a place (see RefLocals). No code
+        // reads or writes it.
+        var unset = new TypeDefinition("", "Unset`1",
+            TypeAttributes.NestedAssembly | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            _emitter.Import(module, objectType));
+        var unsetType = new GenericParameter("T", unset);
+        unset.GenericParameters.Add(unsetType);
+        unset.Fields.Add(new FieldDefinition("Value", FieldAttributes.Assembly | FieldAttributes.Static, unsetType));
+        holder.NestedTypes.Add(unset);
+
         var markers = new Markers
         {
             Opaque = Define("Opaque", generic: true, throws: true),
             Effect = Define("Effect", generic: false, throws: true),
             Note = Define("Note", generic: false, throws: false),
+            Reference = DefineReference(),
         };
         _markers[module] = markers;
         return markers;
@@ -402,7 +435,9 @@ public sealed class BodyEmitter
                     }
                     else
                     {
-                        Value(t.Exception);
+                        // (A number thrown - an exception object whose type was not found: as the exception it is used as.)
+                        if (_model.FindType("System.Exception")?.Sig is { } exception && NumberForReference(t.Exception, exception)) ReferenceOf(t.Exception, exception);
+                        else Value(t.Exception);
                         _il.Emit(OpCodes.Throw);
                     }
                     return true;
@@ -468,7 +503,7 @@ public sealed class BodyEmitter
                         _il.Emit(OpCodes.Stsfld, field);
                         return;
                     }
-                    Owner(f.Object);
+                    Owner(f.Object, f.DeclaringType ?? f.Field.DeclaringType.Sig);
                     ValueAs(value, f.Type ?? f.Field.Type);
                     _il.Emit(OpCodes.Stfld, field);
                     return;
@@ -542,6 +577,11 @@ public sealed class BodyEmitter
                 Default(target);
                 return;
             }
+            if (NumberForReference(e, target))
+            {
+                ReferenceOf(e, target!);
+                return;
+            }
             Value(e);
             // The address of a local handed over as an unmanaged pointer: "&local" (ldloca, conv.u).
             if (target is PointerSig && (e is HAddressOf || e.Type is ByRefSig))
@@ -570,6 +610,56 @@ public sealed class BodyEmitter
                 _il.Emit(OpCodes.Conv_I4);
         }
 
+        private static readonly bool NoNumberReferences = Environment.GetEnvironmentVariable("REWIND_NO_NUMBER_REFERENCES") != null;
+
+        private static bool IsNumber(TypeSig? t) => t is PrimitiveSig
+        {
+            Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                     Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char
+        };
+
+        /// <summary>A class, an interface, an array, a string, object: what a variable holds a reference to.</summary>
+        private static bool IsReferenceType(TypeSig? t) =>
+            t is { IsVoid: false, IsValueType: false } and not (GenericParamSig or ByRefSig or PointerSig or OpaqueSig);
+
+        /// <summary>
+        /// Whether a number stands where an object is wanted: a value whose type the recovery did not find (read as
+        /// its bits, a "long") handed on as an object, called a method on, read a field of. IL has no such
+        /// conversion and C# no such cast.
+        /// </summary>
+        private bool NumberForReference(HExpr e, TypeSig? wanted) =>
+            // (A T of the method's own: in the code all classes share, what a T holds is a reference. A callee's T -
+            // "Task.FromResult<int>(5)" - is whatever the call makes it.)
+            !NoNumberReferences && IsNumber(e.Type) && (IsReferenceType(wanted) || Own(wanted) != null);
+
+        /// <summary>
+        /// Pushes a number as the object it is used as: nothing, for a zero; a placeholder of the wanted type where
+        /// the number is one already; else the marker that says a number was used as an object (Markers.Reference).
+        /// </summary>
+        private void ReferenceOf(HExpr e, TypeSig wanted)
+        {
+            if (e is HConst { Value: var constant } && constant is 0 or 0L or 0u or 0uL or false or (short)0 or (ushort)0 or (byte)0 or (sbyte)0 or '\0')
+            {
+                // (A T's nothing is "default": null only where T is a class.)
+                if (Own(wanted) != null) Default(wanted);
+                else _il.Emit(OpCodes.Ldnull);
+                return;
+            }
+            if (e is HOpaque placeholder)
+            {
+                var opaque = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);
+                opaque.GenericArguments.Add(Ref(wanted));
+                _il.Emit(OpCodes.Ldstr, Describe(placeholder));
+                _il.Emit(OpCodes.Call, opaque);
+                return;
+            }
+            Value(e);
+            if (Bits(e.Type) != 64) _il.Emit(IsUnsigned(e.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+            var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Reference);
+            marker.GenericArguments.Add(Ref(wanted));
+            _il.Emit(OpCodes.Call, marker);
+        }
+
         private void Index(HExpr e)
         {
             // A constant is the 32-bit number the instruction takes, whatever width the machine code had it in:
@@ -595,9 +685,10 @@ public sealed class BodyEmitter
         /// Pushes what a field access or instance call needs as its receiver: the reference for classes, the
         /// address for structs.
         /// </summary>
-        private void Owner(HExpr e)
+        private void Owner(HExpr e, TypeSig? owner = null)
         {
             if (IsValueType(e.Type) && IsAddressable(e)) Address(e);
+            else if (NumberForReference(e, owner)) ReferenceOf(e, owner!);
             else Value(e);
             // A field of a T is a field of the class T is declared to derive from: reached through the box.
             if (Own(e.Type) is { } open) _il.Emit(OpCodes.Box, Ref(open));
@@ -628,7 +719,7 @@ public sealed class BodyEmitter
                         _il.Emit(OpCodes.Ldsflda, field);
                         return;
                     }
-                    Owner(f.Object);
+                    Owner(f.Object, f.DeclaringType ?? f.Field.DeclaringType.Sig);
                     _il.Emit(OpCodes.Ldflda, field);
                     return;
                 }
@@ -730,7 +821,7 @@ public sealed class BodyEmitter
                         _il.Emit(OpCodes.Ldsfld, field);
                         return;
                     }
-                    Owner(f.Object);
+                    Owner(f.Object, f.DeclaringType ?? f.Field.DeclaringType.Sig);
                     _il.Emit(OpCodes.Ldfld, field);
                     return;
                 }
@@ -986,6 +1077,7 @@ public sealed class BodyEmitter
             {
                 if (call.This == null) throw new CannotEmit("instance call without a receiver");
                 if (structReceiver) Address(call.This);
+                else if (NumberForReference(call.This, call.DeclaringType ?? m.DeclaringType.Sig)) ReferenceOf(call.This, call.DeclaringType ?? m.DeclaringType.Sig);
                 else Value(call.This);
             }
             Arguments(m, call.DeclaringType, call.Arguments);
