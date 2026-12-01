@@ -27,11 +27,24 @@ internal static class Program
             Console.WriteLine($"SIMD_RECEIVER_NATIVE_PASS checks={_checks}");
             return 0;
         }
+        if (args.Length is 1 or 2 && args[0] == "--fp-return-only")
+        {
+            SimdReceiverCases.RunFloatingPointReturns();
+            FloatingReturnReceiverCases.Run();
+            if (args.Length == 2) SimdReceiverCases.CheckNativeEvidence(args[1]);
+            Console.WriteLine($"FP_RETURN_RECEIVER_PASS checks={_checks}");
+            return 0;
+        }
         bool simdOnly = args.Length is 1 or 2 && args[0] == "--simd-only";
         bool fpOnly = args.Length is 1 or 2 && args[0] == "--fp-only";
-        if (args.Length != 0 && !simdOnly && !fpOnly) throw new ArgumentException("Expected no arguments, --fp-only [native-evidence-path], --simd-only [native-evidence-path] or --simd-native-evidence <path>");
+        if (args.Length != 0 && !simdOnly && !fpOnly) throw new ArgumentException("Expected no arguments, --fp-return-only [native-evidence-path], --fp-only [native-evidence-path], --simd-only [native-evidence-path] or --simd-native-evidence <path>");
         if (!fpOnly) SimdReceiverCases.Run();
         if (!simdOnly) SimdReceiverCases.RunFloatingPoint();
+        if (args.Length == 0)
+        {
+            SimdReceiverCases.RunFloatingPointReturns();
+            FloatingReturnReceiverCases.Run();
+        }
         if ((simdOnly || fpOnly) && args.Length == 2) SimdReceiverCases.CheckNativeEvidence(args[1]);
         TailShape[] shapes = fpOnly ? [TailShape.FpArithmetic, TailShape.FpGpRead] :
             simdOnly ? [TailShape.SimdCopies, TailShape.SimdGpRead] : Enum.GetValues<TailShape>();

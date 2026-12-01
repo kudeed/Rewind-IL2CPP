@@ -113,9 +113,25 @@ public static class Arm64ReceiverProof
         IsUnusedThroughCallsCore(context.Image, start, end, rangeOf, context, arglessThrow,
             allowVoidReturn, allowIndirectStructReturn);
 
+    // Explicit FP return policy; preserve the original overloads for compiled callers.
+    // Only the root gets this signature fact. A nested call still has to kill x0.
+    public static bool IsUnusedThroughCalls(NativeImage image, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, bool allowFloatingPointReturn,
+        Func<ulong, bool>? arglessThrow = null, bool allowVoidReturn = false,
+        bool allowIndirectStructReturn = false) =>
+        IsUnusedThroughCallsCore(image, start, end, rangeOf, null, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, allowFloatingPointReturn);
+
+    public static bool IsUnusedThroughCalls(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, bool allowFloatingPointReturn,
+        Func<ulong, bool>? arglessThrow = null, bool allowVoidReturn = false,
+        bool allowIndirectStructReturn = false) =>
+        IsUnusedThroughCallsCore(context.Image, start, end, rangeOf, context, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, allowFloatingPointReturn);
+
     private static bool IsUnusedThroughCallsCore(NativeImage image, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, ICodeContext? context, Func<ulong, bool>? arglessThrow,
-        bool allowVoidReturn, bool allowIndirectStructReturn)
+        bool allowVoidReturn, bool allowIndirectStructReturn, bool allowFloatingPointReturn = false)
     {
         if (rangeOf(start) is not { } root || root.Start != start || root.End != end) return false;
         var active = new HashSet<ulong> { start };
@@ -137,7 +153,8 @@ public static class Arm64ReceiverProof
         }
         return IsUnusedCore(image, start, end, context, arglessThrow: arglessThrow,
             allowVoidReturn: allowVoidReturn, allowIndirectStructReturn: allowIndirectStructReturn,
-            callKillsIncoming: target => KilledBy(target, 1));
+            callKillsIncoming: target => KilledBy(target, 1),
+            allowFloatingPointReturn: allowFloatingPointReturn);
     }
 
     // Without program context the original conservative proof remains available.
@@ -153,10 +170,27 @@ public static class Arm64ReceiverProof
         IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
             allowVoidReturn, allowIndirectStructReturn, callKillsIncoming);
 
+    // The caller must independently establish that the managed ABI returns only
+    // through the FP bank. This is permission for an unused-x0 RET, never an
+    // assertion that a preceding call overwrites the incoming GP register.
+    public static bool IsUnused(NativeImage image, ulong start, ulong end, bool allowFloatingPointReturn,
+        byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
+        Func<ulong, bool>? callKillsIncoming = null) =>
+        IsUnusedCore(image, start, end, null, register, unaryMetadataCall, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingPointReturn);
+
+    public static bool IsUnused(ICodeContext context, ulong start, ulong end, bool allowFloatingPointReturn,
+        byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
+        Func<ulong, bool>? callKillsIncoming = null) =>
+        IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingPointReturn);
+
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null)
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -236,11 +270,12 @@ public static class Arm64ReceiverProof
                 case A64Op.Umov or A64Op.Smov or A64Op.FMovToGp or A64Op.FMovToGpHigh or A64Op.FCvtToInt:
                     kill = i.Rd == register; break;
                 case A64Op.Ret:
-                    // Void methods and AAPCS64 indirect aggregate returns do not
-                    // return through x0. For the latter, the hidden result buffer
-                    // is x8; x0 may remain stale provided no path reads it.
+                    // Void, x8-buffered aggregate, and proven FP/HFA returns do
+                    // not return through x0. The incoming x0 may remain stale
+                    // provided no path reads it. This policy is root-only when
+                    // proving through calls: a child must actually overwrite x0.
                     // Only ordinary RET x30 is a receiver-independent exit.
-                    if (register==0 && (allowVoidReturn || allowIndirectStructReturn) && image.U32(pc)==0xd65f03c0u) continue;
+                    if (register==0 && (allowVoidReturn || allowIndirectStructReturn || allowFloatingPointReturn) && image.U32(pc)==0xd65f03c0u) continue;
                     return false;
                 case A64Op.Bl:
                     // An exactly identified argumentless nonreturning throw

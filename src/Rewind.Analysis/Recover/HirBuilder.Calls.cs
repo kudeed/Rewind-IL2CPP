@@ -2398,7 +2398,7 @@ public sealed partial class HirBuilder
     // The native receiver was optimized away. Restore the caller instance for
     // same-type calls, or one unique exact-typed field for cross-type calls, only
     // when the direct nonvirtual callee is proven to kill x0 on every entry path.
-    private readonly Dictionary<(ulong,bool,bool,bool), bool> _receiverProofs = [];
+    private readonly Dictionary<(ulong,bool,bool,bool,bool), bool> _receiverProofs = [];
     private static bool IsReceiverScalar(TypeSig? type) => type is PrimitiveSig
         { Element: Il2CppTypeEnum.Boolean or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
                    Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or
@@ -2418,6 +2418,14 @@ public sealed partial class HirBuilder
         _p.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
         _p.Abi.For(method,classArgs,methodArgs) is { Return: ReturnKind.Buffer, Known: true, ReturnBuffer: { Position: 8 } };
 
+    // Scalar FP and homogeneous floating-point aggregate results use s0/d0
+    // through s3/d3, not GP x0. Trust the existing known ABI classification;
+    // an arbitrary small struct, pointer, integer or reference is insufficient.
+    private bool IsFloatingPointReturn(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs) =>
+        _p.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+        _p.Abi.For(method, classArgs, methodArgs) is
+            { Known: true, Return: ReturnKind.Float or ReturnKind.Double or ReturnKind.FloatAggregate };
+
     private FieldDef? UniqueReceiverField(TypeDef receiverType)
     {
         FieldDef? found = null;
@@ -2434,7 +2442,8 @@ public sealed partial class HirBuilder
     private bool CanRestoreUnusedReceiver(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs,
         bool isVirtual, List<MethodDef>? alternatives, Node? receiverOverride, int shift,
         bool allowArglessThrow=false, bool allowVoidReturn=false,
-        bool allowIndirectStructReturn=false, FieldDef? receiverField=null)
+        bool allowIndirectStructReturn=false, FieldDef? receiverField=null,
+        bool allowFloatingPointReturn=false)
     {
         bool sameType = ReferenceEquals(method.DeclaringType, _method.DeclaringType);
         bool exactField = receiverField is { IsStatic: false } &&
@@ -2452,19 +2461,21 @@ public sealed partial class HirBuilder
             method.Address == 0 || call.Aux is not CallInfo { Indirect: false, Intrinsic: null } ci ||
             ci.Target != method.Address ||
             _p.RangeOf(method.Address) is not { } range) return false;
-        if (!_receiverProofs.TryGetValue((method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn), out bool proved))
+        if (!_receiverProofs.TryGetValue((method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn,allowFloatingPointReturn), out bool proved))
         {
             proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Context, range.Start, range.End,
                 arglessThrow:allowArglessThrow ? target => _p.Helpers.KindAt(target)==HelperKind.ThrowNullReference : null,
                 allowVoidReturn:allowVoidReturn && method.ReturnType.IsVoid,
-                allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
+                allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs),
+                allowFloatingPointReturn:allowFloatingPointReturn && IsFloatingPointReturn(method, classArgs, methodArgs));
             if (!proved && Environment.GetEnvironmentVariable("REWIND_NO_TRANSITIVE_RECEIVER") == null)
                 proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnusedThroughCalls(_p.Context,
                     range.Start, range.End, _p.RangeOf,
                     arglessThrow: allowArglessThrow ? target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference : null,
                     allowVoidReturn: allowVoidReturn && method.ReturnType.IsVoid,
-                    allowIndirectStructReturn: allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
-            _receiverProofs[(method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn)] = proved;
+                    allowIndirectStructReturn: allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs),
+                    allowFloatingPointReturn: allowFloatingPointReturn && IsFloatingPointReturn(method, classArgs, methodArgs));
+            _receiverProofs[(method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn,allowFloatingPointReturn)] = proved;
         }
         return proved;
     }
@@ -2513,7 +2524,8 @@ public sealed partial class HirBuilder
         bool aggregate=IsIndirectStructReturn(method,classArgs,methodArgs);
         return CanRestoreUnusedReceiver(call,method,classArgs,methodArgs,isVirtual,alternatives,
             receiverOverride,shift,allowArglessThrow:true,allowVoidReturn:method.ReturnType.IsVoid,
-            allowIndirectStructReturn:aggregate);
+            allowIndirectStructReturn:aggregate,
+            allowFloatingPointReturn:IsFloatingPointReturn(method,classArgs,methodArgs));
     }
 
     // The metadata initializer has one logical argument. Accept an inline

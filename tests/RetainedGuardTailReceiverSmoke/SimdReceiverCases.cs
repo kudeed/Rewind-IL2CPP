@@ -95,6 +95,43 @@ internal static class SimdReceiverCases
         Prove("FP arithmetic does not permit an indirect call", [0x1E220820u, 0xD63F0100u, Kill, Ret], false);
     }
 
+    internal static void RunFloatingPointReturns()
+    {
+        void Fp(string name, uint[] words, bool expected, byte register = 0)
+        {
+            var image = new ProofImage(Start, words.Length * 4);
+            image.Add(Start, words);
+            Program.Check(Arm64ReceiverProof.IsUnused(image, Start, Start + (ulong)words.Length * 4,
+                allowFloatingPointReturn: true, register: register) == expected, name);
+        }
+        Fp("FP/HFA root may return with unchanged but unread x0", [0x1E220820u, 0x1E222820u, Ret], true);
+        Fp("FP return preserves ordinary scalar compare/select path", [0x1E212000u, 0x1E220C20u, Ret], true);
+        Fp("FP return does not permit a GP read", [0x1E220820u, Read, Ret], false);
+        Fp("FP return does not permit GP-to-FP receiver consumption", [0x9E670008u, Ret], false);
+        Fp("FP return does not permit memory addressed by x0", [0x3DC00008u, Ret], false);
+        Fp("FP return does not permit GP argument dependence", [0x1E220820u, Ret], false, register: 3);
+        Fp("FP return does not permit branch on receiver", [0xB4000040u, Ret, Ret], false);
+        Fp("FP return checks both forward branch paths", [0xB4000041u, Ret, Read, Ret], false);
+        Fp("FP return permits two receiver-independent exits", [0xB4000041u, Ret, Ret], true);
+        Fp("FP return does not permit arbitrary RET register", [0x1E220820u, 0xD65F0000u], false);
+        Fp("FP return does not permit unknown SIMD", [0x4EE81C00u, Ret], false);
+        Fp("FP return does not imply an unknown call kills x0", [0x94000100u, Ret], false);
+        Fp("FP return does not permit an indirect call", [0xD63F0100u, Ret], false);
+        Prove("legacy/default proof still requires GP overwrite at RET", [0x1E220820u, Ret], false);
+
+        const ulong child = Start + 0x100;
+        var chain = new ProofImage(Start, 0x108);
+        chain.Add(Start, [0xA9BF7BFDu, 0x9400003Fu, Read, 0xA8C17BFDu, Ret]);
+        chain.Add(child, [0x1E220820u, Ret]);
+        FunctionRange? Range(ulong at) => at == Start ? new(Start, Start + 20, 0) :
+            at == child ? new(child, child + 8, 0) : null;
+        Program.Check(!Arm64ReceiverProof.IsUnusedThroughCalls(chain, Start, Start + 20, Range,
+            allowFloatingPointReturn: true), "nested FP-only callee does not kill x0 or inherit root return policy");
+        chain.Add(child, [Kill, Ret]);
+        Program.Check(Arm64ReceiverProof.IsUnusedThroughCalls(chain, Start, Start + 20, Range,
+            allowFloatingPointReturn: true), "nested actual GP overwrite still discharges incoming receiver");
+    }
+
     private static void Prove(string name, uint[] words, bool expected, byte register = 0)
     {
         var image = new ProofImage(Start, words.Length * 4);
@@ -117,8 +154,12 @@ internal static class SimdReceiverCases
                 "complete actual native body has its frozen source digest");
             var image = new ProofImage(start, bytes.Length);
             image.Add(start, bytes);
-            Program.Check(Arm64ReceiverProof.IsUnused(image, start, end) == function.GetProperty("expected_unused").GetBoolean(),
-                "actual native body exact all-path x0 result");
+            bool fpReturn = function.TryGetProperty("allow_floating_point_return", out JsonElement fp) && fp.GetBoolean();
+            Program.Check(Arm64ReceiverProof.IsUnused(image, start, end, allowFloatingPointReturn: fpReturn) ==
+                function.GetProperty("expected_unused").GetBoolean(), "actual native body exact all-path x0 result");
+            if (function.TryGetProperty("expected_without_fp_return", out JsonElement oldResult))
+                Program.Check(Arm64ReceiverProof.IsUnused(image, start, end) == oldResult.GetBoolean(),
+                    "actual native body cannot borrow an unproved FP return policy");
         }
     }
 
