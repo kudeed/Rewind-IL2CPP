@@ -1,0 +1,311 @@
+{
+  "schema": "native29472-fresh-render/v1",
+  "assemblyName": "Assembly-CSharp",
+  "requestedCount": 1,
+  "selectedNativeIndices": [
+    29472
+  ],
+  "methods": [
+    {
+      "index": 29472,
+      "declaringType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "returnType": "bool",
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "parameterNames": [
+        "collider",
+        "origin",
+        "radius",
+        "direction",
+        "maximum",
+        "hit"
+      ],
+      "genericArity": 0,
+      "isStatic": true,
+      "originalToken": "0x6001314",
+      "sourceFile": "/data/gms/13_unity/CarEvolve/Assets/Scripts/Assembly-CSharp/PhysicsReplicaBench/ReplicaTerrainQueries.cs",
+      "assembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+      },
+      "evidence": {
+        "originalIdentity": {
+          "schema_version": 1,
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "assembly_index": 2,
+          "method_index": 29472,
+          "metadata_token": "0x6001314",
+          "declaring_type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+          "method_name": "SphereCastAtTransform",
+          "return_type": "bool",
+          "parameter_types": [
+            "EnvKit.ReplicaCollider",
+            "Unity.Mathematics.float3",
+            "float",
+            "Unity.Mathematics.float3",
+            "float",
+            "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+          ],
+          "parameter_names": [
+            "collider",
+            "origin",
+            "radius",
+            "direction",
+            "maximum",
+            "hit"
+          ],
+          "generic_arity": 0,
+          "declaring_type_generic_arity": 0,
+          "is_static": true,
+          "is_virtual": false,
+          "arch": "Arm64",
+          "image_base": "0x0",
+          "definition_address": "0x25EFA38",
+          "body_address": "0x25EFA38",
+          "body_rva": "0x25EFA38",
+          "native_range": {
+            "start": "0x25EFA38",
+            "end": "0x25F15F4",
+            "mapped_bytes_sha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+            "source": "native_function_table"
+          },
+          "status": "gaps",
+          "reason": null,
+          "problems": [
+            "lift: 0x25F0938 Vector: instruction not modelled (0x4C004948)",
+            "call to unidentified native function 0x258E5B8",
+            "runtime helper Memset not translated",
+            "Frame value used as data (%13176 Add)",
+            "Frame value used as data (%13760 Add)",
+            "load: indexed stack access",
+            "address computation: indexed stack access",
+            "store: indexed stack access",
+            "load: array index scale 1 does not match element size 4",
+            "address computation: array index scale 1 does not match element size 4",
+            "a reference used as a number",
+            "load: address without a typed base",
+            "Frame value used as data (%20635 Add)",
+            "runtime helper StackCheckFail not translated",
+            "a HullCache stored where a ValueTuple<object, Vector3> is",
+            "a ValueTuple<object, Vector3> handed where a ValueTuple<Mesh, Vector3> is taken"
+          ],
+          "notes": [
+            "fill of 512 bytes of stack memory of unknown type",
+            "call to 0x23419D4 with a metadata slot: treated as the runtime's metadata initializer"
+          ],
+          "unidentified_native_calls": [
+            {
+              "instruction_address": "0x25EFE18",
+              "target_address": "0x258E5B8",
+              "is_tail": false,
+              "no_return": false
+            }
+          ]
+        },
+        "currentNativeRequired": true,
+        "originalLedgerCategory": "current_292_failure_already_in_root_12",
+        "actualCurrentNativeRow": {
+          "index": 29472,
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+          "name": "SphereCastAtTransform",
+          "token": "0x06001314",
+          "nativeAddress": "0x25efa38",
+          "definitionAddress": "0x25efa38",
+          "genericShared": false,
+          "nativeEnd": "0x25f15f4",
+          "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+          "isStatic": true,
+          "parameterTypes": [
+            "EnvKit.ReplicaCollider",
+            "Unity.Mathematics.float3",
+            "float",
+            "Unity.Mathematics.float3",
+            "float",
+            "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+          ],
+          "returnType": "System.Boolean",
+          "problems": [],
+          "notes": [
+            "proven late metadata initialization guards: 5 sites",
+            "exact original call ABI/native proof removed 66 captured non-argument or unused MethodInfo slots",
+            "unobserved pure scalar assignments removed after dependency-cycle proof: 1"
+          ],
+          "receiverTypeMismatches": [],
+          "pipelineFailure": null,
+          "emitError": null,
+          "historicalStatus": "confirmed-native-stack-allocation-join-bug-after-old-clean-report",
+          "sourceCompilationAccepted": false,
+          "formalSourceEdited": false,
+          "emittedMarkerCount": 0,
+          "emittedToken": "0x06001314",
+          "strictDiagnostics": [],
+          "strictEmissionClean": true,
+          "nativeDiagnosticClean": true,
+          "consolidatedClean": true
+        },
+        "actualEmittedTokenMap": {
+          "index": 29472,
+          "originalToken": "0x06001314",
+          "assembly": "Assembly-CSharp",
+          "image": "Assembly-CSharp.dll",
+          "originalTypeIndex": 4056,
+          "originalType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+          "originalName": "SphereCastAtTransform",
+          "originalReturnType": "P2",
+          "originalParameterTypes": [
+            "D9302",
+            "D5780",
+            "P12",
+            "D5780",
+            "P12",
+            "&D4050"
+          ],
+          "emittedToken": "0x06001314",
+          "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::SphereCastAtTransform(EnvKit.ReplicaCollider,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3,System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit&)",
+          "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+          "outputAssemblySha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+        },
+        "actualReport": {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/report.json",
+          "sha256": "f589fe4946e28645fe0b2c87531d3900ed98c97ff558b142176f458fab53c1b5"
+        },
+        "stackAllocationProof": {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/29472.stack-allocation-proof.json",
+          "sha256": "59eff18dd643ffd95effa72131526fa198fa4397ccd23c6b4d6bee86df30401f"
+        }
+      }
+    }
+  ],
+  "assemblyGroups": [
+    {
+      "assembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+      },
+      "nativeCleanReport": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/report.json",
+        "sha256": "f589fe4946e28645fe0b2c87531d3900ed98c97ff558b142176f458fab53c1b5"
+      },
+      "paddingFields": [],
+      "zeroRanges": [],
+      "dependencyPins": [
+        {
+          "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/report.json",
+          "sha256": "f589fe4946e28645fe0b2c87531d3900ed98c97ff558b142176f458fab53c1b5"
+        }
+      ]
+    }
+  ],
+  "referenceDirectory": "/data/gms/06_il2cpp/dll_default",
+  "outputRoot": "/var/tmp/cars-work/cars-recovery-20261130-native29472-export-r1/render-r3",
+  "formalPrecisionHelper": {
+    "path": "/data/gms/13_unity/CarEvolve/Assets/Scripts/Assembly-CSharp/__RewindPrecision.cs",
+    "sha256": "53d97847f50fbe14b7389fba12023e0376d6f0f9c0e579b3315e2aa755f26267",
+    "exactHelperSourceExceptTrailingNewlines": true
+  },
+  "sourceNameSanitizer": {
+    "path": "/var/tmp/cars-work/source-identities192/tool/bin/Release/net10.0/Rewind.Output.dll",
+    "sha256": "0c863e614945ab51525e11a13001a817c7b0f5088bc9c9a6a6795cd231ade50f"
+  },
+  "pins": [
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+      "sha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/report.json",
+      "sha256": "f589fe4946e28645fe0b2c87531d3900ed98c97ff558b142176f458fab53c1b5"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/29472.stack-allocation-proof.json",
+      "sha256": "59eff18dd643ffd95effa72131526fa198fa4397ccd23c6b4d6bee86df30401f"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/receipt.json",
+      "sha256": "9a93b6104512341102ae2c7247da02cec1517475d2cdaabb2e473633bb00c7d8"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/original-to-emitted-token-map.json",
+      "sha256": "5ec2e06c9d8bf91195544da1a1d87bd025648683ee1469794d2150d132520ffb"
+    },
+    {
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-main-source294-r2/runtime-plan.json",
+      "sha256": "f687f66ed46f24ef241a2bb99f4821f8fb98a14408260ac67fe999ea46a8393e"
+    },
+    {
+      "path": "/data/gms/13_unity/CarEvolve/Assets/Scripts/Assembly-CSharp/__RewindPrecision.cs",
+      "sha256": "53d97847f50fbe14b7389fba12023e0376d6f0f9c0e579b3315e2aa755f26267",
+      "exactHelperSourceExceptTrailingNewlines": true
+    },
+    {
+      "path": "/var/tmp/cars-work/source-identities192/tool/bin/Release/net10.0/Rewind.Output.dll",
+      "sha256": "0c863e614945ab51525e11a13001a817c7b0f5088bc9c9a6a6795cd231ade50f"
+    }
+  ],
+  "actualTokenBindings": [
+    {
+      "index": 29472,
+      "assembly": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+        "sha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+      },
+      "originalMetadataToken": "0x06001314",
+      "emittedMetadataToken": "0x06001314",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::SphereCastAtTransform(EnvKit.ReplicaCollider,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3,System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit&)",
+      "reportRow": {
+        "index": 29472,
+        "assembly": "Assembly-CSharp",
+        "image": "Assembly-CSharp.dll",
+        "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+        "name": "SphereCastAtTransform",
+        "token": "0x06001314",
+        "nativeAddress": "0x25efa38",
+        "definitionAddress": "0x25efa38",
+        "genericShared": false,
+        "nativeEnd": "0x25f15f4",
+        "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+        "isStatic": true,
+        "parameterTypes": [
+          "EnvKit.ReplicaCollider",
+          "Unity.Mathematics.float3",
+          "float",
+          "Unity.Mathematics.float3",
+          "float",
+          "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+        ],
+        "returnType": "System.Boolean",
+        "problems": [],
+        "notes": [
+          "proven late metadata initialization guards: 5 sites",
+          "exact original call ABI/native proof removed 66 captured non-argument or unused MethodInfo slots",
+          "unobserved pure scalar assignments removed after dependency-cycle proof: 1"
+        ],
+        "receiverTypeMismatches": [],
+        "pipelineFailure": null,
+        "emitError": null,
+        "historicalStatus": "confirmed-native-stack-allocation-join-bug-after-old-clean-report",
+        "sourceCompilationAccepted": false,
+        "formalSourceEdited": false,
+        "emittedMarkerCount": 0,
+        "emittedToken": "0x06001314",
+        "strictDiagnostics": [],
+        "strictEmissionClean": true,
+        "nativeDiagnosticClean": true,
+        "consolidatedClean": true
+      }
+    }
+  ],
+  "parent227RenderedAgain": false,
+  "sourceProjectionAccepted": false,
+  "nativeRecovered": false
+}

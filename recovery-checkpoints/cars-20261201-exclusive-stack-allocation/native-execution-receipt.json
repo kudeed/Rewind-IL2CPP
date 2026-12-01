@@ -1,0 +1,133 @@
+{
+  "schema": "native-exclusive-allocation29472-run/v1",
+  "complete": true,
+  "prepared": {
+    "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/prepared.json",
+    "sha256": "0100dda912e6a556ade72f4ed15fe8abe39198d855398d6b77a809d1b98dfa50"
+  },
+  "commands": [
+    {
+      "label": "restore-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/analysis/Rewind.Analysis.csproj",
+        "--configfile",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "exitCode": 0,
+      "seconds": 1.92,
+      "log": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/logs/restore-analysis.log",
+        "sha256": "7f483c7fa698d1c231aa3aca6423ee35546e8004e6f8f3d4597ca3f1fd408d00"
+      }
+    },
+    {
+      "label": "build-analysis",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/analysis/Rewind.Analysis.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "exitCode": 0,
+      "seconds": 12.12,
+      "log": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/logs/build-analysis.log",
+        "sha256": "2479bcd2a2789952f2d00b380ec1fcd14ca141a55ec51c0cd96728f81c309f8c"
+      }
+    },
+    {
+      "label": "restore-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "restore",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/driver/Native29472.csproj",
+        "--configfile",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/NuGet.offline.config",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "exitCode": 0,
+      "seconds": 0.666,
+      "log": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/logs/restore-driver.log",
+        "sha256": "01175f3c0ed9749131a82760e0f5047841e80a468d2916a1051c315a579657cf"
+      }
+    },
+    {
+      "label": "build-driver",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "build",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/driver/Native29472.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-p:NuGetAudit=false",
+        "-p:TreatWarningsAsErrors=true",
+        "-p:UseSharedCompilation=false",
+        "-nodeReuse:false",
+        "-m:1"
+      ],
+      "exitCode": 0,
+      "seconds": 2.222,
+      "log": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/logs/build-driver.log",
+        "sha256": "19e666f8e99fee949d804809260338c4aaa7b8d1cd65ef3b4d7b2340b05d1ef9"
+      }
+    },
+    {
+      "label": "recover-and-strict-one-original-method",
+      "argv": [
+        "/data/home/dotnet-sdk/dotnet",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/driver/bin/Native29472.dll",
+        "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/affected-input.json",
+        "df6aab9877cd9d73701e8c0c2302a95a4d77b725d5713acea74e9fcc8a807218",
+        "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/runtime-pins.json",
+        "01895c5433e5a44d31e34f178b0fa6bda2165c0a0b6b2d49953a1ae7735b26b9"
+      ],
+      "exitCode": 0,
+      "seconds": 30.331,
+      "log": {
+        "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/logs/recover-and-strict-one-original-method.log",
+        "sha256": "ce1d76355baa58f30c77f4575d81180609e4d1ba872bd1e0af8397f2c69918eb"
+      }
+    }
+  ],
+  "rootSelection": [
+    29472
+  ],
+  "startedUtc": "2026-12-01T02:24:12.535088+00:00",
+  "wholeGameRevalidated": false,
+  "sourceIntegrated": false,
+  "unityExecuted": false,
+  "parent227RenderedAgain": false,
+  "parent80RecoveredAgain": false,
+  "stage": "complete",
+  "nativeAccepted": true,
+  "report": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/report.json",
+    "sha256": "f589fe4946e28645fe0b2c87531d3900ed98c97ff558b142176f458fab53c1b5"
+  },
+  "stackAllocationProof": {
+    "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/29472.stack-allocation-proof.json",
+    "sha256": "59eff18dd643ffd95effa72131526fa198fa4397ccd23c6b4d6bee86df30401f"
+  },
+  "finishedUtc": "2026-12-01T02:24:59.815007+00:00"
+}

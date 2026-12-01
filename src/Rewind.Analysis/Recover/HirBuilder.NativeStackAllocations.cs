@@ -65,9 +65,13 @@ public sealed partial class HirBuilder
                 { candidates.Remove(allocation); shrank = true; }
         } while (shrank);
         TypeSig pointer = _m.Sigs.Pointer(_byte);
+        Dictionary<Node, Node> shared = NativeExclusiveAllocationGroups(candidates, cfg);
+        var variables = new Dictionary<Node, HVar>();
         foreach (var (node, count) in candidates)
         {
-            HVar variable = _h.NewLocal(pointer, "nativeBuffer");
+            Node owner = shared.GetValueOrDefault(node, node);
+            if (!variables.TryGetValue(owner, out HVar? variable))
+                variables[owner] = variable = _h.NewLocal(pointer, "nativeBuffer");
             _nativeStackAllocations[node] = new(count, variable);
             _sem[node] = new SVal(new HLocal(variable) { Type = pointer });
         }

@@ -1,0 +1,30 @@
+{
+  "complete": true,
+  "index": 29472,
+  "nativeAllocationAddresses": [
+    "0x25f0ba8",
+    "0x25f0f20"
+  ],
+  "originalClearAddresses": [
+    "0x25f0bbc",
+    "0x25f0f34"
+  ],
+  "bytesPerAllocation": 512,
+  "sharedHirLocal": "nativeBuffer0",
+  "originalNativePairsVerified": true,
+  "originalClearCallsRetained": true,
+  "joinStoreAddress": "0x25f0f60",
+  "sameEntryStackStorage": true,
+  "allEmittedReadsDefinitelyAllocated": true,
+  "il": {
+    "method": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::SphereCastAtTransform(EnvKit.ReplicaCollider,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3,System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit\u0026)",
+    "sharedLocal": 0,
+    "locallocCount": 3,
+    "nativeLocallocCount": 2,
+    "sharedPointerReadCount": 7,
+    "allReadsCoveredByOriginalAllocations": true,
+    "definitionsMutuallyExclusive": true
+  },
+  "wholeMethodBehaviorTested": false,
+  "wholeGameRevalidated": false
+}

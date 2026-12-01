@@ -1,0 +1,118 @@
+{
+  "complete": true,
+  "methods": [
+    {
+      "index": 29472,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "token": "0x06001314",
+      "nativeAddress": "0x25efa38",
+      "definitionAddress": "0x25efa38",
+      "genericShared": false,
+      "nativeEnd": "0x25f15f4",
+      "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+      "isStatic": true,
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "returnType": "System.Boolean",
+      "problems": [],
+      "notes": [
+        "proven late metadata initialization guards: 5 sites",
+        "exact original call ABI/native proof removed 66 captured non-argument or unused MethodInfo slots",
+        "unobserved pure scalar assignments removed after dependency-cycle proof: 1"
+      ],
+      "receiverTypeMismatches": [],
+      "pipelineFailure": null,
+      "emitError": null,
+      "historicalStatus": "confirmed-native-stack-allocation-join-bug-after-old-clean-report",
+      "sourceCompilationAccepted": false,
+      "formalSourceEdited": false,
+      "emittedMarkerCount": 0,
+      "emittedToken": "0x06001314",
+      "strictDiagnostics": [],
+      "strictEmissionClean": true,
+      "nativeDiagnosticClean": true,
+      "consolidatedClean": true
+    }
+  ],
+  "selectedRootCount": 1,
+  "rootRecoverInvocations": 1,
+  "perRootRecoverCounts": [
+    {
+      "index": 29472,
+      "count": 1
+    }
+  ],
+  "extraCompanionRecoverInvocations": 0,
+  "companionClosureComplete": true,
+  "nativeCleanCount": 1,
+  "cleanCount": 1,
+  "remainingSelectedCount": 0,
+  "additionalDiagnosticLift": 0,
+  "additionalDiagnosticRecover": 0,
+  "preNormalizationRawIrCaptured": false,
+  "observedIrStage": "Complete same-recovery BuildRounds graph after normalization; initial raw IR was not observed.",
+  "currentRuntimePinsSha256": "01895c5433e5a44d31e34f178b0fa6bda2165c0a0b6b2d49953a1ae7735b26b9",
+  "originalSelectionSha256": "df6aab9877cd9d73701e8c0c2302a95a4d77b725d5713acea74e9fcc8a807218",
+  "nativeLibrarySha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae",
+  "metadataSha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465",
+  "selectedAssemblies": [
+    {
+      "assembly": "Assembly-CSharp",
+      "path": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+      "sha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+    }
+  ],
+  "paddingFieldDependencies": [],
+  "zeroRangeDependencies": [],
+  "originalToEmittedTokens": [
+    {
+      "index": 29472,
+      "originalToken": "0x06001314",
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "originalTypeIndex": 4056,
+      "originalType": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "originalName": "SphereCastAtTransform",
+      "originalReturnType": "P2",
+      "originalParameterTypes": [
+        "D9302",
+        "D5780",
+        "P12",
+        "D5780",
+        "P12",
+        "\u0026D4050"
+      ],
+      "emittedToken": "0x06001314",
+      "emittedSignature": "System.Boolean PhysicsReplicaBench.ReplicaTerrainQueries::SphereCastAtTransform(EnvKit.ReplicaCollider,Unity.Mathematics.float3,System.Single,Unity.Mathematics.float3,System.Single,PhysicsReplicaBench.ReplicaTerrainQueries/Hit\u0026)",
+      "outputAssemblyPath": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native/assemblies/Assembly-CSharp.dll",
+      "outputAssemblySha256": "c82d36f3afcf8a76eb9291def1e046ed8ad43625d7b88fc1a0ce8ebf52d11e88"
+    }
+  ],
+  "generatedZeroRangeMethods": [],
+  "sparseAssemblyOnlySelectedRootsAndRequiredCompanionsRecovered": true,
+  "otherMethodsRevalidated": false,
+  "historicalEvidence": {
+    "oldRegisteredCleanCount": 80,
+    "oldCleanReportsAreNotWholeGameProof": true,
+    "confirmedNewSemanticBug": 29472,
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false
+  },
+  "originalNativeIdentityVerified": true,
+  "mainGameplayCountsChanged": false,
+  "sourceCompiled": false,
+  "formalSourceEdited": false,
+  "unityExecuted": false,
+  "nativeEmissionAccepted": true,
+  "sourceIntegrationAccepted": false,
+  "fullGameComplete": false
+}

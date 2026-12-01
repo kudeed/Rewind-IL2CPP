@@ -1,0 +1,82 @@
+{
+  "native": {
+    "path": "/data/gms/03_native/libil2cpp.so",
+    "sha256": "031b3c7a09bb67f6f6c1c8c89b400848f75d023a8cdbe69f392872f72e787eae"
+  },
+  "metadata": {
+    "path": "/data/gms/03_native/global-metadata.dat",
+    "sha256": "6b2c40f77fc5ac40c2e75be3cba0655a7d4bf9464fc694f6336f65c911383465"
+  },
+  "signaturePins": [
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2020.3.49f1-windows-x64.sig",
+      "sha256": "54e6892c3b293e6fb61c3c4e47ba1b0a880c35c3dfc85ffcc8cd9aabe92b41d2"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2021.3.45f2-windows-x64.sig",
+      "sha256": "3e2b8e8215a974729c984675d0b9237ef5c50a259fd44c902e6e5924a9d93fc1"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-2022.3.62f3-windows-x64.sig",
+      "sha256": "72dbc45e28de5c75400d0d7f2614d3b88735b9d2e300a9e128606691991a3d4e"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.0.85f2-windows-x64.sig",
+      "sha256": "4d47fc531f56ead52d233cb7d029d3cc6ee40a1da8c4f63ca5460fdf9cb8fb1b"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.2.9f1-windows-x64.sig",
+      "sha256": "82961b2112ae8d1415f81630caf935262cf89bb98b7bd5f59d416ca46b47fd4f"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-android-arm64.sig",
+      "sha256": "2d343a500691dab47cb73251e114cfb39e2a51b15103c63b0d453e3c98967008"
+    },
+    {
+      "path": "/var/tmp/cars-work/final-shared-sdk1/signatures/unity-6000.3.12f1-windows-x64.sig",
+      "sha256": "ffda82291996f5704df6e6b8075fcc844a42562c99e22a1036bfdc8cf73ec000"
+    }
+  ],
+  "schema": "native-exclusive-allocation29472-v1",
+  "selectedRootCount": 1,
+  "output": "/var/tmp/cars-work/cars-recovery-20261130-native29472-r1/native",
+  "methods": [
+    {
+      "index": 29472,
+      "type": "PhysicsReplicaBench.ReplicaTerrainQueries",
+      "name": "SphereCastAtTransform",
+      "token": "0x06001314",
+      "nativeAddress": "0x25efa38",
+      "nativeEnd": "0x25f15f4",
+      "nativeSha256": "6feaa86497ea61ee1fc776805cf9078f8b2a12b943ba3fbbaced479f54d0c1c3",
+      "parameterTypes": [
+        "EnvKit.ReplicaCollider",
+        "Unity.Mathematics.float3",
+        "float",
+        "Unity.Mathematics.float3",
+        "float",
+        "ref PhysicsReplicaBench.ReplicaTerrainQueries.Hit"
+      ],
+      "genericShared": false,
+      "assembly": "Assembly-CSharp",
+      "image": "Assembly-CSharp.dll",
+      "assemblyIndex": 2,
+      "nativeFileOffset": 39762488,
+      "historicalStatus": "confirmed-native-stack-allocation-join-bug-after-old-clean-report",
+      "definitionAddress": "0x25efa38",
+      "isStatic": true,
+      "returnTypeDisplayName": "bool",
+      "genericArity": 0,
+      "declaringTypeGenericArity": 0
+    }
+  ],
+  "evidencePins": [],
+  "genericSharing": [],
+  "historicalEvidence": {
+    "oldRegisteredCleanCount": 80,
+    "oldCleanReportsAreNotWholeGameProof": true,
+    "confirmedNewSemanticBug": 29472,
+    "wholeGameRevalidated": false,
+    "fullGameComplete": false
+  }
+}

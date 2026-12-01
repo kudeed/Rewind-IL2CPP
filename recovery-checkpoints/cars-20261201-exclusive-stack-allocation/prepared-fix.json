@@ -1,0 +1,59 @@
+{
+  "schema": "native-exclusive-allocation29472-prepared/v1",
+  "complete": false,
+  "codePrepared": true,
+  "actualBuildRun": false,
+  "actualRecoveryRun": false,
+  "pins": [
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/affected-input.json",
+      "sha256": "df6aab9877cd9d73701e8c0c2302a95a4d77b725d5713acea74e9fcc8a807218"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/baseline-inventory.json",
+      "sha256": "f3a321e8f03a1bcb9ef001867f22361b88fdbf24c931167071290ead3e758a6e"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeExclusiveAllocations.cs",
+      "sha256": "11f549ad9fedf184cae978ad2c124ef94c208e13648aa4e325d3b0aee7dc562e"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+      "sha256": "f17b182e1b3ec8264fc0042b543e9732b589708e39dfb29dd9cf83653d4fcefc"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/run.py",
+      "sha256": "8d239e710f867d046ef350293bcfdeca05d2f3918aa258f990cee98022669a03"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/tool/NativeAddressTypeObserver276.cs",
+      "sha256": "54f967065c93303f9e37d93c454490b2b55efabe6ae5f8e952fb5661ab7614bb"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/tool/Program.cs",
+      "sha256": "ee6b7c5d85cc0d2a2bcc958bb73eda90bb23628b36b84eeda342563252ff05d1"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/tool/SameRecoveryDiagnostics277.cs",
+      "sha256": "70e2802e8dccf809ac0f53e9905a9a1ecc58530f8dfac824b62a3c137695bc92"
+    },
+    {
+      "path": "/data/gms/13_unity/cars-recovery-20261130/source/native29472-fix/tool/StackAllocationProof29472.cs",
+      "sha256": "e362ca90935671cf222a7bd6b9cfe26ef972a425bd63013f1d201f423baf1eca"
+    }
+  ],
+  "overlays": [
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.NativeExclusiveAllocations.cs",
+      "overlay": "overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeExclusiveAllocations.cs",
+      "beforeSha256": null,
+      "afterSha256": "11f549ad9fedf184cae978ad2c124ef94c208e13648aa4e325d3b0aee7dc562e"
+    },
+    {
+      "relative": "src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+      "overlay": "overlay/src/Rewind.Analysis/Recover/HirBuilder.NativeStackAllocations.cs",
+      "beforeSha256": "bcac7b9978140f8e6988ead4612ccc578baa8df1e572600c08e7b9b0e2b6a5f1",
+      "afterSha256": "f17b182e1b3ec8264fc0042b543e9732b589708e39dfb29dd9cf83653d4fcefc"
+    }
+  ]
+}
