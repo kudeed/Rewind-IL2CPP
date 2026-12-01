@@ -984,6 +984,7 @@ public sealed class MethodPipeline
         DeadStores.Run(result);
         EnumeratorLoops.Run(result, _program);
         if (LateMoves.Run(result)) StructConstruction.Run(result);
+        for (int round = 0; round < 4 && ShiftedTests.Run(result); round++) { }
         SwitchRanges.Run(result);
         return result;
     }
