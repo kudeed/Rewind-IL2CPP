@@ -93,17 +93,17 @@ public sealed class AccessorIndex(ProgramAnalysis program)
         {
             MethodDef? found = null;
             // (The storage of an automatic property: only a property's own accessor is its accessor.)
-            HashSet<MethodDef>? accessors = null;
+            Dictionary<MethodDef, PropertyDef>? accessors = null;
             if (IsBackingField(field))
             {
                 accessors = [];
                 foreach (PropertyDef p in field.DeclaringType.Properties)
                     if ((setter ? p.Setter : p.Getter) is { } accessor)
-                        accessors.Add(accessor);
+                        accessors.TryAdd(accessor, p);
             }
             foreach (MethodDef m in field.DeclaringType.Methods)
             {
-                if (accessors != null && !accessors.Contains(m)) continue;
+                if (accessors != null && !accessors.ContainsKey(m)) continue;
                 if (m.IsStatic != field.IsStatic || m.IsAbstract || m.GenericParameters.Length != 0 || m.IsConstructor) continue;
                 if (setter ? m.Parameters.Length != 1 || !m.ReturnType.IsVoid || !ReferenceEquals(m.Parameters[0].Type, field.Type)
                            : m.Parameters.Length != 0 || !(ReferenceEquals(m.ReturnType, field.Type) || Wider(m.ReturnType, field.Type))) continue;
@@ -117,8 +117,16 @@ public sealed class AccessorIndex(ProgramAnalysis program)
                     if (matches) break;
                 }
                 if (!matches) continue;
+                if (found == null) found = m;
+                // Storage that more than one getter returns ("float progress { get; set; }" and "hoverProgress =>
+                // progress", the second with the first pasted in): it is the storage of the property that can also
+                // be written.
+                else if (accessors != null)
+                {
+                    if (!setter && accessors[m].Setter != null && accessors[found].Setter == null) found = m;
+                }
                 // Prefer the property accessor when several methods happen to do the same.
-                if (found == null || (m.Name.StartsWith(setter ? "set_" : "get_", StringComparison.Ordinal) && !found.Name.StartsWith(setter ? "set_" : "get_", StringComparison.Ordinal)))
+                else if (m.Name.StartsWith(setter ? "set_" : "get_", StringComparison.Ordinal) && !found.Name.StartsWith(setter ? "set_" : "get_", StringComparison.Ordinal))
                     found = m;
             }
             return found;

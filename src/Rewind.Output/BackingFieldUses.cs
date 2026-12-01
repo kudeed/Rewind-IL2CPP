@@ -143,7 +143,11 @@ internal sealed class BackingFieldUses
             (true, false) => [0x02, 0x03, 0x7D],
             (true, true) => [0x02, 0x80],
         };
-        if (il.Length != before.Length + 5 || il[^1] != 0x2A) return false;
+        // ... then "ret" - for a getter also by way of the method's first local ("stloc.0; ldloc.0; ret", as a
+        // value that came back in a floating-point register is written).
+        bool plain = il.Length == before.Length + 5 && il[^1] == 0x2A;
+        bool kept = !store && il.Length == before.Length + 7 && il[^3] == 0x0A && il[^2] == 0x06 && il[^1] == 0x2A;
+        if (!plain && !kept) return false;
         for (int i = 0; i < before.Length; i++)
             if (il[i] != before[i])
                 return false;
