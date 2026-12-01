@@ -8,7 +8,8 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
-    private ManagedStoreBarrierProof.Witness? RecordManagedRetainedReferenceStore(Node store, HAssign assignment)
+    private ManagedStoreBarrierProof.Witness? RecordManagedRetainedReferenceStore(Node store, HAssign assignment,
+        bool independentLayoutOnly = false)
     {
         if (_ptr != 8 || assignment.Target is not HField { Object: { } root } ||
             store.In.Length != 2 ||
@@ -73,7 +74,7 @@ public sealed partial class HirBuilder
         }
         if (assignment.Value is HConst { Value: null } && store.In[1] is { Op: Op.Const, In.Length: 0, UImm: 0 })
             binding = assignment.Value;
-        var proof = ManagedRetainedReferenceStoreBarrierProof.Record(store, assignment, binding,
+        var proof = independentLayoutOnly ? null : ManagedRetainedReferenceStoreBarrierProof.Record(store, assignment, binding,
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
         if (proof != null)
             return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)

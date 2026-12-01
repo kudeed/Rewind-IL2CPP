@@ -7,6 +7,7 @@ namespace Rewind.Analysis.Recover;
 /// An open type argument inside a reference (Func&lt;T&gt;, T[], etc.) does not change
 /// that field's size. A bare T does. Prove the whole owner/base layout without
 /// consulting LayoutCalculator.ReferenceParameters before trusting a generic field.
+/// Closed ordinary owners use the same full-layout proof for retained scalar sibling writes.
 /// This is deliberately limited to Android-style 64-bit layouts supplied by the caller.
 /// </summary>
 internal static class ParametricReferenceFieldLayout
@@ -16,20 +17,34 @@ internal static class ParametricReferenceFieldLayout
     {
         selected = default;
         if (owner.Definition is not { IsValueType: false, IsInterface: false } definition ||
-            definition.GenericParameters.Length == 0 || !OwnerSignature(owner) ||
+            !OwnerSignature(owner) ||
             field.IsStatic || !ReferenceEquals(field.DeclaringType, definition) ||
             !definition.Fields.Contains(field) || !(Reference(type) || allowScalar && Scalar(type)) ||
             !Same(sigs.Substitute(field.Type, Arguments(owner), []), type) ||
             !Layout(owner, layouts, sigs, new HashSet<TypeSig>(), 0)) return false;
         FieldSlot[] slots = layouts.Of(owner).Fields.Where(s => ReferenceEquals(s.Field, field)).ToArray();
-        int size = type is PrimitiveSig { Element: Il2CppTypeEnum.I4 } ? 4 : 8;
+        int size = Reference(type) ? 8 : ScalarSize(type);
         if (slots.Length != 1 || slots[0].Size != size || !Same(slots[0].Type, type)) return false;
         selected = slots[0];
         return selected.Offset >= 16 && selected.Offset % size == 0;
     }
 
-    internal static bool Scalar(TypeSig? type) => type is
-        PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.I8 };
+    internal static bool Scalar(TypeSig? type) => ScalarSize(type) != 0;
+
+    internal static int ScalarSize(TypeSig? type)
+    {
+        // Enum stores retain their exact declared type and bits. No bool, narrow integer,
+        // float, pointer, bare T or aggregate can stand for an integer sibling write.
+        if (type is TypeDefSig { Definition: { IsValueType: true, IsEnum: true,
+                GenericParameters.Length: 0, EnumUnderlyingType: PrimitiveSig underlying } })
+            type = underlying;
+        return type is PrimitiveSig scalar ? scalar.Element switch
+        {
+            Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 => 4,
+            Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 => 8,
+            _ => 0,
+        } : 0;
+    }
 
     internal static bool Reference(TypeSig? type) => type switch
     {

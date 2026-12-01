@@ -6,10 +6,10 @@ using Rewind.Model;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// A retained reference store into a generic class whose full instance/base layout
-/// is independent of its open arguments. The existing managed assignment already
+/// A retained reference store into a class whose full instance/base layout
+/// is independent of its arguments (including an ordinary closed class). The existing managed assignment already
 /// performs the GC write. Only its immediately following proved mark-only helper
-/// is consumed. A bounded chain may cross retained Int32/Int64 sibling writes to
+/// is consumed. A bounded chain may cross retained 32/64-bit integer or enum sibling writes to
 /// the same owner; every intervening native and managed effect must be one of
 /// those exact assignments. No evaluation, class initialization or exception moves.
 /// </summary>
@@ -37,7 +37,7 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             !ReferenceEquals(previous.Store.Block, store.Block) || !Same(previous.OwnerType, root.Type))) previous = null;
         if (rootOffset != 0 || root is not (HArg or HLocal) || root.Type == null ||
             assignment.Target is not HField { Object: { } receiver, Type: { } type } target ||
-            !ReferenceEquals(receiver, root) || !Same(root.Type, target.DeclaringType) ||
+            !ReferenceEquals(receiver, root) || !Same(root.Type, target.DeclaringType ?? target.Field.DeclaringType.Sig) ||
             store.In.Length != 2 ||
             !ParametricReferenceFieldLayout.TryField(root.Type, target.Field, type, layouts, sigs,
                 out FieldSlot slot, allowScalar: previous != null) ||
@@ -91,14 +91,14 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             !p.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
             !ReferenceEquals(p.Store.In[0], p.Address) || !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
             p.Address.Type != VT.I64 || p.StoredValue.Type !=
-                (p.FieldType is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.I4 } ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
+                (ParametricReferenceFieldLayout.ScalarSize(p.FieldType) == 4 ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
             p.StoredValue.Op == Op.Undef || p.NativeRoot.Dead || p.NativeRoot.Type != VT.I64 ||
             p.NativeRoot.Op is not (Op.Param or Op.Proj or Op.Phi) ||
             !Unchanged(p.NativeRoot, p.RootNativeShape) || !Unchanged(p.StoredValue, p.ValueNativeShape) ||
             !ReferenceEquals(p.Assignment.Target, p.Target) || !ReferenceEquals(p.Assignment.Value, p.Value) ||
             p.Assignment.Address != p.Store.Addr || !ReferenceEquals(p.Target.Object, p.Root) ||
             !ReferenceEquals(p.Target.Field, p.Field) || !Same(p.Target.Type, p.FieldType) ||
-            !Same(p.Target.DeclaringType, p.OwnerType) || !Same(p.Root.Type, p.OwnerType) ||
+            !Same(p.Target.DeclaringType ?? p.Target.Field.DeclaringType.Sig, p.OwnerType) || !Same(p.Root.Type, p.OwnerType) ||
             !StableRoot(p.Root) || !StableRoot(p.RootBinding) ||
             !ReferenceEquals((p.Root as HLocal)?.Variable, p.RootVariable) ||
             ((p.Root as HArg)?.Index ?? int.MinValue) != p.RootArgument ||
@@ -142,8 +142,24 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             HArg or HLocal => true,
             HConst { Value: null } => p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 },
             HConst { Value: string } => p.StoredValue is { Op: Op.SlotValue, In.Length: 0 },
+            HConst constant => ScalarConstant(p.StoredValue, constant),
             _ => false,
         });
+    }
+
+    private static bool ScalarConstant(Node native, HConst value)
+    {
+        int size = ParametricReferenceFieldLayout.ScalarSize(value.Type);
+        if (native is not { Op: Op.Const, Dead: false, In.Length: 0 } ||
+            size == 0 || native.Type != (size == 4 ? VT.I32 : VT.I64)) return false;
+        return value.Value switch
+        {
+            int bits when size == 4 => (uint)native.UImm == unchecked((uint)bits),
+            uint bits when size == 4 => (uint)native.UImm == bits,
+            long bits when size == 8 => native.UImm == unchecked((ulong)bits),
+            ulong bits when size == 8 => native.UImm == bits,
+            _ => false,
+        };
     }
 
     private static bool Shape(HExpr value, SigFactory sigs, out ValueShape? result)
@@ -161,6 +177,10 @@ internal static class ManagedParametricReferenceStoreBarrierProof
                 return true;
             case HConst constant when constant.Value == null && ParametricReferenceFieldLayout.Reference(type) || constant.Value is string &&
                 type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.String }:
+                result = new(value, type, null, 0, null, null, [], null, [], false, null, null, constant.Value);
+                return true;
+            case HConst constant when ParametricReferenceFieldLayout.Scalar(type) &&
+                constant.Value is int or uint or long or ulong:
                 result = new(value, type, null, 0, null, null, [], null, [], false, null, null, constant.Value);
                 return true;
             case HCall call when call.Method != null && call.Alternatives.Count == 0 && ParametricReferenceFieldLayout.Reference(type):

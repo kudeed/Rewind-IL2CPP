@@ -11,7 +11,11 @@ public sealed partial class HirBuilder
     {
         // Emit can discard a redundant self-store. It cannot witness a barrier if it was not retained.
         _managedStoreBarrier = _cur.Statements.Count != 0 && ReferenceEquals(_cur.Statements[^1], assignment)
-            ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
+            // Prefer the full-layout/source witness so an ordinary reference field can
+            // carry that exact proof across later scalar siblings. The fallback rules keep
+            // their previous order when the stronger witness cannot be established.
+            ? RecordManagedRetainedReferenceStore(store, assignment, independentLayoutOnly: true) ??
+              ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
               RecordManagedSingleReferenceStore(store, assignment) ?? RecordManagedClosedFieldStore(store, assignment) ??
               RecordManagedRetainedReferenceStore(store, assignment) : null;
         _metadataStaticStoreBarrier = RecordMetadataStaticStoreBarrier(store, assignment);
