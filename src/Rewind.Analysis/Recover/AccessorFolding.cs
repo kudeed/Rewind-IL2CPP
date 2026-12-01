@@ -92,8 +92,18 @@ public sealed class AccessorIndex(ProgramAnalysis program)
         try
         {
             MethodDef? found = null;
+            // (The storage of an automatic property: only a property's own accessor is its accessor.)
+            HashSet<MethodDef>? accessors = null;
+            if (IsBackingField(field))
+            {
+                accessors = [];
+                foreach (PropertyDef p in field.DeclaringType.Properties)
+                    if ((setter ? p.Setter : p.Getter) is { } accessor)
+                        accessors.Add(accessor);
+            }
             foreach (MethodDef m in field.DeclaringType.Methods)
             {
+                if (accessors != null && !accessors.Contains(m)) continue;
                 if (m.IsStatic != field.IsStatic || m.IsAbstract || m.GenericParameters.Length != 0 || m.IsConstructor) continue;
                 if (setter ? m.Parameters.Length != 1 || !m.ReturnType.IsVoid || !ReferenceEquals(m.Parameters[0].Type, field.Type)
                            : m.Parameters.Length != 0 || !(ReferenceEquals(m.ReturnType, field.Type) || Wider(m.ReturnType, field.Type))) continue;
@@ -147,12 +157,29 @@ public sealed class AccessorIndex(ProgramAnalysis program)
         return null;
     }
 
+    private static readonly bool NoRenamedStorage = Environment.GetEnvironmentVariable("REWIND_NO_RENAMED_STORAGE") != null;
+
+    /// <summary>
+    /// Whether the storage of an automatic property is named after a property its class has. It is not where a
+    /// program's names were changed, each on its own ("&lt;a&gt;k__BackingField" behind a property now called
+    /// "b"): the accessor is then found like any other field's, by what it does - among the class's property
+    /// accessors, the one that only returns (or only stores) this field.
+    /// </summary>
+    private static bool NamedAfterProperty(FieldDef field)
+    {
+        if (NoRenamedStorage || AutoPropertyName(field) is not { } property) return true;
+        foreach (PropertyDef p in field.DeclaringType.Properties)
+            if (string.Equals(p.Name, property, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
+
     // What a field's accessor is does not depend on who asks: kept for every thread (RecoveryCache). Asked while
     // an accessor is being recovered there is no answer, whether or not one is known by now - else what that
     // accessor is recovered as would depend on what happened to be asked before.
     public MethodDef? GetterOf(FieldDef field)
     {
-        if (IsBackingField(field)) return AutoAccessor(field, setter: false);
+        if (IsBackingField(field) && NamedAfterProperty(field)) return AutoAccessor(field, setter: false);
         if (_busy) return null;
         if (program.Kept.Getters.TryGetValue(field, out MethodDef? known)) return known;
         return program.Kept.Getters.GetOrAdd(field, Find(field, setter: false));
@@ -160,7 +187,7 @@ public sealed class AccessorIndex(ProgramAnalysis program)
 
     public MethodDef? SetterOf(FieldDef field)
     {
-        if (IsBackingField(field)) return AutoAccessor(field, setter: true);
+        if (IsBackingField(field) && NamedAfterProperty(field)) return AutoAccessor(field, setter: true);
         if (_busy) return null;
         if (program.Kept.Setters.TryGetValue(field, out MethodDef? known)) return known;
         return program.Kept.Setters.GetOrAdd(field, Find(field, setter: true));

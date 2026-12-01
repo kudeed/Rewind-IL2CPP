@@ -296,7 +296,7 @@ public sealed class Il2CppModel
                 {
                     Index = fi,
                     DeclaringType = def,
-                    Name = md.GetString(fr.NameIndex),
+                    Name = TestName(md.GetString(fr.NameIndex)),
                     Token = fr.Token,
                     Offset = Binary.GetFieldOffset(t, k),
                     CustomAttributeIndex = fr.CustomAttributeIndex,
@@ -484,6 +484,18 @@ public sealed class Il2CppModel
     }
 
     private static int Clamp(int v) => Math.Clamp(v, 0, ushort.MaxValue);
+
+    private static readonly bool TestRenamedStorage = Environment.GetEnvironmentVariable("REWIND_TEST_RENAMED_STORAGE") != null;
+
+    /// <summary>
+    /// For testing on our own builds what a renaming tool does to a game: REWIND_TEST_RENAMED_STORAGE gives the
+    /// storage of every automatic property a name that no longer says which property it belongs to
+    /// ("&lt;Health&gt;k__BackingField" as "&lt;Health_r&gt;k__BackingField").
+    /// </summary>
+    private static string TestName(string name) =>
+        TestRenamedStorage && name.Length > 17 && name[0] == '<' && name.EndsWith(">k__BackingField", StringComparison.Ordinal)
+            ? name[..^16] + "_r>k__BackingField"
+            : name;
 
     private static int DecodePackingSize(int code) => code switch
     {
