@@ -1288,6 +1288,7 @@ public sealed partial class HirBuilder
 
     /// <summary>Follows struct fields inward until the accessed bytes line up with one field (or a pair).</summary>
     private static readonly bool NoReplicatedTypes = Environment.GetEnvironmentVariable("REWIND_NO_REPLICATED_TYPES") != null;
+    private static readonly bool NoPointedFields = Environment.GetEnvironmentVariable("REWIND_NO_POINTED_FIELDS") != null;
 
     private static bool IsReplicatedStorage(FieldDef f) =>
         f.Name == "Ptr" && f.DeclaringType is { Name: "NetworkBehaviour", Namespace: "Fusion", DeclaringType: null };
@@ -1889,6 +1890,22 @@ public sealed partial class HirBuilder
                     HExpr scaled = IntValue(StripExtension(a.Index));
                     if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
+                }
+                // A pointer to a struct, and what is read or written is not the whole struct at the start of
+                // one: a field of the struct pointed at ("states[i].lastPerformed" is "*(states + i * 68 + 32)",
+                // four bytes of the 68). Taken as the struct it was a struct where a number is read or stored.
+                if (!NoPointedFields && size > 0 && pointer.ElementType is { IsVoid: false } pointed && pointed is not PrimitiveSig &&
+                    pointed.Definition is { IsValueType: true, IsEnum: false } && _p.Layouts.SizeOf(pointed) is { Known: true, Size: > 0 } whole &&
+                    (a.Index == null || a.Scale == whole.Size))
+                {
+                    long inside = a.Offset % whole.Size;
+                    if (inside < 0) inside += whole.Size;
+                    if (inside != 0 || size != whole.Size)
+                    {
+                        long before = a.Offset - inside;
+                        HExpr start = before == 0 ? p : new HBinary(HBinaryOp.Add, p, new HConst((int)before, _int)) { Type = type };
+                        if (FieldPlace(new HDeref(start) { Type = pointed }, pointed, (int)inside, size) is { } field and not PUnknown) return field;
+                    }
                 }
                 if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
                 TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
