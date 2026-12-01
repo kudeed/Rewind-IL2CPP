@@ -232,8 +232,12 @@ public static class Decompiler
         return s.Length > 120 ? s[..120] : s.Length == 0 ? "_" : s;
     }
 
+    /// <param name="keptIterators">
+    /// Iterators are turned back into "yield return" but for the methods with these metadata tokens, which stay
+    /// the statements that create their state machine, with that class written (see IteratorCheck).
+    /// </param>
     private static CSharpDecompiler NewDecompiler(string assemblyPath, string assemblyDirectory, LanguageVersion language, bool stateMachines, bool iteratorsOnly = false,
-        bool closures = false)
+        bool closures = false, HashSet<int>? keptIterators = null)
     {
         var module = new PEFile(assemblyPath);
         var resolver = new UniversalAssemblyResolver(assemblyPath, false, module.Metadata.DetectTargetFrameworkId());
@@ -256,7 +260,14 @@ public static class Decompiler
             settings.LocalFunctions = false;
             settings.ExpressionTrees = false;
         }
-        return new CSharpDecompiler(module, resolver, settings);
+        var decompiler = new CSharpDecompiler(module, resolver, settings);
+        if (keptIterators != null)
+        {
+            for (int i = 0; i < decompiler.ILTransforms.Count; i++)
+                if (decompiler.ILTransforms[i] is ICSharpCode.Decompiler.IL.ControlFlow.YieldReturnDecompiler yields)
+                    decompiler.ILTransforms[i] = new SelectiveYield(yields, keptIterators);
+        }
+        return decompiler;
     }
 
     /// <summary>Decompiles one rebuilt assembly into one C# file per top-level type.</summary>
@@ -287,7 +298,7 @@ public static class Decompiler
             return;
         }
 
-        int errors = 0, iteratorsKept = 0, closuresKept = 0;
+        int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0;
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -296,8 +307,9 @@ public static class Decompiler
             var thread = new Thread(() =>
             {
                 CSharpDecompiler decompiler;
-                CSharpDecompiler? machines = null, closures = null;
-                bool machinesUsed = false;
+                CSharpDecompiler? machines = null, closures = null, selective = null;
+                var keptIterators = new HashSet<int>();
+                bool machinesUsed = false, selectiveUsed = false;
                 // (What DecompileTypeAsString writes with: the formatting of these settings, which NewDecompiler keeps.)
                 CSharpFormattingOptions format = new DecompilerSettings(options.Language).CSharpFormattingOptions;
                 try
@@ -318,23 +330,49 @@ public static class Decompiler
                         SyntaxTree tree = decompiler.DecompileType(item.Name);
                         // An iterator whose rebuilt "yield return"s could never advance: the type is written with its
                         // state machines as classes instead (see IteratorCheck).
-                        if (!options.StateMachines && !NoIteratorCheck && IteratorCheck.HasStuckIterator(tree))
+                        if (!options.StateMachines && !NoIteratorCheck)
                         {
-                            machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true);
-                            tree = machines.DecompileType(item.Name);
-                            machinesUsed = true;
-                            Interlocked.Increment(ref iteratorsKept);
+                            List<int>? unfit = IteratorCheck.Unfit(tree);
+                            bool inLambda = IteratorCheck.YieldsInAnonymousFunction(tree);
+                            // Those methods alone as state machines, every other iterator as "yield return" still.
+                            if (!NoSelectiveIterators && unfit != null && (unfit.Count != 0 || inLambda))
+                            {
+                                keptIterators.Clear();
+                                keptIterators.UnionWith(unfit);
+                                selective ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, keptIterators: keptIterators);
+                                SyntaxTree chosen = selective.DecompileType(item.Name);
+                                IteratorCheck.RemoveUnusedMachines(chosen);
+                                if (IteratorCheck.Unfit(chosen) is { Count: 0 } && !IteratorCheck.YieldsInAnonymousFunction(chosen))
+                                {
+                                    tree = chosen;
+                                    selectiveUsed = true;
+                                    Interlocked.Add(ref iteratorMethodsKept, unfit.Count);
+                                    if (inLambda) Interlocked.Increment(ref lambdaIteratorsKept);
+                                }
+                            }
+                            // (Not settled that way: the whole type with its state machines as classes.)
+                            if (!selectiveUsed && (unfit == null || unfit.Count != 0 || inLambda))
+                            {
+                                machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true);
+                                tree = machines.DecompileType(item.Name);
+                                machinesUsed = true;
+                                Interlocked.Increment(ref iteratorsKept);
+                            }
                         }
                         // A closure class named and not written: the type with its closures as classes.
                         if (!NoClosureCheck && ClosureCheck.NamesMissingClosure(tree))
                         {
-                            CSharpDecompiler with = machinesUsed
+                            CSharpDecompiler with = selectiveUsed
+                                ? NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: true, keptIterators: keptIterators)
+                                : machinesUsed
                                 ? NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: true)
                                 : closures ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines, closures: true);
                             tree = with.DecompileType(item.Name);
+                            if (selectiveUsed) IteratorCheck.RemoveUnusedMachines(tree);
                             Interlocked.Increment(ref closuresKept);
                         }
                         machinesUsed = false;
+                        selectiveUsed = false;
                         var writer = new StringWriter();
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
                         text = writer.ToString();
@@ -357,6 +395,10 @@ public static class Decompiler
         foreach (Thread t in threads) t.Join();
         if (iteratorsKept != 0)
             log($"note:     {iteratorsKept} types written with their iterators as state machine classes: the C# decompiler's \"yield return\" for them could not advance");
+        if (iteratorMethodsKept != 0)
+            log($"note:     {iteratorMethodsKept} iterators written as the state machine class the compiler made of them: the C# decompiler's 'yield return' for them could not advance, or needed pointers");
+        if (lambdaIteratorsKept != 0)
+            log($"note:     {lambdaIteratorsKept} types have a lambda that creates an iterator's state machine itself (a pasted-in copy of the iterator's first statements); that class is written as well");
         if (closuresKept != 0)
             log($"note:     {closuresKept} types written with their lambdas and local functions as closure classes: a body named a closure class the C# decompiler left out");
         lock (result)
@@ -368,6 +410,8 @@ public static class Decompiler
 
     private static readonly bool NoClosureCheck = Environment.GetEnvironmentVariable("REWIND_NO_CLOSURE_CHECK") != null;
     private static readonly bool NoIteratorCheck = Environment.GetEnvironmentVariable("REWIND_NO_ITERATOR_CHECK") != null;
+    /// <summary>The whole type as state machines where one iterator is not fit, as it was before single methods could be kept.</summary>
+    private static readonly bool NoSelectiveIterators = Environment.GetEnvironmentVariable("REWIND_NO_SELECTIVE_ITERATORS") != null;
 
     private const string FailedMember = "// ILSpy could not decompile this member";
 
