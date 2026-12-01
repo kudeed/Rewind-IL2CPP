@@ -14,6 +14,7 @@ public sealed partial class HirBuilder
             ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
               RecordManagedSingleReferenceStore(store, assignment) ?? RecordManagedClosedFieldStore(store, assignment) ??
               RecordManagedRetainedReferenceStore(store, assignment) : null;
+        _metadataStaticStoreBarrier = RecordMetadataStaticStoreBarrier(store, assignment);
     }
 
     private void PreserveManagedBarrierReturns(Node call, Dictionary<int, Node> projections)
