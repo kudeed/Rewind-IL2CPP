@@ -589,12 +589,15 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     /// A value that is the same wherever in the block it is computed, as long as the variables it names are not
     /// assigned in between: constants, variables nothing points to, and parts of them.
     /// </summary>
+    private static readonly bool NoStableThis = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_STABLE_THIS") != null;
+
     private static bool Stable(HExpr? e) => e switch
     {
         null => true,
         HConst => true,
         HLocal l => !l.Variable.AddressTaken,
-        HArg a => a.Index >= 0 && a.Type is not (ByRefSig or PointerSig),
+        // ("this" of a class is the same object all through the method; of a struct it is a place that may be written.)
+        HArg a => (a.Index >= 0 || (!NoStableThis && a.Type is { IsValueType: false })) && a.Type is not (ByRefSig or PointerSig),
         HField { Object: { } o } f => o.Type is { IsValueType: true } and not (ByRefSig or PointerSig) && !f.Field.IsStatic && Stable(o),
         HUnary u => Stable(u.Operand),
         HBinary b => HirBuilder.IsPure(b) && Stable(b.Left) && Stable(b.Right),
