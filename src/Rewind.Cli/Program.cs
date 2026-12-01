@@ -215,7 +215,10 @@ internal static class Program
         string outDir = Path.GetFullPath(o.OutDir ?? "rewind-out");
 
         Rewind.Analysis.ProgramAnalysis? program = null;
-        if (image.Arch is CpuArch.X64 or CpuArch.Arm64)
+        // x64 code is read as Windows code (its calling convention, its exception tables): x64 code built for
+        // another system passes arguments in other registers, and read that way every call would be wrong.
+        bool otherX64 = image.Arch == CpuArch.X64 && image.Format != ImageFormat.PE;
+        if (image.Arch is CpuArch.X64 or CpuArch.Arm64 && !otherX64)
         {
             IEnumerable<string> files = o.Signatures == null
                 ? Rewind.Analysis.Runtime.HelperDiscovery.DefaultSignatureFiles()
@@ -231,8 +234,11 @@ internal static class Program
         }
         else
         {
-            Console.WriteLine($"note:     method bodies are recovered for x64 and ARM64 code only so far; this {image.Arch} build gets complete " +
-                              "types and signatures, with placeholder bodies.");
+            Console.WriteLine(otherX64
+                ? "note:     x64 method bodies are recovered for Windows builds only so far (x64 code for other systems passes arguments " +
+                  "differently); this build gets complete types and signatures, with placeholder bodies."
+                : $"note:     method bodies are recovered for x64 and ARM64 code only so far; this {image.Arch} build gets complete " +
+                  "types and signatures, with placeholder bodies.");
         }
 
         var options = new DecompileOptions
