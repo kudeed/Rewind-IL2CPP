@@ -36,6 +36,8 @@ public sealed partial class HirBuilder
     private readonly Dictionary<Node, List<TypeSig>> _castTypes = [];
     /// <summary>Where each object's class checks are (CastFact's At and From): a check holds only past its place.</summary>
     private readonly Dictionary<Node, List<(Block At, Node? From, IReadOnlyList<Node>? Over)>> _castPlaces = [];
+    /// <summary>The class each of those checks is of, in the same order (null where it is not known).</summary>
+    private readonly Dictionary<Node, List<TypeSig?>> _castPlaceTypes = [];
     /// <summary>CastHoldsAtStart's answers, per object and block.</summary>
     private readonly Dictionary<(Node, Block), bool> _castAtStart = [];
     /// <summary>The node ProcessBlock is building: where in _block a use is.</summary>
@@ -618,11 +620,51 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>A class check found while building (an unboxing's): it holds from node on.</summary>
-    private void AddCastPlace(Node obj, Block at, Node? from, IReadOnlyList<Node>? over = null)
+    private void AddCastPlace(Node obj, Block at, Node? from, IReadOnlyList<Node>? over = null, TypeSig? type = null)
     {
         if (!_castPlaces.TryGetValue(obj, out List<(Block At, Node? From, IReadOnlyList<Node>? Over)>? places)) _castPlaces[obj] = places = [];
         places.Add((at, from, over));
+        if (!_castPlaceTypes.TryGetValue(obj, out List<TypeSig?>? types)) _castPlaceTypes[obj] = types = [];
+        types.Add(type);
         foreach (var key in _castAtStart.Keys.Where(k => ReferenceEquals(k.Item1, obj)).ToList()) _castAtStart.Remove(key);
+    }
+
+    /// <summary>
+    /// The class obj is checked as on the way to block, where it is checked as several classes on different ways
+    /// ("if (o is int) (int)o ... if (o is float) (float)o ... (Weekday)o"): the class of the checks in block itself
+    /// or in a block every way to it passes, if they all say the same one. Null if none does, or they differ.
+    /// </summary>
+    private TypeSig? CheckedClassOnWay(Node obj, Block block)
+    {
+        if (_cfg == null || !_cfg.IsReachable(block)) return null;
+        if (!_castPlaces.TryGetValue(obj, out List<(Block At, Node? From, IReadOnlyList<Node>? Over)>? places) ||
+            !_castPlaceTypes.TryGetValue(obj, out List<TypeSig?>? types)) return null;
+        TypeSig? found = null;
+        for (int i = 0; i < places.Count && i < types.Count; i++)
+        {
+            Block at = places[i].At;
+            if (!ReferenceEquals(at, block) && !(_cfg.IsReachable(at) && _cfg.Dominates(at, block))) continue;
+            if (types[i] is not { } type) return null;
+            if (found != null && !ReferenceEquals(found, type) && !found.Equals(type)) return null;
+            found = type;
+        }
+        return found;
+    }
+
+    /// <summary>The type a test on every way to block has told obj to be an instance of (TestedType, for any block).</summary>
+    private TypeSig? TestedTypeAt(Node obj, Block block)
+    {
+        if (_cfg == null) return null;
+        int guard = 0;
+        for (Block? b = block; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
+        {
+            if (_typeFacts.TryGetValue(b, out List<(Node Object, TypeSig Type)>? facts))
+                foreach (var (o, t) in facts)
+                    if (ReferenceEquals(o, obj) || SameCaught(o, obj))
+                        return t;
+            if (ReferenceEquals(_cfg.ImmediateDominator(b), b)) break;
+        }
+        return null;
     }
 
     private TypeSig? TestedType(Node obj)
@@ -933,7 +975,7 @@ public sealed partial class HirBuilder
             if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
             if (!_castTypes.TryGetValue(cast.Object, out List<TypeSig>? list)) _castTypes[cast.Object] = list = [];
             if (!list.Contains(type)) list.Add(type);
-            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over);
+            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over, type);
         }
 
         BindParameters();
