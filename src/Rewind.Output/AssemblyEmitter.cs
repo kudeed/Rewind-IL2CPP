@@ -96,6 +96,22 @@ public sealed class AssemblyEmitter
         {
             var name = new AssemblyNameDefinition(asm.Name, asm.Version);
             if (!string.IsNullOrEmpty(asm.Culture) && asm.Culture != "neutral") name.Culture = asm.Culture;
+            // The assembly's public key, where the metadata kept it whole and it is the one the kept token was made
+            // of: the rebuilt assembly then has the name the original had ("mscorlib, Version=4.0.0.0,
+            // PublicKeyToken=b77a5c561934e089"), and what refers to it by that name finds either. (It is not
+            // signed: nobody but the key's owner can do that.)
+            if (!NoKeys && asm.PublicKey.Length != 0 && asm.PublicKeyToken != 0)
+            {
+                name.HashAlgorithm = AssemblyHashAlgorithm.SHA1;
+                name.PublicKey = asm.PublicKey;
+                byte[] token = BitConverter.GetBytes(asm.PublicKeyToken);
+                if (!name.PublicKeyToken.AsSpan().SequenceEqual(token))
+                {
+                    name.PublicKey = [];
+                    name.PublicKeyToken = [];
+                    name.HasPublicKey = false;
+                }
+            }
             var parameters = new ModuleParameters
             {
                 Kind = ModuleKind.Dll,
@@ -109,9 +125,9 @@ public sealed class AssemblyEmitter
         }
 
         // Declare references up front so the core library reference resolves to the mscorlib we emit. A reference
-        // names the assembly as it is rebuilt: the metadata keeps an assembly's public key token but not its key,
-        // so a rebuilt assembly has none, and a reference with the original token would be another identity -
-        // one the types imported from that assembly (which name the rebuilt one) do not use.
+        // names the assembly as it is rebuilt, public key token included where the rebuilt one has its key: a
+        // reference with a token the rebuilt assembly lacks would be another identity - one the types imported
+        // from that assembly (which name the rebuilt one) do not use.
         foreach (AssemblyModel asm in _model.Assemblies)
         {
             ModuleDefinition module = _assemblies[asm].MainModule;
@@ -119,10 +135,14 @@ public sealed class AssemblyEmitter
             {
                 if (reference == asm) continue;
                 AssemblyNameDefinition rebuilt = _assemblies[reference].Name;
-                module.AssemblyReferences.Add(new AssemblyNameReference(rebuilt.Name, rebuilt.Version) { Culture = rebuilt.Culture });
+                var named = new AssemblyNameReference(rebuilt.Name, rebuilt.Version) { Culture = rebuilt.Culture };
+                if (rebuilt.HasPublicKey) named.PublicKeyToken = (byte[])rebuilt.PublicKeyToken.Clone();
+                module.AssemblyReferences.Add(named);
             }
         }
     }
+
+    private static readonly bool NoKeys = Environment.GetEnvironmentVariable("REWIND_NO_ASSEMBLY_KEYS") != null;
 
     private void CreateTypeShells()
     {

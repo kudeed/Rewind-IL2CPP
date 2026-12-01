@@ -143,6 +143,7 @@ public sealed class Il2CppModel
                 asm.Version = new Version(Clamp(a.Major), Clamp(a.Minor), Clamp(a.Build), Clamp(a.Revision));
                 asm.Culture = md.GetString(a.CultureIndex);
                 asm.PublicKeyToken = a.PublicKeyToken;
+                asm.PublicKey = md.GetPublicKey(a.PublicKeyIndex);
                 asm.Flags = a.Flags;
                 asm.HashAlg = a.HashAlg;
                 asm.Token = a.Token;
