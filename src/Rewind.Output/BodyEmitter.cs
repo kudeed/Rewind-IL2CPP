@@ -1231,6 +1231,19 @@ public sealed class BodyEmitter
                     Value(t.Operand!);
                     _il.Emit(OpCodes.Unbox_Any, type);
                     return;
+                case HTypeOp.RuntimeIsInst:
+                    // An effectful type test is emitted exactly once. Open/value targets need a
+                    // separate stack contract; do not silently append unbox.any (a second type test
+                    // for a reference T) or manufacture an argument domain from finite AOT records.
+                    if (t.Operand == null || t.Target.ContainsGenericParameter ||
+                        t.Target is not (PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } or
+                            TypeDefSig { IsValueType: false, Definition.IsGenericDefinition: false } or
+                            GenericInstSig { IsValueType: false } or SzArraySig or ArraySig) ||
+                        Own(t.Operand.Type) != null)
+                        throw new CannotEmit("runtime isinst needs a proven reference stack contract");
+                    Value(t.Operand);
+                    _il.Emit(OpCodes.Isinst, type);
+                    return;
                 case HTypeOp.IsInst:
                     Value(t.Operand!);
                     if (Own(t.Operand!.Type) is { } tested) _il.Emit(OpCodes.Box, Ref(tested));

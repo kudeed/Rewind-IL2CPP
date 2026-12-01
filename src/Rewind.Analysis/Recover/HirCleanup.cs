@@ -12,6 +12,17 @@ public static class HirCleanup
     /// <summary>True when two expressions without side effects are written the same way.</summary>
     internal static bool Same(HExpr? a, HExpr? b)
     {
+        // Structural identity cannot make a second runtime query redundant, even when both
+        // conditions happen to share the same HIR node. Keep the existing pure IsInst path.
+        bool effects = false;
+        FinallyFolding.Visit(a, e => effects |= e is HTypeExpr { Op: HTypeOp.RuntimeIsInst });
+        if (!ReferenceEquals(a, b))
+            FinallyFolding.Visit(b, e => effects |= e is HTypeExpr { Op: HTypeOp.RuntimeIsInst });
+        return !effects && SameCore(a, b);
+    }
+
+    private static bool SameCore(HExpr? a, HExpr? b)
+    {
         if (ReferenceEquals(a, b)) return true;
         if (a == null || b == null || a.GetType() != b.GetType()) return false;
         switch (a)
@@ -19,16 +30,16 @@ public static class HirCleanup
             case HConst x: return Equals(x.Value, ((HConst)b).Value);
             case HLocal x: return ReferenceEquals(x.Variable, ((HLocal)b).Variable);
             case HArg x: return x.Index == ((HArg)b).Index;
-            case HField x: return ReferenceEquals(x.Field, ((HField)b).Field) && Same(x.Object, ((HField)b).Object);
-            case HArrayLength x: return Same(x.Array, ((HArrayLength)b).Array);
-            case HElement x: return Same(x.Array, ((HElement)b).Array) && Same(x.Index, ((HElement)b).Index);
-            case HUnary x: return x.Op == ((HUnary)b).Op && Same(x.Operand, ((HUnary)b).Operand);
-            case HBinary x: return x.Op == ((HBinary)b).Op && Same(x.Left, ((HBinary)b).Left) && Same(x.Right, ((HBinary)b).Right);
-            case HCompare x: return x.Op == ((HCompare)b).Op && Same(x.Left, ((HCompare)b).Left) && Same(x.Right, ((HCompare)b).Right);
-            case HConv x: return x.Kind == ((HConv)b).Kind && Same(x.Operand, ((HConv)b).Operand);
-            case HTypeExpr x: return x.Op != HTypeOp.Allocate && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && Same(x.Operand, ((HTypeExpr)b).Operand);
-            case HDeref x: return Same(x.Pointer, ((HDeref)b).Pointer);
-            case HAddressOf x: return Same(x.Target, ((HAddressOf)b).Target);
+            case HField x: return ReferenceEquals(x.Field, ((HField)b).Field) && SameCore(x.Object, ((HField)b).Object);
+            case HArrayLength x: return SameCore(x.Array, ((HArrayLength)b).Array);
+            case HElement x: return SameCore(x.Array, ((HElement)b).Array) && SameCore(x.Index, ((HElement)b).Index);
+            case HUnary x: return x.Op == ((HUnary)b).Op && SameCore(x.Operand, ((HUnary)b).Operand);
+            case HBinary x: return x.Op == ((HBinary)b).Op && SameCore(x.Left, ((HBinary)b).Left) && SameCore(x.Right, ((HBinary)b).Right);
+            case HCompare x: return x.Op == ((HCompare)b).Op && SameCore(x.Left, ((HCompare)b).Left) && SameCore(x.Right, ((HCompare)b).Right);
+            case HConv x: return x.Kind == ((HConv)b).Kind && SameCore(x.Operand, ((HConv)b).Operand);
+            case HTypeExpr x: return x.Op != HTypeOp.Allocate && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && SameCore(x.Operand, ((HTypeExpr)b).Operand);
+            case HDeref x: return SameCore(x.Pointer, ((HDeref)b).Pointer);
+            case HAddressOf x: return SameCore(x.Target, ((HAddressOf)b).Target);
             default: return false; // calls and allocations are never "the same"
         }
     }

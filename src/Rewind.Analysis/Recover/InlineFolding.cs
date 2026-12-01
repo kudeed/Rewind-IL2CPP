@@ -1065,7 +1065,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     {
         bool found = false;
         FinallyFolding.Visit(e, x => found |= x is HCall or HOpaque or HCachedDelegate || x is HNewObject { Constructor.DeclaringType.IsValueType: false } or HNewArray ||
-                                        x is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box });
+                                        x is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.RuntimeIsInst });
         return found;
     }
 

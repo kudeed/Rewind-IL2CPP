@@ -1307,6 +1307,8 @@ public sealed partial class HirBuilder
         HCompare c => IsPure(c.Left) && IsPure(c.Right),
         HConv c => c.Kind < HConvKind.OvfI1 && IsPure(c.Operand),
         HSelect s => IsPure(s.Condition) && IsPure(s.WhenTrue) && IsPure(s.WhenFalse),
+        // RuntimeIsInst deliberately falls through to false: querying the runtime is an effect,
+        // even when the source is a plain local and nobody consumes the returned reference.
         HTypeExpr t => t.Op is HTypeOp.IsInst or HTypeOp.Default or HTypeOp.SizeOf or HTypeOp.TypeToken && (t.Operand == null || IsPure(t.Operand)),
         HOpaque o => o.Text is "undefined" or "frame" && o.Operands.All(IsPure),
         // The same bits read as another type (BitsOfValue, ValueFromBits): a way of writing a value, not an action.

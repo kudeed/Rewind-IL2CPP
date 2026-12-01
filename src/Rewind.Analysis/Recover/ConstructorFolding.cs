@@ -762,7 +762,7 @@ internal static partial class ConstructorFolding
         HBinary b => ReadsMemory(b.Left) || ReadsMemory(b.Right),
         HCompare c => ReadsMemory(c.Left) || ReadsMemory(c.Right),
         HConv c => ReadsMemory(c.Operand),
-        HTypeExpr t => ReadsMemory(t.Operand),
+        HTypeExpr t => t.Op == HTypeOp.RuntimeIsInst || ReadsMemory(t.Operand),
         HSelect s => ReadsMemory(s.Condition) || ReadsMemory(s.WhenTrue) || ReadsMemory(s.WhenFalse),
         _ => false,
     };

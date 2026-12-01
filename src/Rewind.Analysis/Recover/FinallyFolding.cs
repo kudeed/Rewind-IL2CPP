@@ -190,7 +190,7 @@ internal static class FinallyFolding
         {
             if (s is not (HAssign or HJump or HBranch or HSwitch)) return false;
             Visit(s, e => calls |= e is HCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
-                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny });
+                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny or HTypeOp.RuntimeIsInst });
         }
         return !calls && block.Statements.Count != 0;
     }

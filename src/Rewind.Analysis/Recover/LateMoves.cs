@@ -74,7 +74,7 @@ internal static class LateMoves
     {
         bool quiet = true;
         FinallyFolding.Visit(s, e => quiet &= e is HLocal or HArg or HConst or HField or HElement or HArrayLength or HAddressOf or HUnary or HBinary or
-            HCompare or HConv or HSelect or HTypeExpr);
+            HCompare or HConv or HSelect || e is HTypeExpr { Op: not HTypeOp.RuntimeIsInst });
         return quiet;
     }
 

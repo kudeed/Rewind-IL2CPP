@@ -130,7 +130,7 @@ internal static class FreshStructNullInitialization
                     case HBinary x: return Safe(x.Left) && Safe(x.Right);
                     case HCompare x: return Safe(x.Left) && Safe(x.Right);
                     case HConv x: return x.Type is not (ByRefSig or PointerSig) && Safe(x.Operand);
-                    case HTypeExpr x: return x.Type is not (ByRefSig or PointerSig) && Safe(x.Operand);
+                    case HTypeExpr x: return x.Op != HTypeOp.RuntimeIsInst && x.Type is not (ByRefSig or PointerSig) && Safe(x.Operand);
                     case HSelect x: return Safe(x.Condition) && Safe(x.WhenTrue) && Safe(x.WhenFalse);
                     case HCall call:
                         if (Mentions(call.This, variable) &&

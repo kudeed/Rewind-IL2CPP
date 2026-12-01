@@ -68,14 +68,15 @@ internal static class ManagedIsInstConsumerSmoke
         No(ManagedClassIsInstProof.Create(target, Argument(), caller, otherRoot, fixture.Signatures) != null,
             "a same-named non-corlib root is not the native defaults.object_class");
 
-        var cases = new List<(string Name, bool Producer, string Mode, TypeDef Target)>();
+        var cases = new List<(string Name, bool Producer, string Mode, TypeDef Target, bool RuntimeEffects)>();
         foreach (TypeDef t in new[] { fixture.Target, fixture.Derived })
         foreach (bool producer in new[] { false, true })
+        foreach (bool runtimeEffects in new[] { false, true })
         foreach (string mode in new[] { "return", "equal-null", "not-null", "unused" })
         {
             string name = "Case" + cases.Count;
-            fixture.Emit(name, t.Sig, producer, mode);
-            cases.Add((name, producer, mode, t));
+            fixture.Emit(name, t.Sig, producer, mode, runtimeEffects);
+            cases.Add((name, producer, mode, t, runtimeEffects));
         }
         using var bytes = new MemoryStream();
         fixture.Assembly.Write(bytes); bytes.Position = 0;
@@ -230,7 +231,7 @@ internal static class ManagedIsInstConsumerSmoke
             DeclaringType = _hostModel, Name = name, Flags = MethodDef.Static | 6, ReturnType = result ?? ObjectType,
             Parameters = [new ParamDef { Name = "input", Type = parameter }],
         };
-        internal void Emit(string name, TypeSig target, bool producer, string mode)
+        internal void Emit(string name, TypeSig target, bool producer, string mode, bool runtimeEffects = false)
         {
             bool boolean = mode is "equal-null" or "not-null";
             MethodDef model = Caller(name, ObjectType, boolean ? _bool : ObjectType);
@@ -240,6 +241,8 @@ internal static class ManagedIsInstConsumerSmoke
             HExpr input = producer ? new HCall { Method = Producer, Type = ObjectType } : new HArg(0) { Type = ObjectType };
             HTypeExpr test = ManagedClassIsInstProof.Create(target, input, model, ObjectRoot, Signatures)
                 ?? throw new InvalidOperationException("positive consumer fixture rejected");
+            // This exercises HIR effect retention and actual CIL emission, not a COM/runtime contract proof.
+            if (runtimeEffects) test.Op = HTypeOp.RuntimeIsInst;
             var block = new HBlock { Id = 0 };
             var hir = new HMethod { Method = model, Blocks = [block] };
             HLocal result = ManagedClassIsInstProof.Capture(hir, block, test, 0x100);
@@ -259,7 +262,7 @@ internal static class ManagedIsInstConsumerSmoke
             Check(error == null, "production emitter rejected class IsInst: " + error);
             var instructions = method.Body.Instructions;
             Check(instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any)), "class test must not box/unbox the return");
-            if (mode != "unused") Check(instructions.Count(i => i.OpCode.Code == Code.Isinst) == 1, "one actual Isinst operation");
+            if (mode != "unused" || runtimeEffects) Check(instructions.Count(i => i.OpCode.Code == Code.Isinst) == 1, "one actual Isinst operation, including unused effectful results");
             Check(instructions.Count(i => i.Operand is MethodReference m && m.Name == "Produce") == (producer ? 1 : 0), "one actual producer call");
         }
         private static Il2CppModel EmptyModel()

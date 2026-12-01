@@ -168,6 +168,11 @@ public enum HTypeOp
     Allocate,
     /// <summary>"stackalloc T[n]": n elements on the stack (the operand), zeroed; the value is a T*.</summary>
     StackAlloc,
+    /// <summary>
+    /// The full runtime isinst operation, including possible COM query/cache/release and exception effects.
+    /// Its value is captured at the original call site. Unlike IsInst, its evaluation is never assumed pure.
+    /// </summary>
+    RuntimeIsInst,
 }
 
 /// <summary>Operations parameterized by a type: box, unbox.any, isinst, castclass, default(T), sizeof, typeof.</summary>
@@ -534,6 +539,7 @@ public static class HirPrinter
                     HTypeOp.Box => $"box<{t.Target.ShortName}>({Print(t.Operand!, m)})",
                     HTypeOp.UnboxAny => $"unbox<{t.Target.ShortName}>({Print(t.Operand!, m)})",
                     HTypeOp.IsInst => $"({Print(t.Operand!, m)} as {t.Target.ShortName})",
+                    HTypeOp.RuntimeIsInst => $"runtime_isinst<{t.Target.ShortName}>({Print(t.Operand!, m)})",
                     HTypeOp.CastClass => $"(({t.Target.ShortName}){Print(t.Operand!, m)})",
                     HTypeOp.Default => $"default({t.Target.ShortName})",
                     HTypeOp.SizeOf => $"sizeof({t.Target.ShortName})",
