@@ -17,6 +17,7 @@ namespace Rewind.Analysis.Recover;
 internal static class ConstantTyping
 {
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_CONSTANT_TYPING") != null;
+    private static readonly bool NoNullOperands = Environment.GetEnvironmentVariable("REWIND_NO_NULL_OPERANDS") != null;
 
     public static void Run(HMethod method, ProgramAnalysis program)
     {
@@ -165,7 +166,13 @@ internal static class ConstantTyping
                 case HDeref d: Walk(d.Pointer); return;
                 case HUnary u: Walk(u.Operand); return;
                 case HConv c: Walk(c.Operand); return;
-                case HTypeExpr t: Walk(t.Operand); return;
+                case HTypeExpr t:
+                    Walk(t.Operand);
+                    // "no object" tested or cast as an object is null, not the number zero ("0L is int[]" is not IL:
+                    // a type test takes an object).
+                    if (!NoNullOperands && t.Op is HTypeOp.IsInst or HTypeOp.CastClass or HTypeOp.UnboxAny && t.Operand is HConst { Value: 0 or 0L })
+                        t.Operand = new HConst(null, program.Model.Sigs.Primitive(Il2CppTypeEnum.Object));
+                    return;
                 case HNewArray na: Walk(na.Length); return;
                 case HCachedDelegate cached: Walk(cached.Creation); return;
                 case HOpaque o:
