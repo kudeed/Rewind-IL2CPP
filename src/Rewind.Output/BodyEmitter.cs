@@ -645,6 +645,11 @@ public sealed class BodyEmitter
                 else _il.Emit(OpCodes.Ldnull);
                 return;
             }
+            // A class that cannot be named from here - a generic class as it is declared ("List<T>" with its own
+            // T, the class of a method called without its type arguments known): any object. (Its T belongs to
+            // another assembly's declaration; an assembly that names it cannot be written.)
+            if (!OpenOnlyIn(wanted, _method) || (wanted is not GenericInstSig && wanted.Definition is { GenericParameters.Length: > 0 }))
+                wanted = _model.Sigs.Primitive(Il2CppTypeEnum.Object);
             if (e is HOpaque placeholder)
             {
                 var opaque = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);

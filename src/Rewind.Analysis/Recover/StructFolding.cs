@@ -728,7 +728,11 @@ internal static class StructFolding
             // The struct cleared whole right before the run ("v = default; v.y = t"): the fields the run leaves out
             // are the zeros of that. (The compiler clears a struct once and stores only what is not zero, where the
             // source made it in one go - "new Vector3(0, t, 0)" - as the argument of something it then pasted in.)
-            if (!NoClearedFirst && shared == null && seen.Count < owner.Fields.Count(f => !f.IsStatic))
+            // (Not for a struct of a generic class: its fields are declared with the class's own type parameters,
+            // which only the class itself can name - a zero "of type T" written into another assembly's code is
+            // nothing that assembly can be written with.)
+            if (!NoClearedFirst && shared == null && seen.Count < owner.Fields.Count(f => !f.IsStatic) &&
+                owner.GenericParameters.Length == 0 && place.Type is not GenericInstSig)
             {
                 int clearedAt = -1;
                 for (int d = i - 1; d >= 0 && i - d <= 8; d--)
