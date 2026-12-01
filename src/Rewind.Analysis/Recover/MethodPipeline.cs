@@ -1337,6 +1337,7 @@ public sealed class MethodPipeline
     /// registers this method has no parameter for.
     /// </summary>
     private static readonly bool NoSavedLeftovers = Environment.GetEnvironmentVariable("REWIND_NO_SAVED_LEFTOVERS") != null;
+    private static readonly bool NoPairSecondRegister = Environment.GetEnvironmentVariable("REWIND_NO_PAIR_SECOND_REGISTER") != null;
 
     private static Func<Node, bool> Leftovers(Function fn, MethodAbi abi)
     {
@@ -1368,7 +1369,13 @@ public sealed class MethodPipeline
         {
             var taken = new HashSet<int>();
             foreach (AbiParam p in abi.Params)
-                if (p.Pass != PassKind.Float && regs.IntRegisterOf(p.Position) is int r and >= 0) taken.Add(r);
+                if (p.Pass is not (PassKind.Float or PassKind.FloatAggregate) && regs.IntRegisterOf(p.Position) is int r and >= 0)
+                {
+                    taken.Add(r);
+                    // (A struct in two registers takes the next one too. Counted as a leftover, the second half
+                    // of a decimal handed on to another call was passed as zero.)
+                    if (p.Pass == PassKind.IntegerPair && !NoPairSecondRegister) taken.Add(r + 1);
+                }
             for (int position = 0; position < regs.IntArgs.Length; position++)
                 if (!taken.Contains(position)) Add(regs.IntArgs[position]);
         }
