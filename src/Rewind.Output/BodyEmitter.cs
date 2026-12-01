@@ -1093,6 +1093,14 @@ public sealed class BodyEmitter
             _il.Emit(direct ? OpCodes.Call : OpCodes.Callvirt, target);
         }
 
+        /// <summary>Pushes what a type test or an unboxing works on: an object - a number used as one is said to be one.</summary>
+        private void ObjectOperand(HExpr operand)
+        {
+            TypeSig anyObject = _model.Sigs.Primitive(Il2CppTypeEnum.Object);
+            if (NumberForReference(operand, anyObject)) ReferenceOf(operand, anyObject);
+            else Value(operand);
+        }
+
         private void TypeOperation(HTypeExpr t)
         {
             TypeReference type = Ref(t.Target);
@@ -1103,17 +1111,23 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Box, type);
                     return;
                 case HTypeOp.UnboxAny:
-                    Value(t.Operand!);
+                    ObjectOperand(t.Operand!);
                     _il.Emit(OpCodes.Unbox_Any, type);
                     return;
                 case HTypeOp.IsInst:
-                    Value(t.Operand!);
+                    ObjectOperand(t.Operand!);
                     if (Own(t.Operand!.Type) is { } tested) _il.Emit(OpCodes.Box, Ref(tested));
                     _il.Emit(OpCodes.Isinst, type);
                     // "x as T": the object, or null, as a T.
                     if (Own(t.Target) != null) _il.Emit(OpCodes.Unbox_Any, type);
                     return;
                 case HTypeOp.CastClass:
+                    // (A number cast to a class: the number used as an object of that class - see ReferenceOf.)
+                    if (NumberForReference(t.Operand!, t.Target))
+                    {
+                        ReferenceOf(t.Operand!, t.Target);
+                        return;
+                    }
                     Value(t.Operand!);
                     if (Own(t.Operand!.Type) is { } cast) _il.Emit(OpCodes.Box, Ref(cast));
                     // "(T)x" is a cast where T is a class and an unboxing where it is not: one instruction says both.
