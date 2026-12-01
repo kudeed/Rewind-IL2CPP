@@ -178,8 +178,8 @@ internal static class MetadataStaticStoreBarrierProof
             {
                 TypeSig owner = call.DeclaringType ?? call.Method.DeclaringType.Sig;
                 if (!ParametricReferenceFieldLayout.OwnerSignature(owner) ||
-                    !ReferenceEquals(owner.Definition, call.Method.DeclaringType) ||
-                    owner.Definition.GenericParameters.Length != 0 && owner is not GenericInstSig ||
+                    owner.Definition is not { } definition || !ReferenceEquals(definition, call.Method.DeclaringType) ||
+                    definition.GenericParameters.Length != 0 && owner is not GenericInstSig ||
                     call.Arguments.Length != call.Method.Parameters.Length ||
                     call.MethodArguments.Length != call.Method.GenericParameters.Length ||
                     call.MethodArguments.Any(a => !ParametricReferenceFieldLayout.Signature(a)) ||

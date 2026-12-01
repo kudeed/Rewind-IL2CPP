@@ -14,7 +14,7 @@ public sealed partial class HirBuilder
 
     private MetadataStaticStoreBarrierProof.Witness? RecordMetadataStaticStoreBarrier(Node store, HAssign assignment)
     {
-        if (_ptr != 8 || _m.Image.Arch != CpuArch.Arm64 ||
+        if (_ptr != 8 || _m.Image.Arch != CpuArch.Arm64 || _m.Image.Os != TargetOs.Android ||
             _cur.Statements.Count == 0 || !ReferenceEquals(_cur.Statements[^1], assignment) ||
             assignment.Target is not HField { Object: null } || store.In.Length != 2 ||
             CaptureMetadataStaticPath(store.In[0]) is not { } path ||
@@ -26,6 +26,7 @@ public sealed partial class HirBuilder
     private bool CanElideMetadataStaticStoreBarrier(Node call, Node? address, bool managedVoid)
     {
         if (_metadataStaticStoreBarrier is not { } proof || _ptr != 8 || _m.Image.Arch != CpuArch.Arm64 ||
+            _m.Image.Os != TargetOs.Android ||
             !MetadataStaticSource(proof.Store, proof.Assignment, out HExpr? value, out MethodAbi? abi) ||
             !ManagedRetainedReferenceStoreBarrierProof.SameExpression(proof.ValueBinding, value!) ||
             !ReferenceEquals(proof.SourceCallAbi, abi)) return false;
