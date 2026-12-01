@@ -76,6 +76,40 @@ internal static class InterfaceTypeTestSmoke
         f.Interface.Flags = flags;
         Yes(ManagedClassIsInstProof.Create(f.Target.Sig, Arg(f.ObjectType), f.Caller("old", f.ObjectType), f.ObjectRoot, f.Signatures) != null, "old class target still accepts unknown reference source");
 
+        // Open method-generic targets are accepted only when every compiled AOT
+        // instantiation proves a class. A reference-type constraint alone also
+        // permits interfaces and must retain the native helper.
+        var genericTarget = f.GenericClassCaller("genericClassTarget");
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Target.Sig], Address = 0x1000 }];
+        Yes(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "AOT method instantiations prove open generic class target");
+        GenericParam callerClassParameter = f.Generic.GenericParameters[0];
+        callerClassParameter.Constraints = [f.Target.Sig];
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Signatures.GenericParam(callerClassParameter)], Address = 0x1000 }];
+        Yes(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "open caller type argument with class-base constraint proves class");
+        callerClassParameter.Constraints = [];
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Interface.Sig], Address = 0x1000 }];
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "AOT interface instantiation retains native interface query");
+        var referenceOnly = new GenericParam { Index = 90, Name = "R", Position = 0,
+            Flags = GenericParam.ReferenceTypeConstraint, OwnerType = f.Generic, IsMethodParameter = false };
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Signatures.GenericParam(referenceOnly)], Address = 0x1000 }];
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "reference-only open AOT argument may be an interface");
+        f.Model.MethodInsts = [new MethodInst { Method = genericTarget.Method,
+            MethodArguments = [f.Target.Sig], Address = 0x1000 },
+            new MethodInst { Method = genericTarget.Method, MethodArguments = [f.Interface.Sig], Address = 0x2000 }];
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "all AOT instantiations must be class-safe");
+        f.Model.MethodInsts = [];
+        No(ManagedClassIsInstProof.Create(genericTarget.Target, Arg(f.Interface.Sig), genericTarget.Method,
+            f.ObjectRoot, f.Signatures, f.Model) != null, "missing AOT instantiation evidence remains opaque");
+
         var cases = new List<(string Name, string Kind, bool Producer, string Mode)>();
         foreach (string kind in new[] { "sealed", "other", "string", "array", "box", "null", "fresh" })
         foreach (bool producer in kind is "null" or "fresh" ? new[] { false } : new[] { false, true })
@@ -253,6 +287,16 @@ internal static class InterfaceTypeTestSmoke
             il.Emit(OpCodes.Ldsfld, trace); il.Emit(OpCodes.Ldc_I4, 10); il.Emit(OpCodes.Mul);
             il.Emit(OpCodes.Ldc_I4, digit); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stsfld, trace);
         }
+        internal (MethodDef Method, TypeSig Target) GenericClassCaller(string name)
+        {
+            MethodDef method = Caller(name, Interface.Sig);
+            var parameter = new GenericParam { Index = 89, Name = "T", Position = 0,
+                Flags = GenericParam.ReferenceTypeConstraint, IsMethodParameter = true,
+                OwnerMethod = method, Constraints = [Interface.Sig] };
+            method.GenericParameters = [parameter];
+            return (method, Signatures.GenericParam(parameter));
+        }
+
         internal MethodDef Caller(string name, TypeSig parameter, TypeSig? result = null) => new()
         {
             DeclaringType = _hostModel, Name = name, Flags = MethodDef.Static | 6, ReturnType = result ?? ObjectType,
