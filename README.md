@@ -247,7 +247,10 @@ versions it made next to no difference (8 methods at most).
 
 The 6000.3.12f1 test project was also built for Android (ARM64, Release) and decompiled from its APK with the
 library `unity-6000.3.12f1-android-arm64.sig`. That library was made from this same build's symbols, so these
-numbers don't say how well it recognizes the runtime of other Android builds.
+numbers don't say how well it recognizes the runtime of other Android builds. A second Android library, for
+6000.1.17f1, was made the same way from that version's builds of the project (Release and Master). Each of the
+two libraries, applied to the other version's build, made no wrong identification; it recognized 147 of 184 and
+149 of 185 functions there.
 
 | What was checked | Android ARM64 | The same project for Windows x64 |
 | --- | --- | --- |
@@ -261,8 +264,8 @@ to nothing of their own (so nothing tells which method they copy), and calls who
 because the method never reads it.
 
 A real game shows what happens without a library that fits. An Android ARM64 game, decompiled with its
-developer's permission and called "Generic Game" here, was built with a Unity version Rewind has no Android
-library for. The 6000.3.12f1 library recognized most of its runtime, but not two functions that nearly every
+developer's permission and called "Generic Game" here, was built with a Unity version Rewind had no Android
+library for when this was measured. The 6000.3.12f1 library recognized most of its runtime, but not two functions that nearly every
 method calls: the one a failed bounds check calls, and the metadata initializer. With those two unknown, 140,699
 of the 162,306 bodies in the game's own assembly came out complete (86.7%). Rewind now finds both by the way the
 game's code uses them, and 154,977 are complete (95.5%). On the test builds, where a library names these
@@ -287,7 +290,7 @@ calls to runtime functions the library didn't recognize, and data read from fixe
   What is left uses the other class's private members directly: it reads correctly, but it doesn't compile, and
   the rebuilt assembly fails at that spot when run.
 - Signature libraries come with Rewind for the six Unity versions in the table above for Windows x64, and
-  for 6000.3.12f1 for Android ARM64. A game built with another version is read with whichever library
+  for 6000.1.17f1 and 6000.3.12f1 for Android ARM64. A game built with another version is read with whichever library
   recognizes most of its runtime, helped by the few functions Rewind finds by their use, and fewer bodies come
   out complete the further apart the versions are (the numbers are under the table). The best result needs a
   library built for the game's exact version (see below).
@@ -306,7 +309,7 @@ calls to runtime functions the library didn't recognize, and data read from fixe
 
 Rewind works best with a signature library for the exact Unity version a game was built with. It comes with
 libraries for 2020.3.49f1, 2021.3.45f2, 2022.3.62f3, 6000.0.85f2, 6000.2.9f1 and 6000.3.12f1 (Windows x64),
-and for 6000.3.12f1 (Android ARM64). For any other version it tries every library it has, nearest version first, and uses the one that recognizes
+and for 6000.1.17f1 and 6000.3.12f1 (Android ARM64). For any other version it tries every library it has, nearest version first, and uses the one that recognizes
 the most kinds of runtime function. To make a library for another version:
 
 1. Install that Unity version and build any project with IL2CPP for Windows x64. Keep the
