@@ -29,8 +29,8 @@ internal static class Program
           --unity <version>      Unity version, when it cannot be detected (e.g. 2022.3.33f1)
           --assembly <name>      decompile: only this assembly (repeatable; default: all)
           --no-source            decompile: write the assemblies only, skip C# source
-          --csharp <version>     decompile: write source for this C# version (e.g. 9 for a Unity 2021.2+ project;
-                                 default: the latest)
+          --csharp <version>     decompile: write source for this C# version (default: the latest). Unity's own
+                                 compiler is C# 9: use 9 for source that is to go back into a Unity project
           --state-machines       decompile: write iterators and async methods as the classes the compiler made of
                                  them (no "yield return" or "await")
           --sanitize-names       decompile: in the source, write names that are no C# identifiers (compiler-made

@@ -43,7 +43,7 @@ internal static partial class ConstructorFolding
             {
                 // (Only what comes before the first mention of the new object can be skipped.)
                 if (start > at + 1 && Mentions(block.Statements[start - 1], created)) break;
-                if (MatchFlow(template, block, start, created, constructor, pipeline) is not { } match) continue;
+                if (MatchFlow(template, block, start, created, constructor, pipeline, method) is not { } match) continue;
                 HExpr[] arguments = Arguments(match.Unifier, constructor, type, program);
                 var creation = new HAssign(target, new HNewObject
                 {
@@ -133,7 +133,7 @@ internal static partial class ConstructorFolding
             for (int start = from; start <= last; start++)
             {
                 if (block.Statements[start] is not (HAssign or HEval)) break;
-                if (MatchFlow(template, block, start, created, constructor, pipeline) is not { } match) continue;
+                if (MatchFlow(template, block, start, created, constructor, pipeline, method) is not { } match) continue;
                 HExpr[] arguments = Arguments(match.Unifier, constructor, owner, program);
                 var call = new HEval(new HCall
                 {
@@ -188,13 +188,38 @@ internal static partial class ConstructorFolding
         public readonly List<(HBlock Block, HExpr Condition, bool Taken)> Decided = [];
     }
 
-    private static Flow? MatchFlow(HMethod template, HBlock block, int start, HVar? created, MethodDef constructor, MethodPipeline pipeline)
+    private static readonly bool NoCarried = Environment.GetEnvironmentVariable("REWIND_NO_CARRIED_CONSTRUCTOR_VALUES") != null;
+    private static readonly bool NoNewNotNull = Environment.GetEnvironmentVariable("REWIND_NO_NEW_NOT_NULL") != null;
+
+    /// <summary>
+    /// Whether a value at the site is an object just made, and so not null: written as one ("new T[2]"), or a
+    /// variable of the method that is given nothing else anywhere and whose address nobody takes. A constructor's
+    /// "if (items == null)" is not made at a site that hands over such a value: the compiler knows the answer.
+    /// </summary>
+    private static bool MadeNew(HExpr value, HMethod site)
+    {
+        static bool Made(HExpr e) => e is HNewArray or HNewObject || e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box };
+        if (Made(value)) return true;
+        if (value is not HLocal { Variable: { AddressTaken: false } variable }) return false;
+        bool any = false;
+        foreach (HBlock b in site.Blocks)
+            foreach (HStmt s in b.Statements)
+                if (s is HAssign { Target: HLocal { Variable: var to }, Value: var given } && ReferenceEquals(to, variable))
+                {
+                    if (!Made(given)) return false;
+                    any = true;
+                }
+        return any;
+    }
+
+    private static Flow? MatchFlow(HMethod template, HBlock block, int start, HVar? created, MethodDef constructor, MethodPipeline pipeline, HMethod site)
     {
         var choices = new Dictionary<HBlock, bool>();
         var flipped = new HashSet<HBlock>();
         for (int attempt = 0; attempt < 4; attempt++)
         {
             var unifier = new Unifier(created, constructor.Parameters.Length) { Constructor = constructor, Quiet = c => QuietConstructor(c, pipeline) };
+            if (!NoNewNotNull) unifier.NotNull = value => MadeNew(value, site);
             var flow = new Flow(unifier, block, start) { Choices = choices };
             bool matched = Match(flow, template.Blocks[0], block, start, 0) && flow.Continuation != null;
             if (matched && flow.Decided.All(d => unifier.Decides(d.Condition) == d.Taken) && unifier.ArgumentsHoldBefore(flow.FirstEffect, flow.Assigned))
@@ -268,6 +293,16 @@ internal static partial class ConstructorFolding
             (block, index) = Follow(flow, block, index);
             if (index >= block.Statements.Count) return false;
             HStmt site = block.Statements[index];
+            // A temporary of the constructor that only carries a parameter or a constant to where its ways meet
+            // ("m = items" on one way, "m = new T[0]" on the other, "this.items = m" after them): a site that
+            // takes one way only has the value itself there, and no temporary. The constructor's reads of the
+            // temporary are then compared as that value.
+            if (!NoCarried && statements[k] is HAssign { Target: HLocal { Variable: var carrier }, Value: var carried } &&
+                carried is HArg { Index: >= 0 } or HConst && site is not HAssign { Target: HLocal })
+            {
+                flow.Unifier.Carried[carrier] = carried;
+                continue;
+            }
             if (statements[k] is not (HAssign or HEval) || site is not (HAssign or HEval)) return false;
             if (!flow.Unifier.Statement(statements[k], site, flow.Counter)) return false;
             Touch(flow, block, index);

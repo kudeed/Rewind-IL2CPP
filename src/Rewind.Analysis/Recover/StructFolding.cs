@@ -344,6 +344,21 @@ internal static class StructFolding
         _ => false,
     };
 
+    private static readonly bool NoClearedFirst = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_CLEARED_FIRST") != null;
+
+    /// <summary>The zero of a type, as a field holds it after its struct was cleared.</summary>
+    private static HExpr ZeroOf(TypeSig type) => type switch
+    {
+        PrimitiveSig { Element: Il2CppTypeEnum.R4 } => new HConst(0f, type),
+        PrimitiveSig { Element: Il2CppTypeEnum.R8 } => new HConst(0d, type),
+        PrimitiveSig { Element: Il2CppTypeEnum.Boolean } => new HConst(false, type),
+        PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U } => new HConst(0L, type),
+        PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.Char } => new HConst(0, type),
+        { Definition.IsEnum: true } => new HConst(0, type),
+        { IsValueType: false } and not (GenericParamSig or PointerSig or ByRefSig) => new HConst(null, type),
+        _ => new HTypeExpr(HTypeOp.Default, type, null) { Type = type },
+    };
+
     private static bool IsZero(HExpr? e) => e switch
     {
         HConst { Value: null } => true,
@@ -709,6 +724,33 @@ internal static class StructFolding
             }
             if (shared != null && !Tiles(shared, stores)) continue;
             int end = stores[^1].Index;
+
+            // The struct cleared whole right before the run ("v = default; v.y = t"): the fields the run leaves out
+            // are the zeros of that. (The compiler clears a struct once and stores only what is not zero, where the
+            // source made it in one go - "new Vector3(0, t, 0)" - as the argument of something it then pasted in.)
+            // (Not for a struct of a generic class: its fields are declared with the class's own type parameters,
+            // which only the class itself can name - a zero "of type T" written into another assembly's code is
+            // nothing that assembly can be written with.)
+            if (!NoClearedFirst && shared == null && seen.Count < owner.Fields.Count(f => !f.IsStatic) &&
+                owner.GenericParameters.Length == 0 && place.Type is not GenericInstSig)
+            {
+                int clearedAt = -1;
+                for (int d = i - 1; d >= 0 && i - d <= 8; d--)
+                {
+                    if (s[d] is HAssign { Target: var whole, Value: var given } && HirCleanup.Same(whole, place))
+                    {
+                        if (given is HTypeExpr { Op: HTypeOp.Default }) clearedAt = d;
+                        break;
+                    }
+                    if (s[d] is HAssign { Target: HLocal t } load && usage.IsTemp(t.Variable) && HirBuilder.IsPure(load.Value) && (own == null || !MentionsStatement(s[d], own))) continue;
+                    if (IsBystander(s[d], place, pipeline)) continue;
+                    break;
+                }
+                if (clearedAt >= 0)
+                    foreach (FieldDef f in owner.Fields)
+                        if (!f.IsStatic && seen.Add(f))
+                            stores.Add(new Store { Index = clearedAt, Statement = (HAssign)s[clearedAt], Field = f, Value = ZeroOf(f.Type) });
+            }
 
             // Values that reached their store through a temporary of this block.
             foreach (Store store in stores)

@@ -668,6 +668,23 @@ public sealed class MetadataFile
         return s;
     }
 
+    /// <summary>
+    /// An assembly's public key: kept in the string heap as a blob, its length first (one, two or four bytes, the
+    /// way ECMA-335 writes blob lengths). Empty where there is none or what is there does not read as one.
+    /// </summary>
+    public byte[] GetPublicKey(int index)
+    {
+        if (index <= 0 || index >= _strings.Size) return [];
+        ReadOnlySpan<byte> heap = _data.Span(_strings.Offset + index, _strings.Size - index);
+        int length, prefix;
+        if ((heap[0] & 0x80) == 0) (length, prefix) = (heap[0], 1);
+        else if ((heap[0] & 0xC0) == 0x80 && heap.Length >= 2) (length, prefix) = (((heap[0] & 0x3F) << 8) | heap[1], 2);
+        else if ((heap[0] & 0xE0) == 0xC0 && heap.Length >= 4) (length, prefix) = (((heap[0] & 0x1F) << 24) | (heap[1] << 16) | (heap[2] << 8) | heap[3], 4);
+        else return [];
+        if (length <= 0 || length > 4096 || prefix + length > heap.Length) return [];
+        return heap.Slice(prefix, length).ToArray();
+    }
+
     /// <summary>Raw UTF-8 bytes of a managed string literal (what ldstr loads).</summary>
     public ReadOnlySpan<byte> GetStringLiteralBytes(int index)
     {

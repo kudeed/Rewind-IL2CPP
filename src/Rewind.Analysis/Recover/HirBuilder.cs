@@ -36,6 +36,8 @@ public sealed partial class HirBuilder
     private readonly Dictionary<Node, List<TypeSig>> _castTypes = [];
     /// <summary>Where each object's class checks are (CastFact's At and From): a check holds only past its place.</summary>
     private readonly Dictionary<Node, List<(Block At, Node? From, IReadOnlyList<Node>? Over)>> _castPlaces = [];
+    /// <summary>The class each of those checks is of, in the same order (null where it is not known).</summary>
+    private readonly Dictionary<Node, List<TypeSig?>> _castPlaceTypes = [];
     /// <summary>CastHoldsAtStart's answers, per object and block.</summary>
     private readonly Dictionary<(Node, Block), bool> _castAtStart = [];
     /// <summary>The node ProcessBlock is building: where in _block a use is.</summary>
@@ -618,11 +620,51 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>A class check found while building (an unboxing's): it holds from node on.</summary>
-    private void AddCastPlace(Node obj, Block at, Node? from, IReadOnlyList<Node>? over = null)
+    private void AddCastPlace(Node obj, Block at, Node? from, IReadOnlyList<Node>? over = null, TypeSig? type = null)
     {
         if (!_castPlaces.TryGetValue(obj, out List<(Block At, Node? From, IReadOnlyList<Node>? Over)>? places)) _castPlaces[obj] = places = [];
         places.Add((at, from, over));
+        if (!_castPlaceTypes.TryGetValue(obj, out List<TypeSig?>? types)) _castPlaceTypes[obj] = types = [];
+        types.Add(type);
         foreach (var key in _castAtStart.Keys.Where(k => ReferenceEquals(k.Item1, obj)).ToList()) _castAtStart.Remove(key);
+    }
+
+    /// <summary>
+    /// The class obj is checked as on the way to block, where it is checked as several classes on different ways
+    /// ("if (o is int) (int)o ... if (o is float) (float)o ... (Weekday)o"): the class of the checks in block itself
+    /// or in a block every way to it passes, if they all say the same one. Null if none does, or they differ.
+    /// </summary>
+    private TypeSig? CheckedClassOnWay(Node obj, Block block)
+    {
+        if (_cfg == null || !_cfg.IsReachable(block)) return null;
+        if (!_castPlaces.TryGetValue(obj, out List<(Block At, Node? From, IReadOnlyList<Node>? Over)>? places) ||
+            !_castPlaceTypes.TryGetValue(obj, out List<TypeSig?>? types)) return null;
+        TypeSig? found = null;
+        for (int i = 0; i < places.Count && i < types.Count; i++)
+        {
+            Block at = places[i].At;
+            if (!ReferenceEquals(at, block) && !(_cfg.IsReachable(at) && _cfg.Dominates(at, block))) continue;
+            if (types[i] is not { } type) return null;
+            if (found != null && !ReferenceEquals(found, type) && !found.Equals(type)) return null;
+            found = type;
+        }
+        return found;
+    }
+
+    /// <summary>The type a test on every way to block has told obj to be an instance of (TestedType, for any block).</summary>
+    private TypeSig? TestedTypeAt(Node obj, Block block)
+    {
+        if (_cfg == null) return null;
+        int guard = 0;
+        for (Block? b = block; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
+        {
+            if (_typeFacts.TryGetValue(b, out List<(Node Object, TypeSig Type)>? facts))
+                foreach (var (o, t) in facts)
+                    if (ReferenceEquals(o, obj) || SameCaught(o, obj))
+                        return t;
+            if (ReferenceEquals(_cfg.ImmediateDominator(b), b)) break;
+        }
+        return null;
     }
 
     private TypeSig? TestedType(Node obj)
@@ -933,7 +975,7 @@ public sealed partial class HirBuilder
             if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
             if (!_castTypes.TryGetValue(cast.Object, out List<TypeSig>? list)) _castTypes[cast.Object] = list = [];
             if (!list.Contains(type)) list.Add(type);
-            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over);
+            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over, type);
         }
 
         BindParameters();
@@ -988,7 +1030,7 @@ public sealed partial class HirBuilder
         foreach (SNewObject fresh in _freshObjects)
         {
             if (fresh.Claims.Count == 0 || fresh.Allocation == null) continue;
-            if (!fresh.CopiedEarly && !fresh.Shared && (NoClaimDominance || ClaimComesFirst(fresh)))
+            if (!fresh.CopiedEarly && (fresh.Shared ? !NoSharedClaims && EachWayClaimsOnce(fresh) : NoClaimDominance || ClaimComesFirst(fresh)))
             {
                 foreach (HBlock block in _h.Blocks)
                     if (block.Statements.Remove(fresh.Allocation))
@@ -1019,6 +1061,65 @@ public sealed partial class HirBuilder
         foreach (var (block, first) in fresh.Uses)
             if (ReferenceEquals(block, at) ? first < clock : !_cfg.Dominates(at, block))
                 return false;
+        return true;
+    }
+
+    private static readonly bool NoSharedClaims = Environment.GetEnvironmentVariable("REWIND_NO_SHARED_CLAIMS") != null;
+
+    /// <summary>
+    /// One allocation before a branch and a constructor call on each arm ("x = a != null ? new List(a) : new
+    /// List()", the allocation both arms need done once ahead of the test): whether each arm's call can be
+    /// "new T(args)" there, with the bare allocation gone. It can when every way from the allocation runs exactly
+    /// one of the calls before anything else sees the object: each call in a block of its own, none in the
+    /// allocation's; no read of the object before the call in a call's block, none in a block that can be reached
+    /// from the allocation without passing a call; and no way from one call to another (or round to itself) that
+    /// does not allocate again.
+    /// </summary>
+    private bool EachWayClaimsOnce(SNewObject fresh)
+    {
+        if (_cfg == null || fresh.ClaimSites.Count < 2 || fresh.Allocation == null) return false;
+        Block? allocated = null;
+        foreach (var (block, written) in _hblock)
+            if (written.Statements.Contains(fresh.Allocation))
+            {
+                allocated = block;
+                break;
+            }
+        if (allocated == null) return false;
+        var claims = new Dictionary<Block, long>();
+        foreach (var (block, clock) in fresh.ClaimSites)
+            if (ReferenceEquals(block, allocated) || !claims.TryAdd(block, clock))
+                return false;
+
+        // The blocks reached from a block's successors without going on past a block of the given kind.
+        HashSet<Block> Reached(Block from, Func<Block, bool> stops)
+        {
+            var seen = new HashSet<Block>();
+            var work = new Stack<Block>();
+            foreach (Block s in from.Succs) work.Push(s);
+            while (work.Count > 0)
+            {
+                Block b = work.Pop();
+                if (!seen.Add(b) || stops(b)) continue;
+                foreach (Block s in b.Succs) work.Push(s);
+            }
+            return seen;
+        }
+
+        HashSet<Block> unclaimed = Reached(allocated, claims.ContainsKey);
+        foreach (var (block, first) in fresh.Uses)
+        {
+            if (claims.TryGetValue(block, out long clock))
+            {
+                if (first < clock) return false;
+                continue;
+            }
+            if (ReferenceEquals(block, allocated) || unclaimed.Contains(block)) return false;
+        }
+        foreach (Block claim in claims.Keys)
+            foreach (Block reached in Reached(claim, b => ReferenceEquals(b, allocated)))
+                if (claims.ContainsKey(reached))
+                    return false;
         return true;
     }
 

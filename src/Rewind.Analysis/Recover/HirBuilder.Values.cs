@@ -2035,6 +2035,7 @@ public sealed partial class HirBuilder
     }
 
     private static readonly bool NoBoxedCheckPlaces = Environment.GetEnvironmentVariable("REWIND_NO_BOXED_CHECK_PLACES") != null;
+    private static readonly bool NoPlacedUnboxes = Environment.GetEnvironmentVariable("REWIND_NO_PLACED_UNBOXES") != null;
 
     /// <summary>
     /// The value type an object is known to be a boxed instance of where <paramref name="at"/> runs: an exact
@@ -2263,7 +2264,17 @@ public sealed partial class HirBuilder
                 return RgctxValue(entry.Context, entry.Index);
             case PUnboxed u:
             {
-                TypeSig? type = u.Type ?? (_castTypes.TryGetValue(u.Object, out List<TypeSig>? casts) && casts.Count != 0 ? casts[0] : null);
+                _castTypes.TryGetValue(u.Object, out List<TypeSig>? casts);
+                TypeSig? type = u.Type ?? (casts is { Count: > 0 } ? casts[0] : null);
+                // Checked as several classes, each on its own way ("if (o is int) ... if (o is float) ... (Weekday)o",
+                // the object unboxed on each): the class checked on the way here, not the first of the list - a boxed
+                // float unboxed as the enum throws.
+                if (u.Type == null && casts is { Count: > 1 } && !NoPlacedUnboxes && (n.Block ?? _block) is { } here)
+                {
+                    TypeSig? onWay = CheckedClassOnWay(u.Object, here) ?? TestedTypeAt(u.Object, here) ?? ProvenClass(u.Object, here);
+                    if (onWay is { IsValueType: true }) type = onWay;
+                    else Problem("unboxed value of an object checked as several types");
+                }
                 if (type == null && n.Block != null) type = ProvenClass(u.Object, n.Block);
                 if (type == null)
                 {
