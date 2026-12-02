@@ -48,12 +48,12 @@ internal static class Program
         public readonly TypeSig Own;
         public readonly ProgramAnalysis Analysis;
         public readonly RgctxItem[] Items;
-        public Fixture()
+        public Fixture(int version = 3900)
         {
             var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
-                [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
+                [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], version / 100, version]);
             var binary = (Il2CppBinary)typeof(Il2CppBinary).GetConstructor(All, null,
-                [typeof(NativeImage), typeof(int)], null)!.Invoke([Image, 3900]);
+                [typeof(NativeImage), typeof(int)], null)!.Invoke([Image, version]);
             Model = new Il2CppModel(Image, metadata, binary);
             string name = "MetadataMergeFixture" + Guid.NewGuid().ToString("N");
             Assembly = new AssemblyModel { Name = name, ImageName = name + ".dll" };
@@ -175,12 +175,16 @@ internal static class Program
 
     private static void Boundaries()
     {
-        foreach (string kind in new[] { "class", "method", "context" })
+        foreach (string kind in new[] { "class", "method", "context", "type", "field", "code" })
         {
             var f = new Fixture(); var s = new Scene(f);
+            var field = new FieldDef { DeclaringType = f.Owner, Name = "Value", Type = f.Own };
             object Value() => kind switch
             {
                 "class" => f.Klass(), "method" => f.MethodSem(), "context" => f.Context(),
+                "type" => Sem("SType", f.Own),
+                "field" => Sem("SFieldInfo", field, f.Model.Sigs.GenericInst(f.Owner, [f.Own])),
+                "code" => Sem("SMethodCode", f.Method, new MethodInst { Method = f.Method, ClassArguments = [f.Own] }),
                 _ => throw new InvalidOperationException("Unexpected metadata fixture kind " + kind),
             };
             Node phi = s.Phi(s.Root(Value()), s.Root(Value()));
@@ -241,6 +245,24 @@ internal static class Program
             Check(((IDictionary)Get(s.Builder, "_sem")).Count == semantics && s.Hir.Problems.Count == problems &&
                 s.Function.Blocks.Sum(x => x.Nodes.Count) == nodes && s.Hir.Blocks.Count == 0,
                 "Proof does not evaluate ordinary data, emit, remove loads, or add diagnostics: " + kind);
+        }
+        foreach (int version in new[] { 2700, 2900, 3900 })
+        foreach (int offset in new[] { 0, 8, 16 })
+        {
+            var f = new Fixture(version); var s = new Scene(f); Node method = s.Root(f.MethodSem());
+            Node phi = s.Phi(s.Read(s.Left, method, offset), s.Read(s.Right, method, offset));
+            object? meaning = s.Proof(phi);
+            Check((meaning?.GetType().Name == "SMethodCode") == (offset == 0 || version >= 2900 && offset == 8),
+                "Only methodPointer and virtualMethodPointer project to method code");
+            if (meaning != null)
+            {
+                Check(ReferenceEquals(Get(meaning, "Method"), f.Method) &&
+                    ReferenceEquals(((MethodInst)Get(meaning, "Inst")).ClassArguments[0], f.Own),
+                    "Code projection preserves the exact target and its generic arguments");
+                s.Declare();
+                Check(!((IDictionary)Get(s.Builder, "_phiVar")).Contains(phi),
+                    "The method code descriptor is not replaced by an integer local");
+            }
         }
         foreach (int count in new[] { 0, 2 })
         {

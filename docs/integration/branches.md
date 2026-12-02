@@ -103,6 +103,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Move the shared metadata-read predicates out of the array-specific file. Existing non-ARM64 metadata handling keeps its architecture support.
 - Adapt MetadataMerges.Tests to project references and main's supported identity set. CI includes emitted generic sizeof through a MethodInfo class diamond, guarded native-load/address boundaries, malformed generic instances and grounded phi cycles. Compilation and execution remain pending CI.
 
+## Additional metadata identity integration candidate
+
+- PAP: retain type descriptors, field descriptors and method-code identities across exact branch joins using main's MetadataPhiJoin. Keep method records distinct from code pointers and preserve generic arguments; reject fields whose explicit declaring type names another owner.
+- Project ordinary MethodInfo.methodPointer and, for v29+, virtualMethodPointer loads to the existing SMethodCode semantic. The invoker slot is not a method code pointer.
+- Extend both CI metadata fixtures with identity/mismatch checks and native code-pointer projection through DeclarePhis. Broader constrained and runtime object/type-depth merges remain outstanding. Tests are pending CI.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

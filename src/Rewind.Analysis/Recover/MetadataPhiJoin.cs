@@ -10,13 +10,23 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal static class MetadataPhiJoin
 {
-    internal static bool Known(Sem? value) => value is SKlass ||
+    internal static bool Known(Sem? value) => value is SKlass or SType ||
+        value is SFieldInfo field && (field.DeclaringType == null ||
+            ReferenceEquals(field.DeclaringType.Definition, field.Field.DeclaringType)) ||
+        value is SMethodCode code && (code.Inst == null || ReferenceEquals(code.Method, code.Inst.Method)) ||
         value is SMethod method && (method.Inst == null || ReferenceEquals(method.Method, method.Inst.Method)) ||
         value is SRgctx { Items.Count: > 0 };
 
     internal static bool Same(Sem left, Sem right) => (left, right) switch
     {
         (SKlass a, SKlass b) => a.Type.Key == b.Type.Key,
+        (SType a, SType b) => a.Type.Key == b.Type.Key,
+        (SFieldInfo a, SFieldInfo b) => ReferenceEquals(a.Field, b.Field) &&
+            a.DeclaringType?.Key == b.DeclaringType?.Key,
+        (SMethodCode a, SMethodCode b) => ReferenceEquals(a.Method, b.Method) &&
+            (a.Inst == null && b.Inst == null || a.Inst != null && b.Inst != null &&
+             ReferenceEquals(a.Inst.Method, b.Inst.Method) && Arguments(a.Inst.ClassArguments, b.Inst.ClassArguments) &&
+             Arguments(a.Inst.MethodArguments, b.Inst.MethodArguments)),
         (SMethod a, SMethod b) => ReferenceEquals(a.Method, b.Method) &&
             (a.Inst == null && b.Inst == null || a.Inst != null && b.Inst != null &&
              ReferenceEquals(a.Inst.Method, b.Inst.Method) && Arguments(a.Inst.ClassArguments, b.Inst.ClassArguments) &&

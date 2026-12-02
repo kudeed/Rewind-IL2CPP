@@ -33,7 +33,10 @@ public sealed partial class HirBuilder
                 return new SRgctx(_m.RgctxOf(generic.Assembly.ImageName, generic.Token), instance.Arguments, []);
             case SMethod method:
             {
-                int klassAt = (_m.Version >= Rewind.Metadata.MetaVersion.V29_0 ? 4 : 3) * _ptr;
+                bool twoPointers = _m.Version >= Rewind.Metadata.MetaVersion.V29_0;
+                if (offset == 0 || twoPointers && offset == _ptr)
+                    return new SMethodCode(method.Method, method.Inst);
+                int klassAt = (twoPointers ? 4 : 3) * _ptr;
                 TypeSig[] classes = method.Inst?.ClassArguments ?? [];
                 if (offset == klassAt && classes.Length == method.Method.DeclaringType.GenericParameters.Length)
                     return new SKlass(classes.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classes) : method.Method.DeclaringType.Sig);
