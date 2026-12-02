@@ -29,6 +29,23 @@ exception recovery, Cars' receiver/frame/copy recovery, and their conflicting co
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
 
+## Region tracker contracts
+
+Ported PAP's `AllocatorRegions` and `AllocatorRegionPatterns`: complete root and
+forwarding vtables, page reserve/release/commit/decommit graph, region lookup/owner
+projection and radix registration with exact allocator/import/counter identities.
+The caller must still establish each tracker's initialized object and forwarding
+root domain. No arbitrary virtual target becomes an allocation primitive.
+
+Main explicitly binds both registration accounting references to one known pointer,
+and requires indirect writable atomic counters to be aligned, mapped and outside
+RELRO. Extended the native ELF fixture with 15 fixed independent bodies and 21
+call edges; relocated its unwind header and bounded body/FDE storage so the larger
+corpus cannot overlap metadata. Added complete-instruction rejection, root-domain,
+vtable, import, counter-identity/alignment/permission and section-boundary tests.
+CI validation is pending. Dynamic heaps and the higher manager/TLS domains remain
+outstanding.
+
 ## Linear allocator and synchronization contracts
 
 Ported PAP's complete `UnityLinearAllocators` and `UnityLinearAllocatorPatterns` in `ea9466e`,

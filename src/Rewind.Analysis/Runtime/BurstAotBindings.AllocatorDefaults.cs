@@ -27,7 +27,8 @@ internal static partial class BurstAotBindings
                     !image.TrySpan(at, 8, out _) || !image.IsReadOnlyAfterLoad(at) ||
                     !image.IsReadOnlyAfterLoad(at + 7)) return null;
                 ulong pointee = image.U64(at);
-                if (!image.IsMapped(pointee, 8) || image.SectionAt(pointee) is not { IsWritable: true, IsExecutable: false } pointeeSection ||
+                if ((pointee & 7) != 0 || image.IsReadOnlyAfterLoad(pointee) || image.IsReadOnlyAfterLoad(pointee + 7) ||
+                    !image.IsMapped(pointee, 8) || image.SectionAt(pointee) is not { IsWritable: true, IsExecutable: false } pointeeSection ||
                     pointeeSection.End - pointee < 8) return null;
             }
             else if (literal.Writable)

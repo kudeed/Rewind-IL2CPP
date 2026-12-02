@@ -78,7 +78,7 @@ internal static class Program
             Literal literal=body.Template.Literals[index];int at=Scene.LiteralAddress(body,index);
             if(literal.Width>=8 && !literal.Writable)
                 Check(!Body(new Scene(b=>U64(b,at,literal.Value^1)),body),$"Exact immutable literal required for {body.Name}:{index}");
-            if(literal.Writable)
+            if(literal.Writable && !literal.Pointer)
             {
                 Check(Body(new Scene(b=>b[at]=255),body),"Feature flag values remain unconstrained");
                 var bad=new Scene();bad.Image.Sections.Insert(0,new("flag-code",(ulong)at,1,SectionFlags.Read|SectionFlags.Write|SectionFlags.Execute));
@@ -87,6 +87,7 @@ internal static class Program
         }
         Bounds();
         LinearFixture.Run();
+        RegionFixture.Run();
         Console.WriteLine($"BURST_ALLOCATORS_PASS assertions={assertions} templates={Scene.Bodies.Length} graph_edges={Scene.Links.Length}");
     }
 }

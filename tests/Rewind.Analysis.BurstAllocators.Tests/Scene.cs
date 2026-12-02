@@ -8,14 +8,16 @@ internal sealed class Scene
 {
     internal const int Table = 0x20000;
     internal sealed record Body(string Name, int Address, Template Template, bool Plain = false);
-    internal static readonly Body[] Bodies = typeof(AllocatorWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic)
-        .OrderBy(f=>f.Name,StringComparer.Ordinal).Select((f,i)=>new Body(f.Name,0x1000+i*0x800,(Template)f.GetValue(null)!)).Concat(typeof(LinearWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic)
-            .OrderBy(f=>f.Name,StringComparer.Ordinal).Select((f,i)=>new Body(f.Name,0x1000+(typeof(AllocatorWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic).Length+i)*0x800,
-                new Template((PatternWords)f.GetValue(null)!,[]),true))).ToArray();
+    private static IEnumerable<Body> Corpus(Type type, bool plain) => type.GetFields(BindingFlags.Static|BindingFlags.NonPublic)
+        .OrderBy(f=>f.Name,StringComparer.Ordinal).Select(f=>new Body(f.Name,0,
+            plain?new Template((PatternWords)f.GetValue(null)!,[]):(Template)f.GetValue(null)!,plain));
+    internal static readonly Body[] Bodies = Corpus(typeof(AllocatorWords),false)
+        .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false))
+        .Select((body,index)=>body with { Address=0x1000+index*0x400 }).ToArray();
     internal static readonly Dictionary<string,Body> ByName=Bodies.ToDictionary(b=>b.Name);
     internal readonly byte[] Bytes;
     internal readonly ElfImage Image;
-    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall"];
+    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall","memset"];
     internal static readonly (string From,int Index,string To)[] Links=[
         ("UnityGuardAllocate",16,"malloc"),("UnityGuardAllocate",39,"UnityAllocatorAddCounter"),("UnityGuardAllocate",44,"UnityAllocatorAddCounter"),("UnityGuardAllocate",47,"UnityGuardReserve"),
         ("UnityGuardReallocate",19,"memcpy"),("UnityGuardFree",9,"UnityAllocatorAddCounter"),("UnityGuardFree",15,"UnityAllocatorAddCounter"),("UnityGuardFree",25,"free"),("UnityGuardFree",34,"UnityGuardRelease"),
@@ -41,8 +43,8 @@ internal sealed class Scene
     internal static void Link(byte[] b,int at,int target)=>U32(b,at,(Word(b,at)&0xFC000000U)|(Call(at,target)&0x03FFFFFFU));
     internal static int LiteralAddress(Body body,int index)
     {
-        int ordinal=Array.IndexOf(Bodies,body)*32+index;
-        return (body.Template.Literals[index].Writable?0x28000:0x21000)+ordinal*16;
+        int ordinal=Bodies.Take(Array.IndexOf(Bodies,body)).Sum(b=>b.Template.Literals.Length)+index;
+        return (body.Template.Literals[index] is { Writable: true, Pointer: false }?0x28000:0x21000)+ordinal*16;
     }
     internal Scene(Action<byte[]>? mutate=null)
     {
@@ -55,11 +57,17 @@ internal sealed class Scene
         U64(b,0x3F000+3*64+32,(ulong)(12+Bodies.Length*8));U64(b,0x3F000+4*64+32,0xC00);
         U64(b,0x3F000+5*64+24,0x3E000);U64(b,0x3F000+5*64+16,0x3E000);
         U16(b,60,7);int sh=0x3F000+6*64;U32(b,sh+4,1);U64(b,sh+8,3);U64(b,sh+16,0x28000);U64(b,sh+24,0x28000);U64(b,sh+32,0x8000);
-        U32(b,0x208,(uint)Bodies.Length);
+        // Keep the growing sorted unwind index separate from the CIE/FDE storage.
+        const int header=0x30000;
+        Array.Copy(b,0x200,b,header,12);
+        U64(b,0x3F000+3*64+16,header);U64(b,0x3F000+3*64+24,header);
+        U32(b,header+4,unchecked((uint)(0x400-header-4)));U32(b,header+8,(uint)Bodies.Length);
+        if(0x600+Bodies.Length*32>0x1000 || Bodies.Any(body=>body.Template.Shape.Words.Length*4>0x400))
+            throw new InvalidOperationException("Native corpus exceeds isolated code/unwind fixture ranges.");
         for(int i=0;i<Bodies.Length;i++)
         {
             Body body=Bodies[i];int fde=0x600+i*32;
-            U32(b,0x20C+i*8,(uint)(body.Address-0x200));U32(b,0x210+i*8,(uint)(fde-0x200));U32(b,fde,16);U32(b,fde+4,(uint)(fde+4-0x400));
+            U32(b,header+12+i*8,unchecked((uint)(body.Address-header)));U32(b,header+16+i*8,unchecked((uint)(fde-header)));U32(b,fde,16);U32(b,fde+4,(uint)(fde+4-0x400));
             U32(b,fde+8,(uint)(body.Address-fde-8));U32(b,fde+12,(uint)body.Template.Shape.Words.Length*4);
             for(int j=0;j<body.Template.Shape.Words.Length;j++)U32(b,body.Address+j*4,body.Template.Shape.Words[j]);
             foreach(int link in body.Template.Shape.Links)Link(b,body.Address+link*4,0x1F100);
@@ -69,12 +77,13 @@ internal sealed class Scene
                 U32(b,page,Page(page,at,(int)(Word(b,page)&31)));
                 int scale=Math.Max(1,literal.Width);
                 U32(b,use,(Word(b,use)&0xFFC003FFU)|(uint)((at&4095)/scale)<<10);
-                U64(b,at,literal.Value);if(literal.Width==16)U64(b,at+8,literal.High);
+                U64(b,at,literal.Pointer?RegionFixture.Counter:literal.Value);if(literal.Width==16)U64(b,at+8,literal.High);
             }
         }
         foreach(var link in Links)Link(b,Address(link.From)+link.Index*4,Address(link.To));
         foreach(var slot in Slots)U64(b,Table+slot.Offset,(ulong)Address(slot.Name));
         LinearFixture.Configure(b);
+        RegionFixture.Configure(b);
         mutate?.Invoke(b);Bytes=b;Image=new ElfImage(b,"allocator-protocols.so");
         for(int i=0;i<Imports.Length;i++)Image.ImportStubs[(ulong)(0x1F000+i*16)]=Imports[i];
     }
