@@ -1,6 +1,6 @@
 # Source integration inventory
 
-Compared main `fa3f4269dcb13fe6cb23528497b99a38d59e2448` against all 58 fetched non-main origin branches.
+Compared main `2ccbf0c160b61be0ab4807cd4e2e86f3cca525cf` against all 58 fetched non-main origin branches.
 
 Regenerate from the repository root with `python3 docs/integration/refresh-source-inventory.py` after fetching origin.
 

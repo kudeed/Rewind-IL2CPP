@@ -1,19 +1,19 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `fa3f426`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `2ccbf0c`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46990236350](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46990236350),
-exact commit `fa3f4269dcb13fe6cb23528497b99a38d59e2448`, completed successfully.
+Recovery run [46992551647](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46992551647),
+exact commit `2ccbf0c160b61be0ab4807cd4e2e86f3cca525cf`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 6,575 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap, 979 debug-allocator, 615 manager-copy and 1,092 dual/bucket assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 34 native manager-copy scenarios with 990 checks, 789 native bucket calls with 13,476 checks and 375 deferred queue/thread calls with 6,742 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 6,607 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap, 979 debug-allocator, 615 manager-copy, 1,092 dual/bucket and 95 allocator-base assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 34 native manager-copy scenarios with 990 checks, 789 native bucket calls with 13,476 checks and 375 deferred queue/thread calls with 6,742 checks, 72 native base-constructor calls with 3,240 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `fa3f426` enumerated **58 non-main origin heads**
+The refreshed source-tree comparison at `2ccbf0c` enumerated **58 non-main origin heads**
 and **337 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
@@ -28,6 +28,42 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Allocator base construction and manager identities
+
+Extracted PAP's `UnityAllocatorBaseConstructor` and `UnityJobBaseConstructor` from
+`UnityJobTempAllocators`/`UnityJobTempPatterns` into main's `UnityAllocatorBase.cs`.
+This is a shared prerequisite for JobTemp and the complete manager construction
+proof. Main requires the singleton's full eight-byte cell to be aligned, mapped,
+writable, non-executable, contained in one section and outside RELRO at both ends.
+The actual lazy-initializer and owner-registration targets are returned only after
+all checks pass; rejected proofs leave every output zero. The enclosing manager
+proof must still authenticate those targets and their relationship to the objects.
+This helper alone does not approve arbitrary allocator objects or complete JobTemp.
+
+The independent fixture checks every instruction, the exact libc imports, returned
+caller identities and storage boundaries. Storage negatives preserve the original
+ADD operands and first establish that the complete body still matches. The first
+CI attempt found a test relocation defect: the upstream template fixes both ADD
+immediates, but the fixture had moved them. The fixture now preserves offsets
+`0x880` and `0xC60`; production matching was not relaxed.
+
+The ARM64 oracle executes the actual constructor with explicit manager callback
+models. It checks existing and initially null singleton paths, observes that the
+constructor reloads the published singleton rather than using the initializer's
+return register, and verifies one registration of the original object. Nine name
+lengths and four owner values cover the exact bounded copy, unchanged source,
+16-bit owner storage, untouched surrounding bytes and callee-saved state. For
+long names the native 64-byte copy does not append an invented NUL terminator.
+Complete manager initialization, registration/free-list bodies, the embedded dual
+tracker constructor and the rest of JobTemp remain outstanding.
+
+Code commits `66c6703`, `d4e94de` and `2ccbf0c` are verified together by Recovery
+[46992551647](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46992551647):
+95 base-contract assertions, 72 real constructor calls and 3,240 CPU checks. The
+combined allocator corpus now contains 153 templates and 6,607 aggregate assertions.
+Release [46992551612](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46992551612)
+also completed successfully for Windows and Linux at the same commit.
 
 ## Dual and bucket allocator contracts
 
