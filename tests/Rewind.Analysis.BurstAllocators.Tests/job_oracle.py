@@ -124,6 +124,8 @@ def writes(machine, access, address, size, value, _):
           committed(address, size), "native writes stay in object, stack or committed region")
 
 
+u.reg_write(ac.UC_ARM64_REG_TPIDR_EL0, 0x210000)
+word(0x210028, 0x123456789ABCDEF0)
 u.hook_add(UC_HOOK_CODE, code)
 u.hook_add(UC_HOOK_MEM_WRITE, writes)
 word(ROOT, ROOT_TABLE)
