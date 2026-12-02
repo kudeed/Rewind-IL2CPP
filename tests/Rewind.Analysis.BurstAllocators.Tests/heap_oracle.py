@@ -23,7 +23,10 @@ for body in bodies.values():
     u.mem_write(body["Address"], struct.pack("<"+"I"*len(body["Words"]), *body["Words"]))
 for data in fixture["Data"]:
     u.mem_write(data["Address"], bytes.fromhex(data["Bytes"]))
-checks = calls = mallocs = thread_reads = 0
+checks = calls = mallocs = thread_reads = copies = reserve_failures = 0
+reject_reserve = False
+resizing = None
+physical = {}
 live = {}
 
 
@@ -43,7 +46,7 @@ def read_word(address):
 
 
 def code_hook(machine, address, size, _):
-    global mallocs, thread_reads
+    global mallocs, thread_reads, copies, reserve_failures
     if address == fixture["Malloc"]:
         check(mallocs == 0 and machine.reg_read(ac.UC_ARM64_REG_X0) == 6536, "constructor obtains exactly one fresh TLSF control allocation")
         mallocs += 1
@@ -51,10 +54,25 @@ def code_hook(machine, address, size, _):
     elif address == fixture["ThreadSelf"]:
         thread_reads += 1
         machine.reg_write(ac.UC_ARM64_REG_X0, 0x1234)
+    elif address == fixture["Memcpy"]:
+        destination, source, count = (machine.reg_read(getattr(ac, f"UC_ARM64_REG_X{i}")) for i in range(3))
+        check(resizing is not None and source == resizing[0] and count == min(physical[source], resizing[1]),
+              "native replacement copies the exact bounded physical prefix")
+        check(POOL + HEADER <= destination and destination + count <= POOL + POOL_SIZE - 32,
+              "replacement copy stays inside the owned pool")
+        check(destination + count <= source or source + count <= destination, "replacement memcpy does not overlap")
+        copies += 1
+        machine.mem_write(destination, bytes(machine.mem_read(source, count)))
+    elif address == bodies["UnityTrackerReserve"]["Address"]:
+        check(reject_reserve, "unexpected new-region request outside the precommitted pool scenario")
+        check(machine.reg_read(ac.UC_ARM64_REG_X0) == ROOT and machine.reg_read(ac.UC_ARM64_REG_X1) == 1 << 28,
+              "failed backend reservation receives the actual tracker and region size")
+        reserve_failures += 1
+        machine.reg_write(ac.UC_ARM64_REG_X0, 0)
     elif address == fixture["StackFail"]:
         raise AssertionError("native heap corrupted the stack guard")
     elif address == 0x1F100:
-        raise AssertionError("owned small-pool execution reached a branch outside its proven runtime domain")
+        raise AssertionError(f"unbound native call reached: LR={machine.reg_read(ac.UC_ARM64_REG_LR):#x}")
     else:
         return
     machine.reg_write(ac.UC_ARM64_REG_PC, machine.reg_read(ac.UC_ARM64_REG_LR))
@@ -79,11 +97,12 @@ word(HEAP + 96, HEAP + 88)
 u.mem_write(HEAP + 200, b"\x01")
 u.mem_write(HEAP + 204, struct.pack("<I", 2048))
 word(HEAP + 224, POOL_SIZE)
+word(HEAP + 232, 1 << 28)
 word(HEAP + 240, ROOT)
 word(ROOT, ROOT_TABLE)
 word(ROOT + 96, RADIX)
 u.mem_write(RADIX + 4, struct.pack("<I", 7))
-for offset, name in ((32, "UnityTrackerLookup"), (40, "UnityTrackerOwner")):
+for offset, name in ((0, "UnityTrackerReserve"), (32, "UnityTrackerLookup"), (40, "UnityTrackerOwner")):
     word(ROOT_TABLE + offset, bodies[name]["Address"])
 for offset, name in ((16, "Allocate"), (24, "Reallocate"), (32, "Free"), (48, "Contains"), (56, "Size")):
     word(HEAP_TABLE + offset, bodies["UnityHeap" + name]["Address"])
@@ -122,7 +141,8 @@ def remember(pointer, size, alignment, marker):
     check(POOL + HEADER <= pointer and pointer + size <= POOL + POOL_SIZE - 32, "payload stays outside region headers and pool tail metadata")
     check(all(pointer + size <= p or p + len(data) <= pointer for p, data in live.items()), "owned payloads do not overlap")
     check(call("UnityHeapContains", HEAP, pointer) == 1, "native tracker retains the exact heap owner")
-    check(call("UnityHeapSize", HEAP, pointer) >= size, "native reported block size contains the payload")
+    physical[pointer] = call("UnityHeapSize", HEAP, pointer)
+    check(physical[pointer] >= size, "native reported block size contains the payload")
     payload = bytes((marker + i * 17) & 255 for i in range(size))
     u.mem_write(pointer, payload)
     live[pointer] = payload
@@ -137,12 +157,15 @@ def allocate(size, alignment, marker):
 
 
 def resize(pointer, size, alignment, marker):
+    global resizing
+    resizing = (pointer, size)
     old = live[pointer]
     result = call("UnityHeapReallocate", HEAP, pointer, size, alignment)
+    resizing = None
     if result:
-        check(result == pointer, "small-pool resize returns the same owned pointer")
-        check(bytes(u.mem_read(result, min(size, len(old)))) == old[:size], "native in-place resize preserves the old prefix")
+        check(bytes(u.mem_read(result, min(size, len(old)))) == old[:size], "native resize preserves the old logical prefix")
         del live[pointer]
+        del physical[pointer]
         remember(result, size, alignment, marker)
     else:
         intact()
@@ -152,6 +175,7 @@ def resize(pointer, size, alignment, marker):
 def release(pointer):
     call("UnityHeapFree", HEAP, pointer)
     del live[pointer]
+    del physical[pointer]
     intact()
 
 
@@ -168,9 +192,24 @@ for alignment in (8, 16):
         check(resize(pointer, size, alignment, size + 2) == pointer, "native tail growth succeeds")
         release(pointer)
 first, second = allocate(64, 16, 1), allocate(64, 16, 2)
-check(resize(first, 32769, 16, 3) == 0, "blocked small-pool growth explicitly fails without moving or freeing the old block")
+before_copies = copies
+moved = resize(first, 32769, 16, 3)
+check(moved != 0 and moved != first and copies == before_copies + 1,
+      "blocked in-place growth executes native allocate-copy-free and returns the replacement")
+release(moved)
+release(second)
+# Explicitly inject a failed backend reservation after exhausting usable TLSF space.
+# The caller's real AcquirePool and allocate/resize failure paths must preserve the old block.
+first, second = allocate(64, 16, 4), allocate(64, 16, 5)
+fillers = [allocate(32769, 16, i) for i in range(3)]
+reject_reserve = True
+check(resize(first, 32769, 16, 6) == 0 and reserve_failures == 1,
+      "failed native replacement preserves the original live payload and reports null")
+reject_reserve = False
 release(first)
 release(second)
+for pointer in fillers:
+    release(pointer)
 rng = random.Random(602606)
 for index in range(160):
     action = rng.randrange(3)
@@ -185,4 +224,4 @@ for pointer in list(live):
 check(read_word(HEAP + 304) == 0, "all native allocated-byte accounting is balanced")
 check(call("UnityHeapContains", HEAP, POOL + (1 << 28)) == 0, "unregistered region does not belong to this heap")
 check(thread_reads > 0, "thread-safe mode executes the actual owner/lock paths")
-print(f"BURST_HEAP_CPU_PASS calls={calls} assertions={checks} thread_reads={thread_reads} randomized_operations=160")
+print(f"BURST_HEAP_CPU_PASS calls={calls} assertions={checks} thread_reads={thread_reads} copies={copies} reserve_failures={reserve_failures} randomized_operations=160")

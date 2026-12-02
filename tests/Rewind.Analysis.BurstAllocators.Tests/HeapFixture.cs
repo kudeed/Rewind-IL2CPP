@@ -27,6 +27,7 @@ internal static class HeapFixture
         Add("UnityHeapReallocate","UnityTlsfBlockSize",205,218);
         Add("UnityHeapFree","UnityTlsfBlockSize",188);Add("UnityHeapSize","UnityTlsfBlockSize",28);
         Add("UnityHeapReallocate","UnityTlsfAlignedReallocate",215);
+        Add("UnityHeapReallocate","memcpy",171);
         Add("UnityHeapFree","UnityTlsfFree",201);Add("UnityHeapAllocate","UnityTlsfAddPool",173);
         Add("UnityHeapDecommitPool","UnityTlsfRemovePool",34);
         Add("UnityHeapAllocate","UnityAllocatorAddCounter",161,215);

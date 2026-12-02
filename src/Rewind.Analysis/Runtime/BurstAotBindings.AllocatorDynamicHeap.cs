@@ -51,6 +51,7 @@ internal static partial class BurstAotBindings
             !UnityAllocatorCounter(image, alloc[161].Target) ||
             !HeapLinks(alloc, alloc[161].Target, 215) ||
             !HeapLinks(free, alloc[161].Target, 22, 157, 198) ||
+            !Imported(image, realloc[171].Target, "memcpy") ||
             !Imported(image, alloc[306].Target, "__stack_chk_fail") ||
             realloc[271].Target != alloc[306].Target) return false;
 
@@ -66,8 +67,12 @@ internal static partial class BurstAotBindings
         // leading fragment when alignment 16 requires it. Its returned payload remains aligned
         // to the actual requested value; UnityHeapRequestBound includes both rounding stages.
         // Region headers are initialized with large==0. Reallocate uses that same actual
-        // alignment in its old-pointer check and in-place operation. Success returns the old
-        // pointer; failure keeps it owned. Free touches the old payload's tags, then decommits/releases only pools whose
+        // alignment in its old-pointer check and in-place operation. If TLSF cannot resize
+        // in place, the original +16 virtual allocator may produce a new payload; the exact
+        // memcpy copies min(old physical block size,new requested size), then +32 releases
+        // the old block. A failed replacement leaves the original buffer owned and unchanged.
+        // Both virtual slots are authenticated above; the returned pointer may change.
+        // Free touches the old payload's tags, then decommits/releases only pools whose
         // allocation count is zero. A newly allocated replacement cannot belong to an empty
         // pool, so the manager's later copy-then-free cannot invalidate that replacement.
         // The pool/list metadata writes and lock operations retain their actual effects.
