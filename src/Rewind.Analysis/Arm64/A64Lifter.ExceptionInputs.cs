@@ -11,11 +11,31 @@ public sealed partial class A64Lifter
     {
         if (_fn.Problems.Count != 0 || _fn.End <= _fn.Address || _fn.End - _fn.Address > 1_048_576) return null;
         var calls = new Dictionary<ulong, NativeExceptionInputs.Call>();
-        foreach (A64Instruction instruction in rawOf.Values.SelectMany(block => block.Instructions))
+        var provedIslandBlocks = new HashSet<A64Block>();
+        foreach (var (block, raw) in rawOf)
         {
-            // Native islands and synthesized instructions need their own provenance; do not mistake
-            // an attributed address for the original instruction that the LSDA actually describes.
-            if ((instruction.Address & 3) != 0 || instruction.Address < _fn.Address || instruction.NextAddress > _fn.End ||
+            if (raw.ReturningLoadIslandSource is not ulong source) continue;
+            var sources = rawOf.Where(pair => pair.Value.Instructions.Any(i => i.Address == source)).ToArray();
+            var continuations = rawOf.Where(pair => pair.Value.Instructions.Any(i => i.Address == source + 4)).ToArray();
+            if (block.Scope != -1 || block.Start != raw.Start || block.End != raw.EndAddress ||
+                raw.Instructions.Count != 2 || !_image.IsMapped(source, 4) ||
+                sources.Length != 1 || sources[0].Key.Scope != -1 ||
+                !sources[0].Value.Instructions.Any(i => i.Address == source && i.Op == A64Op.B && i.Target == raw.Start) ||
+                continuations.Length != 1 || continuations[0].Key.Scope != -1 ||
+                !A64Cfg.TryReturningLoadIsland(_ctx, A64Decoder.Decode(_image.U32(source), source),
+                    _fn.Address, _fn.End, out var load, out var back, allowUnprotectedExceptionSites: true) ||
+                raw.Start != load.Address || raw.End != X64.BlockEnd.Jump ||
+                !raw.Successors.SequenceEqual(new[] { back.Target }) ||
+                !raw.Instructions[0].Equals(load) || !raw.Instructions[1].Equals(back)) return null;
+            provedIslandBlocks.Add(raw);
+        }
+        foreach (var (raw, instruction) in rawOf.Values.SelectMany(raw => raw.Instructions.Select(instruction => (raw, instruction))))
+        {
+            // Only the separately proved, non-call, unprotected LDR+B block may retain an
+            // original physical PC outside the FDE. Ordinary out-of-range code stays unknown.
+            if ((instruction.Address & 3) != 0 ||
+                (instruction.Address < _fn.Address || instruction.NextAddress > _fn.End) &&
+                    !provedIslandBlocks.Contains(raw) ||
                 !_image.IsMapped(instruction.Address, 4) || _image.U32(instruction.Address) != instruction.Word) return null;
             if (!instruction.IsCall) continue;
             CallSite[] sites = table.CallSites.Where(site => site.Start < instruction.NextAddress && instruction.Address < site.End).ToArray();

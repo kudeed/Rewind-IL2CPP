@@ -14,15 +14,15 @@ internal static class ProofCases
 
     internal static void Run()
     {
-        // The old image-only public signatures remain present for compiled clients.
+        // Check the current public image-only contracts, including floating-return ABI proof.
         Program.Check(typeof(Arm64ReceiverProof).GetMethod(nameof(Arm64ReceiverProof.IsUnused),
             [typeof(NativeImage), typeof(ulong), typeof(ulong), typeof(byte), typeof(Func<ulong, bool>),
-             typeof(Func<ulong, bool>), typeof(bool), typeof(bool), typeof(Func<ulong, bool>)]) != null,
-            "original image-only receiver proof binary signature retained");
+             typeof(Func<ulong, bool>), typeof(bool), typeof(bool), typeof(Func<ulong, bool>), typeof(bool)]) != null,
+            "current image-only receiver proof contract includes floating return flag");
         Program.Check(typeof(Arm64ReceiverProof).GetMethod(nameof(Arm64ReceiverProof.IsUnusedThroughCalls),
             [typeof(NativeImage), typeof(ulong), typeof(ulong), typeof(Func<ulong, FunctionRange?>),
-             typeof(Func<ulong, bool>), typeof(bool), typeof(bool)]) != null,
-            "original image-only call-chain proof binary signature retained");
+             typeof(Func<ulong, bool>), typeof(bool), typeof(bool), typeof(bool)]) != null,
+            "current image-only call-chain proof contract includes floating return flag");
 
         foreach (uint load in new[] { 0xF9425EB5u, 0xB94002B5u, 0x394002B5u, 0x794002B5u, 0x3DC002A0u })
             Case("nonargument load then GP overwrite", load, true);

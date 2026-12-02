@@ -125,6 +125,16 @@ public sealed partial class A64Lifter : IMachineLifter
                 }
         }
         if (table != null && !PlanRegions(table, pads, rawOf, blockAt)) return null;
+        foreach (var (block, raw) in rawOf)
+        {
+            if (raw.ReturningLoadIslandSource is not ulong source) continue;
+            Block[] sources = rawOf.Where(pair => pair.Value.Instructions.Any(i => i.Address == source))
+                .Select(pair => pair.Key).ToArray();
+            Block[] continuations = rawOf.Where(pair => pair.Value.Instructions.Any(i => i.Address == source + 4))
+                .Select(pair => pair.Key).ToArray();
+            if (block.Scope != -1 || sources is not [{ Scope: -1 }] || continuations is not [{ Scope: -1 }])
+                throw new InvalidDataException($"Returning load island 0x{raw.Start:X} from 0x{source:X} lost its unique unprotected source/continuation or acquired scope {block.Scope}");
+        }
         if (table == null) ExpandOutline(cfg, rawOf);
 
         // A function whose first instruction is also a jump target needs a separate entry block.

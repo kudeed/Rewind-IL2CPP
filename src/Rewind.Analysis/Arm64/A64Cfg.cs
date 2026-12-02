@@ -9,6 +9,8 @@ public sealed class A64Block
     public List<A64Instruction> Instructions = [];
     public BlockEnd End;
     public ulong SwitchIndexLoad;
+    /// <summary>Original B that proved this detached two-instruction load block.</summary>
+    public ulong? ReturningLoadIslandSource;
     /// <summary>Successor addresses. For Branch: [taken, fall-through]. For Switch: one per table entry.</summary>
     public List<ulong> Successors = [];
     public ulong EndAddress => Instructions.Count == 0 ? Start : Instructions[^1].NextAddress;
@@ -48,6 +50,7 @@ public sealed partial class A64Cfg
         var leaders = new HashSet<ulong> { start };
         var flowRoots = new HashSet<ulong> { start };
         var switchLoads = new Dictionary<ulong, ulong>();
+        var returningIslands = new Dictionary<ulong, ulong>();
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
         var work = new Stack<ulong>();
         if (extraRoots != null)
@@ -119,10 +122,12 @@ public sealed partial class A64Cfg
                             // Some images move one instruction out of line, then jump back to the exact
                             // continuation. A direct B does not set LR: this is still the caller's control
                             // flow, not a tail call. Keep both original instructions and their addresses.
-                            if (extraRoots == null && extraLeaders == null && splitAfter == null &&
-                                TryReturningLoadIsland(context, ins, start, limit, out var load, out var back) &&
+                            if (TryReturningLoadIsland(context, ins, start, limit, out var load, out var back,
+                                    allowUnprotectedExceptionSites: extraRoots != null || extraLeaders != null || splitAfter != null ||
+                                        image is ElfImage elf && elf.ExceptionTableOf(start)?.CallSites.Any() == true) &&
                                 !instructions.ContainsKey(load.Address) && !instructions.ContainsKey(back.Address))
                             {
+                                returningIslands.Add(load.Address, ins.Address);
                                 instructions.Add(load.Address, load);
                                 instructions.Add(back.Address, back);
                                 ends[ip] = (BlockEnd.Jump, [load.Address]);
@@ -200,7 +205,8 @@ public sealed partial class A64Cfg
                 cfg.Blocks.Add(current);
                 current = null;
             }
-            current ??= new A64Block { Start = address };
+            current ??= new A64Block { Start = address,
+                ReturningLoadIslandSource = returningIslands.TryGetValue(address, out ulong source) ? source : null };
             current.Instructions.Add(ins);
             expected = address + 4;
             if (ends.TryGetValue(address, out var end))
@@ -230,11 +236,12 @@ public sealed partial class A64Cfg
 
     /// <summary>
     /// A two-instruction, non-PC-relative load island that resumes immediately after the original B.
-    /// Do not generalize this to veneers, calls, arbitrary returning fragments, or exception regions:
-    /// their register and protected-range contracts need separate proofs.
+    /// Do not generalize this to veneers, calls or arbitrary returning fragments.
+    /// EH-aware CFG recovery additionally requires an explicit unprotected LSDA/FDE proof.
     /// </summary>
     internal static bool TryReturningLoadIsland(ICodeContext context, in A64Instruction branch,
-        ulong start, ulong limit, out A64Instruction load, out A64Instruction back)
+        ulong start, ulong limit, out A64Instruction load, out A64Instruction back,
+        bool allowUnprotectedExceptionSites = false)
     {
         load = back = default;
         if (branch.Op != A64Op.B || branch.NextAddress >= limit ||
@@ -252,9 +259,36 @@ public sealed partial class A64Cfg
             load.Rn >= A64Instruction.Zr || load.Size is not (1 or 2 or 4 or 8 or 16) ||
             back.Op != A64Op.B || back.Target != branch.NextAddress)
             return false;
-        // A detached block's physical address is not part of the original LSDA range. Until that
-        // mapping is supported, leave functions with protected call sites on the existing path.
-        return image is not ElfImage elf || elf.ExceptionTableOf(start)?.CallSites.Any() != true;
+        if (!allowUnprotectedExceptionSites)
+            return image is not ElfImage plainElf || plainElf.ExceptionTableOf(start)?.CallSites.Any() != true;
+        return ExplicitlyUnprotectedReturningIsland(context, branch, start, limit);
+    }
+
+    private static bool ExplicitlyUnprotectedReturningIsland(ICodeContext context, in A64Instruction branch,
+        ulong start, ulong limit)
+    {
+        NativeImage image = context.Image;
+        if (image is not ElfImage elf || branch.Address < start || branch.Address >= limit ||
+            limit - branch.Address < 8 || !image.IsMapped(branch.Address, 8) ||
+            image.U32(branch.Address) != branch.Word ||
+            image.SectionAt(branch.Address) is not { IsExecutable: true, IsWritable: false } sourceSection ||
+            (sourceSection.Flags & SectionFlags.Read) == 0 || sourceSection.End - branch.Address < 8 ||
+            context.NextFunctionStart(start) != limit || !context.IsFunctionStart(start)) return false;
+        FunctionRange[] owners = image.FunctionTable.Where(r => r.Start < limit && start < r.End).Take(2).ToArray();
+        if (owners is not [{ Chained: false } owner] || owner.Start != start || owner.End != limit) return false;
+        ulong target = branch.Target;
+        if (target > ulong.MaxValue - 8 ||
+            context.IsFunctionStart(target) || context.IsFunctionStart(target + 4) ||
+            image.SectionAt(target) is not { IsWritable: false } islandSection ||
+            (islandSection.Flags & SectionFlags.Read) == 0 ||
+            image.FunctionTable.Any(r => r.Start < target + 8 && target < r.End)) return false;
+        ItaniumExceptionTable? table = elf.ExceptionTableOf(start);
+        if (table == null) return false;
+        ulong sourceAddress = branch.Address, sourceEnd = branch.NextAddress + 4;
+        CallSite[] sites = table.CallSites.Where(site => site.Start < sourceEnd &&
+            sourceAddress < site.End).Take(2).ToArray();
+        return sites is [{ LandingPad: 0, Action: 0, Filter: 0, CatchAll: false } site] &&
+            site.Start <= branch.Address && site.End >= branch.NextAddress + 4;
     }
 
     /// <summary>

@@ -62,6 +62,7 @@ Reject(f => f.NoReturn.Add(0x2000), "known nonreturn target");
 Reject(_ => {}, "protected landing roots", protectedRoots:true);
 Reject(_ => {}, "protected boundary leaders", protectedLeaders:true);
 Reject(_ => {}, "protected split calls", protectedCalls:true);
+EhCases.Run();
 var result = new { pass = true, positive, negative };
 Console.WriteLine("RETURNING_LOAD_ISLAND_PASS " + JsonSerializer.Serialize(result));
 File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"result.json"),JsonSerializer.Serialize(result,new JsonSerializerOptions{WriteIndented=true}));
