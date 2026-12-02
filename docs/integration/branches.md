@@ -88,6 +88,7 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 ## Unmanaged array and storage memory parts
 
 - PAP `5df6b41`: integrate exact scalar memory views spanning fields/padding inside proved unmanaged storage, including structure-array elements, established byrefs and noncompeting typed frame objects. Require ordinary matching-width ARM64 instructions, an intact extent and no barrier instruction in the native function; preserve unresolved places when proof fails.
+- CI run `46937414248` exposed an existing field-parts path that accepted a read past the end of a structure-array element. Reject that extent before field decomposition, so a partial list of fields cannot stand for the full read. Extend CLR coverage to byrefs and typed frame storage, with competing/escaped frame extent rejection.
 - Carry the unaligned marker through the existing typed-store retargeting path. Add production store/load and actual CLR byte-preservation tests at four unaligned offsets, plus rejection for managed contents, crossed element bounds, dead nodes, ordered/writeback/wrong-width operations, barriers and out-of-function instructions. This batch awaits CI.
 - Wide primitive-array integration `e499ed6` passed recovery run [46936143190](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46936143190), including discarded-lane exception ordering.
 

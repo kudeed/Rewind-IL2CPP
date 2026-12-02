@@ -92,7 +92,11 @@ public sealed partial class HirBuilder
         var element = new HElement { Array = address.Array, Index = AddArrayIndex(address.Index, whole), Type = elementType };
         if (inside == 0 && (size < 0 || size == elementSize || !IsStructType(elementType))) return new PLocation(element, elementType);
         if (elementSize > 0 && IsStructType(elementType))
+        {
+            if (size > 0 && size > elementSize - inside)
+                return new PUnknown("array memory access crosses the proved element extent");
             return FieldPlace(element, elementType, (int)inside, size);
+        }
         // Wide scalar array loads/stores already have their own exact-width snapshot/parts machinery.
         if (inside == 0 && size > elementSize && elementSize > 0) return new PLocation(element, elementType);
         return new PUnknown("partial array element access");
