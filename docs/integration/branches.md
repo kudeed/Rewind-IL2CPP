@@ -51,6 +51,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Preserve main's late-start splitting and current-predecessor gate insertion. Do not import the branch's removal of these safeguards or its unused saved-predecessor list.
 - Add a direct PlanRegions CI fixture for outer protection of an inner catch, shared-entry gate order, cyclic handler protection and a bypass from unprotected entry code.
 
+## Scalar landing setup integration candidate
+
+- Cars: compare complete linear landing-prefix register expressions rather than an intermediate instruction word. Only matching terminal values dependent on exception, selector or frame inputs qualify; stores, calls, flags, writeback addressing and unknown instructions remain rejected.
+- Keep the failure diagnostic when equivalence is not proven, now with register, pad and instruction addresses. Floating-state equivalence is not enabled by this scalar proof.
+- Extend RequiredLandingSmoke with the branch's positive and negative scalar setup cases, adapted to main without importing unrelated FsmConstructionSmoke changes.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

@@ -54,6 +54,29 @@ Check(preserved[0] == null && preserved[30] == null && preserved[19] == 12,
     "A normal call clobbers volatile registers while preserving saved-register evidence");
 Console.WriteLine("LANDING_CONSTANTS_PASS throw-state alternate-setup conflict unknown loop");
 
+// A landing prefix's complete address/load chain, not an intermediate word.
+Rewind.Analysis.Arm64.A64Instruction Page52(ulong target=0x9000)=>new(){Op=Rewind.Analysis.Arm64.A64Op.Adrp,Rd=24,Target=target,Is64=true};
+Rewind.Analysis.Arm64.A64Instruction Load52()=>new(){Op=Rewind.Analysis.Arm64.A64Op.Ldr,Rd=24,Rn=24,Imm=40,Size=8,Is64=true,Mode=Rewind.Analysis.Arm64.A64Mode.Offset};
+Rewind.Analysis.Arm64.A64Instruction Copy52(byte to,byte from)=>new(){Op=Rewind.Analysis.Arm64.A64Op.Orr,Rd=to,Rn=31,Rm=from,Is64=true};
+var padMain52=new[]{Page52(),Load52()};
+var padOther52=new[]{Page52(),Copy52(19,1),Copy52(26,0),Load52()};
+var equivalent = typeof(A64Lifter).Assembly.GetType("Rewind.Analysis.Arm64.A64LandingPadSetup", true)!
+    .GetMethod("EquivalentRegister", BindingFlags.Static | BindingFlags.NonPublic)!;
+bool Equal52(A64Instruction[] a, A64Instruction[] b, int reg = 24) => (bool)equivalent.Invoke(null, [a, b, reg])!;
+Check(Equal52(padMain52,padOther52),"equivalent complete GOT load prefixes rejected");
+var extra52=padOther52.Append(new Rewind.Analysis.Arm64.A64Instruction{Op=Rewind.Analysis.Arm64.A64Op.Ldr,Rd=28,Rn=32,Imm=8,Size=8,Is64=true,Mode=Rewind.Analysis.Arm64.A64Mode.Offset}).ToArray();
+Check(Equal52(padMain52,extra52),"independent frame reload changed GOT value");
+Check(Equal52([Copy52(24,0)],[Copy52(24,0)])&&Equal52([Copy52(24,1)],[Copy52(24,1)]),"exception/selector copies rejected");
+var mutations52=new Action<Rewind.Analysis.Arm64.A64Instruction[]>[]{
+ a=>a[0].Target+=0x1000,a=>a[1].Imm++,a=>a[1].Size=4,a=>a[1].Signed=true,a=>a[1].Is64=false,
+ a=>a[1].Vector=true,a=>a[1].SetFlags=true,a=>a[1].Mode=Rewind.Analysis.Arm64.A64Mode.PreIndex,
+ a=>a[1].Op=Rewind.Analysis.Arm64.A64Op.Str,a=>a[1].Op=Rewind.Analysis.Arm64.A64Op.Bl,
+ a=>a[1].Op=Rewind.Analysis.Arm64.A64Op.Unknown,a=>a[1].Rn=2,a=>a[1].Rd=32
+};
+foreach(var mutate52 in mutations52){var bad=padMain52.ToArray();mutate52(bad);Check(!Equal52(padMain52,bad),"unsafe landing prefix accepted");}
+Check(!Equal52([Copy52(24,2)],[Copy52(24,2)])&&!Equal52(padMain52,[Page52()])&&!Equal52(padMain52,[]),"unknown/missing setup accepted");
+Console.WriteLine("LANDING_PAD_SETUP_SMOKE_PASS positive=4 negative=16");
+
 sealed class EmptyImage : NativeImage
 {
     public override ImageFormat Format => ImageFormat.Elf;
