@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `3bca227`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `5dd3ca5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46984675988](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984675988),
-exact commit `3bca227d63c397609c7e0c43935ca125999e655d`, completed successfully.
+Recovery run [46988363653](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46988363653),
+exact commit `5dd3ca5e2f9c9d56ba5dedfc4ecbba839c2ffffe`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 5,309 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap and 979 debug-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 5,579 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap, 979 debug-allocator and 615 manager-copy assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 34 native manager-copy scenarios with 990 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `3bca227` enumerated **58 non-main origin heads**
-and **341 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `5dd3ca5` enumerated **58 non-main origin heads**
+and **339 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,55 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Manager copy and release contracts
+
+Ported PAP's `AllocatorFallback` and the five remaining `AllocatorFallbackPatterns`
+in `e04f7f4`, retaining main's existing ownership dispatch templates and corrected
+dynamic-heap behavior. The complete native manager copy path authenticates its
+owner lookup, release, try-release, inactive release, libc copy/free identities and
+scoped synchronization. Shared allocator-selection and fallback-label call edges
+must agree. The returned record identifies the actual allocation, selection, TLS
+and release boundaries that the enclosing object-domain proof must still bind.
+This graph proof alone does not approve arbitrary objects from the registry.
+
+The independent ELF fixture requires every instruction in all five bodies and
+checks every internal/import edge, shared boundary identity, relocated endpoint
+publication, failed-query output reset and synchronization dependency. Separate
+caller obligations intentionally remain executable but unauthenticated endpoints
+in this fixture, so the tests cannot mistake a matching graph for a complete
+manager object-domain proof.
+
+`07254ff` adds ARM64 execution of the original manager bodies with explicit models
+only at those deferred caller boundaries and libc operations. It checks exact
+argument forwarding, masked labels, actual returned pointer identity, minimum
+prefix-copy length, tail/source preservation and copy-before-release ordering.
+Owner lookup covers the embedded region registry, registered allocator scan,
+bootstrap, custom domain and TLS, including unknown ownership. Nullable allocation
+failure must skip lookup/copy/release; inactive release frees only a discovered
+owner, while the active unmatched path retains the original raw free. These tests do not claim that
+manager construction, TLS writers or the full allocator object domain are complete.
+The static fixture passes 615 manager assertions across five templates, 12 internal
+edges and nine deferred boundary edges; the combined corpus has 123 templates and
+5,579 aggregate assertions. Recovery
+[46985991036](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46985991036) verifies
+the production port with zero warnings.
+
+The CPU checks establish three native distinctions that the boundary model must
+preserve. Label 165 is terminal; label 159 recurses through Release with the original
+context and flags (`8bdd8c4`). A direct public Release entry receives an unmasked
+label, then passes the masked value to TryRelease (`27da057`). Both active-state
+checks read manager byte 5: inactive unmatched release leaves the pointer alone,
+whereas active unmatched release calls raw free (`5dd3ca5`). No production branch
+was changed to accommodate the fixture.
+
+Recovery [46988363653](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46988363653)
+passes all configured regression/CPU/CLR checks with zero warnings for exact code
+commit `5dd3ca5`, including 34 native manager scenarios and 990 checks. Both Windows
+and Linux jobs in
+[Release 46988363530](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46988363530)
+pass for the same commit. Dual/bucket/JobTemp allocators and full manager/TLS object
+construction and lifetime proofs remain outstanding.
 
 ## Debug allocator contracts
 

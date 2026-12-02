@@ -1,6 +1,6 @@
 # Source integration inventory
 
-Compared main `3bca227d63c397609c7e0c43935ca125999e655d` against all 58 fetched non-main origin branches.
+Compared main `5dd3ca5e2f9c9d56ba5dedfc4ecbba839c2ffffe` against all 58 fetched non-main origin branches.
 
 Regenerate from the repository root with `python3 docs/integration/refresh-source-inventory.py` after fetching origin.
 
@@ -9,7 +9,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | ID | Branch | Head | Identical | Different | Absent from main | Removed upstream |
 |---:|---|---|---:|---:|---:|---:|
 | 1 | `origin/archive/mj0-pretransition-worktree-20261128` | `250ed55` | 21 | 27 | 0 | 0 |
-| 2 | `origin/checkpoint/20261130-historical-generic-source` | `08c3b5c` | 19 | 116 | 183 | 0 |
+| 2 | `origin/checkpoint/20261130-historical-generic-source` | `08c3b5c` | 19 | 118 | 181 | 0 |
 | 3 | `origin/experiment/batch-double-bitcast-v155` | `4813291` | 23 | 28 | 0 | 0 |
 | 4 | `origin/experiment/batch-guarded-receiver-v165` | `15cc4c6` | 27 | 30 | 0 | 0 |
 | 5 | `origin/experiment/batch-inline-receiver-v162` | `990ffb9` | 27 | 30 | 0 | 0 |
@@ -52,7 +52,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | 42 | `origin/experiment/native-guards-selected-fields-v170` | `294bb3f` | 28 | 30 | 0 | 0 |
 | 43 | `origin/experiment/nested-list-owner-v172` | `7fac034` | 28 | 30 | 0 | 0 |
 | 44 | `origin/experiment/recovery-evidence-v07` | `eade47a` | 20 | 27 | 0 | 0 |
-| 45 | `origin/fix/pap-v10-batch-recovery-20261129` | `5df6b41` | 19 | 116 | 184 | 0 |
+| 45 | `origin/fix/pap-v10-batch-recovery-20261129` | `5df6b41` | 19 | 118 | 182 | 0 |
 | 46 | `origin/fix/pap-v8-batch-recovery-20261128` | `dd95687` | 0 | 10 | 5 | 0 |
 | 47 | `origin/fix/pap-v9-arm64-numeric-20261128` | `d3fcff6` | 0 | 22 | 8 | 0 |
 | 48 | `origin/fix/pap-v9-arm64-simd-memory-20261128` | `3be669e` | 0 | 24 | 8 | 0 |
@@ -65,7 +65,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | 55 | `origin/fix/pap-v9-r26-batch-recovery-20261129` | `1ba7c63` | 0 | 32 | 13 | 0 |
 | 56 | `origin/fix/pap-v9-sincos-output-effects-20261128` | `be2f0db` | 0 | 24 | 8 | 0 |
 | 57 | `origin/fix/pap-v9-typed-wide-stores-20261128` | `0e449d0` | 0 | 11 | 5 | 0 |
-| 58 | `origin/fix/v11-rgctx-polarity-20261201` | `cc2f3f4` | 19 | 116 | 183 | 0 |
+| 58 | `origin/fix/v11-rgctx-polarity-20261201` | `cc2f3f4` | 19 | 118 | 181 | 0 |
 
 ## Source paths absent from main
 
@@ -362,8 +362,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/Arm64ExceptionFactories.cs` | 2, 45, 47, 48, 50, 52, 53, 54, 55, 56, 58 |
 | `src/Rewind.Analysis/Runtime/Arm64InterfaceInvokers.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/Arm64MetadataInitializerReturn.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorFallback.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorFallbackPatterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.Patterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDualAllocatorPatterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDualAllocators.cs` | 2, 45, 58 |
