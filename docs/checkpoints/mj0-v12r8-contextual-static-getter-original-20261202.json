@@ -1,0 +1,292 @@
+{
+  "batch300_credit": 0,
+  "candidate_original_ids": [
+    "SolitarySpark.Animation:0x0600007A",
+    "SolitarySpark.Animation:0x060000E1"
+  ],
+  "candidates": [
+    {
+      "current_HIR_match_observed": false,
+      "frozen_B20_constructor_reference": {
+        "caller": "SolitarySpark.Animation:0x060000E1",
+        "generic_type_arguments": [
+          {
+            "definition": "mscorlib:System.String",
+            "error": null,
+            "name": "System.String"
+          },
+          {
+            "definition": "mscorlib:System.Collections.Generic.List`1",
+            "error": null,
+            "name": "System.Collections.Generic.List`1<System.Action`1<SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker>>"
+          },
+          {
+            "definition": "mscorlib:System.Action`1",
+            "error": null,
+            "name": "System.Action`1<SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker>"
+          },
+          {
+            "definition": "SolitarySpark.Animation:SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker",
+            "error": null,
+            "name": "SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker"
+          }
+        ],
+        "kind": "edge",
+        "marker_message": null,
+        "offset": 70,
+        "opcode": "newobj",
+        "reference": {
+          "assembly": "mscorlib",
+          "declaring_type": "System.Collections.Generic.Dictionary`2<System.String,System.Collections.Generic.List`1<System.Action`1<SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker>>>",
+          "definition_type": "mscorlib:System.Collections.Generic.Dictionary`2",
+          "full_name": "System.Void System.Collections.Generic.Dictionary`2<System.String,System.Collections.Generic.List`1<System.Action`1<SolitarySpark.Animation.BaseAnimationOutput/AnimationMarker>>>::.ctor(System.Collections.Generic.IEqualityComparer`1<!0>)",
+          "generic_arity": 0,
+          "name": ".ctor",
+          "parameter_count": 1,
+          "return_type": "System.Void"
+        },
+        "resolution_error": null,
+        "target": "mscorlib:0x06002A9E",
+        "target_is_static": false,
+        "virtual_dispatch": false
+      },
+      "known_gap": [
+        "getter return type cannot preserve field read: System.StringComparer::get_Ordinal returns System.StringComparer; System.StringComparer::s_ordinal requires System.OrdinalCaseSensitiveComparer",
+        "native operation left in the code (unproved_wider_getter_field_read)"
+      ],
+      "metadata_method": {
+        "generic_container": -1,
+        "index": 89245,
+        "name": ".ctor",
+        "owner": {
+          "byval_type_index": 18517,
+          "flags": 1048705,
+          "generic_container": -1,
+          "image": "SolitarySpark.Animation.dll",
+          "index": 13970,
+          "is_import_or_winrt": false,
+          "is_interface": false,
+          "is_value_type": false,
+          "method_count": 98,
+          "name": "SolitarySpark.Animation.BaseAnimationOutput",
+          "native_bitfield": 3072,
+          "parent_type_index": 26470,
+          "row_offset": 11175828,
+          "row_sha256": "262755511596c6d3f502a316ea60dbdd0b9aa074025f24dfc8523a139ee20496",
+          "token": "0x200000D"
+        },
+        "row_offset": 6140856,
+        "row_sha256": "b66eed275019b2b3d701f75299dfc723a8f05b3c5285eac61707dfc5e258b16a",
+        "token": "0x60000E1"
+      },
+      "method_pointer_slot": "0x4f0d3f0",
+      "original_field_read_and_constructor_window": {
+        "end": "0x3e9c3ac",
+        "field_read": "static_fields+0x10 -> x20; x1 = x20 at constructor call",
+        "native_call_target": "0x3559fcc",
+        "raw_hex": "085c40f9200340f9140940f992458297020340f9e10314aaf50300aa09f7da97",
+        "sha256": "e7e43d3c74a202e056eb9c90f91ec31b2393286a9836112929140cb6f9f6cf9c",
+        "start": "0x3e9c38c"
+      },
+      "original_id": "SolitarySpark.Animation:0x060000E1",
+      "original_native_range": {
+        "end": "0x3E9C408",
+        "mapped_bytes_sha256": "52715e5c0a325f52f9e2c8325347dba73f08d79c8cd140d0f8a139b59e1fd75a",
+        "source": "native_function_table",
+        "start": "0x3E9C1D4"
+      },
+      "whole_method_verified": false
+    },
+    {
+      "current_HIR_match_observed": false,
+      "frozen_B20_constructor_reference": {
+        "caller": "SolitarySpark.Animation:0x0600007A",
+        "generic_type_arguments": [
+          {
+            "definition": "mscorlib:System.String",
+            "error": null,
+            "name": "System.String"
+          }
+        ],
+        "kind": "edge",
+        "marker_message": null,
+        "offset": 70,
+        "opcode": "newobj",
+        "reference": {
+          "assembly": "System.Core",
+          "declaring_type": "System.Collections.Generic.HashSet`1<System.String>",
+          "definition_type": "System.Core:System.Collections.Generic.HashSet`1",
+          "full_name": "System.Void System.Collections.Generic.HashSet`1<System.String>::.ctor(System.Collections.Generic.IEqualityComparer`1<!0>)",
+          "generic_arity": 0,
+          "name": ".ctor",
+          "parameter_count": 1,
+          "return_type": "System.Void"
+        },
+        "resolution_error": null,
+        "target": "System.Core:0x06000CB4",
+        "target_is_static": false,
+        "virtual_dispatch": false
+      },
+      "known_gap": [
+        "getter return type cannot preserve field read: System.StringComparer::get_Ordinal returns System.StringComparer; System.StringComparer::s_ordinal requires System.OrdinalCaseSensitiveComparer",
+        "native operation left in the code (unproved_wider_getter_field_read)"
+      ],
+      "metadata_method": {
+        "generic_container": -1,
+        "index": 89142,
+        "name": ".ctor",
+        "owner": {
+          "byval_type_index": 17872,
+          "flags": 1048577,
+          "generic_container": -1,
+          "image": "SolitarySpark.Animation.dll",
+          "index": 13956,
+          "is_import_or_winrt": false,
+          "is_interface": false,
+          "is_value_type": false,
+          "method_count": 42,
+          "name": "SolitarySpark.Animation.AnimatorMixerOutput",
+          "native_bitfield": 3072,
+          "parent_type_index": 18517,
+          "row_offset": 11174596,
+          "row_sha256": "354b88c3a039338b4fefad2fdb9c2dcf227f8ff4eca01002ab79957d857820f7",
+          "token": "0x2000005"
+        },
+        "row_offset": 6137148,
+        "row_sha256": "4299a8582b4a966246997eb6db9bf2b6dcde241b8cc1ded6939f2f8e48ca4218",
+        "token": "0x600007A"
+      },
+      "method_pointer_slot": "0x4f0d0b8",
+      "original_field_read_and_constructor_window": {
+        "end": "0x3ea374c",
+        "field_read": "static_fields+0x10 -> x20; x1 = x20 at constructor call",
+        "native_call_target": "0x389bc98",
+        "raw_hex": "085c40f9e00240f9140940f9aa288297c20240f9e10314aaf50300aa54e1e797",
+        "sha256": "065a8dbf16ac61534c777aae22cb05b5b9acf624be25eb0f6cc9f752b0a170d7",
+        "start": "0x3ea372c"
+      },
+      "original_id": "SolitarySpark.Animation:0x0600007A",
+      "original_native_range": {
+        "end": "0x3EA3778",
+        "mapped_bytes_sha256": "12a81df18b52bb0f34611e716301c572b6a72d35d72cc83bb227f43b78575503",
+        "source": "native_function_table",
+        "start": "0x3EA35C8"
+      },
+      "whole_method_verified": false
+    }
+  ],
+  "checked_history_overlap": 0,
+  "current_ledger_overlap": 0,
+  "current_matcher_hits": 0,
+  "getter": {
+    "end": "0x3cb3cc8",
+    "field": {
+      "name": "s_ordinal",
+      "offset": 16,
+      "row_offset": 8209624,
+      "row_sha256": "3f683fc82a84dc944bb08458c99ef280c45581e6fb70171be3eae3d24549b3e2",
+      "token": "0x040003B9",
+      "type": {
+        "address": "0x4E4AA38",
+        "bits": "0x120031",
+        "byref": false,
+        "data": "0x106",
+        "definition": {
+          "byval_type_index": 27287,
+          "flags": 1057024,
+          "generic_container": -1,
+          "image": "mscorlib.dll",
+          "index": 262,
+          "is_import_or_winrt": false,
+          "is_interface": false,
+          "is_value_type": false,
+          "method_count": 5,
+          "name": "System.OrdinalCaseSensitiveComparer",
+          "native_bitfield": 3072,
+          "parent_type_index": 27289,
+          "row_offset": 9969524,
+          "row_sha256": "7cec72d70f23ec58c4e055186d3595180698b391f8c42b5f99ec80bc0a3bcc7b",
+          "token": "0x2000107"
+        },
+        "kind": "CLASS",
+        "kind_code": 18,
+        "num_mods": 0,
+        "pinned": false,
+        "registered_type_index": 27288
+      }
+    },
+    "metadata": {
+      "generic_container": -1,
+      "index": 2502,
+      "name": "get_Ordinal",
+      "owner": {
+        "byval_type_index": 30660,
+        "flags": 1056897,
+        "generic_container": -1,
+        "image": "mscorlib.dll",
+        "index": 259,
+        "is_import_or_winrt": false,
+        "is_interface": false,
+        "is_value_type": false,
+        "method_count": 11,
+        "name": "System.StringComparer",
+        "native_bitfield": 3080,
+        "parent_type_index": 27015,
+        "row_offset": 9969260,
+        "row_sha256": "12223b8bc46947015bce283fa998d43f1570f3fc16b004d20634ab573233ceab",
+        "token": "0x2000104"
+      },
+      "row_offset": 3018108,
+      "row_sha256": "f70f302321a82a96a18f9a86e907cb4823e73c972d0fe07abf4c694ae4428f65",
+      "token": "0x60009C7"
+    },
+    "raw_hex": "fe0f1ef8f44f01a9149700b0337e00f088a26e3973c646f9c8000037207e00f000c446f9b0e689972800805288a22e39600240f908e040b96800003508e78997600240f9085c40f9f44f41a9000940f9fe0742f8c0035fd6",
+    "registration_slot": "0x4ee7288",
+    "same_static_TypeInfo_slot": "0x4c7ad88",
+    "sha256": "5fdd0df79762ebe9ee2323646ee0c4fae3123644bd3e48148c211aa98ebabf92",
+    "start": "0x3cb3c70"
+  },
+  "historical_exclusions_exhaustive": false,
+  "inputs": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.py",
+      "sha256": "da962f0d151175838882f076192ece46f121f198f893c5fe8911b7ffd5039132",
+      "size": 22063
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.json",
+      "sha256": "c4d59431bbda494a32fd8479a07e1b4ed9ea7c5f9259f36782c4065e2b9363f7",
+      "size": 34499
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+      "sha256": "d1b3455481e703662d4bba9af62f1993df317d10b6e2578d8b2dd3377ce05134",
+      "size": 28904884
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/managed-dependencies.raw.jsonl.gz",
+      "sha256": "23515e1b92c467c666f9570834e69ebb75b2c46f8980b89c2a28c12b9a451cbc",
+      "size": 17195933
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v12r5/source-candidate-ledger-v12r5.json",
+      "sha256": "64106b154071d413207c5318a0f0623a94ab36de638ab2d89bd0ac85280fef6b",
+      "size": 7939
+    },
+    {
+      "path": "/data/projects/rewind-v11-integration/docs/checkpoints/mj0-v11-stage5-prior-original-exclusions-20261202.json",
+      "sha256": "15602b646270375e3dc3edb07fcea6e724acab62b2aed0216922d5573e604f47",
+      "size": 11141
+    }
+  ],
+  "new_source_native_candidates": 2,
+  "schema": "mj0-v12r8-contextual-static-getter-original-v1",
+  "scope": "Original source/native candidate proof for only the two observed animation constructor methods. No actual matcher admission.",
+  "scope_limits": [
+    "The original native calls pass the comparer field in x1; the B20 newobj references name closed string comparator parameters. The source rule still requires the exact accessor index proof and actual HNewObject direct field argument at recovery time.",
+    "No claim of fixing all 20 same-diagnostic methods. No unrelated SDK/security provider methods included.",
+    "The animation sort WriteBarrier and private List internals are distinct gaps; not repaired here.",
+    "No Rewind compile/test/matcher/export or whole-method credit."
+  ],
+  "whole_methods_verified": 0
+}

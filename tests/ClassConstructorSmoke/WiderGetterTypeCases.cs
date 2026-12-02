@@ -75,13 +75,80 @@ internal static class WiderGetterTypeCases
             clr += EmitAndRun(f, body, gap);
         }
         GenericScopes();
+        ContextualStaticConstructorCases();
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             suite = "wider-getter-type", pass = true, checks = _checks, clr = clr, clr_invocations = clr,
-            hir_cases = 14, emitted_cases = modes.Length,
+            hir_cases = 22, emitted_cases = modes.Length,
             groups = new { private_rejection = 7, legal_field_fallback = 1, exact_return = 1,
-                proven_wider_cast = 1, generic_scope = 4 }
+                proven_wider_cast = 1, generic_scope = 4, contextual_static_constructor = 8 }
         }));
+    }
+
+
+    private static void ContextualStaticConstructorCases()
+    {
+        // Source-only fixture: the cache stands for AccessorIndex's existing
+        // exact single-return-body proof. The new rule is only consumer typing.
+        foreach (string mode in new[] { "closed-public-parameter", "narrow-parameter",
+                     "unrelated-parameter", "nonpublic-getter", "mutable-field",
+                     "unbound-constructor", "foreign-parameter", "auto-backing" })
+        {
+            var f = new Fixture("exact-return");
+            TypeSig text = f.Model.Sigs.Primitive(Il2CppTypeEnum.String);
+            TypeSig view = f.Model.Sigs.GenericInst(f.Contract, [text]);
+            f.Concrete.BaseType = f.Owner.Sig;
+            f.Concrete.DeclaringType = f.Owner; f.Concrete.Flags = 3;
+            f.Owner.Interfaces = [view];
+            f.Field.Attrs = 0x31; // private static initonly
+            f.Getter.Flags = MethodDef.Static | 6;
+            f.Getter.ReturnType = f.Owner.Sig;
+            f.Read.Object = null; f.Read.Type = f.Concrete.Sig;
+            var sink = new TypeDef { Index = 60, Namespace = "Fixture", Name = "Sink`1",
+                Assembly = f.Host.Assembly, Flags = 1, BaseType = f.ObjectRoot.Sig };
+            sink.Sig = f.Model.Sigs.TypeDef(sink);
+            var parameter = new Rewind.Model.GenericParam
+                { Index = 60, Name = "T", Position = 0, OwnerType = sink };
+            sink.GenericParameters = [parameter];
+            TypeSig declared = f.Model.Sigs.GenericInst(sink, [text]);
+            TypeSig arg = f.Model.Sigs.GenericParam(parameter);
+            if (mode == "foreign-parameter")
+                arg = f.Model.Sigs.GenericParam(new Rewind.Model.GenericParam
+                    { Index = 61, Name = "T", Position = 0, OwnerType = f.Host });
+            TypeSig expected = mode == "narrow-parameter" ? f.Concrete.Sig :
+                mode == "unrelated-parameter" ? f.ExceptionType.Sig :
+                f.Model.Sigs.GenericInst(f.Contract, [arg]);
+            var ctor = new MethodDef { Index = 60, Name = ".ctor", DeclaringType = sink,
+                Flags = 6, ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
+                Parameters = [new ParamDef { Position = 0, Name = "comparer", Type = expected }] };
+            sink.Methods = [ctor];
+            if (mode == "nonpublic-getter") f.Getter.Flags = MethodDef.Static | 1;
+            if (mode == "mutable-field") f.Field.Attrs = 0x11;
+            if (mode == "auto-backing")
+            {
+                f.Field.Name = "<View>k__BackingField";
+                f.Owner.Properties = [new PropertyDef { Name = "View", Getter = f.Getter }];
+            }
+            var creation = new HNewObject { Constructor = ctor,
+                DeclaringType = mode == "unbound-constructor" ? sink.Sig : declared,
+                Type = declared, Arguments = [f.Read] };
+            var body = new HMethod { Method = f.Caller };
+            var block = new HBlock { Id = 0 }; body.Blocks.Add(block);
+            block.Statements.Add(new HEval(creation) { Address = 0x3000 });
+            block.Statements.Add(new HReturn(null) { Address = 0x3004 });
+            AccessorFolding.Run(body, f.Analysis);
+            if (mode == "closed-public-parameter")
+            {
+                Check(creation.Arguments[0] is HCall call &&
+                    ReferenceEquals(call.Method, f.Getter) && ReferenceEquals(call.Type, f.Owner.Sig) &&
+                    call.This == null && call.Arguments.Length == 0 &&
+                    body.Problems.Count == 0, "closed constructor receives only the real public getter result");
+            }
+            else Check(creation.Arguments[0] is HOpaque { Text: "unproved_wider_getter_field_read" } &&
+                body.Problems.Count == 1, mode + ": no unproved private concrete value or widened call");
+            Check(block.Statements.Count == 2 && block.Statements[0].Address == 0x3000,
+                mode + ": expression position and other effects retained");
+        }
     }
 
     private static void GenericScopes()

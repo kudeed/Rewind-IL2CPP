@@ -241,7 +241,7 @@ public static class AccessorFolding
             !ReferenceEquals(current.DeclaringType, accessor.DeclaringType) && Derives(current.DeclaringType, accessor.DeclaringType) &&
             Overridden(accessor, current.DeclaringType);
 
-        HExpr? Getter(HField f)
+        HExpr? Getter(HField f, TypeSig? consumer = null)
         {
             if (index.GetterOf(f.Field) is not { } getter || ReferenceEquals(getter, current)) return null;
             // A call has its declared, instantiated return type. A native field's more precise
@@ -263,6 +263,11 @@ public static class AccessorFolding
             {
                 method.Notes.Add("restored exact wider getter field return: " + getter.FullName);
                 return typed;
+            }
+            if (typedField && consumer != null && ContextualStaticGetter.CanUse(f, call, consumer, program))
+            {
+                method.Notes.Add("restored exact static getter at closed constructor parameter: " + getter.FullName);
+                return call;
             }
             // A legal native field read remains a field read; do not add virtual dispatch,
             // an unproved cast, or a getter's different null/exception behavior.
@@ -319,7 +324,7 @@ public static class AccessorFolding
             return Getter(f);
         }
 
-        void Arguments(MethodDef callee, HExpr[] arguments)
+        void Arguments(MethodDef callee, HExpr[] arguments, HNewObject? creation = null)
         {
             for (int i = 0; i < arguments.Length; i++)
             {
@@ -339,11 +344,11 @@ public static class AccessorFolding
                     if (a is HAddressOf at) { at.Target = Place(at.Target); continue; }
                     if (a is HField or HElement) { arguments[i] = Place(a); continue; }
                 }
-                arguments[i] = Read(a);
+                arguments[i] = Read(a, creation == null ? null : ContextualStaticGetter.ConstructorParameter(creation, i, program));
             }
         }
 
-        HExpr Read(HExpr e)
+        HExpr Read(HExpr e, TypeSig? consumer = null)
         {
             switch (e)
             {
@@ -356,7 +361,7 @@ public static class AccessorFolding
                     }
                     if (f.Object != null) f.Object = Read(f.Object);
                     if (Nameable(f)) return f;
-                    if (Getter(f) is { } get) return get;
+                    if (Getter(f, consumer) is { } get) return get;
                     if (!IsAccessible(f.Field, current)) unfolded.Add(f.Field);
                     return f;
                 case HElement el: el.Array = Read(el.Array); el.Index = Read(el.Index); return el;
@@ -388,7 +393,7 @@ public static class AccessorFolding
                     Arguments(call.Method, call.Arguments);
                     return call;
                 case HNewObject n:
-                    Arguments(n.Constructor, n.Arguments);
+                    Arguments(n.Constructor, n.Arguments, n);
                     return n;
                 case HNewArray na: na.Length = Read(na.Length); return na;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); return t;
