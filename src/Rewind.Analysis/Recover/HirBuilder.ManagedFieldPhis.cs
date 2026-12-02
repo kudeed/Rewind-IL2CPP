@@ -127,8 +127,21 @@ public sealed partial class HirBuilder
         return candidate;
     }
 
+    private static bool ManagedFieldClosedSignature(TypeSig type, int budget = 32) => budget > 0 && type switch
+    {
+        PrimitiveSig => true,
+        TypeDefSig t => t.Definition.GenericParameters.Length == 0,
+        GenericInstSig g => g.Arguments.Length == g.Definition.GenericParameters.Length &&
+            g.Arguments.All(a => ManagedFieldClosedSignature(a, budget - 1)),
+        SzArraySig a => ManagedFieldClosedSignature(a.ElementType, budget - 1),
+        ArraySig a => ManagedFieldClosedSignature(a.ElementType, budget - 1),
+        PointerSig p => ManagedFieldClosedSignature(p.ElementType, budget - 1),
+        ByRefSig r => ManagedFieldClosedSignature(r.ElementType, budget - 1),
+        _ => false
+    };
+
     private bool ManagedReferenceType(TypeSig type) =>
-        IsReference(type) && Nameable(type) && UnusedReceiverProof.ClosedSignature(type) &&
+        IsReference(type) && Nameable(type) && ManagedFieldClosedSignature(type) &&
         _p.Layouts.SizeOf(type) is { Known: true } size && size.Size == _ptr;
 
     private static bool ManagedFieldOffset(Node node, out Node owner, out long offset)
@@ -169,13 +182,13 @@ public sealed partial class HirBuilder
     private TypeSig? ExactManagedReferenceField(TypeSig owner, long offset, bool isStatic, FieldDef? required = null)
     {
         if (offset < 0 || offset > int.MaxValue || !Nameable(owner) ||
-            !UnusedReceiverProof.ClosedSignature(owner) || owner.Definition is not { IsValueType: false, IsInterface: false })
+            !ManagedFieldClosedSignature(owner) || owner.Definition is not { IsValueType: false, IsInterface: false })
             return null;
         var fields = new List<FieldSlot>();
         var seen = new HashSet<TypeDef>();
         for (TypeSig? current = owner; current?.Definition is { } definition;)
         {
-            if (seen.Count >= 32 || !seen.Add(definition) || !UnusedReceiverProof.ClosedSignature(current)) return null;
+            if (seen.Count >= 32 || !seen.Add(definition) || !ManagedFieldClosedSignature(current)) return null;
             if (isStatic) fields.AddRange(_p.Layouts.Statics(current));
             else
             {
