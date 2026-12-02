@@ -1,0 +1,916 @@
+{
+  "schema": "mj0-v12-aggregate-tail-original-v1",
+  "state": "SOURCE_NATIVE_ABI_CANDIDATE_NOT_MATCHER_OBSERVED",
+  "logical_session_id": "s_3bff24f94a6f0517dbc7cbba",
+  "base_commit": "991b0aeb856c18bb09647a491e8cedb68dee5b7a",
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "platform": "Android ARM64",
+    "unity": "2022.3.62f2c1"
+  },
+  "inputs": [
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/docs/checkpoints/mj0-v12-aggregate-reference-return-original-20261202.json",
+      "bytes": 318184,
+      "sha256": "e7f6d422a40e4f6b6c3b378def7adb19addf6de6c7bff8f6daef1a59e66e5215"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tools/collect_aggregate_reference_original_v12.py",
+      "bytes": 14925,
+      "sha256": "e4000c7ed04c30255502b7148748a81de498b720ee7ffc081cd324879900c8b1"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/docs/checkpoints/mj0-v11-stage5-prior-original-exclusions-20261202.json",
+      "bytes": 11141,
+      "sha256": "15602b646270375e3dc3edb07fcea6e724acab62b2aed0216922d5573e604f47"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v12r1/source-candidate-ledger-v12r1.json",
+      "bytes": 4368,
+      "sha256": "2fc10f2f9ceb1de2468c1ad1a2b63e480c63ac51dbf754c9a4118b89822114d8"
+    }
+  ],
+  "original_input_pins": [
+    {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "bytes": 83363552,
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6"
+    },
+    {
+      "path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "bytes": 12193928,
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+      "bytes": 28904884,
+      "sha256": "d1b3455481e703662d4bba9af62f1993df317d10b6e2578d8b2dd3377ce05134"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/static-dfs-v11.policy-tasks.jsonl.gz",
+      "bytes": 542596,
+      "sha256": "8372a54706f64db3ce829f74089d913be9d0e9b5c2b1da94ebe5f9543313f4de"
+    }
+  ],
+  "selection": {
+    "reused_return_receipt_callers": 1,
+    "rescreened_return_callees": 0,
+    "rescreened_return_callers": 0,
+    "distinct_native_abi_candidates": 1,
+    "original_ids": [
+      "Assembly-CSharp:0x060008C7"
+    ],
+    "not_in_checked_history": [
+      "Assembly-CSharp:0x060008C7"
+    ],
+    "checked_prior_195_count": 195,
+    "stage5_exclusions": [
+      "Assembly-CSharp:0x06001012",
+      "Assembly-CSharp:0x06001FC3"
+    ],
+    "stage6_union_count": 32,
+    "historical_scope_exhaustive": false,
+    "production_MIR_use_closure_observed": false,
+    "retained_HIR_source_witness_observed": false,
+    "new_whole_methods_accepted": 0,
+    "batch300_credit": 0
+  },
+  "original_caller": {
+    "original_id": "Assembly-CSharp:0x060008C7",
+    "original_method": {
+      "index": 13794,
+      "name": "MoveNext",
+      "owner": {
+        "index": 1979,
+        "name": "<TrimAsync>d__31",
+        "image": "Assembly-CSharp.dll",
+        "token": "0x20001D8",
+        "byval_type_index": 41173,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048835,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 2,
+        "row_offset": 10120620,
+        "row_sha256": "62cee1d77f263695424cec55eb18812415a900dd9235f2d0a963a3641306a1da"
+      },
+      "token": "0x60008C7",
+      "generic_container": -1,
+      "row_offset": 3424620,
+      "row_sha256": "343acb44f41bda671753d404ecb474fb988e682e6eb4eac5fd1bbc0e8b6b1a9a"
+    },
+    "native_range": {
+      "start": "0x228B540",
+      "end": "0x228C594",
+      "mapped_bytes_sha256": "2e9d1d1cbb7b980328c41a05aa9383fefc5aa06467acea87eab7f67a9df8f9d8",
+      "source": "native_function_table"
+    },
+    "native_input_source_receipt": "/data/projects/rewind-v11-arithmetic/docs/checkpoints/mj0-v12-aggregate-reference-return-original-20261202.json",
+    "policy": {
+      "policy_group": "primary_game_candidate",
+      "reachability": "not-reached-in-partial-graph",
+      "policy_safe_direct_reached": false
+    },
+    "all_b20_problems": [
+      "lift: exception handling not reconstructed: try region entered in several places",
+      "load: address with several index terms",
+      "Klass value used as data (%19584 SlotValue)",
+      "call to unidentified native function 0x1F4D06C",
+      "load: address without a typed base",
+      "indirect call through Val",
+      "Klass value used as data (%19585 SlotValue)",
+      "Klass value used as data (%19586 SlotValue)",
+      "Klass value used as data (%19587 SlotValue)",
+      "Klass value used as data (%19590 SlotValue)",
+      "runtime helper WriteBarrier not translated",
+      "load: absolute address 0x4F8C3E8",
+      "store: absolute address 0x4F8C3E8",
+      "Klass value used as data (%20109 SlotValue)",
+      "a reference used as a number",
+      "Frame value used as data (%20113 Add)",
+      "Klass value used as data (%19607 SlotValue)",
+      "native operation left in the code (undefined)",
+      "native operation left in the code (load8)",
+      "native operation left in the code (klass)",
+      "native operation left in the code (native_0x1F4D06C)",
+      "native operation left in the code (call_indirect)",
+      "native operation left in the code (load2)",
+      "native operation left in the code (load4)",
+      "native operation left in the code (WriteBarrier)",
+      "native operation left in the code (load1)",
+      "native operation left in the code (store1)",
+      "native operation left in the code (reference_arithmetic)",
+      "native operation left in the code (frame)"
+    ],
+    "exact_call_site": "0x228C0AC",
+    "retained_marker": {
+      "kind": "Opaque",
+      "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+      "index": 1148,
+      "message": "__reference_arithmetic((m160 & -4294967296L))",
+      "literal_message": true,
+      "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+    },
+    "emitted_identity": {
+      "full_name": "System.Void BusJam.VehiclePool/<TrimAsync>d__31::MoveNext()",
+      "declaring_type": "BusJam.VehiclePool/<TrimAsync>d__31",
+      "method_name": "MoveNext",
+      "return_type": "System.Void",
+      "parameter_types": [],
+      "parameter_scopes": [],
+      "is_static": false,
+      "is_virtual": true,
+      "is_abstract": false,
+      "attributes": 481,
+      "impl_attributes": 0,
+      "generic_parameters": [],
+      "type_generic_parameters": []
+    },
+    "emitted_body_sha256": "edff75e31194a3d1e93397f5172fd9340338fa0dbf41615ab86587af4fc0d05a",
+    "selected_original_instructions": [
+      {
+        "pc": "0x228bd84",
+        "bytes": "750640f9",
+        "mnemonic": "ldr",
+        "operands": "x21, [x19, #8]"
+      },
+      {
+        "pc": "0x228bd88",
+        "bytes": "750200b4",
+        "mnemonic": "cbz",
+        "operands": "x21, #0x228bdd4"
+      },
+      {
+        "pc": "0x228bdc8",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228bdfc",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228c084",
+        "bytes": "686e40b9",
+        "mnemonic": "ldr",
+        "operands": "w8, [x19, #0x6c]"
+      },
+      {
+        "pc": "0x228c088",
+        "bytes": "880a0035",
+        "mnemonic": "cbnz",
+        "operands": "w8, #0x228c1d8"
+      },
+      {
+        "pc": "0x228c08c",
+        "bytes": "f41f00b4",
+        "mnemonic": "cbz",
+        "operands": "x20, #0x228c488"
+      },
+      {
+        "pc": "0x228c090",
+        "bytes": "686a40b9",
+        "mnemonic": "ldr",
+        "operands": "w8, [x19, #0x68]"
+      },
+      {
+        "pc": "0x228c094",
+        "bytes": "613240f9",
+        "mnemonic": "ldr",
+        "operands": "x1, [x19, #0x60]"
+      },
+      {
+        "pc": "0x228c098",
+        "bytes": "a97e6092",
+        "mnemonic": "and",
+        "operands": "x9, x21, #0xffffffff00000000"
+      },
+      {
+        "pc": "0x228c09c",
+        "bytes": "350108aa",
+        "mnemonic": "orr",
+        "operands": "x21, x9, x8"
+      },
+      {
+        "pc": "0x228c0a0",
+        "bytes": "e00314aa",
+        "mnemonic": "mov",
+        "operands": "x0, x20"
+      },
+      {
+        "pc": "0x228c0a4",
+        "bytes": "e20315aa",
+        "mnemonic": "mov",
+        "operands": "x2, x21"
+      },
+      {
+        "pc": "0x228c0a8",
+        "bytes": "e3031faa",
+        "mnemonic": "mov",
+        "operands": "x3, xzr"
+      },
+      {
+        "pc": "0x228c0ac",
+        "bytes": "9af4ff97",
+        "mnemonic": "bl",
+        "operands": "#0x2289314"
+      }
+    ],
+    "all_original_x21_w21_sites": [
+      {
+        "pc": "0x228b558",
+        "bytes": "f6570ca9",
+        "mnemonic": "stp",
+        "operands": "x22, x21, [sp, #0xc0]"
+      },
+      {
+        "pc": "0x228b70c",
+        "bytes": "f50313aa",
+        "mnemonic": "mov",
+        "operands": "x21, x19"
+      },
+      {
+        "pc": "0x228b710",
+        "bytes": "b68e03f8",
+        "mnemonic": "str",
+        "operands": "x22, [x21, #0x38]!"
+      },
+      {
+        "pc": "0x228b714",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228b90c",
+        "bytes": "a00240f9",
+        "mnemonic": "ldr",
+        "operands": "x0, [x21]"
+      },
+      {
+        "pc": "0x228b934",
+        "bytes": "a00240f9",
+        "mnemonic": "ldr",
+        "operands": "x0, [x21]"
+      },
+      {
+        "pc": "0x228b95c",
+        "bytes": "b5008052",
+        "mnemonic": "movz",
+        "operands": "w21, #0x5"
+      },
+      {
+        "pc": "0x228b9cc",
+        "bytes": "bf160071",
+        "mnemonic": "cmp",
+        "operands": "w21, #5"
+      },
+      {
+        "pc": "0x228b9d4",
+        "bytes": "35540035",
+        "mnemonic": "cbnz",
+        "operands": "w21, #0x228c458"
+      },
+      {
+        "pc": "0x228ba10",
+        "bytes": "f50300aa",
+        "mnemonic": "mov",
+        "operands": "x21, x0"
+      },
+      {
+        "pc": "0x228ba3c",
+        "bytes": "350700b4",
+        "mnemonic": "cbz",
+        "operands": "x21, #0x228bb20"
+      },
+      {
+        "pc": "0x228ba4c",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228ba70",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228bb8c",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228bb94",
+        "bytes": "bf060071",
+        "mnemonic": "cmp",
+        "operands": "w21, #1"
+      },
+      {
+        "pc": "0x228bbac",
+        "bytes": "f5031f2a",
+        "mnemonic": "mov",
+        "operands": "w21, wzr"
+      },
+      {
+        "pc": "0x228bc30",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228bd0c",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228bd14",
+        "bytes": "bf060071",
+        "mnemonic": "cmp",
+        "operands": "w21, #1"
+      },
+      {
+        "pc": "0x228bd64",
+        "bytes": "156801b0",
+        "mnemonic": "adrp",
+        "operands": "x21, #0x4f8c000"
+      },
+      {
+        "pc": "0x228bd68",
+        "bytes": "a88a4f39",
+        "mnemonic": "ldrb",
+        "operands": "w8, [x21, #0x3e2]"
+      },
+      {
+        "pc": "0x228bd80",
+        "bytes": "a88a0f39",
+        "mnemonic": "strb",
+        "operands": "w8, [x21, #0x3e2]"
+      },
+      {
+        "pc": "0x228bd84",
+        "bytes": "750640f9",
+        "mnemonic": "ldr",
+        "operands": "x21, [x19, #8]"
+      },
+      {
+        "pc": "0x228bd88",
+        "bytes": "750200b4",
+        "mnemonic": "cbz",
+        "operands": "x21, #0x228bdd4"
+      },
+      {
+        "pc": "0x228bd90",
+        "bytes": "a80240f9",
+        "mnemonic": "ldr",
+        "operands": "x8, [x21]"
+      },
+      {
+        "pc": "0x228bdc8",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228bdfc",
+        "bytes": "e00315aa",
+        "mnemonic": "mov",
+        "operands": "x0, x21"
+      },
+      {
+        "pc": "0x228c098",
+        "bytes": "a97e6092",
+        "mnemonic": "and",
+        "operands": "x9, x21, #0xffffffff00000000"
+      },
+      {
+        "pc": "0x228c09c",
+        "bytes": "350108aa",
+        "mnemonic": "orr",
+        "operands": "x21, x9, x8"
+      },
+      {
+        "pc": "0x228c0a4",
+        "bytes": "e20315aa",
+        "mnemonic": "mov",
+        "operands": "x2, x21"
+      },
+      {
+        "pc": "0x228c214",
+        "bytes": "95028052",
+        "mnemonic": "movz",
+        "operands": "w21, #0x14"
+      },
+      {
+        "pc": "0x228c238",
+        "bytes": "bf520071",
+        "mnemonic": "cmp",
+        "operands": "w21, #0x14"
+      },
+      {
+        "pc": "0x228c240",
+        "bytes": "d5100035",
+        "mnemonic": "cbnz",
+        "operands": "w21, #0x228c458"
+      },
+      {
+        "pc": "0x228c45c",
+        "bytes": "f6574ca9",
+        "mnemonic": "ldp",
+        "operands": "x22, x21, [sp, #0xc0]"
+      },
+      {
+        "pc": "0x228c4a8",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228c4bc",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228c530",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      },
+      {
+        "pc": "0x228c538",
+        "bytes": "bf060071",
+        "mnemonic": "cmp",
+        "operands": "w21, #1"
+      },
+      {
+        "pc": "0x228c550",
+        "bytes": "f5031f2a",
+        "mnemonic": "mov",
+        "operands": "w21, wzr"
+      },
+      {
+        "pc": "0x228c584",
+        "bytes": "f50301aa",
+        "mnemonic": "mov",
+        "operands": "x21, x1"
+      }
+    ]
+  },
+  "original_callee": {
+    "original_id": "Assembly-CSharp:0x060008B6",
+    "original_method": {
+      "index": 13777,
+      "name": "HasActiveInstance",
+      "owner": {
+        "index": 1980,
+        "name": "BusJam.VehiclePool",
+        "image": "Assembly-CSharp.dll",
+        "token": "0x20001D4",
+        "byval_type_index": 32942,
+        "parent_type_index": 27015,
+        "generic_container": -1,
+        "flags": 1048577,
+        "native_bitfield": 3072,
+        "is_interface": false,
+        "is_value_type": false,
+        "is_import_or_winrt": false,
+        "method_count": 20,
+        "row_offset": 10120708,
+        "row_sha256": "8258badf843e7c289c67eca72e009c71d378323feaa4b2fcf3928cf5ed0f263d"
+      },
+      "token": "0x60008B6",
+      "generic_container": -1,
+      "row_offset": 3424008,
+      "row_sha256": "58eb6aaae67472b299a57e2d5b6f592944841d434c2e0e3da1d03cf62cd4538e"
+    },
+    "method_pointer_slot": "0x4d4c6d8",
+    "method_pointer_value": "0x2289314",
+    "native_range": {
+      "start": "0x2289314",
+      "end": "0x22894F8",
+      "mapped_bytes_sha256": "717aeb0066e51c49f36d38676487a05806d4ee7b0a5a97f48a912d8e0aee7468",
+      "source": "native_function_table"
+    },
+    "native_hex": "ff8302d1fe6f05a9fa6706a9f85f07a9f65708a9f44f09a936680190c8364839f30302aaf40301aaf50300aaa8020037005001d0007c41f90291f297005001d0008041f9ff90f297005001d0008441f9fc90f297005001d0008841f9f990f297005001d0008c41f9f690f297005001d0009041f9f390f29728008052c836083900e4006fe08301ada02240f9e00600b4085001d0087d41f9010140f9a8034d94400600b4085001d0088d41f9175001d0185001d0165001d0010140f9f78641f9189341f9d68241f9e8c30091ff8f309419008092e10240f9e0c300916fd05194f503002a60020036fa2340f9fb4b40b9000340f9f41300f9f32b00b9e18300913091f297e10300aa080340f9f9eb00a9fb1b00b9e80300f9e0030091e2031faa64b7699480fd07369300805202000014b3008052c10240f9e0c3009156d051947f120071e8179f1aa002080af44f49a9f65748a9f85f47a9fa6746a9fe6f45a9ff830291c0035fd65c91f2970200001401000014f30300aa3f04007181010054e00313aaf2189d94140040f9f4189d94c10240f9e0c300913fd05194d40000b5f5031f2af3031f2ae6ffff17f4031faa04000014e00314aa4691f297f30300aac10240f9e0c3009133d05194740000b5e00313aaa824f597e00314aa3d91f297c121e797",
+    "parameter": {
+      "position": 0,
+      "name": "id",
+      "token": "0x8000636",
+      "row_offset": 7211944,
+      "row_sha256": "7f5aea7b57347133d56db257a788e2aa60c339654509dd84a6105154e63868e4",
+      "registered_type_index": 41176,
+      "original_type": {
+        "registered_type_index": 41176,
+        "address": "0x4E7D728",
+        "data": "0x7B8",
+        "bits": "0x80110000",
+        "kind_code": 17,
+        "byref": false,
+        "pinned": false,
+        "num_mods": 0,
+        "kind": "VALUETYPE",
+        "definition": {
+          "index": 1976,
+          "name": "VehicleAssetId",
+          "image": "Assembly-CSharp.dll",
+          "token": "0x20001D5",
+          "byval_type_index": 41176,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048843,
+          "native_bitfield": 3089,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 8,
+          "row_offset": 10120356,
+          "row_sha256": "755d534bff28800acf386d71746123629b30aedd778b8d495caf88a7090a274c"
+        }
+      }
+    },
+    "layout": {
+      "original_type": {
+        "index": 1976,
+        "name": "VehicleAssetId",
+        "image": "Assembly-CSharp.dll",
+        "token": "0x20001D5",
+        "byval_type_index": 41176,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048843,
+        "native_bitfield": 3089,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 8,
+        "row_offset": 10120356,
+        "row_sha256": "755d534bff28800acf386d71746123629b30aedd778b8d495caf88a7090a274c"
+      },
+      "size": 12,
+      "raw_type_sizes": [
+        28,
+        12,
+        0,
+        0
+      ],
+      "size_pointer": "0xD8E41C",
+      "field_offsets_pointer": "0xD4DA5C",
+      "fields": [
+        {
+          "name": "<Color>k__BackingField",
+          "token": "0x04000901",
+          "definition_index": 9031,
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 26065,
+            "address": "0x4E46418",
+            "bits": "0x80110001",
+            "definition": {
+              "index": 1867,
+              "name": "BusJam.MatchColor",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x2000167",
+              "byval_type_index": 26064,
+              "parent_type_index": 21667,
+              "generic_container": -1,
+              "flags": 257,
+              "native_bitfield": 3091,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 0,
+              "row_offset": 10110764,
+              "row_sha256": "6dd6ded253b74f29322b1e5a487c04b6937f8ae9ac9654dfb74bedb299ea45ac"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8306572,
+          "row_sha256": "732a889403689389dbe0e1c68af05da470a2610e74c355ea6fed9708483e8c9d"
+        },
+        {
+          "name": "<Seats>k__BackingField",
+          "token": "0x04000902",
+          "definition_index": 9032,
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24783,
+            "address": "0x4E1FA28",
+            "bits": "0x80080001",
+            "definition": null
+          },
+          "offset": 4,
+          "original_offset": 20,
+          "row_offset": 8306584,
+          "row_sha256": "c39922f83b7f544d3d6fe7025c29918880ccf8324dde133fa50b04669488c939"
+        },
+        {
+          "name": "<SecondColor>k__BackingField",
+          "token": "0x04000903",
+          "definition_index": 9033,
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 26065,
+            "address": "0x4E46418",
+            "bits": "0x80110001",
+            "definition": {
+              "index": 1867,
+              "name": "BusJam.MatchColor",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x2000167",
+              "byval_type_index": 26064,
+              "parent_type_index": 21667,
+              "generic_container": -1,
+              "flags": 257,
+              "native_bitfield": 3091,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 0,
+              "row_offset": 10110764,
+              "row_sha256": "6dd6ded253b74f29322b1e5a487c04b6937f8ae9ac9654dfb74bedb299ea45ac"
+            }
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8306596,
+          "row_sha256": "d479f0f9ed675184614f3544acfcac67cd49155188cb7c150ad18d0f0505d62a"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "<Color>k__BackingField",
+            "value__"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24806,
+            "address": "0x4E1FB98",
+            "bits": "0x80080606",
+            "definition": null
+          }
+        },
+        {
+          "offset": 4,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "<Seats>k__BackingField"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24783,
+            "address": "0x4E1FA28",
+            "bits": "0x80080001",
+            "definition": null
+          }
+        },
+        {
+          "offset": 8,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "<SecondColor>k__BackingField",
+            "value__"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24806,
+            "address": "0x4E1FB98",
+            "bits": "0x80080606",
+            "definition": null
+          }
+        }
+      ]
+    },
+    "selected_original_instructions": [
+      {
+        "pc": "0x2289328",
+        "bytes": "f44f09a9",
+        "mnemonic": "stp",
+        "operands": "x20, x19, [sp, #0x90]"
+      },
+      {
+        "pc": "0x2289334",
+        "bytes": "f30302aa",
+        "mnemonic": "mov",
+        "operands": "x19, x2"
+      },
+      {
+        "pc": "0x2289408",
+        "bytes": "f41300f9",
+        "mnemonic": "str",
+        "operands": "x20, [sp, #0x20]"
+      },
+      {
+        "pc": "0x228940c",
+        "bytes": "f32b00b9",
+        "mnemonic": "str",
+        "operands": "w19, [sp, #0x28]"
+      },
+      {
+        "pc": "0x2289410",
+        "bytes": "e1830091",
+        "mnemonic": "add",
+        "operands": "x1, sp, #0x20"
+      },
+      {
+        "pc": "0x2289414",
+        "bytes": "3091f297",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d8d4"
+      },
+      {
+        "pc": "0x2289430",
+        "bytes": "e2031faa",
+        "mnemonic": "mov",
+        "operands": "x2, xzr"
+      },
+      {
+        "pc": "0x228943c",
+        "bytes": "93008052",
+        "mnemonic": "movz",
+        "operands": "w19, #0x4"
+      },
+      {
+        "pc": "0x2289444",
+        "bytes": "b3008052",
+        "mnemonic": "movz",
+        "operands": "w19, #0x5"
+      },
+      {
+        "pc": "0x2289454",
+        "bytes": "7f120071",
+        "mnemonic": "cmp",
+        "operands": "w19, #4"
+      },
+      {
+        "pc": "0x2289460",
+        "bytes": "f44f49a9",
+        "mnemonic": "ldp",
+        "operands": "x20, x19, [sp, #0x90]"
+      },
+      {
+        "pc": "0x2289488",
+        "bytes": "f30300aa",
+        "mnemonic": "mov",
+        "operands": "x19, x0"
+      },
+      {
+        "pc": "0x2289494",
+        "bytes": "e00313aa",
+        "mnemonic": "mov",
+        "operands": "x0, x19"
+      },
+      {
+        "pc": "0x22894b8",
+        "bytes": "f3031f2a",
+        "mnemonic": "mov",
+        "operands": "w19, wzr"
+      },
+      {
+        "pc": "0x22894d0",
+        "bytes": "f30300aa",
+        "mnemonic": "mov",
+        "operands": "x19, x0"
+      },
+      {
+        "pc": "0x22894e4",
+        "bytes": "e00313aa",
+        "mnemonic": "mov",
+        "operands": "x0, x19"
+      }
+    ],
+    "abi_observation": "x1 supplies bytes0..7; x2 is saved in x19 but only STR W19 supplies bytes8..11; high32 is outside the12B value."
+  },
+  "deferred_return_stack_path": {
+    "classification": "NO_NEW_16B_COPY_RULE",
+    "known_existing_rules": [
+      "ManagedPairedReturnStoreBarrierProof",
+      "MarkOnlyBarrierStackRead",
+      "AggregateReferenceAddressBase"
+    ],
+    "reason": "Saved B20 source interface calls already retain typed receiver results; the method's unique reference_arithmetic marker is the unrelated12B aggregate merge.",
+    "not_proved": [
+      "UniTask bytes10..15 are unobserved across all copies",
+      "sp+0x60 passed to async builder and copied to state object is private for its entire lifetime",
+      "original exception handling gap is closed"
+    ]
+  },
+  "source_files": [
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/src/Rewind.Analysis/Recover/AggregateTailWordProof.cs",
+      "bytes": 8983,
+      "sha256": "c8d3da29d2123da2cb17486d72e2f4a0daecc97bb603e8efd2595fa6167d7ae3"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/src/Rewind.Analysis/Recover/HirBuilder.AggregateTailWord.cs",
+      "bytes": 12103,
+      "sha256": "853ad0be70573e8fbdfedcbf237a0c1081a26659f4a3392d2ff5e822ee7a6948"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/src/Rewind.Analysis/Recover/HirBuilder.cs",
+      "bytes": 119062,
+      "sha256": "d3c57b4458019f630a3679b36063827d88be6065ae1905c7d27b999d116dc06e"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tests/ScalarAggregateProjectionSmoke/AggregateTailWordCases.cs",
+      "bytes": 23405,
+      "sha256": "a8cd4e734cdb21bc27f16f3cc8c1fc88a172daed303804010fa92a20edf89fe7"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tests/ScalarAggregateProjectionSmoke/BuilderHooks.cs",
+      "bytes": 11232,
+      "sha256": "7a1d83979906c5096b87d4489d35d0dedebe787fc28cfa957a6c79bf085dee5c"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tests/ScalarAggregateProjectionSmoke/Program.cs",
+      "bytes": 19609,
+      "sha256": "286f618efb443c1284be2c9ba902276fde52d7c786d9715c8764564261573af3"
+    }
+  ],
+  "prepared_fixture_state": "PREPARED_NOT_EXECUTED",
+  "validation": {
+    "original_data_reader_only": true,
+    "Core_build": false,
+    "Core_test": false,
+    "matcher": false,
+    "export": false,
+    "Unity": false,
+    "original_caller_recovered_again": false,
+    "whole_method_acceptance": false
+  },
+  "collector": {
+    "path": "/data/projects/rewind-v11-arithmetic/tools/collect_aggregate_tail_original_v12.py",
+    "bytes": 10391,
+    "sha256": "47da4cb20d39e2987ecf04643d00d4daf71c51f4cf2b8d96a0eeac13f3f0a4be"
+  },
+  "source_pins_refreshed_without_original_recollection": true
+}

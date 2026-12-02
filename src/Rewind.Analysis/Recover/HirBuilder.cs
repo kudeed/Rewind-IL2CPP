@@ -917,6 +917,7 @@ public sealed partial class HirBuilder
             AddCastPlace(cast.Object, cast.At, cast.From, cast.Over);
         }
 
+        PlanAggregateTailWords();
         FindFakeBoxes();
         InferFrameTypes();
         PlanRawCells();
@@ -1868,6 +1869,8 @@ public sealed partial class HirBuilder
 
     private void Materialize(Node n)
     {
+        if (TryCaptureAggregateTailLow(n)) return;
+        if (TryAggregateTailWord(n, out _)) return;
         if (_sem.ContainsKey(n)) return;
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
@@ -1929,6 +1932,7 @@ public sealed partial class HirBuilder
 
     private Sem Eval(Node n)
     {
+        if (TryAggregateTailWord(n, out Sem tail)) return tail;
         if (_sem.TryGetValue(n, out Sem? s))
         {
             // A read of a freshly allocated object, for where its constructor call stands (ClaimComesFirst).

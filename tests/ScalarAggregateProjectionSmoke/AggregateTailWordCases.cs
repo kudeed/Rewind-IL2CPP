@@ -1,0 +1,345 @@
+using System.Reflection;
+using Rewind.Analysis;
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Recover;
+using Rewind.Model;
+using Rewind.Runtime;
+
+// PREPARED_NOT_EXECUTED. Central >=300 original-method gate still applies.
+internal static class AggregateTailWordCases
+{
+    private static int _checks, _nextType = 29500;
+    private static ulong _nextTarget = 0xB000;
+    private static void Require(bool value, string why)
+    {
+        _checks++;
+        if (!value) throw new InvalidOperationException(why);
+    }
+
+    internal static void Run(Il2CppModel model, ProgramAnalysis program)
+    {
+        _checks = 0;
+        TypeSig i4 = model.Sigs.Primitive(Il2CppTypeEnum.I4);
+        TypeSig i8 = model.Sigs.Primitive(Il2CppTypeEnum.I8);
+        TypeSig voidType = model.Sigs.Primitive(Il2CppTypeEnum.Void);
+        TypeSig reference = model.Sigs.Primitive(Il2CppTypeEnum.Object);
+
+        TypeDef Triple(string change)
+        {
+            var type = ValueHookSupport.Define(model, "Tail" + (++_nextType), true,
+                ("First", i4, 0), ("Second", i4, 4), ("Third", i4, 8));
+            type.Flags = 1 | TypeDef.SequentialLayout;
+            type.Sizes = new RawTypeSizes(change == "size16" ? 32U : 28U,
+                change == "size16" ? 16 : 12, 0, 0);
+            if (change == "overlap") type.Fields[2].Offset = 20;
+            if (change == "reference-field") type.Fields[2].Type = reference;
+            if (change == "float-field") type.Fields[2].Type = model.Sigs.Primitive(Il2CppTypeEnum.R4);
+            if (change == "explicit") type.Flags = 1 | TypeDef.ExplicitLayout;
+            return type;
+        }
+
+        void Case(string change, bool expected, int payload = unchecked((int)0x81234567))
+        {
+            TypeDef triple = Triple(change);
+            TypeDef owner = ValueHookSupport.Define(model, "TailOwner" + (++_nextType), false);
+            var target = new MethodDef { Name = "Consume", DeclaringType = owner, Flags = 6,
+                Address = _nextTarget += 4, ReturnType = voidType,
+                Parameters = [new ParamDef { Position = 0, Type = triple.Sig }] };
+            model.MethodsByAddress[target.Address] = [target];
+            if (change == "ambiguous")
+                model.MethodsByAddress[target.Address].Add(new MethodDef { Name = "Other", DeclaringType = owner,
+                    Address = target.Address, Flags = 6, ReturnType = voidType, Parameters = target.Parameters });
+            using var context = new BuilderHooks.Context(model, program, reference, []);
+            HirBuilder builder = context.Builder;
+            Function function = BuilderHooks.Field<Function>(builder, "_fn");
+            Block block = BuilderHooks.Field<Block>(builder, "_block");
+            BuilderHooks.Field<Dictionary<Block, HBlock>>(builder, "_hblock")[block] = context.Block;
+            var old = new Node { Id = 1, Op = Op.Param, Type = VT.I64, Imm = 0 };
+            var low = new Node { Id = 2, Op = Op.Param, Type = VT.I32, Imm = 1 };
+            function.Params[0] = old; function.Params[1] = low;
+            var constant = new Node { Id = 3, Op = Op.Const, Type = VT.I64,
+                Imm = change == "wrong-mask" ? -1L : unchecked((long)0xFFFFFFFF00000000UL) };
+            var mask = new Node { Id = 4, Op = Op.And, Type = VT.I64, Addr = 0x8008, In = [old, constant] };
+            var extension = new Node { Id = 5, Op = change == "signed-low" ? Op.SExt : Op.ZExt,
+                Type = VT.I64, Addr = 0x8004, In = [low] };
+            var word = new Node { Id = 6, Op = Op.Or, Type = VT.I64, Addr = 0x800C, In = [mask, extension] };
+            var first = new Node { Id = 7, Op = Op.Const, Type = VT.I64, Imm = 0x0011223344556677 };
+            var zero = new Node { Id = 8, Op = Op.Const, Type = VT.I64 };
+            var info = new CallInfo { Target = target.Address,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+                    new(ArgSlotKind.IntReg, change == "wrong-slot" ? 3 : 2), new(ArgSlotKind.IntReg, 3)] };
+            var call = new Node { Id = 9, Op = Op.Call, Addr = 0x8010, Aux = info, In = [old, first, word, zero] };
+            if (change == "indirect") info.Indirect = true;
+            if (change == "methodinfo") call.In = [old, first, zero, word];
+            var nodes = new List<Node> { mask, extension, word, call };
+            HField? peekedLow = null;
+            if (change == "peeked-low")
+            {
+                function.Params.Remove(1);
+                var holder = ValueHookSupport.Define(model, "PeekedLowOwner", false, ("Value", i4, 0));
+                peekedLow = new HField { Object = new HArg(0) { Type = holder.Sig },
+                    Field = holder.Fields[0], DeclaringType = holder.Sig, Type = i4 };
+                var offset = new Node { Id = 30, Op = Op.Const, Type = VT.I64, Imm = 16 };
+                var address = new Node { Id = 31, Op = Op.Add, Type = VT.I64, Addr = 0x8000, In = [old, offset] };
+                low.Op = Op.Load; low.Addr = 0x8000; low.In = [address];
+                nodes.InsertRange(0, [address, low]);
+            }
+            if (change == "full-store") nodes.Add(new Node { Id = 10, Op = Op.Store, Addr = 0x8014, In = [old, word] });
+            if (change == "full-compare") nodes.Add(new Node { Id = 10, Op = Op.CmpEq, Type = VT.I1, Addr = 0x8014, In = [word, zero] });
+            if (change == "full-return") nodes.Add(new Node { Id = 10, Op = Op.Return, Addr = 0x8014, In = [word] });
+            if (change == "extra-mask-user") nodes.Add(new Node { Id = 10, Op = Op.Store, Addr = 0x8014, In = [old, mask] });
+            if (change is "phi-cycle" or "phi-full-exit" or "terminal-less-cycle" or "tail-only-through-phi")
+            {
+                var entry = new Block { Id = 40 };
+                function.Blocks.Insert(0, entry);
+                entry.Succs.Add(block); block.Succs.Add(block);
+                block.Preds.Add(entry); block.Preds.Add(block);
+                var phi = new Node { Id = 11, Op = Op.Phi, Type = VT.I64, Block = block };
+                block.Phis.Add(phi);
+                phi.In = [word, phi];
+                if (change != "terminal-less-cycle")
+                {
+                    mask.In[0] = phi;
+                    phi.In = [old, word];
+                }
+                if (change == "tail-only-through-phi")
+                {
+                    mask.In[0] = old;
+                    phi.In = [old, word];
+                    call.In[2] = phi;
+                }
+                if (change == "phi-full-exit")
+                    nodes.Add(new Node { Id = 12, Op = Op.Store, Addr = 0x8014, In = [old, phi] });
+            }
+            Node? historicalLoad = null;
+            if (change == "historical-low-producer")
+            {
+                var entry = new Block { Id = 40 };
+                function.Blocks.Insert(0, entry);
+                entry.Succs.Add(block); block.Succs.Add(block);
+                block.Preds.Add(entry); block.Preds.Add(block);
+                historicalLoad = new Node { Id = 50, Op = Op.Load, Type = VT.I32,
+                    Addr = 0x7FE0, In = [old], Block = entry };
+                var oldExtension = new Node { Id = 51, Op = Op.ZExt, Type = VT.I64,
+                    Addr = 0x7FE0, In = [historicalLoad], Block = entry };
+                var oldMask = new Node { Id = 52, Op = Op.And, Type = VT.I64,
+                    Addr = 0x7FE4, In = [old, constant], Block = entry };
+                var oldWord = new Node { Id = 53, Op = Op.Or, Type = VT.I64,
+                    Addr = 0x7FE8, In = [oldMask, oldExtension], Block = entry };
+                entry.Nodes.AddRange([historicalLoad, oldExtension, oldMask, oldWord]);
+                var phi = new Node { Id = 54, Op = Op.Phi, Type = VT.I64, Block = block, In = [oldWord, word] };
+                block.Phis.Add(phi); mask.In[0] = phi;
+                // No retained independent required-call use of historicalLoad exists.
+            }
+            ValueHookSupport.Install(context, nodes.ToArray());
+            foreach (Node phi in block.Phis)
+                foreach (Node input in phi.In)
+                {
+                    var uses = BuilderHooks.Field<Dictionary<Node, List<Node>>>(builder, "_uses");
+                    if (!uses.TryGetValue(input, out var found)) uses[input] = found = [];
+                    found.Add(phi);
+                }
+            context.Semantics[old] = new SVal(new HArg(0) { Type = reference });
+            context.Semantics[low] = new SVal(peekedLow ?? (HExpr)new HConst(payload, i4));
+            if (change == "held-low")
+            {
+                context.Semantics[word] = new SVal(new HOpaque("old_whole_peek") { Type = i8 });
+                BuilderHooks.Field<Dictionary<Node, List<string>>>(builder, "_heldProblems")[low] = ["retained low input gap"];
+                BuilderHooks.Field<Dictionary<Node, List<string>>>(builder, "_heldProblems")[word] = ["unobserved old high gap"];
+                BuilderHooks.Field<Dictionary<Node, List<Node>>>(builder, "_heldUnder")[word] = [low];
+            }
+            var nativeBefore = function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes))
+                .Select(n => (Node: n, n.Op, n.Type, n.Addr, Inputs: n.In.ToArray())).ToArray();
+            BuilderHooks.Invoke(builder, "PlanAggregateTailWords");
+            var plans = BuilderHooks.Field<Dictionary<Node, AggregateTailWordProof.Evidence>>(builder, "_aggregateTailWords");
+            Require(plans.ContainsKey(word) == (expected || historicalLoad != null || change == "cross-node"), change + ": native use/ABI gate");
+            if (historicalLoad != null || change == "cross-node")
+            {
+                if (historicalLoad != null)
+                    Require(plans[word].CapturedSources.Contains(historicalLoad),
+                        "historical low producer must remain in the effect dependency closure");
+                typeof(HirBuilder).GetField("_building", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, true);
+                typeof(HirBuilder).GetField("_cfg", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, new Cfg(function));
+                typeof(HirBuilder).GetField("_node", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder,
+                    change == "cross-node" ? call : word);
+                object?[] arguments = [word, null];
+                bool activated = (bool)typeof(HirBuilder).GetMethod("TryAggregateTailWord",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(builder, arguments)!;
+                Require(!activated && context.Block.Statements.Count == 0,
+                    change + ": missing producer witness or wrong original node must reject without effects");
+            }
+            else if (expected)
+            {
+                typeof(HirBuilder).GetField("_building", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, true);
+                typeof(HirBuilder).GetField("_cfg", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, new Cfg(function));
+                if (peekedLow != null)
+                {
+                    BuilderHooks.Field<Dictionary<Node, List<string>>>(builder, "_heldProblems")[low] = ["retained cached load gap"];
+                    typeof(HirBuilder).GetField("_node", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, low);
+                    BuilderHooks.Invoke(builder, "Materialize", low);
+                    Require(context.Block.Statements.Single() is HAssign capturedLow &&
+                        ReferenceEquals(capturedLow.Value, peekedLow) && capturedLow.Address == low.Addr &&
+                        context.Semantics[low] is SVal { Expr: HLocal },
+                        "pre-peeked I32 field must be captured once at the actual Load node");
+                    Require(BuilderHooks.Field<HMethod>(builder, "_h").Problems.Contains("retained cached load gap"),
+                        "capturing the real low load must release its held diagnostics");
+                }
+                typeof(HirBuilder).GetField("_node", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(builder, word);
+                BuilderHooks.Invoke(builder, "Materialize", word);
+                Require(context.Semantics[word] is SParts { Size: 8, Parts.Count: 1 } parts &&
+                    parts.Parts[0] is { Offset: 0, Size: 4, Value: HLocal },
+                    change + ": complete low32 snapshot only");
+                var capture = (HAssign)context.Block.Statements.Last();
+                Require(capture.Address == word.Addr && (peekedLow != null
+                        ? capture.Value is HLocal
+                        : capture.Value is HConst { Value: int value } && value == payload),
+                    change + ": source, signed payload and capture timing");
+                object carried = Enum.Parse(typeof(HirBuilder).GetNestedType("Carried", BindingFlags.NonPublic)!, "Words");
+                BuilderHooks.Invoke(builder, "StructFromRegisters", new Node?[] { first, word },
+                    triple.Sig, carried, call.Addr);
+                Require(context.Block.Statements.OfType<HAssign>().Any(a =>
+                    a.Target is HField field && ReferenceEquals(field.Field, triple.Fields[2]) &&
+                    a.Value is HLocal held && ReferenceEquals(held.Variable, ((HLocal)capture.Target).Variable)),
+                    change + ": real StoreParts consumes the unchanged last field");
+                Require(!BuilderHooks.Field<HMethod>(builder, "_h").Problems.Contains(HirBuilder.ReferenceArithmetic),
+                    change + ": no numeric reinterpretation of old reference");
+                if (change == "held-low")
+                {
+                    HMethod method = BuilderHooks.Field<HMethod>(builder, "_h");
+                    Require(method.Problems.Contains("retained low input gap") &&
+                        !method.Problems.Contains("unobserved old high gap"),
+                        "partial-word activation must release real low-input gaps");
+                }
+            }
+            Require(nativeBefore.All(saved => saved.Node.Op == saved.Op && saved.Node.Type == saved.Type &&
+                saved.Node.Addr == saved.Addr && saved.Node.In.SequenceEqual(saved.Inputs)),
+                change + ": original MIR/effects/phi inputs are immutable");
+        }
+
+        Case("plain", true);
+        Case("held-low", true);
+        Case("peeked-low", true);
+        Case("phi-cycle", true);
+        Case("zero", true, 0);
+        Case("minus-one", true, -1);
+        Case("minimum", true, int.MinValue);
+        Case("maximum", true, int.MaxValue);
+        foreach (string change in new[] { "size16", "overlap", "reference-field", "float-field", "explicit",
+            "ambiguous", "wrong-mask", "signed-low", "wrong-slot", "indirect", "methodinfo",
+            "full-store", "full-compare", "full-return", "extra-mask-user", "phi-full-exit", "terminal-less-cycle", "tail-only-through-phi", "historical-low-producer", "cross-node" })
+            Case(change, false);
+
+        // A materialized load is not automatically an effect witness. A second
+        // definition, absent real use, speculative opaque call, moved definition,
+        // or a reconstructed field read must all fail the independent-source gate.
+        foreach (string change in new[] { "branch", "managed-call", "no-use", "wrong-pc", "redefined", "opaque", "not-snapshot" })
+        {
+            using var context = new BuilderHooks.Context(model, program, reference, []);
+            HirBuilder builder = context.Builder;
+            HMethod method = BuilderHooks.Field<HMethod>(builder, "_h");
+            HVar sourceVar = method.NewLocal(reference, "oldSource");
+            HExpr local = new HLocal(sourceVar) { Type = reference };
+            TypeDef container = ValueHookSupport.Define(model, "OriginalCaptureOwner", false,
+                ("Old", reference, 0));
+            var originalRead = new HField { Object = new HArg(0) { Type = container.Sig },
+                Field = container.Fields[0], DeclaringType = container.Sig, Type = reference };
+            Block native = BuilderHooks.Field<Block>(builder, "_block");
+            Function function = BuilderHooks.Field<Function>(builder, "_fn");
+            var address = new Node { Id = 69, Op = Op.Param, Type = VT.I64 };
+            function.Params[0] = address;
+            var source = new Node { Id = 70, Op = Op.Load, Type = VT.I64, Addr = 0x7000,
+                In = [address], Block = native };
+            native.Nodes.Add(source);
+            BuilderHooks.Field<Dictionary<Block, HBlock>>(builder, "_hblock")[native] = context.Block;
+            typeof(HirBuilder).GetField("_cfg", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(builder, new Cfg(function));
+            BuilderHooks.Field<Dictionary<HVar, HField>>(builder, "_fieldTemps")[sourceVar] = originalRead;
+            context.Semantics[source] = new SVal(change == "not-snapshot" ? new HArg(0) { Type = reference } : local);
+            context.Block.Statements.Add(new HAssign(local, originalRead)
+                { Address = change == "wrong-pc" ? 0x7004UL : source.Addr });
+            if (change == "redefined") context.Block.Statements.Add(new HAssign(local, new HConst(null, reference)) { Address = source.Addr });
+            if (change == "branch")
+            {
+                var zero = new Node { Id = 71, Op = Op.Const, Type = VT.I64 };
+                var compare = new Node { Id = 72, Op = Op.CmpNe, Type = VT.I1, Addr = 0x7004,
+                    In = [source, zero], Block = native };
+                var branch = new Node { Id = 73, Op = Op.Branch, Addr = 0x7004, In = [compare], Block = native };
+                native.Nodes.AddRange([compare, branch]);
+                context.Block.Statements.Add(new HBranch(new HCompare(HCompareOp.Ne, local, new HConst(null, reference)),
+                    new HBlock { Id = 90 }, new HBlock { Id = 91 }) { Address = 0x7004 });
+            }
+            if (change == "managed-call")
+            {
+                TypeDef consumer = ValueHookSupport.Define(model, "RetainedConsumer", false);
+                var invoke = new MethodDef { DeclaringType = consumer, Name = "Observe", Flags = MethodDef.Static | 6,
+                    Address = 0xC000, ReturnType = voidType,
+                    Parameters = [new ParamDef { Position = 0, Type = reference }] };
+                native.Nodes.Add(new Node { Id = 74, Op = Op.Call, Addr = 0x7004, Block = native,
+                    In = [source], Aux = new CallInfo { Target = invoke.Address, Slots = [new(ArgSlotKind.IntReg, 0)] } });
+                context.Block.Statements.Add(new HEval(new HCall { Method = invoke, Arguments = [local], Type = voidType }) { Address = 0x7004 });
+            }
+            if (change == "opaque") context.Block.Statements.Add(new HEval(new HOpaque("unknown_call", local) { Type = voidType }));
+            bool retained = (bool)BuilderHooks.Invoke(builder, "RetainedAggregateTailSource", source)!;
+            Require(retained == (change == "managed-call"), change + ": effect witness must be exact and independently used");
+        }
+
+        // Exercise the ordinary driver, not only the private hooks. An original
+        // I32 field load supplies the last field while the prior reference value
+        // occupies only the unobserved high half. The direct call remains once.
+        {
+            TypeDef triple = Triple("ordinary");
+            TypeDef owner = ValueHookSupport.Define(model, "OrdinaryTailOwner", false, ("Payload", i4, 0));
+            var consume = new MethodDef { Name = "ConsumeTail", DeclaringType = owner, Flags = 6,
+                Address = _nextTarget += 4, ReturnType = voidType,
+                Parameters = [new ParamDef { Position = 0, Type = triple.Sig }] };
+            model.MethodsByAddress[consume.Address] = [consume];
+            var caller = new MethodDef { Name = "Caller", DeclaringType = owner, Flags = MethodDef.Static | 6,
+                ReturnType = voidType, Parameters = [new ParamDef { Position = 0, Type = owner.Sig }] };
+            var block = new Block { Id = 0, Start = 0xD000, End = 0xD020 };
+            var function = new Function { Regs = RegisterModel.Arm64, Address = block.Start,
+                End = block.End, Blocks = [block] };
+            Node old = function.NewNode(Op.Param, VT.I64, null); old.Imm = 0; function.Params[0] = old;
+            Node Const(long value)
+            {
+                Node node = function.NewNode(Op.Const, VT.I64, null); node.Imm = value; return node;
+            }
+            Node At(Op operation, VT width, ulong pc, params Node[] inputs)
+            {
+                Node node = function.NewNode(operation, width, block);
+                node.Addr = pc; node.In = inputs; block.Nodes.Add(node); return node;
+            }
+            Node fieldAddress = At(Op.Add, VT.I64, 0xD000, old, Const(16));
+            Node low = At(Op.Load, VT.I32, 0xD000, fieldAddress);
+            Node extension = At(Op.ZExt, VT.I64, 0xD000, low);
+            Node mask = At(Op.And, VT.I64, 0xD004, old, Const(unchecked((long)0xFFFFFFFF00000000UL)));
+            Node word = At(Op.Or, VT.I64, 0xD008, mask, extension);
+            Node call = At(Op.Call, VT.None, 0xD00C, old, Const(0x1122334455667788), word, Const(0));
+            call.Aux = new CallInfo { Target = consume.Address,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+                    new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)] };
+            At(Op.Return, VT.None, 0xD010);
+            var native = block.Nodes.Select(node => (Node: node, node.Op, node.Type,
+                node.Addr, Inputs: node.In.ToArray())).ToArray();
+            var builder = new HirBuilder(program, new LiftedMethod { Method = caller,
+                Abi = program.Abi.For(caller, [], []), Function = function });
+            HMethod body = builder.Build();
+            var expressions = new List<HExpr>();
+            foreach (HStmt statement in body.Blocks.SelectMany(b => b.Statements))
+                FinallyFolding.Visit(statement, expressions.Add);
+            Require(expressions.OfType<HCall>().Count(invocation => ReferenceEquals(invocation.Method, consume)) == 1,
+                "ordinary Build retains the managed producer/call exactly once");
+            Require(expressions.OfType<HField>().Count(field => ReferenceEquals(field.Field, owner.Fields[0])) == 1,
+                "ordinary Build reads the original I32 source exactly once");
+            Require(!body.Problems.Contains(HirBuilder.ReferenceArithmetic) &&
+                !expressions.OfType<HOpaque>().Any(opaque => opaque.Text == "reference_arithmetic"),
+                "ordinary Build does not evaluate the unobserved reference high-half mask");
+            Require(native.All(saved => saved.Node.Op == saved.Op && saved.Node.Type == saved.Type &&
+                saved.Node.Addr == saved.Addr && saved.Node.In.SequenceEqual(saved.Inputs)),
+                "ordinary Build retains native node and call identity");
+        }
+
+        Console.WriteLine($"Prepared aggregate tail word checks: {_checks}");
+    }
+}

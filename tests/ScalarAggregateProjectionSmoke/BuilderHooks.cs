@@ -91,6 +91,13 @@ internal static class BuilderHooks
         return checks;
     }
 
+    internal static void RunV12AggregateTail()
+    {
+        Il2CppModel model = EmptyModel();
+        var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+        AggregateTailWordCases.Run(model, program);
+    }
+
     internal static void RunV12AggregateReference()
     {
         Il2CppModel model = EmptyModel();
