@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `69db86e`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `7c7e09d`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46966005353](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005353),
-exact commit `69db86e4c6e97dec29baf68af6e6f9563e3097d7`, completed successfully.
+Recovery run [46968483137](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483137),
+exact commit `7c7e09d5703a5fab796e6612f2cd39d2939b1b84`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception and 1,376 Burst-request-identity assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity and 262 Burst-symbol assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,39 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Unity symbol publication and internal-call registration
+
+Ported PAP's `BurstAotBindings.UnitySymbols` and its four complete native body
+patterns in `be7bdbb`. API identities require the actual publication sequence,
+unique name/slot/loader association, complete loader and lookup bodies, and exact
+`dlerror`/`dlsym` import identities. Internal-call identities require the original
+name/entry registration sequence and a complete registration helper whose bound
+slot belongs to `il2cpp_add_internal_call`. Conflicting registrations are rejected;
+repeated publication of the same identity is accepted. Names alone do not prove a
+binding, and this foundation does not yet select or rewrite a Burst call.
+
+Main additionally requires executable aligned API thunks, an entire pointer-sized
+publication within a writable non-executable section, and an immutable terminating
+NUL for native strings. Internal-call scanning caches negative results only after
+it completes, so unexpected exceptions cannot poison subsequent lookups with an
+in-progress negative entry. Existing exact-function and relocation-index checks
+remain in the shared native body matcher.
+
+The regression builds actual ELF sections, CIE/FDE ranges, loader/lookup/registration
+instructions, API pointer slots and native string bytes. Its fixed instruction
+corpus is separate from production pattern objects. It mutates every instruction
+in all four required bodies, publication and registration sequences, and exercises
+ambiguous identities, duplicate identical identities, wrong imports, mutable names,
+wrong pointer sources and section/function boundaries. The initial positive case
+exposed an overly strict new string check: ELF's `IsReadOnlyAfterLoad` denotes RELRO,
+not ordinary read-only `.rodata`. Fix `7c7e09d` applies that check only to writable
+sections and supplies the fixture's actual GOT pointer through a real RELRO segment.
+Recovery run [46968483137](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483137)
+passed all 262 new assertions, the independent hash oracle, existing recovery suites,
+ARM64 CPU comparisons and CLR checks with zero compiler warnings. Release run
+[46968483000](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483000) also passed
+both Windows and Linux jobs for the exact same commit.
 
 ## Burst request identity foundation
 
