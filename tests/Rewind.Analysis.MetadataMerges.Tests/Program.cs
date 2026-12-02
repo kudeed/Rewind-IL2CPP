@@ -465,6 +465,26 @@ internal static class Program
                 "A short selection arm cannot borrow the other arm's extent");
             Check(!Contains(new HBinary(HBinaryOp.Add, FieldAddress(0), new HConst(long.MinValue, f.P(Il2CppTypeEnum.I)))
                 { Type = selected.Type }, 0, 8), "Overflowing storage-window shifts do not prove an address");
+            foreach (string shape in new[] { "valid", "conflict-inside", "overlap", "dead", "wrong-arity" })
+            {
+                var frame = new Scene(f); Set(frame.Builder, "_cfg", new Cfg(frame.Function));
+                Node sp = frame.Root(Sem("SFrame", 0)); frame.Function.Params[frame.Function.Regs.StackPointer] = sp;
+                Node second = frame.Node(frame.Right, Op.Add, VT.I64, sp, frame.Constant(32));
+                Node phi = frame.Phi(sp, second);
+                var frameTypes = (IDictionary)Get(frame.Builder, "_frameTypes"); frameTypes[0] = payload.Sig; frameTypes[32] = payload.Sig;
+                ((HashSet<Node>)Get(frame.Builder, "_mergedAddresses")).Add(phi);
+                HVar reference = frame.Hir.NewLocal(f.Model.Sigs.ByRef(i4), "selectedField");
+                ((IDictionary)Get(frame.Builder, "_sem"))[phi] = Sem("SVal", new HLocal(reference) { Type = reference.Type });
+                if (shape == "conflict-inside") frame.Builder.FrameConflicts.Add(4);
+                if (shape == "overlap") frameTypes[4] = payload.Sig;
+                if (shape == "dead") phi.Dead = true;
+                if (shape == "wrong-arity") phi.In = [sp];
+                Node at = frame.Node(frame.Join, Op.Add, VT.I64, phi, frame.Constant(8));
+                object parts = Invoke(frame.Builder, "Decompose", at)!;
+                object? proof = Invoke(frame.Builder, "MergedFrameReferencePlace", parts,
+                    new HLocal(reference) { Type = reference.Type }, 4);
+                Check((proof != null) == (shape == "valid"), "Every incoming frame object independently proves the selected field: " + shape);
+            }
             Node address = s.Root(Sem("SVal", selected));
             if (capture)
             {

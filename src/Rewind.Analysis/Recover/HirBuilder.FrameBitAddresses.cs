@@ -107,6 +107,9 @@ public sealed partial class HirBuilder
                 FrameConflicts.Contains(enclosing) || !_frameTypes.TryGetValue(enclosing, out TypeSig? owner) ||
                 !RuntimeIndependentStorage(owner) || _p.Layouts.SizeOf(owner) is not { Known: true, Size: > 0 } extent)
                 return null;
+            if (FrameConflicts.Any(conflict => conflict >= enclosing && conflict < (long)enclosing + extent.Size) ||
+                _frameTypes.Any(other => other.Key != enclosing && other.Key < (long)enclosing + extent.Size &&
+                    (long)other.Key + Math.Max(1, _p.Layouts.SizeOf(other.Value).Size) > enclosing)) return null;
             long at;
             try { at = checked(start + displacement); }
             catch (OverflowException) { return null; }
