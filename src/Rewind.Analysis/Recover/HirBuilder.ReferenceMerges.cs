@@ -18,7 +18,8 @@ public sealed partial class HirBuilder
             (managedField ? !ManagedReferenceType(reference.ElementType) : !RuntimeIndependentStorage(reference.ElementType, unmanaged: true)) ||
             _p.Layouts.SizeOf(reference.ElementType) is not { Known: true, Size: > 0 and <= 4096 } ||
             method.TryRegions.Count != 0 || method.Blocks.Count is < 1 or > 2048 ||
-            method.Blocks.Any(block => block.Scope != -1)) return false;
+            method.Blocks.Any(block => block.Scope != -1) || method.Blocks.Distinct().Count() != method.Blocks.Count ||
+            !method.Locals.Contains(variable)) return false;
         bool Names(HExpr? expression)
         {
             bool found = false;
@@ -48,8 +49,14 @@ public sealed partial class HirBuilder
                 !RuntimeIndependentStorage(root.Type, unmanaged: true) ||
                 _p.Layouts.SizeOf(root.Type) is not { Known: true, Size: > 0 } extent ||
                 offset < 0 || offset + _p.Layouts.SizeOf(reference.ElementType).Size > extent.Size) return false;
-            if (!_frameVars.Any(pair => ReferenceEquals(pair.Value, root.Variable) &&
-                pair.Key.TypeKey == root.Type.Key && pair.Key.Offset < 0 && (long)pair.Key.Offset + extent.Size <= 0)) return false;
+            var roots = _frameVars.Where(pair => ReferenceEquals(pair.Value, root.Variable) &&
+                pair.Key.TypeKey == root.Type.Key && pair.Key.Offset < 0 && (long)pair.Key.Offset + extent.Size <= 0).ToArray();
+            if (roots.Length != 1 || !method.Locals.Contains(root.Variable)) return false;
+            int start = roots[0].Key.Offset;
+            if (FrameConflicts.Any(at => at >= start && at < (long)start + extent.Size) ||
+                _frameVars.Any(pair => !ReferenceEquals(pair.Value, root.Variable) &&
+                    pair.Key.Offset < (long)start + extent.Size &&
+                    (long)pair.Key.Offset + Math.Max(1, _p.Layouts.SizeOf(pair.Value.Type).Size) > start)) return false;
             target = (root.Variable, offset);
             return true;
         }

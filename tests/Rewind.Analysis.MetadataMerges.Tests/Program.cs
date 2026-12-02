@@ -505,6 +505,14 @@ internal static class Program
             join.Statements.Add(new HReturn(new HDeref(Ref()) { Type = element }));
             bool Proof() => (bool)Invoke(scene.Builder, "KeepProvenReferenceMerge", hir, reference)!;
             Check(Proof(), "Every selected reference target and definite assignment is proved: " + managed);
+            Check(!(bool)typeof(MethodPipeline).GetMethod("StillReferences", All)!.Invoke(null, [hir, scene.Builder])!,
+                "The production pipeline retains the proven reference merge");
+            if (!managed)
+            {
+                scene.Builder.FrameConflicts.Add(-16);
+                Check(!Proof(), "A conflicting frame extent cannot prove a merge target");
+                scene.Builder.FrameConflicts.Remove(-16);
+            }
             reference.AddressTaken = true; Check(!Proof(), "Escaped reference variable is rejected"); reference.AddressTaken = false;
             left.Statements.Remove(definition); Check(!Proof(), "Missing incoming assignment is rejected"); left.Statements.Insert(0, definition);
             var early = new HEval(new HDeref(Ref()) { Type = element });
