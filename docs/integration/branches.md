@@ -21,6 +21,8 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - Run [46933415239](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933415239) confirms all 593 runtime-field-value assertions pass, plus the new pointer-parts and index-arithmetic groups. Two direct-entry fixture defects remain: runtime buffer writes omitted instruction positions, and the unaligned test selected an overloaded copy method by name alone. Rebuild call positions/use maps and select the exact expression-copy signature; production validation remains unchanged.
 
+- Run [46933498049](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933498049) passes all 499 metadata-merge assertions (including runtime field writes, index arithmetic, and actual CLR unaligned memory), 593 field-value assertions, 194 runtime-size assertions, and the corrected nested try-prefix/caught-exception suites. The landing fixture then hits an ambiguous `CallSite` import; narrow its compiler-services import to the sole `RuntimeHelpers` alias it needs. Windows release [46933201362](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933201362) also confirms the production compilation fixes pass packaging.
+
 ## Runtime reference type query integration candidate
 
 - PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.
