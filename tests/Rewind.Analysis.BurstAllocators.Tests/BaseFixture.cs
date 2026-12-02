@@ -51,9 +51,17 @@ internal static class BaseFixture
             Check(Query(changed,out _,out getter,out registration)&&(index==23?registration:getter)==Getter+32,
                 "Different executable caller identity is returned, never silently equated with the old target");
         }
-        foreach(int address in new[]{Singleton+1,0x1000,0x27000,0x80000})
-            Check(!Authenticated(new Scene(b=>DebugFixture.Relocate(b,"UnityJobBaseConstructor",18,19,address,1))),
-                "Singleton requires aligned, mapped, mutable, non-executable storage");
+        Check(!Authenticated(new Scene(b=>DebugFixture.Relocate(b,"UnityJobBaseConstructor",18,19,Singleton+1,1))),
+            "The exact aligned ADD operand cannot be changed");
+        foreach(int address in new[]{0x1C60,0x27C60,0x80C60})
+        {
+            var invalid=new Scene(b=>DebugFixture.Relocate(b,"UnityJobBaseConstructor",18,19,address,1));
+            Type type=Proof.DeclaringType!;
+            Check(type.GetMethod("Body",All)!.Invoke(null,[invalid.Image,(ulong)body.Address,
+                type.GetField("UnityJobBaseConstructor",All)!.GetValue(null)])!=null,
+                "Invalid singleton storage still matches the complete native instruction body");
+            Check(!Authenticated(invalid),"Singleton requires mapped, mutable, non-executable storage");
+        }
         var shortSlot=new Scene();shortSlot.Image.Sections.Insert(0,new("short-singleton",Singleton,7,SectionFlags.Read|SectionFlags.Write));
         Check(!Authenticated(shortSlot),"Singleton width cannot cross a section boundary");
         var code=new Scene();code.Image.Sections.Insert(0,new("code-singleton",Singleton,8,SectionFlags.Read|SectionFlags.Write|SectionFlags.Execute));
