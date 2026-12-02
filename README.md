@@ -220,7 +220,7 @@ debug symbols are all there to compare against.
 | Method addresses against debug symbols | 39,257 of 39,257 (Windows x64, v39), 34,680 of 34,680 (Android ARM64, v39), 10,229 of 10,229 (Android, v31.1) |
 | Rebuilt assemblies against the originals | identical type, field and method tokens and signatures; 43,141 of 43,141 overrides; 133,358 of 133,358 attributes |
 | Runtime function identification | no wrong identifications in 5 build configurations, including 2 the library wasn't built from |
-| Behavior of recovered code | 162 of 179 comparable test methods behave exactly like the original on up to 60 inputs each (the 6000.3.12f1 test project, the Windows x64 build and the Android ARM64 build alike) |
+| Behavior of recovered code | 163 of 179 comparable test methods behave exactly like the original on up to 60 inputs each (the 6000.3.12f1 test project, Windows x64; 162 for the Android ARM64 build) |
 
 The behavior check is `rewind-lab diff-exec`. It loads the original assembly and the rebuilt one side by side,
 calls the same static methods with the same inputs, and compares the results, any exceptions and any changes
@@ -234,12 +234,12 @@ gap marked.
 
 | Unity version | Metadata | Method addresses against debug symbols | Complete bodies, the project's own assembly | Complete bodies, whole game |
 | --- | --- | --- | --- | --- |
-| 2020.3.49f1 | v27.1 | 106,376 of 106,376 | 508 of 514 (98.8%) | 92,755 of 95,857 (96.8%) |
-| 2021.3.45f2 | v31 | 117,312 of 117,312 | 506 of 514 (98.4%) | 101,326 of 105,241 (96.3%) |
-| 2022.3.62f3 | v31.1 | 125,112 of 125,112 | 508 of 516 (98.4%) | 108,616 of 112,687 (96.4%) |
-| 6000.0.85f2 | v31.1 | 136,870 of 136,870 | 506 of 514 (98.4%) | 117,916 of 123,449 (95.5%) |
-| 6000.2.9f1 | v31.1 | 138,340 of 138,340 | 508 of 516 (98.4%) | 119,224 of 124,794 (95.5%) |
-| 6000.3.12f1 | v39 | 146,603 of 146,603 | 508 of 516 (98.4%) | 126,141 of 132,027 (95.5%) |
+| 2020.3.49f1 | v27.1 | 106,376 of 106,376 | 508 of 514 (98.8%) | 92,767 of 95,857 (96.8%) |
+| 2021.3.45f2 | v31 | 117,312 of 117,312 | 506 of 514 (98.4%) | 101,340 of 105,241 (96.3%) |
+| 2022.3.62f3 | v31.1 | 125,112 of 125,112 | 508 of 516 (98.4%) | 108,634 of 112,687 (96.4%) |
+| 6000.0.85f2 | v31.1 | 136,870 of 136,870 | 506 of 514 (98.4%) | 117,935 of 123,449 (95.5%) |
+| 6000.2.9f1 | v31.1 | 138,340 of 138,340 | 508 of 516 (98.4%) | 119,243 of 124,794 (95.6%) |
+| 6000.3.12f1 | v39 | 146,603 of 146,603 | 508 of 516 (98.4%) | 126,158 of 132,027 (95.6%) |
 
 The whole game includes Unity's and .NET's own class libraries, which is most of the code.
 
@@ -254,9 +254,9 @@ built from.
 Bodies in those held-out builds are a different matter: Master builds recover fewer. 85.6% to 86.3% of the
 whole game is complete in the five Master builds optimized for size, and 86.6% in the 2020.3 one.
 
-The behavior check gives the same picture on every version. On 6000.3.12f1, 162 of the project's 179
+The behavior check gives the same picture on every version. On 6000.3.12f1, 163 of the project's 179
 comparable methods behave exactly like the original, and the other versions are within three methods of
-that (161 to 165 of 178 or 179). The methods that differ are mostly the same ones on every version. Some
+that (161 to 166 of 178 or 179). The methods that differ are mostly the same ones on every version. Some
 return objects that are never equal between two runs (iterators, delegates) and some run into the time
 limit. The rest are real differences: exception handling, generic code, async methods and a few array and
 string methods.
@@ -278,8 +278,8 @@ two libraries, applied to the other version's build, made no wrong identificatio
 | What was checked | Android ARM64 | The same project for Windows x64 |
 | --- | --- | --- |
 | Complete bodies, the project's own assembly | 502 of 516 (97.3%) | 508 of 516 (98.4%) |
-| Complete bodies, whole game | 124,312 of 130,615 (95.2%) | 126,141 of 132,027 (95.5%) |
-| Behavior check: comparable methods that behave exactly like the original | 162 of 179 | 162 of 179 |
+| Complete bodies, whole game | 124,313 of 130,615 (95.2%) | 126,158 of 132,027 (95.6%) |
+| Behavior check: comparable methods that behave exactly like the original | 162 of 179 | 163 of 179 |
 
 Most of what is left on ARM64 the x64 build has as well (fully shared generic code, code inlined from other
 classes). On top of that come stack buffers handed around as pointers, small private copies of methods that refer
@@ -322,7 +322,7 @@ calls to runtime functions the library didn't recognize, and data read from fixe
   identification, and one had a single wrong one (the 6000.3.12f1 library on the 2020.3.49f1 game).
 - Builds made with the Master compiler configuration come out worse than Release builds. Of the 6000.2.9f1
   test game's bodies, 85.6% are complete for a Master build optimized for size (86.9% for a plain Master
-  build), against 95.5% for a Release build and 93.0% for a Release build optimized for size.
+  build), against 95.6% for a Release build and 93.0% for a Release build optimized for size.
 - Code generated by Unity 2020.3 leaves a `finally` block by a number it keeps on the stack. In large
   methods with several `try` blocks Rewind often can't follow that, and those methods are marked as gaps.
 - Metadata versions other than 27.1, 31, 31.1 and 39 are written from the format's history but haven't been
