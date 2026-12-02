@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `0a96978`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `4b13265`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46956669884](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46956669884),
-exact commit `0a969781ee651753dd517fc908e51d89703abfef`, completed successfully.
+Recovery run [46958018738](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46958018738),
+exact commit `4b13265035df3a7b54c446b10ddb4e1d2f40096c`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle and 20 metadata-provenance assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance and 31 interface-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -119,9 +119,31 @@ Loads and initializer effects are not forwarded or deleted by these queries.
 
 `Rewind.Analysis.MetadataProvenance.Tests` covers own ABI, MethodInfo.klass,
 generic RGCTX substitution, entry kinds/bounds, original-lookup identity,
-method-slot cycles and context isolation. Full fast/slow interface input contracts,
-registered-target enumeration, class-readiness path rewriting and RGCTX guard
-rewriting remain outstanding; the supporting provenance helpers are now present.
+method-slot cycles and context isolation. Fast/slow interface input contracts are integrated in the following batch.
+Registered-target enumeration, class-readiness path rewriting and RGCTX guard
+rewriting remain outstanding; their supporting provenance helpers are now present.
+
+## Complete interface dispatch input contracts
+
+Ported `Normalizer.InterfaceCallInputs` and `Normalizer.InterfaceSearchProof`,
+adapting both fully-shared ABI flags and main's physical argument-slot model.
+The existing interface normalization loop now trims captured inputs only after
+proving the target code and hidden MethodInfo belong to the same complete lookup,
+with the same receiver, declared interface and method slot. Required ABI inputs
+and original lookup effects remain. Raw inspection exposes the same proof without
+rewriting the original graph for the later parking integration.
+
+The fast-path proof covers first-entry nonempty checks and bounded interface-table
+walks. It checks ordinary native load widths, exact pair stride, matching-interface
+success-edge dominance and the remaining-count recurrence. Main additionally
+validates reachable/live call membership, unique physical slots and reciprocal,
+available phi/induction edges. Acquire, wrong-width, mismatched metadata/receiver,
+invalid loop steps/counts and malformed incoming edges reject the contract.
+
+`Rewind.Analysis.InterfaceInputs.Tests` exercises slow-only lookup, fast/slow
+merges, bounded search loops, raw inspection, production trimming and rejection
+boundaries. Complete registration/target enumeration and interface-aware early
+parking are still outstanding; this contract alone is not a non-retention proof.
 
 ## Verified integration baseline
 
