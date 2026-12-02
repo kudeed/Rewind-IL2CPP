@@ -368,6 +368,39 @@ internal static class Program
         }
     }
 
+    private static void FrameAccessShapes()
+    {
+        var f = new Fixture();
+        TypeSig integer = f.Primitive(Il2CppTypeEnum.I4), nothing = f.Primitive(Il2CppTypeEnum.Void);
+        var slot = new ArgSlot(ArgSlotKind.IntReg, 0);
+        Rewind.Analysis.Abi.MethodAbi Abi(TypeSig parameter, int size = 8, Rewind.Analysis.Abi.PassKind pass = Rewind.Analysis.Abi.PassKind.Integer) =>
+            new() { Return = Rewind.Analysis.Abi.ReturnKind.Void, ReturnType = nothing,
+                Params = [new(Rewind.Analysis.Abi.ParamRole.Argument, 0, parameter, pass, 0, false, size)] };
+        CallShape Shape(Rewind.Analysis.Abi.MethodAbi abi) => (CallShape)Invoke(f.Analysis, "ShapeFrom", abi)!;
+        Check(Shape(Abi(integer)).FramePointeeBytes?[slot] == 0, "Scalar argument has no pointee extent");
+        Check(Shape(Abi(f.Model.Sigs.ByRef(integer))).FramePointeeBytes?[slot] == 4, "Byref extent uses its element layout");
+        Check(Shape(Abi(f.Model.Sigs.Pointer(integer))).FramePointeeBytes?[slot] == -1, "Raw pointer extent remains unknown");
+        Check(Shape(Abi(f.Primitive(Il2CppTypeEnum.I))).FramePointeeBytes?[slot] == -1, "Native integer may carry a frame address");
+        Check(Shape(Abi(integer, 8, Rewind.Analysis.Abi.PassKind.Indirect)).FramePointeeBytes == null,
+            "Disagreeing ABI and layout sizes do not prove a pointee extent");
+        var unknown = Abi(integer); unknown.Known = false;
+        Check(Shape(unknown).FramePointeeBytes == null, "Unknown ABI has no footprint proof");
+        foreach (var (kind, expected) in new[] { (Il2CppTypeEnum.Void, false), (Il2CppTypeEnum.I4, false),
+            (Il2CppTypeEnum.R8, false), (Il2CppTypeEnum.I8, true), (Il2CppTypeEnum.Object, true) })
+        {
+            var abi = Abi(integer); abi.ReturnType = f.Primitive(kind);
+            Check(Shape(abi).MayReturnFrameAddress == expected, "Conservative return-address classification: " + kind);
+        }
+        var union = typeof(ProgramAnalysis).GetMethod("UnionFramePointees", All)!;
+        Dictionary<ArgSlot, int>? Union(Dictionary<ArgSlot, int>? a, Dictionary<ArgSlot, int>? b) =>
+            (Dictionary<ArgSlot, int>?)union.Invoke(null, [a, b]);
+        Check(Union(new() { [slot] = 4 }, new() { [slot] = 8 })?[slot] == 8, "Merged address footprint covers both candidates");
+        Check(Union(new() { [slot] = 0 }, new() { [slot] = 8 })?[slot] == -1, "Value/address disagreement stays unknown");
+        Check(Union(new() { [slot] = -1 }, new() { [slot] = 8 })?[slot] == -1, "Unknown footprint is not narrowed");
+        Check(Union(null, new() { [slot] = 8 }) == null && Union(new() { [slot] = 8 }, new()) == null,
+            "Missing or inconsistent slot sets do not prove a footprint");
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -375,12 +408,12 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <runtime-sizeof-clr|runtime-sizeof-boundaries|runtime-array-sizes|all> and/or --report.");
+            else throw new ArgumentException("Expected --group <runtime-sizeof-clr|runtime-sizeof-boundaries|runtime-array-sizes|frame-access-shapes|all> and/or --report.");
         }
         var groups = new Dictionary<string, Action>
         {
             ["runtime-sizeof-clr"] = RuntimeSizeOfClr, ["runtime-sizeof-boundaries"] = RuntimeSizeOfBoundaries,
-            ["runtime-array-sizes"] = RuntimeArraySizes,
+            ["runtime-array-sizes"] = RuntimeArraySizes, ["frame-access-shapes"] = FrameAccessShapes,
         };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)

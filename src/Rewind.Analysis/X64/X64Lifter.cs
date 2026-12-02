@@ -25,6 +25,12 @@ public sealed class CallShape
     public int IntResults = 1, FloatResults = 1;
     /// <summary>Exact physical writes of a proved complete ARM64 callee; absent without a complete native body proof.</summary>
     public A64CallClobbers? Arm64Clobbers;
+    /// <summary>Closed ABI address-argument extents; zero denotes a value/reference, -1 an unknown pointer.</summary>
+    public Dictionary<ArgSlot, int>? FramePointeeBytes;
+    /// <summary>Whether a result may retain an argument's frame address. Not a no-capture proof.</summary>
+    public bool MayReturnFrameAddress = true;
+    /// <summary>Registered helper contract: 1=copy/move, 2=fill, 3=GC reference-slot barrier, 0=none.</summary>
+    public int FrameMemoryOperation;
 }
 
 /// <summary>Turns a machine's code into SSA IR, one function at a time.</summary>

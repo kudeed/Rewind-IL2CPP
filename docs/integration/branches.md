@@ -135,6 +135,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep protected/ambiguous/absent entries, indirect calls, noncontiguous instructions and switch-index blocks unchanged. Main's outline and late try-start handling remain intact.
 - Add a self-contained CI fixture for single/multiple splits, unchanged instruction sequences, fallthrough edges, idempotence and ten rejected boundary shapes. Not executed locally.
 
+## Native frame access shape integration candidate
+
+- Cars dependency for landing-float recovery: annotate closed ABI call shapes with pointee extents and conservative result-address retention. Unknown raw-pointer extents remain -1; incomplete/disagreeing ABI layouts remain unknown.
+- Combine footprints across matching call candidates without narrowing possible accesses. Preserve main's ARM64 clobber proofs and physical result counts when copying shapes; attach copy/fill/reference-barrier contracts only to identified helpers.
+- Add shape/union boundary cases to the existing CI fixture. Landing-float borrowers and prefix equivalence remain to be connected after this dependency; compilation and execution are pending CI.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
