@@ -63,6 +63,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Share the address predicate with the initial ARM64 load path and record the late recognition in receiver notes. Other TLS slots, widths and operations remain unchanged.
 - Extract the focused stack-guard cases from StackLifetimeSmoke into a self-contained CI fixture; unrelated lifetime and padding experiments remain outside this port.
 
+## Constrained RGCTX model integration candidate
+
+- PAP: retain the original encoded method identity alongside the constrained type. Reuse the existing token decoder; preserve registered generic instances and leave invalid/non-method tokens unresolved.
+- Keep main's public-key and storage-name handling. This ports model information only; the broader runtime-constrained-invoker recovery remains outstanding.
+- Add synthetic RgctxOf CI coverage for pre/post-v27 token encodings, method definitions, generic instances, invalid/missing tokens, ordinary entries, cache identity and image separation.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
