@@ -110,7 +110,9 @@ internal static class Program
 
     private static void Exceptions()
     {
-        foreach (bool throwsBeforePark in new[] { false, true })
+        foreach (int scenario in new[] { 0, 1, 2 })
+        // Scenario 2 has no demonstrated native edge to the synthetic handler.
+
         {
             var s = new Scene(entry: true);
             var gate = new Block(); var handler = new Block { Scope = 1 };
@@ -121,15 +123,16 @@ internal static class Program
             Node condition = s.Fn.NewNode(Op.Idiom, VT.I1, gate);
             condition.Imm = (long)IdiomKind.TryEntry; condition.Aux = 0;
             gate.Nodes = [condition, s.Fn.NewNode(Op.Branch, VT.None, gate, condition)];
-            Node call = s.Before(throwsBeforePark ? s.Park : s.Load, Op.Call, VT.None);
+            Node call = s.Before(scenario == 1 ? s.Park : s.Load, Op.Call, VT.None);
             Node slot = s.Fn.NewNode(Op.Add, VT.I64, handler, s.Sp, s.Constant(-32));
             Node load = s.Fn.NewNode(Op.Load, VT.I64, handler, slot);
             Node use = s.Fn.NewNode(Op.Return, VT.None, handler, load);
             handler.Nodes = [slot, load, use];
-            Check(ParkedAddresses.Run(s.Fn, exceptionEdge: (node, region) => node == call && region == 0,
+            Check(ParkedAddresses.Run(s.Fn, exceptionEdge: (node, region) => scenario != 2 && node == call && region == 0,
                 entryReferences: new HashSet<Node> { s.Reference }), "Normal-path park still resolves");
-            Check(load.Dead == !throwsBeforePark, "Handler sees the value at the throwing call, not the block exit");
-            if (!throwsBeforePark) Check(use.In[0] == s.Reference, "Handler retains exact incoming reference");
+            Check(load.Dead == (scenario == 0), "Handler sees the value at the throwing call, not the block exit");
+            if (scenario == 2) Check(!s.Park.Dead, "Unproved handler read must retain its storage");
+            if (scenario == 0) Check(use.In[0] == s.Reference, "Handler retains exact incoming reference");
         }
     }
 

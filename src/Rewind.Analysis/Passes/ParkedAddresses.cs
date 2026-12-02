@@ -303,6 +303,7 @@ public static class ParkedAddresses
         bool ReplacesWholeCell(Node write) => write.Op == Op.Store && write.In.Length == 2 &&
             stack(write.In[0]) is int at && at <= slot && (long)at + write.In[1].Type.Bytes() >= end;
         bool ambiguous = false;
+        bool unprovedRead = false;
         foreach (var (b, list) in events)
         {
             HashSet<Node?> reaching = In(b);
@@ -321,6 +322,7 @@ public static class ParkedAddresses
                 if (exceptional != null && reaching.Count == 0)
                 {
                     ambiguous = true; // No demonstrated native entry is not permission to erase its storage.
+                    unprovedRead = true;
                     continue;
                 }
                 if (!reaching.Any(d => d != null && parked.ContainsKey(d))) continue;
@@ -347,7 +349,7 @@ public static class ParkedAddresses
             }
         }
         Node[] removable = exceptional != null
-            ? parked.Keys.Where(store => !observedParks.Contains(store)).ToArray()
+            ? parked.Keys.Where(store => !unprovedRead && !observedParks.Contains(store)).ToArray()
             : !reachable && !ambiguous ? parked.Keys.ToArray() : [];
         if (resolved.Count == 0 && removable.Length == 0) return false;
 
