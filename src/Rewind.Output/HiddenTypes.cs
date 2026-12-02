@@ -176,7 +176,7 @@ internal static class HiddenTypes
         int fixedNames = 0;
         foreach (TypeOfExpression typeOf in tree.Descendants.OfType<TypeOfExpression>().ToList())
         {
-            if (typeOf.Type is not SimpleType { TypeArguments.Count: 0, Identifier: { } identifier } || identifier.IndexOf('\\') < 0) continue;
+            if (typeOf.Type is not SimpleType { TypeArguments.Count: 0, Identifier: { } identifier } written || identifier.IndexOf('\\') < 0) continue;
             if (!typeOf.Ancestors.Any(a => a is ICSharpCode.Decompiler.CSharp.Syntax.Attribute)) continue;
             string name = Unescape(identifier);
             ITypeDefinition? found = null;
