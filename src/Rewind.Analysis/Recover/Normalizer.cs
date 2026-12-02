@@ -1285,7 +1285,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// </summary>
     private bool CollapseInterfaceLookups()
     {
-        bool changed = false;
+        bool changed = TrimInterfaceCallInputs();
         for (int guard = 0; guard < 64; guard++)
         {
             bool rewritten = false;
