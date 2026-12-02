@@ -74,7 +74,8 @@ public sealed partial class HirBuilder
                 RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { } argument ||
                 !(parameter.Type is ByRefSig
                     ? binding != null && DispatchOutReferenceArgument(call, argument, parameter, binding)
-                    : DispatchArgument(argument, parameter.Type))) return false;
+                    : TypedEnumDispatchArgument(call, argument, parameter, binding) ||
+                        DispatchArgument(argument, parameter.Type))) return false;
             consumed.Add(argument);
         }
         // Unknown CallInfo retains a physical register snapshot. Extra integer/FP registers are

@@ -16,6 +16,7 @@ internal static class Program
         if (args is ["--unused-stack-snapshots-only"]) { UnusedStackSnapshotCases.Run(); return; }
         if (args is ["--narrow-arguments-only"]) { NarrowIntegerArgumentCases.Run(); return; }
         if (args is ["--constant-arguments-only"]) { ConstantIntegerArgumentCases.Run(); return; }
+        if (args is ["--enum-arguments-only"]) { TypedEnumArgumentCases.Run(); return; }
         if (args is ["--promoted-stack-pack-only"]) { SpeculativeStackCaptureCases.RunPromotedPacksOnly(); return; }
         if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }
         if (args is ["--padded-return-only"]) { PaddedReturnCases.Run(); return; }
@@ -35,6 +36,7 @@ internal static class Program
         OutStringInterfaceCases.Run();
         OutClassInterfaceCases.Run();
         ConstantIntegerArgumentCases.Run();
+        TypedEnumArgumentCases.Run();
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();
         HMethod pairBody = Accepted(pair, "pair"); positive++;

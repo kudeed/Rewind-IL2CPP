@@ -1,0 +1,99 @@
+{
+  "schema": "mj0-v12-typed-enum-dispatch-source-binding-v1",
+  "created_utc": "2026-12-02T12:00:36.908981+00:00",
+  "state": "SOURCE_NATIVE_ONLY_PEER_REVIEW_PENDING_NO_EXECUTION",
+  "branch": "experiment/bus-fever-v12-stage9-interface",
+  "base_commit": "e20127a6b2eb3cd8b6df898e917ddc8a6b404746",
+  "source_files": [
+    {
+      "path": "/data/projects/rewind-v11-interface/src/Rewind.Analysis/Recover/TypedEnumDispatchArgumentProof.cs",
+      "bytes": 7125,
+      "sha256": "b0a817d1c7bef574236dfe65dd40cb4df79f0eb6c1e006f6229a02b6fadcdd55"
+    },
+    {
+      "path": "/data/projects/rewind-v11-interface/src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.cs",
+      "bytes": 24174,
+      "sha256": "6f23461b3741edec055dc15b74eac85ebb979274a1c9fd6571654d71fdaf2634"
+    },
+    {
+      "path": "/data/projects/rewind-v11-interface/tests/TypedInterfaceDispatchSmoke/TypedEnumArgumentCases.cs",
+      "bytes": 9520,
+      "sha256": "530cf9e8965112df51ae1e6ea05f0dc1f8cec767cc2533fb674e1133139f1887"
+    },
+    {
+      "path": "/data/projects/rewind-v11-interface/tests/TypedInterfaceDispatchSmoke/Program.cs",
+      "bytes": 15142,
+      "sha256": "b8ace4fcf02857b1eadbc1f2fbe33425eb20aea19c35e9da8c10795f99b2b168"
+    },
+    {
+      "path": "/data/projects/rewind-v11-interface/tools/collect_original_enum_dispatch_v12.py",
+      "bytes": 2576,
+      "sha256": "ed3f55e27637c1e8109401cde1687fcbdab3edb2904102b8705cc5327d78ff29"
+    }
+  ],
+  "shared_structural_abi_dependency": {
+    "path": "/data/projects/rewind-v11-interface/src/Rewind.Analysis/Recover/WholeAggregateCallArgumentProof.cs",
+    "bytes": 15897,
+    "sha256": "a4c8f078f6d060074c79248136b563f9185a68a4784426d5d46b666cd8dc584c"
+  },
+  "original_evidence": {
+    "path": "/data/projects/bus-fever/continuation-v11/rewind-stage9-interface/enum-dispatch-originals-v12.json.gz",
+    "bytes": 8784,
+    "sha256": "06a43d4e532b9d8ced6a891e3d948cc9395064ae647a6ec2b0acfa4f74dbb719"
+  },
+  "bounded_selection": {
+    "path": "/data/projects/bus-fever/continuation-v11/rewind-stage9-interface/enum-dispatch-selection-v12.json",
+    "bytes": 7158,
+    "sha256": "44dc1fe6bbbf6a137f4159b7f4b28a58592c3abc1050b0ec5fdf50e8e1ca99be"
+  },
+  "original_ids": [
+    "Assembly-CSharp:0x060016BF",
+    "Assembly-CSharp:0x060016CA",
+    "Assembly-CSharp:0x060016CB"
+  ],
+  "distinct_original_candidates": 3,
+  "original_dispatch_sites": 3,
+  "original_enum_argument_sites": 4,
+  "overlap_current53": [],
+  "overlap_prior197": [],
+  "history_exhaustive": false,
+  "game_flow_evidence": [
+    "StatePlay.OnVehicleOutPark -> MechanismManager.OnVehicleDriveOut",
+    "BusJamGameState.OnRevive -> MechanismManager.OnGameRevive",
+    "StatePlay.OnBehaviourExit -> MechanismManager.OnGameFinish"
+  ],
+  "game_flow_limit": "Frozen B20 direct managed references; partial graph, no observed runtime reachability.",
+  "production_scope": [
+    "Canonical closed I4 enum, identity bound in model with one original value__@16 field and RawSizes20/4; current SizeOf4 Align4.",
+    "Only original ABI Op.Param and explicit low32-preserving width operations; exact source HArg parameter type. No local, field, call result, constant, arithmetic, phi or same-width integer retag.",
+    "Consumer binding and parameter identity, original source ABI register and fresh complete caller/consumer ABI comparison. SameAbi is reused only as structural equality; aggregate admission is not reused.",
+    "Emitted-prefix assignment/address, implicit receiver, ref-call and ref-constructor mutation checks. Existing receiver/search/descriptor/return/snapshot/effect obligations remain.",
+    "Original BuildCall ValueFor remains responsible for declared coercion. No MIR rewrite, discarded producer, metadata default, enum value fabrication or diagnostic clearing."
+  ],
+  "fixture_scope": {
+    "scenarios_prepared": 31,
+    "full_builder_positive": 4,
+    "full_builder_negative": 11,
+    "malformed_metadata": 9,
+    "argument_write_or_escape": 6,
+    "cyclic_width_graph": 1,
+    "selector": "--enum-arguments-only",
+    "compiled": false,
+    "executed": false
+  },
+  "remaining_observation_limits": [
+    "No current candidate MIR/HIR or matcher was run. Native register-copy shapes bind the intended source provenance; simplification to accepted Param/width nodes is unobserved.",
+    "Receiver is an original ISubMechanism[] element from MechanismManager._subMechanisms@16; existing element snapshot source proof is reused, actual current materialization is unobserved.",
+    "The source argument check examines emitted HIR for mutation. Review should preserve the existing builder lifecycle assumption about original parameter identity; this change does not deep-copy HArg or complete HIR.",
+    "Original miss helper/search effects remain and may leave whole-method diagnostics."
+  ],
+  "checks_run": [
+    "git diff --check (exit0)",
+    "Static source and frozen/native metadata evidence inspection only"
+  ],
+  "core_build_test_matcher_export_run": false,
+  "unity_run": false,
+  "current_matcher_hits": 0,
+  "whole_method_acceptance": 0,
+  "batch300_credit": 0
+}
