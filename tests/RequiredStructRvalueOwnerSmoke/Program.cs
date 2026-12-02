@@ -22,10 +22,19 @@ string output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(output);
 Check(!Directory.EnumerateFileSystemEntries(output).Any(), "Output must be empty");
 
-// Managed-only fixture: the maps contain this executable's own C# types. No
-// Il2CppModel, native image, native metadata, Lift or Recover is constructed.
+// Managed fixture: the maps contain this executable's own C# types. Supply an
+// empty synthetic model for the production writer's architecture/type queries;
+// no game image or metadata is loaded, and Lift/Recover are never invoked.
 // The exact private Writer.Owner/Address implementation is exercised directly.
-// Any accidental dependency on the deliberately absent model fails the fixture.
+const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+var image = new ManagedFixtureImage();
+var metadata = (Rewind.Metadata.MetadataFile)typeof(Rewind.Metadata.MetadataFile)
+    .GetConstructor(Hidden, null, [typeof(byte[]), typeof(int), typeof(int)], null)!
+    .Invoke([new byte[32], 39, 3900]);
+var binary = (Il2CppBinary)typeof(Il2CppBinary)
+    .GetConstructor(Hidden, null, [typeof(Rewind.Binary.NativeImage), typeof(int)], null)!
+    .Invoke([image, 3900]);
+var model = new Il2CppModel(image, metadata, binary);
 var emitter = (AssemblyEmitter)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(AssemblyEmitter));
 var types = new Dictionary<TypeDef, TypeDefinition>();
 var methods = new Dictionary<MethodDef, MethodDefinition>();
@@ -34,10 +43,11 @@ var generics = new Dictionary<GenericParam, GenericParameter>();
 void SetMap(string name, object value) =>
     (typeof(AssemblyEmitter).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)
         ?? throw new MissingFieldException(name)).SetValue(emitter, value);
+SetMap("_model", model);
 SetMap("_types", types); SetMap("_methods", methods); SetMap("_fields", fields);
 SetMap("_genericParams", generics); SetMap("_primitives", new Dictionary<Il2CppTypeEnum, TypeDefinition>());
 using var sourceModule = ModuleDefinition.ReadModule(Assembly.GetExecutingAssembly().Location);
-var sigs = new SigFactory();
+var sigs = model.Sigs;
 TypeSig i4 = sigs.Primitive(Il2CppTypeEnum.I4), voidSig = sigs.Primitive(Il2CppTypeEnum.Void);
 var modelAssembly = new AssemblyModel { Name = "ManagedOwner278FixtureOnly" };
 TypeDef MapType(string name, int index, bool valueType)
@@ -87,7 +97,11 @@ TypeSig pointer = sigs.Pointer(voidSig), native = sigs.Primitive(Il2CppTypeEnum.
 var pointerFactory = Method(sources, "Pointer", pointer);
 var nativeFactory = Method(sources, "Native", native);
 
-var bodyEmitter = new BodyEmitter(emitter, null!);
+model.Assemblies = [modelAssembly];
+model.Types = types.Keys.ToArray();
+model.Methods = methods.Keys.ToArray();
+model.Fields = fields.Keys.ToArray();
+var bodyEmitter = new BodyEmitter(emitter, model);
 var writerType = typeof(BodyEmitter).GetNestedType("Writer", BindingFlags.NonPublic)
     ?? throw new MissingMemberException("BodyEmitter.Writer");
 var ownerEntry = writerType.GetMethod("Owner", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -275,7 +289,7 @@ foreach (int mode in test.Modes)
 File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
 {
     schema = "managed-struct-rvalue-owner278-v1", accepted = true, managedOnly = true,
-    nativeImageLoaded = false, nativeMetadataLoaded = false, nativeDecode = false, nativeRecover = false,
+    nativeImageLoaded = false, nativeMetadataLoaded = false, syntheticModelConstructed = true, nativeDecode = false, nativeRecover = false,
     gameAssemblyRead = false, gameMethodReemitted = false, productionEntry = "BodyEmitter.Writer.Owner",
     positives = cases.Count, untypedAddressRejectedBeforeEvaluation = true, originalBadIlRejected = true,
     strictFixedDiagnostics = 0, runtimeChecks,
@@ -283,3 +297,9 @@ File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(
 }, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"STRUCT_RVALUE_OWNER_PASS positive={cases.Count} untypedReject=1 badIlReject=1 runtimeChecks={runtimeChecks} fixedStrict=0");
 record Observation(int? Result, string? Failure, string Events, int StoreX, int ArgumentX);
+
+sealed class ManagedFixtureImage : Rewind.Binary.NativeImage
+{
+    public override Rewind.Binary.ImageFormat Format => Rewind.Binary.ImageFormat.PE;
+    public ManagedFixtureImage() { Arch = Rewind.Binary.CpuArch.X64; PointerSize = 8; }
+}

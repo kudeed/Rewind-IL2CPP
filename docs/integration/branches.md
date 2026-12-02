@@ -23,6 +23,8 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - Run [46933498049](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933498049) passes all 499 metadata-merge assertions (including runtime field writes, index arithmetic, and actual CLR unaligned memory), 593 field-value assertions, 194 runtime-size assertions, and the corrected nested try-prefix/caught-exception suites. The landing fixture then hits an ambiguous `CallSite` import; narrow its compiler-services import to the sole `RuntimeHelpers` alias it needs. Windows release [46933201362](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933201362) also confirms the production compilation fixes pass packaging.
 
+- Run [46933651863](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933651863) passes the entire recovery-suite loop and ARM64 CPU-oracle comparison. The final struct-rvalue test reaches production call emission with its deliberately null model, which is incompatible with main's architecture-dependent emission. Supply an empty synthetic model and preserve the exact private Owner/Address entry, IL checks, CLR effects and aliasing comparisons; no emitter checks are disabled.
+
 ## Runtime reference type query integration candidate
 
 - PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.
