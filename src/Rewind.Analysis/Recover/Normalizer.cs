@@ -39,8 +39,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private IrBuilder _b = null!;
     private readonly Dictionary<Node, Node> _replace = [];
 
-    public NormalizeResult Run(Function fn)
+    public NormalizeResult Run(Function fn) => RunWithContext(fn, null);
+
+    internal NormalizeResult RunWithContext(Function fn, MethodContext? context)
     {
+        _methodContext = context;
         _fn = fn;
         _b = new IrBuilder(fn);
         _result = new NormalizeResult();
@@ -48,6 +51,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
         _slotValues.Clear();
         _lazyTargets.Clear();
+        RememberInterfaceDispatchTypes();
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
@@ -414,7 +418,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Node address = Resolve(n.In[0]);
                 ulong va;
                 if (address.IsConst) va = address.UImm;
-                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va))
+                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va) &&
+                    !(OrdinaryMetadataSlotRead(n) && ProvenMetadataSlotAddress(address, out va)))
                 {
                     if (!n.Dead && IsSlotChoice(address, 0, [])) chosen.Add(n);
                     continue;
@@ -1280,7 +1285,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// </summary>
     private bool CollapseInterfaceLookups()
     {
-        bool changed = false;
+        bool changed = TrimInterfaceCallInputs();
         for (int guard = 0; guard < 64; guard++)
         {
             bool rewritten = false;
@@ -1296,6 +1301,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
                 Node idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
                 idiom.Imm = (long)IdiomKind.InterfaceEntry;
+                idiom.Aux = DispatchInterface(call, iface);
                 idiom.Addr = call.Addr;
 
                 if (TryCollapseRegion(slow, call, result, idiom))

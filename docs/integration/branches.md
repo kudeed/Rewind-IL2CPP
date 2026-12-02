@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `23103c7`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `4b13265`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46947826703](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46947826703),
-exact commit `23103c7a191bece794442c7c356f2b3dd490d944`, completed successfully.
+Recovery run [46958018738](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46958018738),
+exact commit `4b13265035df3a7b54c446b10ddb4e1d2f40096c`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance and 31 interface-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,122 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Reference parking lifetime and exception proof integration
+
+Ported PAP's `ParkedAddresses` reaching-definition analysis in `0066a3f`, with the
+unproved-handler storage correction in `91fe749`. The existing late pipeline now
+handles unknown call extents conservatively, including pointers more than 256 bytes
+below the parking cell and pointers into its interior. Exact zero, untaken and
+bounded disjoint extents remain usable proofs.
+
+The early-pass API can preserve exact incoming reference identities, distinguish
+call-site exception inputs from block-exit writes, and end a former cell lifetime
+only after an independent non-retention proof. Partial writes, observers, exported
+aliases and handler reads without a demonstrated native entry retain storage.
+Private-store proofs are consumed against one unchanged IR snapshot at a time.
+
+`Rewind.Analysis.ParkedAddresses.Tests` exercises the production pass with positive
+and negative extent, identity, lifetime and exception-order fixtures.
+
+The follow-up native exception-input port (`4ac7914`, `bcbcdd1`) connects the early
+API to `MethodPipeline.Lift`, before helper normalization. ARM64 region planning
+records original instruction words, complete LSDA coverage and nearest landing
+regions; the pipeline binds only original IR call nodes. Same-PC clones, changed
+targets, deleted/detached calls, changed ancestry and incomplete functions cannot
+borrow that proof. Outer protected handlers remain possible observation edges.
+An exact LSDA-free unwind range provides the separate no-local-handler case.
+
+`Rewind.Analysis.NativeExceptionInputs.Tests` exercises native input construction,
+identity rejection, LSDA boundaries, ancestry and the production early pipeline
+helper with a real byref ABI parameter. Interface target contracts and the
+original-reference snapshot required by later interface recovery remain outstanding.
+
+## Complete native argument non-retention
+
+`NativeArgumentCapture` ports PAP's complete raw-body argument tracking and connects
+it to early reference parking. Ordinary loads and writes through the pointer are
+separate from publishing that pointer. Derived integer/FP/phi representations stay
+tainted; address stores, observed return lanes, unknown operations and unproved
+forwarding reject the proof. The source body must have exact ARM64 ELF unwind bounds,
+no local exception handlers, complete raw lifting and validated return control.
+Both main fully-shared ABI modes are rejected. A bounded write extent alone still
+does not establish non-retention.
+
+Scoped queries that exclude a body recheck forwarding chains even when an ordinary
+query has cached success; scoped failures do not poison unrestricted summaries.
+Unexpected analysis exceptions report the method address/register instead of being
+silently cached as negative answers. Direct address queries validate their physical
+register kind/range. Registered interface dispatch remains unported and receives no
+stronger non-retention contract.
+
+`Rewind.Analysis.NativeArgumentCapture.Tests` constructs ELF/FDE-backed raw ARM64
+bodies for reads, writes, published/stored/returned addresses, transformed addresses,
+unsupported instructions, tail forwarding and excluded-body queries. Production
+early-pipeline fixtures check both ending a former non-retaining call's lifetime
+and retaining storage when that callee publishes the pointer.
+
+## Grounded metadata slot address cycles
+
+The interface-call contract chain needs metadata provenance before structural CFG
+folding. Ported PAP's invariant-integer/phi and metadata-slot address proofs as
+`Normalizer.InvariantIntegers.cs` and `Normalizer.MetadataSlots.cs`, retaining
+main's existing `MetadataSlotAddress.TryConstantAdd` path. `CanonicalizeSlotLoads`
+can now name one exact slot through a mutually recursive grounded phi family or
+an agreeing select, without rewriting the address graph itself.
+
+The new path requires full-width ordinary ARM64 LDR/offset-LDP provenance. Distinct
+slots, ungrounded components, arithmetic through a cycle, dead or wrong-width
+inputs and invalid predecessor relationships reject the proof. Main additionally
+checks reciprocal/reachable/unique predecessors and mapped aligned slot leaves.
+`Rewind.Analysis.MetadataSlotCycles.Tests` checks the production normalizer and
+negative native-access boundaries. This is a dependency port; interface target
+contracts, full dispatch input contracts and registered target enumeration
+are still outstanding. The metadata/type provenance follow-up is described below.
+
+## Generic metadata provenance for interface dispatch
+
+Ported own-method ABI context, MethodInfo provenance, grounded method-slot phi
+families, MethodInfo/class RGCTX descriptors and loaded-type checks. The pipeline
+supplies its selected physical ABI and body instantiation to the normalizer;
+context-free callers explicitly clear prior method context. A method at the same
+shared address is not substituted for that identity. Main additionally rejects
+dead values and malformed/unavailable phi inputs before recursive provenance paths.
+
+The normalizer remembers the exact interface declaration carried by each original
+slow lookup before CFG/metadata folding, and attaches it to the resulting
+`InterfaceEntry`. HIR recovery consumes this proven declaration and requires a real
+interface with a bounded slot. RGCTX class/array entries substitute the exact class
+and method arguments; Type/Method/Constrained entries are not class pointers.
+Loads and initializer effects are not forwarded or deleted by these queries.
+
+`Rewind.Analysis.MetadataProvenance.Tests` covers own ABI, MethodInfo.klass,
+generic RGCTX substitution, entry kinds/bounds, original-lookup identity,
+method-slot cycles and context isolation. Fast/slow interface input contracts are integrated in the following batch.
+Registered-target enumeration, class-readiness path rewriting and RGCTX guard
+rewriting remain outstanding; their supporting provenance helpers are now present.
+
+## Complete interface dispatch input contracts
+
+Ported `Normalizer.InterfaceCallInputs` and `Normalizer.InterfaceSearchProof`,
+adapting both fully-shared ABI flags and main's physical argument-slot model.
+The existing interface normalization loop now trims captured inputs only after
+proving the target code and hidden MethodInfo belong to the same complete lookup,
+with the same receiver, declared interface and method slot. Required ABI inputs
+and original lookup effects remain. Raw inspection exposes the same proof without
+rewriting the original graph for the later parking integration.
+
+The fast-path proof covers first-entry nonempty checks and bounded interface-table
+walks. It checks ordinary native load widths, exact pair stride, matching-interface
+success-edge dominance and the remaining-count recurrence. Main additionally
+validates reachable/live call membership, unique physical slots and reciprocal,
+available phi/induction edges. Acquire, wrong-width, mismatched metadata/receiver,
+invalid loop steps/counts and malformed incoming edges reject the contract.
+
+`Rewind.Analysis.InterfaceInputs.Tests` exercises slow-only lookup, fast/slow
+merges, bounded search loops, raw inspection, production trimming and rejection
+boundaries. Complete registration/target enumeration and interface-aware early
+parking are still outstanding; this contract alone is not a non-retention proof.
 
 ## Verified integration baseline
 

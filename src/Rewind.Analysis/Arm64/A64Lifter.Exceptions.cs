@@ -636,6 +636,7 @@ public sealed partial class A64Lifter
             if (restoredConstants[t].Count != 0) _landingConstants.Add(landing, restoredConstants[t]);
         }
         foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
+        _fn.ExceptionInputs = ExceptionInputs(table, rawOf, RegionOfCall);
         return true;
     }
 

@@ -220,6 +220,7 @@ public sealed class Function
     public List<Block> Blocks = [];
     /// <summary>Try regions, indexed by the try block's number in the exception tables.</summary>
     public List<TryRegionInfo> TryRegions = [];
+    internal NativeExceptionInputs? ExceptionInputs { get; set; }
 
     /// <summary>True when the block is protected code of some try region, directly or through nesting.</summary>
     public bool IsProtected(Block b)
