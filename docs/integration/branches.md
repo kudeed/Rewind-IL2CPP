@@ -96,6 +96,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Preserve main's strict metadata identity rules and bounded projection recursion. Reject dead sources, detached phis, malformed predecessor counts, conflicting sources and ungrounded cycles; traverse phi chains iteratively within the existing work budget.
 - Extend MetadataPhiJoinSmoke with grounded/ungrounded cycles and dead/detached inputs, and add it to CI with warnings as errors. Broader PAP metadata kinds, depth-width handling and projection changes remain outstanding.
 
+## Metadata projection integration candidate
+
+- Adapt PAP's ordinary ARM64 pointer-load and bounded address proofs to main's existing metadata projection. Validate native loads before accepting cached meanings; reject acquire, non-temporal, writeback, partial, dead and missing-address reads. Nested full-width constant addresses are accepted only without overflow or multiple bases.
+- Require the declaring class and method generic argument counts to match before projecting MethodInfo/class RGCTX members. Keep main's supported metadata kinds and own-parameter behavior; broader PAP type/depth/method-code merges remain deferred.
+- Move the shared metadata-read predicates out of the array-specific file. Existing non-ARM64 metadata handling keeps its architecture support.
+- Adapt MetadataMerges.Tests to project references and main's supported identity set. CI includes emitted generic sizeof through a MethodInfo class diamond, guarded native-load/address boundaries, malformed generic instances and grounded phi cycles. Compilation and execution remain pending CI.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

@@ -1,0 +1,301 @@
+using System.Collections;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Rewind.Analysis;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Recover;
+using Rewind.Analysis.X64;
+using Rewind.Binary;
+using Rewind.Metadata;
+using Rewind.Model;
+using Rewind.Output;
+using Rewind.Runtime;
+
+internal static class Program
+{
+    private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+    private static int assertions;
+    private static readonly List<string> passed = [], failed = [];
+    private static void Check(bool value, string why) { assertions++; if (!value) throw new InvalidOperationException(why); }
+    private static object Get(object target, string field) => target.GetType().GetField(field, All)!.GetValue(target)!;
+    private static void Set(object target, string field, object value) => target.GetType().GetField(field, All)!.SetValue(target, value);
+    private static object? Invoke(object target, string name, params object?[] values) =>
+        target.GetType().GetMethod(name, All)!.Invoke(target, values);
+    private static object Sem(string name, params object?[] args) =>
+        Activator.CreateInstance(typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover." + name)!, All & ~BindingFlags.Static, null, args, null)!;
+    private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
+    private sealed class Image : NativeImage
+    {
+        public override ImageFormat Format => ImageFormat.Elf;
+        public Image()
+        {
+            Arch = CpuArch.Arm64; PointerSize = 8; MemoryBase = 0x1000; Memory = new byte[0x1000];
+            Sections.Add(new ImageSection("fixture", MemoryBase, 0x1000, SectionFlags.Read | SectionFlags.Execute));
+        }
+        public void Instruction(ulong address, uint word) => BitConverter.GetBytes(word).CopyTo(Memory, (int)(address - MemoryBase));
+    }
+
+    private sealed class Fixture
+    {
+        public readonly Image Image = new();
+        public readonly Il2CppModel Model;
+        public readonly AssemblyModel Assembly;
+        public readonly TypeDef Owner;
+        public readonly MethodDef Method, Other;
+        public readonly TypeSig Own;
+        public readonly ProgramAnalysis Analysis;
+        public readonly RgctxItem[] Items;
+        public Fixture()
+        {
+            var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
+                [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
+            var binary = (Il2CppBinary)typeof(Il2CppBinary).GetConstructor(All, null,
+                [typeof(NativeImage), typeof(int)], null)!.Invoke([Image, 3900]);
+            Model = new Il2CppModel(Image, metadata, binary);
+            string name = "MetadataMergeFixture" + Guid.NewGuid().ToString("N");
+            Assembly = new AssemblyModel { Name = name, ImageName = name + ".dll" };
+            Owner = new TypeDef { Index = 0, Token = 0x02000001, Assembly = Assembly,
+                Namespace = "Fixture", Name = "Reader\u00601", Flags = 1 | TypeDef.Sealed };
+            Owner.Sig = Model.Sigs.TypeDef(Owner);
+            var generic = new GenericParam { Index = 0, Position = 0, Name = "T", OwnerType = Owner };
+            Owner.GenericParameters = [generic]; Own = Model.Sigs.GenericParam(generic);
+            MethodDef Define(int index, string methodName) => new() { Index = index, Token = 0x06000001U + (uint)index,
+                DeclaringType = Owner, Name = methodName, Address = 0x1000U + (uint)index * 0x400,
+                ReturnType = P(Il2CppTypeEnum.U4), Flags = 6 | MethodDef.Static, ImplFlags = 8,
+                Slot = MethodDef.InvalidSlot,
+                Parameters = [new ParamDef { Index = index, Position = 0, Name = "way", Type = P(Il2CppTypeEnum.Boolean) }] };
+            Method = Define(0, "Read"); Other = Define(1, "Other"); Owner.Methods = [Method, Other];
+            Assembly.Types.Add(Owner); Model.Assemblies = [Assembly]; Model.Types = [Owner]; Model.Methods = [Method, Other];
+            Items = [new RgctxItem(RgctxKind.Class, Own, null), new RgctxItem(RgctxKind.Method, null,
+                new MethodInst { Method = Other, ClassArguments = [Own], MethodArguments = [] })];
+            Set(Model, "_rgctx", new Dictionary<(string Image, uint Token), RgctxItem[]>
+                { [(Assembly.ImageName, Owner.Token)] = Items });
+            Analysis = new ProgramAnalysis(Model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+        }
+        public TypeSig P(Il2CppTypeEnum kind) => Model.Sigs.Primitive(kind);
+        public object MethodSem(TypeSig? argument = null, MethodDef? method = null) =>
+            Sem("SMethod", method ?? Method, new MethodInst { Method = method ?? Method,
+                ClassArguments = [argument ?? Own], MethodArguments = [] });
+        public object Klass(TypeSig? argument = null) => Sem("SKlass", Model.Sigs.GenericInst(Owner, [argument ?? Own]));
+        public object Context(TypeSig? argument = null, RgctxItem[]? items = null) =>
+            Sem("SRgctx", items ?? Items, new TypeSig[] { argument ?? Own }, Array.Empty<TypeSig>());
+        public Type Emit(HMethod hir)
+        {
+            var emitter = new AssemblyEmitter(Model);
+            void Stage(string name, params object[] args) => typeof(AssemblyEmitter).GetMethod(name, All)!.Invoke(emitter, args);
+            Stage("CreateAssemblies"); Stage("CreateTypeShells"); Stage("MarkPrimitives");
+            emitter[Owner].BaseType = emitter[Owner].Module.ImportReference(typeof(object));
+            Stage("DefineHierarchy", Owner); Stage("DefineMembers", Owner); Stage("DefineOverrides", Owner); Stage("DefineAttributes");
+            Check(new BodyEmitter(emitter, Model).Emit(Method, hir) == null, "The recovered diamond emits through production BodyEmitter");
+            using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);
+            return System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Reader\u00601", true)!;
+        }
+    }
+
+    private sealed class Scene
+    {
+        public readonly Fixture Fixture;
+        public readonly Function Function = new() { Address = 0x1000, End = 0x1300, Regs = RegisterModel.Arm64 };
+        public readonly Block Entry = new() { Id = 0 }, Left = new() { Id = 1 }, Right = new() { Id = 2 }, Join = new() { Id = 3 };
+        public readonly HirBuilder Builder;
+        public readonly HMethod Hir;
+        private ulong instruction = 0x1010;
+        public Scene(Fixture fixture)
+        {
+            Fixture = fixture;
+            Function.Blocks.AddRange([Entry, Left, Right, Join]);
+            Edge(Entry, Left); Edge(Entry, Right); Edge(Left, Join); Edge(Right, Join);
+            Builder = new HirBuilder(fixture.Analysis, new LiftedMethod { Function = Function, Method = fixture.Method,
+                ClassArguments = [fixture.Own], MethodArguments = [], Normalization = new NormalizeResult(),
+                Abi = fixture.Analysis.Abi.For(fixture.Method, [fixture.Own], []) });
+            Hir = (HMethod)Get(Builder, "_h");
+        }
+        public static void Edge(Block from, Block to) { from.Succs.Add(to); to.Preds.Add(from); }
+        public Node Node(Block? block, Op op, VT type, params Node[] inputs)
+        {
+            Node n = Function.NewNode(op, type, block, inputs);
+            if (block != null) { if (op == Op.Phi) block.Phis.Add(n); else block.Nodes.Add(n); }
+            return n;
+        }
+        public Node Constant(long value, VT type = VT.I64) { Node n = Node(null, Op.Const, type); n.Imm = value; return n; }
+        public Node Root(object meaning)
+        {
+            Node n = Node(null, Op.Param, VT.I64);
+            ((IDictionary)Get(Builder, "_sem"))[n] = meaning; return n;
+        }
+        public Node Read(Block block, Node basis, long offset)
+        {
+            Node address = offset == 0 ? basis : Node(block, Op.Add, VT.I64, basis, Constant(offset));
+            Node n = Node(block, Op.Load, VT.I64, address); n.Addr = instruction; instruction += 4;
+            Fixture.Image.Instruction(n.Addr, 0xF9400000u | ((uint)offset / 8 << 10)); return n;
+        }
+        public Node Phi(params Node[] inputs) => Node(Join, Op.Phi, VT.I64, inputs);
+        public object? Proof(Node phi) => typeof(HirBuilder).GetMethod("MergedMetadata", All)?.Invoke(Builder, [phi]);
+        public void Declare() => Invoke(Builder, "DeclarePhis", Join);
+        public object Meaning(Node n) => Invoke(Builder, "Eval", n)!;
+        public object? Bound(Node n) => ((IDictionary)Get(Builder, "_sem"))[n];
+    }
+
+    private static void Clr()
+    {
+        var f = new Fixture(); var s = new Scene(f);
+        Node way = s.Node(null, Op.Param, VT.I64); way.Imm = 0; s.Function.Params[0] = way;
+        Node method = s.Node(null, Op.Param, VT.I64); method.Imm = 1; s.Function.Params[1] = method;
+        s.Node(s.Entry, Op.Branch, VT.None, way);
+        Node a = s.Read(s.Left, method, 32); s.Node(s.Left, Op.Jump, VT.None);
+        Node b = s.Read(s.Right, method, 32); s.Node(s.Right, Op.Jump, VT.None);
+        Node klass = s.Phi(a, b);
+        Node table = s.Read(s.Join, klass, f.Analysis.Klass.RgctxData);
+        Node parameterClass = s.Read(s.Join, table, 0);
+        int sizeOffset = f.Analysis.Klass.StackSlotSize;
+        Node sizeAddress = s.Node(s.Join, Op.Add, VT.I64, parameterClass, s.Constant(sizeOffset));
+        Node size = s.Node(s.Join, Op.Load, VT.I32, sizeAddress); size.Addr = 0x1100;
+        f.Image.Instruction(size.Addr, 0xB9400000u | ((uint)sizeOffset / 4 << 10)); s.Node(s.Join, Op.Return, VT.None, size);
+        // Build after the complete IR exists so the production use map includes both incoming loads.
+        var builder = new HirBuilder(f.Analysis, new LiftedMethod { Function = s.Function, Method = f.Method,
+            ClassArguments = [f.Own], MethodArguments = [], Normalization = new NormalizeResult(),
+            Abi = f.Analysis.Abi.For(f.Method, [f.Own], []) });
+        FieldInfo own = typeof(HirBuilder).GetField("OwnParameters", All)!;
+        object? previous = own.GetValue(null); HMethod hir;
+        try { own.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters)); hir = builder.Build(); }
+        finally { own.SetValue(null, previous); }
+        Check(hir.Problems.Count == 0, "Identical MethodInfo.klass diamond retains RGCTX and sizeof instead of opaque data");
+        Check(((IDictionary)Get(builder, "_sem"))[klass]?.GetType().Name == "SKlass", "DeclarePhis retains exact class identity");
+        Check(!((IDictionary)Get(builder, "_phiVar")).Contains(klass), "The metadata pointer is not emitted as an integer local");
+        Type type = f.Emit(hir);
+        foreach (var (argument, expected) in new (Type, uint)[]
+            { (typeof(int), 4), (typeof(long), 8), (typeof(decimal), 16), (typeof(object), (uint)IntPtr.Size) })
+            foreach (bool wayIn in new[] { false, true })
+                Check((uint)type.MakeGenericType(argument).GetMethod("Read")!.Invoke(null, [wayIn])! == expected,
+                    "Each executed branch uses its exact generic descriptor in actual CLR sizeof: " + argument);
+    }
+
+    private static void Boundaries()
+    {
+        foreach (string kind in new[] { "class", "method", "context" })
+        {
+            var f = new Fixture(); var s = new Scene(f);
+            object Value() => kind switch
+            {
+                "class" => f.Klass(), "method" => f.MethodSem(), "context" => f.Context(),
+                _ => throw new InvalidOperationException("Unexpected metadata fixture kind " + kind),
+            };
+            Node phi = s.Phi(s.Root(Value()), s.Root(Value()));
+            s.Declare(); Check(s.Bound(phi)?.GetType().Name == Value().GetType().Name, "Exact identity survives: " + kind);
+        }
+        foreach (string kind in new[] { "class-argument", "method-definition", "method-argument", "table-identity",
+            "context-argument", "unknown", "numeric", "code-vs-record", "object-runtime-class" })
+        {
+            var f = new Fixture(); var s = new Scene(f);
+            object a = kind.StartsWith("context") || kind == "table-identity" ? f.Context() :
+                kind.StartsWith("method") || kind == "code-vs-record" ? f.MethodSem() : f.Klass();
+            object b = kind switch
+            {
+                "class-argument" => f.Klass(f.P(Il2CppTypeEnum.I4)),
+                "method-definition" => f.MethodSem(method: f.Other),
+                "method-argument" => f.MethodSem(f.P(Il2CppTypeEnum.I4)),
+                "table-identity" => f.Context(items: f.Items.ToArray()),
+                "context-argument" => f.Context(f.P(Il2CppTypeEnum.I4)),
+                "numeric" => Sem("SVal", new HConst(1L, f.P(Il2CppTypeEnum.I8))),
+                "code-vs-record" => Sem("SMethodCode", f.Method, null),
+                "object-runtime-class" => Sem("SObjKlass", s.Constant(1)),
+                _ => Sem("SJunk"),
+            };
+            Check(s.Proof(s.Phi(s.Root(a), s.Root(b))) == null, "No identity invented across " + kind);
+        }
+        foreach (string kind in new[] { "ordinary", "nested-address", "ordinary-pair", "non-temporal-pair", "writeback-pair", "partial", "acquire", "invoker", "negative",
+            "indexed", "overflow", "unknown-address", "dead-load", "missing-address", "cached-acquire", "narrow-address" })
+        {
+            var f = new Fixture(); var s = new Scene(f); Node basis = s.Root(f.MethodSem());
+            Node a = s.Read(s.Left, basis, 32), b = s.Read(s.Right, basis, 32);
+            switch (kind)
+            {
+                case "nested-address": b.In[0] = s.Node(s.Right, Op.Add, VT.I64,
+                    s.Node(s.Right, Op.Add, VT.I64, basis, s.Constant(8)), s.Constant(24)); break;
+                case "ordinary-pair": f.Image.Instruction(b.Addr, 0xA9400400u); break;
+                case "non-temporal-pair": f.Image.Instruction(b.Addr, 0xA8400400u); break;
+                case "writeback-pair": f.Image.Instruction(b.Addr, 0xA9C00400u); break;
+                case "partial": b.Type = VT.I32; break;
+                case "acquire": f.Image.Instruction(b.Addr, 0xC8DFFC00u); break;
+                case "cached-acquire":
+                    ((IDictionary)Get(s.Builder, "_sem"))[b] = f.Klass();
+                    f.Image.Instruction(b.Addr, 0xC8DFFC00u); break;
+                case "narrow-address": b.In[0].Type = VT.I32; break;
+                case "invoker": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, basis, s.Constant(16)); break;
+                case "negative": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, basis, s.Constant(-32)); break;
+                case "indexed": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, basis, s.Root(f.MethodSem())); break;
+                case "overflow": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, basis,
+                    s.Node(s.Right, Op.Add, VT.I64, s.Constant(long.MaxValue), s.Constant(33))); break;
+                case "unknown-address": b.In[0] = s.Node(s.Right, Op.Add, VT.I64, s.Constant(32),
+                    s.Node(s.Right, Op.Mul, VT.I64, s.Constant(7), s.Constant(9))); break;
+                case "dead-load": b.Dead = true; break;
+                case "missing-address": b.Addr = 0; break;
+            }
+            Node phi = s.Phi(a, b);
+            int semantics = ((IDictionary)Get(s.Builder, "_sem")).Count;
+            int nodes = s.Function.Blocks.Sum(x => x.Nodes.Count), problems = s.Hir.Problems.Count;
+            Check((s.Proof(phi) != null) == (kind is "ordinary" or "nested-address" or "ordinary-pair"), "Only a full ordinary proved metadata member is merged: " + kind);
+            Check(((IDictionary)Get(s.Builder, "_sem")).Count == semantics && s.Hir.Problems.Count == problems &&
+                s.Function.Blocks.Sum(x => x.Nodes.Count) == nodes && s.Hir.Blocks.Count == 0,
+                "Proof does not evaluate ordinary data, emit, remove loads, or add diagnostics: " + kind);
+        }
+        foreach (int count in new[] { 0, 2 })
+        {
+            var f = new Fixture(); var s = new Scene(f);
+            var instance = new MethodInst { Method = f.Method,
+                ClassArguments = Enumerable.Repeat(f.Own, count).ToArray() };
+            Node basis = s.Root(Sem("SMethod", f.Method, instance));
+            Check(s.Proof(s.Phi(s.Read(s.Left, basis, 32), s.Read(s.Right, basis, 32))) == null,
+                "MethodInfo class projection rejects missing/extra generic arguments");
+            Node klass = s.Root(Sem("SKlass", f.Model.Sigs.GenericInst(f.Owner, instance.ClassArguments)));
+            Check(s.Proof(s.Phi(s.Read(s.Left, klass, f.Analysis.Klass.RgctxData),
+                s.Read(s.Right, klass, f.Analysis.Klass.RgctxData))) == null,
+                "Class context projection rejects malformed generic instantiations");
+        }
+        foreach (string shape in new[] { "self-grounded", "two-grounded", "self-only", "ungrounded-arm", "empty", "wrong-arity" })
+        {
+            var f = new Fixture(); var s = new Scene(f); Node seed = s.Root(f.Klass()); Node phi = s.Phi(seed, seed);
+            if (shape == "self-grounded") phi.In = [seed, phi];
+            if (shape == "self-only") phi.In = [phi, phi];
+            if (shape == "empty") phi.In = [];
+            if (shape == "wrong-arity") phi.In = [seed];
+            if (shape is "two-grounded" or "ungrounded-arm")
+            {
+                Node other = s.Phi(seed, phi);
+                other.In = shape == "two-grounded" ? [seed, phi] : [other, other];
+                phi.In = [seed, other];
+            }
+            Check((s.Proof(phi) != null) == (shape is "self-grounded" or "two-grounded"),
+                "Every phi component must be grounded in the same proved descriptor: " + shape);
+        }
+    }
+
+    private static int Main(string[] args)
+    {
+        string group = "all"; string? report = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--group" && ++i < args.Length) group = args[i];
+            else if (args[i] == "--report" && ++i < args.Length) report = args[i];
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|all --report path");
+        }
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries };
+        if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
+        foreach (var (name, action) in groups)
+        {
+            if (group != "all" && group != name) continue;
+            try { action(); passed.Add(name); }
+            catch (Exception error) { failed.Add(name + ": " + error.Message); Console.Error.WriteLine(error); }
+        }
+        string json = JsonSerializer.Serialize(new { suite = "metadata-merge", group, assertions, passed, failed,
+            fixture_sha256 = Hash(typeof(Program).Assembly.Location), analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location),
+            core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location), output_sha256 = Hash(typeof(BodyEmitter).Assembly.Location),
+            scope = "Exact immutable metadata identity across branch and grounded phi cycles; real CLR generic sizeof from merged MethodInfo.klass; unknown identity and ordered/partial-read rejection.",
+        }, new JsonSerializerOptions { WriteIndented = true });
+        Console.WriteLine(json); if (report != null) File.WriteAllText(report, json + Environment.NewLine);
+        return failed.Count == 0 ? 0 : 1;
+    }
+}

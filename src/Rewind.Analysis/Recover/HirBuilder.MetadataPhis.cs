@@ -14,6 +14,10 @@ public sealed partial class HirBuilder
 
     private Sem? MetadataProjection(Node node, Func<Node, Sem?> resolve)
     {
+        // ARM64 loads need their native opcode even when translation already assigned
+        // a descriptor: acquire/writeback reads cannot become ordinary metadata here.
+        if (node.Op == Op.Load && _m.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            !OrdinaryMetadataPointerLoad(node)) return null;
         if (_sem.TryGetValue(node, out Sem? bound) && MetadataPhiJoin.Known(bound)) return bound;
         if (node.Op == Op.SlotValue)
         {
@@ -21,26 +25,21 @@ public sealed partial class HirBuilder
             return MetadataPhiJoin.Known(slot) ? slot : null;
         }
         if (node.Op != Op.Load || node.In.Length != 1 || node.Type.Bytes() != _ptr) return null;
-        Node address = node.In[0];
-        long offset = 0;
-        if (address.Op == Op.Add && address.In.Length == 2)
+        if (!MetadataAddress(node.In[0], out Node? address, out long offset) || offset % _ptr != 0) return null;
+        switch (resolve(address!))
         {
-            if (address.In[1].IsConst) { offset = IrBuilder.SImm(address.In[1]); address = address.In[0]; }
-            else if (address.In[0].IsConst) { offset = IrBuilder.SImm(address.In[0]); address = address.In[1]; }
-            else return null;
-        }
-        if (offset < 0 || offset % _ptr != 0) return null;
-        switch (resolve(address))
-        {
-            case SKlass { Type: GenericInstSig { Definition: { } generic } instance } when offset == _p.Klass.RgctxData:
+            case SKlass { Type: GenericInstSig { Definition: { } generic } instance } when offset == _p.Klass.RgctxData &&
+                instance.Arguments.Length == generic.GenericParameters.Length:
                 return new SRgctx(_m.RgctxOf(generic.Assembly.ImageName, generic.Token), instance.Arguments, []);
             case SMethod method:
             {
                 int klassAt = (_m.Version >= Rewind.Metadata.MetaVersion.V29_0 ? 4 : 3) * _ptr;
                 TypeSig[] classes = method.Inst?.ClassArguments ?? [];
-                if (offset == klassAt)
+                if (offset == klassAt && classes.Length == method.Method.DeclaringType.GenericParameters.Length)
                     return new SKlass(classes.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classes) : method.Method.DeclaringType.Sig);
-                if (offset == klassAt + 3 * _ptr && method.Inst is { MethodArguments.Length: > 0 } instance)
+                if (offset == klassAt + 3 * _ptr && method.Inst is { MethodArguments.Length: > 0 } instance &&
+                    classes.Length == method.Method.DeclaringType.GenericParameters.Length &&
+                    instance.MethodArguments.Length == method.Method.GenericParameters.Length)
                     return new SRgctx(_m.RgctxOf(method.Method.DeclaringType.Assembly.ImageName, method.Method.Token), instance.ClassArguments, instance.MethodArguments);
                 return null;
             }
