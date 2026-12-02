@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `d890ff5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `3bca227`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46982368583](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368583),
-exact commit `d890ff54016845e32199aff83fbfd21dfd2609d4`, completed successfully.
+Recovery run [46984675988](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984675988),
+exact commit `3bca227d63c397609c7e0c43935ca125999e655d`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 4,425 Burst-allocator, 1,581 linear-allocator, 347 region-tracker and 1,499 dynamic-heap assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 5,309 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap and 979 debug-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `d890ff5` enumerated **58 non-main origin heads**
-and **343 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `3bca227` enumerated **58 non-main origin heads**
+and **341 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,48 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Debug allocator contracts
+
+Ported PAP's `UnityDebugAllocators` and `UnityDebugAllocatorPatterns` in `5a36fb4`:
+complete allocation/resize/free/contains/size and self-dispatch ownership slots,
+raw malloc/realloc/free/calloc wrappers, padding/header reconstruction, radix
+tracking and scoped recursive mutex/futex paths. Actual libc import identities,
+shared tracking helpers and the single native statistics counter are bound across
+all relevant call edges. Object construction and manager reachability remain
+separate caller obligations.
+
+Main additionally validates every atomic CPU-feature byte as mapped writable
+non-executable data, using the existing complete-body atomic proof. The native
+statistics counter must fit its full aligned width in one writable data section
+outside RELRO, including its final byte. The independent fixture adds 29 native
+templates, 57 graph edges and 979 debug assertions, covering every instruction,
+call/slot role, unsupported request bounds and counter/feature storage boundaries.
+The aggregate allocator fixture now contains 118 templates and 5,309 assertions.
+Its unresolved native-call sentinel moved to `0x1F300` so the expanded libc import
+table cannot accidentally turn an unauthenticated edge into a valid import.
+Recovery [46984000835](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984000835)
+and both Windows/Linux jobs in
+[Release 46984000896](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984000896)
+verify the production port and configured regression fixtures.
+
+`6261065` adds actual ARM64 execution of the debug allocator and radix tracking,
+with independently modelled libc allocation/copy operations, real header/padding
+moves, fixed-alignment payload preservation, exact ownership, scoped locks and
+bounded owned-memory writes. `3bca227` explicitly distinguishes the native resize
+failure edge: tracking is removed before libc realloc, so failure retains raw
+bytes but does not restore the old radix entry. The proof does not claim unchanged
+ownership on that edge or invent re-registration. Recovery [46984675988](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984675988)
+passes all configured checks with zero compiler warnings for exact code commit
+`3bca227`. The debug CPU fixture executes 1,022 native calls and 19,243 checks,
+including 59 padding moves, 916 thread-owner reads, two failed allocations, one
+failed resize and 160 seeded operations, with both LSE and exclusive-loop modes.
+It deliberately tests different eight-byte-aligned raw placements to exercise
+padding relocation. Successful resize, low-address radix tracking and uncontended
+locking execute natively; high-address radix-table growth and contended futex paths
+retain complete-body/graph coverage but are not claimed as CPU-executed here.
+[Release 46984676104](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984676104)
+also passes both Windows and Linux jobs for the same `3bca227` commit.
 
 ## Dynamic heap contracts
 
@@ -74,8 +116,8 @@ instruction address. Final Recovery run
 [46982368583](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368583) for that
 exact commit passes all configured regression/CPU/CLR checks with zero compiler
 warnings. [Release run 46982368558](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368558)
-passes both Windows and Linux jobs for the same commit. Debug/dual/JobTemp allocators and manager/TLS object domains remain
-outstanding.
+passes both Windows and Linux jobs for the same commit. Dual/JobTemp allocators and manager/TLS object domains remain
+outstanding; debug allocator progress is recorded above.
 
 ## Region tracker contracts
 
