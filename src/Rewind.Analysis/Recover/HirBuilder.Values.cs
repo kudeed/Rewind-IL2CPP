@@ -2157,6 +2157,8 @@ public sealed partial class HirBuilder
             case SObjKlass o when _abi.UsesFullySharedRuntime && n.Type == VT.I32 && a.Index == null && a.Offset == _p.Klass.ElementSize &&
                                   Eval(o.Object) is SVal { Type: SzArraySig array }:
                 return new SRuntimeSize(array.ElementType, o.Object);
+            case SKlass k when RuntimeStackSize(n, a, k.Type) is { } size:
+                return size;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
                 return new SDepth(k.Type, null);
             case SObjKlass o when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:

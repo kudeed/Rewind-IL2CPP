@@ -12,8 +12,11 @@ namespace Rewind.Analysis.Runtime;
 public sealed class KlassLayout
 {
     public int ElementClass, CastClass, DeclaringType, Parent, GenericClass, InterfaceOffsets, StaticFields, RgctxData,
-        TypeHierarchy, CctorStarted, CctorFinished, InstanceSize, StackSlotSize, ElementSize, Flags, VTableCount, InterfaceOffsetsCount,
+        TypeHierarchy, CctorStarted, CctorFinished, InstanceSize, ElementSize, Flags, VTableCount, InterfaceOffsetsCount,
         TypeHierarchyDepth, Rank, Bitflags, VTable, ByvalArg, ThisArg;
+
+    /// <summary>Il2CppClass.stack_slot_size, or -1 when this runtime has no such field.</summary>
+    public int StackSlotSize = -1;
 
     /// <summary>The stored exception handle, whose width changes independently of pointer size.</summary>
     public int InitializationExceptionGCHandle, InitializationExceptionGCHandleSize;

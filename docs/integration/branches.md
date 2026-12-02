@@ -76,6 +76,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Tighten the archived indirect-result entry recognizer: stop at transfers, traps, unknown operations and x8 overwrites; require full-width unshifted pointer copies. Add negative cases for branch boundaries, overwritten x8 and non-copy OR instructions, alongside positive store and independent-write cases. This helper currently has no production callers; ABI-based receiver recovery remains separate.
 - Static checks only; execution of the receiver fixture remains pending CI.
 
+## Runtime sizeof integration candidate
+
+- PAP: recover exact ordinary ARM64 uint32 class.stack_slot_size loads as symbolic CLR sizeof for closed types and generic parameters owned by the current method/type. Reject foreign generic parameters, malformed types, indexed/narrow addresses and nonordinary loads; initialization calls and other memory effects remain independent.
+- Mark absent stack_slot_size as -1 without changing subsequent layout offsets or main's initialization-exception handle fields.
+- Preserve main's earlier SRuntimeSize classification for fully shared bodies, whose stack/memcpy consumers depend on that semantic value. Array element-size and PAP generic-memory recovery are outside this port; omit their unused size cache.
+- Adapt RuntimeSizeOf.Tests to source project references and remove its frozen-binary layout substitution. CI covers emitted CLR behavior, owned generic instantiations, layout/address/native-load rejection and the fully shared semantic boundary. Not executed locally.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
