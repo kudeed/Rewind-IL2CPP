@@ -1,0 +1,13 @@
+SpookyHash V2 by Bob Jenkins, public domain (see the original file headers).
+Original reference: https://burtleburtle.net/bob/c/SpookyV2.cpp
+Original header: https://burtleburtle.net/bob/c/SpookyV2.h
+
+Vendored from DomainTools/spooky, commit a8c2a770163b8b644b02d5e993a3182601ad1e22:
+https://github.com/DomainTools/spooky/tree/a8c2a770163b8b644b02d5e993a3182601ad1e22
+Downloaded SHA-256 before whitespace normalization:
+SpookyV2.cpp fac71fd47d381ae67de0e9e0bebeebc86712c9cae313823661842b3d7265bf92
+SpookyV2.h   db9d38c9a7feac97e58a7aa3a08125d2d749c6596bac82a867440b732db7b60e
+
+Only trailing whitespace and trailing blank lines were removed. Algorithm unchanged.
+oracle.cpp is the repository's wrapper; the production C# implementation is not used
+by this C++ oracle. CI builds it and compares generated zero-seed 128-bit hashes.
