@@ -422,6 +422,60 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void Scaling()
+    {
+        var f = new Fixture();
+        f.Method.ReturnType = f.P(Il2CppTypeEnum.R4);
+        f.Method.Parameters =
+        [
+            new ParamDef { Name = "value", Position = 0, Type = f.P(Il2CppTypeEnum.R4) },
+            new ParamDef { Name = "exponent", Position = 1, Type = f.P(Il2CppTypeEnum.I4) }
+        ];
+        var scene = new Scene(f);
+        var block = new HBlock { Id = 0 };
+        scene.Hir.Blocks.Add(block);
+        Set(scene.Builder, "_cur", block); Set(scene.Builder, "_block", scene.Entry);
+        Node value = scene.Root(Sem("SVal", new HArg(0) { Type = f.P(Il2CppTypeEnum.R4) }));
+        value.Type = VT.I32;
+        Node power = scene.Root(Sem("SVal", new HArg(1) { Type = f.P(Il2CppTypeEnum.I4) }));
+        Node call = scene.Node(scene.Entry, Op.TailCall, VT.None, value, power);
+        call.Addr = 0x1100;
+        call.Aux = new CallInfo { Target = 0x1800,
+            Slots = [new(ArgSlotKind.FloatReg, 0), new(ArgSlotKind.IntReg, 0)] };
+        var helper = Rewind.Analysis.Runtime.RuntimeHelpers.Classify("ldexpf")
+            ?? throw new InvalidOperationException("ldexpf helper missing");
+        Check(helper.Kind == Rewind.Analysis.Runtime.HelperKind.ScaleB && helper.FloatArgs == 1 && helper.IntArgs == 1,
+            "Binary scaling has mixed float/integer parameters");
+        f.Analysis.Helpers.Add(0x1800, helper);
+        CallShape shape = f.Analysis.ShapeOf(0x1800) ?? throw new InvalidOperationException("Scaling call shape missing");
+        Check(shape.Returns == CallReturn.Float && shape.Slots != null &&
+            shape.Slots.Contains(new(ArgSlotKind.FloatReg, 0)) && shape.Slots.Contains(new(ArgSlotKind.IntReg, 0)),
+            "AAPCS64 uses independent s0/x0 argument banks and a float result");
+        Check((bool)Invoke(scene.Builder, "EmitScaleB", call, helper, true)!, "Scaling tail call is recovered");
+        Check(scene.Hir.Problems.Count == 0, "Scaling recovery has no opaque gaps");
+        MethodInfo emitted = f.Emit(scene.Hir).MakeGenericType(typeof(object)).GetMethod("Read")!;
+        uint[] inputs = [0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000,
+            0x3f800000, 0xbf800000, 0x3f800001, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000, 0x7fc00001];
+        int[] powers = [int.MinValue, -1075, -1023, -1022, -150, -149, -148, -127, -126, -1, 0, 1, 127, 128, 1023, 1024, int.MaxValue];
+        foreach (uint bits in inputs)
+            foreach (int exponent in powers)
+            {
+                float x = BitConverter.UInt32BitsToSingle(bits);
+                float actual = (float)emitted.Invoke(null, [x, exponent])!;
+                float expected = MathF.ScaleB(x, exponent);
+                Check(float.IsNaN(expected) ? float.IsNaN(actual) :
+                    BitConverter.SingleToUInt32Bits(actual) == BitConverter.SingleToUInt32Bits(expected),
+                    $"Emitted binary scaling bits for 0x{bits:X8}, exponent {exponent}");
+            }
+        int before = block.Statements.Count;
+        Check(!(bool)Invoke(scene.Builder, "EmitScaleB", call, helper with { IsDouble = true }, true)! &&
+            !(bool)Invoke(scene.Builder, "EmitScaleB", call, helper with { NoReturn = true }, true)!,
+            "Incompatible helper contracts are rejected");
+        call.In = [power];
+        Check(!(bool)Invoke(scene.Builder, "EmitScaleB", call, helper, true)! && block.Statements.Count == before,
+            "Missing arguments are rejected before emitting partial statements");
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -429,9 +483,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

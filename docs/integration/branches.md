@@ -178,6 +178,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Recover ordinary and tail address results only from a typed static field descriptor with matching, nameable owner/field type and complete generic arguments. Literal, thread-static, instance and negative-offset fields remain unsupported by this contract; buffer-write overloads are still separate outstanding work.
 - Extend metadata CI coverage with exact/commuted leaf shapes, altered offsets, register overlap, zero extension, shifts, acquire/store instructions, return/bounds checks and inflated static-field location boundaries. No local .NET execution.
 
+## Binary scaling helper integration candidate
+
+- PAP: classify ldexpf with one floating value, one integer exponent and a float result. Preserve main's other math helper mappings and assign the independent ARM64 argument banks correctly.
+- Lower binary32 scaling through one evaluation of each input, an exact finite positive binary64 power-of-two factor, and the final binary32 conversion. Use this representation consistently without depending on a target MathF.ScaleB member. Reject missing/incompatible helper inputs before emitting statements.
+- Add actual emitted-IL comparisons with MathF.ScaleB across signed zero, subnormals, finite endpoints, infinities, NaN and extreme exponents, plus ABI/contract checks. Compilation and execution remain pending CI; no local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

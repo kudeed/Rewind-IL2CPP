@@ -2764,6 +2764,9 @@ public sealed partial class HirBuilder
 
         switch (helper.Kind)
         {
+            case HelperKind.ScaleB:
+                if (EmitScaleB(call, helper, tail)) return;
+                break;
             case HelperKind.RuntimeClassConstructor:
                 if (!TryEmitRuntimeClassConstructor(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
                 return;
