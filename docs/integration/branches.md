@@ -32,12 +32,18 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Cars: capture leading volatile-to-saved register copies before the artificial try gate; reject backedges, memory operations and saved-register sources. Keep main's late try-start splitting and actual-edge gate insertion.
 - Cars: move only explicitly unprotected native prefixes through nested gates, inner first, preserving call/store order and requiring unambiguous LSDA coverage. Invalid or cyclic region ancestry now raises a diagnostic instead of producing a bounded but invalid depth.
 - Cars: fold null comparisons only for loads from a caught-exception wrapper, including seeded identity phis. Arbitrary pointers and nullable merges retain their original comparisons.
-- CI fixtures cover prefix movement, nested ordering, protected/missing/overlapping LSDA ranges, invalid ancestry, entry-register proof boundaries and caught-exception facts. Broader landing-pad constant and floating-state reconstruction remains outstanding.
+- CI fixtures cover prefix movement, nested ordering, protected/missing/overlapping LSDA ranges, invalid ancestry, entry-register proof boundaries and caught-exception facts. Landing-pad constant restoration is integrated below; broader floating-state reconstruction remains outstanding.
 
 ## Struct field owner integration candidate
 
 - Cars `eaab2d7`: spill struct-valued expressions once before field-address access. Preserve main's numeric-reference diagnostics, byref behavior and pointer handling.
 - Adapt the managed-only struct owner fixture to main's two-argument Owner method. CI checks generated IL, call evaluation order, generic/nested struct returns, writeback, exception behavior and rejection of untyped addresses.
+
+## Landing constant integration candidate
+
+- Cars: solve saved-register constants over normal edges and original throwing-call edges before discarding alternate landing prefixes. Restore only common constants whose preceding prefix cannot observe or overwrite them.
+- Keep unknown instructions, ambiguous catch coverage, conflicting paths and unseeded values outside the proof. Clear restored state between lifts, and apply the known catch selector after lost-register markers.
+- Add RequiredLandingSmoke to CI for throw-site state, alternate setup, conflicting constants, unknown instructions, loops and zero-extension of W-register writes.
 
 ## Outstanding
 
