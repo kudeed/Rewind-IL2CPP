@@ -501,9 +501,17 @@ internal static class Program
         fixture.MaterializeRead();
         var emitter = new AssemblyEmitter(fixture.Model);
         using var coreLibrary = EmissionCoreLibrary.Attach(fixture.Model, emitter);
-        emitter.Build();
-        // CLR base types are supplied below. Closed signatures must already preserve the model's
-        // value/class discriminator, exact definition and argument before those bases are filled in.
+        void Stage(string stage, params object[] arguments) =>
+            typeof(AssemblyEmitter).GetMethod(stage, Instance)!.Invoke(emitter, arguments);
+        Stage("CreateAssemblies"); Stage("CreateTypeShells"); Stage("MarkPrimitives");
+        foreach (TypeDef type in fixture.Model.Types)
+            emitter[type].BaseType = emitter[type].Module.ImportReference(type.IsEnum ? typeof(Enum) : typeof(ValueType));
+        foreach (TypeDef type in fixture.Model.Types) Stage("DefineHierarchy", type);
+        foreach (TypeDef type in fixture.Model.Types) Stage("DefineMembers", type);
+        foreach (TypeDef type in fixture.Model.Types) Stage("DefineOverrides", type);
+        Stage("DefineAttributes");
+        // Synthetic CLR bases are assigned before importing closed field signatures.
+        // Verify the resulting value/class discriminator, definition and generic argument.
         if (fixture.PayloadType is GenericInstSig payload)
             foreach (FieldDef field in fixture.Root.Fields)
                 Check(emitter[field].FieldType is Mono.Cecil.GenericInstanceType instance &&
