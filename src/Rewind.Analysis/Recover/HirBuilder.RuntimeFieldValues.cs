@@ -65,8 +65,8 @@ public sealed partial class HirBuilder
                 Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8))
             return false;
         bool unresolved = false;
-        FinallyFolding.Visit(preview.Expr, expression => unresolved |= expression is HOpaque or HIndirectCall);
-        FinallyFolding.Visit(field.Object, expression => unresolved |= expression is HOpaque or HIndirectCall);
+        FinallyFolding.Visit(preview.Expr, expression => unresolved |= expression is HOpaque);
+        FinallyFolding.Visit(field.Object, expression => unresolved |= expression is HOpaque);
         if (unresolved) return false;
 
         // The original size assertion succeeds for this exact I4 field. The original helper still

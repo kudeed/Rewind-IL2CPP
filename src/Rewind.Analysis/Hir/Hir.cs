@@ -85,6 +85,8 @@ public sealed class HAddressOf(HExpr target) : HExpr
 public sealed class HDeref(HExpr pointer) : HExpr
 {
     public HExpr Pointer = pointer;
+    /// <summary>The native access requires no alignment beyond one byte.</summary>
+    public bool Unaligned;
 
     /// <summary>
     /// Whether this reads a value's own memory as another number of the same size ("*(double*)&amp;bits", the

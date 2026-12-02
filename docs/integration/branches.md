@@ -11,6 +11,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - The two CLR emission failures shared a synthetic-model defect: `BodyEmitter` always creates diagnostic marker types and requires real `System.Object` and a string exception constructor. Bind both metadata-merge and runtime-size fixtures to the executing CLR's core-library definitions, including primitive types and `ValueType` needed by the double-bitcast pass. No production emitter requirements are bypassed.
 - Preserve the exact `BodyEmitter` failure reason in both fixture assertions. CLR execution and compilation of these fixes remain pending CI; local validation is limited to diff and project-link checks, as requested.
 
+## CI follow-up from authenticated run logs
+
+- Recovery run [46932024659](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46932024659), commit `a15f8b6`, confirms metadata-merge (443 assertions), runtime-sizeof (194 assertions), metadata phi, receiver, double-bitcast, compare-exchange, delegate, relative-pointer and copy-matcher fixtures passed. It then failed the native try-prefix cyclic-scope assertion; later fixtures did not run.
+- Run [46932703559](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46932703559), commit `2e49516`, and its Windows release both fail compilation: missing `HDeref.Unaligned` and references to PAP-only `HIndirectCall`. Carry unaligned semantics through HIR copies and production load/store emission, and adapt opaque-expression rejection to main's HIR representation.
+- Validate exception-region ancestry independently of the LINQ sorting key selector. Single-gate inputs must reject cycles even if sorting does not evaluate a key; invalid and ungated regions are validated before prefix movement. Added negative fixtures and CLR unaligned load/store/adjacent-byte coverage. These fixes await a fresh CI run.
+
 ## Runtime reference type query integration candidate
 
 - PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.

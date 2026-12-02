@@ -431,6 +431,42 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void UnalignedMemory()
+    {
+        var f = new Fixture();
+        TypeSig scalar = f.P(Il2CppTypeEnum.I8), native = f.P(Il2CppTypeEnum.I);
+        f.Method.ReturnType = scalar;
+        f.Method.Parameters[0].Type = native;
+        var scene = new Scene(f);
+        var address = new HConv(HConvKind.U, new HArg(0) { Type = native })
+            { Type = f.Model.Sigs.Pointer(scalar) };
+        var access = new HDeref(address) { Type = scalar, Unaligned = true };
+        var copyType = typeof(HMethod).Assembly.GetType("Rewind.Analysis.Hir.HirCopy", true)!;
+        var copy = (HDeref)copyType.GetMethod("Of", All)!.Invoke(null, [access, null])!;
+        Check(copy.Unaligned, "HIR copies retain the native alignment requirement");
+        const long expected = 0x123456789abcdef;
+        var block = new HBlock { Id = 0 };
+        block.Statements.Add(new HAssign(copy, new HConst(expected, scalar)));
+        block.Statements.Add(new HReturn(access)); scene.Hir.Blocks.Add(block);
+        MethodInfo method = f.Emit(scene.Hir).MakeGenericType(typeof(int)).GetMethod("Read")!;
+        byte[] il = method.GetMethodBody()!.GetILAsByteArray()!;
+        int prefixes = 0;
+        for (int i = 0; i + 3 < il.Length; i++)
+            if (il[i] == 0xfe && il[i + 1] == 0x12 && il[i + 2] == 1 && il[i + 3] is 0x71 or 0x81) prefixes++;
+        Check(prefixes == 2, "Production emitter prefixes both ldobj and stobj with unaligned.1");
+        IntPtr memory = System.Runtime.InteropServices.Marshal.AllocHGlobal(32);
+        try
+        {
+            byte[] bytes = new byte[32]; System.Runtime.InteropServices.Marshal.Copy(bytes, 0, memory, bytes.Length);
+            Check((long)method.Invoke(null, [IntPtr.Add(memory, 3)])! == expected,
+                "Emitted CLR reads back the exact unaligned eight-byte store");
+            System.Runtime.InteropServices.Marshal.Copy(memory, bytes, 0, bytes.Length);
+            Check(bytes.Take(3).Concat(bytes.Skip(11)).All(value => value == 0),
+                "Unaligned store leaves every adjacent byte untouched");
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
+    }
+
     private static void IndexArithmetic()
     {
         var f = new Fixture(); var scene = new Scene(f);
@@ -877,9 +913,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

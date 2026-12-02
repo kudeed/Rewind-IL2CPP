@@ -586,7 +586,7 @@ internal static partial class ConstructorFolding
             case HAddressOf addr:
                 return Copy(addr.Target, map) is { } place ? new HAddressOf(place) { Type = addr.Type } : null;
             case HDeref d:
-                return Copy(d.Pointer, map) is { } pointer ? new HDeref(pointer) { Type = d.Type } : null;
+                return Copy(d.Pointer, map) is { } pointer ? new HDeref(pointer) { Type = d.Type, Unaligned = d.Unaligned } : null;
             case HUnary u:
                 return Copy(u.Operand, map) is { } operand ? new HUnary(u.Op, operand) { Type = u.Type } : null;
             case HBinary b:
