@@ -1461,9 +1461,14 @@ public sealed partial class HirBuilder
             FieldSlot? found = _p.Layouts.FieldAt(type, remaining);
             if (found is not { } slot)
             {
-                // The bytes between a struct's fields hold nothing: writing them (the compiler zeroes or copies
-                // them along with the fields) is no part of the program.
-                if (size > 0 && IsPadding(type, remaining, size)) return new PInternal("padding");
+                if (size > 0 && IsPadding(type, remaining, size))
+                {
+                    if (_node is { Op: Op.Store })
+                        return OriginalPaddingStore(current, type, remaining, size) is { Type: { } paddingType } padding
+                            ? new PLocation(padding, paddingType)
+                            : new PUnknown("original padding store has no layout-preserving field proof");
+                    return new PInternal("padding");
+                }
                 // Padding and then whole fields (a zeroing write that starts in the gap after a bool): the fields,
                 // each taking its bytes of the value; the padding's bytes are nothing.
                 var covered = new List<Part>();

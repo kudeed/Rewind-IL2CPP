@@ -78,6 +78,13 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add `index-arithmetic` CI cases for wrapping, signed/zero widening, truncation, exact shifts, affine expressions, grounded cycles, saved-value identity and live loop CFG boundaries. Pointer field projections still require the existing stride condition; address-domain multiplication alignment needs a separate proof.
 - Static diff and reference checks only for this batch; execution remains delegated to CI.
 
+## Original padding scalar-store integration candidate
+
+- Cars `2c433cc`: integrate `OriginalPaddingFields` certificates, synthetic backing-field imports and original scalar padding stores. The certificate independently reconstructs sequential packing, validates original offsets, rejects overlap/generic/explicit-layout storage and proves aggregate size and alignment stay unchanged. Main additionally validates the synthetic field's identity, attributes, offset and scalar width.
+- Connect the proof to main's existing `FieldPlace` store path: a store wholly inside an original alignment hole emits its captured bits through the certified field. An unproved padding store becomes an explicit unknown place. No original metadata row is added, no initialization assumption replaces the write, and the output declaration is required whenever its field is imported.
+- Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
+- Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.

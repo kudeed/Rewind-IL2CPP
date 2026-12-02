@@ -88,8 +88,13 @@ internal static class Program
             using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             void Stage(string name, params object[] args) => typeof(AssemblyEmitter).GetMethod(name, All)!.Invoke(emitter, args);
             Stage("CreateAssemblies"); Stage("CreateTypeShells"); Stage("MarkPrimitives");
-            emitter[Owner].BaseType = emitter[Owner].Module.ImportReference(typeof(object));
-            Stage("DefineHierarchy", Owner); Stage("DefineMembers", Owner); Stage("DefineOverrides", Owner); Stage("DefineAttributes");
+            foreach (TypeDef definition in Model.Types)
+                emitter[definition].BaseType = emitter[definition].Module.ImportReference(
+                    definition.IsValueType ? typeof(ValueType) : typeof(object));
+            foreach (TypeDef definition in Model.Types) Stage("DefineHierarchy", definition);
+            foreach (TypeDef definition in Model.Types) Stage("DefineMembers", definition);
+            foreach (TypeDef definition in Model.Types) Stage("DefineOverrides", definition);
+            Stage("DefineAttributes");
             string? error = new BodyEmitter(emitter, Model).Emit(Method, hir);
             Check(error == null, "Production BodyEmitter failed for " + Method.FullName + ": " + error);
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);
@@ -429,6 +434,62 @@ internal static class Program
         Check(Resolve() == null, "Instance field is not a static location");
         field.Attrs = FieldDef.Static; field.DeclaringType = new TypeDef();
         Check(Resolve() == null, "Descriptor owner must match field definition");
+    }
+
+    private static void OriginalPadding()
+    {
+        var f = new Fixture(); TypeSig i4 = f.P(Il2CppTypeEnum.I4), i8 = f.P(Il2CppTypeEnum.I8);
+        var payload = new TypeDef { Index = 40, Token = 0x02000002, Assembly = f.Assembly,
+            Namespace = "Fixture", Name = "Padded", Flags = 1 | TypeDef.SequentialLayout,
+            IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+        payload.Sig = f.Model.Sigs.TypeDef(payload);
+        payload.Fields = [new FieldDef { Index = 0, Token = 0x04000001, DeclaringType = payload,
+            Name = "First", Type = i4, Attrs = 6, Offset = 16 },
+            new FieldDef { Index = 1, Token = 0x04000002, DeclaringType = payload,
+                Name = "Last", Type = i8, Attrs = 6, Offset = 24 }];
+        f.Model.Types = [f.Owner, payload]; f.Model.Fields = payload.Fields; f.Assembly.Types.Add(payload);
+        FieldDef[] original = payload.Fields;
+        FieldDef field = OriginalPaddingFields.GetOrCreate(f.Model, f.Analysis.Layouts, payload.Sig, 4, 4)
+            ?? throw new InvalidOperationException("Expected a certified padding field");
+        Check(OriginalPaddingFields.TryGet(field, out var certificate) && certificate != null &&
+            certificate.Validate(f.Analysis.Layouts), "Exact sequential alignment hole has a valid backing-field proof");
+        Check(ReferenceEquals(original, payload.Fields) && payload.Fields.Length == 2,
+            "Padding declaration does not add an original metadata field");
+        Check(ReferenceEquals(field, OriginalPaddingFields.GetOrCreate(f.Model, f.Analysis.Layouts, payload.Sig, 4, 4)),
+            "Repeated exact padding requests retain field identity");
+        foreach (var (offset, size) in new[] { (0, 4), (6, 4), (4, 8), (-4, 4), (16, 4), (4, 2) })
+            Check(OriginalPaddingFields.GetOrCreate(f.Model, f.Analysis.Layouts, payload.Sig, offset, size) == null,
+                "Reject field overlap, invalid extent or conflicting padding identity: " + offset + "/" + size);
+        TypeSig correct = field!.Type; field.Type = i8;
+        Check(OriginalPaddingFields.TryGet(field, out var changed) && changed != null && !changed.Validate(f.Analysis.Layouts),
+            "Mutating the backing field width invalidates its certificate"); field.Type = correct;
+        int originalOffset = payload.Fields[1].Offset; payload.Fields[1].Offset = 28;
+        Check(OriginalPaddingFields.GetOrCreate(f.Model, new LayoutCalculator(f.Model), payload.Sig, 4, 4) == null,
+            "Recorded offsets must agree with sequential packing"); payload.Fields[1].Offset = originalOffset;
+
+        var scene = new Scene(f); var block = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(block);
+        Set(scene.Builder, "_cur", block); Set(scene.Builder, "_block", scene.Entry);
+        HVar local = scene.Hir.NewLocal(payload.Sig, "payload");
+        var owner = new HLocal(local) { Type = payload.Sig };
+        Node pointer = scene.Root(Sem("SRef", owner, payload.Sig));
+        Node address = scene.Node(scene.Entry, Op.Add, VT.I64, pointer, scene.Constant(4));
+        Node store = scene.Node(scene.Entry, Op.Store, VT.None, address, scene.Constant(0x12345678, VT.I32));
+        Set(scene.Builder, "_node", store);
+        Invoke(scene.Builder, "EmitStore", store);
+        Check(block.Statements is [HAssign { Target: HField written }] && ReferenceEquals(written.Field, field),
+            "Production scalar store preserves original padding bytes explicitly");
+        block.Statements.Add(new HReturn(new HField { Object = owner, Field = field,
+            DeclaringType = payload.Sig, Type = field.Type }));
+        Type emitted = f.Emit(scene.Hir);
+        Check((uint)emitted.MakeGenericType(typeof(int)).GetMethod("Read")!.Invoke(null, [false])! == 0x12345678U,
+            "CLR executes the original padding write and reads the exact stored bits");
+        Type emittedPayload = emitted.Assembly.GetType("Fixture.Padded", true)!;
+        Check(System.Runtime.InteropServices.Marshal.SizeOf(emittedPayload) == 16 &&
+            System.Runtime.InteropServices.Marshal.OffsetOf(emittedPayload, "First").ToInt64() == 0 &&
+            System.Runtime.InteropServices.Marshal.OffsetOf(emittedPayload, "Last").ToInt64() == 8 &&
+            System.Runtime.InteropServices.Marshal.OffsetOf(emittedPayload, field.Name).ToInt64() == 4,
+            "Backing field preserves CLR size, alignment hole and every original field offset");
+        Check(ReferenceEquals(original, payload.Fields), "Emission leaves original metadata unchanged");
     }
 
     private static void UnalignedMemory()
@@ -930,9 +991,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
