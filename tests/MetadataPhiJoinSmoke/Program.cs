@@ -44,6 +44,11 @@ Reject("code versus method record",Phi(Leaf(new SMethodCode(first,null)),Leaf(ne
 Reject("inconsistent code record",Phi(Leaf(new SMethodCode(first,new MethodInst{Method=second})),Leaf(new SMethodCode(first,new MethodInst{Method=second}))));
 Reject("different code instantiations",Phi(Leaf(new SMethodCode(first,new MethodInst{Method=first,ClassArguments=[a.Sig]})),Leaf(new SMethodCode(first,new MethodInst{Method=first,ClassArguments=[b.Sig]}))));
 Reject("code definition versus instantiation",Phi(Leaf(new SMethodCode(first,null)),Leaf(new SMethodCode(first,new MethodInst{Method=first}))));
+Accept("same constrained target",Phi(Leaf(new SConstrained(a.Sig,new SMethod(first,null))),Leaf(new SConstrained(a.Sig,new SMethod(first,null)))));
+Reject("different constrained types",Phi(Leaf(new SConstrained(a.Sig,new SMethod(first,null))),Leaf(new SConstrained(b.Sig,new SMethod(first,null)))));
+Reject("different constrained targets",Phi(Leaf(new SConstrained(a.Sig,new SMethod(first,null))),Leaf(new SConstrained(a.Sig,new SMethod(second,null)))));
+Reject("missing constrained target",Phi(Leaf(new SConstrained(a.Sig)),Leaf(new SConstrained(a.Sig))));
+Reject("known versus unknown constrained target",Phi(Leaf(new SConstrained(a.Sig,new SMethod(first,null))),Leaf(new SConstrained(a.Sig))));
 Reject("different classes",Phi(Leaf(new SKlass(a.Sig)),Leaf(new SKlass(b.Sig))));
 Reject("different methods",Phi(Leaf(new SMethod(first,null)),Leaf(new SMethod(second,null))));
 Reject("different generic class args",Phi(Leaf(Inst(first,[a.Sig],[])),Leaf(Inst(first,[b.Sig],[]))));

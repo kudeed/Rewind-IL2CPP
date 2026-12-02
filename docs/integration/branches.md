@@ -109,6 +109,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Project ordinary MethodInfo.methodPointer and, for v29+, virtualMethodPointer loads to the existing SMethodCode semantic. The invoker slot is not a method code pointer.
 - Extend both CI metadata fixtures with identity/mismatch checks and native code-pointer projection through DeclarePhis. Broader constrained and runtime object/type-depth merges remain outstanding. Tests are pending CI.
 
+## Constrained RGCTX semantic integration candidate
+
+- PAP: carry the original constrained method identity from the already-integrated model into SConstrained, substituting both class and method arguments through the RGCTX context. Share target inflation with ordinary method entries.
+- Keep main's existing constrained-call consumer and fully shared runtime semantics. The broader PAP runtime constrained-invoker protocol still requires separate adaptation.
+- Permit constrained descriptor joins only with a known, matching target and constraint type. A missing target remains unresolved and cannot prove a merge.
+- Extend CI metadata fixtures with substituted target retention, unchanged ordinary-method inflation and constrained identity mismatch/missing-target cases. Not compiled or executed locally.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

@@ -11,6 +11,7 @@ namespace Rewind.Analysis.Recover;
 internal static class MetadataPhiJoin
 {
     internal static bool Known(Sem? value) => value is SKlass or SType ||
+        value is SConstrained { Target: { } target } && Known(target) ||
         value is SFieldInfo field && (field.DeclaringType == null ||
             ReferenceEquals(field.DeclaringType.Definition, field.Field.DeclaringType)) ||
         value is SMethodCode code && (code.Inst == null || ReferenceEquals(code.Method, code.Inst.Method)) ||
@@ -21,6 +22,8 @@ internal static class MetadataPhiJoin
     {
         (SKlass a, SKlass b) => a.Type.Key == b.Type.Key,
         (SType a, SType b) => a.Type.Key == b.Type.Key,
+        (SConstrained { Target: { } a } leftConstraint, SConstrained { Target: { } b } rightConstraint) =>
+            leftConstraint.On.Key == rightConstraint.On.Key && Same(a, b),
         (SFieldInfo a, SFieldInfo b) => ReferenceEquals(a.Field, b.Field) &&
             a.DeclaringType?.Key == b.DeclaringType?.Key,
         (SMethodCode a, SMethodCode b) => ReferenceEquals(a.Method, b.Method) &&

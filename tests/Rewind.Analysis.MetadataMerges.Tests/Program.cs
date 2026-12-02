@@ -264,6 +264,30 @@ internal static class Program
                     "The method code descriptor is not replaced by an integer local");
             }
         }
+        {
+            var f = new Fixture(); var s = new Scene(f);
+            TypeSig argument = f.P(Il2CppTypeEnum.I4);
+            var open = new MethodInst { Method = f.Method, ClassArguments = [f.Own] };
+            RgctxItem[] items = [new(RgctxKind.Constrained, f.Own, open),
+                new(RgctxKind.Method, null, open), new(RgctxKind.Constrained, f.Own, null)];
+            object context = Sem("SRgctx", items, new[] { argument }, Array.Empty<TypeSig>());
+            object descriptor = Invoke(s.Builder, "RgctxValue", context, 0)!;
+            Check(descriptor.GetType().Name == "SConstrained" && ReferenceEquals(Get(descriptor, "On"), argument),
+                "The constrained type is substituted from its RGCTX context");
+            object target = Get(descriptor, "Target");
+            Check(ReferenceEquals(Get(target, "Method"), f.Method) &&
+                ReferenceEquals(((MethodInst)Get(target, "Inst")).ClassArguments[0], argument),
+                "The original constrained target is retained with substituted generic arguments");
+            object ordinary = Invoke(s.Builder, "RgctxValue", context, 1)!;
+            Check(ordinary.GetType().Name == "SMethod" &&
+                ReferenceEquals(((MethodInst)Get(ordinary, "Inst")).ClassArguments[0], argument),
+                "Ordinary method entries use the same target inflation");
+            object missing = Invoke(s.Builder, "RgctxValue", context, 2)!;
+            Check(Get(missing, "Target") == null, "A missing target is not invented");
+            Check(s.Proof(s.Phi(s.Root(descriptor), s.Root(descriptor))) != null &&
+                s.Proof(s.Phi(s.Root(missing), s.Root(missing))) == null,
+                "Only constrained entries with a proved method identity participate in joins");
+        }
         foreach (int count in new[] { 0, 2 })
         {
             var f = new Fixture(); var s = new Scene(f);
