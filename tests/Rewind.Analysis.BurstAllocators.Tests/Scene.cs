@@ -13,7 +13,7 @@ internal sealed class Scene
             plain?new Template((PatternWords)f.GetValue(null)!,[]):(Template)f.GetValue(null)!,plain));
     internal static readonly Body[] Bodies = Corpus(typeof(AllocatorWords),false)
         .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false))
-        .Select((body,index)=>body with { Address=0x1000+index*0x400 }).ToArray();
+        .Select((body,index)=>body with { Address=0x1000+index*0x600 }).ToArray();
     internal static readonly Dictionary<string,Body> ByName=Bodies.ToDictionary(b=>b.Name);
     internal readonly byte[] Bytes;
     internal readonly ElfImage Image;
@@ -62,7 +62,7 @@ internal sealed class Scene
         Array.Copy(b,0x200,b,header,12);
         U64(b,0x3F000+3*64+16,header);U64(b,0x3F000+3*64+24,header);
         U32(b,header+4,unchecked((uint)(0x400-header-4)));U32(b,header+8,(uint)Bodies.Length);
-        if(0x600+Bodies.Length*32>0x1000 || Bodies.Any(body=>body.Template.Shape.Words.Length*4>0x400))
+        if(0x600+Bodies.Length*32>0x1000 || 0x1000+Bodies.Length*0x600>0x1F000 || Bodies.Any(body=>body.Template.Shape.Words.Length*4>0x600))
             throw new InvalidOperationException("Native corpus exceeds isolated code/unwind fixture ranges.");
         for(int i=0;i<Bodies.Length;i++)
         {
@@ -89,8 +89,11 @@ internal sealed class Scene
     }
     internal void Export(string path)
     {
-        var bodies=Bodies.Where(b=>b.Name.StartsWith("UnityTlsf",StringComparison.Ordinal)||b.Plain).Select(b=>new{
+        var bodies=Bodies.Select(b=>new{
             b.Name,b.Address,Words=Enumerable.Range(0,b.Template.Shape.Words.Length).Select(i=>Image.U32((ulong)(b.Address+i*4))).ToArray()});
-        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail")}));
+        var data=Bodies.SelectMany(body=>body.Template.Literals.Select((literal,index)=>new{
+            Address=LiteralAddress(body,index),Bytes=Convert.ToHexString(Bytes.AsSpan(LiteralAddress(body,index),Math.Max(1,literal.Width)))}));
+        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Data=data,Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail"),
+            Malloc=Address("malloc"),Memset=Address("memset"),Free=Address("free")}));
     }
 }

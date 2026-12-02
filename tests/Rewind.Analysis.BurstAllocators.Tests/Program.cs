@@ -48,7 +48,7 @@ internal static class Program
         if(args.Length!=0)
         {
             if(args is not ["--oracle",_])throw new ArgumentException("Expected --oracle <output-path>.");
-            Check(Tlsf(scene)&&Control(scene)&&LinearFixture.Authenticated(scene),"Only authenticated TLSF bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
+            Check(Tlsf(scene)&&Control(scene)&&LinearFixture.Authenticated(scene)&&RegionFixture.Authenticated(scene),"Only authenticated allocator bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
         }
         foreach(var body in Scene.Bodies)Check(Body(scene,body),$"Complete relocated native body {body.Name}");
         Check(Guard(scene),"Complete guard-page allocation graph");Check(Tlsf(scene),"Complete TLSF allocation graph");Check(Control(scene),"TLSF control initialization graph");

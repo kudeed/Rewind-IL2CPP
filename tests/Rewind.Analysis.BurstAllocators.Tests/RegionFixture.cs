@@ -35,6 +35,7 @@ internal static class RegionFixture
     }
     private static bool Tracker(Scene scene,ulong table=Root,ulong[]? roots=null) =>
         (bool)Invoke("UnityRegionTracker",scene.Image,table,roots??[(ulong)Root])!;
+    internal static bool Authenticated(Scene scene)=>Tracker(scene)&&Tracker(scene,Wrapped);
     internal static void Run()
     {
         var scene=new Scene();
