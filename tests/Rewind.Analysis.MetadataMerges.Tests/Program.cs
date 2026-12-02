@@ -436,6 +436,97 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ReferenceMerges()
+    {
+        foreach (bool managed in new[] { false, true })
+        {
+            var f = new Fixture(); TypeSig i4 = f.P(Il2CppTypeEnum.I4);
+            var cell = new TypeDef { Index = 1, Token = 0x02000002, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "Cell", Flags = 1 | TypeDef.Sealed,
+                Sizes = new RawTypeSizes(24, 8, 16, 0) };
+            cell.Sig = f.Model.Sigs.TypeDef(cell);
+            cell.Fields = Enumerable.Range(0, 2).Select(i => new FieldDef { Index = i,
+                Token = 0x04000001U + (uint)i, Name = "Head" + i, DeclaringType = cell,
+                Type = cell.Sig, Offset = i * 8, Attrs = 6 | FieldDef.Static }).ToArray();
+            f.Model.Types = [f.Owner, cell]; f.Model.Fields = cell.Fields; f.Assembly.Types.Add(cell);
+            TypeSig element = managed ? cell.Sig : i4;
+            f.Method.ReturnType = element;
+            var scene = new Scene(f); var hir = scene.Hir;
+            Node one = scene.Root(Sem("SStatics", cell.Sig));
+            Node two = scene.Node(scene.Right, Op.Add, VT.I64, one, scene.Constant(8));
+            Node phi = scene.Phi(one, two); scene.Read(scene.Join, phi, 0);
+            HVar reference;
+            if (managed)
+            {
+                Invoke(scene.Builder, "PlanManagedFieldAddressPhis");
+                Check(((HashSet<Node>)Get(scene.Builder, "_managedFieldAddressPhis")).Contains(phi),
+                    "Exact ordinary static reference field merge is planned before semantic peeks");
+                reference = (HVar)((IDictionary)Get(scene.Builder, "_phiVar"))[phi]!;
+                // Malformed graph and ordered native reads cannot establish the field proof.
+                foreach (string invalid in new[] { "dead", "arity", "edge", "atomic" })
+                {
+                    var bad = new Scene(f);
+                    Node a = bad.Root(Sem("SStatics", cell.Sig));
+                    Node b = bad.Node(bad.Right, Op.Add, VT.I64, a, bad.Constant(8));
+                    Node merged = bad.Phi(a, b); Node read = bad.Read(bad.Join, merged, 0);
+                    if (invalid == "dead") merged.Dead = true;
+                    if (invalid == "arity") merged.In = [a];
+                    if (invalid == "edge") bad.Left.Succs.Clear();
+                    if (invalid == "atomic") f.Image.Instruction(read.Addr, 0xC8DFFC00);
+                    Invoke(bad.Builder, "PlanManagedFieldAddressPhis");
+                    Check(!((HashSet<Node>)Get(bad.Builder, "_managedFieldAddressPhis")).Contains(merged),
+                        "Managed field phi rejects " + invalid);
+                    f.Image.Instruction(read.Addr, 0xF9400000);
+                }
+            }
+            else
+            {
+                reference = hir.NewLocal(f.Model.Sigs.ByRef(element), "selected");
+                scene.Builder.MergedAddressVariables.Add(reference);
+            }
+            var entry = new HBlock { Id = 0 }; var left = new HBlock { Id = 1 };
+            var right = new HBlock { Id = 2 }; var join = new HBlock { Id = 3 };
+            hir.Blocks.AddRange([entry, left, right, join]);
+            HExpr Location(int index)
+            {
+                if (managed) return new HField { Field = cell.Fields[index], DeclaringType = cell.Sig, Type = element };
+                HVar local = hir.NewLocal(element, "frame" + index);
+                ((IDictionary)Get(scene.Builder, "_frameVars"))[(-16 + index * 8, element.Key)] = local;
+                entry.Statements.Add(new HAssign(new HLocal(local) { Type = element }, new HConst(17 + index, element)));
+                return new HLocal(local) { Type = element };
+            }
+            HExpr first = Location(0), second = Location(1);
+            HLocal Ref() => new(reference) { Type = reference.Type };
+            var definition = new HAssign(Ref(), new HAddressOf(first) { Type = reference.Type });
+            left.Statements.Add(definition); left.Statements.Add(new HJump(join));
+            right.Statements.Add(new HAssign(Ref(), new HAddressOf(second) { Type = reference.Type }));
+            right.Statements.Add(new HJump(join));
+            entry.Statements.Add(new HBranch(new HArg(0) { Type = f.Method.Parameters[0].Type }, right, left));
+            join.Statements.Add(new HReturn(new HDeref(Ref()) { Type = element }));
+            bool Proof() => (bool)Invoke(scene.Builder, "KeepProvenReferenceMerge", hir, reference)!;
+            Check(Proof(), "Every selected reference target and definite assignment is proved: " + managed);
+            reference.AddressTaken = true; Check(!Proof(), "Escaped reference variable is rejected"); reference.AddressTaken = false;
+            left.Statements.Remove(definition); Check(!Proof(), "Missing incoming assignment is rejected"); left.Statements.Insert(0, definition);
+            var early = new HEval(new HDeref(Ref()) { Type = element });
+            entry.Statements.Insert(0, early); Check(!Proof(), "Read before any definition is rejected"); entry.Statements.Remove(early);
+            var opaque = new HEval(new HOpaque("unproved", Ref()));
+            join.Statements.Insert(0, opaque); Check(!Proof(), "Opaque reference use is rejected"); join.Statements.Remove(opaque);
+            Type reader = f.Emit(hir).MakeGenericType(typeof(int));
+            if (managed)
+            {
+                Type actualCell = reader.Assembly.GetType("Fixture.Cell", true)!;
+                object a = Activator.CreateInstance(actualCell)!, b = Activator.CreateInstance(actualCell)!;
+                actualCell.GetField("Head0")!.SetValue(null, a); actualCell.GetField("Head1")!.SetValue(null, b);
+                Check(ReferenceEquals(reader.GetMethod("Read")!.Invoke(null, [false]), a) &&
+                    ReferenceEquals(reader.GetMethod("Read")!.Invoke(null, [true]), b),
+                    "CLR keeps exact reference identity through the selected field address");
+            }
+            else Check((int)reader.GetMethod("Read")!.Invoke(null, [false])! == 17 &&
+                (int)reader.GetMethod("Read")!.Invoke(null, [true])! == 18,
+                "CLR reads the selected frame local through its managed reference");
+        }
+    }
+
     private static void ReferenceBytes()
     {
         foreach (bool capture in new[] { false, true })
@@ -1523,9 +1614,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|reference-merges|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["reference-merges"] = ReferenceMerges, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

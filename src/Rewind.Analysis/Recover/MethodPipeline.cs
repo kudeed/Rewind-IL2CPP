@@ -1080,7 +1080,7 @@ public sealed class MethodPipeline
         FieldOwners.Run(result, _program.Model);
         ConstantTyping.Run(result, _program);
         AddressMerges.Run(result);
-        if (builder.MergedAddressVariables.Count != 0 && !NoMergedFallback && StillReferences(result, builder.MergedAddressVariables))
+        if (builder.MergedAddressVariables.Count != 0 && !NoMergedFallback && StillReferences(result, builder))
         {
             (builder, result) = BuildRounds(lifted, mergedAddresses: false);
             FieldOwners.Run(result, _program.Model);
@@ -1121,14 +1121,15 @@ public sealed class MethodPipeline
     private static readonly bool AssumedTrace = Environment.GetEnvironmentVariable("REWIND_ASSUMED_TRACE") != null;
 
     /// <summary>A reference variable made of a merged address that is still one, and given a place more than once.</summary>
-    private static bool StillReferences(HMethod method, HashSet<HVar> made)
+    private static bool StillReferences(HMethod method, HirBuilder builder)
     {
+        HashSet<HVar> made = builder.MergedAddressVariables;
         var assigned = new Dictionary<HVar, int>();
         foreach (HBlock block in method.Blocks)
             foreach (HStmt s in block.Statements)
                 if (s is HAssign { Target: HLocal { Variable: var v } } && made.Contains(v) && v.Type is ByRefSig)
                     assigned[v] = assigned.GetValueOrDefault(v) + 1;
-        return assigned.Values.Any(n => n > 1);
+        return assigned.Any(pair => pair.Value > 1 && !builder.KeepProvenReferenceMerge(method, pair.Key));
     }
 
     /// <summary>Every call taken to reach a known stack object reaches no more than that, by the method it was found to call.</summary>

@@ -395,3 +395,17 @@ saved-condition cases and rejection boundaries. The normal CI invocation always
 executes all cases; optional branch journal/report arguments remain available.
 The fixture uses main's shared CLR dependency binding. Added it to Recovery checks;
 local .NET execution remains disabled at the user's request.
+
+### Managed field and frame reference merges
+
+Adapted PAP's early managed-field address-phi planning and final managed-reference
+merge proof together. Exact static field identities anchor reference-field merges;
+ordinary native loads, matching incoming field types and immediate dereference
+ordering are required. Main additionally checks live grounded inputs, reachable
+reciprocal CFG edges and native memory-operation boundaries.
+
+The final proof retains CIL byref locals only when every target, use and definite
+assignment is established. Unknown HIR, unreachable blocks, ambiguous terminators,
+escaped locals and reads before assignment are rejected. Main's existing recovery
+path remains for unproved cases. MetadataMerges now exercises field identity and
+frame selection through production CLR emission as well as negative proof cases.

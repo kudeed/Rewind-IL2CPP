@@ -977,6 +977,7 @@ public sealed partial class HirBuilder
         // before evaluating them: otherwise those reads memoize an undefined MethodInfo and stay undefined
         // after its parameter is bound, even when later reads of the same context are known.
         BindParameters();
+        PlanManagedFieldAddressPhis();
 
         // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
         // neither a cast type nor a place.
@@ -1526,6 +1527,7 @@ public sealed partial class HirBuilder
         foreach (Node phi in b.Phis)
         {
             if (phi.Dead || phi.Type == VT.Flags) continue;
+            if (_managedFieldAddressPhis.Contains(phi)) continue;
             if (DeclareArrayAddressPhi(phi)) continue;
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
