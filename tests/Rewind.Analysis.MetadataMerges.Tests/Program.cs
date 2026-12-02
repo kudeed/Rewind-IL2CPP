@@ -438,6 +438,7 @@ internal static class Program
 
     private static void WideArrayReads()
     {
+        foreach (bool lowOnly in new[] { false, true })
         foreach (var (kind, input) in new (Il2CppTypeEnum, Array)[]
         {
             (Il2CppTypeEnum.U1, new byte[] { 0x80, 2, 3, 4, 5, 6, 7, 0xff }),
@@ -461,7 +462,9 @@ internal static class Program
             int size = f.Analysis.Layouts.SizeOf(element).Size;
             Node store = s.Node(s.Entry, Op.Store, VT.None, address, s.Constant(0, VTExtensions.IntOfBytes(size)));
             store.Addr = 0x1014;
-            s.Node(s.Entry, Op.Return, VT.None, load);
+            Node result = lowOnly ? s.Node(s.Entry, Op.ZExt, VT.I64,
+                s.Node(s.Entry, Op.Trunc, VT.I32, load)) : load;
+            s.Node(s.Entry, Op.Return, VT.None, result);
             var lifted = new LiftedMethod { Function = s.Function, Method = f.Method, ClassArguments = [f.Own],
                 MethodArguments = [], Normalization = new NormalizeResult(), Abi = f.Analysis.Abi.For(f.Method, [f.Own], []) };
             var builder = new HirBuilder(f.Analysis, lifted);
@@ -478,6 +481,7 @@ internal static class Program
             MethodInfo read = f.Emit(hir).MakeGenericType(typeof(int)).GetMethod("Read")!;
             byte[] bytes = new byte[8]; Buffer.BlockCopy(input, 0, bytes, 0, 8);
             ulong expected = BitConverter.ToUInt64(bytes);
+            if (lowOnly) expected &= uint.MaxValue;
             Array values = (Array)input.Clone();
             Check((ulong)read.Invoke(null, [values])! == expected, "CLR preserves exact lanes across a later aliasing store: " + kind);
             byte[] after = new byte[8]; Buffer.BlockCopy(values, 0, after, 0, 8);
