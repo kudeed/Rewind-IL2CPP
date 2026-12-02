@@ -143,7 +143,7 @@ public sealed class MethodPipeline
             HMethod copy = Build(Lift(method, classArgs, methodArgs, address));
             return (method, own, copy, null);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             return (method, null, null, e.GetType().Name + ": " + e.Message + " @ " + e.StackTrace?.Split('\n').FirstOrDefault()?.Trim());
         }
@@ -798,7 +798,7 @@ public sealed class MethodPipeline
         {
             body = recover();
         }
-        catch (Exception)
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             body = null;
         }

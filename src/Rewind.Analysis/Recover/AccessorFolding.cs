@@ -24,7 +24,7 @@ public sealed class AccessorIndex(ProgramAnalysis program)
             HMethod h = inst != null ? _pipeline.Recover(inst) : _pipeline.Recover(method);
             return h.Problems.Count == 0 && h.Blocks.Count == 1 ? h : null;
         }
-        catch (Exception)
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             return null;
         }
@@ -465,6 +465,10 @@ public static class AccessorFolding
                 parts.Add((part, value));
                 end++;
             }
+            // The outer shape is only a candidate: Same can reject a nested receiver, and a static
+            // part is not an instance-field write. Consuming nothing must leave the original statement
+            // untouched; inserting getter/setter calls here would revisit it forever.
+            if (end == i) return false;
             var fieldsOf = partsType.Definition?.Fields.Where(x => !x.IsStatic).ToList() ?? [];
             bool whole = fieldsOf.Count != 0 && fieldsOf.All(x => parts.Count(p => ReferenceEquals(p.Part.Field, x)) == 1);
             HVar copy = method.NewLocal(partsType, "p");

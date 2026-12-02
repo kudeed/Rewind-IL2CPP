@@ -111,6 +111,52 @@ public static class Decompiler
                 }
                 else if (method.Address != 0) work.Add((method, null));
             }
+            Directory.CreateDirectory(options.OutputDirectory);
+            string workPlanPath = Path.Combine(options.OutputDirectory, "recovery-work-plan.jsonl");
+            using (var plan = new StreamWriter(workPlanPath, false, new UTF8Encoding(false)))
+            {
+                for (int i = 0; i < work.Count; i++)
+                {
+                    var item = work[i];
+                    ulong address = item.Shared?.Address ?? item.Method.Address;
+                    var range = program.RangeOf(address);
+                    plan.WriteLine(JsonSerializer.Serialize(new {
+                        workIndex = i, metadataIndex = item.Method.Index,
+                        assembly = item.Method.DeclaringType.Assembly.Name,
+                        method = item.Method.FullName,
+                        parameters = item.Method.Parameters.Select(p => p.Type.DisplayName).ToArray(),
+                        shared = item.Shared != null, address,
+                        nativeStart = range?.Start, nativeEnd = range?.End
+                    }));
+                }
+            }
+            options.Log($"work plan: {work.Count} method bodies recorded in {workPlanPath}");
+            if (Environment.GetEnvironmentVariable("REWIND_DIAGNOSTIC_WORK_PLAN_ONLY") == "1")
+                throw new IOException("Diagnostic work plan completed; method recovery intentionally not started. This is not a recovered game export.");
+            if (Environment.GetEnvironmentVariable("REWIND_DIAGNOSTIC_PROBE_WORK") is { } probeWork)
+            {
+                int active = -1;
+                try
+                {
+                    var pipeline = new MethodPipeline(program);
+                    foreach (int index in probeWork.Split(',').Select(int.Parse).Distinct())
+                    {
+                        if (index < 0 || index >= work.Count) throw new ArgumentOutOfRangeException(nameof(probeWork), index, "Diagnostic work index is outside the complete work plan.");
+                        active = index;
+                        var item = work[index];
+                        options.Log($"diagnostic start: work={index}; method={item.Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                        HMethod recovered = item.Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(item.Method);
+                        options.Log($"diagnostic recovered: work={index}; problems={recovered.Problems.Count}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                        string? refusal = bodies.Emit(item.Method, recovered);
+                        options.Log($"diagnostic emitted: work={index}; refusal={refusal ?? "none"}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                    }
+                }
+                catch (Exception error)
+                {
+                    throw new IOException($"Diagnostic method work={active} failed; this is not a recovered game export.", error);
+                }
+                throw new IOException("Diagnostic methods completed; full game export intentionally not performed.");
+            }
             // Recovered on several threads; written into the assemblies, counted and reported here, one after
             // the other in the order of the methods, so that the output does not depend on the threads.
             RecoveryThreads.Run(program, work.Count, options.Threads,
@@ -120,7 +166,7 @@ public static class Decompiler
                     {
                         return (Recovered: work[i].Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(work[i].Method), Failure: (Exception?)null);
                     }
-                    catch (Exception e)
+                    catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                     {
                         return (Recovered: (HMethod?)null, Failure: e);
                     }
@@ -153,7 +199,7 @@ public static class Decompiler
                             else if (generic.Problems.Count == 0) result.GenericClean++;
                             else result.GenericWithGaps++;
                         }
-                        catch (Exception e)
+                        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                         {
                             report.AppendLine(Row("generic, failed", method, $"{e.GetType().Name}: {e.Message}"));
                             evidence.Record(method, work[i].Shared!.Address, "failed", recovered.Recovered, $"{e.GetType().Name}: {e.Message}");
@@ -181,7 +227,7 @@ public static class Decompiler
                             report.AppendLine(Row("gaps", method, string.Join(" | ", h.Problems.Distinct().Take(6))));
                         }
                     }
-                    catch (Exception e)
+                    catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                     {
                         result.Crashed++;
                         report.AppendLine(Row("failed", method, $"{e.GetType().Name}: {e.Message}"));
@@ -392,7 +438,7 @@ public static class Decompiler
                 types.Add((unique + ".cs", handle.GetFullTypeName(reader)));
             }
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             log($"warning: {Path.GetFileName(assemblyPath)} could not be opened for source output: {e.Message}");
             return;
@@ -424,7 +470,7 @@ public static class Decompiler
                 {
                     decompiler = NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines, closures: options.RawClosures);
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                 {
                     log($"warning: C# decompiler could not load {Path.GetFileName(assemblyPath)}: {e.Message}");
                     return;
@@ -493,7 +539,7 @@ public static class Decompiler
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
                         text = writer.ToString();
                     }
-                    catch (Exception e)
+                    catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                     {
                         failed = true;
                         text = DecompileMemberwise(decompiler, item.Name, e, sanitizer, format);
@@ -602,14 +648,14 @@ public static class Decompiler
                         sb.AppendLine(writer.ToString());
                     }
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                 {
                     string reason = (e.InnerException ?? e).Message.Split('\n')[0];
                     sb.AppendLine($"// {member.Name}: not decompiled ({reason})");
                 }
             }
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             sb.AppendLine("// " + e.Message.Split('\n')[0]);
         }
