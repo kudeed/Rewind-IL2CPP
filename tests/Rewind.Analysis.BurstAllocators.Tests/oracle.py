@@ -12,6 +12,7 @@ with open(sys.argv[1], encoding="utf-8") as stream:
 bodies = {body["Name"]: body for body in fixture["Bodies"]}
 CONTROL, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x210000, 0x10000, 0x300000, 0x1FFF0
 u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+u.mem_map(0x40000, 0x30000)
 u.mem_map(0x1000, 0x20000)
 u.mem_map(CONTROL, 0x20000)
 u.mem_map(STACK, 0x10000)

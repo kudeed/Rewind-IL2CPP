@@ -6,18 +6,18 @@ using static RewindTestFixtures.NativeUnwindFixture;
 
 internal sealed class Scene
 {
-    internal const int Table = 0x20000;
+    internal const int Table = 0x20000, FdeStart = 0x31200;
     internal sealed record Body(string Name, int Address, Template Template, bool Plain = false);
     private static IEnumerable<Body> Corpus(Type type, bool plain) => type.GetFields(BindingFlags.Static|BindingFlags.NonPublic)
         .OrderBy(f=>f.Name,StringComparer.Ordinal).Select(f=>new Body(f.Name,0,
             plain?new Template((PatternWords)f.GetValue(null)!,[]):(Template)f.GetValue(null)!,plain));
     internal static readonly Body[] Bodies = Corpus(typeof(AllocatorWords),false)
-        .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false))
-        .Select((body,index)=>body with { Address=0x1000+index*0x600 }).ToArray();
+        .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false)).Concat(Corpus(typeof(HeapWords),false))
+        .Select((body,index)=>body with { Address=index<80?0x1000+index*0x600:0x40000+(index-80)*0x600 }).ToArray();
     internal static readonly Dictionary<string,Body> ByName=Bodies.ToDictionary(b=>b.Name);
     internal readonly byte[] Bytes;
     internal readonly ElfImage Image;
-    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall","memset"];
+    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall","memset","pthread_self"];
     internal static readonly (string From,int Index,string To)[] Links=[
         ("UnityGuardAllocate",16,"malloc"),("UnityGuardAllocate",39,"UnityAllocatorAddCounter"),("UnityGuardAllocate",44,"UnityAllocatorAddCounter"),("UnityGuardAllocate",47,"UnityGuardReserve"),
         ("UnityGuardReallocate",19,"memcpy"),("UnityGuardFree",9,"UnityAllocatorAddCounter"),("UnityGuardFree",15,"UnityAllocatorAddCounter"),("UnityGuardFree",25,"free"),("UnityGuardFree",34,"UnityGuardRelease"),
@@ -48,7 +48,7 @@ internal sealed class Scene
     }
     internal Scene(Action<byte[]>? mutate=null)
     {
-        byte[] b=new Fixture().Bytes; Array.Resize(ref b,0x40000);
+        byte[] b=new Fixture().Bytes; Array.Resize(ref b,0x80000);
         Array.Copy(b,0x5000,b,0x3F000,6*64); Array.Copy(b,0x4800,b,0x3E000,100); Array.Clear(b,0x1000,0x1F000);
         U64(b,40,0x3F000); U64(b,0x60,(ulong)b.Length); U64(b,0x68,(ulong)b.Length);
         U16(b,56,2);U32(b,0x78,0x6474E552);U32(b,0x7C,4);U64(b,0x80,0x20000);U64(b,0x88,0x20000);U64(b,0x98,0x8000);U64(b,0xA0,0x8000);
@@ -56,18 +56,24 @@ internal sealed class Scene
         U64(b,0x3F000+2*64+16,0x20000);U64(b,0x3F000+2*64+24,0x20000);U64(b,0x3F000+2*64+32,0x8000);
         U64(b,0x3F000+3*64+32,(ulong)(12+Bodies.Length*8));U64(b,0x3F000+4*64+32,0xC00);
         U64(b,0x3F000+5*64+24,0x3E000);U64(b,0x3F000+5*64+16,0x3E000);
-        U16(b,60,7);int sh=0x3F000+6*64;U32(b,sh+4,1);U64(b,sh+8,3);U64(b,sh+16,0x28000);U64(b,sh+24,0x28000);U64(b,sh+32,0x8000);
+        U16(b,60,8);int sh=0x3F000+6*64;U32(b,sh+4,1);U64(b,sh+8,3);U64(b,sh+16,0x28000);U64(b,sh+24,0x28000);U64(b,sh+32,0x8000);
         // Keep the growing sorted unwind index separate from the CIE/FDE storage.
-        const int header=0x30000;
+        const int header=0x30000, cie=0x31000;
+        Array.Copy(b,0x400,b,cie,20);
+        U64(b,0x3F000+4*64+16,cie);U64(b,0x3F000+4*64+24,cie);U64(b,0x3F000+4*64+32,0x4000);
+        sh=0x3F000+7*64;U32(b,sh,100);U32(b,sh+4,1);U64(b,sh+8,6);
+        U64(b,sh+16,0x40000);U64(b,sh+24,0x40000);U64(b,sh+32,0x30000);
+        System.Text.Encoding.ASCII.GetBytes(".text.extra\0").CopyTo(b,0x3E000+100);
+        U64(b,0x3F000+5*64+32,112);
         Array.Copy(b,0x200,b,header,12);
         U64(b,0x3F000+3*64+16,header);U64(b,0x3F000+3*64+24,header);
-        U32(b,header+4,unchecked((uint)(0x400-header-4)));U32(b,header+8,(uint)Bodies.Length);
-        if(0x600+Bodies.Length*32>0x1000 || 0x1000+Bodies.Length*0x600>0x1F000 || Bodies.Any(body=>body.Template.Shape.Words.Length*4>0x600))
+        U32(b,header+4,unchecked((uint)(cie-header-4)));U32(b,header+8,(uint)Bodies.Length);
+        if(FdeStart+Bodies.Length*32>0x35000 || Bodies[^1].Address+0x600>0x70000 || Bodies.Any(body=>body.Template.Shape.Words.Length*4>0x600))
             throw new InvalidOperationException("Native corpus exceeds isolated code/unwind fixture ranges.");
         for(int i=0;i<Bodies.Length;i++)
         {
-            Body body=Bodies[i];int fde=0x600+i*32;
-            U32(b,header+12+i*8,unchecked((uint)(body.Address-header)));U32(b,header+16+i*8,unchecked((uint)(fde-header)));U32(b,fde,16);U32(b,fde+4,(uint)(fde+4-0x400));
+            Body body=Bodies[i];int fde=FdeStart+i*32;
+            U32(b,header+12+i*8,unchecked((uint)(body.Address-header)));U32(b,header+16+i*8,unchecked((uint)(fde-header)));U32(b,fde,16);U32(b,fde+4,(uint)(fde+4-cie));
             U32(b,fde+8,(uint)(body.Address-fde-8));U32(b,fde+12,(uint)body.Template.Shape.Words.Length*4);
             for(int j=0;j<body.Template.Shape.Words.Length;j++)U32(b,body.Address+j*4,body.Template.Shape.Words[j]);
             foreach(int link in body.Template.Shape.Links)Link(b,body.Address+link*4,0x1F100);
@@ -84,6 +90,7 @@ internal sealed class Scene
         foreach(var slot in Slots)U64(b,Table+slot.Offset,(ulong)Address(slot.Name));
         LinearFixture.Configure(b);
         RegionFixture.Configure(b);
+        HeapFixture.Configure(b);
         mutate?.Invoke(b);Bytes=b;Image=new ElfImage(b,"allocator-protocols.so");
         for(int i=0;i<Imports.Length;i++)Image.ImportStubs[(ulong)(0x1F000+i*16)]=Imports[i];
     }

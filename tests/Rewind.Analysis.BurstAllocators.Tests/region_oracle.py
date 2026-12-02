@@ -13,6 +13,7 @@ bodies = {body["Name"]: body for body in fixture["Bodies"]}
 ROOT, WRAPPER, HEAP, STACK, STOP, COUNTER = 0x200000, 0x210000, 0x220000, 0x300000, 0x1FFF0, 0x2F000
 GRANULE, PAGE_BYTES = 1 << 28, 16384
 u = Uc(UC_ARCH_ARM64, UC_MODE_ARM, cpu=ac.UC_CPU_ARM64_MAX)
+u.mem_map(0x40000, 0x30000)
 u.mem_map(0x1000, 0x30000)
 u.mem_map(ROOT, 0x60000)
 u.mem_map(STACK, 0x10000)

@@ -60,7 +60,7 @@ internal static class LinearFixture
                     var body=Scene.ByName[names[i]];
                     int target=i+1<count?Scene.Address(names[i+1]):Scene.Address("syscall");
                     U32(b,body.Address,0x14000000U|(Call(body.Address,target)&0x03FFFFFFU));
-                    U32(b,0x600+Array.IndexOf(Scene.Bodies,body)*32+12,4);
+                    U32(b,Scene.FdeStart+Array.IndexOf(Scene.Bodies,body)*32+12,4);
                 }
             });
             ulong entry=(ulong)Scene.Address(count==0?"syscall":names[0]);
@@ -122,7 +122,7 @@ internal static class LinearFixture
         {
             int page=body.Address+4;
             Check(!Pair(new Scene(b=>U32(b,page,Page(page,0x1000,16)))),"Atomic feature byte cannot point into code");
-            Check(!Pair(new Scene(b=>U32(b,page,Page(page,0x40000,16)))),"Atomic feature byte must be mapped");
+            Check(!Pair(new Scene(b=>U32(b,page,Page(page,0x80000,16)))),"Atomic feature byte must be mapped");
         }
         foreach(int alignment in new[]{1,2,8,16,32,65536})Check(Pair(scene,65536,alignment),"Power-of-two alignment within native bound");
         foreach(int alignment in new[]{int.MinValue,-1,0,3,65537,int.MaxValue})Check(!Pair(scene,1,alignment),"Invalid alignment rejected");

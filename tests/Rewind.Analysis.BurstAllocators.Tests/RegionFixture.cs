@@ -6,7 +6,7 @@ using static RewindTestFixtures.NativeUnwindFixture;
 internal static class RegionFixture
 {
     internal const ulong Counter=0x2F000;
-    private const int Root=0x20C00, Wrapped=0x20D00;
+    internal const int Root=0x20C00, Wrapped=0x20D00;
     private const BindingFlags All=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
     private static readonly Type Proof=typeof(A64Lifter).Assembly.GetType("Rewind.Analysis.Runtime.BurstAotBindings",true)!;
     private static int assertions;

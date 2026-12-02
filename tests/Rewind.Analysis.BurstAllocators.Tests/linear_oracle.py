@@ -15,6 +15,7 @@ CONTROL, TABLE, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x200200, 0x210000, 0x4
 # Select the documented model supporting LSE before memory/register initialization.
 # https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/cpu64.c
 u = Uc(UC_ARCH_ARM64, UC_MODE_ARM, cpu=ac.UC_CPU_ARM64_MAX)
+u.mem_map(0x40000, 0x30000)
 u.mem_map(0x1000, 0x20000)
 u.mem_map(0x28000, 0x8000)
 u.mem_map(CONTROL, 0x10000)

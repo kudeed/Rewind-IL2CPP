@@ -29,6 +29,23 @@ exception recovery, Cars' receiver/frame/copy recovery, and their conflicting co
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
 
+## Dynamic heap contracts
+
+Ported PAP's `AllocatorDynamicHeap` and `AllocatorDynamicHeapPatterns`, including
+complete allocation/resize/free/contains/size implementations, TLSF and region
+tracker links, pool acquisition/initialization/decommit/release, recursive mutex
+paths and lazy TLSF control initialization. The caller still supplies the initialized
+object domain, null bucket, owned pools, live payloads and fixed alignment. The
+original error and synchronization paths remain in the authenticated bodies.
+
+Main requires the manager singleton's full aligned slot in writable non-executable
+data outside RELRO. The fixture adds 17 independent native templates, explicit call
+edges, per-instruction rejection and manager/tracker/ABI bounds. Its complete CIE/FDE
+storage now lives apart from code and literal data, with a second executable section
+for the growing corpus. Existing CPU oracles map both code sections. CI validation
+is pending; debug/dual/JobTemp allocators and manager/TLS object domains remain
+outstanding.
+
 ## Region tracker contracts
 
 Ported PAP's `AllocatorRegions` and `AllocatorRegionPatterns` in `e714905`: complete root and
