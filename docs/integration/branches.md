@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `ff0f8ac`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `7612270`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46953331276](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46953331276),
-exact commit `ff0f8accd9c4fa876c03b5569466a4aa56d51985`, completed successfully.
+Recovery run [46954986840](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46954986840),
+exact commit `7612270a3e66b909ad57f1c80868bd3b7e3cd6ac`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input and 29 native-argument-capture assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture and 21 metadata-slot-cycle assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -82,6 +82,24 @@ bodies for reads, writes, published/stored/returned addresses, transformed addre
 unsupported instructions, tail forwarding and excluded-body queries. Production
 early-pipeline fixtures check both ending a former non-retaining call's lifetime
 and retaining storage when that callee publishes the pointer.
+
+## Grounded metadata slot address cycles
+
+The interface-call contract chain needs metadata provenance before structural CFG
+folding. Ported PAP's invariant-integer/phi and metadata-slot address proofs as
+`Normalizer.InvariantIntegers.cs` and `Normalizer.MetadataSlots.cs`, retaining
+main's existing `MetadataSlotAddress.TryConstantAdd` path. `CanonicalizeSlotLoads`
+can now name one exact slot through a mutually recursive grounded phi family or
+an agreeing select, without rewriting the address graph itself.
+
+The new path requires full-width ordinary ARM64 LDR/offset-LDP provenance. Distinct
+slots, ungrounded components, arithmetic through a cycle, dead or wrong-width
+inputs and invalid predecessor relationships reject the proof. Main additionally
+checks reciprocal/reachable/unique predecessors and mapped aligned slot leaves.
+`Rewind.Analysis.MetadataSlotCycles.Tests` checks the production normalizer and
+negative native-access boundaries. This is a dependency port; interface target
+contracts, dispatch metadata/type provenance and registered target enumeration
+are still outstanding.
 
 ## Verified integration baseline
 
