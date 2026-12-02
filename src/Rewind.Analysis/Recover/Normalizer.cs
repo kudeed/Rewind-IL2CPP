@@ -59,7 +59,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         bool changed = true;
         for (int round = 0; changed && round < 16; round++)
         {
-            changed = RemoveGuards();
+            changed = CaughtExceptionFacts.Run(_fn);
+            changed |= RemoveGuards();
             changed |= RemoveInlineBarriers();
             changed |= Structure();
             changed |= CollapseInterfaceLookups();
@@ -303,7 +304,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _result ??= new NormalizeResult();
         _replace.Clear();
         bool changed = true;
-        for (int round = 0; changed && round < 16; round++) changed = Structure();
+        for (int round = 0; changed && round < 16; round++)
+        {
+            changed = CaughtExceptionFacts.Run(_fn);
+            changed |= Structure();
+        }
     }
 
     // ---- value replacement ---------------------------------------------------------------------------------

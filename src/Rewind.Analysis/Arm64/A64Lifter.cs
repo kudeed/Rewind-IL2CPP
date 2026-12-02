@@ -82,6 +82,7 @@ public sealed partial class A64Lifter : IMachineLifter
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
         _gates.Clear();
+        _entryRegisterCopies.Clear();
         _outlineCalls.Clear();
         _outlineReturns.Clear();
         _landings.Clear();

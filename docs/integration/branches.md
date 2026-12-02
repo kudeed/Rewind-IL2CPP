@@ -27,6 +27,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - PAP: retain absolute ADRP page identity unless the next instruction completely consumes and overwrites that register. Cross-block and escaping page values must not equate different globals.
 - Port CopyMatcher hash-isolation and ARM64 page-identity fixtures into CI using source project references. Sparse-reference alias expansion remains pending its independent proof review.
 
+## Exception recovery integration candidate
+
+- Cars: capture leading volatile-to-saved register copies before the artificial try gate; reject backedges, memory operations and saved-register sources. Keep main's late try-start splitting and actual-edge gate insertion.
+- Cars: move only explicitly unprotected native prefixes through nested gates, inner first, preserving call/store order and requiring unambiguous LSDA coverage. Invalid or cyclic region ancestry now raises a diagnostic instead of producing a bounded but invalid depth.
+- Cars: fold null comparisons only for loads from a caught-exception wrapper, including seeded identity phis. Arbitrary pointers and nullable merges retain their original comparisons.
+- CI fixtures cover prefix movement, nested ordering, protected/missing/overlapping LSDA ranges, invalid ancestry, entry-register proof boundaries and caught-exception facts. Broader landing-pad constant and floating-state reconstruction remains outstanding.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
@@ -37,7 +44,7 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - Completed: patch whitespace checks, conflict marker scan, project-reference file existence checks, Python oracle syntax checks and workflow YAML structure checks. Pinned oracle dependency versions were checked against PyPI.
 - Not run locally: .NET compilation or regression suites, per user instruction.
-- Added `recovery-checks.yml` for CLI compilation with warnings as errors and DoubleBitCastSmoke, Arm64CompareExchangeShapeSmoke, VirtualDelegateDupSmoke. Also added CPU-oracle comparison for Arm64LaneSmoke and RequiredSimdSmoke, plus Rewind.Core.RelativePointers.Tests. This remains a regression subset, not full corpus coverage.
+- Added `recovery-checks.yml` for CLI compilation with warnings as errors and DoubleBitCastSmoke, Arm64CompareExchangeShapeSmoke, VirtualDelegateDupSmoke. Also added CPU-oracle comparison for Arm64LaneSmoke and RequiredSimdSmoke, plus Rewind.Core.RelativePointers.Tests, Rewind.Analysis.CopyMatcher.Tests, RequiredNativeTryPrefixSmoke and RequiredCaughtExceptionSmoke. This remains a regression subset, not full corpus coverage.
 
 ## Remote branch inventory
 
