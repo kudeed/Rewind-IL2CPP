@@ -56,14 +56,14 @@ internal static class LiftLab
             if (stubs != 0) Console.WriteLine($"helpers from import stubs: {stubs}");
             foreach (string line in Rewind.Analysis.Runtime.HelperDiscovery.Complete(model, context, index, matched)) Console.WriteLine(line);
             var watch = Stopwatch.StartNew();
-            var analysis = new ProgramAnalysis(model, matched, context);
+            var analysis = Program.BindNativeInputs(new ProgramAnalysis(model, matched, context));
             Console.WriteLine($"exact copies: {analysis.ExactCopies.Copies.Count} of {analysis.ExactCopies.Examined} unlisted functions equal a listed method ({analysis.ExactCopies.Rounds} rounds); witnessed copies: {analysis.InlineCopies.Count}; near copies: {analysis.NearCopies.Count}; P/Invoke stubs: {analysis.PInvokeStubs.Count}; program analysis {watch.ElapsedMilliseconds} ms");
             return analysis;
         }
         Dictionary<ulong, List<string>> symbols = CallStats.LoadSymbols(model.Image, symbolsPath);
         var helpers = Rewind.Analysis.Runtime.RuntimeHelpers.FromSymbols(symbols,
             a => model.MethodsByAddress.ContainsKey(a) || model.InstsByAddress.ContainsKey(a));
-        return new ProgramAnalysis(model, helpers);
+        return Program.BindNativeInputs(new ProgramAnalysis(model, helpers));
     }
 
     /// <summary>hir &lt;input&gt; &lt;name filter&gt; &lt;symbols.tsv&gt;: the recovered high-level form of matching methods.</summary>

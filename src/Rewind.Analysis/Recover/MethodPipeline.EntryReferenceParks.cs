@@ -27,9 +27,11 @@ public sealed partial class MethodPipeline
             exceptionEdge = static (_, _) => false; // Positive no-local-handler proof, not a NoThrow claim.
         else return false;
 
-        // Access extent and non-retention are independent obligations. Indirect dispatch
-        // remains unknown until its complete registered-target contracts are integrated.
-        return ParkedAddresses.Run(fn, EscapeExtent, exceptionEdge, DoesNotRetainArgument,
+        // Keep the original dispatch inputs intact while proving both the access extent
+        // and non-retention over every target in the complete registered image.
+        var interfaces = RawInterfaceParks(fn);
+        return ParkedAddresses.Run(fn, (call, input) => InterfaceParkingExtent(interfaces, call, input),
+            exceptionEdge, (call, input) => InterfaceParkingDoesNotRetain(interfaces, call, input),
             EntryReferences(fn, abi));
     }
 

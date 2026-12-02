@@ -6,7 +6,7 @@ using Rewind.Runtime;
 namespace Rewind.Lab;
 
 /// <summary>Development harness: probes builds and compares results with ground truth from our own test games.</summary>
-internal static class Program
+internal static partial class Program
 {
     private static int Main(string[] args)
     {
@@ -31,6 +31,7 @@ internal static class Program
             : null;
         try
         {
+            args = ReadNativeInputOptions(args);
             int code = args[0] switch
             {
                 "probe" => Probe(args[1], args[2], args.Length > 3 ? args[3] : null),

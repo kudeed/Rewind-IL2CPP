@@ -1,6 +1,6 @@
 # Source integration inventory
 
-Compared main `23103c7a191bece794442c7c356f2b3dd490d944` against all 58 fetched non-main origin branches.
+Compared main `3bca227d63c397609c7e0c43935ca125999e655d` against all 58 fetched non-main origin branches.
 
 Regenerate from the repository root with `python3 docs/integration/refresh-source-inventory.py` after fetching origin.
 
@@ -9,7 +9,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | ID | Branch | Head | Identical | Different | Absent from main | Removed upstream |
 |---:|---|---|---:|---:|---:|---:|
 | 1 | `origin/archive/mj0-pretransition-worktree-20261128` | `250ed55` | 21 | 27 | 0 | 0 |
-| 2 | `origin/checkpoint/20261130-historical-generic-source` | `08c3b5c` | 8 | 92 | 218 | 0 |
+| 2 | `origin/checkpoint/20261130-historical-generic-source` | `08c3b5c` | 19 | 116 | 183 | 0 |
 | 3 | `origin/experiment/batch-double-bitcast-v155` | `4813291` | 23 | 28 | 0 | 0 |
 | 4 | `origin/experiment/batch-guarded-receiver-v165` | `15cc4c6` | 27 | 30 | 0 | 0 |
 | 5 | `origin/experiment/batch-inline-receiver-v162` | `990ffb9` | 27 | 30 | 0 | 0 |
@@ -39,10 +39,10 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | 29 | `origin/experiment/bus-fever-batch15` | `45b7ca4` | 111 | 49 | 0 | 0 |
 | 30 | `origin/experiment/bus-fever-batch16-v10` | `e389af9` | 115 | 49 | 0 | 0 |
 | 31 | `origin/experiment/bus-fever-batch17-v10` | `291397f` | 116 | 50 | 0 | 0 |
-| 32 | `origin/experiment/bus-fever-batch18-v10` | `5be8453` | 128 | 45 | 0 | 0 |
-| 33 | `origin/experiment/bus-fever-batch19-v10` | `b788542` | 136 | 43 | 0 | 0 |
-| 34 | `origin/experiment/bus-fever-batch19-v10-c1` | `19bd10b` | 139 | 41 | 0 | 0 |
-| 35 | `origin/experiment/bus-fever-batch20-v10-c1` | `775848d` | 141 | 40 | 0 | 0 |
+| 32 | `origin/experiment/bus-fever-batch18-v10` | `5be8453` | 127 | 46 | 0 | 0 |
+| 33 | `origin/experiment/bus-fever-batch19-v10` | `b788542` | 135 | 44 | 0 | 0 |
+| 34 | `origin/experiment/bus-fever-batch19-v10-c1` | `19bd10b` | 138 | 42 | 0 | 0 |
+| 35 | `origin/experiment/bus-fever-batch20-v10-c1` | `775848d` | 140 | 41 | 0 | 0 |
 | 36 | `origin/experiment/cars-recovery-20261128` | `46a91c9` | 24 | 50 | 25 | 0 |
 | 37 | `origin/experiment/cars-recovery-20261130` | `2c433cc` | 38 | 62 | 164 | 0 |
 | 38 | `origin/experiment/diagnostics-warning-v153` | `d1064cc` | 21 | 28 | 0 | 0 |
@@ -52,7 +52,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | 42 | `origin/experiment/native-guards-selected-fields-v170` | `294bb3f` | 28 | 30 | 0 | 0 |
 | 43 | `origin/experiment/nested-list-owner-v172` | `7fac034` | 28 | 30 | 0 | 0 |
 | 44 | `origin/experiment/recovery-evidence-v07` | `eade47a` | 20 | 27 | 0 | 0 |
-| 45 | `origin/fix/pap-v10-batch-recovery-20261129` | `5df6b41` | 8 | 92 | 219 | 0 |
+| 45 | `origin/fix/pap-v10-batch-recovery-20261129` | `5df6b41` | 19 | 116 | 184 | 0 |
 | 46 | `origin/fix/pap-v8-batch-recovery-20261128` | `dd95687` | 0 | 10 | 5 | 0 |
 | 47 | `origin/fix/pap-v9-arm64-numeric-20261128` | `d3fcff6` | 0 | 22 | 8 | 0 |
 | 48 | `origin/fix/pap-v9-arm64-simd-memory-20261128` | `3be669e` | 0 | 24 | 8 | 0 |
@@ -65,7 +65,7 @@ This is a structural inventory, not a semantic completion claim. For each branch
 | 55 | `origin/fix/pap-v9-r26-batch-recovery-20261129` | `1ba7c63` | 0 | 32 | 13 | 0 |
 | 56 | `origin/fix/pap-v9-sincos-output-effects-20261128` | `be2f0db` | 0 | 24 | 8 | 0 |
 | 57 | `origin/fix/pap-v9-typed-wide-stores-20261128` | `0e449d0` | 0 | 11 | 5 | 0 |
-| 58 | `origin/fix/v11-rgctx-polarity-20261201` | `cc2f3f4` | 8 | 92 | 218 | 0 |
+| 58 | `origin/fix/v11-rgctx-polarity-20261201` | `cc2f3f4` | 19 | 116 | 183 | 0 |
 
 ## Source paths absent from main
 
@@ -75,7 +75,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 |---|---|
 | `src/Rewind.Analysis/Abi/ProvenCallAbi.cs` | 2, 45, 55, 58 |
 | `src/Rewind.Analysis/Arm64/A64Cfg.MaskedSwitches.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Arm64/A64Lifter.ExceptionInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Arm64/A64Lifter.HandlerTries.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Arm64/A64Lifter.Inlining.cs` | 36, 37 |
 | `src/Rewind.Analysis/Arm64/A64Lifter.Numeric.cs` | 2, 45, 47, 48, 50, 52, 54, 55, 56, 58 |
@@ -86,10 +85,8 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Arm64/A64Lifter.TryPrefixes.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Arm64/Arm64DirectReceiverProof.cs` | 36, 37 |
 | `src/Rewind.Analysis/Arm64/NativeNoReturn.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Arm64/NativeUnwindResume.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Hir/NativeArgumentMapping.cs` | 37 |
 | `src/Rewind.Analysis/Ir/NativeExceptionFlowProof.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Ir/NativeExceptionInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Ir/NativeStackGuard.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Passes/BoundedStackEscapes.cs` | 37 |
 | `src/Rewind.Analysis/Passes/CapturedOwnerReceivers.cs` | 36, 37 |
@@ -100,8 +97,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Passes/MetadataReceivers.cs` | 36, 37 |
 | `src/Rewind.Analysis/Passes/OutlinedCleanups.cs` | 2, 45, 50, 55, 58 |
 | `src/Rewind.Analysis/Passes/OwnMetadataReceiverProof.cs` | 36, 37 |
-| `src/Rewind.Analysis/ProgramAnalysis.BurstPackage.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/ProgramAnalysis.NativeInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/AffineLoopOffsets.cs` | 36, 37 |
 | `src/Rewind.Analysis/Recover/AlignedStackAddresses.cs` | 36, 37 |
 | `src/Rewind.Analysis/Recover/BranchConstructorFolding.cs` | 36, 37 |
@@ -311,13 +306,10 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Recover/MethodPipeline.CallInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.ClosedCopies.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.CompleteCopies.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/MethodPipeline.EntryReferenceParks.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.InlinedValueConstructors.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/MethodPipeline.InterfaceReferenceParks.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.LinearCopyCalls.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.LogicalExtents.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/MethodPipeline.PrivateFrameProofs.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/NativeArgumentCapture.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/NativeCallScratch.cs` | 37 |
 | `src/Rewind.Analysis/Recover/NativeConstructorWrites.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/NativeMethodInfoReadProof.cs` | 37 |
@@ -343,24 +335,17 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Recover/Normalizer.ImmutableImage.cs` | 36, 37 |
 | `src/Rewind.Analysis/Recover/Normalizer.Initialization.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.InitializationTrace.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.InterfaceCallInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.InterfaceReceiverPairs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.InterfaceRegions.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.InterfaceSearchProof.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.InterfaceTypes.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.KnownClassInit.cs` | 36, 37 |
 | `src/Rewind.Analysis/Recover/Normalizer.LiteralAddressPhis.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.MergedClassReadiness.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.MetadataInitializerInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.MetadataInitializerResults.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.MetadataSlots.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.MethodMetadata.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.MethodMetadataCycles.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.NullTypeGuards.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.PhiAvailability.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.PhiReloads.cs` | 37 |
 | `src/Rewind.Analysis/Recover/Normalizer.ReferenceReinterpretations.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Recover/Normalizer.RgctxClasses.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.RgctxInitialization.cs` | 2, 37, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.SharedMetadataFlags.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/Normalizer.StackProtection.cs` | 2, 45, 58 |
@@ -369,7 +354,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Recover/OriginalMethodCodeInputs.cs` | 37 |
 | `src/Rewind.Analysis/Recover/ReceiverRecovery.cs` | 2, 45, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 58 |
 | `src/Rewind.Analysis/Recover/RecoveryInspection201.cs` | 37 |
-| `src/Rewind.Analysis/Recover/RegisteredInterfaceTargets.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Recover/StableMetadataPagePhiProof.cs` | 36, 37 |
 | `src/Rewind.Analysis/Recover/StructSnapshots.cs` | 2, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58 |
 | `src/Rewind.Analysis/Recover/TypeTestReceiverCasts.cs` | 36, 37 |
@@ -378,23 +362,9 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/Arm64ExceptionFactories.cs` | 2, 45, 47, 48, 50, 52, 53, 54, 55, 56, 58 |
 | `src/Rewind.Analysis/Runtime/Arm64InterfaceInvokers.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/Arm64MetadataInitializerReturn.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorBufferBounds.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorDefaultPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorDefaults.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorDynamicHeap.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorDynamicHeapPatterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorFallback.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorFallbackPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorRegionPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorRegions.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorTlsf.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.AllocatorTlsfPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.DelegateDescription.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.ManagedObjects.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.Patterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.RequestIdentity.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDebugAllocatorPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDebugAllocators.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDualAllocatorPatterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityDualAllocators.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityEnvironment.Registers.cs` | 2, 45, 58 |
@@ -403,8 +373,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityFormatting.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityJobTempAllocators.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityJobTempPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityLinearAllocatorPatterns.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityLinearAllocators.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityManagerConsumers.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityManagerDomain.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityManagerPatterns.cs` | 2, 45, 58 |
@@ -414,7 +382,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityRegistrationOwners.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityRouting.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityStringBounds.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/BurstAotBindings.UnitySymbols.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityTlsDispatch.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityTlsDispatchPatterns.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/BurstAotBindings.UnityTlsKeyScope.Patterns.cs` | 2, 45, 58 |
@@ -431,7 +398,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/NativeBoundedPointerOperations.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/NativeFixedVectorReads.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/NativeFloatLength.cs` | 2, 45, 58 |
-| `src/Rewind.Analysis/Runtime/NativeManagedExceptionContract.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/NativeStructuredCleanup.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/OutlinedCleanup.cs` | 2, 45, 50, 55, 58 |
 | `src/Rewind.Analysis/Runtime/StrictNativeAliases.Graph.cs` | 2, 45, 58 |
@@ -439,7 +405,6 @@ Branch IDs refer to the table above. These are review candidates, not instructio
 | `src/Rewind.Analysis/Runtime/StrictNativeAliases.Nominations.cs` | 2, 45, 58 |
 | `src/Rewind.Analysis/Runtime/StrictNativeAliases.cs` | 2, 45, 58 |
 | `src/Rewind.Core/Model/OriginalZeroRanges.cs` | 37 |
-| `src/Rewind.Lab/Program.NativeInputs.cs` | 2, 45, 58 |
 | `src/Rewind.Output/AssemblyEmitter.OriginalZeroRanges.cs` | 37 |
 | `src/Rewind.Output/BodyEmitter.ArgumentCompanions.cs` | 37 |
 | `src/Rewind.Output/BodyEmitter.ConstructorCompanions.cs` | 37 |

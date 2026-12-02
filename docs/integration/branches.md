@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `4b13265`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `3bca227`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46958018738](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46958018738),
-exact commit `4b13265035df3a7b54c446b10ddb4e1d2f40096c`, completed successfully.
+Recovery run [46984675988](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984675988),
+exact commit `3bca227d63c397609c7e0c43935ca125999e655d`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance and 31 interface-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 5,309 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap and 979 debug-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-A fresh fetch and source-tree comparison enumerated **58 non-main origin heads**
-and **376 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `3bca227` enumerated **58 non-main origin heads**
+and **341 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,452 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Debug allocator contracts
+
+Ported PAP's `UnityDebugAllocators` and `UnityDebugAllocatorPatterns` in `5a36fb4`:
+complete allocation/resize/free/contains/size and self-dispatch ownership slots,
+raw malloc/realloc/free/calloc wrappers, padding/header reconstruction, radix
+tracking and scoped recursive mutex/futex paths. Actual libc import identities,
+shared tracking helpers and the single native statistics counter are bound across
+all relevant call edges. Object construction and manager reachability remain
+separate caller obligations.
+
+Main additionally validates every atomic CPU-feature byte as mapped writable
+non-executable data, using the existing complete-body atomic proof. The native
+statistics counter must fit its full aligned width in one writable data section
+outside RELRO, including its final byte. The independent fixture adds 29 native
+templates, 57 graph edges and 979 debug assertions, covering every instruction,
+call/slot role, unsupported request bounds and counter/feature storage boundaries.
+The aggregate allocator fixture now contains 118 templates and 5,309 assertions.
+Its unresolved native-call sentinel moved to `0x1F300` so the expanded libc import
+table cannot accidentally turn an unauthenticated edge into a valid import.
+Recovery [46984000835](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984000835)
+and both Windows/Linux jobs in
+[Release 46984000896](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984000896)
+verify the production port and configured regression fixtures.
+
+`6261065` adds actual ARM64 execution of the debug allocator and radix tracking,
+with independently modelled libc allocation/copy operations, real header/padding
+moves, fixed-alignment payload preservation, exact ownership, scoped locks and
+bounded owned-memory writes. `3bca227` explicitly distinguishes the native resize
+failure edge: tracking is removed before libc realloc, so failure retains raw
+bytes but does not restore the old radix entry. The proof does not claim unchanged
+ownership on that edge or invent re-registration. Recovery [46984675988](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984675988)
+passes all configured checks with zero compiler warnings for exact code commit
+`3bca227`. The debug CPU fixture executes 1,022 native calls and 19,243 checks,
+including 59 padding moves, 916 thread-owner reads, two failed allocations, one
+failed resize and 160 seeded operations, with both LSE and exclusive-loop modes.
+It deliberately tests different eight-byte-aligned raw placements to exercise
+padding relocation. Successful resize, low-address radix tracking and uncontended
+locking execute natively; high-address radix-table growth and contended futex paths
+retain complete-body/graph coverage but are not claimed as CPU-executed here.
+[Release 46984676104](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46984676104)
+also passes both Windows and Linux jobs for the same `3bca227` commit.
+
+## Dynamic heap contracts
+
+Ported PAP's `AllocatorDynamicHeap` and `AllocatorDynamicHeapPatterns` in `30da6c3`, including
+complete allocation/resize/free/contains/size implementations, TLSF and region
+tracker links, pool acquisition/initialization/decommit/release, recursive mutex
+paths and lazy TLSF control initialization. The caller still supplies the initialized
+object domain, null bucket, owned pools, live payloads and fixed alignment. The
+original error and synchronization paths remain in the authenticated bodies.
+
+Main requires the manager singleton's full aligned slot in writable non-executable
+data outside RELRO. The fixture adds 17 independent native templates, explicit call
+edges, per-instruction rejection and manager/tracker/ABI bounds. Its complete CIE/FDE
+storage now lives apart from code and literal data, with a second executable section
+for the growing corpus. Existing CPU oracles map both code sections. Recovery run
+[46979929330](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46979929330) passes
+1,498 heap assertions across 17 templates and 68 call edges, plus the existing
+regressions. The combined allocator fixture now contains 89 templates.
+
+`16f64d0` adds direct ARM64 execution of heap control/region initialization,
+allocation/size/contains, in-place resize and free over a real native TLSF pool and
+native tracker metadata. It enables the actual thread-safe mutex path and checks
+payload identity, non-overlap, failed resize ownership, pool allocation counts and
+allocated-byte accounting through seeded operations.
+
+The CPU run exposed a wrong upstream contract: when TLSF cannot grow in place,
+`UnityHeapReallocate` invokes its original allocate/copy/free path and may return
+a replacement pointer. `327ccd9` authenticates the previously unchecked memcpy at
+instruction 171 and corrects the proof commentary. The opcode/control-flow fixture
+requires that extra import edge; CPU checks now require actual pointer movement and
+prefix preservation, rather than incorrectly expecting every blocked resize to fail.
+`9cccf3b` injects failure at the next free pool's actual commit boundary, then executes
+the original AcquirePool and heap failure paths, checking both old payload ownership
+and restoration of the region's free-index metadata. It does not simulate a new
+region reservation when the initialized region still contains free pool indices.
+
+Recovery run [46981727920](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46981727920)
+passes 1,499 heap assertions / 69 edges and 637 native heap calls / 11,230 checks,
+including 298 thread-owner reads, 13 replacement copies, one explicit failed commit
+and 160 seeded operations. Successful new pool commit/decommit paths retain complete
+body/graph coverage but are not claimed as CPU-executed here. `d890ff5` additionally
+keeps the original CPU fault and PC in diagnostics without trying to read an unmapped
+instruction address. Final Recovery run
+[46982368583](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368583) for that
+exact commit passes all configured regression/CPU/CLR checks with zero compiler
+warnings. [Release run 46982368558](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368558)
+passes both Windows and Linux jobs for the same commit. Dual/JobTemp allocators and manager/TLS object domains remain
+outstanding; debug allocator progress is recorded above.
+
+## Region tracker contracts
+
+Ported PAP's `AllocatorRegions` and `AllocatorRegionPatterns` in `e714905`: complete root and
+forwarding vtables, page reserve/release/commit/decommit graph, region lookup/owner
+projection and radix registration with exact allocator/import/counter identities.
+The caller must still establish each tracker's initialized object and forwarding
+root domain. No arbitrary virtual target becomes an allocation primitive.
+
+Main explicitly binds both registration accounting references to one known pointer,
+and requires indirect writable atomic counters to be aligned, mapped and outside
+RELRO. Extended the native ELF fixture with 15 fixed independent bodies and 21
+call edges; relocated its unwind header and bounded body/FDE storage so the larger
+corpus cannot overlap metadata. Added complete-instruction rejection, root-domain,
+vtable, import, counter-identity/alignment/permission and section-boundary tests.
+The first CI run rejected the fixture's proposed 1,024-byte body stride because
+`UnityPageReserveCore` is 1,072 bytes. `a2d3a57` increases the stride to 1,536 bytes
+and retains explicit code/FDE boundary checks. It adds an independent range model
+against native registration, owner/lookup and forwarding execution: radix-page
+boundaries, saturated 255-granule backward traversal, exact parent/child identity,
+120 seeded interior probes, unregistering, and a second publisher winning the native
+CAS. The losing page alone is freed, with its counter increment reversed while the
+winning publisher's page and accounting remain intact.
+
+Recovery run [46978709068](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46978709068)
+passes all 347 tracker assertions, 632 native region calls / 9,148 CPU checks and
+all existing configured regressions with zero compiler warnings. The combined
+allocator fixture now checks 72 native templates. [Release run 46978708517](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46978708517)
+passes both Windows and Linux jobs for the same commit. Dynamic heaps are now integrated above; higher
+manager/TLS domains remain outstanding.
+
+## Linear allocator and synchronization contracts
+
+Ported PAP's complete `UnityLinearAllocators` and `UnityLinearAllocatorPatterns` in `ea9466e`,
+plus the shared TLS slot/import-thunk helpers extracted from `UnityEnvironment`.
+The request contract binds allocate/resize/create to one TLS key, the constructor's
+immutable vtable, the exact free/size implementations, and the backend's complete
+page extension, lock, atomic and futex graph. Caller proofs of initialized object
+ownership and all TLS setters remain required; this does not remove synchronization
+or assume that a failed allocation succeeds.
+
+Main additionally requires the full TLS sentinel width in writable non-executable
+data, aligned immutable vtable entries fully contained in one section, aligned code
+targets and mapped writable non-executable feature bytes for both native atomic
+implementations. Ordinary read-only vtables and relocated RELRO vtables are both
+supported. The fixture extends the existing ELF with 23 independent native bodies,
+26 explicit edges, per-instruction negatives, invalid key/vtable/feature domains and
+request bounds. A separate ARM64 CPU oracle exercises owned allocation, resize
+prefix retention, original memcpy, out-of-order free and explicit capacity failure.
+The first Recovery run, [46975689404](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46975689404),
+passed all configured regressions and the allocation CPU oracle. The expanded atomic
+oracle in `b913f9d` exposed a test environment mismatch: Unicorn 2.1.4 defaults to
+Cortex-A72, which does not support LSE CAS. `78134f3` selects the LSE-capable MAX
+model before initialization, as defined in the [pinned Unicorn CPU source](https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/cpu64.c).
+It also requires the A72 negative control to fail exactly at the original LSE CAS
+instruction. Both LSE and exclusive-loop paths remain mandatory, and CPU failures
+now include the native function, arguments, PC, opcode and CPU model. Recovery run
+[46977111801](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977111801) verifies
+all 1,581 linear contract assertions and 924 native calls / 15,910 CPU checks,
+including 25 real resize memcpy paths, 320 seeded operations, both atomic modes and
+the exact A72 rejection. The existing TLSF oracle and all configured CLR/recovery
+checks also pass with zero compiler warnings. [Release run 46977112013](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977112013)
+passed both Windows and Linux jobs for the same commit. Region tracking and dynamic heaps are now integrated above; debug/dual/
+JobTemp allocators, manager domains and the full TLS setter proof remain outstanding.
+
+## Guard-page and TLSF allocator contracts
+
+Ported PAP's `AllocatorDefaults`, `AllocatorDefaultPatterns`, `AllocatorTlsf`,
+`AllocatorTlsfPatterns` and `AllocatorBufferBounds` in `646d9f4`. Extracted the
+self-dispatching ownership helpers from `AllocatorFallback` into `AllocatorOwnership`;
+the manager copy/release fallback graph itself remains outstanding. Guard-page
+allocation requires the complete allocate/reallocate/free/contains/size implementations,
+matching counters, page reservation/protection/release graph and exact imports. TLSF
+requires the complete aligned allocate/resize/free graph, split/merge/free-list
+operations, pool registration/removal and exact control layout. All original failure
+branches remain part of the authenticated bodies. The future caller must independently
+prove initialized objects, non-overlapping owned pools and still-owned payloads.
+
+Main requires complete non-executable writable ranges for mutable literals/pointees
+and aligned allocator tables and native targets. The fixed test corpus covers 34 native
+templates, exact immutable literal values, vtable slots and required graph edges.
+Boundary tests cover buffer alignment/size domains and debug-header prefix retention.
+
+CI additionally executes the authenticated TLSF instructions with Unicorn. This checks
+actual allocation alignment and non-overlap, control/pool write boundaries, callee-saved
+registers/SP, payload retention during shrink/growth/failure, random allocation/free
+sequences, coalescing, pool removal and the original invalid-control diagnostic path.
+It is separate from the C# template matcher and does not execute game or host native
+libraries. The initial CPU run exposed an incorrect test expectation near full pool
+capacity: native free-bucket search rounding can reject a request even when its byte
+count fits the physical free block. Fix `3a856cd` checks the exact coalesced block size,
+retains that near-capacity refusal, and verifies successful allocation within the bucket
+bound. The production allocator proof already reserves slack for this behavior.
+Recovery run [46973639097](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639097)
+passed all 2,004 allocator assertions (34 templates and 57 graph edges), 816 native TLSF
+calls with 33,543 checks and 320 seeded random operations, plus the existing recovery,
+hash, ARM64 and CLR suites, with zero compiler warnings. Release run
+[46973639060](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639060) passed both
+Windows and Linux jobs for the same commit. Region tracking and dynamic heaps are now integrated above;
+linear/debug/dual/JobTemp allocators, manager object-domain and TLS lifetime integration
+remain outstanding.
+
+## Burst delegate description and reflection identity
+
+Ported PAP's `BurstAotBindings.DelegateDescription` and six complete Unity body
+patterns in `22053c1`, together with the shared native metadata/PLT/helper bindings.
+The contract requires the frozen Unity image, exact object/class and reflection
+projection APIs, complete method-name lookup and invoke/marshalling bodies, actual
+API publications, and the previously authenticated managed-object slot protocol.
+The class-side proof checks the core Delegate/MulticastDelegate hierarchy, unique
+getters, the exact virtual slot and implementation, original RuntimeMethodInfo usage
+tokens and the native method-object API's local PLT binding. It preserves all
+original failure paths and assumes only the fresh unicast delegate established by
+its future caller; it does not apply to arbitrary incoming delegate instances.
+
+Main additionally checks the supplied Unity image identity at this entry, rejects
+unaligned or non-ARM64 PLT stubs and requires a successfully decoded initialization
+byte address rather than allowing two absent addresses to compare equal. Existing
+native body, RELRO and immutable symbol checks remain shared.
+
+The test fixture uses complete primary/Unity ELF bodies, real CIE/FDE and RELRO
+records, original metadata usage tokens, model types and vtable entries. It does
+not inject successful proof answers. The fixed instruction corpus is separate from
+production pattern objects. Tests exercise the complete positive description chain,
+metadata and API identity mutations, every mandatory API publication and every
+instruction in the required primary/Unity bodies. The previous object-slot fixture
+is now shared with its existing suite. Recovery run
+[46971225972](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225972) passed all
+610 new assertions, the existing 262 symbol and 55 object-slot assertions, independent
+hash oracle, recovery regressions, ARM64 CPU comparisons and CLR checks with zero
+compiler warnings. Release run
+[46971225242](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225242) passed both
+Windows and Linux jobs for the same commit. Full request routing and the allocator,
+object-domain and TLS protocols are still outstanding.
+
+## Managed object slot and GC bitmap protocol
+
+Ported PAP's `BurstAotBindings.ManagedObjects` in `ab9ea1c`. It requires the frozen
+Unity image's authenticated `il2cpp_gc_wbarrier_set_field` slot and the primary
+image's actual export, complete forwarding/store/barrier/atomic bodies and full
+mapped writable GC bitmap. The original object is stored exactly once; both LSE
+and exclusive-loop paths only OR the selected bitmap word. Flags remain unconstrained
+because both complete native paths are matched. Main additionally requires alignment
+of the enable flag and atomic bitmap words. The caller must still independently prove
+private destination ownership; this contract does not establish arbitrary pointer
+validity, skip original calls or mark them non-throwing.
+
+Extracted the previous symbol fixture and fixed instruction corpus into shared test
+files. The new suite binds an actual hashed Unity ELF, constructs primary CIE/FDE
+ranges and the full bitmap extent, mutates every required instruction and checks
+input-image identity, missing publication/export, wrong API/callees, mutable or
+executable data, shortened function ranges, bitmap alignment and its final byte.
+No proof result is injected into a cache. Symbol import/export maps are fixture loader
+inputs, while native bodies, bindings and range proofs use the production readers.
+
+Recovery run [46969668790](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668790)
+passed all 55 new assertions, the shared 262-assertion symbol suite, independent hash
+oracle, existing recovery regressions, ARM64 CPU comparisons and CLR checks with zero
+compiler warnings. Release run
+[46969668651](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668651) passed both
+Windows and Linux jobs for the same commit. Delegate description was integrated in the later batch above; full request routing,
+allocator/object-domain and TLS consumers remain outstanding.
+
+## Unity symbol publication and internal-call registration
+
+Ported PAP's `BurstAotBindings.UnitySymbols` and its four complete native body
+patterns in `be7bdbb`. API identities require the actual publication sequence,
+unique name/slot/loader association, complete loader and lookup bodies, and exact
+`dlerror`/`dlsym` import identities. Internal-call identities require the original
+name/entry registration sequence and a complete registration helper whose bound
+slot belongs to `il2cpp_add_internal_call`. Conflicting registrations are rejected;
+repeated publication of the same identity is accepted. Names alone do not prove a
+binding, and this foundation does not yet select or rewrite a Burst call.
+
+Main additionally requires executable aligned API thunks, an entire pointer-sized
+publication within a writable non-executable section, and an immutable terminating
+NUL for native strings. Internal-call scanning caches negative results only after
+it completes, so unexpected exceptions cannot poison subsequent lookups with an
+in-progress negative entry. Existing exact-function and relocation-index checks
+remain in the shared native body matcher.
+
+The regression builds actual ELF sections, CIE/FDE ranges, loader/lookup/registration
+instructions, API pointer slots and native string bytes. Its fixed instruction
+corpus is separate from production pattern objects. It mutates every instruction
+in all four required bodies, publication and registration sequences, and exercises
+ambiguous identities, duplicate identical identities, wrong imports, mutable names,
+wrong pointer sources and section/function boundaries. The initial positive case
+exposed an overly strict new string check: ELF's `IsReadOnlyAfterLoad` denotes RELRO,
+not ordinary read-only `.rodata`. Fix `7c7e09d` applies that check only to writable
+sections and supplies the fixture's actual GOT pointer through a real RELRO segment.
+Recovery run [46968483137](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483137)
+passed all 262 new assertions, the independent hash oracle, existing recovery suites,
+ARM64 CPU comparisons and CLR checks with zero compiler warnings. Release run
+[46968483000](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483000) also passed
+both Windows and Linux jobs for the exact same commit.
+
+## Burst request identity foundation
+
+Ported PAP's `BurstAotBindings.RequestIdentity` in `69db86e`. Request identity uses
+assembly-qualified declaring and parameter types, the native nested-type separator,
+ordered parameters and the native assembly formatter's culture/token/flag conventions.
+It deliberately excludes return types and parameter names, unlike the human-readable
+long export label. Only the recognized 192-to-16,384-byte SpookyHash V2 long path is
+admitted. Generic or ambiguous identities, unsupported signature shapes, malformed
+names and unsupported lengths remain rejected. Main adds a bounded visited set for
+declaring types so malformed cyclic metadata cannot loop during name construction.
+
+The hash regression uses Bob Jenkins' public-domain C++ reference independently of
+the production C# algorithm. Original sources are available at
+[SpookyV2.cpp](https://burtleburtle.net/bob/c/SpookyV2.cpp) and
+[SpookyV2.h](https://burtleburtle.net/bob/c/SpookyV2.h). The direct download was denied
+by the local network policy; the vendored copy comes from the pinned
+[DomainTools/spooky revision](https://github.com/DomainTools/spooky/tree/a8c2a770163b8b644b02d5e993a3182601ad1e22),
+with download SHA-256 identities and whitespace-only normalization recorded in
+`tests/Fixtures/SpookyHashV2/SOURCE.txt`. CI compiles this fixed copy rather than
+downloading a moving reference. Cases cover all tail positions, block boundaries,
+maximum size, UTF-8 bytes and a complete assembly-qualified request signature.
+Recovery run [46966005353](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005353)
+passed all 1,342 independent hash comparisons and 1,376 request-identity assertions,
+as well as all existing recovery, CPU-oracle and CLR suites, with zero compiler warnings.
+Release run [46966005043](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005043)
+completed successfully for the same commit, including its Windows and Linux jobs.
+
+This supplies the request-key computation used by Burst registration; it does not
+select a registration by itself. The native formatting, request-routing, object-domain,
+allocator and TLS protocols still need integration before the full binding proof can
+use it to authorize a target.
+
+## Managed exception bridge protocol foundation
+
+Ported PAP's `NativeManagedExceptionContract` and extracted the shared native
+`BurstAotBindings.Pattern` / `Body` matcher into `BurstAotBindings.NativeBodies`
+in `d46e6b5`. The matcher requires an aligned complete LSDA-free function range
+inside an executable section, exact instruction words except declared relocations,
+code targets for linked calls and local destinations for internal branches. Invalid
+or overlapping pattern indices are explicit argument errors.
+
+The bridge proof requires the original complete catch-tail and exception-table shape,
+immutable wrapper RTTI and action/type data, exact catch/throw/terminate imports,
+the runtime raise protocol and the authenticated native unwind resume implementation.
+Both rethrow arms must call the same body and use the same wrapper identity as raising.
+The object-preparation prefix proves only a dominating access of the original exception;
+it does not summarize the rest of preparation. The caller remains responsible for
+identifying the protected managed/engine operations. This proof neither rewrites EH
+instructions nor classifies arbitrary native wrappers as managed bridges.
+
+Main rejects unaligned bridge/preparation entries. Unexpected proof exceptions include
+the bridge address and original exception, and remove the in-progress cache marker
+instead of turning the defect into a permanent negative answer. Expected incomplete
+native evidence remains an ordinary refusal to prove the contract.
+
+The fixture shares the previous complete unwind ELF builder. It adds real zLR CIE/FDE,
+LSDA call-site/action/type data, wrapper RTTI, raising/rethrow/terminate bodies and
+symbol identities. Every required protocol instruction and critical identity boundary
+has a negative mutation. Recovery run
+[46964548152](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548152) passed all
+78 new assertions, the shared 233-assertion unwind suite and every configured recovery
+regression with zero compiler warnings. Release run
+[46964548246](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548246) also completed
+successfully for this commit (Windows release and Linux jobs), publishing v0.3.73.
+Full Burst request-routing remains outstanding;
+this adds its exception-protocol prerequisite, not the complete registration chain.
+
+## Native unwind resume identity foundation
+
+Ported PAP's `Arm64/NativeUnwindResume` in `536e601`, with additional boundary
+coverage in `31d4464`. The proof checks the complete resume entry, its context saver,
+normal and forced phase-two bodies, matching callee roles, exact reporting imports,
+`__sF` relocation identity and read-only diagnostic strings. The entry and both
+phase bodies require exact LSDA-free unwind ranges. Main additionally rejects
+unaligned entries and phase bodies outside executable section boundaries.
+
+The source contract is cross-checked against LLVM's
+[`UnwindLevel1.c`](https://llvm.googlesource.com/llvm-project/+/refs/tags/llvmorg-7.1.0/libunwind/src/UnwindLevel1.c):
+resume captures a context, chooses the ordinary or forced phase from the exception's
+private field, then aborts if unwinding returns. This is an identity proof for the
+recognized ABI implementation, not a generic assertion that entry registers are unread.
+The existing lifter's call shape and exception behavior are unchanged by this foundation.
+
+The fixture constructs a complete ELF with real FDEs, encoded resume/context instructions,
+the two phase templates, relocated calls and reporting literals. It tests successful
+relocation, corruption of every instruction, changed strings/imports/roles/ranges,
+non-executable phase bytes, selector/stop-parameter identity and FP context offsets.
+Recovery run [46962985382](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46962985382)
+passed all 233 new assertions and all configured regressions with zero compiler warnings.
+`NativeManagedExceptionContract` and the cleanup-equivalence consumer remain outstanding;
+they must be integrated before this identity proof enables those recovery paths.
+
+## Explicit native dependency identity integration
+
+Ported PAP's `ProgramAnalysis.NativeInputs`, `ProgramAnalysis.BurstPackage` and
+Lab native-input options in `ac7cd4e`. Burst and Unity dependencies are explicit
+ARM64 ELF files with required SHA-256 identities. Binding copies and validates
+bytes without loading or executing native code. A package additionally requires
+both bound images, a unique ARM64 library directory and byte-for-byte matching
+Burst/Unity entries. The package retains the complete immutable ARM64 library set.
+
+The first native-proof input query or `ProgramAnalysis.Fork` seals all input slots,
+including absent ones. Forks share the exact dependency snapshots and cannot bind
+a different universe later. Rebinding the same canonical path and hash returns the
+already frozen identity; it deliberately does not reread a subsequently changed
+file. Conflicting identities, late binding, invalid hashes, ABI mismatches and
+ambiguous package entries throw explicit errors. Main adds file/expected/actual
+context to hash mismatches and file/architecture context to ABI mismatches.
+
+Lab analysis commands accept paired `--burst-image` / `--burst-sha256` and
+`--unity-image` / `--unity-sha256` options. The optional `--burst-package` /
+`--burst-package-sha256` pair requires both images. Both helper-discovery and symbol
+input paths bind these dependencies before returning the analysis. Unsupported
+commands, missing values, repeated options or unpaired identities fail explicitly.
+
+The new `NativeInputs` fixture validates real ELF/ZIP bytes, immutable snapshots,
+failed-bind state isolation, complete library sets, fork sealing and Lab parameter
+parsing. Its project reference also brings Lab into the warnings-as-errors CI build.
+Recovery run [46961077449](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077449)
+passed all 53 new assertions and every configured regression with zero compiler warnings.
+Windows release run [46961077422](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077422)
+also succeeded for the same commit and published v0.3.70.
+This supplies input identity infrastructure only: Burst request/registration and
+allocator protocols, bounded vector/iterator proofs and fixed-pointer carriers
+remain outstanding and are not claimed as enabled by these bindings.
+
+## Registered interface targets and early reference lifetime integration
+
+Ported PAP's `RegisteredInterfaceTargets` and `MethodPipeline.InterfaceReferenceParks`
+in `93c8a78`. The original indirect-call snapshot now bounds closed indirect aggregate
+accesses and excludes ABI-absent captures. Shortening a reference lifetime additionally
+requires the independent native-body non-retention proof for every registered target.
+The dispatch, its receiver and hidden descriptor, and the original lookup effects remain
+intact. Changed inputs, slots, call identity or block membership invalidate the snapshot.
+
+Target enumeration requires a complete ARM64 ELF registration: original module pointers,
+image/assembly coverage, type and parent identities, interfaces, interface offsets and
+vtable entries must agree. Concrete implementations must have registered code addresses
+and compatible physical ABIs. Imported types, open generics, value-type adjustors,
+runtime array interfaces and incomplete registrations remain unproved. Main's two
+fully shared ABI flags are checked independently. The target cache includes the ABI
+identity; another contract for the same interface/slot cannot reuse its authorization.
+Unexpected registration-reader failures throw with code/metadata addresses and version;
+duplicate registered module addresses are explicitly rejected before dictionary creation.
+
+The new fixture constructs mapped registration bytes and metadata/model tables for two
+concrete implementations, without setting a cached completeness result. Its 38 assertions
+cover complete enumeration, registration/ABI/target rejection, exact aggregate extent,
+unused captures, all-target native non-retention and invalidated original inputs.
+Recovery run [46959907763](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907763)
+passed all configured suites with zero compiler warnings. Windows release run
+[46959907933](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907933) also succeeded
+for the same commit, publishing [v0.3.69](https://github.com/kudeed/Rewind-IL2CPP/releases/tag/v0.3.69).
+
+This does not complete private-frame feedback. Upstream `MethodPipeline.PrivateFrameProofs`
+depends on `HirBuilder.FixedPointerCarriers`, `HirBuilder.IndexedStackBuffers`,
+`HirBuilder.InitializedStackAllocations`, `NativeBoundedIterators`, their bounds proofs
+and HIR rebuild integration. Those components still need reconciliation. The general
+full-sharing logical-storage extent helper is also outstanding; this interface path
+rejects fully shared ABIs and uses the positive size of a closed physical indirect argument.
 
 ## Reference parking lifetime and exception proof integration
 
