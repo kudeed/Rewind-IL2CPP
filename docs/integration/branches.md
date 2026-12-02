@@ -423,3 +423,19 @@ its original operands. MetadataMerges exercises both comparison polarities and
 operand orders through production CLR emission, mutating both arguments after
 capture. Negative cases cover numeric and hidden consumers, dead inputs/users,
 nonzero/partial-width tests, pointers and field expressions.
+
+### Complete-body unused stack argument proof
+
+Integrated PAP's raw-body receiver-proof foundation and unused stack-argument
+recovery, including the branch's canonical private-stack-placeholder fixture.
+Only missing/undefined or canonical unbound private stack entries are candidates;
+real captured values, contexts, byrefs and aggregates are preserved. The complete
+callee must neither touch the formal's bytes nor expose an entry-SP-derived address.
+Return control, native extent and exception boundaries are checked before this proof.
+
+Main additionally requires the original caller instruction to be the exact direct
+ARM64 transfer and records the successful proof in HIR notes. Unexpected proof
+exceptions propagate with the callee address, offset and width instead of silently
+becoming a negative cached result. The fixture is now part of Recovery checks and
+adds rejection cases for mismatched native call instructions/targets. Receiver
+substitution and its EH/phi dependencies are still outstanding.

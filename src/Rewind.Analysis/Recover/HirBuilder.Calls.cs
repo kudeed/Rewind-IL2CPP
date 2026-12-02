@@ -1962,7 +1962,12 @@ public sealed partial class HirBuilder
                     else
                     {
                         Node? node = IntAt(call, position);
-                        if (node == null) arg = Missing(type);
+                        if (!isVirtual && shift == 0 && UnusedStackArgument(call, method, abi, p, node) is { } unused)
+                        {
+                            arg = unused;
+                            _h.Notes.Add($"unused stack argument {p.ArgumentIndex} at 0x{call.Addr:X}: complete callee byte-access and escape proof");
+                        }
+                        else if (node == null) arg = Missing(type);
                         else if (p.Pass == PassKind.Indirect)
                         {
                             arg = LocationOf(node, type) ?? Value(node);
