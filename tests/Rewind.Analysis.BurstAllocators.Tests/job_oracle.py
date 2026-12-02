@@ -25,7 +25,7 @@ for body in bodies.values():
     u.mem_write(body["Address"], struct.pack("<" + "I" * len(body["Words"]), *body["Words"]))
 for data in fixture["Data"]:
     u.mem_write(data["Address"], bytes.fromhex(data["Bytes"]))
-checks = calls = copies = commits = discards = 0
+checks = calls = copies = commits = discards = allocation_failures = resize_failures = 0
 next_region = 0x10000000
 reservations = []
 pages = set()
@@ -206,7 +206,12 @@ randomizer = random.Random(602609)
 for step in range(160):
     if not live or len(live) < 12 and randomizer.random() < 0.55:
         size, alignment = randomizer.randrange(1, 8193), randomizer.choice((8, 16))
-        remember(call("UnityJobAllocateThunk", JOB, size, alignment), size, alignment, step)
+        pointer = call("UnityJobAllocateThunk", JOB, size, alignment)
+        if pointer == 0:
+            allocation_failures += 1
+            intact()
+        else:
+            remember(pointer, size, alignment, step)
     elif randomizer.random() < 0.5:
         release(randomizer.choice(list(live)))
     else:
@@ -214,7 +219,11 @@ for step in range(160):
         old = live[pointer]
         size, alignment = randomizer.randrange(1, 8193), randomizer.choice((8, 16))
         result = call("UnityJobReallocate", JOB, pointer, size, alignment)
-        check(result != 0, "bounded resize succeeds")
+        if result == 0:
+            resize_failures += 1
+            intact()
+            check(call("UnityJobSize", JOB, pointer) == len(old), "failed resize retains original header and payload")
+            continue
         check(bytes(u.mem_read(result, min(len(old), size))) == old[:size], "resize preserves exact common prefix")
         del live[pointer]
         # Native in-place shrinking retains the original header-derived capacity.
@@ -223,4 +232,5 @@ for step in range(160):
 for pointer in list(live):
     release(pointer)
 check(commits > 2 and copies > 0 and discards > 0, "fixture exercised region growth, replacement copies and empty-region discard")
-print(f"BURST_JOB_TEMP_CPU_PASS calls={calls} checks={checks} commits={commits} discards={discards} copies={copies} seeded=160")
+check(allocation_failures + resize_failures > 0, "fixed arena exhaustion exercised explicit null-return preservation")
+print(f"BURST_JOB_TEMP_CPU_PASS calls={calls} checks={checks} commits={commits} discards={discards} copies={copies} allocation-failures={allocation_failures} resize-failures={resize_failures} seeded=160")
