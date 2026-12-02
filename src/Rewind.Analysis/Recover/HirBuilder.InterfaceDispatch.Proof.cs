@@ -15,7 +15,9 @@ internal static class RetainedInterfaceSearchProof
 
     internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind)
     {
-        if (dispatch is not { Dead: false, Op: Op.Call, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
+        if (dispatch is not { Dead: false, Op: Op.Call or Op.TailCall, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
+            (dispatch.Op == Op.TailCall && (!ReferenceEquals(join.Terminator, dispatch) ||
+                join.Succs.Count != 0 || join.Scope != -1)) ||
             dispatch.In.Length == 0 || ci.Slots.Count != dispatch.In.Length ||
             ci.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
             ci.Slots[0].Kind != ArgSlotKind.Target ||

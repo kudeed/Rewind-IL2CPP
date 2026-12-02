@@ -15,7 +15,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitRetainedInterfaceDispatch(Node call, bool tail)
     {
-        if (tail || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+        if (tail != (call.Op == Op.TailCall) || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
             RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
             !_cfg.Dominates(search.Start, call.Block!) ||
             Peek(search.Interface) is not SKlass { Type: { } interfaceType } ||
@@ -59,7 +59,8 @@ public sealed partial class HirBuilder
             !RetainedInterfaceSearchProof.MethodInfo(info, search.Entry) ||
             !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
-            !DispatchReturnLanes(call, abi) || !DispatchReturnLayout(call, abi) ||
+            (tail ? !DispatchExactTailReturn(call, abi) :
+                !DispatchReturnLanes(call, abi) || !DispatchReturnLayout(call, abi)) ||
             !ExactRetainedInterfaceContext(binding, info) ||
             call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
@@ -92,9 +93,11 @@ public sealed partial class HirBuilder
             Emit(new HEval(Value(read)), read.Addr);
 
         int problemsBeforeInvocation = _h.Problems.Count;
-        BuildCall(call, method, binding?.ClassArguments ?? [], [], isVirtual: true, tail: false, alternatives: null,
+        BuildCall(call, method, binding?.ClassArguments ?? [], [], isVirtual: true, tail: tail, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
-        if (_h.Problems.Count == problemsBeforeInvocation)
+        // Tail transfers have no consumer projection and no continuation. The
+        // existing snapshot-trim/rebuild protocol is for ordinary calls only.
+        if (!tail && _h.Problems.Count == problemsBeforeInvocation)
         {
             RecordTypedInterfaceFloatingSnapshot(call, method, abi, binding);
             RecordTypedInterfaceStackSnapshot(call, method, abi, binding);
@@ -246,6 +249,31 @@ public sealed partial class HirBuilder
             return value.Expr is HConst { Value: null } ||
                 ManagedClassIsInstProof.ClosedReference(actual) && IsAssignable(actual, expected);
         return SameDispatchType(actual, expected);
+    }
+
+    // A native BR after the retained exact-interface search returns directly
+    // to the caller's caller. Admit only the identical scalar/void managed
+    // return contract, with no surviving projection, buffer, EH or successor.
+    // All existing receiver, interface identity, descriptor, argument and
+    // original effect checks remain mandatory. FinishCall emits the return.
+    private bool DispatchExactTailReturn(Node call, MethodAbi abi)
+    {
+        if (call is not { Dead: false, Op: Op.TailCall, Block: { } block } ||
+            !ReferenceEquals(block.Terminator, call) || block.Scope != -1 || block.Succs.Count != 0 ||
+            !abi.Known || !_abi.Known || abi.UsesFullySharedRuntime || _abi.UsesFullySharedRuntime ||
+            abi.UsesFullySharedReturnBuffer || _abi.UsesFullySharedReturnBuffer ||
+            abi.ReturnBuffer != null || _abi.ReturnBuffer != null ||
+            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.Float or ReturnKind.Double) ||
+            abi.Return != _abi.Return || abi.ReturnSize != _abi.ReturnSize ||
+            abi.ReturnCount != _abi.ReturnCount || abi.ReturnIsDouble != _abi.ReturnIsDouble ||
+            abi.ReturnType.ContainsGenericParameter || _abi.ReturnType.ContainsGenericParameter ||
+            !SameDispatchType(abi.ReturnType, _abi.ReturnType)) return false;
+
+        // No return-lane reinterpretation (including one-word value types).
+        // The original managed return type itself must carry the same value.
+        if (abi.Return != ReturnKind.Void &&
+            (abi.ReturnType is ByRefSig or PointerSig || IsStructType(abi.ReturnType))) return false;
+        return !_uses.TryGetValue(call, out List<Node>? users) || users.All(n => n.Dead);
     }
 
     private bool DispatchReturnLanes(Node call, MethodAbi abi)

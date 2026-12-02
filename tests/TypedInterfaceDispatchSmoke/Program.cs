@@ -19,6 +19,7 @@ internal static class Program
         if (args is ["--enum-arguments-only"]) { TypedEnumArgumentCases.Run(); return; }
         if (args is ["--promoted-stack-pack-only"]) { SpeculativeStackCaptureCases.RunPromotedPacksOnly(); return; }
         if (args is ["--split-only"]) { SplitSearchCases.Run(); return; }
+        if (args is ["--tail-interface-only"]) { TailInterfaceCases.Run(); return; }
         if (args is ["--padded-return-only"]) { PaddedReturnCases.Run(); return; }
         if (args is ["--speculative-stack-only"]) { SpeculativeStackCaptureCases.Run(); return; }
         if (args is ["--declared-interface-only"]) { DeclaredInterfaceReceiverCases.Run(); return; }
@@ -33,6 +34,7 @@ internal static class Program
         ClosedInterfaceCases.Run();
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
+        TailInterfaceCases.Run();
         OutStringInterfaceCases.Run();
         OutClassInterfaceCases.Run();
         ConstantIntegerArgumentCases.Run();
