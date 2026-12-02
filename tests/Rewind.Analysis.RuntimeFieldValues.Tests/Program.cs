@@ -799,7 +799,7 @@ internal static class Program
         });
         RejectAggregate("duplicate_physical_slot", f => f.Info.Slots[3] = f.Info.Slots[2]);
         RejectAggregate("floating_physical_slot", f => f.Info.Slots[3] = new(ArgSlotKind.FloatReg, 0));
-        RejectAggregate("checked_receiver_is_not_a_value_slot", f => f.Info.Slots[3] = new(ArgSlotKind.CheckedReceiver, 0));
+        RejectAggregate("call_target_is_not_a_value_slot", f => f.Info.Slots[3] = new(ArgSlotKind.Target, 0));
         RejectAggregate("indirect_call", f => f.Info.Indirect = true);
         RejectAggregate("intrinsic_call", f => f.Info.Intrinsic = "fixture");
         RejectAggregate("native_result_observed", f =>
