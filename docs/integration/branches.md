@@ -160,6 +160,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Reject out-of-range/misaligned offsets, mismatched declaring types, incomplete generic instantiations, non-pointer/dead arithmetic and overflow. ARM64 table loads additionally require main's ordinary full-width metadata-read proof; acquire/partial accesses keep their original handling.
 - Add layout, generic-owner, descriptor-index and native read boundary cases to the existing metadata CI fixture. Field-buffer writers and dynamic generic frame consumers remain outstanding until their memory contracts are integrated. No local .NET execution.
 
+## Named ARM64 defaults integration candidate
+
+- PAP: discover exact exported class-from-name calls using proved corlib-image identity, immutable namespace/name strings and bounded settled CFG facts. Retain identities parked in preserved registers and paired global stores; unknown predecessors/calls invalidate volatile facts.
+- Adapt the branch's veneer exclusion to main's original-address CFG: reject out-of-range blocks for this proof. Preserve the existing locator, but include its results in conflict checks and report contradictory slot identities explicitly instead of overwriting them. Bound identifiers to their immutable section.
+- Add a CI fixture for exact/wrong lookup targets and image identities, preserved/volatile registers, paired/partial/writeback stores, slot bounds, identifier boundaries and address overflow. Full ELF unwind/CFG discovery and compilation remain pending CI; no local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
