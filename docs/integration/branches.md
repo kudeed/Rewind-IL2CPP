@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `ac7cd4e`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `31d4464`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46961077449](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077449),
-exact commit `ac7cd4ed5277fef53157ca3317a33b512449b294`, completed successfully.
+Recovery run [46962985382](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46962985382),
+exact commit `31d4464f85e90b892c66da11075622738a8dc0dc`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target and 53 native-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input and 233 native-unwind-resume assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,31 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Native unwind resume identity foundation
+
+Ported PAP's `Arm64/NativeUnwindResume` in `536e601`, with additional boundary
+coverage in `31d4464`. The proof checks the complete resume entry, its context saver,
+normal and forced phase-two bodies, matching callee roles, exact reporting imports,
+`__sF` relocation identity and read-only diagnostic strings. The entry and both
+phase bodies require exact LSDA-free unwind ranges. Main additionally rejects
+unaligned entries and phase bodies outside executable section boundaries.
+
+The source contract is cross-checked against LLVM's
+[`UnwindLevel1.c`](https://llvm.googlesource.com/llvm-project/+/refs/tags/llvmorg-7.1.0/libunwind/src/UnwindLevel1.c):
+resume captures a context, chooses the ordinary or forced phase from the exception's
+private field, then aborts if unwinding returns. This is an identity proof for the
+recognized ABI implementation, not a generic assertion that entry registers are unread.
+The existing lifter's call shape and exception behavior are unchanged by this foundation.
+
+The fixture constructs a complete ELF with real FDEs, encoded resume/context instructions,
+the two phase templates, relocated calls and reporting literals. It tests successful
+relocation, corruption of every instruction, changed strings/imports/roles/ranges,
+non-executable phase bytes, selector/stop-parameter identity and FP context offsets.
+Recovery run [46962985382](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46962985382)
+passed all 233 new assertions and all configured regressions with zero compiler warnings.
+`NativeManagedExceptionContract` and the cleanup-equivalence consumer remain outstanding;
+they must be integrated before this identity proof enables those recovery paths.
 
 ## Explicit native dependency identity integration
 
