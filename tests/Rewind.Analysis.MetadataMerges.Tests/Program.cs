@@ -436,6 +436,66 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ReferenceTruth()
+    {
+        foreach (bool equal in new[] { false, true })
+        foreach (bool reversed in new[] { false, true })
+        {
+            var f = new Fixture(); TypeSig obj = f.P(Il2CppTypeEnum.Object), boolean = f.P(Il2CppTypeEnum.Boolean);
+            f.Method.ReturnType = boolean;
+            f.Method.Parameters = [new ParamDef { Position = 0, Name = "a", Type = obj },
+                new ParamDef { Position = 1, Name = "b", Type = obj }];
+            var scene = new Scene(f); var block = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(block);
+            Set(scene.Builder, "_cur", block); Set(scene.Builder, "_block", scene.Entry);
+            var a = new HArg(0) { Type = obj }; var b = new HArg(1) { Type = obj };
+            Node first = scene.Root(Sem("SVal", a)), second = scene.Root(Sem("SVal", b));
+            Node joint = scene.Node(scene.Entry, Op.Or, VT.I64, first, second);
+            joint.Addr = 0x1010;
+            Node zero = scene.Constant(0);
+            Node compare = scene.Node(scene.Entry, equal ? Op.CmpEq : Op.CmpNe, VT.I1,
+                reversed ? zero : joint, reversed ? joint : zero);
+            var uses = (Dictionary<Node, List<Node>>)Get(scene.Builder, "_uses"); uses[joint] = [compare];
+            Set(scene.Builder, "_node", joint);
+            Invoke(scene.Builder, "Materialize", joint);
+            object meaning = ((IDictionary)Get(scene.Builder, "_sem"))[joint]!;
+            Check(Get(meaning, "Expr") is HLocal { Type: PrimitiveSig { Element: Il2CppTypeEnum.Boolean } },
+                "Reference OR is captured as a truth value at the original native definition");
+            // Both original arguments change before the zero test; the result must stay captured.
+            block.Statements.Add(new HAssign(a, new HConst(null, obj)));
+            block.Statements.Add(new HAssign(b, new HConst(null, obj)));
+            Set(scene.Builder, "_node", compare);
+            HExpr result = (HExpr)Get(Invoke(scene.Builder, "CompareSem", compare)!, "Expr");
+            block.Statements.Add(new HReturn(result));
+            Type reader = f.Emit(scene.Hir).MakeGenericType(typeof(int));
+            foreach (bool left in new[] { false, true })
+            foreach (bool right in new[] { false, true })
+                Check((bool)reader.GetMethod("Read")!.Invoke(null, [left ? new object() : null, right ? new object() : null])! ==
+                    (equal ? !left && !right : left || right),
+                    "Saved eager reference truth survives argument changes and either zero-test polarity");
+        }
+        foreach (string shape in new[] { "valid", "numeric-use", "stale-use", "dead-only", "nonzero", "wrong-width", "dead-input", "pointer", "field" })
+        {
+            var f = new Fixture(); var scene = new Scene(f); TypeSig obj = f.P(Il2CppTypeEnum.Object);
+            HExpr first = new HArg(0) { Type = obj };
+            if (shape == "pointer") first.Type = f.Model.Sigs.Pointer(f.P(Il2CppTypeEnum.I4));
+            if (shape == "field") first = new HField { Field = new FieldDef { Name = "Unknown", Type = obj }, Type = obj };
+            Node a = scene.Root(Sem("SVal", first)), b = scene.Root(Sem("SVal", new HArg(1) { Type = obj }));
+            Node joint = scene.Node(scene.Entry, Op.Or, VT.I64, a, b);
+            Node zero = scene.Constant(shape == "nonzero" ? 1 : 0, shape == "wrong-width" ? VT.I32 : VT.I64);
+            Node comparison = scene.Node(scene.Entry, Op.CmpEq, VT.I1, joint, zero);
+            var uses = (Dictionary<Node, List<Node>>)Get(scene.Builder, "_uses"); uses[joint] = [comparison];
+            if (shape is "numeric-use" or "stale-use")
+            {
+                Node numeric = scene.Node(scene.Entry, Op.Add, VT.I64, joint, scene.Constant(1));
+                if (shape == "numeric-use") uses[joint].Add(numeric);
+            }
+            if (shape == "dead-only") comparison.Dead = true;
+            if (shape == "dead-input") a.Dead = true;
+            Check((Invoke(scene.Builder, "ReferenceOrTruth", joint) != null) == (shape == "valid"),
+                "Only complete live truth-only reference uses admit OR recovery: " + shape);
+        }
+    }
+
     private static void ReferenceMerges()
     {
         foreach (bool managed in new[] { false, true })
@@ -1646,9 +1706,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|reference-merges|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|reference-merges|reference-truth|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["reference-merges"] = ReferenceMerges, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["reference-merges"] = ReferenceMerges, ["reference-truth"] = ReferenceTruth, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

@@ -409,3 +409,17 @@ assignment is established. Unknown HIR, unreachable blocks, ambiguous terminator
 escaped locals and reads before assignment are rejected. Main's existing recovery
 path remains for unproved cases. MetadataMerges now exercises field identity and
 frame selection through production CLR emission as well as negative proof cases.
+
+### Captured reference truth
+
+Adapted PAP's truth-only reference OR recovery alongside main's existing direct
+joint-null comparison. The native OR may become eager Boolean OR only if every
+live use is an exact pointer-width comparison with zero. Main independently scans
+actual consumers to reject stale use-table evidence and numeric uses. Operands
+must already be reference locals or arguments, never newly reread fields.
+
+Direct comparison now respects a captured OR definition instead of reconstructing
+its original operands. MetadataMerges exercises both comparison polarities and
+operand orders through production CLR emission, mutating both arguments after
+capture. Negative cases cover numeric and hidden consumers, dead inputs/users,
+nonzero/partial-width tests, pointers and field expressions.

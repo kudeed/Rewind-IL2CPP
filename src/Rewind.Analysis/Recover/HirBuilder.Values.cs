@@ -300,6 +300,7 @@ public sealed partial class HirBuilder
 
     private Sem BinarySem(Node n)
     {
+        if (ReferenceOrTruth(n) is { } referenceTruth) return referenceTruth;
         if (RuntimeBufferAllocation(n) is { } buffer) return buffer;
         if (RuntimeAllocationExtent(n) is { } extent) return extent;
         if (ArrayAddressArithmetic(n) is { } address) return address;
@@ -724,6 +725,7 @@ public sealed partial class HirBuilder
             Node joint = n.In[0], zero = n.In[1];
             if (joint.IsConstValue(0)) (joint, zero) = (zero, joint);
             if (zero.IsConstValue(0) && zero.Type == VT.I64 &&
+                !_capturedValues.ContainsKey(joint) &&
                 joint.Op == Op.Or && joint.Type == VT.I64 && joint.In.Length == 2 &&
                 joint.In[0].Type == VT.I64 && joint.In[1].Type == VT.I64 &&
                 Value(joint.In[0]) is { } first && Value(joint.In[1]) is { } second &&
