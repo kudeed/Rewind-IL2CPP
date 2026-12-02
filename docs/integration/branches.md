@@ -85,6 +85,13 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
 - Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
 
+## Native reference snapshot integration candidate
+
+- PAP `5df6b41`: integrate the prerequisite reference-address snapshot and SSA rebinding logic. A previously cached expression is not treated as a saved native value; materialization captures the original value once, including loads from mutable local/argument storage. Preserve main's pointer snapshot emission bookkeeping.
+- Capture reference address ingredients as ordinary values, deferring null/bounds observations until the real dereference. Rebind only proven dominated SSA descendants without mutating shared expressions or sibling definitions. Reject dead input graphs, ambiguous captures and unsaved memory reads; failed proofs retain explicit held diagnostics. Retain exact emitted phi-local barriers and bounded dependency traversal.
+- Add `reference-snapshots` CI coverage for idempotent captures, mutable owner/index changes, actual CLR null/bounds effect ordering, dominated versus independent cached expressions and rejection without speculative reads. Aggregate field writers also reject these newly tracked captured lanes.
+- Deferred array-address semantics and phi planning remain the next integration layer; this prerequisite does not enable unproved array-address rewriting. Previous padding batch `6966dcb` passed complete recovery run [46934184794](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934184794). This snapshot batch awaits fresh CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.

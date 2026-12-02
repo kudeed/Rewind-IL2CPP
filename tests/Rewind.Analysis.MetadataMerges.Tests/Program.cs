@@ -436,6 +436,85 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ReferenceSnapshots()
+    {
+        var f = new Fixture(); TypeSig integer = f.P(Il2CppTypeEnum.I4), arrayType = f.Model.Sigs.SzArray(integer);
+        f.Method.ReturnType = integer;
+        f.Method.Parameters = [new ParamDef { Position = 0, Name = "array", Type = arrayType },
+            new ParamDef { Position = 1, Name = "index", Type = integer }];
+        var counter = new FieldDef { Index = 0, Token = 0x04000001, DeclaringType = f.Owner,
+            Name = "Observed", Type = integer, Attrs = 6 | FieldDef.Static, Offset = 0 };
+        f.Owner.Fields = [counter]; f.Model.Fields = [counter];
+        var scene = new Scene(f); var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        Set(scene.Builder, "_cfg", new Cfg(scene.Function));
+        var array = new HArg(0) { Type = arrayType }; var index = new HArg(1) { Type = integer };
+        var original = new HElement { Array = array, Index = index, Type = integer };
+        Node address = scene.Node(scene.Entry, Op.Add, VT.I64, scene.Constant(0), scene.Constant(32));
+        var meanings = (IDictionary)Get(scene.Builder, "_sem"); meanings[address] = Sem("SRef", original, integer);
+        Invoke(scene.Builder, "Materialize", address);
+        object saved = meanings[address]!;
+        var frozen = (HElement)saved.GetType().GetField("Location", All)!.GetValue(saved)!;
+        Check(frozen.Array is HLocal && frozen.Index is HLocal && !ReferenceEquals(frozen, original),
+            "Reference materialization captures array/index values without taking an early element address");
+        Check(ReferenceEquals(original.Array, array) && ReferenceEquals(original.Index, index),
+            "Freezing one address never mutates a shared cached expression");
+        Check(output.Statements.Count == 2 && output.Statements.All(s => s is HAssign { Value: HArg }),
+            "Address snapshot adds only ordinary value copies");
+        Invoke(scene.Builder, "Materialize", address);
+        Check(output.Statements.Count == 2, "Revisiting a captured address is idempotent");
+        output.Statements.Add(new HAssign(array, new HConst(null, arrayType)));
+        output.Statements.Add(new HAssign(index, new HConst(-1, integer)));
+        HField Counter() => new() { Field = counter, DeclaringType = f.Model.Sigs.GenericInst(f.Owner, [f.Own]), Type = integer };
+        output.Statements.Add(new HAssign(Counter(), new HBinary(HBinaryOp.Add, Counter(), new HConst(1, integer)) { Type = integer }));
+        output.Statements.Add(new HReturn(frozen));
+        Type type = f.Emit(scene.Hir).MakeGenericType(typeof(int));
+        MethodInfo read = type.GetMethod("Read")!; FieldInfo observed = type.GetField("Observed")!;
+        Check((int)read.Invoke(null, [new[] { 4, 5, 6 }, 1])! == 5,
+            "CLR uses the original owner/index after both source arguments change");
+        foreach (var (input, expected) in new (int[]?, Type)[] { (null, typeof(NullReferenceException)), ([], typeof(IndexOutOfRangeException)) })
+        {
+            bool threw = false;
+            try { read.Invoke(null, [input, 0]); }
+            catch (TargetInvocationException error) { threw = error.InnerException?.GetType() == expected; }
+            Check(threw, "Original array access retains its exact exception: " + expected.Name);
+        }
+        Check((int)observed.GetValue(null)! == 3, "Null/bounds observations occur after the original intervening effect");
+
+        var g = new Fixture(); var graph = new Scene(g); var body = new HBlock { Id = 0 }; graph.Hir.Blocks.Add(body);
+        Set(graph.Builder, "_cur", body); Set(graph.Builder, "_block", graph.Entry);
+        Set(graph.Builder, "_cfg", new Cfg(graph.Function));
+        var semantics = (IDictionary)Get(graph.Builder, "_sem");
+        var source = new HArg(0) { Type = g.P(Il2CppTypeEnum.I8) };
+        Node load = graph.Node(graph.Entry, Op.Load, VT.I64, graph.Constant(0));
+        Node child = graph.Node(graph.Entry, Op.Add, VT.I64, load, graph.Constant(4));
+        Node sibling = graph.Node(graph.Right, Op.Add, VT.I64, graph.Constant(0), graph.Constant(4));
+        semantics[load] = Sem("SVal", source);
+        semantics[child] = Sem("SVal", source); semantics[sibling] = Sem("SVal", source);
+        var positions = (IDictionary)Get(graph.Builder, "_position"); positions[load] = 0; positions[child] = 1;
+        Invoke(graph.Builder, "Materialize", load);
+        Check(body.Statements is [HAssign { Value: HArg }] &&
+            graph.Bound(load)!.GetType().GetField("Expr", All)!.GetValue(graph.Bound(load)) is HLocal,
+            "A cached native load of argument storage still receives a value snapshot");
+        Check(graph.Bound(child)!.GetType().GetField("Expr", All)!.GetValue(graph.Bound(child)) is HLocal &&
+            ReferenceEquals(graph.Bound(sibling)!.GetType().GetField("Expr", All)!.GetValue(graph.Bound(sibling)), source),
+            "Only true dominated SSA descendants are rebound; independent shared expressions remain intact");
+        Invoke(graph.Builder, "Materialize", load);
+        Check(body.Statements.Count == 1, "Captured scalar values are not read again");
+
+        var bad = new Fixture(); var invalid = new Scene(bad); var invalidBody = new HBlock { Id = 0 }; invalid.Hir.Blocks.Add(invalidBody);
+        Set(invalid.Builder, "_cur", invalidBody); Set(invalid.Builder, "_block", invalid.Entry);
+        Set(invalid.Builder, "_cfg", new Cfg(invalid.Function));
+        Node pending = invalid.Node(invalid.Entry, Op.Add, VT.I64, invalid.Constant(0), invalid.Constant(4));
+        var field = new FieldDef { DeclaringType = bad.Owner, Name = "Array", Type = arrayType, Attrs = 6 };
+        var lateRead = new HField { Object = new HArg(0) { Type = bad.Owner.Sig }, Field = field, Type = arrayType };
+        ((IDictionary)Get(invalid.Builder, "_sem"))[pending] = Sem("SRef",
+            new HElement { Array = lateRead, Index = new HConst(0, integer), Type = integer }, integer);
+        Invoke(invalid.Builder, "Materialize", pending);
+        Check(invalidBody.Statements.Count == 0 && ((IDictionary)Get(invalid.Builder, "_heldProblems")).Contains(pending),
+            "An unsaved memory read cannot be moved to an address snapshot and retains an explicit diagnostic");
+    }
+
     private static void OriginalPadding()
     {
         var f = new Fixture(); TypeSig i4 = f.P(Il2CppTypeEnum.I4), i8 = f.P(Il2CppTypeEnum.I8);
@@ -991,9 +1070,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

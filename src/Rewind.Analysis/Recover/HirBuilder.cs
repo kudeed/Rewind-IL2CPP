@@ -1994,13 +1994,16 @@ public sealed partial class HirBuilder
 
     private void Materialize(Node n)
     {
-        if (_sem.ContainsKey(n)) return;
+        if (_capturedValues.ContainsKey(n) || _capturedReferences.Contains(n)) return;
+        // A peek may have cached an expression without saving its value. Honor the
+        // existing capture decision at the original native definition.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
         bool looked = OnlyMerged(n);
         Sem s;
-        if (looked)
+        if (_sem.TryGetValue(n, out Sem? cached)) s = cached;
+        else if (looked)
         {
             Node? outer = _computing, subject = _peekSubject;
             _peeking++;
@@ -2020,7 +2023,7 @@ public sealed partial class HirBuilder
         else s = Compute(n);
         switch (s)
         {
-            case SVal v when v.Expr is not (HConst or HLocal or HArg):
+            case SVal v when v.Expr is not HConst && (n.Op == Op.Load || v.Expr is not (HLocal or HArg)):
             {
                 HVar t = Temp(v.Type, n.Type);
                 if (_uses.TryGetValue(n, out List<Node>? users) && users.Count == 1) _singleUseTemps.Add(t);
@@ -2029,9 +2032,16 @@ public sealed partial class HirBuilder
                 Emit(assign, n.Addr);
                 RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
-                _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
+                HExpr saved = new HLocal(t) { Type = t.Type };
+                _capturedValues[n] = (v.Expr, saved);
+                RebindCapturedValue(n, v.Expr, saved);
+                _sem[n] = new SVal(saved);
                 break;
             }
+            case SRef reference:
+                if (!SnapshotReferenceAddress(n, reference, looked, out SRef snapshot)) HoldReferenceSnapshotProblem(n);
+                _sem[n] = snapshot;
+                break;
             case SPair p when n.Op == Op.Load:
             {
                 // Read both halves now so later stores cannot change what they mean.
