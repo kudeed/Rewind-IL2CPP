@@ -340,7 +340,7 @@ public sealed partial class MethodPipeline
             DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
-        NormalizeResult normalization = _normalizer.Run(fn);
+        NormalizeResult normalization = _normalizer.RunWithContext(fn, new Normalizer.MethodContext(method, classArgs, methodArgs, abi, bodyInstantiation));
         CheckShape(fn, "normalizing");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CONSTANT_DIVISIONS") == null && ConstantDivisions.Run(fn)) DeadCode.Run(fn);
         if (Environment.GetEnvironmentVariable("REWIND_NO_ARG_TRIM") == null && TrimCallArguments(fn))

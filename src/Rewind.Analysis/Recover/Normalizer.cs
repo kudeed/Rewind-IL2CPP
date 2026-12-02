@@ -39,8 +39,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private IrBuilder _b = null!;
     private readonly Dictionary<Node, Node> _replace = [];
 
-    public NormalizeResult Run(Function fn)
+    public NormalizeResult Run(Function fn) => RunWithContext(fn, null);
+
+    internal NormalizeResult RunWithContext(Function fn, MethodContext? context)
     {
+        _methodContext = context;
         _fn = fn;
         _b = new IrBuilder(fn);
         _result = new NormalizeResult();
@@ -48,6 +51,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
         _slotValues.Clear();
         _lazyTargets.Clear();
+        RememberInterfaceDispatchTypes();
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
@@ -1297,6 +1301,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
                 Node idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
                 idiom.Imm = (long)IdiomKind.InterfaceEntry;
+                idiom.Aux = DispatchInterface(call, iface);
                 idiom.Addr = call.Addr;
 
                 if (TryCollapseRegion(slow, call, result, idiom))
