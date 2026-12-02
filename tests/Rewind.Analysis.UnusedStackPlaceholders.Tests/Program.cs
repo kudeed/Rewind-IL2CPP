@@ -258,7 +258,7 @@ internal static class Program
         Reject("real_constant_value", f => f.Replace(Fixture.Constant(f.Function, 37)));
         Reject("unregistered_runtime_parameter", f => f.Replace(f.Function.NewNode(Op.Param, VT.I64, null)));
         Reject("unknown_own_abi", f => f.OwnAbi.Known = false);
-        Reject("fully_shared_own_abi", f => f.OwnAbi.UsesFullGenericSharing = true);
+        Reject("fully_shared_own_abi", f => f.OwnAbi.UsesFullySharedRuntime = true);
         Reject("different_architecture", f => f.Image.SetArch(CpuArch.X64));
         Reject("different_register_model", f => f.Function.Regs = RegisterModel.Win64);
         Reject("formal_byref", f => f.Parameter = f.Parameter with { Type = f.Model.Sigs.ByRef(f.I8) });
@@ -266,7 +266,9 @@ internal static class Program
         Reject("hidden_context", f => f.Parameter = f.Parameter with { Role = ParamRole.MethodInfo });
         Reject("nonstack_formal", f => f.Parameter = f.Parameter with { Position = 0 });
         Reject("unknown_callee_abi", f => f.CalleeAbi.Known = false);
-        Reject("fully_shared_callee_abi", f => f.CalleeAbi.UsesFullGenericSharing = true);
+        Reject("fully_shared_own_return_buffer", f => f.OwnAbi.UsesFullySharedReturnBuffer = true);
+        Reject("fully_shared_callee_return_buffer", f => f.CalleeAbi.UsesFullySharedReturnBuffer = true);
+        Reject("fully_shared_callee_abi", f => f.CalleeAbi.UsesFullySharedRuntime = true);
         Reject("noncall_native_encoding", f => f.Image.Word(f.Call.Addr, 0xD503201F));
         Reject("different_native_target", f => f.Image.Word(f.Call.Addr, 0x94000401));
         Reject("indirect_call", f => f.Info.Indirect = true);

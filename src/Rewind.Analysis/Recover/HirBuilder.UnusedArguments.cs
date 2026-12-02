@@ -74,7 +74,7 @@ public sealed partial class HirBuilder
     // argument unused, and a real captured value is never changed by this entry check.
     private bool UnboundPrivateStackArgument(Node call, AbiParam parameter, Node value)
     {
-        if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !_abi.Known || _abi.UsesFullGenericSharing ||
+        if (!ReferenceEquals(_fn.Regs, RegisterModel.Arm64) || !_abi.Known || (_abi.UsesFullySharedRuntime || _abi.UsesFullySharedReturnBuffer) ||
             value is not { Op: Op.Param, Dead: false, Block: null, Aux: null, In.Length: 0 } ||
             !value.Type.IsInt() || value.Type.Bytes() is not (1 or 2 or 4 or 8) ||
             value.Type.Bytes() < parameter.Size || value.Imm < Function.StackParamBase + int.MinValue ||
@@ -106,7 +106,7 @@ public sealed partial class HirBuilder
         // unwritten private stack cell) and the exact closed native callee cannot observe it.
         // Keep real values, byrefs, aggregates and contexts. The byte-read/escape proof is unchanged.
         if (_m.Image.Arch != CpuArch.Arm64 || _m.Image.Format != ImageFormat.Elf || !abi.Known ||
-            abi.UsesFullGenericSharing || parameter.Role != ParamRole.Argument || parameter.Pass != PassKind.Integer ||
+            (abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer) || parameter.Role != ParamRole.Argument || parameter.Pass != PassKind.Integer ||
             parameter.Count != 1 || !_fn.Regs.IsStackPosition(parameter.Position) || parameter.Type is not { } type ||
             UnusedStackIntegerWidth(type) != parameter.Size * 8 || parameter.Size is not (1 or 2 or 4 or 8) ||
             value != null && value.Op != Op.Undef && !UnboundPrivateStackArgument(call, parameter, value) ||
