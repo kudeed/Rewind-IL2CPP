@@ -12,7 +12,7 @@ using Rewind.Runtime;
 
 internal enum Shape
 {
-    Captured, CommutedAddress, AlreadyCorrect, CalleeReadsThis, AmbiguousTarget,
+    Captured, CommutedAddress, CrossBlockCapture, CrossBlockStringArgument, AlreadyCorrect, CalleeReadsThis, AmbiguousTarget,
     WrongTransfer, NoGuard, InterveningEffect, AmbiguousField, Protected
 }
 
@@ -69,6 +69,11 @@ internal sealed class ReceiverFixture
         After = Method(3, StateMachine, "After", 0x5000, voidType, true, StateMachine.Sig);
         NullCtor = Method(4, NullException, ".ctor", 0, voidType);
         GapCtor = Method(5, GapException, ".ctor", 0, voidType, false, Model.Sigs.Primitive(Il2CppTypeEnum.String));
+        if (kind == Shape.CrossBlockStringArgument)
+        {
+            Before.ReturnType = Model.Sigs.Primitive(Il2CppTypeEnum.String);
+            Callee.Parameters = [new ParamDef { Position = 0, Type = Before.ReturnType }];
+        }
         StateMachine.Methods = [Caller, Before, After]; Owner.Methods = [Callee];
         NullException.Methods = [NullCtor]; GapException.Methods = [GapCtor];
         Model.Types = [ObjectType, ExceptionType, NullException, GapException, StateMachine, Owner];
@@ -102,11 +107,31 @@ internal sealed class ReceiverFixture
         if (kind == Shape.NoGuard) Link(Guard, Continuation); else Link(Guard, Failure, Continuation);
         if (kind == Shape.InterveningEffect) Managed(Continuation, After, CallSite - 4, Self);
         Call = Managed(Continuation, Callee, CallSite, kind == Shape.AlreadyCorrect ? Snapshot : Stale);
+        if (kind == Shape.CrossBlockStringArgument)
+        {
+            Call.In = [Stale, Stale];
+            ((CallInfo)Call.Aux!).Slots.Add(new ArgSlot(ArgSlotKind.IntReg, 1));
+        }
         Managed(Continuation, After, CallSite + 4, Self);
         Add(Continuation, Op.Return, VT.None);
         var nullCall = Add(Failure, Op.Call, VT.None); nullCall.Addr = Start + 0xC0;
         nullCall.Aux = new CallInfo { Target = ThrowTarget, NoReturn = true };
         Add(Failure, Op.Unreachable, VT.None);
+        if (kind is Shape.CrossBlockCapture or Shape.CrossBlockStringArgument)
+        {
+            var capture = new Block { Id = 0, Start = Start, End = Start + 0x14 };
+            foreach (Block block in Function.Blocks) block.Id++;
+            Function.Blocks.Insert(0, capture);
+            foreach (Node node in Guard.Nodes.Take(3).ToArray())
+            {
+                Guard.Nodes.Remove(node);
+                node.Block = capture;
+                capture.Nodes.Add(node);
+            }
+            Guard.Start = Start + 0x14;
+            Add(capture, Op.Jump, VT.None).Addr = Start + 0x10;
+            Link(capture, Guard);
+        }
         if (kind == Shape.Protected)
         {
             Guard.Scope = 0; Continuation.Scope = 0;
@@ -174,5 +199,5 @@ internal sealed class ReceiverImage : NativeImage
         FunctionTable.Add(new FunctionRange(ReceiverFixture.Target, ReceiverFixture.Target + 20, 0));
     }
     private static uint Branch(ulong at, ulong target) => 0x94000000u | ((uint)((long)target - (long)at) >> 2 & 0x03FFFFFFu);
-    private void Put(ulong at, uint word) => BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)(at - MemoryBase), 4), word);
+    internal void Put(ulong at, uint word) => BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)(at - MemoryBase), 4), word);
 }

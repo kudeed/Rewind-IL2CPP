@@ -14,7 +14,7 @@ public sealed partial class Normalizer
     {
         if (program.Model.Image.Arch != CpuArch.Arm64 ||
             NullGuardValue(condition, side) is not { Op: Op.Load, Type: VT.I64, In.Length: 1 } value ||
-            value.Dead || value.Block != guard || !guard.Nodes.Contains(value) ||
+            value.Dead || value.Block is not { } capturedIn || !capturedIn.Nodes.Contains(value) ||
             !program.Model.MethodsByAddress.TryGetValue(_fn.Address, out var callers) || callers.Count != 1 ||
             callers[0] is not { IsStatic: false, IsGenericDefinition: false } caller ||
             caller.DeclaringType is not { IsValueType: false, IsGenericDefinition: false } source ||
@@ -25,6 +25,19 @@ public sealed partial class Normalizer
             ReferenceEquals(address.In[1], self) ? address.In[0] : null;
         if (offset?.IsConst != true || IrBuilder.SImm(offset) < 2 * program.Model.Image.PointerSize)
             return false;
+
+        // The guard identifies this exact SSA load, including one captured in a
+        // predecessor before intervening calls or writes. Reuse it, never reload
+        // the field. A sibling/unreachable definition cannot identify this object.
+        if (!ReferenceEquals(capturedIn, guard))
+        {
+            if (!_fn.Blocks.Contains(capturedIn) || !ReferenceEquals(condition.Block, guard) ||
+                !guard.Nodes.Contains(condition)) return true;
+            var cfg = new Cfg(_fn);
+            if (!cfg.IsReachable(capturedIn) || !cfg.IsReachable(guard) ||
+                !cfg.IsReachable(continuation) || !cfg.Dominates(capturedIn, guard) ||
+                !cfg.Dominates(guard, continuation)) return true;
+        }
 
         // Do not remove a recognized instance-field guard on a failed proof.
         // Field names, a unique field of the desired type elsewhere, or a

@@ -9,7 +9,7 @@ internal static class Program
     private static int _checks;
     internal static void Check(bool pass, string message)
     { _checks++; if (!pass) throw new InvalidOperationException(message); }
-    internal static bool Restored(Shape shape) => shape is Shape.Captured or Shape.CommutedAddress or Shape.AlreadyCorrect;
+    internal static bool Restored(Shape shape) => shape is Shape.Captured or Shape.CommutedAddress or Shape.CrossBlockCapture or Shape.CrossBlockStringArgument or Shape.AlreadyCorrect;
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--snapshot-only")
@@ -39,6 +39,7 @@ internal static class Program
         if (args.Length != 0) throw new ArgumentException("Expected no arguments, --snapshot-only, --compatibility-only, --transitive-only or --native-evidence <path>");
         ReceiverCompatibilityCases.Run();
         TransitiveReceiverCases.Run();
+        CrossBlockReceiverCases.Run();
         ActualNativeProof.Check();
         int normalized = 0, pipeline = 0, emitted = 0, runtime = 0;
         foreach (Shape shape in Enum.GetValues<Shape>())
@@ -77,7 +78,7 @@ internal static class Program
                 Check(calls[0].This is HOpaque { Text: "unproven_receiver", Remark: false },
                     shape + ": wrong state-machine this cannot reach typed owner call");
             }
-            if (shape is not (Shape.Captured or Shape.CommutedAddress or Shape.AlreadyCorrect or Shape.CalleeReadsThis or Shape.WrongTransfer or Shape.NoGuard)) continue;
+            if (shape is not (Shape.Captured or Shape.CommutedAddress or Shape.CrossBlockCapture or Shape.CrossBlockStringArgument or Shape.AlreadyCorrect or Shape.CalleeReadsThis or Shape.WrongTransfer or Shape.NoGuard)) continue;
             using var il = new EmittedReceiver(fixture, body); emitted++; runtime += il.Run();
         }
         Console.WriteLine($"STATE_MACHINE_RECEIVER_PASS checks={_checks} normalized_shapes={normalized} hir_pipelines={pipeline} emitted_methods={emitted} runtime_cases={runtime}");

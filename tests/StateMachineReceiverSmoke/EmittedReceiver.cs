@@ -27,9 +27,16 @@ internal sealed class EmittedReceiver : IDisposable
         state.Fields.Add(stateField); state.Fields.Add(ownerField);
         var run = new MethodDefinition("Run", Mono.Cecil.MethodAttributes.Public, module.TypeSystem.Void); state.Methods.Add(run);
         var consume = new MethodDefinition("Consume", Mono.Cecil.MethodAttributes.Public, module.TypeSystem.Void); owner.Methods.Add(consume);
-        consume.Body.GetILProcessor().Emit(OpCodes.Call, module.ImportReference(typeof(RuntimeProbe).GetMethod(nameof(RuntimeProbe.Consume))!));
+        bool stringArgument = fixture.Kind == Shape.CrossBlockStringArgument;
+        if (stringArgument)
+        {
+            consume.Parameters.Add(new ParameterDefinition("url", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.String));
+            consume.Body.GetILProcessor().Emit(OpCodes.Ldarg_1);
+        }
+        consume.Body.GetILProcessor().Emit(OpCodes.Call, module.ImportReference(typeof(RuntimeProbe).GetMethod(
+            stringArgument ? nameof(RuntimeProbe.ConsumeString) : nameof(RuntimeProbe.Consume))!));
         consume.Body.GetILProcessor().Emit(OpCodes.Ret);
-        var before = Forward("Before", state, state, true);
+        var before = Forward("Before", state, stringArgument ? module.TypeSystem.String : state, !stringArgument);
         var after = Forward("After", state, module.TypeSystem.Void, false);
         var emitter = new AssemblyEmitter(fixture.Model);
         var types = (Dictionary<TypeDef, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", ReceiverFixture.Private)!.GetValue(emitter)!;
@@ -56,8 +63,34 @@ internal sealed class EmittedReceiver : IDisposable
             Program.Check(!run.Body.Instructions.Any(i => i.Operand is MethodReference m && m.DeclaringType.Name == "__Rewind"),
                 fixture.Kind + ": proven receiver needs no unresolved marker");
             int at = run.Body.Instructions.IndexOf(calls[0]);
-            Program.Check(at > 0 && run.Body.Instructions[at - 1].OpCode.Code is Code.Ldloc or Code.Ldloc_S or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3,
-                fixture.Kind + ": call uses the saved owner local, not ldarg.0 state-machine this");
+            VariableDefinition? LoadedLocal(int index)
+            {
+                if (index < 0) return null;
+                Instruction instruction = run.Body.Instructions[index];
+                return instruction.OpCode.Code switch
+                {
+                    Code.Ldloc or Code.Ldloc_S => (VariableDefinition)instruction.Operand,
+                    Code.Ldloc_0 => run.Body.Variables[0], Code.Ldloc_1 => run.Body.Variables[1],
+                    Code.Ldloc_2 => run.Body.Variables[2], Code.Ldloc_3 => run.Body.Variables[3],
+                    _ => null
+                };
+            }
+            // Cleanup may inline the URL producer after it has only one use.
+            // In that form, ldarg.0/call Before produces the explicit argument
+            // above the previously loaded owner. Both forms keep one evaluation.
+            bool inlineUrl = stringArgument && at >= 3 &&
+                run.Body.Instructions[at - 1].OpCode.Code == Code.Call &&
+                ReferenceEquals(run.Body.Instructions[at - 1].Operand, before) &&
+                run.Body.Instructions[at - 2].OpCode.Code == Code.Ldarg_0;
+            int receiverAt = at - (stringArgument ? inlineUrl ? 3 : 2 : 1);
+            Program.Check(LoadedLocal(receiverAt)?.VariableType.FullName == owner.FullName,
+                fixture.Kind + ": call uses the saved owner local, not ldarg.0 state-machine this; IL=" +
+                string.Join(" | ", run.Body.Instructions));
+            if (stringArgument)
+                Program.Check((inlineUrl ? before.ReturnType.MetadataType : LoadedLocal(at - 1)?.VariableType.MetadataType) == MetadataType.String &&
+                    !run.Body.Instructions.Any(i => i.OpCode.Code == Code.Castclass),
+                    "URL remains its own typed string argument without receiver casts; IL=" +
+                    string.Join(" | ", run.Body.Instructions));
         }
         else
             Program.Check(run.Body.Instructions.Any(i => i.OpCode.Code == Code.Ldstr && ((string)i.Operand).Contains("__unproven_receiver(", StringComparison.Ordinal)),
@@ -72,7 +105,8 @@ internal sealed class EmittedReceiver : IDisposable
             var method = new MethodDefinition(methodName, Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static, result);
             method.Parameters.Add(new ParameterDefinition("state", Mono.Cecil.ParameterAttributes.None, state)); declaring.Methods.Add(method);
             ILProcessor il = method.Body.GetILProcessor(); il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Call, module.ImportReference(typeof(RuntimeProbe).GetMethod(methodName)!));
+            string probeName = stringArgument && methodName == "Before" ? nameof(RuntimeProbe.BeforeString) : methodName;
+            il.Emit(OpCodes.Call, module.ImportReference(typeof(RuntimeProbe).GetMethod(probeName)!));
             if (cast) il.Emit(OpCodes.Castclass, state);
             il.Emit(OpCodes.Ret); return method;
         }
@@ -81,25 +115,29 @@ internal sealed class EmittedReceiver : IDisposable
     internal int Run()
     {
         int count = 0;
+        foreach (bool nullUrl in _fixture.Kind == Shape.CrossBlockStringArgument ? new[] { false, true } : new[] { false })
+        {
         foreach (bool initiallyNull in new[] { false, true })
         foreach (string mutation in new[] { "keep", "clear", "replace" })
         {
-            Execute(initiallyNull, mutation, null, null); count++;
+            Execute(initiallyNull, mutation, null, null, nullUrl); count++;
         }
         foreach (bool initiallyNull in new[] { false, true })
         {
-            Execute(initiallyNull, "replace", new InvalidOperationException("prefix failed"), null); count++;
+            Execute(initiallyNull, "replace", new InvalidOperationException("prefix failed"), null, nullUrl); count++;
         }
         if (Program.Restored(_fixture.Kind))
         {
-            Execute(false, "clear", null, new InvalidOperationException("callee failed")); count++;
+            Execute(false, "clear", null, new InvalidOperationException("callee failed"), nullUrl); count++;
+        }
         }
         return count;
     }
 
-    private void Execute(bool initiallyNull, string mutation, Exception? beforeFailure, Exception? calleeFailure)
+    private void Execute(bool initiallyNull, string mutation, Exception? beforeFailure, Exception? calleeFailure, bool nullUrl)
     {
         RuntimeProbe.Reset(); RuntimeProbe.Mutation = mutation;
+        RuntimeProbe.Url = nullUrl ? null : "fixture://original-url";
         RuntimeProbe.BeforeFailure = beforeFailure; RuntimeProbe.CalleeFailure = calleeFailure;
         object instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(_runtimeState);
         object original = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(_runtimeOwner);
@@ -138,6 +176,9 @@ internal sealed class EmittedReceiver : IDisposable
             expectedTrace = "before:-1|callee|after:-1";
         }
         Program.Check(string.Join('|', RuntimeProbe.Trace) == expectedTrace, _fixture.Kind + ": ordered effects exactly once");
+        if (_fixture.Kind == Shape.CrossBlockStringArgument && expectedTrace.Contains("callee", StringComparison.Ordinal))
+            Program.Check(RuntimeProbe.ObservedUrl == RuntimeProbe.Url, "explicit URL argument retains its own value, including null");
+
         Program.Check((int)_state.GetValue(instance)! == -1, _fixture.Kind + ": state write precedes guard and every exception");
         RuntimeProbe.Reset();
     }
@@ -150,7 +191,8 @@ public static class RuntimeProbe
     public static string Mutation = "keep";
     public static object? Replacement;
     public static Exception? BeforeFailure, CalleeFailure;
-    public static void Reset() { Trace.Clear(); Mutation = "keep"; Replacement = null; BeforeFailure = CalleeFailure = null; }
+    public static string? Url, ObservedUrl;
+    public static void Reset() { Trace.Clear(); Mutation = "keep"; Replacement = null; BeforeFailure = CalleeFailure = null; Url = ObservedUrl = null; }
     public static object Before(object state)
     {
         Trace.Add("before:" + state.GetType().GetField("State")!.GetValue(state));
@@ -160,6 +202,8 @@ public static class RuntimeProbe
         if (Mutation == "replace") field.SetValue(state, Replacement);
         return state;
     }
+    public static string? BeforeString(object state) { Before(state); return Url; }
+    public static void ConsumeString(string? url) { ObservedUrl = url; Consume(); }
     // Deliberately does not inspect this, matching the receiver-independent native contract.
     public static void Consume() { Trace.Add("callee"); if (CalleeFailure != null) throw CalleeFailure; }
     public static void After(object state) => Trace.Add("after:" + state.GetType().GetField("State")!.GetValue(state));
