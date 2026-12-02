@@ -52,6 +52,7 @@ jobs:
           python3 tests/Rewind.Analysis.BurstAllocators.Tests/heap_oracle.py "$native"
           python3 tests/Rewind.Analysis.BurstAllocators.Tests/debug_oracle.py "$native"
           python3 tests/Rewind.Analysis.BurstAllocators.Tests/manager_copy_oracle.py "$native"
+          python3 tests/Rewind.Analysis.BurstAllocators.Tests/bucket_oracle.py "$native"
       - name: Compare ARM64 recovery with CPU oracle
         shell: bash
         run: |

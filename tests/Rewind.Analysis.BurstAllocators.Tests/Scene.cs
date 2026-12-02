@@ -103,7 +103,7 @@ internal sealed class Scene
             b.Name,b.Address,Words=Enumerable.Range(0,b.Template.Shape.Words.Length).Select(i=>Image.U32((ulong)(b.Address+i*4))).ToArray()});
         var data=Bodies.SelectMany(body=>body.Template.Literals.Select((literal,index)=>new{
             Address=LiteralAddress(body,index),Bytes=Convert.ToHexString(Bytes.AsSpan(LiteralAddress(body,index),Math.Max(1,literal.Width)))}));
-        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Data=data.Concat(new[]{new{Address=0x27000,Bytes=Convert.ToHexString(Bytes.AsSpan(0x27000,24))}}),Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail"),
+        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Data=data.Concat(new[]{new{Address=0x27000,Bytes=Convert.ToHexString(Bytes.AsSpan(0x27000,24))},new{Address=DualFixture.Queue,Bytes=Convert.ToHexString(Bytes.AsSpan(DualFixture.Queue,16))}}),Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail"),
             Malloc=Address("malloc"),Memset=Address("memset"),Free=Address("free"),ThreadSelf=Address("pthread_self"),Realloc=Address("realloc"),Memmove=Address("memmove"),
             HeapManager=LiteralAddress(ByName["UnityHeapInitialize"],0)}));
     }
