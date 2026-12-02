@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `d46e6b5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `69db86e`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46964548152](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548152),
-exact commit `d46e6b569b1f8fc5613af1e9b47b81bede5c940a`, completed successfully.
+Recovery run [46966005353](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005353),
+exact commit `69db86e4c6e97dec29baf68af6e6f9563e3097d7`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume and 78 native-managed-exception assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception and 1,376 Burst-request-identity assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,38 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Burst request identity foundation
+
+Ported PAP's `BurstAotBindings.RequestIdentity` in `69db86e`. Request identity uses
+assembly-qualified declaring and parameter types, the native nested-type separator,
+ordered parameters and the native assembly formatter's culture/token/flag conventions.
+It deliberately excludes return types and parameter names, unlike the human-readable
+long export label. Only the recognized 192-to-16,384-byte SpookyHash V2 long path is
+admitted. Generic or ambiguous identities, unsupported signature shapes, malformed
+names and unsupported lengths remain rejected. Main adds a bounded visited set for
+declaring types so malformed cyclic metadata cannot loop during name construction.
+
+The hash regression uses Bob Jenkins' public-domain C++ reference independently of
+the production C# algorithm. Original sources are available at
+[SpookyV2.cpp](https://burtleburtle.net/bob/c/SpookyV2.cpp) and
+[SpookyV2.h](https://burtleburtle.net/bob/c/SpookyV2.h). The direct download was denied
+by the local network policy; the vendored copy comes from the pinned
+[DomainTools/spooky revision](https://github.com/DomainTools/spooky/tree/a8c2a770163b8b644b02d5e993a3182601ad1e22),
+with download SHA-256 identities and whitespace-only normalization recorded in
+`tests/Fixtures/SpookyHashV2/SOURCE.txt`. CI compiles this fixed copy rather than
+downloading a moving reference. Cases cover all tail positions, block boundaries,
+maximum size, UTF-8 bytes and a complete assembly-qualified request signature.
+Recovery run [46966005353](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005353)
+passed all 1,342 independent hash comparisons and 1,376 request-identity assertions,
+as well as all existing recovery, CPU-oracle and CLR suites, with zero compiler warnings.
+Release run [46966005043](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46966005043)
+completed successfully for the same commit, including its Windows and Linux jobs.
+
+This supplies the request-key computation used by Burst registration; it does not
+select a registration by itself. The native formatting, request-routing, object-domain,
+allocator and TLS protocols still need integration before the full binding proof can
+use it to authorize a target.
 
 ## Managed exception bridge protocol foundation
 
