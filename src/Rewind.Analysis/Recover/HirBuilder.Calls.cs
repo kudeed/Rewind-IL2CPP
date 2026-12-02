@@ -472,6 +472,9 @@ public sealed partial class HirBuilder
         Sem s = Eval(pointer);
         switch (s)
         {
+            case SArrayAddress address:
+                return DeferredArrayPlace(address, -1) is PLocation located &&
+                    (expected == null || located.Type.Key == expected.Key) ? located.Location : null;
             case SRef r:
                 return AtStart(r.Location, r.Type, expected);
             case SRuntimeBuffer buffer when expected?.Key == buffer.Type.Key:

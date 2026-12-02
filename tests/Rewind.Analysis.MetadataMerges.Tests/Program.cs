@@ -436,6 +436,97 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ArrayAddresses()
+    {
+        var f = new Fixture(); TypeSig integer = f.P(Il2CppTypeEnum.I4), wide = f.P(Il2CppTypeEnum.I8);
+        SzArraySig arrayType = f.Model.Sigs.SzArray(integer);
+        f.Method.ReturnType = integer;
+        f.Method.Parameters = [new ParamDef { Position = 0, Name = "first", Type = arrayType },
+            new ParamDef { Position = 1, Name = "second", Type = arrayType },
+            new ParamDef { Position = 2, Name = "index", Type = wide },
+            new ParamDef { Position = 3, Name = "way", Type = f.P(Il2CppTypeEnum.Boolean) }];
+        var s = new Scene(f); var meanings = (IDictionary)Get(s.Builder, "_sem");
+        Node a = s.Root(Sem("SVal", new HArg(0) { Type = arrayType }));
+        Node b = s.Root(Sem("SVal", new HArg(1) { Type = arrayType }));
+        Node index = s.Root(Sem("SVal", new HArg(2) { Type = wide }));
+        Node scaled = s.Node(s.Entry, Op.Mul, VT.I64, index, s.Constant(4));
+        Node partial = s.Node(s.Left, Op.Add, VT.I64, a, scaled);
+        Node left = s.Node(s.Left, Op.Add, VT.I64, partial, s.Constant(32));
+        Node right = s.Node(s.Right, Op.Add, VT.I64, b, s.Constant(36));
+        Node phi = s.Phi(left, right);
+        s.Node(s.Entry, Op.Branch, VT.None, s.Constant(1, VT.I1));
+        s.Node(s.Left, Op.Jump, VT.None); s.Node(s.Right, Op.Jump, VT.None);
+        Set(s.Builder, "_cfg", new Cfg(s.Function));
+        var entry = new HBlock { Id = 0 }; var l = new HBlock { Id = 1 }; var r = new HBlock { Id = 2 }; var join = new HBlock { Id = 3 };
+        s.Hir.Blocks.AddRange([entry, l, r, join]);
+        Set(s.Builder, "_cur", l); Set(s.Builder, "_block", s.Left);
+        object initial = s.Meaning(partial);
+        Check(initial.GetType().Name == "SArrayAddress" && l.Statements.Count == 0,
+            "Array arithmetic before its header displacement does not form a managed element address");
+        object leftMeaning = s.Meaning(left), rightMeaning = s.Meaning(right);
+        Check(leftMeaning.GetType().Name == "SArrayAddress" && rightMeaning.GetType().Name == "SArrayAddress",
+            "Both array addresses retain an ordinary owner and native index");
+        s.Declare();
+        ((HashSet<Node>)Get(s.Builder, "_phiRead")).Add(phi);
+        Invoke(s.Builder, "RememberArrayAddressInput", phi, 0, leftMeaning);
+        Invoke(s.Builder, "RememberArrayAddressInput", phi, 1, rightMeaning);
+        Invoke(s.Builder, "RefineArrayAddressPhis");
+        PropertyInfo plansProperty = typeof(HirBuilder).GetProperty("ArrayAddressPhis", All)!;
+        object plans = plansProperty.GetValue(s.Builder)!;
+        Check(((IDictionary)plans).Contains(phi), "A complete grounded diamond learns its array address plan");
+        typeof(HirBuilder).GetProperty("KnownArrayAddressPhis", All)!.SetValue(s.Builder, plans);
+        s.Declare();
+        Check(s.Bound(phi)!.GetType().Name == "SArrayAddress", "The planned phi has separate array and index locals");
+        var leftCopies = (List<HAssign>)Invoke(s.Builder, "PhiCopies", s.Left, s.Join)!;
+        var rightCopies = (List<HAssign>)Invoke(s.Builder, "PhiCopies", s.Right, s.Join)!;
+        Check(leftCopies.Count == 2 && rightCopies.Count == 2 &&
+            leftCopies.Concat(rightCopies).All(copy => copy.Value is not HAddressOf and not HElement),
+            "Phi edges copy ordinary values without introducing array checks");
+        // The plan keeps the offset modulo the element size; each incoming copy carries whole elements.
+        object location = Invoke(s.Builder, "ResolvePlace", phi, 4)!;
+        Check(location.GetType().Name == "PLocation", "Actual consumption resolves the selected array element");
+        HExpr read = (HExpr)location.GetType().GetProperty("Location")!.GetValue(location)!;
+        entry.Statements.Add(new HBranch(new HArg(3) { Type = f.P(Il2CppTypeEnum.Boolean) }, l, r));
+        l.Statements.AddRange(leftCopies); l.Statements.Add(new HJump(join));
+        r.Statements.AddRange(rightCopies); r.Statements.Add(new HJump(join));
+        join.Statements.Add(new HReturn(read));
+        Type emitted = f.Emit(s.Hir).MakeGenericType(typeof(int)); MethodInfo method = emitted.GetMethod("Read")!;
+        Check((int)method.Invoke(null, [new[] { 10, 20, 30 }, new[] { 40, 50 }, 2L, true])! == 30,
+            "CLR executes the selected dynamic array index");
+        Check((int)method.Invoke(null, [null, new[] { 40, 50 }, long.MaxValue, false])! == 50,
+            "An unselected null array and extreme index are not evaluated");
+        foreach (long invalid in new[] { -1L, 3L, 1L << 32 })
+        {
+            bool threw = false;
+            try { method.Invoke(null, [new[] { 10, 20, 30 }, new[] { 40, 50 }, invalid, true]); }
+            catch (TargetInvocationException error) { threw = error.InnerException is IndexOutOfRangeException; }
+            Check(threw, "Array consumption retains the full native index and bounds failure: " + invalid);
+        }
+        Node sameOwner = s.Node(s.Left, Op.Sub, VT.I64, left, partial);
+        Check(s.Meaning(sameOwner).GetType().Name == "SVal", "Same parameter owner cancels in native byte subtraction");
+        Node differentOwner = s.Node(s.Left, Op.Sub, VT.I64, left, right);
+        Check(Invoke(s.Builder, "ArrayAddressArithmetic", differentOwner) == null,
+            "Distinct array owners cannot be canceled");
+
+        // Mutated, incomplete, ungrounded and inconsistent plans never become proof.
+        foreach (string bad in new[] { "missing", "misaligned", "dead", "width", "arity", "self-cycle" })
+        {
+            var g = new Scene(f); Set(g.Builder, "_cfg", new Cfg(g.Function));
+            Node x = g.Node(g.Left, Op.Param, VT.I64), y = g.Node(g.Right, Op.Param, VT.I64);
+            Node merged = g.Phi(x, y); ((HashSet<Node>)Get(g.Builder, "_phiRead")).Add(merged);
+            Invoke(g.Builder, "RememberArrayAddressInput", merged, 0, leftMeaning);
+            if (bad != "missing") Invoke(g.Builder, "RememberArrayAddressInput", merged, 1,
+                bad == "misaligned" ? Sem("SArrayAddress", new HArg(1) { Type = arrayType }, arrayType,
+                    new HConst(0L, wide), 33L, y, y) : rightMeaning);
+            if (bad == "dead") merged.Dead = true;
+            if (bad == "width") x.Type = VT.I32;
+            if (bad == "arity") merged.In = [x];
+            if (bad == "self-cycle") merged.In = [merged, merged];
+            Invoke(g.Builder, "RefineArrayAddressPhis");
+            Check(((IDictionary)plansProperty.GetValue(g.Builder)!).Count == 0, "Invalid array phi rejected: " + bad);
+        }
+    }
+
     private static void ReferenceSnapshots()
     {
         var f = new Fixture(); TypeSig integer = f.P(Il2CppTypeEnum.I4), arrayType = f.Model.Sigs.SzArray(integer);
@@ -1070,9 +1161,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

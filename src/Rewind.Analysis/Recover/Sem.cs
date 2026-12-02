@@ -23,6 +23,17 @@ internal sealed class SRef(HExpr location, TypeSig type) : Sem
     public TypeSig Type = type;
 }
 
+/// <summary>Array owner and native element displacement; checks occur only when the address is used.</summary>
+internal sealed class SArrayAddress(HExpr array, SzArraySig arrayType, HExpr index, long offset,
+    Node? ownerNode = null, Node? ownerIdentity = null) : Sem
+{
+    public HExpr Array = array, Index = index;
+    public SzArraySig ArrayType = arrayType;
+    public long Offset = offset;
+    public Node? OwnerNode = ownerNode;
+    public Node? OwnerIdentity = ownerIdentity ?? ownerNode;
+}
+
 /// <summary>Il2CppClass* of a statically known type (from a metadata slot).</summary>
 internal sealed class SKlass(TypeSig type) : Sem
 {

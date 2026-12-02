@@ -301,6 +301,7 @@ public sealed partial class HirBuilder
     {
         if (RuntimeBufferAllocation(n) is { } buffer) return buffer;
         if (RuntimeAllocationExtent(n) is { } extent) return extent;
+        if (ArrayAddressArithmetic(n) is { } address) return address;
         HBinaryOp op = n.Op switch
         {
             Op.Add => HBinaryOp.Add,
@@ -694,6 +695,7 @@ public sealed partial class HirBuilder
 
     private Sem CompareSem(Node n)
     {
+        if (ArrayAddressComparison(n) is { } address) return address;
         HCompareOp op = n.Op switch
         {
             Op.CmpEq => HCompareOp.Eq,
@@ -1862,12 +1864,16 @@ public sealed partial class HirBuilder
 
         switch (a.BaseSem)
         {
+            case SArrayAddress:
+                return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
+                    : new PUnknown("array address has no exact element displacement");
             case SVal v:
                 return ValuePlace(a, v, size);
             case SNewObject o:
                 return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size);
             case SRef r:
             {
+                if (RuntimeArrayReferencePlace(r, a, size) is { } runtime) return runtime;
                 if (a.Index != null)
                     return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
                         : new PUnknown("indexed access through a reference");
@@ -1978,57 +1984,9 @@ public sealed partial class HirBuilder
 
         switch (type)
         {
-            case SzArraySig array:
-            {
-                if (a.Index == null && a.Offset == 0) return new PObjKlass(a.Base!);
-                int lengthOffset = _header + _ptr;      // { klass, monitor, bounds, max_length, elements... }
-                int dataOffset = lengthOffset + _ptr;
-                if (a.Index == null && a.Offset == lengthOffset) return new PArrayLength(e);
-                // Full sharing indexes an array with its runtime element stride. The stride must
-                // come from this exact array's class and describe this exact element type.
-                if (size < 0 && a.Offset == dataOffset && a.Scale == 1 && a.Index is { Op: Op.Mul } product)
-                {
-                    Node? scaledIndex = null;
-                    for (int side = 0; side < 2; side++)
-                        if (RuntimeSize(product.In[side]) is { Array: { } of } stride &&
-                            ReferenceEquals(of, a.Base) && stride.Type.Key == array.ElementType.Key)
-                            scaledIndex = product.In[1 - side];
-                    if (scaledIndex != null)
-                        return new PLocation(new HElement { Array = e, Index = IntValue(scaledIndex), Type = array.ElementType }, array.ElementType);
-                }
-                var (elementSize, _, known) = _p.Layouts.SizeOf(array.ElementType);
-                if (!known || elementSize <= 0) return new PUnknown("array element size unknown");
-                if (a.Index == null && a.Offset < dataOffset) return new PInternal("array header");
-                long rel = a.Offset - dataOffset;
-                HExpr index;
-                long inside;
-                if (a.Index != null)
-                {
-                    HExpr? scaled = null;
-                    if (a.Scale != elementSize && (NoScaledIndexes || (scaled = ScaledIndex(a.Index, a.Scale, elementSize)) == null))
-                        return new PUnknown($"array index scale {a.Scale} does not match element size {elementSize}");
-                    // "array[i - 1]" has a displacement below the first element: round toward the element it is in.
-                    long whole = Math.DivRem(rel, elementSize, out inside);
-                    if (inside < 0)
-                    {
-                        inside += elementSize;
-                        whole--;
-                    }
-                    index = scaled == null ? IndexValue(a.Index, whole)
-                        : whole == 0 ? scaled
-                        : new HBinary(HBinaryOp.Add, scaled, new HConst((int)whole, _int)) { Type = _int };
-                }
-                else
-                {
-                    index = new HConst((int)(rel / elementSize), _int);
-                    inside = rel % elementSize;
-                }
-                var element = new HElement { Array = e, Index = index, Type = array.ElementType };
-                bool isStruct = array.ElementType.Definition is { IsValueType: true, IsEnum: false } && array.ElementType is not PrimitiveSig;
-                if (inside == 0 && (!isStruct || size < 0 || size == elementSize)) return new PLocation(element, array.ElementType);
-                if (isStruct) return FieldPlace(element, array.ElementType, (int)inside, size);
-                return new PUnknown("partial array element access");
-            }
+            case SzArraySig:
+                return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
+                    : new PUnknown("array address has no exact element displacement");
             case PointerSig pointer:
             {
                 if (PointerAggregateScalar(e, pointer, a, size) is { } scalar) return scalar;
@@ -2514,6 +2472,8 @@ public sealed partial class HirBuilder
     /// <summary>The value of a node as something assignable to a location of the given type.</summary>
     private HExpr ValueFor(Node n, TypeSig target)
     {
+        if (target is ByRefSig byRef && Eval(n) is SArrayAddress && LocationOf(n, byRef.ElementType) is { } location)
+            return new HAddressOf(location) { Type = target };
         // Skip widening that only filled a register: the store or call narrows again.
         int bits = BitsOf(target);
         // What takes 32 bits or fewer of a slot made of two halves takes the low half; the high half - what the
@@ -2791,6 +2751,7 @@ public sealed partial class HirBuilder
     private Sem AddSem(Node n)
     {
         AddressParts a = Decompose(n);
+        if (DeferredArrayAddress(a) is { } address) return address;
         if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
         if (a.Base != null && a.Scale >= 0)
         {

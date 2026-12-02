@@ -174,8 +174,14 @@ public sealed partial class HirBuilder
             !_cfg.IsReachable(block) || !_phiVar.TryGetValue(node, out HVar? variable) ||
             variable.AddressTaken || Held(node) ||
             !_phiOfVar.TryGetValue(variable, out Node? owner) || !ReferenceEquals(owner, node) ||
-            !_sem.TryGetValue(node, out Sem? meaning) || meaning is not SVal { Expr: HLocal local }) return false;
-        return ReferenceEquals(local.Variable, variable) && ReferenceEquals(local.Type, variable.Type);
+            !_sem.TryGetValue(node, out Sem? meaning)) return false;
+        if (meaning is SVal { Expr: HLocal local })
+            return ReferenceEquals(local.Variable, variable) && ReferenceEquals(local.Type, variable.Type);
+        return meaning is SArrayAddress { Array: HLocal array, Index: HLocal index } &&
+            ReferenceEquals(index.Variable, variable) && ReferenceEquals(index.Type, variable.Type) &&
+            _arrayPhiOwners.TryGetValue(node, out HVar? arrayVariable) && !arrayVariable.AddressTaken &&
+            ReferenceEquals(array.Variable, arrayVariable) && ReferenceEquals(array.Type, arrayVariable.Type) &&
+            _phiOfVar.TryGetValue(arrayVariable, out Node? arrayOwner) && ReferenceEquals(arrayOwner, node);
     }
 
     private bool? DependsOnReference(Node use, Node definition)
@@ -204,6 +210,7 @@ public sealed partial class HirBuilder
         switch (meaning)
         {
             case SVal value: Check(value.Expr); break;
+            case SArrayAddress address: Check(address.Array); Check(address.Index); break;
             case SRef reference: Check(reference.Location); break;
             case SHalf half: Check(half.Whole); Check(half.Part); break;
             case SPair pair: Check(pair.Low); Check(pair.High); break;
@@ -218,6 +225,8 @@ public sealed partial class HirBuilder
         return meaning switch
         {
             SVal value => new SVal(Copy(value.Expr)),
+            SArrayAddress address => new SArrayAddress(Copy(address.Array), address.ArrayType,
+                Copy(address.Index), address.Offset, address.OwnerNode, address.OwnerIdentity),
             SRef reference => new SRef(Copy(reference.Location), reference.Type),
             SHalf half => new SHalf(Copy(half.Whole), half.High, half.Part == null ? null : Copy(half.Part)),
             SPair pair => new SPair(Copy(pair.Low), Copy(pair.High)),

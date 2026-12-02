@@ -92,6 +92,8 @@ public sealed partial class HirBuilder
         if (address.Dead || address.Type.Bytes() != _ptr || !RuntimeSizeType(type)) return null;
         switch (Eval(address))
         {
+            case SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation location && location.Type.Key == type.Key:
+                return location.Location;
             case SRef reference when reference.Type.Key == type.Key && reference.Location.Type?.Key == type.Key:
                 return reference.Location;
             case SVal { Type: ByRefSig byRef } value when byRef.ElementType.Key == type.Key:

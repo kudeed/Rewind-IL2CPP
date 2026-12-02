@@ -85,6 +85,13 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
 - Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
 
+## Deferred array address integration candidate
+
+- PAP `5df6b41`: retain array owner, native-width index and byte displacement as semantic values until a real memory or by-reference use. Copy ordinary owner/index values across phi edges; rebuild with learned plans and diagnose unsettled plans. Preserve snapshot rebinding and current-iteration ownership for the new representation.
+- Require live, reachable, exact-width, grounded phi graphs and complete incoming alignment. Native subtraction/equality cancels only the same parameter owner. Runtime-sized products require the exact element type and a bounded index; a captured product is divided as captured, never reconstructed from a mutable old index.
+- Keep main's stricter explicit non-null proof for array class metadata. Length-based null observations remain outstanding. Remove the former unchecked runtime-product cancellation from direct array access.
+- Add CLR diamond execution, unselected-null and full-width bounds tests, plus incomplete, misaligned, dead, wrong-width, wrong-arity and ungrounded merge rejection. This batch awaits CI; reference-loop commit `fc455c2` passed recovery run [46934892208](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934892208).
+
 ## Reference snapshot loop regressions
 
 - Port PAP's actual HIR materialization regressions to main's one-argument entry and project references. Validate the current phi ownership barrier, dominated load rebinding, independent dependency routes, native instruction order, and thirteen invalid ownership variants without weakening assertions.
