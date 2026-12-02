@@ -368,6 +368,60 @@ internal static class Program
         Check(Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address) == null, "Dead arithmetic cannot prove a field address");
     }
 
+    private delegate bool StaticFieldMatch(ReadOnlySpan<byte> body, int staticFields);
+
+    private static void RuntimeStaticFields()
+    {
+        var match = typeof(Rewind.Analysis.Runtime.Arm64RuntimeFields).GetMethod("StaticFieldAddress", All)!
+            .CreateDelegate<StaticFieldMatch>();
+        const int staticOffset = 0xc0;
+        uint[] words = [0xf9400801, 0xb9801802, 0xf9406021, 0x8b020020, 0xd65f03c0];
+        byte[] Bytes(uint[] instructions)
+        {
+            var bytes = new byte[instructions.Length * 4];
+            for (int i = 0; i < instructions.Length; i++)
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * 4), instructions[i]);
+            return bytes;
+        }
+        Check(match(Bytes(words), staticOffset), "Exact parent/offset/static-fields leaf");
+        var swapped = words.ToArray(); swapped[3] = 0x8b010040;
+        Check(match(Bytes(swapped), staticOffset), "Commuted address sum preserves the leaf contract");
+        foreach (var (index, word) in new (int, uint)[]
+        {
+            (0, 0xf9400401), // wrong parent offset
+            (0, 0xf9400800), // overwrite descriptor before offset read
+            (1, 0xb9401802), // zero-extended offset
+            (1, 0xb9801801), // overwrite parent before static fields read
+            (2, 0xf9406421), // wrong static-fields offset
+            (2, 0xf9406022), // overwrite signed field offset
+            (3, 0x8b020420), // shifted address sum
+            (3, 0x8b030020), // extra incoming register
+            (4, 0xd65f0000), // non-LR return
+            (2, 0xc8dffc21), // acquire load
+            (2, 0xf9006021), // store instead of load
+        })
+        {
+            var changed = words.ToArray(); changed[index] = word;
+            Check(!match(Bytes(changed), staticOffset), "Changed native leaf must be rejected");
+        }
+        Check(!match(Bytes(words)[..16], staticOffset) && !match(Bytes(words), -1), "Truncated body or invalid layout rejected");
+        var f = new Fixture(); var scene = new Scene(f);
+        TypeSig closed = f.Model.Sigs.GenericInst(f.Owner, [f.P(Il2CppTypeEnum.R8)]);
+        var field = new FieldDef { DeclaringType = f.Owner, Type = f.Own, Attrs = FieldDef.Static, Offset = 0 };
+        Node descriptor = scene.Root(Sem("SFieldInfo", field, closed));
+        HField? Resolve() => Invoke(scene.Builder, "RuntimeStaticField", descriptor) as HField;
+        Check(Resolve() is { Object: null, Type: PrimitiveSig { Element: Il2CppTypeEnum.R8 } },
+            "Static field address preserves the inflated field type");
+        field.Attrs |= FieldDef.Literal;
+        Check(Resolve() == null, "Literal has no mutable static location");
+        field.Attrs = FieldDef.Static; field.Offset = -1;
+        Check(Resolve() == null, "Thread-static location requires its own ABI");
+        field.Offset = 0; field.Attrs = 0;
+        Check(Resolve() == null, "Instance field is not a static location");
+        field.Attrs = FieldDef.Static; field.DeclaringType = new TypeDef();
+        Check(Resolve() == null, "Descriptor owner must match field definition");
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -375,9 +429,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

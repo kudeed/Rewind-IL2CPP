@@ -3048,6 +3048,18 @@ public sealed partial class HirBuilder
                 if (result != null) _sem[result] = new SFrame(boxAt);
                 return;
             }
+            case HelperKind.GetStaticFieldDataPointer:
+            {
+                if (a0 == null || RuntimeStaticField(a0) is not { Type: { } fieldType } field) break;
+                if (tail)
+                {
+                    TypeSig pointer = _m.Sigs.Pointer(fieldType);
+                    FinishCall(call, new HAddressOf(field) { Type = pointer }, ReturnKind.Integer, pointer, tail: true);
+                    return;
+                }
+                if (result != null) _sem[result] = new SRef(field, fieldType);
+                return;
+            }
             case HelperKind.GetInstanceFieldDataPointer:
             {
                 if (helper.MetadataFieldCallerProof)

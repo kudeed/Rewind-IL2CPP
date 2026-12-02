@@ -48,6 +48,8 @@ public static class HelperShapes
             if (!NoArm64Exceptions && Arm64ArrayMismatchFactoryShape.Add(model.Image, context.IsManaged, helpers,
                     context.FunctionStarts) is > 0 and var exceptionFactories)
                 found.Add($"{exceptionFactories} complete null-message exception factories with caller proof");
+            if (Arm64RuntimeFields.Identify(model, context, helpers) is > 0 and var staticFieldAddresses)
+                found.Add($"{staticFieldAddresses} complete static field address leaves");
             if (Arm64MetadataFieldHelperShape.Add(model.Image, context.IsManaged, helpers,
                     context.FunctionStarts) is > 0 and var metadataFields)
                 found.Add($"{metadataFields} complete metadata field helpers with caller proof");

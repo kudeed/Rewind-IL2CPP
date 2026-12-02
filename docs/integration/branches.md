@@ -172,6 +172,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Validate explicit registration identity, address, method, generic arity and absence of nested/cyclic body references. Invalid explicit provenance reports an error instead of searching for a replacement. Select full-sharing placeholders by the two exact official type names, not a name prefix.
 - Add the existing fully shared ABI fixture to CI and extend it with same-address ordinary/shared selection and invalid provenance cases. This retains main's currently supported runtime/return-buffer conventions; PAP's broader direct-T, aggregate, stack-argument and generic-memory ABI consumers still require integration. No local .NET execution.
 
+## Static runtime field address integration candidate
+
+- PAP: identify the complete five-instruction ARM64 FieldInfo parent/offset/static-fields leaf and named static-field-address helper. Keep main's helper kinds and metadata caller contracts; attach exact physical register clobbers to shape-proved leaves.
+- Recover ordinary and tail address results only from a typed static field descriptor with matching, nameable owner/field type and complete generic arguments. Literal, thread-static, instance and negative-offset fields remain unsupported by this contract; buffer-write overloads are still separate outstanding work.
+- Extend metadata CI coverage with exact/commuted leaf shapes, altered offsets, register overlap, zero extension, shifts, acquire/store instructions, return/bounds checks and inflated static-field location boundaries. No local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
