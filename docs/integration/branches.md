@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `23103c7`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `91fe749`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46947826703](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46947826703),
-exact commit `23103c7a191bece794442c7c356f2b3dd490d944`, completed successfully.
+Recovery job for run [46950691088](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46950691088),
+exact commit `91fe749355b578639a7726bb6ab6160404df220d`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,26 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Reference parking lifetime and exception proof integration
+
+Ported PAP's `ParkedAddresses` reaching-definition analysis in `0066a3f`, with the
+unproved-handler storage correction in `91fe749`. The existing late pipeline now
+handles unknown call extents conservatively, including pointers more than 256 bytes
+below the parking cell and pointers into its interior. Exact zero, untaken and
+bounded disjoint extents remain usable proofs.
+
+The early-pass API can preserve exact incoming reference identities, distinguish
+call-site exception inputs from block-exit writes, and end a former cell lifetime
+only after an independent non-retention proof. Partial writes, observers, exported
+aliases and handler reads without a demonstrated native entry retain storage.
+Private-store proofs are consumed against one unchanged IR snapshot at a time.
+
+`Rewind.Analysis.ParkedAddresses.Tests` exercises the production pass with positive
+and negative extent, identity, lifetime and exception-order fixtures. The early API
+is not yet wired into `MethodPipeline`: original native exception inputs, interface
+target contracts and complete argument-capture proofs remain outstanding. This
+batch does not claim entry-reference recovery is enabled in the full pipeline.
 
 ## Verified integration baseline
 
