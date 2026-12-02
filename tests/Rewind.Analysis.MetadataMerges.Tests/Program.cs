@@ -523,7 +523,9 @@ internal static class Program
             if (managed)
             {
                 Type actualCell = reader.Assembly.GetType("Fixture.Cell", true)!;
-                object a = Activator.CreateInstance(actualCell)!, b = Activator.CreateInstance(actualCell)!;
+                // The synthetic identity-only class deliberately declares no constructor.
+                object a = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(actualCell);
+                object b = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(actualCell);
                 actualCell.GetField("Head0")!.SetValue(null, a); actualCell.GetField("Head1")!.SetValue(null, b);
                 Check(ReferenceEquals(reader.GetMethod("Read")!.Invoke(null, [false]), a) &&
                     ReferenceEquals(reader.GetMethod("Read")!.Invoke(null, [true]), b),
