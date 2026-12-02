@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `93c8a78`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `ac7cd4e`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46959907763](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907763),
-exact commit `93c8a78aef3d8e86b28457ad03ee544f8dcc75b4`, completed successfully.
+Recovery run [46961077449](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077449),
+exact commit `ac7cd4ed5277fef53157ca3317a33b512449b294`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input and 38 registered-interface-target assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target and 53 native-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
 A fresh fetch and source-tree comparison enumerated **58 non-main origin heads**
-and **376 distinct branch source paths absent under the same filename in main**.
+and **360 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,40 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Explicit native dependency identity integration
+
+Ported PAP's `ProgramAnalysis.NativeInputs`, `ProgramAnalysis.BurstPackage` and
+Lab native-input options in `ac7cd4e`. Burst and Unity dependencies are explicit
+ARM64 ELF files with required SHA-256 identities. Binding copies and validates
+bytes without loading or executing native code. A package additionally requires
+both bound images, a unique ARM64 library directory and byte-for-byte matching
+Burst/Unity entries. The package retains the complete immutable ARM64 library set.
+
+The first native-proof input query or `ProgramAnalysis.Fork` seals all input slots,
+including absent ones. Forks share the exact dependency snapshots and cannot bind
+a different universe later. Rebinding the same canonical path and hash returns the
+already frozen identity; it deliberately does not reread a subsequently changed
+file. Conflicting identities, late binding, invalid hashes, ABI mismatches and
+ambiguous package entries throw explicit errors. Main adds file/expected/actual
+context to hash mismatches and file/architecture context to ABI mismatches.
+
+Lab analysis commands accept paired `--burst-image` / `--burst-sha256` and
+`--unity-image` / `--unity-sha256` options. The optional `--burst-package` /
+`--burst-package-sha256` pair requires both images. Both helper-discovery and symbol
+input paths bind these dependencies before returning the analysis. Unsupported
+commands, missing values, repeated options or unpaired identities fail explicitly.
+
+The new `NativeInputs` fixture validates real ELF/ZIP bytes, immutable snapshots,
+failed-bind state isolation, complete library sets, fork sealing and Lab parameter
+parsing. Its project reference also brings Lab into the warnings-as-errors CI build.
+Recovery run [46961077449](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077449)
+passed all 53 new assertions and every configured regression with zero compiler warnings.
+Windows release run [46961077422](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46961077422)
+also succeeded for the same commit and published v0.3.70.
+This supplies input identity infrastructure only: Burst request/registration and
+allocator protocols, bounded vector/iterator proofs and fixed-pointer carriers
+remain outstanding and are not claimed as enabled by these bindings.
 
 ## Registered interface targets and early reference lifetime integration
 
