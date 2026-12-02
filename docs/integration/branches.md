@@ -380,3 +380,18 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 | `origin/fix/pap-v9-sincos-output-effects-20261128` | Outstanding; selected adaptations noted above |
 | `origin/fix/pap-v9-typed-wide-stores-20261128` | Outstanding; selected adaptations noted above |
 | `origin/fix/v11-rgctx-polarity-20261201` | Outstanding; selected adaptations noted above |
+
+### Selected managed reference windows
+
+Adapted PAP's `SelectedReferenceWindows` bridge to main's `ResolveMemoryPlace`
+entry point. An exact constant-offset select over adjacent scalar fields can retain
+one ordinary eight-byte read through a managed byref. Complete inline layouts,
+unique SSA consumers, native instruction shape, dominance, capture ownership and
+argument history are checked before constructing the view. Unknown HIR operations
+remain rejected; main's opaque indirect-call representation is covered explicitly.
+
+Ported the branch fixture with its independent byte-read oracle, actual CLR emission,
+saved-condition cases and rejection boundaries. The normal CI invocation always
+executes all cases; optional branch journal/report arguments remain available.
+The fixture uses main's shared CLR dependency binding. Added it to Recovery checks;
+local .NET execution remains disabled at the user's request.

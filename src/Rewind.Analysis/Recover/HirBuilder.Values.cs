@@ -1810,6 +1810,7 @@ public sealed partial class HirBuilder
                 new HAddressOf(whenFalse.Location) { Type = reference }) { Type = reference };
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
+        if (place is PUnknown && SelectedReferenceWindow(address, a, size, memoryOperation) is { } window) return window;
         return place;
     }
 
