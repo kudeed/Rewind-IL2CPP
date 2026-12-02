@@ -130,8 +130,17 @@ intact()
 release(first)
 release(second)
 check(allocate(POOL_SIZE * 2, 16, 3) == 0, "pool exhaustion does not invent another allocation")
-large = allocate(POOL_SIZE - 128, 16, 4)
-check(large != 0, "coalescing makes almost the complete pool available again")
+# Native AddPool reserves two boundary words. Complete coalescing must recover
+# that exact physical block, independently of which search bucket accepts a request.
+check(call("UnityTlsfBlockSize", POOL + 8) == POOL_SIZE - 16,
+      "coalescing restores the complete original free block")
+# FindFree rounds its search upward to one of 32 subdivisions per magnitude.
+# A request just below 64 KiB searches the 64-KiB bucket, while the actual free
+# block is 16 bytes smaller. This failure is part of the native allocator contract.
+check(allocate(POOL_SIZE - 128, 16, 4) == 0,
+      "near-capacity request retains native free-bucket rounding refusal")
+large = allocate(POOL_SIZE - 2048, 16, 4)
+check(large != 0, "coalesced capacity is available within the native search-bucket bound")
 release(large)
 call("UnityTlsfFree", CONTROL, 0)
 check(call("UnityTlsfBlockSize", 0) == 0, "null block size")
