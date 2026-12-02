@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `a2d3a57`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `d890ff5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46978709068](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46978709068),
-exact commit `a2d3a57719676e1b94d505d369222967c12cdd2c`, completed successfully.
+Recovery run [46982368583](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368583),
+exact commit `d890ff54016845e32199aff83fbfd21dfd2609d4`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 3,040 Burst-allocator, 1,581 linear-allocator and 347 region-tracker assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 4,425 Burst-allocator, 1,581 linear-allocator, 347 region-tracker and 1,499 dynamic-heap assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `a2d3a57` enumerated **58 non-main origin heads**
-and **345 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `d890ff5` enumerated **58 non-main origin heads**
+and **343 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -31,7 +31,7 @@ preserved when reconciling them. No branch has been directly merged.
 
 ## Dynamic heap contracts
 
-Ported PAP's `AllocatorDynamicHeap` and `AllocatorDynamicHeapPatterns`, including
+Ported PAP's `AllocatorDynamicHeap` and `AllocatorDynamicHeapPatterns` in `30da6c3`, including
 complete allocation/resize/free/contains/size implementations, TLSF and region
 tracker links, pool acquisition/initialization/decommit/release, recursive mutex
 paths and lazy TLSF control initialization. The caller still supplies the initialized
@@ -42,8 +42,39 @@ Main requires the manager singleton's full aligned slot in writable non-executab
 data outside RELRO. The fixture adds 17 independent native templates, explicit call
 edges, per-instruction rejection and manager/tracker/ABI bounds. Its complete CIE/FDE
 storage now lives apart from code and literal data, with a second executable section
-for the growing corpus. Existing CPU oracles map both code sections. CI validation
-is pending; debug/dual/JobTemp allocators and manager/TLS object domains remain
+for the growing corpus. Existing CPU oracles map both code sections. Recovery run
+[46979929330](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46979929330) passes
+1,498 heap assertions across 17 templates and 68 call edges, plus the existing
+regressions. The combined allocator fixture now contains 89 templates.
+
+`16f64d0` adds direct ARM64 execution of heap control/region initialization,
+allocation/size/contains, in-place resize and free over a real native TLSF pool and
+native tracker metadata. It enables the actual thread-safe mutex path and checks
+payload identity, non-overlap, failed resize ownership, pool allocation counts and
+allocated-byte accounting through seeded operations.
+
+The CPU run exposed a wrong upstream contract: when TLSF cannot grow in place,
+`UnityHeapReallocate` invokes its original allocate/copy/free path and may return
+a replacement pointer. `327ccd9` authenticates the previously unchecked memcpy at
+instruction 171 and corrects the proof commentary. The opcode/control-flow fixture
+requires that extra import edge; CPU checks now require actual pointer movement and
+prefix preservation, rather than incorrectly expecting every blocked resize to fail.
+`9cccf3b` injects failure at the next free pool's actual commit boundary, then executes
+the original AcquirePool and heap failure paths, checking both old payload ownership
+and restoration of the region's free-index metadata. It does not simulate a new
+region reservation when the initialized region still contains free pool indices.
+
+Recovery run [46981727920](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46981727920)
+passes 1,499 heap assertions / 69 edges and 637 native heap calls / 11,230 checks,
+including 298 thread-owner reads, 13 replacement copies, one explicit failed commit
+and 160 seeded operations. Successful new pool commit/decommit paths retain complete
+body/graph coverage but are not claimed as CPU-executed here. `d890ff5` additionally
+keeps the original CPU fault and PC in diagnostics without trying to read an unmapped
+instruction address. Final Recovery run
+[46982368583](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368583) for that
+exact commit passes all configured regression/CPU/CLR checks with zero compiler
+warnings. [Release run 46982368558](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46982368558)
+passes both Windows and Linux jobs for the same commit. Debug/dual/JobTemp allocators and manager/TLS object domains remain
 outstanding.
 
 ## Region tracker contracts
@@ -73,7 +104,7 @@ Recovery run [46978709068](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/
 passes all 347 tracker assertions, 632 native region calls / 9,148 CPU checks and
 all existing configured regressions with zero compiler warnings. The combined
 allocator fixture now checks 72 native templates. [Release run 46978708517](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46978708517)
-passes both Windows and Linux jobs for the same commit. Dynamic heaps and the higher
+passes both Windows and Linux jobs for the same commit. Dynamic heaps are now integrated above; higher
 manager/TLS domains remain outstanding.
 
 ## Linear allocator and synchronization contracts
@@ -107,7 +138,7 @@ all 1,581 linear contract assertions and 924 native calls / 15,910 CPU checks,
 including 25 real resize memcpy paths, 320 seeded operations, both atomic modes and
 the exact A72 rejection. The existing TLSF oracle and all configured CLR/recovery
 checks also pass with zero compiler warnings. [Release run 46977112013](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977112013)
-passed both Windows and Linux jobs for the same commit. Region tracking is now integrated above; dynamic heaps, debug/dual/
+passed both Windows and Linux jobs for the same commit. Region tracking and dynamic heaps are now integrated above; debug/dual/
 JobTemp allocators, manager domains and the full TLS setter proof remain outstanding.
 
 ## Guard-page and TLSF allocator contracts
@@ -143,7 +174,7 @@ passed all 2,004 allocator assertions (34 templates and 57 graph edges), 816 nat
 calls with 33,543 checks and 320 seeded random operations, plus the existing recovery,
 hash, ARM64 and CLR suites, with zero compiler warnings. Release run
 [46973639060](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639060) passed both
-Windows and Linux jobs for the same commit. Region tracking is now integrated above; dynamic heap,
+Windows and Linux jobs for the same commit. Region tracking and dynamic heaps are now integrated above;
 linear/debug/dual/JobTemp allocators, manager object-domain and TLS lifetime integration
 remain outstanding.
 
