@@ -279,6 +279,7 @@ public sealed partial class HirBuilder
                 _sem[reg] = leaves != null ? new SParts(leaves, 8) : SJunk.Instance;
             }
             RecordPairedAggregateResult(call, expr, returnType, t, assignment, projs);
+            RecordWholeAggregateCallResult(call, expr, returnType, t, assignment, projs);
             return;
         }
         List<Part>? members = StructLeaves(new HLocal(t) { Type = returnType }, returnType, 0, size);

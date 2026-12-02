@@ -1942,7 +1942,13 @@ public sealed partial class HirBuilder
                     else if (p.Pass is PassKind.IntegerPair or PassKind.FloatAggregate)
                     {
                         List<Node?> registers = ArgumentRegisters(call, p, position, out Carried how);
-                        arg = StructFromRegisters(registers, type, how, call.Addr);
+                        arg = shift == 0 && !skipFirst && !bufferFirst && !isVirtual &&
+                            receiverOverride == null && fixedArguments == null &&
+                            (alternatives == null || alternatives.Count == 0) &&
+                            classArgs.Length == 0 && methodArgs.Length == 0 && how == Carried.Words
+                            ? WholeAggregateCallArgument(call, method, abi, p, position, registers) ??
+                                StructFromRegisters(registers, type, how, call.Addr)
+                            : StructFromRegisters(registers, type, how, call.Addr);
                     }
                     else
                     {

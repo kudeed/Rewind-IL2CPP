@@ -10,6 +10,11 @@ using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
+if (args is ["--v12-whole-aggregate-argument-only"])
+{
+    BuilderHooks.RunV12WholeAggregateCallArgument();
+    return;
+}
 if (args is ["--v12-aggregate-tail-only"])
 {
     BuilderHooks.RunV12AggregateTail();
