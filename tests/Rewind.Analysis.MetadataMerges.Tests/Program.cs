@@ -431,6 +431,112 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void RuntimeTypeQueries()
+    {
+        const ulong start = 0x1800, contextAddress = 0x1880, initialize = 0x18c0, export = 0x1900, fromType = 0x1940;
+        var f = new Fixture();
+        int bitflags = f.Analysis.Klass.Bitflags;
+        static uint Branch(ulong at, ulong target, bool link = true) =>
+            (link ? 0x94000000u : 0x14000000u) | ((uint)((long)target - (long)at) >> 2 & 0x03ffffffu);
+        uint[] words =
+        [
+            0xa9bf4ffe, 0xf9402000, Branch(start + 8, contextAddress), 0xf9400408, 0xf9400508,
+            0xf9400100, 0xb9400808, 0x37f80068, 0x52800020, 0x14000009,
+            0x52800021, Branch(start + 44, fromType), 0x91000013u | (uint)bitflags << 10,
+            0x79400268, 0x37000068, Branch(start + 60, initialize), 0x79400268, 0x53051500,
+            0xa8c14ffe, 0xd65f03c0
+        ];
+        for (int i = 0; i < words.Length; i++) f.Image.Instruction(start + (ulong)i * 4, words[i]);
+        f.Image.Instruction(contextAddress, 0x91002000); f.Image.Instruction(contextAddress + 4, 0xd65f03c0);
+        f.Image.Instruction(export, 0x52800021); f.Image.Instruction(export + 4, Branch(export + 4, fromType, false));
+        f.Image.Exports.Add("il2cpp_class_from_type", export);
+        f.Image.FunctionTable.Add(new FunctionRange(start, start + 80, 0));
+        var context = new ModelCodeContext(f.Model);
+        Rewind.Analysis.Runtime.RuntimeHelpers Helpers()
+        {
+            var helpers = new Rewind.Analysis.Runtime.RuntimeHelpers();
+            helpers.Add(initialize, new(Rewind.Analysis.Runtime.HelperKind.ClassInitSlow, 1, false, true, "fixture class init"));
+            return helpers;
+        }
+        bool Recognize() => Rewind.Analysis.Runtime.Arm64RuntimeTypeQueries.Identify(f.Model, context, Helpers()) == 1;
+        Check(Recognize(), "Complete reference query is anchored by exported type conversion and class initialization");
+        for (int i = 0; i < words.Length; i++)
+        {
+            f.Image.Instruction(start + (ulong)i * 4, 0xd503201f); // nop cannot replace any instruction
+            Check(!Recognize(), "Every query instruction is required: " + i);
+            f.Image.Instruction(start + (ulong)i * 4, words[i]);
+        }
+        f.Image.Instruction(contextAddress, 0x91004000);
+        Check(!Recognize(), "Wrong generic-context offset is rejected");
+        f.Image.Instruction(contextAddress, 0x91002000);
+        f.Image.Instruction(export, 0x52800001);
+        Check(!Recognize(), "Export must pass throwOnError=true");
+        f.Image.Instruction(export, 0x52800021);
+        var missingInit = new Rewind.Analysis.Runtime.RuntimeHelpers();
+        Check(Rewind.Analysis.Runtime.Arm64RuntimeTypeQueries.Identify(f.Model, context, missingInit) == 0,
+            "Unproved initializer cannot establish query semantics");
+        f.Image.FunctionTable.Add(new FunctionRange(start + 40, start + 80, 0));
+        Check(Rewind.Analysis.Runtime.Arm64RuntimeTypeQueries.Identify(f.Model, new ModelCodeContext(f.Model), Helpers()) == 0,
+            "An intervening function start rejects the body");
+
+        f.Method.ReturnType = f.P(Il2CppTypeEnum.Boolean);
+        var scene = new Scene(f);
+        var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        var objectType = new TypeDef { Index = 20, Assembly = f.Assembly, Namespace = "System", Name = "Object" };
+        objectType.Sig = f.Model.Sigs.TypeDef(objectType);
+        Set(scene.Builder, "_object", objectType.Sig);
+        var owner = new TypeDef { Index = 21, Assembly = f.Assembly, Namespace = "System.Runtime.CompilerServices", Name = "RuntimeHelpers" };
+        owner.Sig = f.Model.Sigs.TypeDef(owner);
+        var query = new MethodDef { DeclaringType = owner, Name = "IsReferenceOrContainsReferences",
+            Flags = 6 | MethodDef.Static, ReturnType = f.P(Il2CppTypeEnum.Boolean) };
+        query.GenericParameters = [new GenericParam { Position = 0, Name = "T", IsMethodParameter = true, OwnerMethod = query }];
+        owner.Methods = [query];
+        ((IDictionary)Get(f.Model, "_typesByName"))[owner.FullName] = owner;
+        f.Other.GenericParameters = [new GenericParam { Position = 0, Name = "U", IsMethodParameter = true, OwnerMethod = f.Other }];
+        Node Descriptor(TypeSig type) => scene.Root(Sem("SMethod", f.Other,
+            new MethodInst { Method = f.Other, ClassArguments = [f.Own], MethodArguments = [type] }));
+        Node descriptor = Descriptor(f.P(Il2CppTypeEnum.I4));
+        Node call = scene.Node(scene.Entry, Op.TailCall, VT.None, descriptor);
+        call.Aux = new CallInfo { Target = start, Slots = [new(ArgSlotKind.IntReg, 0)] };
+        var helper = Rewind.Analysis.Runtime.RuntimeHelpers.Classify("il2cpp_codegen_is_reference_or_contains_references")
+            ?? throw new InvalidOperationException("Reference query helper classification missing");
+        bool Emit() => (bool)Invoke(scene.Builder, "EmitReferenceTypeQuery", call, helper, true)!;
+        Check(Emit(), "Exact descriptor lowers to canonical generic query");
+        Check(output.Statements.Last() is HReturn { Value: HCall invocation } && ReferenceEquals(invocation.Method, query) &&
+            invocation.MethodArguments is [var argument] && ReferenceEquals(argument, f.P(Il2CppTypeEnum.I4)),
+            "The queried method argument survives in the managed call");
+        FieldInfo own = typeof(HirBuilder).GetField("OwnParameters", All)!;
+        object? previous = own.GetValue(null);
+        try
+        {
+            own.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters));
+            call.In = [Descriptor(f.Own)];
+            Check(Emit(), "Reified own T is passed to the managed query without guessing a layout");
+            f.Owner.GenericParameters[0].Flags = 0x20;
+            Check(!Emit(), "An own parameter allowing ref structs cannot be used as the query argument");
+        }
+        finally { f.Owner.GenericParameters[0].Flags = 0; own.SetValue(null, previous); }
+        int before = output.Statements.Count;
+        foreach (TypeSig type in new TypeSig[] { f.P(Il2CppTypeEnum.Void), f.P(Il2CppTypeEnum.TypedByRef),
+            f.Model.Sigs.Pointer(f.P(Il2CppTypeEnum.I4)), f.Model.Sigs.ByRef(f.P(Il2CppTypeEnum.I4)), f.Owner.Sig,
+            new GenericInstSig(f.Owner, []), f.Own })
+        {
+            call.In = [Descriptor(type)];
+            Check(!Emit(), "Invalid or unowned generic query type rejected: " + type);
+        }
+        call.In = [descriptor];
+        query.GenericParameters[0].Flags = 8;
+        Check(!Emit(), "A constrained lookalike is not the canonical query");
+        query.GenericParameters[0].Flags = 0;
+        owner.Methods = [query, query];
+        Check(!Emit(), "Ambiguous canonical methods are rejected");
+        owner.Methods = [query];
+        call.Aux = new CallInfo { Target = start, Slots = [new(ArgSlotKind.IntReg, 1)] };
+        Check(!Emit(), "Wrong physical descriptor register is rejected");
+        Check(output.Statements.Count == before, "Rejected queries emit no partial statements");
+    }
+
     private static void Scaling()
     {
         var f = new Fixture();
@@ -492,9 +598,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
@@ -505,7 +611,7 @@ internal static class Program
         string json = JsonSerializer.Serialize(new { suite = "metadata-merge", group, assertions, passed, failed,
             fixture_sha256 = Hash(typeof(Program).Assembly.Location), analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location),
             core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location), output_sha256 = Hash(typeof(BodyEmitter).Assembly.Location),
-            scope = "Exact immutable metadata identity across branch and grounded phi cycles; real CLR generic sizeof from merged MethodInfo.klass; unknown identity and ordered/partial-read rejection.",
+            scope = "Exact metadata merges and field identities; emitted CLR generic sizeof and binary scaling; complete ARM64 reference-query bodies and canonical managed generic arguments; rejection of unknown identity and invalid ABI or ordered/partial reads.",
         }, new JsonSerializerOptions { WriteIndented = true });
         Console.WriteLine(json); if (report != null) File.WriteAllText(report, json + Environment.NewLine);
         return failed.Count == 0 ? 0 : 1;

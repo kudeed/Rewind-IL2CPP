@@ -2764,6 +2764,9 @@ public sealed partial class HirBuilder
 
         switch (helper.Kind)
         {
+            case HelperKind.IsReferenceOrContainsReferences:
+                if (EmitReferenceTypeQuery(call, helper, tail)) return;
+                break;
             case HelperKind.ScaleB:
                 if (EmitScaleB(call, helper, tail)) return;
                 break;

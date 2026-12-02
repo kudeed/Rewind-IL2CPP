@@ -11,6 +11,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - The two CLR emission failures shared a synthetic-model defect: `BodyEmitter` always creates diagnostic marker types and requires real `System.Object` and a string exception constructor. Bind both metadata-merge and runtime-size fixtures to the executing CLR's core-library definitions, including primitive types and `ValueType` needed by the double-bitcast pass. No production emitter requirements are bypassed.
 - Preserve the exact `BodyEmitter` failure reason in both fixture assertions. CLR execution and compilation of these fixes remain pending CI; local validation is limited to diff and project-link checks, as requested.
 
+## Runtime reference type query integration candidate
+
+- PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.
+- Preserve main's existing helper kinds and discoveries. Require an eight-byte pointer ABI for the native recognizer; require an exact direct call, a single pointer-width descriptor in the physical first integer argument register, and matching generic descriptor arity before lowering.
+- Use only the unique public canonical core-library generic query with no added constraints or class constructor. Preserve reified own type parameters; reject unowned parameters, shared-body placeholder types, pointers, byrefs, ref structs and malformed generic arguments. Failed proofs retain the existing helper diagnostic.
+- Add CI coverage to the existing metadata-merge suite: positive complete native body, twenty individual instruction mutations, incorrect accessor/export/initializer/boundary conditions, exact managed generic arguments, own-parameter handling, and invalid caller/type contracts. Local validation is static only; compilation and execution remain pending CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.
