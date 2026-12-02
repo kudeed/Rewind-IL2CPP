@@ -8,13 +8,14 @@ public sealed class A64Block
     public ulong Start;
     public List<A64Instruction> Instructions = [];
     public BlockEnd End;
+    public ulong SwitchIndexLoad;
     /// <summary>Successor addresses. For Branch: [taken, fall-through]. For Switch: one per table entry.</summary>
     public List<ulong> Successors = [];
     public ulong EndAddress => Instructions.Count == 0 ? Start : Instructions[^1].NextAddress;
 }
 
 /// <summary>Decodes one A64 function by following control flow and splits it into basic blocks.</summary>
-public sealed class A64Cfg
+public sealed partial class A64Cfg
 {
     public ulong Start;
     public ulong Limit;
@@ -45,6 +46,8 @@ public sealed class A64Cfg
 
         var instructions = new SortedDictionary<ulong, A64Instruction>();
         var leaders = new HashSet<ulong> { start };
+        var flowRoots = new HashSet<ulong> { start };
+        var switchLoads = new Dictionary<ulong, ulong>();
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
         var work = new Stack<ulong>();
         if (extraRoots != null)
@@ -52,6 +55,7 @@ public sealed class A64Cfg
                 if (root > start && root < limit)
                 {
                     leaders.Add(root);
+                    flowRoots.Add(root);
                     work.Push(root);
                 }
         work.Push(start);
@@ -138,11 +142,12 @@ public sealed class A64Cfg
                     }
                     case A64Op.Br:
                     {
-                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit);
+                        List<ulong>? table = TryReadJumpTable(context, flowRoots, instructions, ip, start, limit, out ulong indexLoad);
                         if (table == null) ends[ip] = (BlockEnd.IndirectTailCall, []);
                         else
                         {
                             ends[ip] = (BlockEnd.Switch, table);
+                            switchLoads[ip] = indexLoad;
                             foreach (ulong t in table)
                             {
                                 leaders.Add(t);
@@ -202,6 +207,7 @@ public sealed class A64Cfg
             {
                 current.End = end.End;
                 current.Successors = end.Successors;
+                current.SwitchIndexLoad = switchLoads.GetValueOrDefault(address);
                 cfg.Blocks.Add(current);
                 current = null;
             }
@@ -264,8 +270,11 @@ public sealed class A64Cfg
     ///   br   xD
     /// </code>
     /// </summary>
-    private static List<ulong>? TryReadJumpTable(NativeImage image, SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit)
+    private static List<ulong>? TryReadJumpTable(ICodeContext context, IReadOnlyCollection<ulong> roots,
+        SortedDictionary<ulong, A64Instruction> decoded, ulong jumpAddress, ulong start, ulong limit, out ulong indexLoad)
     {
+        NativeImage image = context.Image;
+        indexLoad = 0;
         // The straight-line code before the jump, nearest first.
         var before = new List<A64Instruction>();
         ulong expect = jumpAddress - 4;
@@ -319,23 +328,54 @@ public sealed class A64Cfg
         if (load.Op != A64Op.Ldr || load.Vector || load.Mode != A64Mode.RegOffset || load.Size > 4) return null;
         if (load.Amount != 0 && 1 << load.Amount != load.Size) return null;
         ulong? table = ConstantOf(load.Rn, loadAt + 1);
+        bool cfgTableConstant = table == null;
+        if (cfgTableConstant)
+            table = DominatingTableConstant(context, roots, start, limit, load.Address, jumpAddress, load.Rn, null);
         ulong? targetBase = ConstantOf(baseReg, addAt + 1);
         if (table == null || targetBase == null) return null;
+        if (cfgTableConstant && image.SectionAt(table.Value) is not { IsWritable: false, IsExecutable: false }) return null;
         byte indexReg = load.Rm;
 
         // The bound: "cmp wI, #n" followed by a branch away when above.
         int bound = -1;
+        bool requiresLow32Bound = false;
         for (int k = loadAt + 1; k < before.Count; k++)
         {
             A64Instruction c = before[k];
             if (c.Op == A64Op.SubImm && c.SetFlags && c.Rd == A64Instruction.Zr && c.Rn == indexReg)
             {
+                if (requiresLow32Bound && c.Is64) break;
                 bound = (int)c.Imm + 1;
                 break;
+            }
+            // clang copies wI to a scratch index register after the checked bound.
+            // A plain 32-bit MOV also proves the high half used for addressing is zero.
+            if (Writes(c, indexReg) && c.Op == A64Op.Orr && !c.Is64 && !c.SetFlags &&
+                c.Rn == A64Instruction.Zr && c.Rm < 31 && c.Shift == A64Shift.Lsl && c.Amount == 0)
+            {
+                indexReg = c.Rm;
+                continue;
+            }
+            // clang also zero-extends a W index with AND Xscratch, Xindex,
+            // #0xffffffff. Follow its original source to the existing bound;
+            // accepting other masks or a 64-bit comparison would change it.
+            if (Writes(c, indexReg) && c.Op == A64Op.AndImm && c.Is64 && !c.SetFlags &&
+                c.Imm == uint.MaxValue && c.Rn < 31)
+            {
+                indexReg = c.Rn;
+                requiresLow32Bound = true;
+                continue;
             }
             if (Writes(c, indexReg)) break;
         }
         if (bound <= 0 || bound > 4096) return null;
+        if (cfgTableConstant)
+        {
+            ImageSection? tableSection = image.SectionAt(table.Value);
+            ulong tableBytes = (ulong)bound * load.Size;
+            if (tableSection == null || table.Value > ulong.MaxValue - tableBytes ||
+                table.Value + tableBytes > tableSection.End || !image.IsMapped(table.Value, (int)tableBytes)) return null;
+        }
 
         var targets = new List<ulong>(bound);
         for (int k = 0; k < bound; k++)
@@ -353,6 +393,10 @@ public sealed class A64Cfg
             if (target < start || target >= limit || (target & 3) != 0) return null;
             targets.Add(target);
         }
+        // Close the proof over the original targets and all resulting loop backedges.
+        if (cfgTableConstant && DominatingTableConstant(context, roots, start, limit,
+            load.Address, jumpAddress, load.Rn, targets) != table.Value) return null;
+        indexLoad = load.Address;
         return targets;
     }
 

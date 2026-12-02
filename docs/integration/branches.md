@@ -116,6 +116,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Permit constrained descriptor joins only with a known, matching target and constraint type. A missing target remains unresolved and cannot prove a merge.
 - Extend CI metadata fixtures with substituted target retention, unchanged ordinary-method inflation and constrained identity mismatch/missing-target cases. Not compiled or executed locally.
 
+## ARM64 switch integration candidate
+
+- Cars: prove a hoisted table-base register on all original control-flow paths, then repeat the proof with the table targets/backedges included. Unknown entry roots, conflicting writes and unmodeled indirect edges reject the proof; nonlocal tables must be mapped read-only data.
+- Follow exact W-register copies and low-32-bit AND masks back to the checked index. Preserve the table-load address in A64Block and snapshot the index at that load before later register overwrites.
+- Keep main's returning-load-island and exception handling behavior. The Cars loop-bound recognizer is not enabled: its textual checks still need a control-flow proof that paths cannot revisit the induction increment while bypassing its bound check.
+- Port RequiredMaskedSwitchIndexSmoke and extend it with an actual lifted switch whose index register is overwritten, plus table-base fixed-point tests for unknown roots and clobbering backedges. CI execution is pending.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

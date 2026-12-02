@@ -81,6 +81,7 @@ public sealed partial class A64Lifter : IMachineLifter
     /// <summary>Lifts one function; with an exception table, null when its try regions have a shape this does not handle.</summary>
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
+        _switchIndexes.Clear();
         _gates.Clear();
         _entryRegisterCopies.Clear();
         _outlineCalls.Clear();
@@ -853,6 +854,8 @@ public sealed partial class A64Lifter : IMachineLifter
             try
             {
                 if (last && LiftTerminator(ins, raw, block)) return;
+                if (raw.SwitchIndexLoad == ins.Address)
+                    _switchIndexes[block] = Extended(ins.Rm, ins.Extend, 0, VT.I64);
                 LiftInstruction(ins);
             }
             catch (NotSupportedException e)
@@ -903,7 +906,7 @@ public sealed partial class A64Lifter : IMachineLifter
             }
             case BlockEnd.Switch:
             {
-                Node? index = SwitchIndex(raw);
+                Node? index = raw.SwitchIndexLoad != 0 ? _switchIndexes.GetValueOrDefault(block) : SwitchIndex(raw);
                 if (index == null)
                 {
                     _fn.Problems.Add($"jump table index not recovered at 0x{ins.Address:X}");
@@ -954,6 +957,8 @@ public sealed partial class A64Lifter : IMachineLifter
     }
 
     /// <summary>The index of a jump table dispatch: the register the table load was indexed by, as it is at the jump.</summary>
+    private readonly Dictionary<Block, Node> _switchIndexes = [];
+
     private Node? SwitchIndex(A64Block raw)
     {
         // Find the table load again: the last register-offset load in the block (the CFG checked the shape).
