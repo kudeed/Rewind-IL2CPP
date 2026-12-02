@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `31d4464`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `d46e6b5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46962985382](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46962985382),
-exact commit `31d4464f85e90b892c66da11075622738a8dc0dc`, completed successfully.
+Recovery run [46964548152](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548152),
+exact commit `d46e6b569b1f8fc5613af1e9b47b81bede5c940a`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input and 233 native-unwind-resume assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume and 78 native-managed-exception assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,41 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Managed exception bridge protocol foundation
+
+Ported PAP's `NativeManagedExceptionContract` and extracted the shared native
+`BurstAotBindings.Pattern` / `Body` matcher into `BurstAotBindings.NativeBodies`
+in `d46e6b5`. The matcher requires an aligned complete LSDA-free function range
+inside an executable section, exact instruction words except declared relocations,
+code targets for linked calls and local destinations for internal branches. Invalid
+or overlapping pattern indices are explicit argument errors.
+
+The bridge proof requires the original complete catch-tail and exception-table shape,
+immutable wrapper RTTI and action/type data, exact catch/throw/terminate imports,
+the runtime raise protocol and the authenticated native unwind resume implementation.
+Both rethrow arms must call the same body and use the same wrapper identity as raising.
+The object-preparation prefix proves only a dominating access of the original exception;
+it does not summarize the rest of preparation. The caller remains responsible for
+identifying the protected managed/engine operations. This proof neither rewrites EH
+instructions nor classifies arbitrary native wrappers as managed bridges.
+
+Main rejects unaligned bridge/preparation entries. Unexpected proof exceptions include
+the bridge address and original exception, and remove the in-progress cache marker
+instead of turning the defect into a permanent negative answer. Expected incomplete
+native evidence remains an ordinary refusal to prove the contract.
+
+The fixture shares the previous complete unwind ELF builder. It adds real zLR CIE/FDE,
+LSDA call-site/action/type data, wrapper RTTI, raising/rethrow/terminate bodies and
+symbol identities. Every required protocol instruction and critical identity boundary
+has a negative mutation. Recovery run
+[46964548152](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548152) passed all
+78 new assertions, the shared 233-assertion unwind suite and every configured recovery
+regression with zero compiler warnings. Release run
+[46964548246](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46964548246) also completed
+successfully for this commit (Windows release and Linux jobs), publishing v0.3.73.
+Full Burst request-routing remains outstanding;
+this adds its exception-protocol prerequisite, not the complete registration chain.
 
 ## Native unwind resume identity foundation
 
