@@ -57,6 +57,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep the failure diagnostic when equivalence is not proven, now with register, pad and instruction addresses. Floating-state equivalence is not enabled by this scalar proof.
 - Extend RequiredLandingSmoke with the branch's positive and negative scalar setup cases, adapted to main without importing unrelated FsmConstructionSmoke changes.
 
+## Resolved stack guard integration candidate
+
+- Cars: reuse the existing exact TPIDR_EL0 + 0x28 guard rule after stack promotion and before typed HIR rebuilding, when resolved aliases expose the original load.
+- Share the address predicate with the initial ARM64 load path and record the late recognition in receiver notes. Other TLS slots, widths and operations remain unchanged.
+- Extract the focused stack-guard cases from StackLifetimeSmoke into a self-contained CI fixture; unrelated lifetime and padding experiments remain outside this port.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

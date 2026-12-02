@@ -615,7 +615,7 @@ public sealed partial class A64Lifter : IMachineLifter
     /// <summary>Loads from memory, folding reads of read-only image data into constants.</summary>
     private Node LoadAt(Node address, VT type)
     {
-        if (type == VT.I64 && address.Op == Op.Add && address.In[0] is { Op: Op.Param, Imm: VarTpidr } && address.In[1].IsConstValue(0x28))
+        if (type == VT.I64 && IsStackGuardAddress(address))
             return C(VT.I64, StackGuard);
         if (address.IsConst)
         {

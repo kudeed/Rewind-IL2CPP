@@ -418,6 +418,12 @@ public sealed class MethodPipeline
         }
         CheckShape(fn, "class merges");
         if (Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_CONSTANTS") == null) FoldWidenedConstants(fn);
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            Rewind.Analysis.Arm64.A64Lifter.FoldResolvedStackGuardReads(fn) > 0)
+        {
+            normalization.ReceiverNotes.Add("resolved stack guard: exact TPIDR_EL0 plus 0x28 read");
+            _normalizer.Cleanup(fn);
+        }
         return new LiftedMethod
         {
             Method = method,
@@ -1151,6 +1157,16 @@ public sealed class MethodPipeline
 
     private (HirBuilder Builder, HMethod Result) BuildRounds(LiftedMethod lifted, bool mergedAddresses = true)
     {
+        // Typed call choices can expose private parked-pointer slots only after
+        // Lift has finished. Late StackPromotion can then reveal another exact
+        // TPIDR_EL0 + 0x28 load. Reuse the existing guard fact after that change;
+        // never delete a reachable guard failure or fold a guessed TLS address.
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            Rewind.Analysis.Arm64.A64Lifter.FoldResolvedStackGuardReads(lifted.Function) > 0)
+        {
+            lifted.Normalization.ReceiverNotes.Add("late stack alias exposed exact existing TLS guard read");
+            _normalizer.Cleanup(lifted.Function);
+        }
         var builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
         HMethod result = builder.Build();
         // Types of merged values and of stack objects are discovered while building; when any was, build
