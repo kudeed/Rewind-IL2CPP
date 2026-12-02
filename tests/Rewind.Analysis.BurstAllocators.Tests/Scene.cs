@@ -7,13 +7,15 @@ using static RewindTestFixtures.NativeUnwindFixture;
 internal sealed class Scene
 {
     internal const int Table = 0x20000;
-    internal sealed record Body(string Name, int Address, Template Template);
+    internal sealed record Body(string Name, int Address, Template Template, bool Plain = false);
     internal static readonly Body[] Bodies = typeof(AllocatorWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic)
-        .OrderBy(f=>f.Name,StringComparer.Ordinal).Select((f,i)=>new Body(f.Name,0x1000+i*0x800,(Template)f.GetValue(null)!)).ToArray();
+        .OrderBy(f=>f.Name,StringComparer.Ordinal).Select((f,i)=>new Body(f.Name,0x1000+i*0x800,(Template)f.GetValue(null)!)).Concat(typeof(LinearWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic)
+            .OrderBy(f=>f.Name,StringComparer.Ordinal).Select((f,i)=>new Body(f.Name,0x1000+(typeof(AllocatorWords).GetFields(BindingFlags.Static|BindingFlags.NonPublic).Length+i)*0x800,
+                new Template((PatternWords)f.GetValue(null)!,[]),true))).ToArray();
     internal static readonly Dictionary<string,Body> ByName=Bodies.ToDictionary(b=>b.Name);
     internal readonly byte[] Bytes;
     internal readonly ElfImage Image;
-    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf"];
+    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall"];
     internal static readonly (string From,int Index,string To)[] Links=[
         ("UnityGuardAllocate",16,"malloc"),("UnityGuardAllocate",39,"UnityAllocatorAddCounter"),("UnityGuardAllocate",44,"UnityAllocatorAddCounter"),("UnityGuardAllocate",47,"UnityGuardReserve"),
         ("UnityGuardReallocate",19,"memcpy"),("UnityGuardFree",9,"UnityAllocatorAddCounter"),("UnityGuardFree",15,"UnityAllocatorAddCounter"),("UnityGuardFree",25,"free"),("UnityGuardFree",34,"UnityGuardRelease"),
@@ -72,13 +74,14 @@ internal sealed class Scene
         }
         foreach(var link in Links)Link(b,Address(link.From)+link.Index*4,Address(link.To));
         foreach(var slot in Slots)U64(b,Table+slot.Offset,(ulong)Address(slot.Name));
+        LinearFixture.Configure(b);
         mutate?.Invoke(b);Bytes=b;Image=new ElfImage(b,"allocator-protocols.so");
         for(int i=0;i<Imports.Length;i++)Image.ImportStubs[(ulong)(0x1F000+i*16)]=Imports[i];
     }
     internal void Export(string path)
     {
-        var bodies=Bodies.Where(b=>b.Name.StartsWith("UnityTlsf",StringComparison.Ordinal)).Select(b=>new{
+        var bodies=Bodies.Where(b=>b.Name.StartsWith("UnityTlsf",StringComparison.Ordinal)||b.Plain).Select(b=>new{
             b.Name,b.Address,Words=Enumerable.Range(0,b.Template.Shape.Words.Length).Select(i=>Image.U32((ulong)(b.Address+i*4))).ToArray()});
-        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Printf=Address("printf")}));
+        File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail")}));
     }
 }

@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Execute authenticated ARM64 linear allocation bodies against owned payloads."""
+import json
+import random
+import struct
+import sys
+from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn import arm64_const as ac
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    fixture = json.load(stream)
+bodies = {body["Name"]: body for body in fixture["Bodies"]}
+CONTROL, TABLE, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x200200, 0x210000, 0x40000, 0x300000, 0x1FFF0
+u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+u.mem_map(0x1000, 0x20000)
+u.mem_map(CONTROL, 0x10000)
+u.mem_map(POOL, POOL_SIZE)
+u.mem_map(STACK, 0x10000)
+for body in bodies.values():
+    u.mem_write(body["Address"], struct.pack("<" + "I" * len(body["Words"]), *body["Words"]))
+checks = calls = copies = 0
+live = {}
+
+
+def check(value, why):
+    global checks
+    checks += 1
+    if not value:
+        raise AssertionError(why)
+
+
+def word(address, value):
+    u.mem_write(address, struct.pack("<Q", value))
+
+
+def code_hook(machine, address, size, _):
+    global copies
+    if address == fixture["StackFail"]:
+        raise AssertionError("valid native free corrupted the stack guard")
+    if address == fixture["Memcpy"]:
+        copies += 1
+        destination, source, count = (machine.reg_read(getattr(ac, f"UC_ARM64_REG_X{i}")) for i in range(3))
+        check(source in live and count <= len(live[source]), "native resize copies only the known old payload prefix")
+        check(POOL <= destination and destination + count <= POOL + POOL_SIZE, "copy destination stays in the owned region")
+        check(destination + count <= source or source + count <= destination, "memcpy ranges do not overlap")
+        machine.mem_write(destination, bytes(machine.mem_read(source, count)))
+        machine.reg_write(ac.UC_ARM64_REG_PC, machine.reg_read(ac.UC_ARM64_REG_LR))
+
+
+def write_hook(machine, access, address, size, value, _):
+    allowed = any(start <= address and address + size <= end for start, end in (
+        (CONTROL, CONTROL + 192), (POOL, POOL + POOL_SIZE), (STACK, STACK + 0x10000)))
+    if not allowed:
+        raise AssertionError(f"native write escapes linear allocator domains: {address:#x}+{size}, PC={machine.reg_read(ac.UC_ARM64_REG_PC):#x}")
+
+
+u.hook_add(UC_HOOK_CODE, code_hook)
+u.hook_add(UC_HOOK_MEM_WRITE, write_hook)
+u.reg_write(ac.UC_ARM64_REG_TPIDR_EL0, CONTROL + 0x1000)
+for offset, name in ((16, "Allocate"), (24, "Reallocate"), (32, "Free"), (40, "TryFree"), (56, "Size")):
+    word(TABLE + offset, bodies["UnityLinear" + name]["Address"])
+word(CONTROL, TABLE)
+word(CONTROL + 88, POOL)
+word(CONTROL + 96, POOL_SIZE)
+word(CONTROL + 104, POOL_SIZE)
+
+
+def call(name, *args):
+    global calls
+    calls += 1
+    for register in range(31):
+        u.reg_write(getattr(ac, f"UC_ARM64_REG_X{register}"), 0xA5A50000 + register)
+    for register, value in enumerate(args):
+        u.reg_write(getattr(ac, f"UC_ARM64_REG_X{register}"), value & ((1 << 64) - 1))
+    u.reg_write(ac.UC_ARM64_REG_SP, STACK + 0xFFF0)
+    u.reg_write(ac.UC_ARM64_REG_LR, STOP)
+    u.emu_start(bodies["UnityLinear" + name]["Address"], STOP, count=200000)
+    check(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, f"{name} returns within its instruction budget")
+    check(u.reg_read(ac.UC_ARM64_REG_SP) == STACK + 0xFFF0, f"{name} restores SP")
+    for register in range(19, 30):
+        check(u.reg_read(getattr(ac, f"UC_ARM64_REG_X{register}")) == 0xA5A50000 + register, f"{name} preserves x{register}")
+    return u.reg_read(ac.UC_ARM64_REG_X0)
+
+
+def intact():
+    for pointer, payload in live.items():
+        check(bytes(u.mem_read(pointer, len(payload))) == payload, f"live payload changed at {pointer:#x}")
+
+
+def remember(pointer, size, alignment, marker):
+    check(pointer % alignment == 0, "requested payload alignment")
+    check(POOL <= pointer and pointer + size <= POOL + POOL_SIZE, "payload within the owned region")
+    check(all(pointer + size <= p or p + len(data) <= pointer for p, data in live.items()), "live payloads do not overlap")
+    check(call("Size", CONTROL, pointer) == size, "native size header retains exact request")
+    payload = bytes((marker + i * 17) & 255 for i in range(size))
+    u.mem_write(pointer, payload)
+    live[pointer] = payload
+
+
+def allocate(size, alignment, marker):
+    pointer = call("Allocate", CONTROL, size, alignment)
+    intact()
+    if pointer:
+        remember(pointer, size, alignment, marker)
+    return pointer
+
+
+def resize(pointer, size, alignment, marker):
+    old = live[pointer]
+    result = call("Reallocate", CONTROL, pointer, size, alignment)
+    if result:
+        del live[pointer]
+        check(bytes(u.mem_read(result, min(size, len(old)))) == old[:size], "resize preserves exact old payload prefix")
+        intact()
+        remember(result, size, alignment, marker)
+    else:
+        intact()
+    return result
+
+
+def release(pointer):
+    call("Free", CONTROL, pointer)
+    del live[pointer]
+    intact()
+
+
+for alignment in (1, 8, 16, 32, 256, 65536):
+    for size in (1, 7, 16, 31, 64, 1024, 32769, 65536):
+        pointer = allocate(size, alignment, size)
+        check(pointer != 0, "empty committed region satisfies bounded allocation")
+        smaller = resize(pointer, max(1, size // 2), alignment, size + 1)
+        check(smaller != 0, "owned shrink succeeds")
+        grown = resize(smaller, size + 16 if size < 65536 else size, alignment, size + 2)
+        check(grown != 0, "owned tail resize succeeds")
+        release(grown)
+# A later allocation forces an earlier block's growth to allocate/copy/free.
+first, second = allocate(64, 16, 1), allocate(64, 16, 2)
+check(first != 0 and second != 0, "two ordered live allocations")
+old_copies = copies
+moved = resize(first, 4096, 16, 3)
+check(moved != 0 and moved != first and copies > old_copies, "blocked growth executes the original memcpy path")
+release(second)
+release(moved)
+rng = random.Random(602604)
+for index in range(320):
+    action = rng.randrange(3)
+    if live and action == 0:
+        release(rng.choice(list(live)))
+    elif live and action == 1:
+        resize(rng.choice(list(live)), rng.choice((8, 24, 128, 1024, 4096)), 16, index)
+    else:
+        allocate(rng.choice((8, 24, 128, 1024, 4096)), 16, index)
+intact()
+for pointer in list(live):
+    release(pointer)
+# Requests beyond the owned reserved extent must return null without touching live data.
+first = allocate(64, 16, 7)
+check(first != 0, "fresh allocation after out-of-order releases")
+check(call("Allocate", CONTROL, POOL_SIZE * 2, 16) == 0, "allocation beyond reserved capacity fails explicitly")
+check(resize(first, POOL_SIZE * 2, 16, 8) == 0, "failed resize preserves original payload and ownership")
+release(first)
+check(call("TryFree", CONTROL, 0) == 1, "null free preserves native success contract")
+print(f"BURST_LINEAR_CPU_PASS calls={calls} assertions={checks} copies={copies} randomized_operations=320")

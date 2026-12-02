@@ -16,7 +16,7 @@ internal static class Program
         (ulong)Scene.Address("UnityTlsfBlockSize"),(ulong)Scene.Address("UnityTlsfAddPool"),(ulong)Scene.Address("UnityTlsfRemovePool"))!;
     private static bool Control(Scene s)=>(bool)Invoke("UnityTlsfControl",s.Image,
         (ulong)Scene.Address("UnityTlsfCreate"),(ulong)Scene.Address("UnityTlsfControlSize"),(ulong)Scene.Address("UnityTlsfControlAlignment"))!;
-    private static bool Body(Scene s,Scene.Body body)=>Invoke("AllocatorBody",s.Image,(ulong)body.Address,Proof.GetField(body.Name,All)!.GetValue(null))!=null;
+    private static bool Body(Scene s,Scene.Body body)=>Invoke(body.Plain?"Body":"AllocatorBody",s.Image,(ulong)body.Address,Proof.GetField(body.Name,All)!.GetValue(null))!=null;
     private static void Bounds()
     {
         foreach(int alignment in new[]{0,1,4,8,16,32,-1,int.MaxValue})
@@ -48,7 +48,7 @@ internal static class Program
         if(args.Length!=0)
         {
             if(args is not ["--oracle",_])throw new ArgumentException("Expected --oracle <output-path>.");
-            Check(Tlsf(scene)&&Control(scene),"Only authenticated TLSF bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
+            Check(Tlsf(scene)&&Control(scene)&&LinearFixture.Authenticated(scene),"Only authenticated TLSF bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
         }
         foreach(var body in Scene.Bodies)Check(Body(scene,body),$"Complete relocated native body {body.Name}");
         Check(Guard(scene),"Complete guard-page allocation graph");Check(Tlsf(scene),"Complete TLSF allocation graph");Check(Control(scene),"TLSF control initialization graph");
@@ -86,6 +86,7 @@ internal static class Program
             }
         }
         Bounds();
+        LinearFixture.Run();
         Console.WriteLine($"BURST_ALLOCATORS_PASS assertions={assertions} templates={Scene.Bodies.Length} graph_edges={Scene.Links.Length}");
     }
 }

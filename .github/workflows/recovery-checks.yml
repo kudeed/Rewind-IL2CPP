@@ -40,13 +40,14 @@ jobs:
           dotnet run --project tests/Rewind.Analysis.BurstRequestIdentity.Tests/Rewind.Analysis.BurstRequestIdentity.Tests.csproj -c Release -p:TreatWarningsAsErrors=true -- "$cases"
       - name: Install synthetic ARM64 oracle dependencies
         run: python3 -m pip install unicorn==2.1.4 capstone==5.0.6
-      - name: Execute native TLSF allocator contracts
+      - name: Execute native TLSF and linear allocator contracts
         shell: bash
         run: |
           set -euo pipefail
           native="$RUNNER_TEMP/tlsf-native.json"
           dotnet run --project tests/Rewind.Analysis.BurstAllocators.Tests/Rewind.Analysis.BurstAllocators.Tests.csproj -c Release --no-build -- --oracle "$native"
           python3 tests/Rewind.Analysis.BurstAllocators.Tests/oracle.py "$native"
+          python3 tests/Rewind.Analysis.BurstAllocators.Tests/linear_oracle.py "$native"
       - name: Compare ARM64 recovery with CPU oracle
         shell: bash
         run: |

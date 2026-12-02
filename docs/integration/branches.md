@@ -29,6 +29,27 @@ exception recovery, Cars' receiver/frame/copy recovery, and their conflicting co
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
 
+## Linear allocator and synchronization contracts
+
+Ported PAP's complete `UnityLinearAllocators` and `UnityLinearAllocatorPatterns`,
+plus the shared TLS slot/import-thunk helpers extracted from `UnityEnvironment`.
+The request contract binds allocate/resize/create to one TLS key, the constructor's
+immutable vtable, the exact free/size implementations, and the backend's complete
+page extension, lock, atomic and futex graph. Caller proofs of initialized object
+ownership and all TLS setters remain required; this does not remove synchronization
+or assume that a failed allocation succeeds.
+
+Main additionally requires the full TLS sentinel width in writable non-executable
+data, aligned immutable vtable entries fully contained in one section, aligned code
+targets and mapped writable non-executable feature bytes for both native atomic
+implementations. Ordinary read-only vtables and relocated RELRO vtables are both
+supported. The fixture extends the existing ELF with 23 independent native bodies,
+26 explicit edges, per-instruction negatives, invalid key/vtable/feature domains and
+request bounds. A separate ARM64 CPU oracle exercises owned allocation, resize
+prefix retention, original memcpy, out-of-order free and explicit capacity failure.
+CI validation is pending for this batch. Region tracking, dynamic heaps, debug/dual/
+JobTemp allocators, manager domains and the full TLS setter proof remain outstanding.
+
 ## Guard-page and TLSF allocator contracts
 
 Ported PAP's `AllocatorDefaults`, `AllocatorDefaultPatterns`, `AllocatorTlsf`,
