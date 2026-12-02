@@ -443,11 +443,11 @@ internal static class Program
             var f = new Fixture();
             var payload = new TypeDef { Index = 50, Token = 0x02000002, Assembly = f.Assembly,
                 Namespace = "Fixture", Name = "MemoryParts", Flags = 1 | TypeDef.SequentialLayout,
-                IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+                IsValueType = true, Sizes = new RawTypeSizes(managed ? 40u : 32u, managed ? 24 : 16, 0, 0) };
             payload.Sig = f.Model.Sigs.TypeDef(payload);
             payload.Fields = Enumerable.Range(0, 4).Select(i => new FieldDef { Index = i, Token = 0x04000001U + (uint)i,
                 DeclaringType = payload, Name = "Word" + i, Type = managed && i == 2 ? f.P(Il2CppTypeEnum.Object) : f.P(Il2CppTypeEnum.I4),
-                Attrs = 6, Offset = 16 + i * 4 }).ToArray();
+                Attrs = 6, Offset = managed && i == 3 ? 32 : 16 + i * 4 }).ToArray();
             f.Model.Types = [f.Owner, payload]; f.Model.Fields = payload.Fields; f.Assembly.Types.Add(payload);
             f.Method.ReturnType = f.P(Il2CppTypeEnum.I8);
             f.Method.Parameters = [new ParamDef { Position = 0, Name = "array", Type = f.Model.Sigs.SzArray(payload.Sig) }];
@@ -489,6 +489,48 @@ internal static class Program
                 Check((int)data.GetField("Word" + word)!.GetValue(values.GetValue(entry))! ==
                     BitConverter.ToInt32(entry == 0 ? expected : before, word * 4),
                     "Every byte outside the scalar store, including adjacent array elements, remains unchanged");
+        }
+        foreach (string shape in new[] { "byref", "reference", "frame", "frame-overlap", "frame-conflict", "frame-outside" })
+        {
+            var (f, payload) = Model(); bool frame = shape.StartsWith("frame", StringComparison.Ordinal);
+            TypeSig reference = f.Model.Sigs.ByRef(payload.Sig); f.Method.Parameters[0].Type = reference;
+            var s = new Scene(f); var output = new HBlock { Id = 0 }; s.Hir.Blocks.Add(output);
+            Set(s.Builder, "_cur", output); Set(s.Builder, "_block", s.Entry); Set(s.Builder, "_cfg", new Cfg(s.Function));
+            var argument = new HArg(0) { Type = reference };
+            Node basis = s.Root(frame ? Sem("SFrame", 0) : shape == "reference"
+                ? Sem("SRef", new HDeref(argument) { Type = payload.Sig }, payload.Sig) : Sem("SVal", argument));
+            if (frame)
+            {
+                s.Function.Params[s.Function.Regs.StackPointer] = basis;
+                ((IDictionary)Get(s.Builder, "_frameTypes"))[0] = payload.Sig;
+                if (shape == "frame-overlap") ((IDictionary)Get(s.Builder, "_frameTypes"))[4] = payload.Sig;
+                if (shape == "frame-conflict") ((HashSet<int>)typeof(HirBuilder).GetProperty("FrameConflicts", All)!.GetValue(s.Builder)!).Add(8);
+            }
+            Node address = s.Node(s.Entry, Op.Add, VT.I64, basis, s.Constant(shape == "frame-outside" ? 14 : 2));
+            const long bits = 0x1122334455667788;
+            Node store = s.Node(s.Entry, Op.Store, VT.None, address, s.Constant(bits)); store.Addr = 0x1010;
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, address); load.Addr = 0x1014;
+            f.Image.Instruction(store.Addr, 0xF9000000); f.Image.Instruction(load.Addr, 0xF9400000);
+            if (shape.Contains('-'))
+            {
+                Type unknown = typeof(HirBuilder).GetNestedType("PUnknown", All)!;
+                object original = Activator.CreateInstance(unknown, All, null, new object[] { "unproved frame storage" }, null)!;
+                Check(ReferenceEquals(Invoke(s.Builder, "UnmanagedMemoryPart", load, original), original),
+                    "Ambiguous or out-of-range frame storage keeps its rejection: " + shape);
+                continue;
+            }
+            Set(s.Builder, "_node", store); Invoke(s.Builder, "EmitStore", store);
+            Set(s.Builder, "_node", load); object read = Invoke(s.Builder, "LoadSem", load)!;
+            Check(output.Statements is [HAssign { Target: HDeref { Unaligned: true } }] &&
+                read.GetType().Name == "SVal" && Get(read, "Expr") is HDeref { Unaligned: true },
+                "Typed storage uses one bounded unaligned scalar view: " + shape);
+            output.Statements.Add(new HReturn((HExpr)Get(read, "Expr")));
+            Check(s.Hir.Problems.Count == 0, "Typed storage proof is complete: " + shape);
+            Type reader = f.Emit(s.Hir).MakeGenericType(typeof(int));
+            Type data = reader.Assembly.GetType("Fixture.MemoryParts", true)!;
+            object?[] arguments = [Activator.CreateInstance(data)];
+            Check((long)reader.GetMethod("Read")!.Invoke(null, arguments)! == bits,
+                "CLR executes the exact typed-storage scalar transfer: " + shape);
         }
         foreach (string shape in new[] { "managed", "cross-end", "dead", "acquire", "writeback", "barrier", "wrong-width", "outside-code" })
         {
