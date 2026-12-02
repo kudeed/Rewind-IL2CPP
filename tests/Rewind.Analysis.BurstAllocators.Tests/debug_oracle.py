@@ -26,6 +26,7 @@ next_raw = 0x10000000
 raw = {}
 live = {}
 fail_malloc = False
+fail_realloc = False
 
 
 def check(value, why):
@@ -74,10 +75,14 @@ def code_hook(machine, address, size, _):
     elif address == fixture["Realloc"]:
         old, count = args(2)
         check(old in raw, "libc realloc receives an owned raw allocation")
-        result = malloc(count)
-        machine.mem_write(result, bytes(machine.mem_read(old, min(raw[old], count))))
-        del raw[old]
-        machine.reg_write(ac.UC_ARM64_REG_X0, result)
+        if fail_realloc:
+            failures += 1
+            machine.reg_write(ac.UC_ARM64_REG_X0, 0)
+        else:
+            result = malloc(count)
+            machine.mem_write(result, bytes(machine.mem_read(old, min(raw[old], count))))
+            del raw[old]
+            machine.reg_write(ac.UC_ARM64_REG_X0, result)
     elif address == fixture["Free"]:
         pointer = args(1)[0]
         check(pointer in raw, "libc free receives exactly one owned raw base")
@@ -215,5 +220,16 @@ for index in range(160):
 for pointer in list(live):
     release(pointer)
 check(not raw, "all payload and radix allocations are released")
-check(threads > 0 and moves > 0 and failures == 2, "native locks, padding moves and failure paths executed")
+# The real debug resize removes tracking BEFORE libc realloc. On allocation
+# failure the raw block survives, but the original native code does not restore
+# radix ownership. Preserve and report this behavior instead of asserting a
+# stronger failure contract or silently re-registering the old pointer.
+pointer = allocate(64, 16, 91)
+payload = live[pointer]
+fail_realloc = True
+check(call("UnityDebugReallocate", HEAP, pointer, 128, 16) == 0, "failed libc resize remains null")
+check(bytes(u.mem_read(pointer, len(payload))) == payload and storage(pointer, len(payload)), "failed libc resize retains raw bytes")
+check(call("UnityDebugContains", HEAP, pointer) == 0, "native failed resize leaves the old allocation untracked")
+check(len(raw) == 1 and read_word(HEAP + 240) == 0 and read_word(HEAP + 248) == 0, "only the original raw block survives failed resize")
+check(threads > 0 and moves > 0 and failures == 3, "native locks, padding moves and failure paths executed")
 print(f"BURST_DEBUG_CPU_PASS calls={calls} assertions={checks} raw_allocations={allocations} padding_moves={moves} thread_reads={threads} allocation_failures={failures} randomized_operations=160")

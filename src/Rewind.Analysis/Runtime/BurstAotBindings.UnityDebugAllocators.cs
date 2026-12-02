@@ -63,6 +63,9 @@ internal static partial class BurstAotBindings
         // every source byte needed by memmove, even when realloc moves or shrinks the raw block.
         // UnityDebugBufferRequestBound also proves the native doubled size/padding fields fit.
         // This does not permit changing a live buffer from one alignment contract to another.
+        // Prefix/ownership claims apply to successful resize results. The original code removes
+        // the old radix entry before libc realloc: failure returns null and preserves raw bytes,
+        // but does not restore tracking. Do not infer unchanged ownership on that failure edge.
         //
         // Tracking stores use separately allocated radix arrays indexed by pointer bits. The
         // payload address is never their store base. Removal frees only those radix arrays;
