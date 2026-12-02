@@ -51,6 +51,8 @@ public static class HelperShapes
             if (Arm64MetadataFieldHelperShape.Add(model.Image, context.IsManaged, helpers,
                     context.FunctionStarts) is > 0 and var metadataFields)
                 found.Add($"{metadataFields} complete metadata field helpers with caller proof");
+            if (Arm64VirtualInvokeDataShapes.Add(model, context, helpers) is > 0 and var virtualData)
+                found.Add($"{virtualData} public-export-anchored generic VirtualInvokeData resolvers");
             if (Arm64RuntimeDispatchShapes.AddClassInitializers(model, context, helpers) is > 0 and var classInitializers)
                 found.Add($"{classInitializers} one-argument class metadata initializers");
             if (Arm64ClassConstructorShape.Add(model, context, helpers) is > 0 and var constructors)
