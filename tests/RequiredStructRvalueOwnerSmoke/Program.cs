@@ -9,6 +9,7 @@ using ManagedOwner278;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Analysis.Hir;
+using Rewind.Binary;
 using Rewind.Model;
 using Rewind.Output;
 using Rewind.Runtime;
@@ -23,9 +24,10 @@ Directory.CreateDirectory(output);
 Check(!Directory.EnumerateFileSystemEntries(output).Any(), "Output must be empty");
 
 // Managed-only fixture: the maps contain this executable's own C# types. No
-// Il2CppModel, native image, native metadata, Lift or Recover is constructed.
+// game-native bytes, metadata, Lift or Recover are loaded. Writer.Value also
+// requires an explicit target ABI for packed-lane checks; a synthetic ARM64/ELF
+// context supplies that ABI without claiming evidence from a game's native code.
 // The exact private Writer.Owner/Address implementation is exercised directly.
-// Any accidental dependency on the deliberately absent model fails the fixture.
 var emitter = (AssemblyEmitter)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(AssemblyEmitter));
 var types = new Dictionary<TypeDef, TypeDefinition>();
 var methods = new Dictionary<MethodDef, MethodDefinition>();
@@ -87,7 +89,13 @@ TypeSig pointer = sigs.Pointer(voidSig), native = sigs.Primitive(Il2CppTypeEnum.
 var pointerFactory = Method(sources, "Pointer", pointer);
 var nativeFactory = Method(sources, "Native", native);
 
-var bodyEmitter = new BodyEmitter(emitter, null!);
+var abiModel = (Il2CppModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Il2CppModel));
+void SetAbi(string name, object value) =>
+    (typeof(Il2CppModel).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+        ?? throw new MissingFieldException(name)).SetValue(abiModel, value);
+SetAbi("<Image>k__BackingField", new SyntheticAbiImage());
+SetAbi("<Sigs>k__BackingField", sigs);
+var bodyEmitter = new BodyEmitter(emitter, abiModel);
 var writerType = typeof(BodyEmitter).GetNestedType("Writer", BindingFlags.NonPublic)
     ?? throw new MissingMemberException("BodyEmitter.Writer");
 var ownerEntry = writerType.GetMethod("Owner", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -276,6 +284,7 @@ File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(
 {
     schema = "managed-struct-rvalue-owner278-v1", accepted = true, managedOnly = true,
     nativeImageLoaded = false, nativeMetadataLoaded = false, nativeDecode = false, nativeRecover = false,
+    syntheticAbiContext = true, syntheticArch = "Arm64", syntheticFormat = "Elf", syntheticPointerSize = 8,
     gameAssemblyRead = false, gameMethodReemitted = false, productionEntry = "BodyEmitter.Writer.Owner",
     positives = cases.Count, untypedAddressRejectedBeforeEvaluation = true, originalBadIlRejected = true,
     strictFixedDiagnostics = 0, runtimeChecks,
@@ -283,3 +292,10 @@ File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(
 }, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"STRUCT_RVALUE_OWNER_PASS positive={cases.Count} untypedReject=1 badIlReject=1 runtimeChecks={runtimeChecks} fixedStrict=0");
 record Observation(int? Result, string? Failure, string Events, int StoreX, int ArgumentX);
+
+
+sealed class SyntheticAbiImage : NativeImage
+{
+    public override ImageFormat Format => ImageFormat.Elf;
+    public SyntheticAbiImage() { Arch = CpuArch.Arm64; PointerSize = 8; Memory = []; }
+}
