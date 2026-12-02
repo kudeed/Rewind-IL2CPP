@@ -31,6 +31,7 @@ events = []
 owner = SELECTED
 old_size = new_size = alignment = flags = label = 0
 fail_allocate = False
+fallback_label = 165
 CONTEXT, RELEASE_FLAGS = 0x12345678, 0x35
 
 
@@ -38,7 +39,7 @@ def check(value, why):
     global checks
     checks += 1
     if not value:
-        raise AssertionError(why)
+        raise AssertionError(f"{why}; registers={args(4)}; events={events}")
 
 
 def word(at, value):
@@ -54,15 +55,25 @@ def args(count):
 
 
 def code_hook(machine, address, size, _):
+    if address == bodies["UnityManagerReleaseBody"]["Address"]:
+        current = args(5)
+        check(current == [MANAGER, OLD, label & 0xFFFF, CONTEXT, RELEASE_FLAGS] or
+              fallback_label == 159 and current == [MANAGER, OLD, 159, CONTEXT, RELEASE_FLAGS],
+              "recursive release retains context and flags while forwarding the selected label")
+        events.append(("release", current[2]))
+        return
     if address == ALLOCATE:
         check(args(7) == [MANAGER, new_size, alignment, label & 0xFFFF, flags, CONTEXT, RELEASE_FLAGS],
               "manager allocation forwards size, alignment, masked label and both contexts")
         events.append("allocate")
         machine.reg_write(ac.UC_ARM64_REG_X0, 0 if fail_allocate else NEW)
     elif address == SELECT:
-        check(args(2) == [MANAGER, label & 0xFFFF], "selection retains the original masked label")
-        events.append("select")
-        machine.reg_write(ac.UC_ARM64_REG_X0, SELECTED)
+        actual_manager, actual_label = args(2)
+        recursive = fallback_label == 159 and actual_label == 159
+        check(actual_manager == MANAGER and (actual_label == label & 0xFFFF or recursive),
+              "selection retains the original masked label or the explicit recursive label")
+        events.append("select-recursive" if recursive else "select")
+        machine.reg_write(ac.UC_ARM64_REG_X0, owner if recursive else SELECTED)
     elif address == CONTAINS:
         obj, pointer = args(2)
         check(obj in (SELECTED, OWNER, BOOTSTRAP, CUSTOM) and pointer == OLD, "ownership query uses the exact original pointer")
@@ -89,7 +100,7 @@ def code_hook(machine, address, size, _):
     elif address == LABEL:
         check(args(2) == [MANAGER, label & 0xFFFF], "fallback label uses the original label")
         events.append("fallback-label")
-        machine.reg_write(ac.UC_ARM64_REG_X0, 159)
+        machine.reg_write(ac.UC_ARM64_REG_X0, fallback_label)
     elif address == fixture["Memcpy"]:
         destination, source, count = args(3)
         check((destination, source, count) == (NEW, OLD, min(old_size, new_size)), "copy transfers exactly min(old size,new size)")
@@ -146,14 +157,15 @@ def call(name, *values):
 
 
 def setup(mode):
-    global owner, events
+    global owner, events, fallback_label
     u.mem_write(MANAGER, bytes(65536))
     u.mem_write(RADIX, bytes(4096))
     u.mem_write(MANAGER + 5, b"\x01")
     word(MANAGER + 32, BOOTSTRAP)
-    owner = {"selected": SELECTED, "registry": OWNER, "scan": OWNER, "bootstrap": BOOTSTRAP,
+    fallback_label = 159 if mode == "recursive" else 165
+    owner = {"recursive": OWNER, "selected": SELECTED, "registry": OWNER, "scan": OWNER, "bootstrap": BOOTSTRAP,
              "custom": CUSTOM, "tls": TLS, "unknown": 0}[mode]
-    if mode == "registry":
+    if mode in ("registry", "recursive"):
         word(MANAGER + 8528, RADIX)
         integer(RADIX, 7)
         word(MANAGER + 41312 + 7 * 8, OWNER)
@@ -168,7 +180,7 @@ def setup(mode):
     events = []
 
 
-for mode in ("selected", "registry", "scan", "bootstrap", "custom"):
+for mode in ("selected", "registry", "scan", "bootstrap", "custom", "recursive"):
     for old_size, new_size in ((1, 1), (31, 7), (7, 127), (1024, 32769)):
         setup(mode)
         alignment, flags, label = 16, 1, 0xBEEF0010
@@ -185,6 +197,9 @@ for mode in ("selected", "registry", "scan", "bootstrap", "custom"):
               "exactly one allocation, size query, copy and original release")
         check(events.index("allocate") < events.index("size") < events.index("copy") < events.index("free"), "native operation ordering")
         check("raw-free" not in events, "known ownership never takes the unmatched raw-free branch")
+        if mode == "recursive":
+            check(events.count(("release", 159)) == 1 and events.count("select-recursive") == 1,
+                  "nonterminal label executes the real recursive release exactly once")
         scenarios += 1
 setup("selected")
 fail_allocate = True
