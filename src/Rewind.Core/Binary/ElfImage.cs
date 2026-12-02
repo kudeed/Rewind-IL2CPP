@@ -329,7 +329,7 @@ public sealed partial class ElfImage : NativeImage
             info = U8(p + 12);
             shndx = U16(p + 14);
         }
-        string? name = nameOff != 0 && (_strsz == 0 || nameOff < _strsz) ? TryCString(_strtab + nameOff) : null;
+        string? name = nameOff != 0 && (_strsz == 0 || nameOff < _strsz) ? TryCString(_strtab + nameOff, (int)Math.Min(_strsz == 0 ? 16384UL : _strsz - nameOff, 16384UL)) : null;
         return (name, value, shndx, info & 0xF);
     }
 

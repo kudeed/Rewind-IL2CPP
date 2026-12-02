@@ -7,9 +7,14 @@ public sealed partial class ElfImage
     /// Unlike ExceptionTableOf returning null, false here includes missing, unsupported and malformed data.
     /// Existing permissive exception-table lookup behaviour is unchanged.
     /// </summary>
-    public bool TryGetLsdaFreeUnwindRange(ulong start, out FunctionRange range)
+    public bool TryGetLsdaFreeUnwindRange(ulong start, out FunctionRange range) =>
+        TryGetLsdaFreeUnwindRange(start, 16384, out range);
+
+    /// <summary>Explicit larger bound for a complete read-only source proof; existing callers keep 16 KiB.</summary>
+    public bool TryGetLsdaFreeUnwindRange(ulong start, int maxFunctionBytes, out FunctionRange range)
     {
         range = default;
+        if (maxFunctionBytes is < 1 or > 1048576) return false;
         try
         {
             if (Arch != CpuArch.Arm64 || PointerSize != 8 || !FdeTable().TryGetValue(start, out ulong fde) ||
@@ -34,7 +39,7 @@ public sealed partial class ElfImage
                 U8(cie + 14) != 30 || U8(cie + 15) != 1 || U8(cie + 16) != 0x1B) return false;
             ulong q = fde + 8;
             if (!ReadEncoded(ref q, 0x1B, out ulong begin) || begin != start ||
-                !ReadEncoded(ref q, 0x0B, out ulong size) || size == 0 || size > 16384 ||
+                !ReadEncoded(ref q, 0x0B, out ulong size) || size == 0 || size > (uint)maxFunctionBytes ||
                 q >= fdeEnd || U8(q) != 0 || start > ulong.MaxValue - size) return false;
             range = new FunctionRange(start, start + size, fde);
             return true;

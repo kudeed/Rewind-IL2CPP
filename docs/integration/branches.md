@@ -12,24 +12,33 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Preserve declared generic fixed-buffer extent only when field storage is independent of type arguments (PAP LayoutCalculator change).
 - Keep the nullable fixes and escaped-type syntax-node fix on main.
 
+## Second integration candidate
+
+- Cars `2c433cc`: SIMD OR-NOT, zero/absolute floating comparisons, narrowing and widening conversions, vector rounding, interleaved structure loads/stores, and scalar fixed-point conversion. Carry decoder and lifter changes together; retain register snapshots for overlapping operands and wrapped vector lists.
+- PAP `5df6b41`: authenticate ELF relative pointers against original RELA records and loaded memory; expose a bounded unwind-range query while retaining the existing 16 KiB default; bound dynamic symbol names by their string table.
+- Tighten the imported ELF file-range check to avoid signed addition overflow on malformed segment sizes.
+- Port synthetic ARM64 lane/full-state fixtures and ELF relative-pointer rejection fixtures. Require explicit FPCR evidence in both ARM64 fixture formats.
+- Keep main's public-key loading, existing recovery APIs and .NET 10 target. Branch snapshots containing older versions of these files are not replacements for main.
+- Checkpoint `08c3b5c` adds historical snapshots only, with no active source changes. Its .NET 9 variant is not selected. Its unvalidated method-class initialization experiment remains deferred alongside the PAP initialization review.
+
 ## Outstanding
 
-- Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
+- Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
 - Remaining PAP recovery: ABI, metadata, native control flow and output changes still need review and integration.
 - Archive/checkpoint-only variants: compare to their later replacements; do not restore obsolete source rewriting or environment-specific state.
 
 ## Validation
 
-- Completed: patch whitespace checks, conflict marker scan, project-reference file existence checks and workflow YAML structure checks.
+- Completed: patch whitespace checks, conflict marker scan, project-reference file existence checks, Python oracle syntax checks and workflow YAML structure checks. Pinned oracle dependency versions were checked against PyPI.
 - Not run locally: .NET compilation or regression suites, per user instruction.
-- Added `recovery-checks.yml` for CLI compilation with warnings as errors and DoubleBitCastSmoke, Arm64CompareExchangeShapeSmoke, VirtualDelegateDupSmoke. This is an initial regression subset, not full corpus coverage.
+- Added `recovery-checks.yml` for CLI compilation with warnings as errors and DoubleBitCastSmoke, Arm64CompareExchangeShapeSmoke, VirtualDelegateDupSmoke. Also added CPU-oracle comparison for Arm64LaneSmoke and RequiredSimdSmoke, plus Rewind.Core.RelativePointers.Tests. This remains a regression subset, not full corpus coverage.
 
 ## Remote branch inventory
 
 | Branch | Status |
 | --- | --- |
-| `origin/archive/mj0-pretransition-worktree-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/checkpoint/20261130-historical-generic-source` | Outstanding; selected PAP fixes noted above |
+| `origin/archive/mj0-pretransition-worktree-20261128` | Outstanding; selected adaptations noted above |
+| `origin/checkpoint/20261130-historical-generic-source` | Outstanding; selected adaptations noted above |
 | `origin/experiment/batch-double-bitcast-v155` | Included through first candidate; pending CI |
 | `origin/experiment/batch-guarded-receiver-v165` | Included through first candidate; pending CI |
 | `origin/experiment/batch-inline-receiver-v162` | Included through first candidate; pending CI |
@@ -63,8 +72,8 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 | `origin/experiment/bus-fever-batch19-v10` | Included through first candidate; pending CI |
 | `origin/experiment/bus-fever-batch19-v10-c1` | Included through first candidate; pending CI |
 | `origin/experiment/bus-fever-batch20-v10-c1` | Included through first candidate; pending CI |
-| `origin/experiment/cars-recovery-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/experiment/cars-recovery-20261130` | Outstanding; selected PAP fixes noted above |
+| `origin/experiment/cars-recovery-20261128` | Outstanding; selected adaptations noted above |
+| `origin/experiment/cars-recovery-20261130` | Outstanding; selected adaptations noted above |
 | `origin/experiment/diagnostics-warning-v153` | Included through first candidate; pending CI |
 | `origin/experiment/first5-tested-snapshot-v141` | Included through first candidate; pending CI |
 | `origin/experiment/list-array-schedule-v171` | Included through first candidate; pending CI |
@@ -72,17 +81,17 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 | `origin/experiment/native-guards-selected-fields-v170` | Included through first candidate; pending CI |
 | `origin/experiment/nested-list-owner-v172` | Included through first candidate; pending CI |
 | `origin/experiment/recovery-evidence-v07` | Included through first candidate; pending CI |
-| `origin/fix/pap-v10-batch-recovery-20261129` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v8-batch-recovery-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-arm64-numeric-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-arm64-simd-memory-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-branch-veneers-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-cleanup-and-call-receivers-20261129` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-closure-receivers-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-derived-virtual-dispatch-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-exception-factories-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-r24-conservative-recovery-20261129` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-r26-batch-recovery-20261129` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-sincos-output-effects-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/pap-v9-typed-wide-stores-20261128` | Outstanding; selected PAP fixes noted above |
-| `origin/fix/v11-rgctx-polarity-20261201` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v10-batch-recovery-20261129` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v8-batch-recovery-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-arm64-numeric-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-arm64-simd-memory-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-branch-veneers-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-cleanup-and-call-receivers-20261129` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-closure-receivers-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-derived-virtual-dispatch-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-exception-factories-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-r24-conservative-recovery-20261129` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-r26-batch-recovery-20261129` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-sincos-output-effects-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/pap-v9-typed-wide-stores-20261128` | Outstanding; selected adaptations noted above |
+| `origin/fix/v11-rgctx-polarity-20261201` | Outstanding; selected adaptations noted above |

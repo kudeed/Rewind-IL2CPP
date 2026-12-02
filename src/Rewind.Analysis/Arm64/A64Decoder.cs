@@ -582,6 +582,22 @@ public static partial class A64Decoder
     private static bool ScalarFp(uint w, ref A64Instruction i)
     {
         uint ptype = Bits(w, 23, 22);
+        // FCVTZS/FCVTZU to a general-purpose fixed-point integer. The binary
+        // scale encodes 64-fbits; W destinations permit fbits only through 32.
+        // Half precision remains explicitly unsupported by the scalar lifter.
+        if (!Bit(w, 21) && Bits(w, 30, 29) == 0 && Bits(w, 20, 19) == 3 &&
+            Bits(w, 18, 16) is 0 or 1 && ptype is 0 or 1)
+        {
+            i.Is64 = Bit(w, 31);
+            int fbits = 64 - (int)Bits(w, 15, 10);
+            if (fbits > (i.Is64 ? 64 : 32)) return false;
+            i.FpSize = FpSizeOf(ptype);
+            i.Op = A64Op.FCvtToInt;
+            i.Signed = Bits(w, 18, 16) == 0;
+            i.Imm = (long)A64Rounding.Zero;
+            i.Amount = (byte)fbits;
+            return true;
+        }
         // Fixed-point integer to float: convert, then scale by 2^-fbits.
         // The permitted power-of-two scaling stays in the normal FP32/64
         // range for every nonzero integer, so it introduces no extra rounding.

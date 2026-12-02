@@ -26,6 +26,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in DoubleBitCastSmoke Arm64CompareExchangeShapeSmoke VirtualDelegateDupSmoke; do
+          for suite in DoubleBitCastSmoke Arm64CompareExchangeShapeSmoke VirtualDelegateDupSmoke Rewind.Core.RelativePointers.Tests; do
             dotnet run --project "tests/$suite/$suite.csproj" -c Release -p:TreatWarningsAsErrors=true
+          done
+      - name: Install synthetic ARM64 oracle dependencies
+        run: python3 -m pip install unicorn==2.1.4 capstone==5.0.6
+      - name: Compare ARM64 recovery with CPU oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in Arm64LaneSmoke RequiredSimdSmoke; do
+            cases="$RUNNER_TEMP/$suite-cases.json"
+            python3 "tests/$suite/oracle.py" "$cases"
+            dotnet run --project "tests/$suite/$suite.csproj" -c Release -p:TreatWarningsAsErrors=true -- "$cases"
           done

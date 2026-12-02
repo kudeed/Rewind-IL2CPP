@@ -13,7 +13,7 @@ public enum VecKind : byte
     Neg, Abs, Not, CmEqZero, CmGtZero, CmGeZero, CmLeZero, CmLtZero,
     // floating point, element-wise
     FAdd, FSub, FMul, FDiv, FMla, FMls, FMax, FMin, FMaxNm, FMinNm, FAbd, FCmEq, FCmGe, FCmGt, FNeg, FAbs, FSqrt,
-    Scvtf, Ucvtf, FCvtzs, FCvtzu,
+    Scvtf, Ucvtf, FCvtzs, FCvtzu, FRint,
     // by element: the second operand is element Amount of Rm
     MulElem, MlaElem, MlsElem, FMulElem, FMlaElem, FMlsElem,
     // shifts by an immediate (Amount)
@@ -31,6 +31,10 @@ public enum VecKind : byte
     /// <summary>Scalar pairwise: element 0 + element 1 (FADDP, ADDP).</summary>
     FAddPair, AddPair,
     AddV, SMaxV, SMinV, UMaxV, UMinV, FMaxV, FMinV, FMaxNmV, FMinNmV,
+    /// <summary>Double-to-single FCVTN/FCVTN2; Q selects the destination half.</summary>
+    FCvtN,
+    FCmEqZero, FCmGtZero, FCmGeZero, FCmLeZero, FACmGe, FACmGt,
+    FCvtL, OrNot, LoadStructure, StoreStructure,
 }
 
 public static partial class A64Decoder
@@ -66,6 +70,8 @@ public static partial class A64Decoder
                     (false, false, 0b11100) => VecKind.FCmEq,
                     (true, false, 0b11100) => VecKind.FCmGe,
                     (true, true, 0b11100) => VecKind.FCmGt,
+                    (true, false, 0b11101) => VecKind.FACmGe,
+                    (true, true, 0b11101) => VecKind.FACmGt,
                     (false, false, 0b11110) => VecKind.FMax,
                     (false, true, 0b11110) => VecKind.FMin,
                     (false, false, 0b11000) => VecKind.FMaxNm,
@@ -94,14 +100,15 @@ public static partial class A64Decoder
                     (true, 0b01100) => VecKind.UMax,
                     (true, 0b01101) => VecKind.UMin,
                     (true, 0b01000) => VecKind.Ushl,
+                    (false, 0b00011) when size == 3 && !scalar => VecKind.OrNot,
                     (true, 0b00011) when size == 1 => VecKind.Bsl,
                     (true, 0b00011) when size == 2 => VecKind.Bit,
                     (true, 0b00011) when size == 3 => VecKind.Bif,
                     _ => VecKind.None,
                 };
-                i.ElemSize = kind is VecKind.Bsl or VecKind.Bit or VecKind.Bif ? (byte)8 : ElemBytes(size);
+                i.ElemSize = kind is VecKind.Bsl or VecKind.Bit or VecKind.Bif or VecKind.OrNot ? (byte)8 : ElemBytes(size);
                 if (scalar && size != 3) kind = VecKind.None;
-                if (!scalar && size == 3 && !q && kind != VecKind.Bif) kind = VecKind.None;
+                if (!scalar && size == 3 && !q && kind is not (VecKind.Bif or VecKind.OrNot)) kind = VecKind.None;
             }
         }
         else if ((w & 0x9F3E0C00) == 0x0E200800 || (w & 0xDF3E0C00) == 0x5E200800)
@@ -114,21 +121,43 @@ public static partial class A64Decoder
             {
                 case 0b00000 when !u && !scalar && size < 3: kind = VecKind.Rev64; break;
                 case 0b01110 when !u && a: kind = VecKind.FCmLtZero; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                case 0b01101 when a: kind = u ? VecKind.FCmLeZero : VecKind.FCmEqZero; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                case 0b01100 when a: kind = u ? VecKind.FCmGeZero : VecKind.FCmGtZero; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b01011: kind = u ? VecKind.Neg : VecKind.Abs; break;
                 case 0b00101 when u && size == 0 && !scalar: kind = VecKind.Not; break;
                 case 0b01001: kind = u ? VecKind.CmLeZero : VecKind.CmEqZero; break;
                 case 0b01000: kind = u ? VecKind.CmGeZero : VecKind.CmGtZero; break;
                 case 0b01010 when !u: kind = VecKind.CmLtZero; break;
                 case 0b10010 when !u && !scalar && size != 3: kind = VecKind.Xtn; break;
+                case 0b10110 when !u && !scalar && size == 1: kind = VecKind.FCvtN; i.ElemSize = 4; break;
+                case 0b10111 when !u && !scalar && size == 1: kind = VecKind.FCvtL; i.ElemSize = 8; break;
                 case 0b01111 when a: kind = u ? VecKind.FNeg : VecKind.FAbs; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b11111 when a && u: kind = VecKind.FSqrt; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b11101 when !a: kind = u ? VecKind.Ucvtf : VecKind.Scvtf; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b11011 when a: kind = u ? VecKind.FCvtzu : VecKind.FCvtzs; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                case 0b11000 when !a && (!sz || q):
+                    // FRINTN (nearest, halves to even), FRINTA (halves away from zero).
+                    i.ElemSize = (byte)(sz ? 8 : 4);
+                    i.Amount = (byte)(u ? A64Rounding.NearestAway : A64Rounding.Nearest);
+                    kind = VecKind.FRint;
+                    break;
+                case 0b11000 when !u && a && !scalar && (!sz || q):
+                    // FRINTP: fixed round towards plus infinity.
+                    i.ElemSize = (byte)(sz ? 8 : 4);
+                    i.Amount = (byte)A64Rounding.PlusInfinity;
+                    kind = VecKind.FRint;
+                    break;
+                case 0b11001 when !a && (!sz || q):
+                    // FRINTM (toward minus infinity), FRINTX (current mode, exact).
+                    i.ElemSize = (byte)(sz ? 8 : 4);
+                    i.Amount = (byte)(u ? A64Rounding.CurrentExact : A64Rounding.MinusInfinity);
+                    kind = VecKind.FRint;
+                    break;
             }
             if (scalar && kind is VecKind.Not or VecKind.Xtn) kind = VecKind.None;
             if (scalar && kind is VecKind.Neg or VecKind.Abs or VecKind.CmEqZero or VecKind.CmGtZero or VecKind.CmGeZero or VecKind.CmLeZero or VecKind.CmLtZero && size != 3)
                 kind = VecKind.None;
-            if (!scalar && i.ElemSize == 8 && !q && kind != VecKind.Xtn) kind = VecKind.None;
+            if (!scalar && i.ElemSize == 8 && !q && kind is not (VecKind.Xtn or VecKind.FCvtL)) kind = VecKind.None;
         }
         else if ((w & 0xDF3E0C00) == 0x5E300800)
         {
@@ -244,6 +273,22 @@ public static partial class A64Decoder
         i.Rn = Bits(w, 9, 5) == 31 ? A64Instruction.Sp : (byte)Bits(w, 9, 5);
         i.Rd = (byte)Bits(w, 4, 0);
         i.Vector = true;
+        // Multiple interleaved LD2/3/4 and ST2/3/4; register post-index remains
+        // unsupported rather than being mistaken for an immediate displacement.
+        uint structures = Bits(w, 15, 12), element = Bits(w, 11, 10);
+        if ((w & 0xBF200000) == 0x0C000000 && structures is 0 or 4 or 8 &&
+            (post ? rm == 31 : rm == 0) && (q || element != 3))
+        {
+            int count = structures == 0 ? 4 : structures == 4 ? 3 : 2;
+            i.Op = A64Op.VecOp;
+            i.Imm = (long)(load ? VecKind.LoadStructure : VecKind.StoreStructure);
+            i.Imm2 = q ? 1 : 0;
+            i.Amount = (byte)count;
+            i.ElemSize = (byte)(1 << (int)element);
+            i.Size = (byte)(count * (q ? 16 : 8));
+            i.Mode = post ? A64Mode.PostIndex : A64Mode.Offset;
+            return true;
+        }
         if ((w & 0xBF20F000) == 0x0C007000 && (post || rm == 0))
         {
             // multiple structures, one register: the whole register in byte order

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.X64;
@@ -11,6 +12,7 @@ int failures=0;
 var counts=new Dictionary<string,int>();
 foreach(var test in cases){
  try{
+  if(test.Fpcr!=0)throw new InvalidDataException("This exact-bit differential fixture requires explicitly recorded FPCR=0; other modes are not validated");
   var image=new TestImage(test.Word,test.Destination,test.Vector);
   var lifter=new A64Lifter(new TestContext(image));
   Function f=lifter.Lift(0x1000);
@@ -38,6 +40,8 @@ foreach(var test in cases){
     Op.SIntToF=>n.Type==VT.F32?unchecked((uint)BitConverter.SingleToInt32Bits((float)Signed(n.In[0]))):Bits(Signed(n.In[0])),
     Op.UIntToF=>n.Type==VT.F32?unchecked((uint)BitConverter.SingleToInt32Bits((float)A(0))):Bits(A(0)),
     Op.FMul=>Bits(Float(n.In[0])*Float(n.In[1])),
+    Op.FTrunc=>Bits(Float(n.In[0])),
+    Op.Call when n.Aux is CallInfo{Intrinsic:"math.Ceiling"}=>Bits(Math.Ceiling(Float(n.In[0]))),
     _=>throw new Exception("unhandled oracle IR op "+n.Op)
    };
    value&=n.Type.Mask();cache[n]=value;return value;
@@ -49,8 +53,15 @@ foreach(var test in cases){
 }
 foreach(var (k,n) in counts.OrderBy(kv=>kv.Key))Console.WriteLine($"{k}: {n}");
 Console.WriteLine($"ARM64_LANE_DIFFERENTIAL total={cases.Length} passed={cases.Length-failures} failed={failures}");
+// Unsupported half-precision and alternate-rounding encodings stay explicit.
+foreach(uint word in new uint[]{0x0E216800,0x2E616800,0x0EE18800})
+{
+ var f=new A64Lifter(new TestContext(new TestImage(word,(int)(word&31),true))).Lift(0x1000);
+ if(f.Problems.Count==0)throw new InvalidDataException("Unsupported/reserved vector encoding was silently accepted: "+word.ToString("X8"));
+}
+Console.WriteLine("SIMD_UNSUPPORTED_ENCODINGS_REJECTED count=3");
 return failures==0?0:1;
-sealed record TestCase(string Kind,uint Word,int Destination,bool Vector,ulong[] Gp,ulong[] Vectors,ulong[] Expected);
+sealed record TestCase(string Kind,uint Word,int Destination,bool Vector,ulong[] Gp,ulong[] Vectors,ulong[] Expected,[property:JsonRequired] uint Fpcr);
 sealed class TestImage:NativeImage{
  public override ImageFormat Format=>ImageFormat.Elf;
  public TestImage(uint word,int dest,bool vector){
