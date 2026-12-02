@@ -85,6 +85,12 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
 - Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
 
+## Unmanaged array and storage memory parts
+
+- PAP `5df6b41`: integrate exact scalar memory views spanning fields/padding inside proved unmanaged storage, including structure-array elements, established byrefs and noncompeting typed frame objects. Require ordinary matching-width ARM64 instructions, an intact extent and no barrier instruction in the native function; preserve unresolved places when proof fails.
+- Carry the unaligned marker through the existing typed-store retargeting path. Add production store/load and actual CLR byte-preservation tests at four unaligned offsets, plus rejection for managed contents, crossed element bounds, dead nodes, ordered/writeback/wrong-width operations, barriers and out-of-function instructions. This batch awaits CI.
+- Wide primitive-array integration `e499ed6` passed recovery run [46936143190](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46936143190), including discarded-lane exception ordering.
+
 ## Adjacent primitive array reads
 
 - PAP `5df6b41`: integrate wide array loads as complete ordered primitive-element snapshots, including a single-consumer read. Reject incomplete ranges, Boolean packing, mutable fields, effectful operands and late unplanned captures explicitly.

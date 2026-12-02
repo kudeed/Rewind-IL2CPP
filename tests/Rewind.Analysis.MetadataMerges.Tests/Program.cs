@@ -436,6 +436,77 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ArrayMemoryParts()
+    {
+        (Fixture Fixture, TypeDef Payload) Model(bool managed = false)
+        {
+            var f = new Fixture();
+            var payload = new TypeDef { Index = 50, Token = 0x02000002, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "MemoryParts", Flags = 1 | TypeDef.SequentialLayout,
+                IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            payload.Sig = f.Model.Sigs.TypeDef(payload);
+            payload.Fields = Enumerable.Range(0, 4).Select(i => new FieldDef { Index = i, Token = 0x04000001U + (uint)i,
+                DeclaringType = payload, Name = "Word" + i, Type = managed && i == 2 ? f.P(Il2CppTypeEnum.Object) : f.P(Il2CppTypeEnum.I4),
+                Attrs = 6, Offset = 16 + i * 4 }).ToArray();
+            f.Model.Types = [f.Owner, payload]; f.Model.Fields = payload.Fields; f.Assembly.Types.Add(payload);
+            f.Method.ReturnType = f.P(Il2CppTypeEnum.I8);
+            f.Method.Parameters = [new ParamDef { Position = 0, Name = "array", Type = f.Model.Sigs.SzArray(payload.Sig) }];
+            return (f, payload);
+        }
+        foreach (int offset in new[] { 1, 2, 3, 6 })
+        {
+            var (f, payload) = Model(); var s = new Scene(f); var output = new HBlock { Id = 0 }; s.Hir.Blocks.Add(output);
+            Set(s.Builder, "_cur", output); Set(s.Builder, "_block", s.Entry); Set(s.Builder, "_cfg", new Cfg(s.Function));
+            Node array = s.Root(Sem("SVal", new HArg(0) { Type = f.Method.Parameters[0].Type }));
+            Node address = s.Node(s.Entry, Op.Add, VT.I64, array, s.Constant(32 + offset));
+            const long bits = 0x1122334455667788;
+            Node store = s.Node(s.Entry, Op.Store, VT.None, address, s.Constant(bits)); store.Addr = 0x1010;
+            f.Image.Instruction(store.Addr, 0xF9000000);
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, address); load.Addr = 0x1014;
+            f.Image.Instruction(load.Addr, 0xF9400000);
+            Set(s.Builder, "_node", store); Invoke(s.Builder, "EmitStore", store);
+            Check(output.Statements is [HAssign { Target: HDeref { Unaligned: true } }],
+                "Production cross-field array store uses one exact unaligned access at " + offset);
+            Set(s.Builder, "_node", load); object read = Invoke(s.Builder, "LoadSem", load)!;
+            Check(read.GetType().Name == "SVal" && Get(read, "Expr") is HDeref { Unaligned: true },
+                "Production cross-field array read keeps its eight-byte width");
+            output.Statements.Add(new HReturn((HExpr)Get(read, "Expr")));
+            Check(s.Hir.Problems.Count == 0, "Proved unmanaged array memory needs no opaque operations");
+            Type reader = f.Emit(s.Hir).MakeGenericType(typeof(int)); Type data = reader.Assembly.GetType("Fixture.MemoryParts", true)!;
+            Array values = Array.CreateInstance(data, 2);
+            byte[] before = Enumerable.Range(0, 16).Select(i => (byte)(0x80 + i)).ToArray();
+            for (int entry = 0; entry < 2; entry++)
+            {
+                object value = Activator.CreateInstance(data)!;
+                for (int word = 0; word < 4; word++) data.GetField("Word" + word)!.SetValue(value, BitConverter.ToInt32(before, word * 4));
+                values.SetValue(value, entry);
+            }
+            Check((long)reader.GetMethod("Read")!.Invoke(null, [values])! == bits,
+                "CLR executes an unaligned array element store and load at " + offset);
+            byte[] expected = (byte[])before.Clone(); BitConverter.GetBytes(bits).CopyTo(expected, offset);
+            for (int entry = 0; entry < 2; entry++)
+            for (int word = 0; word < 4; word++)
+                Check((int)data.GetField("Word" + word)!.GetValue(values.GetValue(entry))! ==
+                    BitConverter.ToInt32(entry == 0 ? expected : before, word * 4),
+                    "Every byte outside the scalar store, including adjacent array elements, remains unchanged");
+        }
+        foreach (string shape in new[] { "managed", "cross-end", "dead", "acquire", "writeback", "barrier", "wrong-width", "outside-code" })
+        {
+            var (f, _) = Model(shape == "managed"); var s = new Scene(f);
+            Node array = s.Root(Sem("SVal", new HArg(0) { Type = f.Method.Parameters[0].Type }));
+            Node address = s.Node(s.Entry, Op.Add, VT.I64, array, s.Constant(32 + (shape == "cross-end" ? 12 : 2)));
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, address); load.Addr = shape == "outside-code" ? 0x1400UL : 0x1010UL;
+            f.Image.Instruction(load.Addr, shape switch { "acquire" => 0xC8DFFC00u, "writeback" => 0xF8408C00u,
+                "wrong-width" => 0xB9400000u, _ => 0xF9400000u });
+            if (shape == "barrier") f.Image.Instruction(0x1020, 0xD5033BBF);
+            if (shape == "dead") load.Dead = true;
+            object original = Invoke(s.Builder, "ResolvePlace", address, 8)!;
+            object result = Invoke(s.Builder, "UnmanagedMemoryPart", load, original)!;
+            Check(ReferenceEquals(original, result) && result.GetType().Name is "PUnknown" or "PChunk",
+                "Unproved array memory retains its original unresolved place: " + shape);
+        }
+    }
+
     private static void WideArrayReads()
     {
         foreach (bool lowOnly in new[] { false, true })
@@ -1306,9 +1377,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

@@ -2360,7 +2360,7 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
-        Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
+        Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes()));
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
@@ -2552,7 +2552,7 @@ public sealed partial class HirBuilder
         if (valueNode.Op == Op.SlotValue && IsFrameAddress(n.In[0], out int headerAt) && FrameObjectAt(headerAt) is int reused &&
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
-        Place place = ResolvePlace(n.In[0], size);
+        Place place = UnmanagedMemoryPart(n, ResolvePlace(n.In[0], size));
         // Bytes of untyped stack memory copied into bytes of a struct: the stack memory is a copy of that struct
         // (a struct built on the stack field by field, then copied out eight bytes at a time).
         // (Only from the struct's first bytes: where just a later part of it was put together on the stack, the
@@ -2581,7 +2581,7 @@ public sealed partial class HirBuilder
                 if (loc.Location is HDeref through && !NoRetypedWrites && loc.Type is PrimitiveSig && !IsFloat(loc.Type) &&
                     Eval(valueNode) is SVal { Type: { } written } && IsStructType(written) && _p.Layouts.SizeOf(written).Size == size)
                 {
-                    Emit(new HAssign(new HDeref(through.Pointer) { Type = written }, ValueFor(valueNode, written)), n.Addr);
+                    Emit(new HAssign(new HDeref(through.Pointer) { Type = written, Unaligned = through.Unaligned }, ValueFor(valueNode, written)), n.Addr);
                     return;
                 }
                 HExpr stored = ValueFor(valueNode, loc.Type);
