@@ -50,17 +50,20 @@ internal static class ConstructorInitializers
     private static int ApplyTo(TypeDeclaration type)
     {
         if (type.ClassType is not (ClassType.Class or ClassType.Struct)) return 0;
-        var constructors = type.Members.OfType<ConstructorDeclaration>().Where(c => !c.HasModifier(Modifiers.Static) && c.Body != null).ToList();
+        var constructors = new List<(ConstructorDeclaration Constructor, BlockStatement Body)>();
+        foreach (ConstructorDeclaration constructor in type.Members.OfType<ConstructorDeclaration>())
+            if (!constructor.HasModifier(Modifiers.Static) && constructor.Body is { } body)
+                constructors.Add((constructor, body));
         if (constructors.Count == 0) return 0;
 
         // The constructors that run the initializers: all but those that go on to another constructor of the class.
-        var running = new List<(ConstructorDeclaration Constructor, int CallAt)>();
-        foreach (ConstructorDeclaration c in constructors)
+        var running = new List<(ConstructorDeclaration Constructor, BlockStatement Body, int CallAt)>();
+        foreach (var (c, body) in constructors)
         {
             if (c.Initializer is { ConstructorInitializerType: ConstructorInitializerType.This }) continue;
             int at = -1;
             bool chained = false;
-            Statement[] statements = c.Body.Statements.ToArray();
+            Statement[] statements = body.Statements.ToArray();
             for (int i = 0; i < statements.Length && at < 0; i++)
                 if (ExplicitCall(statements[i], out bool toBase) != null)
                 {
@@ -68,7 +71,7 @@ internal static class ConstructorInitializers
                     chained = !toBase;
                 }
             if (chained) continue;
-            running.Add((c, at));
+            running.Add((c, body, at));
         }
         // Stores stand before an explicit call only; where one constructor has none, nothing was an initializer.
         if (running.Count == 0 || running.Any(r => r.CallAt <= 0)) return 0;
@@ -76,7 +79,7 @@ internal static class ConstructorInitializers
         // take it: as far as that goes (the decompiler too moves them one after the other, and stops at the first
         // it cannot place).
         int most = running.Min(r => r.CallAt);
-        Statement[] first = running[0].Constructor.Body.Statements.Take(most).ToArray();
+        Statement[] first = running[0].Body.Statements.Take(most).ToArray();
         var targets = new List<(EntityDeclaration Declaration, VariableInitializer? Variable)>();
         var taken = new HashSet<AstNode>();
         int leading = 0;
@@ -85,7 +88,7 @@ internal static class ConstructorInitializers
             Statement statement = first[leading];
             string text = statement.ToString();
             int at = leading;
-            if (running.Skip(1).Any(r => r.Constructor.Body.Statements.ElementAt(at).ToString() != text)) break;
+            if (running.Skip(1).Any(r => r.Body.Statements.ElementAt(at).ToString() != text)) break;
             if (statement is not ExpressionStatement { Expression: AssignmentExpression { Operator: AssignmentOperatorType.Assign, Left: var left, Right: var right } }) break;
             if (left is MemberReferenceExpression { Target: not ThisReferenceExpression }) break;
             if (left is not (IdentifierExpression or MemberReferenceExpression)) break;
@@ -117,14 +120,14 @@ internal static class ConstructorInitializers
             if (targets[i].Variable is { } variable) variable.Initializer = value;
             else ((PropertyDeclaration)targets[i].Declaration).Initializer = value;
         }
-        foreach (var (constructor, _) in running)
-            foreach (Statement statement in constructor.Body.Statements.Take(leading).ToArray())
+        foreach (var (_, body, _) in running)
+            foreach (Statement statement in body.Statements.Take(leading).ToArray())
                 statement.Remove();
 
         // The explicit call, now first: the constructor's initializer.
-        foreach (ConstructorDeclaration constructor in constructors)
+        foreach (var (constructor, body) in constructors)
         {
-            if (constructor.Body.Statements.FirstOrDefault() is not { } head || ExplicitCall(head, out bool toBase) is not { } call) continue;
+            if (body.Statements.FirstOrDefault() is not { } head || ExplicitCall(head, out bool toBase) is not { } call) continue;
             if (constructor.Initializer != null) continue;
             if (toBase && call.Arguments.Count == 0)
             {

@@ -159,8 +159,8 @@ internal static class HiddenTypes
         {
             foreach (AstNode node in attribute.DescendantsAndSelf.ToList())
             {
-                if (node is SimpleType { TypeArguments.Count: 0 } named && node.Parent is not MemberType && FlagAttributes.TryGetValue(named.Identifier, out string? ns))
-                    named.ReplaceWith(Qualified(ns, named.Identifier));
+                if (node is SimpleType { TypeArguments.Count: 0, Identifier: { } identifier } named && node.Parent is not MemberType && FlagAttributes.TryGetValue(identifier, out string? ns))
+                    named.ReplaceWith(Qualified(ns, identifier));
                 else if (node is IdentifierExpression { TypeArguments.Count: 0 } value && FlagAttributes.TryGetValue(value.Identifier, out string? of))
                     value.ReplaceWith(new TypeReferenceExpression(Qualified(of, value.Identifier)));
             }
@@ -176,9 +176,9 @@ internal static class HiddenTypes
         int fixedNames = 0;
         foreach (TypeOfExpression typeOf in tree.Descendants.OfType<TypeOfExpression>().ToList())
         {
-            if (typeOf.Type is not SimpleType { TypeArguments.Count: 0 } written || written.Identifier.IndexOf('\\') < 0) continue;
+            if (typeOf.Type is not SimpleType { TypeArguments.Count: 0, Identifier: { } identifier } || identifier.IndexOf('\\') < 0) continue;
             if (!typeOf.Ancestors.Any(a => a is ICSharpCode.Decompiler.CSharp.Syntax.Attribute)) continue;
-            string name = Unescape(written.Identifier);
+            string name = Unescape(identifier);
             ITypeDefinition? found = null;
             bool several = false;
             // The types the attribute stands in, innermost first: a type nested in one of them is in scope by its name.

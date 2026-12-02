@@ -597,8 +597,11 @@ public sealed partial class HirBuilder
     {
         // (Read once for each field: reading must do nothing, or - an unboxing - the same every time.)
         static bool Repeats(HExpr e) => IsPure(e) || (e is HTypeExpr { Op: HTypeOp.UnboxAny, Operand: { } boxed } && IsPure(boxed));
-        if (!Repeats(left) || (right != null && (left.Type!.Key != right.Type!.Key || !Repeats(right)))) return null;
-        var (size, _, known) = _p.Layouts.SizeOf(left.Type);
+        TypeSig leftType = left.Type ?? throw new InvalidOperationException("Fieldwise comparison requires a typed left operand.");
+        if (right != null && right.Type == null)
+            throw new InvalidOperationException("Fieldwise comparison requires a typed right operand.");
+        if (!Repeats(left) || (right != null && (leftType.Key != right.Type!.Key || !Repeats(right)))) return null;
+        var (size, _, known) = _p.Layouts.SizeOf(leftType);
         if (!known || size is <= 0 or > 16) return null;
         List<Part>? Cover(HExpr value)
         {
