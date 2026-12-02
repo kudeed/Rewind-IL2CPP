@@ -383,6 +383,39 @@ public sealed partial class A64Lifter
         for (int t = 0; t < count; t++)
             protectedCalls[t] = callRegions.Where(kv => kv.Value.Contains(t)).Select(kv => kv.Key).ToList();
 
+        // A surrounding try can have no ordinary calls before its nested try.
+        // Its first visible calls are in the nested catch protocol or after
+        // that catch. Those native LSDA edges require the whole nested try to
+        // lie inside the surrounding region, rather than starting the outer
+        // region halfway through its handler. Keep genuinely mixed or cyclic
+        // handler protection unsupported and explicit.
+        var surrounds = new Dictionary<int, int>();
+        foreach (var group in handlerCalls.GroupBy(link => link.Handler))
+        {
+            int[] targets = group.Select(link => link.Region).Distinct().ToArray();
+            if (targets.Length != 1 || targets[0] == group.Key || protectedCalls[targets[0]].Count == 0)
+                continue;
+            surrounds[group.Key] = targets[0];
+        }
+        foreach (int nested in surrounds.Keys)
+        {
+            var seen = new HashSet<int> { nested };
+            for (int region = nested; surrounds.TryGetValue(region, out int outer); region = outer)
+                if (!seen.Add(outer)) return Fail("cyclic protection of catch handlers");
+        }
+        var requiredCalls = protectedCalls.Select(blocks => new HashSet<Block>(blocks)).ToArray();
+        for (int round = 0; round < count; round++)
+        {
+            bool grew = false;
+            foreach (var (nested, outer) in surrounds)
+            {
+                int before = requiredCalls[outer].Count;
+                requiredCalls[outer].UnionWith(requiredCalls[nested]);
+                grew |= requiredCalls[outer].Count != before;
+            }
+            if (!grew) break;
+        }
+
         // Control flow of the function's own code, with the exceptional edges from protected calls to where
         // their handler continues.
         var own = parentBlocks.Where(b => !handlerOf.ContainsKey(b)).ToList();
@@ -413,7 +446,7 @@ public sealed partial class A64Lifter
         var found = new List<(int Region, Block Entry, HashSet<Block> Body)>();
         for (int t = 0; t < count; t++)
         {
-            List<Block> must = protectedCalls[t];
+            List<Block> must = requiredCalls[t].OrderBy(b => b.Start).ToList();
             if (must.Count == 0 || must.Any(b => !idom.ContainsKey(b))) continue; // nothing in it can raise an exception
             Block entry = must[0];
             foreach (Block b in must.Skip(1))
@@ -468,9 +501,23 @@ public sealed partial class A64Lifter
             found.Add((t, entry, body));
         }
 
+        foreach (var (nested, outer) in surrounds)
+        {
+            var child = found.FirstOrDefault(region => region.Region == nested).Body;
+            var parentBody = found.FirstOrDefault(region => region.Region == outer).Body;
+            if (child == null || parentBody == null || !child.IsSubsetOf(parentBody))
+                return Fail("native catch protection does not form nested try regions");
+        }
+
         // Outermost first: a region's code is carved out of the scope its try statement is in.
         var made = new List<(int Region, Block Entry, HashSet<Block> Body)>();
-        foreach (var (t, entry, body) in found.OrderByDescending(f => f.Body.Count))
+        int ProtectionDepth(int region)
+        {
+            int depth = 0;
+            while (surrounds.TryGetValue(region, out int outer)) { region = outer; depth++; }
+            return depth;
+        }
+        foreach (var (t, entry, body) in found.OrderByDescending(f => f.Body.Count).ThenBy(f => ProtectionDepth(f.Region)))
         {
             int outer = entry.Scope;
             if (body.Any(b => b.Scope != outer)) return Fail("try regions overlap");

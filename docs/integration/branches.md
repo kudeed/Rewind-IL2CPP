@@ -45,6 +45,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep unknown instructions, ambiguous catch coverage, conflicting paths and unseeded values outside the proof. Clear restored state between lifts, and apply the known catch selector after lost-register markers.
 - Add RequiredLandingSmoke to CI for throw-site state, alternate setup, conflicting constants, unknown instructions, loops and zero-extension of W-register writes.
 
+## Nested catch protection integration candidate
+
+- Cars: include inner protected calls when planning an enclosing try proven by handler-call LSDA edges. Reject cyclic protection and non-nested region bodies; order equal-sized bodies by protection depth.
+- Preserve main's late-start splitting and current-predecessor gate insertion. Do not import the branch's removal of these safeguards or its unused saved-predecessor list.
+- Add a direct PlanRegions CI fixture for outer protection of an inner catch, shared-entry gate order, cyclic handler protection and a bypass from unprotected entry code.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
