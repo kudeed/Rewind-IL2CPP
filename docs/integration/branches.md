@@ -154,6 +154,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Accept an unchanged x0 at the root's ordinary return only when the exact unique nongeneric method has a known FP/HFA return ABI. Nested native callees still have to overwrite incoming x0 before any use or return. Preserve main's direct-transfer, indirect-result-buffer and returning-load-island proofs.
 - Extend the existing CI receiver fixture with arithmetic/source boundaries, FP versus integer returns, receiver stores/transfers and transitive root/child separation. Broader Cars exceptional-entry and backward-edge receiver rules remain outstanding; no local .NET execution.
 
+## Runtime field metadata integration candidate
+
+- PAP: retain the class field-table offset and FieldInfo stride without changing main's initialization-exception handle layout. Recover the first field and constant record indexing in metadata definition order, preserving instantiated owner arguments.
+- Reject out-of-range/misaligned offsets, mismatched declaring types, incomplete generic instantiations, non-pointer/dead arithmetic and overflow. ARM64 table loads additionally require main's ordinary full-width metadata-read proof; acquire/partial accesses keep their original handling.
+- Add layout, generic-owner, descriptor-index and native read boundary cases to the existing metadata CI fixture. Field-buffer writers and dynamic generic frame consumers remain outstanding until their memory contracts are integrated. No local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

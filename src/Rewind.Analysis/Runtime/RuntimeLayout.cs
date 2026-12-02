@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 public sealed class KlassLayout
 {
-    public int ElementClass, CastClass, DeclaringType, Parent, GenericClass, InterfaceOffsets, StaticFields, RgctxData,
+    public int ElementClass, CastClass, DeclaringType, Parent, GenericClass, Fields, InterfaceOffsets, StaticFields, RgctxData,
         TypeHierarchy, CctorStarted, CctorFinished, InstanceSize, ElementSize, Flags, VTableCount, InterfaceOffsetsCount,
         TypeHierarchyDepth, Rank, Bitflags, VTable, ByvalArg, ThisArg;
 
@@ -23,6 +23,9 @@ public sealed class KlassLayout
 
     /// <summary>Size of one vtable entry: { method pointer, MethodInfo* }.</summary>
     public int VTableEntrySize;
+
+    /// <summary>FieldInfo: three pointers followed by the 32-bit offset and token.</summary>
+    public int FieldInfoSize;
 
     /// <summary>
     /// Unity before 2021.2 guards a static constructor with two tests, "has_cctor &amp;&amp; !cctor_finished": the byte
@@ -79,7 +82,7 @@ public sealed class KlassLayout
         int U8() => Field(1, 1);
         int Il2CppType() => Field(p + 4 + (p == 8 ? 4 : 0), p); // data pointer + 32 bits of flags, padded
 
-        var k = new KlassLayout { VTableEntrySize = 2 * p };
+        var k = new KlassLayout { VTableEntrySize = 2 * p, FieldInfoSize = 3 * p + 8 };
         Ptr();                          // image
         Ptr();                          // gc_desc
         Ptr();                          // name
@@ -94,7 +97,7 @@ public sealed class KlassLayout
         Ptr();                          // typeMetadataHandle
         Ptr();                          // interopData
         Ptr();                          // klass
-        Ptr();                          // fields
+        k.Fields = Ptr();
         Ptr();                          // events
         Ptr();                          // properties
         Ptr();                          // methods

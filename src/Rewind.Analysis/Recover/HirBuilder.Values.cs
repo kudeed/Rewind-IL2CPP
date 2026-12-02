@@ -2167,6 +2167,8 @@ public sealed partial class HirBuilder
                 return elementSize;
             case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
                 return observedElementSize;
+            case SKlass k when RuntimeFieldTableLoad(n, a, k.Type) is { } field:
+                return field;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
                 return new SDepth(k.Type, null);
             case SObjKlass o when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
@@ -2807,6 +2809,7 @@ public sealed partial class HirBuilder
     private Sem AddSem(Node n)
     {
         AddressParts a = Decompose(n);
+        if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
         if (a.Base != null && a.Scale >= 0)
         {
             // An interior address used as a value: the address of a field, element or local.

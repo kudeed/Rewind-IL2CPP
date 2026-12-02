@@ -319,6 +319,55 @@ internal static class Program
         }
     }
 
+    private static void RuntimeFields()
+    {
+        foreach (int width in new[] { 4, 8 })
+            foreach (int version in new[] { 2700, 2900, 3900 })
+            {
+                var layout = Rewind.Analysis.Runtime.KlassLayout.For(version, width);
+                Check(layout.FieldInfoSize == 3 * width + 8, "FieldInfo record stride follows pointer width");
+                Check(layout.Fields > layout.GenericClass && layout.Fields < layout.StaticFields,
+                    "The field table remains in the class metadata prefix");
+            }
+        var f = new Fixture(); var scene = new Scene(f);
+        var first = new FieldDef { Index = 0, DeclaringType = f.Owner, Name = "First", Type = f.Own };
+        var second = new FieldDef { Index = 1, DeclaringType = f.Owner, Name = "Second", Type = f.P(Il2CppTypeEnum.I4) };
+        f.Owner.Fields = [first, second];
+        TypeSig owner = f.Model.Sigs.GenericInst(f.Owner, [f.P(Il2CppTypeEnum.R8)]);
+        int stride = f.Analysis.Klass.FieldInfoSize;
+        object? At(long offset) => Invoke(scene.Builder, "RuntimeFieldInfo", owner, offset);
+        Check(At(0) is { } a && ReferenceEquals(Get(a, "Field"), first) &&
+            ReferenceEquals(Get(a, "DeclaringType"), owner), "First field keeps its inflated owner");
+        Check(At(stride) is { } b && ReferenceEquals(Get(b, "Field"), second), "Definition order selects the second field");
+        foreach (long offset in new long[] { -stride, 1, stride - 1, 2L * stride, long.MaxValue })
+            Check(At(offset) == null, "Invalid FieldInfo offset is rejected: " + offset);
+        second.DeclaringType = new TypeDef();
+        Check(At(stride) == null, "A mismatched field owner cannot be projected");
+        second.DeclaringType = f.Owner;
+        Check(Invoke(scene.Builder, "RuntimeFieldInfo", new GenericInstSig(f.Owner, []), 0L) == null,
+            "Incomplete generic arguments cannot identify the runtime field table");
+        Check(Invoke(scene.Builder, "RuntimeFieldInfo", f.P(Il2CppTypeEnum.I4), 0L) == null,
+            "A primitive is not a class field-table owner");
+        Node klass = scene.Root(Sem("SKlass", owner));
+        Node load = scene.Read(scene.Entry, klass, f.Analysis.Klass.Fields);
+        object? loaded = Invoke(scene.Builder, "ClassDataLoad", load);
+        Check(loaded != null && ReferenceEquals(Get(loaded, "Field"), first), "An ordinary class field-table read identifies the first field");
+        f.Image.Instruction(load.Addr, 0xc8dffc00); // ldar x0,[x0]
+        Check(Invoke(scene.Builder, "ClassDataLoad", load) == null, "Acquire metadata reads cannot be erased");
+        f.Image.Instruction(load.Addr, 0xb9400000); // ldr w0,[x0]
+        Check(Invoke(scene.Builder, "ClassDataLoad", load) == null, "Partial pointer reads cannot identify a field table");
+        Node basis = scene.Root(At(0)!);
+        Node add = scene.Node(scene.Entry, Op.Add, VT.I64, basis, scene.Constant(stride));
+        object address = Invoke(scene.Builder, "Decompose", add)!;
+        object? indexed = Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address);
+        Check(indexed != null && ReferenceEquals(Get(indexed, "Field"), second), "Constant pointer indexing retains the exact field identity");
+        add.Type = VT.I32;
+        Check(Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address) == null, "Truncated field-table arithmetic is rejected");
+        add.Type = VT.I64;
+        add.In[1].Dead = true;
+        Check(Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address) == null, "Dead arithmetic cannot prove a field address");
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -326,9 +375,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
