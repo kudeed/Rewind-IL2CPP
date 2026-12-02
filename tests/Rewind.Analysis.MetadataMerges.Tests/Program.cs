@@ -1699,6 +1699,119 @@ internal static class Program
             "Missing arguments are rejected before emitting partial statements");
     }
 
+
+    private static void ConstantFixedBuffers()
+    {
+        foreach (bool dynamic in new[] { false, true })
+        foreach (int offset in new[] { 0, 4, 8, 12 })
+        {
+            var f = new Fixture();
+            var scalar = f.P(Il2CppTypeEnum.U4);
+            var buffer = new TypeDef { Index = 40, Token = 0x02000002, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "<Bits>e__FixedBuffer", IsValueType = true, ClassSizeIsDefault = false,
+                Flags = 1 | TypeDef.SequentialLayout, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            buffer.Sig = f.Model.Sigs.TypeDef(buffer);
+            var element = new FieldDef { Index = 0, Token = 0x04000001, Name = "FixedElementField",
+                DeclaringType = buffer, Type = scalar, Attrs = 6, Offset = 16 };
+            buffer.Fields = [element];
+            var payload = new TypeDef { Index = 41, Token = 0x02000003, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "Buffered", IsValueType = true,
+                Flags = 1 | TypeDef.SequentialLayout, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            payload.Sig = f.Model.Sigs.TypeDef(payload);
+            var bits = new FieldDef { Index = 1, Token = 0x04000002, Name = "Bits",
+                DeclaringType = payload, Type = buffer.Sig, Attrs = 6, Offset = 16 };
+            payload.Fields = [bits];
+            f.Model.Types = [f.Owner, buffer, payload]; f.Model.Fields = [element, bits];
+            f.Assembly.Types.AddRange([buffer, payload]);
+            f.Method.ReturnType = scalar;
+            var reference = f.Model.Sigs.ByRef(payload.Sig);
+            f.Method.Parameters[0].Type = reference;
+            f.Method.Parameters = [f.Method.Parameters[0], new ParamDef { Position = 1, Name = "index", Type = f.P(Il2CppTypeEnum.I4) }];
+            var scene = new Scene(f);
+            Node indexNode = scene.Root(Sem("SVal", new HArg(1) { Type = f.P(Il2CppTypeEnum.I4) }));
+            indexNode.Type = VT.I32;
+            var owner = new HDeref(new HArg(0) { Type = reference }) { Type = payload.Sig };
+            Type parts = typeof(HirBuilder).GetNestedType("AddressParts", All)!;
+            object Address(long displacement, long scale = -1, Node? index = null) =>
+                Activator.CreateInstance(parts, All & ~BindingFlags.Static, null,
+                    [null, null, displacement, index, scale], null)!;
+            object? Place(long displacement, int size, long scale = -1) =>
+                Invoke(scene.Builder, "FixedBufferPlace", owner, payload.Sig, Address(displacement, scale), size);
+            object found = (dynamic
+                ? Invoke(scene.Builder, "FixedBufferPlace", owner, payload.Sig, Address(offset, 4, indexNode), 4)
+                : Place(offset, 4)) ?? throw new InvalidOperationException("Fixed-buffer address was rejected");
+            var expression = (HExpr)found.GetType().GetProperty("Location", All)!.GetValue(found)!;
+            Check(expression is HDeref && expression.Type?.Key == scalar.Key,
+                "Constant displacement retains the fixed-buffer scalar memory read: " + offset);
+            Check(Place(offset, 8) == null && Place(offset + 1, 4) == null &&
+                Place(-4, 4) == null && Place(0x100000000, 4) == null,
+                "Wrong width, unaligned, negative and overflowing displacements are rejected");
+            foreach (long scale in new long[] { 0, 1, 4 })
+                Check(Place(offset, 4, scale) != null, "An absent dynamic term does not consume its unused scale");
+            scene.Hir.Blocks.Add(new HBlock { Id = 0, Statements = [new HReturn(expression)] });
+            Type emitted = f.Emit(scene.Hir).MakeGenericType(typeof(int));
+            Type data = emitted.Assembly.GetType("Fixture.Buffered", true)!;
+            IntPtr bytes = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+            try
+            {
+                for (int i = 0; i < 4; i++)
+                    System.Runtime.InteropServices.Marshal.WriteInt32(bytes, i * 4, unchecked((int)(0x87654320U + (uint)i)));
+                object value = System.Runtime.InteropServices.Marshal.PtrToStructure(bytes, data)!;
+                int index = dynamic ? 3 - offset / 4 : 0;
+                uint actual = (uint)emitted.GetMethod("Read")!.Invoke(null, [value, index])!;
+                Check(System.Runtime.InteropServices.Marshal.SizeOf(data) == 16 &&
+                    System.Runtime.InteropServices.Marshal.SizeOf(emitted.Assembly.GetType("Fixture.<Bits>e__FixedBuffer", true)!) == 16,
+                    "Explicit fixed-buffer layout carries all four elements into the executing CLR");
+                Check(actual == 0x87654320U + (uint)(offset / 4 + index),
+                    $"Actual CLR reads the selected native buffer word: offset={offset}, dynamic={dynamic}, index={index}");
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(bytes); }
+        }
+    }
+
+    private static void StructPartsFieldSets()
+    {
+        foreach (string shape in new[] { "padding-replaces-field", "foreign-identity", "complete", "extra-padding" })
+        {
+            var f = new Fixture(); var scalar = f.P(Il2CppTypeEnum.U4);
+            var payload = new TypeDef { Index = 40, Token = 0x02000002, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "Parts", IsValueType = true,
+                Flags = 1 | TypeDef.SequentialLayout, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            payload.Sig = f.Model.Sigs.TypeDef(payload);
+            FieldDef Field(string name, int index) => new() { Index = index, Token = 0x04000001U + (uint)index,
+                Name = name, DeclaringType = payload, Type = scalar, Attrs = 6 | FieldDef.InitOnly, Offset = 16 + index * 4 };
+            var a = Field("A", 0); var b = Field("B", 1); var c = Field("C", 2);
+            payload.Fields = [a, b, c];
+            var padding = Field("__rewind_native_padding_000C_u4", 3);
+            var alias = Field("C", 2);
+            var source = new HArg(1) { Type = payload.Sig };
+            var reference = f.Model.Sigs.ByRef(payload.Sig);
+            var target = new HDeref(new HArg(0) { Type = reference }) { Type = payload.Sig };
+            HAssign Write(FieldDef field) => new(
+                new HField { Object = target, Field = field, Type = scalar, DeclaringType = payload.Sig },
+                new HField { Object = source, Field = field, Type = scalar, DeclaringType = payload.Sig });
+            FieldDef[] written = shape switch
+            {
+                "padding-replaces-field" => [a, b, padding],
+                "foreign-identity" => [a, b, alias],
+                "complete" => [a, b, c],
+                "extra-padding" => [a, b, c, padding],
+                _ => throw new InvalidOperationException(shape)
+            };
+            var block = new HBlock { Id = 0, Statements = written.Select(x => (HStmt)Write(x)).ToList() };
+            HStmt[] original = block.Statements.ToArray();
+            var body = new HMethod { Method = f.Method, Blocks = [block] };
+            Type pass = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.StructFromParts", true)!;
+            pass.GetMethod("Run", All)!.Invoke(null, [body, f.Analysis, new MethodPipeline(f.Analysis)]);
+            if (shape == "complete")
+                Check(block.Statements is [HAssign { Target: HDeref, Value: HArg { Index: 1 } }],
+                    "A complete original field set still folds into its exact whole-struct copy");
+            else
+                Check(block.Statements.SequenceEqual(original),
+                    "An incomplete or extra field set preserves every original store without folding: " + shape);
+        }
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -1706,9 +1819,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|reference-merges|reference-truth|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|reference-merges|reference-truth|scaling|constant-fixed-buffers|struct-parts-field-sets|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["reference-merges"] = ReferenceMerges, ["reference-truth"] = ReferenceTruth, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["reference-merges"] = ReferenceMerges, ["reference-truth"] = ReferenceTruth, ["scaling"] = Scaling, ["constant-fixed-buffers"] = ConstantFixedBuffers, ["struct-parts-field-sets"] = StructPartsFieldSets };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

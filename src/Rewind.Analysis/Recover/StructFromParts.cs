@@ -274,7 +274,10 @@ internal static class StructFromParts
             end++;
         }
         var fields = definition.Fields.Where(f => !f.IsStatic).ToList();
-        if (fields.Count == 0 || !isObject && values.Count != fields.Count) return false;
+        // Synthetic native padding shares the declaring type but is not an original
+        // metadata field. Equal counts alone do not prove a complete struct value.
+        if (fields.Count == 0 || !isObject &&
+            (values.Count != fields.Count || !fields.All(values.ContainsKey))) return false;
         // (Values that read what the run writes are left alone.)
         foreach (HExpr v in values.Values)
             if (!isObject && Mentions(v, place)) return false;

@@ -1726,14 +1726,17 @@ public sealed partial class HirBuilder
         HExpr at = owner;
         for (int depth = 0; depth < 6; depth++)
         {
-            if (!IsStructType(type) || offset < 0 || _p.Layouts.FieldAt(type, (int)offset) is not { } slot) return null;
+            if (!IsStructType(type) || offset is < 0 or > int.MaxValue || _p.Layouts.FieldAt(type, (int)offset) is not { } slot) return null;
             var field = new HField { Object = at, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             if (IsFixedBuffer(slot.Type, out FieldSlot element))
             {
                 int elementSize = element.Size;
                 long inside = offset - slot.Offset;
                 if (inside % elementSize != 0 || (size > 0 && size != elementSize) || IsStructType(element.Type)) return null;
-                HExpr? index = a.Scale == elementSize ? IntValue(StripExtension(a.Index!)) : ScaledIndex(a.Index!, a.Scale, elementSize);
+                // A constant address has no dynamic term. Its exact element displacement is
+                // carried entirely by inside; do not query a nonexistent SSA index.
+                HExpr? index = a.Index == null ? new HConst(0, _int)
+                    : a.Scale == elementSize ? IntValue(StripExtension(a.Index)) : ScaledIndex(a.Index, a.Scale, elementSize);
                 if (index == null) return null;
                 if (inside != 0) index = new HBinary(HBinaryOp.Add, index, new HConst((int)(inside / elementSize), _int)) { Type = _int };
                 // (A reference to the first element moved on by the offset: what C# makes of "bits[i]".)
