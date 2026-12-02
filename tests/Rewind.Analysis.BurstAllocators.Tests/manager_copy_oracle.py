@@ -218,8 +218,14 @@ for mode in ("registry", "scan", "bootstrap", "custom", "tls", "unknown"):
     scenarios += 1
 for mode in ("registry", "unknown"):
     setup(mode)
-    u.mem_write(MANAGER + 5, b"\x00\x01")
+    u.mem_write(MANAGER + 5, b"\x00")
     call("UnityManagerReleaseBody", MANAGER, OLD, label, CONTEXT, RELEASE_FLAGS)
-    check(events.count("free" if owner else "raw-free") == 1, "inactive manager retains owned virtual release or explicit unmatched raw release")
+    check(events.count("free") == int(owner != 0) and "raw-free" not in events,
+          "inactive manager frees a discovered owner and leaves unmatched pointers untouched")
     scenarios += 1
+setup("unknown")
+call("UnityManagerReleaseBody", MANAGER, OLD, label, CONTEXT, RELEASE_FLAGS)
+check(events.count("raw-free") == 1 and "free" not in events,
+      "only the active unmatched manager path performs the original raw free")
+scenarios += 1
 print(f"BURST_MANAGER_COPY_CPU_PASS calls={calls} assertions={checks} scenarios={scenarios} boundaries=explicit-caller-models")
