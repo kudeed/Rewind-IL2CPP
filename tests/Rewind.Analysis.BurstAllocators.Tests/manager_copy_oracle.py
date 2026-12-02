@@ -55,12 +55,16 @@ def args(count):
 
 
 def code_hook(machine, address, size, _):
-    if address == bodies["UnityManagerReleaseBody"]["Address"]:
+    if address in (bodies["UnityManagerReleaseBody"]["Address"], bodies["UnityManagerTryReleaseBody"]["Address"]):
         current = args(5)
-        check(current == [MANAGER, OLD, label & 0xFFFF, CONTEXT, RELEASE_FLAGS] or
+        release_entry = address == bodies["UnityManagerReleaseBody"]["Address"]
+        # A direct public Release invocation has not executed its own AND yet.
+        # Calls from Copy and recursive Release already carry the masked label.
+        expected_label = label if release_entry and machine.reg_read(ac.UC_ARM64_REG_LR) == STOP else label & 0xFFFF
+        check(current == [MANAGER, OLD, expected_label, CONTEXT, RELEASE_FLAGS] or
               fallback_label == 159 and current == [MANAGER, OLD, 159, CONTEXT, RELEASE_FLAGS],
               "recursive release retains context and flags while forwarding the selected label")
-        events.append(("release", current[2]))
+        events.append(("release" if release_entry else "try-release", current[2]))
         return
     if address == ALLOCATE:
         check(args(7) == [MANAGER, new_size, alignment, label & 0xFFFF, flags, CONTEXT, RELEASE_FLAGS],
