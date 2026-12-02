@@ -10,6 +10,7 @@ from unicorn import arm64_const as ac
 with open(sys.argv[1], encoding="utf-8") as stream:
     fixture = json.load(stream)
 bodies = {body["Name"]: body for body in fixture["Bodies"]}
+instructions = {body["Address"] + i * 4: word for body in bodies.values() for i, word in enumerate(body["Words"])}
 HEAP, CONTROL, ROOT, TCB, RADIX, STACK = 0x200000, 0x210000, 0x220000, 0x230000, 0x232000, 0x300000
 POOL, POOL_SIZE, HEADER, STOP, COUNTER = 0x10000000, 131072, 4192, 0x1FFF0, 0x2F000
 ROOT_TABLE, HEAP_TABLE = 0x24000, 0x24100
@@ -122,7 +123,8 @@ def call(name, *args):
         u.emu_start(bodies[name]["Address"], STOP, count=300000)
     except UcError as error:
         pc = u.reg_read(ac.UC_ARM64_REG_PC)
-        raise RuntimeError(f"{name} args={args} PC={pc:#x} opcode={bytes(u.mem_read(pc,4)).hex()}") from error
+        opcode = f"{instructions[pc]:08x}" if pc in instructions else "<outside authenticated bodies>"
+        raise RuntimeError(f"{name} args={args} PC={pc:#x} opcode={opcode}") from error
     check(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, f"{name} returns within its instruction budget")
     check(u.reg_read(ac.UC_ARM64_REG_SP) == STACK + 0xFFF0, f"{name} restores SP")
     for register in range(19, 30):

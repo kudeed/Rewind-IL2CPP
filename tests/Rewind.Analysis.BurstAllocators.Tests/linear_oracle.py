@@ -10,6 +10,7 @@ from unicorn import arm64_const as ac
 with open(sys.argv[1], encoding="utf-8") as stream:
     fixture = json.load(stream)
 bodies = {body["Name"]: body for body in fixture["Bodies"]}
+instructions = {body["Address"] + i * 4: word for body in bodies.values() for i, word in enumerate(body["Words"])}
 CONTROL, TABLE, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x200200, 0x210000, 0x40000, 0x300000, 0x1FFF0
 # Unicorn 2.1.4 defaults to Cortex-A72, which has no ARMv8.1 LSE atomics.
 # Select the documented model supporting LSE before memory/register initialization.
@@ -83,8 +84,9 @@ def call(name, *args):
         u.emu_start(bodies["UnityLinear" + name]["Address"], STOP, count=200000)
     except UcError as error:
         pc = u.reg_read(ac.UC_ARM64_REG_PC)
+        opcode = f"{instructions[pc]:08x}" if pc in instructions else "<outside authenticated bodies>"
         raise RuntimeError(f"UnityLinear{name} args={args} failed at PC={pc:#x}, "
-                           f"instruction={bytes(u.mem_read(pc, 4)).hex()}, cpu={u.ctl_get_cpu_model()}") from error
+                           f"instruction={opcode}, cpu={u.ctl_get_cpu_model()}") from error
     check(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, f"{name} returns within its instruction budget")
     check(u.reg_read(ac.UC_ARM64_REG_SP) == STACK + 0xFFF0, f"{name} restores SP")
     for register in range(19, 30):
