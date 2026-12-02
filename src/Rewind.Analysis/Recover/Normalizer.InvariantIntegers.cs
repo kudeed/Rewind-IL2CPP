@@ -59,16 +59,17 @@ public sealed partial class Normalizer
         var users = new Dictionary<Node, HashSet<Node>>();
         var pending = new Stack<Node>();
         pending.Push(value);
-        Cfg cfg = new Cfg(_fn);
+        HashSet<Block>? reachable = null;
+        bool IsReachable(Block block) => (reachable ??= ReachableBlocks()).Contains(block);
         while (pending.Count != 0)
         {
             Node phi = pending.Pop();
             if (!phis.Add(phi)) continue;
             if (phis.Count > 256 || phi.Dead || phi.Type != value.Type ||
                 phi.Op != Op.Phi || phi.Block is not { } block || !block.Phis.Contains(phi) ||
-                !cfg.IsReachable(block) || phi.In.Length != block.Preds.Count || phi.In.Length is < 2 or > 16 ||
+                !IsReachable(block) || phi.In.Length != block.Preds.Count || phi.In.Length is < 2 or > 16 ||
                 block.Preds.Distinct().Count() != block.Preds.Count ||
-                block.Preds.Any(predecessor => !cfg.IsReachable(predecessor) || !predecessor.Succs.Contains(block))) return false;
+                block.Preds.Any(predecessor => !IsReachable(predecessor) || !predecessor.Succs.Contains(block))) return false;
             foreach (Node raw in phi.In)
             {
                 Node input = Resolve(raw);

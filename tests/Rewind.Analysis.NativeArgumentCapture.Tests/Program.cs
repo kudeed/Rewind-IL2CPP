@@ -91,7 +91,7 @@ internal static class Program
         public readonly MethodDef Method, Callee;
         public readonly object Proof;
         private readonly Type proofType = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.NativeArgumentCapture", true)!;
-        public Fixture(uint[] body, uint[]? callee = null, bool returnsPointer = false)
+        public Fixture(uint[] body, uint[]? callee = null, bool returnsPointer = false, int? cacheEntries = null, long graphBudget = 65536)
         {
             Image = new ElfImage(FactoryElf(body, callee ?? [0xD65F03C0]), "capture-proof.so");
             var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(All, null,
@@ -116,7 +116,8 @@ internal static class Program
             owner.Methods = [Method, Callee]; Model.Assemblies = [assembly]; Model.Types = [owner];
             Model.Methods = [Method, Callee]; Model.MethodsByAddress[0x1000] = [Method]; Model.MethodsByAddress[0x1800] = [Callee];
             Analysis = new ProgramAnalysis(Model, new Rewind.Analysis.Runtime.RuntimeHelpers());
-            Proof = Activator.CreateInstance(proofType, All, null, [Analysis], null)!;
+            Proof = Activator.CreateInstance(proofType, All, null,
+                cacheEntries is int capacity ? [Analysis, capacity, graphBudget] : [Analysis], null)!;
         }
         public bool Safe(ulong address = 0x1000, int register = 0) =>
             (bool)proofType.GetMethod("DoesNotRetain", All, [typeof(ulong), typeof(ArgSlot)])!
@@ -200,9 +201,98 @@ internal static class Program
         }
     }
 
+    private static Node DirectCall(ulong address)
+    {
+        var fn = new Function(); var block = new Block(); fn.Blocks.Add(block);
+        Node value = fn.NewNode(Op.Param, VT.I64, null);
+        Node call = fn.NewNode(Op.Call, VT.None, block, value); block.Nodes.Add(call);
+        call.Aux = new CallInfo { Target = address, Slots = [new ArgSlot(ArgSlotKind.IntReg, 0)] };
+        return call;
+    }
+
+    private static void CacheInvariant(Fixture fixture)
+    {
+        var bodies = (IDictionary)Get(fixture.Proof, "_bodies");
+        var positions = (IDictionary)Get(fixture.Proof, "_bodyPositions");
+        var order = (LinkedList<ulong>)Get(fixture.Proof, "_bodyOrder");
+        Check(bodies.Count == positions.Count && bodies.Count == order.Count &&
+              order.Distinct().Count() == order.Count && order.ToHashSet().SetEquals(bodies.Keys.Cast<ulong>()),
+            "Body cache has exactly one FIFO position for every retained entry");
+        long sum = bodies.Values.Cast<object?>().Where(body => body != null)
+            .Sum(body => (long)body!.GetType().GetProperty("GraphUnits", All)!.GetValue(body)!);
+        Check(sum == (long)Get(fixture.Proof, "_bodyGraphUnits"), "Retained graph weight equals the exact cached sum");
+    }
+
+    private static void BoundedBodies()
+    {
+        foreach (bool captures in new[] { false, true })
+        {
+            var f = new Fixture(captures ? [0xF9000020, 0xD65F03C0] : [0xF9400001, 0xD65F03C0], cacheEntries: 1);
+            Node a = DirectCall(0x1000), b = DirectCall(0x1800);
+            var bodies = (IDictionary)Get(f.Proof, "_bodies");
+            // The unrelated exclusion forces an actual body check instead of an _answers hit.
+            Check(f.CallSafe(a, 0x9000) == !captures, "Scoped initial native-body proof has the real result");
+            CacheInvariant(f);
+            object original = bodies[0x1000UL]!;
+            object raw = original.GetType().GetProperty("Raw", All)!.GetValue(original)!;
+            Check(f.CallSafe(b, 0x9000), "Independent callee proves without retaining its argument");
+            Check(bodies.Count == 1 && !bodies.Contains(0x1000UL), "Capacity one actually evicts the first raw graph");
+            CacheInvariant(f);
+            Check(f.CallSafe(a, 0x9000) == !captures, "Evicted positive and negative bodies are fully re-proved");
+            object replacement = bodies[0x1000UL]!;
+            Check(!ReferenceEquals(raw, replacement.GetType().GetProperty("Raw", All)!.GetValue(replacement)),
+                "Re-proof lifts a new graph rather than reusing an evicted object");
+            Check((long)Get(f.Proof, "_bodyGraphUnits") <= 65536 && bodies.Count <= 1, "Retained graph weight and entries stay bounded");
+            Check(f.Safe() == !captures, "Unrestricted query establishes the same answer");
+            Check(f.CallSafe(b, 0x9000), "Second eviction remains a real query");
+            Check((bool)Invoke(f.Proof, "KnownNotRetained", a, 0)! == !captures,
+                "Raw eviction preserves established KnownNotRetained answers");
+            Check(!f.CallSafe(a, 0x1000), "Excluded own body stays rejected after eviction");
+            CacheInvariant(f);
+        }
+        var measured = new Fixture([0xF9400001, 0xD65F03C0]);
+        Check(measured.CallSafe(DirectCall(0x1000), 0x9000) && measured.CallSafe(DirectCall(0x1800), 0x9000),
+            "Measure two genuine immutable proof graphs");
+        var measuredBodies = (IDictionary)Get(measured.Proof, "_bodies");
+        long Weight(ulong address)
+        {
+            object body = measuredBodies[address]!;
+            return (long)body.GetType().GetProperty("GraphUnits", All)!.GetValue(body)!;
+        }
+        long budget = Math.Max(Weight(0x1000), Weight(0x1800));
+        var weighted = new Fixture([0xF9400001, 0xD65F03C0], cacheEntries: 128, graphBudget: budget);
+        var weightedBodies = (IDictionary)Get(weighted.Proof, "_bodies");
+        Check(weighted.CallSafe(DirectCall(0x1000), 0x9000) && weightedBodies.Contains(0x1000UL),
+            "First graph fits the weight budget independently");
+        CacheInvariant(weighted);
+        Check(weighted.CallSafe(DirectCall(0x1800), 0x9000) && weightedBodies.Contains(0x1800UL) &&
+              !weightedBodies.Contains(0x1000UL) && (long)Get(weighted.Proof, "_bodyEvictions") > 0,
+            "Combined graph weight triggers actual eviction before the entry bound");
+        CacheInvariant(weighted);
+        Check(weighted.CallSafe(DirectCall(0x1000), 0x9000), "Weight-evicted graph is successfully re-proved");
+        CacheInvariant(weighted);
+        var rejected = new Fixture([0xFFFFFFFF, 0xD65F03C0], cacheEntries: 1);
+        Check(!rejected.CallSafe(DirectCall(0x1000), 0x9000) && !rejected.CallSafe(DirectCall(0x1000), 0x9000),
+            "Repeated incomplete-body rejection remains false");
+        Check(((IDictionary)Get(rejected.Proof, "_bodies")).Count == 1 &&
+              ((IDictionary)Get(rejected.Proof, "_bodies"))[0x1000UL] == null,
+            "Rejected body keeps one bounded null entry");
+        CacheInvariant(rejected);
+        var recursive = new Fixture([0x14000200], cacheEntries: 1);
+        Check(recursive.Safe(), "Recursive forwarding remains valid when its active parent graph is evicted");
+        Check(((IDictionary)Get(recursive.Proof, "_bodies")).Count <= 1, "Recursive cache stays bounded");
+        CacheInvariant(recursive);
+        var oversized = new Fixture([0xF9400001, 0xD65F03C0], cacheEntries: 1, graphBudget: 1);
+        Check(oversized.CallSafe(DirectCall(0x1000), 0x9000) && oversized.CallSafe(DirectCall(0x1000), 0x9000),
+            "An oversized graph is still fully proved on every uncached query");
+        Check(((IDictionary)Get(oversized.Proof, "_bodies")).Count == 0 &&
+              (long)Get(oversized.Proof, "_bodyGraphUnits") == 0, "Oversized graph and placeholder are not retained");
+        CacheInvariant(oversized);
+    }
+
     private static void Main()
     {
-        Bodies(); Forwarding(); Pipeline();
+        Bodies(); Forwarding(); Pipeline(); BoundedBodies();
         Console.WriteLine($"NATIVE_ARGUMENT_CAPTURE_PASS assertions={assertions} complete-bodies forwarding exclusions early-pipeline");
     }
 }

@@ -12,8 +12,52 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal sealed class NativeArgumentCapture(ProgramAnalysis program)
 {
-    private sealed record Body(Function Raw, Dictionary<Node, List<(Node User, int Input)>> Uses);
+    private sealed record Body(Function Raw, Dictionary<Node, List<(Node User, int Input)>> Uses, long GraphUnits);
     private readonly Dictionary<ulong, Body?> _bodies = [];
+    private readonly LinkedList<ulong> _bodyOrder = [];
+    private readonly Dictionary<ulong, LinkedListNode<ulong>> _bodyPositions = [];
+    private readonly int _bodyCacheEntries = 128;
+    private readonly long _bodyGraphBudget = 65536;
+    private long _bodyGraphUnits, _bodyEvictions;
+
+    internal NativeArgumentCapture(ProgramAnalysis program, int bodyCacheEntries, long bodyGraphBudget) : this(program)
+    {
+        if (bodyCacheEntries <= 0) throw new ArgumentOutOfRangeException(nameof(bodyCacheEntries));
+        if (bodyGraphBudget <= 0) throw new ArgumentOutOfRangeException(nameof(bodyGraphBudget));
+        _bodyCacheEntries = bodyCacheEntries;
+        _bodyGraphBudget = bodyGraphBudget;
+    }
+
+    internal string CacheStatistics =>
+        $"rawBodies={_bodies.Count}/{_bodyCacheEntries},rawGraphUnits={_bodyGraphUnits}/{_bodyGraphBudget},rawEvictions={_bodyEvictions},answers={_answers.Count}";
+
+    private void RemoveBody(ulong address)
+    {
+        if (!_bodies.Remove(address, out Body? prior)) return;
+        _bodyGraphUnits -= prior?.GraphUnits ?? 0;
+        _bodyOrder.Remove(_bodyPositions[address]);
+        _bodyPositions.Remove(address);
+    }
+
+    // Raw graphs are immutable, recomputable proof inputs. Eviction never becomes a proof answer:
+    // keep the independent boolean summaries, including KnownNotRetained's established contracts.
+    // Active recursive checks hold their own Body reference even if a child evicts its parent.
+    private Body? RememberBody(ulong address, Body? body)
+    {
+        RemoveBody(address);
+        long units = body?.GraphUnits ?? 0;
+        if (units > _bodyGraphBudget) return body;
+        while (_bodies.Count >= _bodyCacheEntries || _bodyGraphUnits + units > _bodyGraphBudget)
+        {
+            RemoveBody(_bodyOrder.First!.Value);
+            _bodyEvictions++;
+        }
+        _bodies.Add(address, body);
+        _bodyPositions.Add(address, _bodyOrder.AddLast(address));
+        _bodyGraphUnits += units;
+        return body;
+    }
+
     private readonly Dictionary<(ulong Address, ArgSlot Slot), bool> _answers = [];
     private readonly HashSet<(ulong Address, ArgSlot Slot)> _active = [];
     private ulong? _excludedBody;
@@ -125,7 +169,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
             failed = true;
-            _bodies.Remove(address);
+            RemoveBody(address);
             throw new InvalidOperationException($"Native argument-capture proof failed for 0x{address:X}, register x{slot.Index}", e);
         }
         finally
@@ -162,7 +206,7 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
     {
         if (Excluded(address)) return null;
         if (_bodies.TryGetValue(address, out Body? body)) return body;
-        _bodies[address] = null;
+        RememberBody(address, null);
         FunctionRange? range = program.RangeOf(address);
         if (range is not { Chained: false } bound || bound.Start != address || bound.End <= address ||
             bound.End - address > 16384 ||
@@ -182,7 +226,8 @@ internal sealed class NativeArgumentCapture(ProgramAnalysis program)
                 if (!uses.TryGetValue(node.In[i], out var readers)) uses[node.In[i]] = readers = [];
                 readers.Add((node, i));
             }
-        return _bodies[address] = new Body(raw, uses);
+        return RememberBody(address, new Body(raw, uses,
+            (long)nodes.Length + raw.Params.Count + nodes.Sum(node => (long)node.In.Length)));
     }
 
     private bool Check(Body body, int register, List<MethodAbi> abis)

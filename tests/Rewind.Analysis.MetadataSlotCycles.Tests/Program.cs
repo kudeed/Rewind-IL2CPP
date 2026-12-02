@@ -70,8 +70,44 @@ internal static class Program
             typeof(Normalizer).GetMethod("ApplyReplacements", All)!.Invoke(Normalizer, null);
         }
     }
+    private static long UnprovedLeafAllocations(Scene scene)
+    {
+        scene.Read.In[0] = scene.Fn.NewNode(Op.Param, VT.I64, null);
+        for (int i = 0; i < 16; i++) scene.Address(out _);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 128; i++)
+            Check(!scene.Address(out _), "An ordinary unknown pointer never proves a metadata slot");
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    private static void ReachabilityCost()
+    {
+        long small = UnprovedLeafAllocations(new Scene());
+        var large = new Scene();
+        Block previous = large.Loop;
+        for (int i = 0; i < 5000; i++)
+        {
+            var next = new Block { Id = i + 2, Preds = [previous] };
+            previous.Succs.Add(next); large.Fn.Blocks.Add(next); previous = next;
+        }
+        long big = UnprovedLeafAllocations(large);
+        Check(big <= small + 65536, "Plain nonmetadata reads must not allocate a whole CFG per proof");
+        Console.WriteLine($"ordinary-load-allocation small={small} large5002Blocks={big} repetitions=128");
+        var changing = new Scene();
+        Check(changing.Address(out _), "Initial reachable metadata cycle proves");
+        changing.Entry.Succs.Clear();
+        Check(!changing.Address(out _), "A subsequent proof observes removed reachability");
+        changing.Entry.Succs.Add(changing.Loop);
+        Check(changing.Address(out _), "A subsequent proof observes restored reachability");
+        var reachable = (HashSet<Block>)typeof(Normalizer).GetMethod("ReachableBlocks", All)!.Invoke(large.Normalizer, null)!;
+        var cfg = new Cfg(large.Fn);
+        Check(large.Fn.Blocks.All(block => reachable.Contains(block) == cfg.IsReachable(block)),
+            "Reachability-only traversal agrees with the full CFG over a deep cyclic graph");
+    }
+
     private static void Main()
     {
+        ReachabilityCost();
         var good = new Scene();
         Check(good.Address(out ulong slot) && slot == 0x2000, "Mutually recursive grounded phis preserve exact metadata slot");
         good.Fold();

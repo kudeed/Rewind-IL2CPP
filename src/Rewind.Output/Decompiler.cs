@@ -179,17 +179,24 @@ public static class Decompiler
                 {
                     try
                     {
-                        return (Recovered: work[i].Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(work[i].Method), Failure: (Exception?)null);
+                        HMethod recovered = work[i].Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(work[i].Method);
+                        return (Recovered: recovered, Failure: (Exception?)null,
+                            NativeCache: i % 256 == 0 ? pipeline.NativeProofCacheStatistics : null);
+                    }
+                    catch (OutOfMemoryException)
+                    {
+                        options.Log($"fatal resource: work={i}; method={work[i].Method.FullName}; address=0x{(work[i].Shared?.Address ?? work[i].Method.Address):X}; nativeCache={pipeline.NativeProofCacheStatistics}");
+                        throw;
                     }
                     catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
                     {
-                        return (Recovered: (HMethod?)null, Failure: e);
+                        return (Recovered: (HMethod?)null, Failure: e, NativeCache: pipeline.NativeProofCacheStatistics);
                     }
                 },
                 (i, recovered) =>
                 {
                     if (i % 256 == 0)
-                        options.Log($"progress: consumed={i}/{work.Count}; method={work[i].Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}; cache={program.RecoveryCacheCounts}");
+                        options.Log($"progress: consumed={i}/{work.Count}; method={work[i].Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}; cache={program.RecoveryCacheCounts}; nativeCache={recovered.NativeCache}");
                     MethodDef method = work[i].Method;
                     if (work[i].Shared != null)
                     {

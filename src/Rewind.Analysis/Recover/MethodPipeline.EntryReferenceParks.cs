@@ -10,6 +10,9 @@ public sealed partial class MethodPipeline
 {
     private NativeArgumentCapture? _nativeArgumentCapture;
 
+    /// <summary>Retained native proof inputs and established summaries for this worker.</summary>
+    public string NativeProofCacheStatistics => _nativeArgumentCapture?.CacheStatistics ?? "rawBodies=0,rawGraphUnits=0,rawEvictions=0,answers=0";
+
     private bool DoesNotRetainArgument(Node call, int input) =>
         (_nativeArgumentCapture ??= new NativeArgumentCapture(_program)).DoesNotRetain(call, input);
 

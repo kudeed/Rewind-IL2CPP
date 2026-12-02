@@ -16,7 +16,8 @@ public sealed partial class Normalizer
             (program.Model.Image.PointerSize != 8 || (slot & 7) == 0 && program.Model.Image.IsMapped(slot, 8))) return true;
         slot = 0;
         if (program.Model.Image.PointerSize != 8) return false;
-        var cfg = new Cfg(_fn);
+        HashSet<Block>? reachable = null;
+        bool IsReachable(Block block) => (reachable ??= ReachableBlocks()).Contains(block);
         var seen = new HashSet<Node>();
         var grounded = new HashSet<Node>();
         var users = new Dictionary<Node, List<Node>>();
@@ -32,9 +33,9 @@ public sealed partial class Normalizer
             if (node.Op == Op.Phi)
             {
                 if (node.Block is not { } block || !block.Phis.Contains(node) || node.In.Length == 0 ||
-                    node.In.Length != block.Preds.Count || !_fn.Blocks.Contains(block) || !cfg.IsReachable(block) ||
+                    node.In.Length != block.Preds.Count || !_fn.Blocks.Contains(block) || !IsReachable(block) ||
                     block.Preds.Distinct().Count() != block.Preds.Count ||
-                    block.Preds.Any(predecessor => !cfg.IsReachable(predecessor) || !predecessor.Succs.Contains(block))) return false;
+                    block.Preds.Any(predecessor => !IsReachable(predecessor) || !predecessor.Succs.Contains(block))) return false;
                 inputs = node.In;
             }
             else if (node.Op == Op.Select)
