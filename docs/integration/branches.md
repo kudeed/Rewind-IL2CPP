@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `7c7e09d`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `ab9ea1c`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46968483137](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46968483137),
-exact commit `7c7e09d5703a5fab796e6612f2cd39d2939b1b84`, completed successfully.
+Recovery run [46969668790](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668790),
+exact commit `ab9ea1c604487ac63348fbc2ba448756d52a1081`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity and 262 Burst-symbol assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol and 55 Burst-managed-object assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-A fresh fetch and source-tree comparison enumerated **58 non-main origin heads**
-and **360 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `ab9ea1c` enumerated **58 non-main origin heads**
+and **355 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,34 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Managed object slot and GC bitmap protocol
+
+Ported PAP's `BurstAotBindings.ManagedObjects` in `ab9ea1c`. It requires the frozen
+Unity image's authenticated `il2cpp_gc_wbarrier_set_field` slot and the primary
+image's actual export, complete forwarding/store/barrier/atomic bodies and full
+mapped writable GC bitmap. The original object is stored exactly once; both LSE
+and exclusive-loop paths only OR the selected bitmap word. Flags remain unconstrained
+because both complete native paths are matched. Main additionally requires alignment
+of the enable flag and atomic bitmap words. The caller must still independently prove
+private destination ownership; this contract does not establish arbitrary pointer
+validity, skip original calls or mark them non-throwing.
+
+Extracted the previous symbol fixture and fixed instruction corpus into shared test
+files. The new suite binds an actual hashed Unity ELF, constructs primary CIE/FDE
+ranges and the full bitmap extent, mutates every required instruction and checks
+input-image identity, missing publication/export, wrong API/callees, mutable or
+executable data, shortened function ranges, bitmap alignment and its final byte.
+No proof result is injected into a cache. Symbol import/export maps are fixture loader
+inputs, while native bodies, bindings and range proofs use the production readers.
+
+Recovery run [46969668790](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668790)
+passed all 55 new assertions, the shared 262-assertion symbol suite, independent hash
+oracle, existing recovery regressions, ARM64 CPU comparisons and CLR checks with zero
+compiler warnings. Release run
+[46969668651](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668651) passed both
+Windows and Linux jobs for the same commit. Delegate description, full request routing,
+allocator/object-domain and TLS consumers remain outstanding.
 
 ## Unity symbol publication and internal-call registration
 
