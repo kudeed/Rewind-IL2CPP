@@ -93,8 +93,8 @@ internal static class Program
         Check(own.Klass(klass)?.Key == own.Face.Sig.Key, "Method RGCTX class substitutes actual method arguments");
         Check(Call(own.Normalizer, "KnownDispatchInterface", klass) is TypeSig face && face.Key == own.Face.Sig.Key,
             "Declared interface comes from exact generic metadata, not object static type");
-        own.Analysis.Helpers.ByAddress[0x3000] = new Rewind.Analysis.Runtime.HelperInfo(
-            Rewind.Analysis.Runtime.HelperKind.InterfaceInvokeDataSlow, 3, false, true, "interface_lookup");
+        own.Analysis.Helpers.Add(0x3000, new Rewind.Analysis.Runtime.HelperInfo(
+            Rewind.Analysis.Runtime.HelperKind.InterfaceInvokeDataSlow, 3, false, true, "interface_lookup"));
         Node receiver = own.Fn.NewNode(Op.Param, VT.I64, null);
         Node lookup = own.Expr(Op.Call, receiver, klass, own.Constant(0));
         lookup.Aux = new CallInfo { Target = 0x3000, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1), new(ArgSlotKind.IntReg, 2)] };
