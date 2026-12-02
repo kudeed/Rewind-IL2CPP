@@ -3174,6 +3174,14 @@ public sealed partial class HirBuilder
             if (IntAt(call, i) is { } a && Eval(a) is not SJunk)
                 args.Add(Value(a));
         var opaque = new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long };
+        // Retain an exact mark-only barrier witness for the final IL
+        // collection fold. No physical result consumer, tail call, unknown
+        // helper or arbitrary address may authorize removing the marker.
+        opaque.CertifiedManagedStoreBarrier =
+            helper is { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true,
+                NoReturn: false, ReturnsValue: false, IntArgs: 1 } &&
+            !tail && projs.Values.All(p => !IsUsed(p)) &&
+            args.Count == 1 && args[0] is HAddressOf { Target: HElement };
         if (helper.NoReturn)
         {
             Emit(new HEval(opaque), call.Addr);

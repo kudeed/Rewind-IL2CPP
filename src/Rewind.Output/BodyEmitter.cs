@@ -56,11 +56,12 @@ public sealed class BodyEmitter
         try
         {
             var body = new MethodBody(target) { InitLocals = true };
-            new Writer(this, method, h, target, body).Run();
+            var writer = new Writer(this, method, h, target, body);
+            writer.Run();
             // HIR already folds many List.Add diamonds. A final exact
             // IL-shape pass handles only the remaining proven patterns.
             if (Environment.GetEnvironmentVariable("REWIND_NO_LIST_APPEND_IL_FOLDING") == null &&
-                ListAppendIlFolding.Run(body) is int folded && folded > 0)
+                ListAppendIlFolding.Run(body, writer.CertifiedManagedStoreBarrierCalls) is int folded && folded > 0)
                 h.Notes.Add($"public List.Add restored from {folded} complete emitted capacity diamond(s)");
             if (Environment.GetEnvironmentVariable("REWIND_NO_LIST_CLEAR_IL_FOLDING") == null &&
                 ListClearIlFolding.Run(body) is int cleared && cleared>0)
@@ -149,6 +150,7 @@ public sealed class BodyEmitter
         private readonly MethodBody _body;
         private readonly ILProcessor _il;
         private readonly Dictionary<HVar, VariableDefinition> _locals = [];
+        internal HashSet<Instruction> CertifiedManagedStoreBarrierCalls { get; } = [];
         private readonly Dictionary<HBlock, Instruction> _labels = [];
         /// <summary>The try region scope of the block being written (see HBlock.Scope).</summary>
         private int _scope = -1;
@@ -419,6 +421,9 @@ public sealed class BodyEmitter
                         EmitOpaqueOperands(opaque);
                         _il.Emit(OpCodes.Ldstr, opaque.Remark ? opaque.Problem ?? Describe(opaque) : Describe(opaque));
                         _il.Emit(OpCodes.Call, opaque.Remark ? _owner.MarkersFor(_module).Note : _owner.MarkersFor(_module).Effect);
+                        if (!opaque.Remark && opaque.CertifiedManagedStoreBarrier && opaque.Text == "WriteBarrier" &&
+                            opaque.Operands is [HAddressOf { Target: HElement }])
+                            CertifiedManagedStoreBarrierCalls.Add(_body.Instructions.Last());
                         return false;
                     }
                     Value(e.Expression);

@@ -219,7 +219,7 @@ internal static partial class ListAppendIlFolding
     private static bool Candidate(Instruction i) => i.OpCode.Code == Code.Ldfld &&
         i.Operand is FieldReference f && f.Name == "_items" && List(f.DeclaringType);
 
-    internal static int Run(MethodBody body)
+    internal static int Run(MethodBody body, IReadOnlySet<Instruction>? certifiedBarriers = null)
     {
         // Complete diamonds inside a protected region are permitted only
         // after proving every instruction and continuation share its scope.
@@ -228,7 +228,7 @@ internal static partial class ListAppendIlFolding
         body.SimplifyMacros();
         int count = 0;
         foreach (Instruction candidate in body.Instructions.Where(Candidate).ToArray())
-            if (TryFold(body, candidate) || TryFold(body, candidate, extended: true) || TryPreserveBranches(body, candidate)) count++;
+            if (TryFold(body, candidate) || TryFold(body, candidate, extended: true) || TryPreserveBranches(body, candidate, certifiedBarriers)) count++;
         count += FoldSharedResize(body);
         if (count == 0)
             foreach (var (i, opcode, operand) in original) { i.OpCode = opcode; i.Operand = operand; }
@@ -509,7 +509,53 @@ internal static partial class ListAppendIlFolding
     // initialized element temporaries or different continuation loads.
     // Preserve the capacity decision and both original arms. Only replace
     // the framework internals with public Capacity, Count and Add.
-    private static bool TryPreserveBranches(MethodBody body,Instruction candidate)
+    // The original two-word reference/int tuple's canonical constructor
+    // is nonthrowing for these exact managed arguments. Keep both constructor
+    // calls; the public Add takes responsibility for the GC reference store.
+    private static bool ClosedReferenceTupleConstructor(MethodReference ctor, TypeReference element,
+        TypeReference first, TypeReference second, TypeDefinition listDefinition)
+    {
+        if (element is not GenericInstanceType tuple || tuple.ElementType.FullName != "System.ValueTuple" + (char)96 + "2" ||
+            !tuple.IsValueType || tuple.ContainsGenericParameter || tuple.GenericArguments.Count != 2 ||
+            AssemblyIdentity(tuple.ElementType) != AssemblyIdentity(listDefinition) ||
+            !Same(ctor.DeclaringType, tuple) || ctor.Name != ".ctor" || !ctor.HasThis || ctor.HasGenericParameters ||
+            ctor.ReturnType.MetadataType != MetadataType.Void || ctor.Parameters.Count != 2 ||
+            first.IsValueType || first is TypeSpecification || first.ContainsGenericParameter ||
+            !Same(first, tuple.GenericArguments[0]) || !Same(second, tuple.GenericArguments[1]) ||
+            second.MetadataType != MetadataType.Int32)
+            return false;
+        bool Parameter(TypeReference signature, int position) =>
+            Same(signature, tuple.GenericArguments[position]) ||
+            signature is GenericParameter gp && gp.Type == GenericParameterType.Type &&
+            gp.Position == position && gp.Owner is TypeReference owner && Same(owner, tuple.ElementType);
+        if (!Parameter(ctor.Parameters[0].ParameterType, 0) || !Parameter(ctor.Parameters[1].ParameterType, 1))
+            return false;
+        try
+        {
+            if (first.Resolve() is not { IsValueType: false } ||
+                tuple.ElementType.Resolve() is not { IsValueType: true } definition ||
+                !Same(definition, tuple.ElementType) || definition.IsExplicitLayout ||
+                ctor.Resolve() is not { IsPublic: true, IsStatic: false, IsConstructor: true } resolved ||
+                resolved.DeclaringType != definition || resolved.HasGenericParameters ||
+                resolved.Parameters.Count != 2)
+                return false;
+            var fields = definition.Fields.Where(f => !f.IsStatic).ToArray();
+            return fields.Length == 2 && fields[0].Name == "Item1" && fields[1].Name == "Item2" &&
+                fields.All(f => f.IsPublic && !f.IsInitOnly) &&
+                fields[0].FieldType is GenericParameter one && one.Type == GenericParameterType.Type &&
+                one.Position == 0 && ReferenceEquals(one.Owner, definition) &&
+                fields[1].FieldType is GenericParameter two && two.Type == GenericParameterType.Type &&
+                two.Position == 1 && ReferenceEquals(two.Owner, definition) &&
+                resolved.Parameters[0].ParameterType is GenericParameter p0 && p0.Type == GenericParameterType.Type &&
+                p0.Position == 0 && ReferenceEquals(p0.Owner, definition) &&
+                resolved.Parameters[1].ParameterType is GenericParameter p1 && p1.Type == GenericParameterType.Type &&
+                p1.Position == 1 && ReferenceEquals(p1.Owner, definition);
+        }
+        catch (AssemblyResolutionException) { return false; }
+        catch (ResolutionException) { return false; }
+    }
+
+    private static bool TryPreserveBranches(MethodBody body,Instruction candidate, IReadOnlySet<Instruction>? certifiedBarriers)
     {
         // Protected regions require a separate proof of exceptional exits.
         if(body.HasExceptionHandlers)return false;
@@ -713,7 +759,18 @@ internal static partial class ListAppendIlFolding
                a[i+1].Operand is not TypeReference ty||!Same(ty,element)||!Local(a[i+2],Code.Ldloc,t))return false;
             local=t;return true;
         }
-        if(DefaultAt(v,out fastTemp))store=v+3;
+        bool referenceTuple = certifiedBarriers != null && v + 2 < f &&
+            LoadType(a[v]) is { } firstTupleArgument && LoadType(a[v+1]) is { } secondTupleArgument &&
+            a[v+2].OpCode.Code == Code.Newobj && a[v+2].Operand is MethodReference tupleCtor &&
+            ClosedReferenceTupleConstructor(tupleCtor, element, firstTupleArgument, secondTupleArgument, def);
+        if (referenceTuple)
+        {
+            constructedValue = a.Skip(v).Take(3).ToArray();
+            if (constructedValue.Take(2).Any(i => i.Operand == receiver.Operand || i.Operand == array || i.Operand == size))
+                return false;
+            store = v + 3;
+        }
+        else if(DefaultAt(v,out fastTemp))store=v+3;
         else if(LoadType(a[v]) is {} vt&&Same(vt,element)){fastValue=a[v];store=v+1;}
         else if(ConstructedAt(v,out constructedValue))store=v+constructedValue!.Length;
         else return false;
@@ -721,6 +778,22 @@ internal static partial class ListAppendIlFolding
         // Preserve only straight-line continuation loads/stores in the
         // fast arm before its original unconditional join.
         int end=store+1;
+        Instruction[] barrierSequence = [];
+        if (referenceTuple)
+        {
+            // Exact address of the element just written, then an original
+            // certified mark-only helper with no native result uses. The
+            // public Add performs this managed GC store; an arbitrary marker,
+            // even with matching text, must remain explicit.
+            if (end + 6 > f || !Local(a[end], Code.Ldloc, array) ||
+                !Local(a[end+1], Code.Ldloc, size) || a[end+2].OpCode.Code != Code.Ldelema ||
+                a[end+2].Operand is not TypeReference addressType || !Same(addressType, element) ||
+                a[end+3].OpCode.Code != Code.Pop || a[end+4].OpCode.Code != Code.Ldstr ||
+                a[end+4].Operand is not string marker || !marker.StartsWith("__WriteBarrier(", StringComparison.Ordinal) ||
+                a[end+5].OpCode.Code != Code.Call || !certifiedBarriers!.Contains(a[end+5])) return false;
+            barrierSequence = a.Skip(end).Take(6).ToArray();
+            end += 6;
+        }
         while(end+1<f&&LoadType(a[end]) is {} type&&a[end+1].OpCode.Code==Code.Stloc&&
               a[end+1].Operand is VariableDefinition dst&&Same(type,dst.VariableType)&&dst!=size&&dst!=array&&dst!=receiver.Operand)end+=2;
         if(end>=a.Length||a[end].OpCode.Code!=Code.Br||a[end].Operand is not Instruction join||
@@ -733,8 +806,21 @@ internal static partial class ListAppendIlFolding
                copy==slowTemp||copy==fastTemp||copy==array||copy==size)return false;
             slowCopy=copy;si+=4;
         }
-        int resizeAt=si+1+(constructedValue?.Length??1);
-        bool sameValue=constructedValue!=null?SameValueExpression(constructedValue,si+1):
+        if (referenceTuple)
+        {
+            // The actual native slow arm reconstructs the identical value in
+            // a branch-local temporary before calling AddWithResize.
+            if (si + 3 >= j || !SameValueExpression(constructedValue!, si) ||
+                a[si+3].OpCode.Code != Code.Stloc || a[si+3].Operand is not VariableDefinition tupleLocal ||
+                !Same(tupleLocal.VariableType, element) || tupleLocal == array || tupleLocal == size ||
+                tupleLocal == receiver.Operand || constructedValue!.Take(2).Any(i => i.Operand == tupleLocal))
+                return false;
+            slowCopy = tupleLocal;
+            si += 4;
+        }
+        int resizeAt=referenceTuple ? si+2 : si+1+(constructedValue?.Length??1);
+        bool sameValue=referenceTuple ? si+1<a.Length && Local(a[si+1],Code.Ldloc,slowCopy!) :
+            constructedValue!=null?SameValueExpression(constructedValue,si+1):
             si+1<a.Length&&LoadType(a[si+1]) is {} sv&&Same(sv,element)&&
             (fastTemp!=null?Local(a[si+1],Code.Ldloc,slowCopy!):
              a[si+1].OpCode.Code==fastValue!.OpCode.Code&&a[si+1].Operand==fastValue.Operand);
@@ -763,6 +849,8 @@ internal static partial class ListAppendIlFolding
         var region=a.Skip(k).Take(end-k+1).Concat(a.Skip(f).Take(j-f)).ToHashSet();
         foreach(var i in a)
         {
+            if (referenceTuple && (i.OpCode.Code is Code.Ldloca or Code.Ldloca_S or Code.Ldarga or Code.Ldarga_S) &&
+                (i.Operand == slowCopy || constructedValue!.Take(2).Any(q => q.Operand == i.Operand))) return false;
             if((i.OpCode.Code is Code.Ldloca or Code.Ldloca_S or Code.Ldarga or Code.Ldarga_S)&&
                 (i.Operand==array||i.Operand==size||i.Operand==receiver.Operand||
                  (i.Operand==fastValue?.Operand&&
@@ -799,6 +887,7 @@ internal static partial class ListAppendIlFolding
         foreach(var i in a.Skip(fast+1).Take(5))Nop(i);
         a[fast+6].OpCode=receiver.OpCode;a[fast+6].Operand=receiver.Operand;Nop(a[fast+7]);
         a[store].OpCode=OpCodes.Callvirt;a[store].Operand=addRef;
+        foreach (Instruction barrierInstruction in barrierSequence) Nop(barrierInstruction);
         a[resizeAt].Operand=addRef; return true;
     }
 }

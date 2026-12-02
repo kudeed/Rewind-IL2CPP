@@ -468,8 +468,83 @@ var mismatchedTupleBefore = Shape(mismatchedTupleAppend.Body);
 Check(ListAppendIlFolding.Run(mismatchedTupleAppend.Body)==0&&Shape(mismatchedTupleAppend.Body)==mismatchedTupleBefore,
     "different fast/slow ValueTuple locals rejected without mutation");
 host.Methods.Remove(mismatchedTupleAppend);
-int valueTupleCases=2;
-int valueTupleNegativeCases=1;
+// Actual emitted branch-local tuple construction and GC barrier shape.
+var tupleEffect = new MethodDefinition("OriginalMarkOnlyTestMarker",
+    MethodAttributes.Private | MethodAttributes.Static, vd);
+tupleEffect.Parameters.Add(new ParameterDefinition(mod.TypeSystem.String));
+host.Methods.Add(tupleEffect);
+var effectIl = tupleEffect.Body.GetILProcessor();
+effectIl.Emit(OpCodes.Ldstr, "unconsumed native barrier marker");
+effectIl.Emit(OpCodes.Newobj, mod.ImportReference(typeof(NotSupportedException).GetConstructor(new[]{typeof(string)})!));
+effectIl.Emit(OpCodes.Throw);
+
+(MethodDefinition Method, Instruction Marker) ExactTupleBarrierSchedule(string name,
+    bool wrongAddress = false, bool wrongSlowArgument = false)
+{
+    var m = ValueTupleSchedule(name, closedTupleType, closedTupleCtor, obj, i32);
+    m.Body.SimplifyMacros();
+    var il = m.Body.GetILProcessor();
+    var store = m.Body.Instructions.Single(i => i.OpCode.Code == Code.Stelem_Any);
+    var priorLoad = store.Previous;
+    var array = (VariableDefinition)priorLoad.Previous.Previous.Operand;
+    var size = (VariableDefinition)priorLoad.Previous.Operand;
+    priorLoad.OpCode = OpCodes.Ldarg; priorLoad.Operand = m.Parameters[1];
+    il.InsertBefore(store, Instruction.Create(OpCodes.Ldarg, m.Parameters[2]));
+    il.InsertBefore(store, Instruction.Create(OpCodes.Newobj, closedTupleCtor));
+    var fastJoin = store.Next;
+    VariableDefinition barrierIndex = size;
+    if (wrongAddress)
+    {
+        barrierIndex = new VariableDefinition(i32);
+        m.Body.Variables.Add(barrierIndex);
+    }
+    il.InsertBefore(fastJoin, Instruction.Create(OpCodes.Ldloc, array));
+    il.InsertBefore(fastJoin, Instruction.Create(OpCodes.Ldloc, barrierIndex));
+    il.InsertBefore(fastJoin, Instruction.Create(OpCodes.Ldelema, closedTupleType));
+    il.InsertBefore(fastJoin, Instruction.Create(OpCodes.Pop));
+    il.InsertBefore(fastJoin, Instruction.Create(OpCodes.Ldstr, "__WriteBarrier(&array[size])"));
+    var marker = Instruction.Create(OpCodes.Call, tupleEffect);
+    il.InsertBefore(fastJoin, marker);
+    var resize = m.Body.Instructions.Single(i => i.Operand is MethodReference mr && mr.Name == "AddWithResize");
+    var slowLoad = resize.Previous;
+    var receiver = slowLoad.Previous;
+    var slowLocal = new VariableDefinition(closedTupleType);
+    m.Body.Variables.Add(slowLocal);
+    il.InsertBefore(receiver, Instruction.Create(OpCodes.Ldarg, m.Parameters[1]));
+    il.InsertBefore(receiver, wrongSlowArgument ? Instruction.Create(OpCodes.Ldc_I4_0) :
+        Instruction.Create(OpCodes.Ldarg, m.Parameters[2]));
+    il.InsertBefore(receiver, Instruction.Create(OpCodes.Newobj, closedTupleCtor));
+    il.InsertBefore(receiver, Instruction.Create(OpCodes.Stloc, slowLocal));
+    slowLoad.Operand = slowLocal;
+    return (m, marker);
+}
+
+var exactTuple = ExactTupleBarrierSchedule("ExactOriginalTupleBarrierAppend");
+Check(ListAppendIlFolding.Run(exactTuple.Method.Body, new HashSet<Instruction>{exactTuple.Marker}) == 1,
+    "complete reference tuple capacity diamond folded");
+Check(exactTuple.Method.Body.Instructions.Count(i => i.Operand is MethodReference mr && mr.Name == "Add") == 2,
+    "both original arms use public Add");
+Check(exactTuple.Marker.OpCode.Code == Code.Nop &&
+    !exactTuple.Method.Body.Instructions.Any(i => i.Operand is FieldReference f && f.Name is "_items" or "_size" or "_version"),
+    "only exact certified barrier and private List storage removed");
+Check(exactTuple.Method.Body.Instructions.Count(i => i.OpCode.Code == Code.Newobj &&
+    i.Operand is MethodReference mr && mr.Name == ".ctor") == 3,
+    "both branch constructors and prior tuple producer remain");
+exactTuple.Method.Body.OptimizeMacros();
+
+foreach (string kind in new[]{"untrusted-marker", "wrong-address", "wrong-slow-argument"})
+{
+    var negative = ExactTupleBarrierSchedule("NegativeTupleBarrier" + kind,
+        wrongAddress: kind == "wrong-address", wrongSlowArgument: kind == "wrong-slow-argument");
+    var before = Shape(negative.Method.Body);
+    IReadOnlySet<Instruction>? certificate = kind == "untrusted-marker" ? null : new HashSet<Instruction>{negative.Marker};
+    Check(ListAppendIlFolding.Run(negative.Method.Body, certificate) == 0 &&
+        Shape(negative.Method.Body) == before,
+        kind + " rejects without mutation");
+    host.Methods.Remove(negative.Method);
+}
+int valueTupleCases=6;
+int valueTupleNegativeCases=4;
 
 var preVector=ConstructedVectorSchedule("PreVersionVectorSchedule");
 var pv=preVector.Body.Instructions;var pvi=preVector.Body.GetILProcessor();
@@ -744,7 +819,27 @@ foreach(var name in new[]{"PostCountBitConverter","PostVersionBitConverter"})
 Console.WriteLine($"BITCAST_SCHEDULE_APPEND_SMOKE_PASS operations={bitcastRuns} negative={bitcastNegatives} null_cases=2");
 Console.WriteLine($"BRANCH_PRESERVING_APPEND_SMOKE_PASS operations={branchRuns} negative=1 exception_order=4");
 runs+=constructedRuns+divisionRuns+itemRuns;
-Console.WriteLine($"VALUE_TUPLE_APPEND_FOLD_SMOKE_CASES cases={valueTupleCases} positive=1 negative={valueTupleNegativeCases}");
+int exactTupleRuns=0;
+var exactTupleCall=runtimeHost.GetMethod("ExactOriginalTupleBarrierAppend")!
+    .CreateDelegate<Action<List<(object,int)>,object,int>>();
+foreach(int capacity in new[]{0,1,128})
+{
+    var actual = new List<(object,int)>(capacity);
+    var expected = new List<(object,int)>(capacity);
+    for(int i=0;i<100;i++)
+    {
+        object value = i % 3 == 0 ? null! : new object();
+        var old = actual.GetEnumerator();
+        exactTupleCall(actual, value, i); expected.Add((value,i)); exactTupleRuns++;
+        bool invalidated=false;try{old.MoveNext();}catch(InvalidOperationException){invalidated=true;}
+        Check(invalidated && actual.Capacity==expected.Capacity && actual.SequenceEqual(expected),
+            "reference identity, index, capacity and version preserved");
+    }
+}
+try{exactTupleCall(null!,new object(),0);throw new Exception("missing List receiver null check");}
+catch(NullReferenceException){}
+runs += exactTupleRuns;
+Console.WriteLine($"VALUE_TUPLE_APPEND_FOLD_SMOKE_CASES cases={valueTupleCases} positive=2 negative={valueTupleNegativeCases} runtime_operations={exactTupleRuns}");
 Console.WriteLine($"LIST_APPEND_IL_FOLDING_SMOKE_PASS runtime_operations={runs} negative_patterns={negatives.Length+8+bitcastNegatives+valueTupleNegativeCases} null_cases=8 protected_calls={protectedRuns+1}");
 
 sealed class CorpusResolver(string root) : IAssemblyResolver
