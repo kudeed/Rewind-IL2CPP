@@ -4,14 +4,17 @@ import json
 import random
 import struct
 import sys
-from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn import Uc, UcError, UC_ERR_EXCEPTION, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn import arm64_const as ac
 
 with open(sys.argv[1], encoding="utf-8") as stream:
     fixture = json.load(stream)
 bodies = {body["Name"]: body for body in fixture["Bodies"]}
 CONTROL, TABLE, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x200200, 0x210000, 0x40000, 0x300000, 0x1FFF0
-u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+# Unicorn 2.1.4 defaults to Cortex-A72, which has no ARMv8.1 LSE atomics.
+# Select the documented model supporting LSE before memory/register initialization.
+# https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/cpu64.c
+u = Uc(UC_ARCH_ARM64, UC_MODE_ARM, cpu=ac.UC_CPU_ARM64_MAX)
 u.mem_map(0x1000, 0x20000)
 u.mem_map(0x28000, 0x8000)
 u.mem_map(CONTROL, 0x10000)
@@ -75,7 +78,12 @@ def call(name, *args):
         u.reg_write(getattr(ac, f"UC_ARM64_REG_X{register}"), value & ((1 << 64) - 1))
     u.reg_write(ac.UC_ARM64_REG_SP, STACK + 0xFFF0)
     u.reg_write(ac.UC_ARM64_REG_LR, STOP)
-    u.emu_start(bodies["UnityLinear" + name]["Address"], STOP, count=200000)
+    try:
+        u.emu_start(bodies["UnityLinear" + name]["Address"], STOP, count=200000)
+    except UcError as error:
+        pc = u.reg_read(ac.UC_ARM64_REG_PC)
+        raise RuntimeError(f"UnityLinear{name} args={args} failed at PC={pc:#x}, "
+                           f"instruction={bytes(u.mem_read(pc, 4)).hex()}, cpu={u.ctl_get_cpu_model()}") from error
     check(u.reg_read(ac.UC_ARM64_REG_PC) == STOP, f"{name} returns within its instruction budget")
     check(u.reg_read(ac.UC_ARM64_REG_SP) == STACK + 0xFFF0, f"{name} restores SP")
     for register in range(19, 30):
@@ -183,4 +191,25 @@ for enabled in (0, 1):
     check(int.from_bytes(u.mem_read(CONTROL, 8), "little") == 1, "uncontended lock acquires one holder")
     call("Unlock", CONTROL + 176)
     check(int.from_bytes(u.mem_read(CONTROL, 8), "little") == 0, "scoped unlock releases the same lock cell")
+# Verify the original failure independently: A72 must reject the actual LSE CAS,
+# while the MAX-model tests above must execute both native implementation paths.
+unsupported = Uc(UC_ARCH_ARM64, UC_MODE_ARM, cpu=ac.UC_CPU_ARM64_A72)
+unsupported.mem_map(0x1000, 0x20000)
+unsupported.mem_map(0x28000, 0x8000)
+unsupported.mem_map(CONTROL, 0x1000)
+cas = bodies["UnityLinearAtomicCas64"]
+unsupported.mem_write(cas["Address"], struct.pack("<" + "I" * len(cas["Words"]), *cas["Words"]))
+for flag in flags:
+    unsupported.mem_write(flag, b"\x01")
+unsupported.reg_write(ac.UC_ARM64_REG_X0, 0)
+unsupported.reg_write(ac.UC_ARM64_REG_X1, 1)
+unsupported.reg_write(ac.UC_ARM64_REG_X2, CONTROL)
+unsupported.reg_write(ac.UC_ARM64_REG_LR, STOP)
+try:
+    unsupported.emu_start(cas["Address"], STOP, count=100)
+except UcError as error:
+    check(error.errno == UC_ERR_EXCEPTION and unsupported.reg_read(ac.UC_ARM64_REG_PC) == cas["Address"] + 16,
+          "A72 rejects the exact LSE CAS instruction, not another fixture operation")
+else:
+    raise AssertionError("A72 unexpectedly accepted LSE CAS")
 print(f"BURST_LINEAR_CPU_PASS calls={calls} assertions={checks} copies={copies} randomized_operations=320")
