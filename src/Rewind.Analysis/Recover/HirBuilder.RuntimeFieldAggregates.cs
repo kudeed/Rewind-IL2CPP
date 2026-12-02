@@ -66,6 +66,7 @@ public sealed partial class HirBuilder
         if (!_abi.Known || ReferenceEquals(low, high) || Held(low) || Held(high) ||
             _materialize.Contains(low) || _materialize.Contains(high) ||
             _lookedAt.ContainsKey(low) || _lookedAt.ContainsKey(high) ||
+            _capturedValues.ContainsKey(low) || _capturedValues.ContainsKey(high) ||
             !_sem.TryGetValue(low, out Sem? lowMeaning) || lowMeaning is not SParts { Size: 8 } lower ||
             !_sem.TryGetValue(high, out Sem? highMeaning) || highMeaning is not SParts { Size: 8 } upper ||
             lower.Parts.Count == 0 || upper.Parts.Count == 0)

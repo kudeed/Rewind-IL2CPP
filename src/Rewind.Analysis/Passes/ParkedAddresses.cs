@@ -23,6 +23,7 @@ public static class ParkedAddresses
     }
 
     private enum Kind { Park, Other }
+    private readonly record struct Target(int Offset, Node? EntryReference = null);
 
     /// <summary>
     /// Writes every "stack pointer + constant + constant" as one "stack pointer + constant". The builder folds
@@ -54,7 +55,13 @@ public static class ParkedAddresses
     }
 
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
-    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null)
+    /// <param name="exceptionEdge">Only before normalization: whether this original call may enter a region's handler. Null uses the conservative whole-region model.</param>
+    /// <param name="doesNotRetain">Independent complete-body proof that a consumed call input neither escapes nor is returned.</param>
+    /// <param name="entryReferences">Exact own-ABI entry parameters whose reference identity must survive private parking. Only used with the early complete exception/alias proof.</param>
+    /// <param name="privateStore">Independent, unchanged-IR proof that this precise pointer store and all its aliases stay disjoint from the eight-byte parking cell.</param>
+    public static bool Run(Function fn, Func<Node, int, int>? escapeExtent = null, Func<Node, int, bool>? exceptionEdge = null,
+        Func<Node, int, bool>? doesNotRetain = null, IReadOnlySet<Node>? entryReferences = null,
+        Func<Node, int, bool>? privateStore = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -72,57 +79,124 @@ public static class ParkedAddresses
             return null;
         }
 
+        Target? Parked(Node value, int slot)
+        {
+            if (Stack(value) is int offset) return new Target(offset);
+            // A caller-owned byref cannot alias a private cell below the entry stack pointer. Do not
+            // apply this fact to incoming stack arguments, arbitrary native pointers, or a late load.
+            if (exceptionEdge != null && slot <= -8 && value is { Op: Op.Param, Type: VT.I64, Dead: false } &&
+                entryReferences?.Contains(value) == true && fn.Params.Values.Any(p => ReferenceEquals(p, value)))
+                return new Target(0, value);
+            return null;
+        }
+
         var slots = new HashSet<int>();
         foreach (Block b in fn.Blocks)
             foreach (Node n in b.Nodes)
-                if (!n.Dead && n.Op == Op.Store && n.In[1].Type == VT.I64 && Stack(n.In[0]) is int at && Stack(n.In[1]) is not null)
+                if (!n.Dead && n.Op == Op.Store && n.In[1].Type == VT.I64 && Stack(n.In[0]) is int at && Parked(n.In[1], at) != null)
                     slots.Add(at);
         if (slots.Count == 0) return false;
 
         var handlerOf = new Dictionary<Block, int>();
         foreach (var (gate, region) in fn.TryGates()) handlerOf[gate.Succs[0]] = region;
         var cfg = new Cfg(fn);
+        Dictionary<Node, int[]>? exceptional = null;
+        if (exceptionEdge != null)
+        {
+            exceptional = [];
+            foreach (Block block in fn.Blocks)
+                foreach (Node call in block.Nodes)
+                    if (!call.Dead && call.Op is Op.Call or Op.TailCall)
+                        exceptional[call] = handlerOf.Values.Distinct().Where(region => exceptionEdge(call, region)).ToArray();
+        }
         bool changed = false;
-        foreach (int slot in slots.OrderBy(s => s)) changed |= Resolve(fn, sp0, slot, Stack, escapeExtent, handlerOf, cfg);
+        foreach (int slot in slots.OrderBy(s => s))
+        {
+            bool resolved = Resolve(fn, sp0, slot, Stack, value => Parked(value, slot), escapeExtent, handlerOf, cfg, exceptional, doesNotRetain, privateStore);
+            changed |= resolved;
+            // A carrier proof belongs to the unchanged IR. Rebuild that proof before another
+            // parking cell can consume it; even a successful substitution changes the snapshot.
+            if (resolved && privateStore != null) break;
+        }
         if (changed)
             foreach (Block b in fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
         return changed;
     }
 
-    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, int, int>? escapeExtent,
-        Dictionary<Block, int> handlerOf, Cfg cfg)
+    /// <summary>
+    /// The new exceptional-edge proof does not recover aliases. An address at or below the private
+    /// parking cell may not be exported, merged, or transformed into an untracked address. Direct
+    /// accesses and call inputs are accounted for by Resolve's exact-width events and extent proof.
+    /// </summary>
+    private static bool EscapedExceptionSlot(Function fn, int slot, Func<Node, int?> stack,
+        Func<Node, int, bool>? privateStore)
+    {
+        foreach (Block block in fn.Blocks)
+        {
+            foreach (Node phi in block.Phis)
+                if (!phi.Dead && phi.In.Any(input => stack(input) is int at && at < (long)slot + 8)) return true;
+            foreach (Node node in block.Nodes)
+            {
+                if (node.Dead) continue;
+                for (int i = 0; i < node.In.Length; i++)
+                {
+                    if (stack(node.In[i]) is not int at || at >= (long)slot + 8) continue;
+                    if (node.Op is Op.Load or Op.Store && i == 0 || node.Op is Op.Call or Op.TailCall) continue;
+                    if (node.Op is Op.Add or Op.Sub && i == 0 && node.In.Length == 2 && node.In[1].IsConst && stack(node) != null) continue;
+                    if (node.Op is Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLtU or Op.CmpLeS or Op.CmpLeU) continue;
+                    if (node.Op == Op.Store && i == 1 && privateStore?.Invoke(node, slot) == true) continue;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool Resolve(Function fn, Node sp0, int slot, Func<Node, int?> stack, Func<Node, Target?> parkedValue, Func<Node, int, int>? escapeExtent,
+        Dictionary<Block, int> handlerOf, Cfg cfg, Dictionary<Node, int[]>? exceptional, Func<Node, int, bool>? doesNotRetain,
+        Func<Node, int, bool>? privateStore)
     {
         int end = slot + 8;
         bool Overlaps(int start, int size) => start < end && slot < start + size;
 
+        // Non-call aliases still need the original global privacy proof. A call may use the old
+        // value here, but only a separate non-retention proof lets a later complete park end that
+        // lifetime. A bounded access alone says nothing about a retained pointer.
+        if (exceptional != null && EscapedExceptionSlot(fn, slot, stack, privateStore)) return false;
+
         // Writes and reads of the slot, in block order.
-        var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, int Target)>>();
+        var events = new Dictionary<Block, List<(Node Node, bool IsDef, Kind Kind, Target Target)>>();
         bool reachable = false; // some call may touch the slot through an address it is given
         foreach (Block b in fn.Blocks)
         {
-            List<(Node, bool, Kind, int)>? list = null;
+            List<(Node, bool, Kind, Target)>? list = null;
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead) continue;
                 if (n.Op == Op.Store && stack(n.In[0]) is int at && Overlaps(at, n.In[1].Type.Bytes()))
                 {
-                    bool park = at == slot && n.In[1].Type == VT.I64 && stack(n.In[1]) is not null;
-                    (list ??= []).Add((n, true, park ? Kind.Park : Kind.Other, park ? stack(n.In[1])!.Value : 0));
+                    Target? target = at == slot && n.In[1].Type == VT.I64 ? parkedValue(n.In[1]) : null;
+                    (list ??= []).Add((n, true, target != null ? Kind.Park : Kind.Other, target ?? default));
                 }
                 else if (n.Op == Op.Load && stack(n.In[0]) is int from && Overlaps(from, n.Type.Bytes()))
-                    (list ??= []).Add((n, false, Kind.Other, 0));
+                    (list ??= []).Add((n, false, Kind.Other, default));
                 else if (n.Op is Op.Call or Op.TailCall)
                 {
                     // A call handed a stack address may read and write the object there: as much of it as is known,
                     // else anything at and after the address.
+                    bool touches = false;
                     for (int i = 0; i < n.In.Length; i++)
                     {
-                        if (stack(n.In[i]) is not int arg || arg > slot) continue;
+                        if (stack(n.In[i]) is not int arg || arg >= end) continue;
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
-                        if (slot >= arg + (extent > 0 ? extent : 256)) continue;
-                        (list ??= []).Add((n, true, Kind.Other, 0));
+                        if (extent == StackPromotion.NotTaken || extent == 0 || extent > 0 && slot >= (long)arg + extent) continue;
+                        if (exceptional != null && doesNotRetain?.Invoke(n, i) != true) return false;
+                        touches = true;
+                    }
+                    if (touches)
+                    {
+                        (list ??= []).Add((n, true, Kind.Other, default));
                         reachable = true;
-                        break;
                     }
                 }
             }
@@ -131,14 +205,27 @@ public static class ParkedAddresses
 
         // Which writes can be the last one before each point (each write replaces the slot's content).
         var defsOut = new Dictionary<Block, HashSet<Node?>>();
+        var throwOut = new Dictionary<(Block Block, int Region), HashSet<Node?>>();
         HashSet<Node?> In(Block b)
         {
             if (ReferenceEquals(b, fn.Entry)) return [null]; // null: whatever the slot held on entry
             var set = new HashSet<Node?>();
+            bool handler = handlerOf.TryGetValue(b, out int region);
             foreach (Block p in b.Preds)
-                if (defsOut.TryGetValue(p, out HashSet<Node?>? o)) set.UnionWith(o);
-            // A handler is entered from anywhere in its region: every write there may be the last one before it.
-            if (handlerOf.TryGetValue(b, out int region))
+            {
+                bool synthetic = exceptional != null && handler && p.Terminator is { Op: Op.Branch, In.Length: 1 } gate &&
+                    Function.IsTryEntry(gate.In[0]) && (int)gate.In[0].Aux! == region &&
+                    p.Succs.Count == 2 && ReferenceEquals(p.Succs[0], b);
+                if (!synthetic && defsOut.TryGetValue(p, out HashSet<Node?>? o)) set.UnionWith(o);
+            }
+            if (handler && exceptional != null)
+            {
+                foreach (var (edge, reaching) in throwOut)
+                    if (edge.Region == region) set.UnionWith(reaching);
+                return set;
+            }
+            // Without original call-site proof every write in the region remains a possible exception input.
+            if (handler)
                 foreach (Block inside in fn.Blocks)
                 {
                     if (!fn.IsProtectedBy(inside, region)) continue;
@@ -156,7 +243,34 @@ public static class ParkedAddresses
             foreach (Block b in cfg.ReversePostOrder)
             {
                 HashSet<Node?> outSet;
-                if (events.TryGetValue(b, out var list) && list.LastOrDefault(e => e.IsDef) is { Node: not null } last) outSet = [last.Node];
+                if (exceptional != null)
+                {
+                    outSet = In(b);
+                    var atCalls = new Dictionary<int, HashSet<Node?>>();
+                    HashSet<Node> writes = events.TryGetValue(b, out var ordered) ? ordered.Where(e => e.IsDef).Select(e => e.Node).ToHashSet() : [];
+                    foreach (Node node in b.Nodes)
+                    {
+                        if (node.Dead) continue;
+                        bool written = writes.Contains(node);
+                        if (exceptional.TryGetValue(node, out int[]? entered))
+                            foreach (int region in entered)
+                            {
+                                if (!atCalls.TryGetValue(region, out var reaching)) atCalls[region] = reaching = [];
+                                // A callee can throw before or after writing any part of the old
+                                // value. Neither exit proves a complete new definition of the cell.
+                                reaching.UnionWith(outSet);
+                                if (written) reaching.Add(node);
+                            }
+                        if (written) outSet = [node];
+                    }
+                    foreach (var (region, reaching) in atCalls)
+                        if (!throwOut.TryGetValue((b, region), out var oldCalls) || !oldCalls.SetEquals(reaching))
+                        {
+                            throwOut[(b, region)] = reaching;
+                            moving = true;
+                        }
+                }
+                else if (events.TryGetValue(b, out var list) && list.LastOrDefault(e => e.IsDef) is { Node: not null } last) outSet = [last.Node];
                 else outSet = In(b);
                 if (!defsOut.TryGetValue(b, out HashSet<Node?>? old) || !old.SetEquals(outSet))
                 {
@@ -167,15 +281,29 @@ public static class ParkedAddresses
         }
         if (moving) return false;
 
-        var parked = new Dictionary<Node, int>();
+        var parked = new Dictionary<Node, Target>();
         foreach (var list in events.Values)
             foreach (var e in list)
                 if (e.IsDef && e.Kind == Kind.Park)
                     parked[e.Node] = e.Target;
         if (parked.Count == 0) return false;
 
-        var resolved = new Dictionary<Node, int>();
+        var resolved = new Dictionary<Node, Target>();
+        // The complete early privacy proof permits ending an old object's lifetime. A call that
+        // touched these bytes before a park is not an observer of the later parked address when
+        // that call has independently been proved not to retain the pointer. Keep the actual
+        // reaching parks at every possible observer instead of treating any old call as a reason
+        // to retain every store in the function.
+        var observedParks = new HashSet<Node>();
+        void Observe(IEnumerable<Node?> reaching)
+        {
+            foreach (Node? definition in reaching)
+                if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
+        }
+        bool ReplacesWholeCell(Node write) => write.Op == Op.Store && write.In.Length == 2 &&
+            stack(write.In[0]) is int at && at <= slot && (long)at + write.In[1].Type.Bytes() >= end;
         bool ambiguous = false;
+        bool unprovedRead = false;
         foreach (var (b, list) in events)
         {
             HashSet<Node?> reaching = In(b);
@@ -183,17 +311,28 @@ public static class ParkedAddresses
             {
                 if (e.IsDef)
                 {
+                    // A call may read the incoming bytes before replacing them. A partial store
+                    // also leaves bytes from the former park alive, even though this conservative
+                    // cell-level reaching-def model names the partial write as the next definition.
+                    if (exceptional != null && e.Kind == Kind.Other && !ReplacesWholeCell(e.Node))
+                        Observe(reaching);
                     reaching = [e.Node];
+                    continue;
+                }
+                if (exceptional != null && reaching.Count == 0)
+                {
+                    ambiguous = true; // No demonstrated native entry is not permission to erase its storage.
+                    unprovedRead = true;
                     continue;
                 }
                 if (!reaching.Any(d => d != null && parked.ContainsKey(d))) continue;
                 // A read that can see a parked address must read exactly that address, from every way in.
-                int? target = null;
+                Target? target = null;
                 bool ok = e.Node.Type == VT.I64 && stack(e.Node.In[0]) == slot;
                 foreach (Node? d in reaching)
                 {
                     if (!ok) break;
-                    if (d == null || !parked.TryGetValue(d, out int t)) { ok = false; break; }
+                    if (d == null || !parked.TryGetValue(d, out Target t)) { ok = false; break; }
                     if (target != null && target != t) ok = false;
                     target = t;
                 }
@@ -203,12 +342,16 @@ public static class ParkedAddresses
                     Trace($"slot {slot}: read at 0x{e.Node.Addr:X} sees {string.Join(", ", reaching.Select(d => d == null ? "entry" : d.Op + "@0x" + d.Addr.ToString("X")))}");
                     if (NoPartialParks) return false;
                     ambiguous = true;
+                    if (exceptional != null) Observe(reaching);
                     continue;
                 }
                 resolved[e.Node] = target.Value;
             }
         }
-        if (resolved.Count == 0 && (reachable || ambiguous)) return false;
+        Node[] removable = exceptional != null
+            ? parked.Keys.Where(store => !unprovedRead && !observedParks.Contains(store)).ToArray()
+            : !reachable && !ambiguous ? parked.Keys.ToArray() : [];
+        if (resolved.Count == 0 && removable.Length == 0) return false;
 
         // The reads become the address itself.
         var replace = new Dictionary<Node, Node>();
@@ -216,12 +359,16 @@ public static class ParkedAddresses
         {
             Block? home = fn.Blocks.FirstOrDefault(b => b.Nodes.Contains(load));
             if (home == null) return false;
-            Node offset = fn.NewNode(Op.Const, VT.I64, null);
-            offset.Imm = target;
-            Node address = fn.NewNode(Op.Add, VT.I64, home, sp0, offset);
-            address.Addr = load.Addr;
-            home.Nodes.Insert(home.Nodes.IndexOf(load), address);
-            replace[load] = address;
+            if (target.EntryReference is { } entry) replace[load] = entry;
+            else
+            {
+                Node offset = fn.NewNode(Op.Const, VT.I64, null);
+                offset.Imm = target.Offset;
+                Node address = fn.NewNode(Op.Add, VT.I64, home, sp0, offset);
+                address.Addr = load.Addr;
+                home.Nodes.Insert(home.Nodes.IndexOf(load), address);
+                replace[load] = address;
+            }
             load.Dead = true;
         }
         if (replace.Count != 0)
@@ -234,9 +381,9 @@ public static class ParkedAddresses
                     for (int i = 0; i < n.In.Length; i++)
                         if (replace.TryGetValue(n.In[i], out Node? r)) n.In[i] = r;
             }
-        // With nothing left that could read them, the parking writes do nothing.
-        if (!reachable && !ambiguous)
-            foreach (Node store in parked.Keys) store.Dead = true;
-        return replace.Count != 0 || (!reachable && !ambiguous);
+        // Only the early whole-function alias/non-retention proof can separate an old call's
+        // accesses from a later park. The late pass retains its original global reachability gate.
+        foreach (Node store in removable) store.Dead = true;
+        return replace.Count != 0 || removable.Length != 0;
     }
 }

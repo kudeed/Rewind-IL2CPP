@@ -1,8 +1,44 @@
 # Branch integration status
 
-Status: partial integration; compilation and execution remain pending CI.
+Status: partial integration. The latest verified code baseline is `23103c7`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
+
+## Latest verified code and remaining scope
+
+Recovery run [46947826703](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46947826703),
+exact commit `23103c7a191bece794442c7c356f2b3dd490d944`, completed successfully.
+The log confirms zero compiler warnings, all configured recovery suites, the runtime
+factory test, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+CLR checks. Later integration batches below describe the code added since the older
+baseline; this run verifies their configured regressions together.
+
+A fresh fetch and source-tree comparison enumerated **58 non-main origin heads**
+and **376 distinct branch source paths absent under the same filename in main**.
+These figures correct the earlier 57-branch count. They are not a count of missing
+features: some paths contain logic already adapted into other main files, while
+existing but different files can still contain unported changes. The inventory
+records all branch heads and distinguishes identical, different, absent and removed
+source paths. It must be combined with the adaptation notes and semantic review;
+it cannot certify completion by itself. Test, packaging and documentation changes
+remain within the original integration scope and are not counted by this source-only
+inventory.
+
+The largest outstanding source families remain PAP's generic/runtime and native
+exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
+pipeline changes. Existing main fixes and validated cross-file adaptations must be
+preserved when reconciling them. No branch has been directly merged.
+
+## Verified integration baseline
+
+Recovery run [46933806807](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933806807), exact commit `c167cd66e0c1d8c7b6114fe190982535096cd847`, completed successfully on 2026-12-02 UTC. It validates:
+
+- CLI Release compilation with warnings treated as errors.
+- All 21 self-contained recovery fixture projects in the workflow, including 593 runtime-field-value, 499 metadata-merge and 194 runtime-size assertions.
+- ARM64 lane CPU-oracle comparison and 15,264 full-state SIMD cases, including reserved conversion refusal checks.
+- Eleven struct-rvalue owner cases, 48 CLR comparisons, untyped-address rejection before evaluation and the original invalid-IL negative control.
+
+Earlier “pending CI” notes below describe the status when each batch was imported. This run supersedes them only for the checks actually listed in the workflow at this commit. It does not establish full game-corpus equivalence, validate deferred branch features or complete the branch integration. Subsequent code changes require fresh CI evidence.
 
 ## CI feedback: metadata emission and runtime field indexing
 
@@ -20,6 +56,10 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Run [46933315120](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933315120) executes the complete aggregate field-write group successfully, including CLR stores and native-body/ABI rejection cases. The integer group stops at the generic owner: its direct internal entry omitted `RecoverAt`'s own-parameter context. Set and restore that fixture context without weakening production nameability checks; later integer cases and suites remain pending.
 
 - Run [46933415239](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933415239) confirms all 593 runtime-field-value assertions pass, plus the new pointer-parts and index-arithmetic groups. Two direct-entry fixture defects remain: runtime buffer writes omitted instruction positions, and the unaligned test selected an overloaded copy method by name alone. Rebuild call positions/use maps and select the exact expression-copy signature; production validation remains unchanged.
+
+- Run [46933498049](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933498049) passes all 499 metadata-merge assertions (including runtime field writes, index arithmetic, and actual CLR unaligned memory), 593 field-value assertions, 194 runtime-size assertions, and the corrected nested try-prefix/caught-exception suites. The landing fixture then hits an ambiguous `CallSite` import; narrow its compiler-services import to the sole `RuntimeHelpers` alias it needs. Windows release [46933201362](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933201362) also confirms the production compilation fixes pass packaging.
+
+- Run [46933651863](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933651863) passes the entire recovery-suite loop and ARM64 CPU-oracle comparison. The final struct-rvalue test reaches production call emission with its deliberately null model, which is incompatible with main's architecture-dependent emission. Supply an empty synthetic model and preserve the exact private Owner/Address entry, IL checks, CLR effects and aliasing comparisons; no emitter checks are disabled.
 
 ## Runtime reference type query integration candidate
 
@@ -62,6 +102,54 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Add a bounded graph grounding check before coinductive proofs: empty, dead, malformed and seedless cycles cannot justify a quotient; an outer seed does not validate an independent ungrounded cycle. Non-phi arithmetic requires all dependencies to be grounded.
 - Add `index-arithmetic` CI cases for wrapping, signed/zero widening, truncation, exact shifts, affine expressions, grounded cycles, saved-value identity and live loop CFG boundaries. Pointer field projections still require the existing stride condition; address-domain multiplication alignment needs a separate proof.
 - Static diff and reference checks only for this batch; execution remains delegated to CI.
+
+## Original padding scalar-store integration candidate
+
+- Cars `2c433cc`: integrate `OriginalPaddingFields` certificates, synthetic backing-field imports and original scalar padding stores. The certificate independently reconstructs sequential packing, validates original offsets, rejects overlap/generic/explicit-layout storage and proves aggregate size and alignment stay unchanged. Main additionally validates the synthetic field's identity, attributes, offset and scalar width.
+- Connect the proof to main's existing `FieldPlace` store path: a store wholly inside an original alignment hole emits its captured bits through the certified field. An unproved padding store becomes an explicit unknown place. No original metadata row is added, no initialization assumption replaces the write, and the output declaration is required whenever its field is imported.
+- Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
+- Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
+
+## Managed reference byte offsets and enclosing storage
+
+- PAP `5df6b41`: integrate managed-byref byte arithmetic, enclosing inline-storage windows, selected-window intersection and exact saved-address provenance. Keep the pointer as a managed byref. Local/argument addresses, including captured and selected local addresses, retain their storage boundary.
+- Require an ordinary matching native operation for new raw byte views. Reject unknown generic extents, managed byte views, invalid local offsets and overflowing window shifts explicitly. Carry current memory-operation context through address resolution without changing non-memory consumers.
+- Integrate disjoint stack-address OR and exact field recovery through existing frame-reference phis. Validate live, reachable phi inputs; only grounded address graphs supply alignment facts. The [AAPCS64 stack constraints](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#6452stack-constraints-at-a-public-interface) justify the entry SP's low four zero bits; managed type alignment supplies none.
+- Add CLR selected/captured adjacent-field reads, asymmetric/negative/overflowing window boundaries, captured-local escape refusal and native alignment tests. This batch awaits CI. Memory-part commit `bdda8fe` passed full recovery run [46938163844](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46938163844).
+
+## Unmanaged array and storage memory parts
+
+- PAP `5df6b41`: integrate exact scalar memory views spanning fields/padding inside proved unmanaged storage, including structure-array elements, established byrefs and noncompeting typed frame objects. Require ordinary matching-width ARM64 instructions, an intact extent and no barrier instruction in the native function; preserve unresolved places when proof fails.
+- CI run `46937414248` exposed an existing field-parts path that accepted a read past the end of a structure-array element. Reject that extent before field decomposition, so a partial list of fields cannot stand for the full read. Extend CLR coverage to byrefs and typed frame storage, with competing/escaped frame extent rejection.
+- Carry the unaligned marker through the existing typed-store retargeting path. Add production store/load and actual CLR byte-preservation tests at four unaligned offsets, plus rejection for managed contents, crossed element bounds, dead nodes, ordered/writeback/wrong-width operations, barriers and out-of-function instructions. This batch awaits CI.
+- Wide primitive-array integration `e499ed6` passed recovery run [46936143190](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46936143190), including discarded-lane exception ordering.
+
+## Adjacent primitive array reads
+
+- PAP `5df6b41`: integrate wide array loads as complete ordered primitive-element snapshots, including a single-consumer read. Reject incomplete ranges, Boolean packing, mutable fields, effectful operands and late unplanned captures explicitly.
+- Make parts materialization idempotent and rebind cached dependent lane expressions to saved values. Preserve the existing struct-owner capture implementation.
+- Add actual CLR execution over signed/unsigned bytes, halfwords, words, characters and float bit patterns, followed by an aliasing store. Check full-range failure before that store and null failures. This batch awaits CI.
+- Array-address integration through `44a84cf` passed full recovery run [46935476391](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46935476391), including production build rounds and CLR phi execution. Runtime-array length observation, wider memory-part handling and other branch features remain outstanding.
+
+## Deferred array address integration candidate
+
+- PAP `5df6b41`: retain array owner, native-width index and byte displacement as semantic values until a real memory or by-reference use. Copy ordinary owner/index values across phi edges; rebuild with learned plans and diagnose unsettled plans. Preserve snapshot rebinding and current-iteration ownership for the new representation.
+- Require live, reachable, exact-width, grounded phi graphs and complete incoming alignment. Native subtraction/equality cancels only the same parameter owner. Runtime-sized products require the exact element type and a bounded index; a captured product is divided as captured, never reconstructed from a mutable old index.
+- Keep main's stricter explicit non-null proof for array class metadata. Length-based null observations remain outstanding. Remove the former unchecked runtime-product cancellation from direct array access.
+- Preserve main's narrow scalar array reads and remove both owner/index copies for unread array phis. Add complete production build-round coverage. CI run `46935171134` exposed output index truncation: `2^32` became zero. Adapt PAP's native-width index emission while retaining main's actual-stack-width inference. The [CLI array instruction contract](https://learn.microsoft.com/en-us/dotnet/api/system.reflection.emit.opcodes.ldelem?view=net-10.0) accepts native int; reject a 64-bit index on a non-64-bit target explicitly.
+- Add CLR diamond execution, unselected-null and full-width bounds tests, plus incomplete, misaligned, dead, wrong-width, wrong-arity and ungrounded merge rejection. This batch awaits CI; reference-loop commit `fc455c2` passed recovery run [46934892208](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934892208).
+
+## Reference snapshot loop regressions
+
+- Port PAP's actual HIR materialization regressions to main's one-argument entry and project references. Validate the current phi ownership barrier, dominated load rebinding, independent dependency routes, native instruction order, and thirteen invalid ownership variants without weakening assertions.
+- Add the suite to recovery CI with warnings as errors. These synthetic SSA tests complement the CLR address snapshot tests; they do not establish game-corpus coverage. Execution awaits this commit's CI.
+
+## Native reference snapshot integration candidate
+
+- PAP `5df6b41`: integrate the prerequisite reference-address snapshot and SSA rebinding logic. A previously cached expression is not treated as a saved native value; materialization captures the original value once, including loads from mutable local/argument storage. Preserve main's pointer snapshot emission bookkeeping.
+- Capture reference address ingredients as ordinary values, deferring null/bounds observations until the real dereference. Rebind only proven dominated SSA descendants without mutating shared expressions or sibling definitions. Reject dead input graphs, ambiguous captures and unsaved memory reads; failed proofs retain explicit held diagnostics. Retain exact emitted phi-local barriers and bounded dependency traversal.
+- Add `reference-snapshots` CI coverage for idempotent captures, mutable owner/index changes, actual CLR null/bounds effect ordering, dominated versus independent cached expressions and rejection without speculative reads. Aggregate field writers also reject these newly tracked captured lanes.
+- Deferred array-address semantics and phi planning remain the next integration layer; this prerequisite does not enable unproved array-address rewriting. Previous padding batch `6966dcb` passed complete recovery run [46934184794](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934184794). Snapshot commit `dd3b19e` passed complete recovery run [46934517032](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934517032) and Windows release run [46934517022](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46934517022).
 
 ## Integrated candidate
 
@@ -317,3 +405,77 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 | `origin/fix/pap-v9-sincos-output-effects-20261128` | Outstanding; selected adaptations noted above |
 | `origin/fix/pap-v9-typed-wide-stores-20261128` | Outstanding; selected adaptations noted above |
 | `origin/fix/v11-rgctx-polarity-20261201` | Outstanding; selected adaptations noted above |
+
+### Selected managed reference windows
+
+Adapted PAP's `SelectedReferenceWindows` bridge to main's `ResolveMemoryPlace`
+entry point. An exact constant-offset select over adjacent scalar fields can retain
+one ordinary eight-byte read through a managed byref. Complete inline layouts,
+unique SSA consumers, native instruction shape, dominance, capture ownership and
+argument history are checked before constructing the view. Unknown HIR operations
+remain rejected; main's opaque indirect-call representation is covered explicitly.
+
+Ported the branch fixture with its independent byte-read oracle, actual CLR emission,
+saved-condition cases and rejection boundaries. The normal CI invocation always
+executes all cases; optional branch journal/report arguments remain available.
+The fixture uses main's shared CLR dependency binding. Added it to Recovery checks;
+local .NET execution remains disabled at the user's request.
+
+### Managed field and frame reference merges
+
+Adapted PAP's early managed-field address-phi planning and final managed-reference
+merge proof together. Exact static field identities anchor reference-field merges;
+ordinary native loads, matching incoming field types and immediate dereference
+ordering are required. Main additionally checks live grounded inputs, reachable
+reciprocal CFG edges and native memory-operation boundaries.
+
+The final proof retains CIL byref locals only when every target, use and definite
+assignment is established. Unknown HIR, unreachable blocks, ambiguous terminators,
+escaped locals and reads before assignment are rejected. Main's existing recovery
+path remains for unproved cases. MetadataMerges now exercises field identity and
+frame selection through production CLR emission as well as negative proof cases.
+
+### Captured reference truth
+
+Adapted PAP's truth-only reference OR recovery alongside main's existing direct
+joint-null comparison. The native OR may become eager Boolean OR only if every
+live use is an exact pointer-width comparison with zero. Main independently scans
+actual consumers to reject stale use-table evidence and numeric uses. Operands
+must already be reference locals or arguments, never newly reread fields.
+
+Direct comparison now respects a captured OR definition instead of reconstructing
+its original operands. MetadataMerges exercises both comparison polarities and
+operand orders through production CLR emission, mutating both arguments after
+capture. Negative cases cover numeric and hidden consumers, dead inputs/users,
+nonzero/partial-width tests, pointers and field expressions.
+
+### Complete-body unused stack argument proof
+
+Integrated PAP's raw-body receiver-proof foundation and unused stack-argument
+recovery, including the branch's canonical private-stack-placeholder fixture.
+Only missing/undefined or canonical unbound private stack entries are candidates;
+real captured values, contexts, byrefs and aggregates are preserved. The complete
+callee must neither touch the formal's bytes nor expose an entry-SP-derived address.
+Return control, native extent and exception boundaries are checked before this proof.
+
+Main additionally requires the original caller instruction to be the exact direct
+ARM64 transfer and records the successful proof in HIR notes. Unexpected proof
+exceptions propagate with the callee address, offset and width instead of silently
+becoming a negative cached result. The fixture is now part of Recovery checks and
+adds rejection cases for mismatched native call instructions/targets. Receiver
+substitution and its EH/phi dependencies are still outstanding.
+
+### Runtime reference factory postconditions
+
+Adapted PAP's complete native Type-to-object factory proof and call-result refinement.
+The original factory call remains in the HIR; only its normally returned reference
+receives a cast to the known GetType subject. The proof requires exact core-library
+identities, supported ABI, an exact LSDA-free ELF range, a complete raw lift, allowed
+Type queries and preservation of the incoming runtime Type on every returning path.
+Main's fully-shared flags and dominating type-fact APIs are used. Unexpected proof
+exceptions propagate with the method/address instead of silently caching failure.
+
+Added a synthetic ELF fixture with actual unwind records and ARM64 tail code,
+negative type/source/target/ABI cases, and a call-postcondition test that retains the
+original HCall. Added the suite to Recovery checks. Broader unused receiver recovery
+remains separate and outstanding.

@@ -98,6 +98,7 @@ public sealed partial class HirBuilder
             case Op.Proj: return SJunk.Instance; // set when the call is processed
             case Op.Load: return LoadSem(n);
             case Op.Add: return AddSem(n);
+            case Op.Or when DisjointAddressOr(n, out _, out _): return AddSem(n);
             case Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.DivS or Op.DivU or Op.RemS or Op.RemU
                 or Op.Shl or Op.ShrU or Op.ShrS:
                 return BinarySem(n);
@@ -299,8 +300,10 @@ public sealed partial class HirBuilder
 
     private Sem BinarySem(Node n)
     {
+        if (ReferenceOrTruth(n) is { } referenceTruth) return referenceTruth;
         if (RuntimeBufferAllocation(n) is { } buffer) return buffer;
         if (RuntimeAllocationExtent(n) is { } extent) return extent;
+        if (ArrayAddressArithmetic(n) is { } address) return address;
         HBinaryOp op = n.Op switch
         {
             Op.Add => HBinaryOp.Add,
@@ -694,6 +697,7 @@ public sealed partial class HirBuilder
 
     private Sem CompareSem(Node n)
     {
+        if (ArrayAddressComparison(n) is { } address) return address;
         HCompareOp op = n.Op switch
         {
             Op.CmpEq => HCompareOp.Eq,
@@ -721,6 +725,7 @@ public sealed partial class HirBuilder
             Node joint = n.In[0], zero = n.In[1];
             if (joint.IsConstValue(0)) (joint, zero) = (zero, joint);
             if (zero.IsConstValue(0) && zero.Type == VT.I64 &&
+                !_capturedValues.ContainsKey(joint) &&
                 joint.Op == Op.Or && joint.Type == VT.I64 && joint.In.Length == 2 &&
                 joint.In[0].Type == VT.I64 && joint.In[1].Type == VT.I64 &&
                 Value(joint.In[0]) is { } first && Value(joint.In[1]) is { } second &&
@@ -1235,6 +1240,14 @@ public sealed partial class HirBuilder
                 Term(n, k);
                 continue;
             }
+            // A captured native definition owns its value. Expanding its operands would
+            // reread mutable owner/index ingredients after the snapshot.
+            if (_capturedValues.ContainsKey(n) || k == 1 && _capturedReferences.Contains(n) &&
+                _sem.GetValueOrDefault(n) is SArrayAddress)
+            {
+                Term(n, k);
+                continue;
+            }
             // Multiples are followed inward only through full-width arithmetic: a 32-bit product wraps before
             // it is widened, so what is inside it does not distribute.
             bool wide = n.Type == VT.I64 && budget > 0;
@@ -1247,6 +1260,11 @@ public sealed partial class HirBuilder
             {
                 pending.Push((n.In[0], k));
                 offset -= k * IrBuilder.SImm(n.In[1]);
+            }
+            else if (wide && DisjointAddressOr(n, out Node aligned, out long bits))
+            {
+                pending.Push((aligned, k));
+                offset = unchecked(offset + k * bits);
             }
             else if (n.Op == Op.Mul && n.In[1].IsConst)
             {
@@ -1461,9 +1479,14 @@ public sealed partial class HirBuilder
             FieldSlot? found = _p.Layouts.FieldAt(type, remaining);
             if (found is not { } slot)
             {
-                // The bytes between a struct's fields hold nothing: writing them (the compiler zeroes or copies
-                // them along with the fields) is no part of the program.
-                if (size > 0 && IsPadding(type, remaining, size)) return new PInternal("padding");
+                if (size > 0 && IsPadding(type, remaining, size))
+                {
+                    if (_node is { Op: Op.Store })
+                        return OriginalPaddingStore(current, type, remaining, size) is { Type: { } paddingType } padding
+                            ? new PLocation(padding, paddingType)
+                            : new PUnknown("original padding store has no layout-preserving field proof");
+                    return new PInternal("padding");
+                }
                 // Padding and then whole fields (a zeroing write that starts in the gap after a bool): the fields,
                 // each taking its bytes of the value; the padding's bytes are nothing.
                 var covered = new List<Part>();
@@ -1765,11 +1788,13 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    private Place ResolvePlace(Node address, int size)
+    private Place ResolvePlace(Node address, int size) => ResolveMemoryPlace(address, size, null);
+
+    private Place ResolveMemoryPlace(Node address, int size, Node? memoryOperation)
     {
         AddressParts a = Decompose(address);
         if (a.Scale < 0) return new PUnknown("address with several index terms");
-        Place place = ResolveParts(a, size);
+        Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
         if (place is PUnknown { Why: var why } && why.StartsWith("no field at offset", StringComparison.Ordinal) && a.Base is { Op: Op.Phi } mergedBase &&
@@ -1787,6 +1812,7 @@ public sealed partial class HirBuilder
                 new HAddressOf(whenFalse.Location) { Type = reference }) { Type = reference };
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
+        if (place is PUnknown && SelectedReferenceWindow(address, a, size, memoryOperation) is { } window) return window;
         return place;
     }
 
@@ -1840,7 +1866,7 @@ public sealed partial class HirBuilder
 
     private static readonly bool NoAddressConflicts = Environment.GetEnvironmentVariable("REWIND_NO_ADDRESS_CONFLICTS") != null;
 
-    private Place ResolveParts(AddressParts a, int size)
+    private Place ResolveParts(AddressParts a, int size, Node? memoryOperation = null)
     {
         if (a.Base == null)
         {
@@ -1857,16 +1883,30 @@ public sealed partial class HirBuilder
 
         switch (a.BaseSem)
         {
+            case SArrayAddress:
+                return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
+                    : new PUnknown("array address has no exact element displacement");
             case SVal v:
-                return ValuePlace(a, v, size);
+                return ValuePlace(a, v, size, memoryOperation);
             case SNewObject o:
-                return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size);
+                return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size, memoryOperation);
             case SRef r:
             {
+                if (RuntimeArrayReferencePlace(r, a, size) is { } runtime) return runtime;
                 if (a.Index != null)
-                    return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
-                        : new PUnknown("indexed access through a reference");
-                var (refSize, _, _) = _p.Layouts.SizeOf(r.Type);
+                {
+                    if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
+                    return r.Location is HDeref
+                        ? ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size, memoryOperation)
+                            ?? new PUnknown("indexed access through a reference")
+                        : new PUnknown("indexed reference has no proved contiguous storage");
+                }
+                var (refSize, _, refKnown) = _p.Layouts.SizeOf(r.Type);
+                if (r.Location is HDeref && !IsStructType(r.Type) &&
+                    (a.Offset != 0 || refKnown && size > 0 && size != refSize) &&
+                    ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size, memoryOperation) is { } bytes)
+                    return bytes;
+                if (a.Offset is < int.MinValue or > int.MaxValue) return new PUnknown("reference field offset exceeds layout range");
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
                 if (a.Offset == 0 && (!isStruct || size < 0 || size == refSize)) return new PLocation(r.Location, r.Type);
                 if (isStruct) return FieldPlace(r.Location, r.Type, (int)a.Offset, size);
@@ -1948,7 +1988,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private Place ValuePlace(AddressParts a, SVal v, int size)
+    private Place ValuePlace(AddressParts a, SVal v, int size, Node? memoryOperation)
     {
         HExpr e = v.Expr;
         TypeSig? type = e.Type;
@@ -1973,57 +2013,9 @@ public sealed partial class HirBuilder
 
         switch (type)
         {
-            case SzArraySig array:
-            {
-                if (a.Index == null && a.Offset == 0) return new PObjKlass(a.Base!);
-                int lengthOffset = _header + _ptr;      // { klass, monitor, bounds, max_length, elements... }
-                int dataOffset = lengthOffset + _ptr;
-                if (a.Index == null && a.Offset == lengthOffset) return new PArrayLength(e);
-                // Full sharing indexes an array with its runtime element stride. The stride must
-                // come from this exact array's class and describe this exact element type.
-                if (size < 0 && a.Offset == dataOffset && a.Scale == 1 && a.Index is { Op: Op.Mul } product)
-                {
-                    Node? scaledIndex = null;
-                    for (int side = 0; side < 2; side++)
-                        if (RuntimeSize(product.In[side]) is { Array: { } of } stride &&
-                            ReferenceEquals(of, a.Base) && stride.Type.Key == array.ElementType.Key)
-                            scaledIndex = product.In[1 - side];
-                    if (scaledIndex != null)
-                        return new PLocation(new HElement { Array = e, Index = IntValue(scaledIndex), Type = array.ElementType }, array.ElementType);
-                }
-                var (elementSize, _, known) = _p.Layouts.SizeOf(array.ElementType);
-                if (!known || elementSize <= 0) return new PUnknown("array element size unknown");
-                if (a.Index == null && a.Offset < dataOffset) return new PInternal("array header");
-                long rel = a.Offset - dataOffset;
-                HExpr index;
-                long inside;
-                if (a.Index != null)
-                {
-                    HExpr? scaled = null;
-                    if (a.Scale != elementSize && (NoScaledIndexes || (scaled = ScaledIndex(a.Index, a.Scale, elementSize)) == null))
-                        return new PUnknown($"array index scale {a.Scale} does not match element size {elementSize}");
-                    // "array[i - 1]" has a displacement below the first element: round toward the element it is in.
-                    long whole = Math.DivRem(rel, elementSize, out inside);
-                    if (inside < 0)
-                    {
-                        inside += elementSize;
-                        whole--;
-                    }
-                    index = scaled == null ? IndexValue(a.Index, whole)
-                        : whole == 0 ? scaled
-                        : new HBinary(HBinaryOp.Add, scaled, new HConst((int)whole, _int)) { Type = _int };
-                }
-                else
-                {
-                    index = new HConst((int)(rel / elementSize), _int);
-                    inside = rel % elementSize;
-                }
-                var element = new HElement { Array = e, Index = index, Type = array.ElementType };
-                bool isStruct = array.ElementType.Definition is { IsValueType: true, IsEnum: false } && array.ElementType is not PrimitiveSig;
-                if (inside == 0 && (!isStruct || size < 0 || size == elementSize)) return new PLocation(element, array.ElementType);
-                if (isStruct) return FieldPlace(element, array.ElementType, (int)inside, size);
-                return new PUnknown("partial array element access");
-            }
+            case SzArraySig:
+                return DeferredArrayAddress(a with { BaseSem = new SVal(e) }) is { } address ? DeferredArrayPlace(address, size)
+                    : new PUnknown("array address has no exact element displacement");
             case PointerSig pointer:
             {
                 if (PointerAggregateScalar(e, pointer, a, size) is { } scalar) return scalar;
@@ -2092,6 +2084,8 @@ public sealed partial class HirBuilder
             case ByRefSig byRef:
             {
                 var target = new HDeref(e) { Type = byRef.ElementType };
+                if (!NoFixedBuffers && FixedBufferPlace(target, byRef.ElementType, a, size) is { } fixedElement) return fixedElement;
+                if (ReferenceBytesPlace(a, e, byRef.ElementType, size, memoryOperation) is { } bytes) return bytes;
                 bool isStruct = byRef.ElementType.Definition is { IsValueType: true, IsEnum: false } && byRef.ElementType is not PrimitiveSig;
                 if (a.Index == null && a.Offset == 0 && !isStruct) return new PLocation(target, byRef.ElementType);
                 if (a.Index == null && isStruct) return FieldPlace(target, byRef.ElementType, (int)a.Offset, size);
@@ -2389,7 +2383,7 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
-        Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
+        Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolveMemoryPlace(n.In[0], n.Type.Bytes(), n));
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
@@ -2397,6 +2391,9 @@ public sealed partial class HirBuilder
                 return new SVal(new HSelect(either.Condition, first.Target, second.Target) { Type = picked.Type });
             case PLocation loc:
             {
+                if (loc.Location is HElement element && _p.Layouts.SizeOf(loc.Type) is { Known: true, Size: > 0 } layout &&
+                    n.Type.Bytes() > layout.Size)
+                    return WideArrayRead(n, element, loc.Type, layout.Size);
                 HExpr read = loc.Location is { Type: null } ? WithType(loc.Location, loc.Type) : loc.Location;
                 // The low half of a 64-bit integer ("(int)l" read as the first four bytes of a long field): the
                 // field cut to what was read, as the register holds it (32 bits, compared or extended as the code says).
@@ -2509,6 +2506,8 @@ public sealed partial class HirBuilder
     /// <summary>The value of a node as something assignable to a location of the given type.</summary>
     private HExpr ValueFor(Node n, TypeSig target)
     {
+        if (target is ByRefSig byRef && Eval(n) is SArrayAddress && LocationOf(n, byRef.ElementType) is { } location)
+            return new HAddressOf(location) { Type = target };
         // Skip widening that only filled a register: the store or call narrows again.
         int bits = BitsOf(target);
         // What takes 32 bits or fewer of a slot made of two halves takes the low half; the high half - what the
@@ -2576,7 +2575,7 @@ public sealed partial class HirBuilder
         if (valueNode.Op == Op.SlotValue && IsFrameAddress(n.In[0], out int headerAt) && FrameObjectAt(headerAt) is int reused &&
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
-        Place place = ResolvePlace(n.In[0], size);
+        Place place = UnmanagedMemoryPart(n, ResolveMemoryPlace(n.In[0], size, n));
         // Bytes of untyped stack memory copied into bytes of a struct: the stack memory is a copy of that struct
         // (a struct built on the stack field by field, then copied out eight bytes at a time).
         // (Only from the struct's first bytes: where just a later part of it was put together on the stack, the
@@ -2605,7 +2604,7 @@ public sealed partial class HirBuilder
                 if (loc.Location is HDeref through && !NoRetypedWrites && loc.Type is PrimitiveSig && !IsFloat(loc.Type) &&
                     Eval(valueNode) is SVal { Type: { } written } && IsStructType(written) && _p.Layouts.SizeOf(written).Size == size)
                 {
-                    Emit(new HAssign(new HDeref(through.Pointer) { Type = written }, ValueFor(valueNode, written)), n.Addr);
+                    Emit(new HAssign(new HDeref(through.Pointer) { Type = written, Unaligned = through.Unaligned }, ValueFor(valueNode, written)), n.Addr);
                     return;
                 }
                 HExpr stored = ValueFor(valueNode, loc.Type);
@@ -2786,6 +2785,7 @@ public sealed partial class HirBuilder
     private Sem AddSem(Node n)
     {
         AddressParts a = Decompose(n);
+        if (DeferredArrayAddress(a) is { } address) return address;
         if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
         if (a.Base != null && a.Scale >= 0)
         {

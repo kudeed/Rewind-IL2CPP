@@ -881,7 +881,11 @@ public sealed partial class HirBuilder
         {
             unread.Clear();
             foreach (var (phi, variable) in _phiVar)
-                if (!_phiRead.Contains(phi)) unread.Add(variable);
+                if (!_phiRead.Contains(phi))
+                {
+                    unread.Add(variable);
+                    if (_arrayPhiOwners.TryGetValue(phi, out HVar? arrayOwner)) unread.Add(arrayOwner);
+                }
         }
         FindUnread();
         // (To be sure of it: a temporary that a statement which stays still names stays as well, and what was
@@ -976,6 +980,7 @@ public sealed partial class HirBuilder
         // before evaluating them: otherwise those reads memoize an undefined MethodInfo and stay undefined
         // after its parameter is bound, even when later reads of the same context are known.
         BindParameters();
+        PlanManagedFieldAddressPhis();
 
         // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
         // neither a cast type nor a place.
@@ -1012,6 +1017,7 @@ public sealed partial class HirBuilder
         SettlePhis();
         RefineFloatPhis();
         RefinePhiJoins();
+        RefineArrayAddressPhis();
         RefinePhiStructs();
         RefineFrameTypes();
         foreach (PendingCopy copy in _pendingCopies) Problem($"only part of a {copy.Type.ShortName} was copied");
@@ -1412,7 +1418,7 @@ public sealed partial class HirBuilder
     private static bool IsPointerLike(Sem s) => s switch
     {
         SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
-        SMethod or SFieldInfo or SRgctx or SRuntimeBuffer => true,
+        SMethod or SFieldInfo or SRgctx or SRuntimeBuffer or SArrayAddress => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
     };
@@ -1546,6 +1552,8 @@ public sealed partial class HirBuilder
         foreach (Node phi in b.Phis)
         {
             if (phi.Dead || phi.Type == VT.Flags) continue;
+            if (_managedFieldAddressPhis.Contains(phi)) continue;
+            if (DeclareArrayAddressPhi(phi)) continue;
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
             {
@@ -1657,6 +1665,7 @@ public sealed partial class HirBuilder
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
+            if (CopyArrayAddressPhi(phi, input, index, copies)) continue;
             // "a?.b": on the way in where a was just found to be null, the merged value is given a itself -
             // which there is null, whatever a's type. It says nothing about the merged value's type.
             if (ZeroOnEdge(from, to, input))
@@ -1702,6 +1711,7 @@ public sealed partial class HirBuilder
             try
             {
                 s = Eval(input);
+                RememberArrayAddressInput(phi, index, s);
                 if (s is SJunk) continue;
                 // A copy of an object no constructor has run on yet (see SNewObject.CopiedEarly).
                 if (!NoEarlyCopiedObjects && s is SNewObject { Constructed: false } raw) raw.CopiedEarly = true;
@@ -2011,22 +2021,28 @@ public sealed partial class HirBuilder
                     break; // given a meaning when its call is processed
                 default:
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
+                    if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
                     if (_materialize.Contains(n)) Materialize(n);
                     break;
             }
         }
     }
 
+    private readonly HashSet<Node> _capturedParts = [];
+
     private void Materialize(Node n)
     {
+        if (_capturedValues.ContainsKey(n) || _capturedReferences.Contains(n) || _capturedParts.Contains(n)) return;
         bool mustEvaluate = _requiredArgumentEvaluations.Contains(n) && _completedArgumentEvaluations.Add(n);
-        if (_sem.ContainsKey(n) && !mustEvaluate) return;
+        // A peek may have cached an expression without saving its value. Honor the
+        // capture decision and required evaluation at the original native definition.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
         bool looked = OnlyMerged(n);
         Sem s;
-        if (looked)
+        if (_sem.TryGetValue(n, out Sem? cached)) s = cached;
+        else if (looked)
         {
             Node? outer = _computing, subject = _peekSubject;
             _peeking++;
@@ -2046,7 +2062,7 @@ public sealed partial class HirBuilder
         else s = _sem.TryGetValue(n, out Sem? existing) ? existing : Compute(n);
         switch (s)
         {
-            case SVal v when v.Expr is not (HConst or HLocal or HArg):
+            case SVal v when v.Expr is not HConst && (n.Op == Op.Load || v.Expr is not (HLocal or HArg)):
             {
                 HVar t = Temp(v.Type, n.Type);
                 if (_uses.TryGetValue(n, out List<Node>? users) && users.Count == 1) _singleUseTemps.Add(t);
@@ -2055,9 +2071,19 @@ public sealed partial class HirBuilder
                 Emit(assign, n.Addr);
                 RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
-                _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
+                HExpr saved = new HLocal(t) { Type = t.Type };
+                _capturedValues[n] = (v.Expr, saved);
+                RebindCapturedValue(n, v.Expr, saved);
+                _sem[n] = new SVal(saved);
                 break;
             }
+            case SArrayAddress address:
+                _sem[n] = SnapshotArrayAddress(n, address, looked);
+                break;
+            case SRef reference:
+                if (!SnapshotReferenceAddress(n, reference, looked, out SRef snapshot)) HoldReferenceSnapshotProblem(n);
+                _sem[n] = snapshot;
+                break;
             case SPair p when n.Op == Op.Load:
             {
                 // Read both halves now so later stores cannot change what they mean.
@@ -2068,8 +2094,14 @@ public sealed partial class HirBuilder
                 break;
             }
             case SParts parts when n.Op == Op.Load:
-                _sem[n] = MaterializeParts(parts, n, mustEvaluate);
+            {
+                SParts saved = MaterializeParts(parts, n, mustEvaluate);
+                for (int i = 0; i < parts.Parts.Count; i++)
+                    RebindCapturedValue(n, parts.Parts[i].Value, saved.Parts[i].Value);
+                _sem[n] = saved;
+                _capturedParts.Add(n);
                 break;
+            }
             default:
                 _sem[n] = s;
                 break;

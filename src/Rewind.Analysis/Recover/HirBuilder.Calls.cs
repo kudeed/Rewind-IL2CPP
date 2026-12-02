@@ -472,6 +472,9 @@ public sealed partial class HirBuilder
         Sem s = Eval(pointer);
         switch (s)
         {
+            case SArrayAddress address:
+                return DeferredArrayPlace(address, -1) is PLocation located
+                    ? AtStart(located.Location, located.Type, expected) : null;
             case SRef r:
                 return AtStart(r.Location, r.Type, expected);
             case SRuntimeBuffer buffer when expected?.Key == buffer.Type.Key:
@@ -558,6 +561,7 @@ public sealed partial class HirBuilder
     private void FinishCall(Node call, HExpr expr, ReturnKind kind, TypeSig returnType, bool tail)
     {
         expr.Type ??= returnType;
+        expr = RefineRuntimeFactoryResult(call, expr, kind, ref returnType, tail);
         if (tail)
         {
             if (kind == ReturnKind.Void || _abi.Return == ReturnKind.Void)
@@ -1126,7 +1130,7 @@ public sealed partial class HirBuilder
             // A method of a struct is called on the address of one. A receiver that is no address of anything
             // (a number, a leftover) means the call is to something else that shares this code.
             if (p.Role == ParamRole.This && p.Type.Definition is { IsValueType: true } &&
-                s is not (SRef or SFrame or SUnboxed or SStatics) && !(s is SVal { Type: ByRefSig or PointerSig }) &&
+                s is not (SRef or SArrayAddress or SFrame or SUnboxed or SStatics) && !(s is SVal { Type: ByRefSig or PointerSig }) &&
                 !(s is SVal { Type: { } boxed } && IsReference(boxed)))
                 score -= 40;
             // A constructor runs a constructor of its base class (or another of its own) on the object it is
@@ -1157,6 +1161,7 @@ public sealed partial class HirBuilder
             {
                 SVal v => v.Type,
                 SRef r => r.Type,
+                SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation element => element.Type,
                 SNewObject o => o.Type,
                 // The address of a stack object: what lives there (a struct local as receiver or by reference,
                 // a value boxed in place as an object).
@@ -1173,7 +1178,7 @@ public sealed partial class HirBuilder
             else if (SharesCode(actual, expected)) score += p.Role == ParamRole.This ? 16 : 3;
             else if (IsReference(actual) && IsReference(expected))
                 score += IsAssignable(actual, expected) ? (p.Role == ParamRole.This ? 10 : 2) : (p.Role == ParamRole.This ? -100 : -20);
-            else if (IsReference(actual) != IsReference(expected) && !(s is SRef)) score -= 30;
+            else if (IsReference(actual) != IsReference(expected) && s is not (SRef or SArrayAddress)) score -= 30;
         }
         // What the call gives goes straight into a place whose type is known (a field, a typed piece of the
         // stack): of the methods that share this code, the one that gives that type is the one written.
@@ -1746,6 +1751,7 @@ public sealed partial class HirBuilder
                 SNewObject o => o.Type,
                 SVal v => v.Type,
                 SRef r => r.Type,
+                SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation element => element.Type,
                 _ => null,
             };
             if (receiverNode != null && receiverType != null && DeclaringArguments(receiverType, method.DeclaringType) == null &&
@@ -2000,7 +2006,12 @@ public sealed partial class HirBuilder
                     else
                     {
                         Node? node = IntAt(call, position);
-                        if (node == null) arg = Missing(type);
+                        if (!isVirtual && shift == 0 && UnusedStackArgument(call, method, abi, p, node) is { } unused)
+                        {
+                            arg = unused;
+                            _h.Notes.Add($"unused stack argument {p.ArgumentIndex} at 0x{call.Addr:X}: complete callee byte-access and escape proof");
+                        }
+                        else if (node == null) arg = Missing(type);
                         else if (p.Pass == PassKind.Indirect)
                         {
                             arg = LocationOf(node, type) ?? Value(node);
@@ -2900,6 +2911,11 @@ public sealed partial class HirBuilder
                 Node count = !NoSignedLengths && a1.Op == Op.ZExt && a1.In[0].Type == VT.I32 ? a1.In[0] : a1;
                 HExpr length = IntValue(count);
                 if (!NoSignedLengths && length is HConv { Kind: HConvKind.U4 or HConvKind.U8 or HConvKind.U, Operand: { } signed } && ReferenceEquals(signed.Type, _int)) length = signed;
+                // The proved wrapper writes W1, discarding the high 32 bits.
+                // Array index emission preserves native width; carry this wrapper's
+                // explicit narrowing here, after proving its effective length.
+                if (helper.ArrayLengthUInt32)
+                    length = new HConv(HConvKind.I4, length) { Type = _int };
                 FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
                 if (guardedLength && !tail) _rangeLengthArrayAccepted = true;
                 return;

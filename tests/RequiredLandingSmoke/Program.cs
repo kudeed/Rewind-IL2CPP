@@ -1,5 +1,5 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
+using RuntimeHelpers = System.Runtime.CompilerServices.RuntimeHelpers;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Ir;
 using Rewind.Binary;
