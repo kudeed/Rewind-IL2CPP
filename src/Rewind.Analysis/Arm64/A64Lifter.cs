@@ -88,6 +88,7 @@ public sealed partial class A64Lifter : IMachineLifter
         _outlineReturns.Clear();
         _landings.Clear();
         _landingConstants.Clear();
+        _landingProofRejections.Clear();
         _decided.Clear();
         _deferredConditions.Clear();
         _ehFailure = null;

@@ -139,7 +139,14 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - Cars dependency for landing-float recovery: annotate closed ABI call shapes with pointee extents and conservative result-address retention. Unknown raw-pointer extents remain -1; incomplete/disagreeing ABI layouts remain unknown.
 - Combine footprints across matching call candidates without narrowing possible accesses. Preserve main's ARM64 clobber proofs and physical result counts when copying shapes; attach copy/fill/reference-barrier contracts only to identified helpers.
-- Add shape/union boundary cases to the existing CI fixture. Landing-float borrowers and prefix equivalence remain to be connected after this dependency; compilation and execution are pending CI.
+- Add shape/union boundary cases to the existing CI fixture. Landing-float borrowers and prefix equivalence are connected in the following candidate; compilation and execution are pending CI.
+
+## Floating landing setup integration candidate
+
+- Cars: compare a primary scalar frame reload with an alternate saved-FP-register copy using every original throwing predecessor. Require the same private frame cell, a closed non-address-returning call, no overlapping outgoing arguments/stores, and unchanged SP between load and call.
+- Carry frame-address origins through the original CFG and exceptional edges. Prove borrowed argument use through bounded native callee inspection; reject escaping pointers and observable private pointer parks. Retain main's late try-start and live gate predecessor logic.
+- Adapt the source proof to reject unmodelled atomic/system effects explicitly: store-release reads its data from Rt, which a generic scalar operand check would miss. Check old BFM destinations as well as actual scalar sources. Reset diagnostic deduplication for each lift.
+- Add a self-contained CI fixture for saved/copy-chain prefixes, conflicting original predecessors, unknown call contracts, aliasing stores, changed SP, outgoing/incoming cells and bounded/escaping native borrowers. Compilation and execution remain pending CI.
 
 ## Outstanding
 
