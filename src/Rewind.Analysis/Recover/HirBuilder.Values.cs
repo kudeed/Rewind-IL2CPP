@@ -1237,6 +1237,14 @@ public sealed partial class HirBuilder
                 Term(n, k);
                 continue;
             }
+            // A captured native definition owns its value. Expanding its operands would
+            // reread mutable owner/index ingredients after the snapshot.
+            if (_capturedValues.ContainsKey(n) || k == 1 && _capturedReferences.Contains(n) &&
+                _sem.GetValueOrDefault(n) is SArrayAddress)
+            {
+                Term(n, k);
+                continue;
+            }
             // Multiples are followed inward only through full-width arithmetic: a 32-bit product wraps before
             // it is widened, so what is inside it does not distribute.
             bool wide = n.Type == VT.I64 && budget > 0;
@@ -1985,7 +1993,7 @@ public sealed partial class HirBuilder
         switch (type)
         {
             case SzArraySig:
-                return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
+                return DeferredArrayAddress(a with { BaseSem = new SVal(e) }) is { } address ? DeferredArrayPlace(address, size)
                     : new PUnknown("array address has no exact element displacement");
             case PointerSig pointer:
             {

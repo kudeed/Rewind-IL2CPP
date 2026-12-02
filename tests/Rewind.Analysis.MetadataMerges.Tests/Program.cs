@@ -472,6 +472,9 @@ internal static class Program
             "Deferred array materialization captures owner and index without reading an element");
         Invoke(s.Builder, "Materialize", left);
         Check(l.Statements.Count == 2, "Deferred array captures are idempotent");
+        object capturedPlace = Invoke(s.Builder, "ResolvePlace", left, 4)!;
+        Check(capturedPlace.GetType().GetProperty("Location")?.GetValue(capturedPlace) is HElement { Array: HLocal },
+            "Address decomposition consumes the captured owner instead of expanding its old operands");
         l.Statements.Add(new HAssign(new HArg(0) { Type = arrayType }, new HConst(null, arrayType)));
         l.Statements.Add(new HAssign(new HArg(2) { Type = wide }, new HConst(-1L, wide)));
         s.Declare();
@@ -553,7 +556,7 @@ internal static class Program
         (HirBuilder Builder, HMethod Result) recovered;
         try
         {
-            ownParameters.SetValue(null, new HashSet<GenericParam>(nnf.Owner.GenericParameters));
+            ownParameters.SetValue(null, new HashSet<GenericParam>(nf.Owner.GenericParameters));
             recovered = ((HirBuilder, HMethod))Invoke(new MethodPipeline(nf.Analysis), "BuildRounds", lifted, true)!;
         }
         finally { ownParameters.SetValue(null, previousParameters); }
