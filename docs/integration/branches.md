@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `3a856cd`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `78134f3`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46973639097](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639097),
-exact commit `3a856cdda84cd7862224a29e6736d8bf120119c4`, completed successfully.
+Recovery run [46977111801](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977111801),
+exact commit `78134f3ef0f2b7df14f3f462cde6fa250f4743bd`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate and 2,004 Burst-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 2,729 Burst-allocator and 1,581 linear-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `ab9ea1c` enumerated **58 non-main origin heads**
-and **355 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `b913f9d` enumerated **58 non-main origin heads**
+and **347 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -31,7 +31,7 @@ preserved when reconciling them. No branch has been directly merged.
 
 ## Linear allocator and synchronization contracts
 
-Ported PAP's complete `UnityLinearAllocators` and `UnityLinearAllocatorPatterns`,
+Ported PAP's complete `UnityLinearAllocators` and `UnityLinearAllocatorPatterns` in `ea9466e`,
 plus the shared TLS slot/import-thunk helpers extracted from `UnityEnvironment`.
 The request contract binds allocate/resize/create to one TLS key, the constructor's
 immutable vtable, the exact free/size implementations, and the backend's complete
@@ -47,7 +47,20 @@ supported. The fixture extends the existing ELF with 23 independent native bodie
 26 explicit edges, per-instruction negatives, invalid key/vtable/feature domains and
 request bounds. A separate ARM64 CPU oracle exercises owned allocation, resize
 prefix retention, original memcpy, out-of-order free and explicit capacity failure.
-CI validation is pending for this batch. Region tracking, dynamic heaps, debug/dual/
+The first Recovery run, [46975689404](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46975689404),
+passed all configured regressions and the allocation CPU oracle. The expanded atomic
+oracle in `b913f9d` exposed a test environment mismatch: Unicorn 2.1.4 defaults to
+Cortex-A72, which does not support LSE CAS. `78134f3` selects the LSE-capable MAX
+model before initialization, as defined in the [pinned Unicorn CPU source](https://github.com/unicorn-engine/unicorn/blob/2.1.4/qemu/target/arm/cpu64.c).
+It also requires the A72 negative control to fail exactly at the original LSE CAS
+instruction. Both LSE and exclusive-loop paths remain mandatory, and CPU failures
+now include the native function, arguments, PC, opcode and CPU model. Recovery run
+[46977111801](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977111801) verifies
+all 1,581 linear contract assertions and 924 native calls / 15,910 CPU checks,
+including 25 real resize memcpy paths, 320 seeded operations, both atomic modes and
+the exact A72 rejection. The existing TLSF oracle and all configured CLR/recovery
+checks also pass with zero compiler warnings. [Release run 46977112013](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46977112013)
+passed both Windows and Linux jobs for the same commit. Region tracking, dynamic heaps, debug/dual/
 JobTemp allocators, manager domains and the full TLS setter proof remain outstanding.
 
 ## Guard-page and TLSF allocator contracts
