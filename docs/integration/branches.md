@@ -1,8 +1,19 @@
 # Branch integration status
 
-Status: partial integration; compilation and execution remain pending CI.
+Status: partial integration. The integrated baseline at `c167cd6` passes recovery CI; remaining branch content is still outstanding.
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
+
+## Verified integration baseline
+
+Recovery run [46933806807](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933806807), exact commit `c167cd66e0c1d8c7b6114fe190982535096cd847`, completed successfully on 2026-12-02 UTC. It validates:
+
+- CLI Release compilation with warnings treated as errors.
+- All 21 self-contained recovery fixture projects in the workflow, including 593 runtime-field-value, 499 metadata-merge and 194 runtime-size assertions.
+- ARM64 lane CPU-oracle comparison and 15,264 full-state SIMD cases, including reserved conversion refusal checks.
+- Eleven struct-rvalue owner cases, 48 CLR comparisons, untyped-address rejection before evaluation and the original invalid-IL negative control.
+
+Earlier “pending CI” notes below describe the status when each batch was imported. This run supersedes them only for the checks actually listed in the workflow at this commit. It does not establish full game-corpus equivalence, validate deferred branch features or complete the 57-branch integration. Subsequent code changes require fresh CI evidence.
 
 ## CI feedback: metadata emission and runtime field indexing
 
