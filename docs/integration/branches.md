@@ -148,6 +148,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Adapt the source proof to reject unmodelled atomic/system effects explicitly: store-release reads its data from Rt, which a generic scalar operand check would miss. Check old BFM destinations as well as actual scalar sources. Reset diagnostic deduplication for each lift.
 - Add a self-contained CI fixture for saved/copy-chain prefixes, conflicting original predecessors, unknown call contracts, aliasing stores, changed SP, outgoing/incoming cells and bounded/escaping native borrowers. Compilation and execution remain pending CI.
 
+## Scalar and floating receiver integration candidate
+
+- Cars: extend receiver independence across decoded scalar FP arithmetic/comparisons, FP absolute difference, conditional GP selection and multiply-add. Numeric SIMD register indices never count as a read or overwrite of GP x0; real GP sources and accumulators remain checked.
+- Accept an unchanged x0 at the root's ordinary return only when the exact unique nongeneric method has a known FP/HFA return ABI. Nested native callees still have to overwrite incoming x0 before any use or return. Preserve main's direct-transfer, indirect-result-buffer and returning-load-island proofs.
+- Extend the existing CI receiver fixture with arithmetic/source boundaries, FP versus integer returns, receiver stores/transfers and transitive root/child separation. Broader Cars exceptional-entry and backward-edge receiver rules remain outstanding; no local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

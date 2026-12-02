@@ -2464,18 +2464,28 @@ public sealed partial class HirBuilder
             method.Address == 0 || call.Aux is not CallInfo { Indirect: false, Intrinsic: null } ci ||
             ci.Target != method.Address ||
             _p.RangeOf(method.Address) is not { } range) return false;
+        // The exact closed ABI determines this independently of the caller's
+        // optional void/sret paths. Only the root may leave x0 stale on return;
+        // nested callees must still prove a physical overwrite before any use.
+        bool floatingReturn = _p.Model.MethodsByAddress.TryGetValue(method.Address, out var exactMethods) &&
+            exactMethods.Count == 1 && ReferenceEquals(exactMethods[0], method) &&
+            !_p.Model.InstsByAddress.ContainsKey(method.Address) &&
+            _p.Abi.For(method, classArgs, methodArgs) is
+                { Known: true, Return: ReturnKind.Float or ReturnKind.Double or ReturnKind.FloatAggregate };
         if (!_receiverProofs.TryGetValue((method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn), out bool proved))
         {
             proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnused(_p.Context, range.Start, range.End,
                 arglessThrow:allowArglessThrow ? target => _p.Helpers.KindAt(target)==HelperKind.ThrowNullReference : null,
                 allowVoidReturn:allowVoidReturn && method.ReturnType.IsVoid,
-                allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
+                allowIndirectStructReturn:allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs),
+                allowFloatingReturn: floatingReturn);
             if (!proved && Environment.GetEnvironmentVariable("REWIND_NO_TRANSITIVE_RECEIVER") == null)
                 proved = Rewind.Analysis.Arm64.Arm64ReceiverProof.IsUnusedThroughCalls(_p.Context,
                     range.Start, range.End, _p.RangeOf,
                     arglessThrow: allowArglessThrow ? target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference : null,
                     allowVoidReturn: allowVoidReturn && method.ReturnType.IsVoid,
-                    allowIndirectStructReturn: allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs));
+                    allowIndirectStructReturn: allowIndirectStructReturn && IsIndirectStructReturn(method, classArgs, methodArgs),
+                    allowFloatingReturn: floatingReturn);
             _receiverProofs[(method.Address,allowArglessThrow,allowVoidReturn,allowIndirectStructReturn)] = proved;
         }
         return proved;

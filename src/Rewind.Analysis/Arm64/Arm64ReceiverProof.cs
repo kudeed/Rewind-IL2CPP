@@ -109,22 +109,22 @@ public static class Arm64ReceiverProof
     /// A void callee which merely preserves x0 is not such a kill. No ABI
     /// caller-saved assumption, managed purity claim, or function name is used.
     /// </summary>
-    // Preserve the image-only entry point for already compiled clients.
+    // Keep an image-only entry point for clients without function-boundary context.
     public static bool IsUnusedThroughCalls(NativeImage image, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool>? arglessThrow = null,
-        bool allowVoidReturn = false, bool allowIndirectStructReturn = false) =>
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false, bool allowFloatingReturn = false) =>
         IsUnusedThroughCallsCore(image, start, end, rangeOf, null, arglessThrow,
-            allowVoidReturn, allowIndirectStructReturn);
+            allowVoidReturn, allowIndirectStructReturn, allowFloatingReturn);
 
     public static bool IsUnusedThroughCalls(ICodeContext context, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool>? arglessThrow = null,
-        bool allowVoidReturn = false, bool allowIndirectStructReturn = false) =>
+        bool allowVoidReturn = false, bool allowIndirectStructReturn = false, bool allowFloatingReturn = false) =>
         IsUnusedThroughCallsCore(context.Image, start, end, rangeOf, context, arglessThrow,
-            allowVoidReturn, allowIndirectStructReturn);
+            allowVoidReturn, allowIndirectStructReturn, allowFloatingReturn);
 
     private static bool IsUnusedThroughCallsCore(NativeImage image, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, ICodeContext? context, Func<ulong, bool>? arglessThrow,
-        bool allowVoidReturn, bool allowIndirectStructReturn)
+        bool allowVoidReturn, bool allowIndirectStructReturn, bool allowFloatingReturn)
     {
         if (rangeOf(start) is not { } root || root.Start != start || root.End != end) return false;
         var active = new HashSet<ulong> { start };
@@ -146,26 +146,26 @@ public static class Arm64ReceiverProof
         }
         return IsUnusedCore(image, start, end, context, arglessThrow: arglessThrow,
             allowVoidReturn: allowVoidReturn, allowIndirectStructReturn: allowIndirectStructReturn,
-            callKillsIncoming: target => KilledBy(target, 1));
+            callKillsIncoming: target => KilledBy(target, 1), allowFloatingReturn: allowFloatingReturn);
     }
 
     // Without program context the original conservative proof remains available.
     public static bool IsUnused(NativeImage image, ulong start, ulong end, byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null, bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null) =>
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingReturn = false) =>
         IsUnusedCore(image, start, end, null, register, unaryMetadataCall, arglessThrow,
-            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming);
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingReturn);
 
     public static bool IsUnused(ICodeContext context, ulong start, ulong end, byte register = 0,
         Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null) =>
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingReturn = false) =>
         IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
-            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming);
+            allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingReturn);
 
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null)
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingReturn = false)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -198,6 +198,12 @@ public static class Arm64ReceiverProof
                     A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon:
                     if (i.Rn == register || i.Rm == register) return false;
                     kill = i.Rd == register; break;
+                case A64Op.Csel or A64Op.Csinc or A64Op.Csinv or A64Op.Csneg:
+                    if (i.Rn == register || i.Rm == register) return false;
+                    kill = i.Rd == register; break;
+                case A64Op.Madd or A64Op.Msub or A64Op.Smaddl or A64Op.Smsubl or A64Op.Umaddl or A64Op.Umsubl:
+                    if (i.Rn == register || i.Rm == register || i.Ra == register) return false;
+                    kill = i.Rd == register; break;
                 case A64Op.Ldr:
                 case A64Op.Ldp:
                 case A64Op.Str:
@@ -220,7 +226,14 @@ public static class Arm64ReceiverProof
                 // A v0/s0/d0 destination does not overwrite incoming GP x0.
                 // Keep scanning until an actual GP kill; do not allow the
                 // catch-all Vector operation or any unknown encoding here.
-                case A64Op.VMov or A64Op.Movi or A64Op.FMov or A64Op.FMovImm:
+                case A64Op.VMov or A64Op.Movi or A64Op.FMov or A64Op.FMovImm or
+                    A64Op.FAbs or A64Op.FNeg or A64Op.FSqrt or A64Op.FCvt or A64Op.FRint or
+                    A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or A64Op.FMax or A64Op.FMin or
+                    A64Op.FMaxNm or A64Op.FMinNm or A64Op.FNMul or A64Op.FMAdd or A64Op.FMSub or
+                    A64Op.FNMAdd or A64Op.FNMSub or A64Op.FCmp or A64Op.FCmpe or A64Op.FCcmp or
+                    A64Op.FCcmpe or A64Op.FCsel:
+                    break;
+                case A64Op.VecOp when (VecKind)i.Imm == VecKind.FAbd && i.ElemSize is 4 or 8:
                     break;
                 // GP -> SIMD copies/conversions read Rn, never GP Rd.
                 // SIMD register numbers overlap GP numbers; treating a vector
@@ -233,11 +246,11 @@ public static class Arm64ReceiverProof
                 case A64Op.Umov or A64Op.Smov or A64Op.FMovToGp or A64Op.FMovToGpHigh or A64Op.FCvtToInt:
                     kill = i.Rd == register; break;
                 case A64Op.Ret:
-                    // Void methods and AAPCS64 indirect aggregate returns do not
+                    // Void, floating-point and AAPCS64 indirect aggregate returns do not
                     // return through x0. For the latter, the hidden result buffer
                     // is x8; x0 may remain stale provided no path reads it.
                     // Only ordinary RET x30 is a receiver-independent exit.
-                    if (register==0 && (allowVoidReturn || allowIndirectStructReturn) && image.U32(pc)==0xd65f03c0u) continue;
+                    if (register==0 && (allowVoidReturn || allowIndirectStructReturn || allowFloatingReturn) && image.U32(pc)==0xd65f03c0u) continue;
                     return false;
                 case A64Op.Bl:
                     // An exactly identified argumentless nonreturning throw

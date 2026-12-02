@@ -181,6 +181,56 @@ if(Arm64ReceiverProof.ExactDirectTransfer(directSite,0x1001,0x1008,false)||
    Arm64ReceiverProof.ExactDirectTransfer(directSite,0x1000,0x1010,false)||
    Arm64ReceiverProof.ExactDirectTransfer(directSite,0x1000,0x1008,true))failed++;
 Console.WriteLine($"EXACT_DIRECT_RECEIVER_SITE_SMOKE positive=2 negative=7 failed={failed}");
+// Cars scalar/FP rules must preserve the distinction between numeric v0 and x0.
+var arithmeticCases = new (string Name, bool Expected, uint Word)[]
+{
+ ("scalar fadd does not read GP x0", true, 0x1e212800u), // fadd s0,s0,s1
+ ("scalar fmadd does not read GP x0", true, 0x1f010800u), // fmadd s0,s0,s1,s2
+ ("FP compare does not read GP x0", true, 0x1e212000u), // fcmp s0,s1
+ ("csel overwrites receiver", true, 0x9a820020u), // csel x0,x1,x2,eq
+ ("csel reads receiver", false, 0x9a820001u), // csel x1,x0,x2,eq
+ ("madd overwrites receiver", true, 0x9b020c20u), // madd x0,x1,x2,x3
+ ("madd reads accumulator receiver", false, 0x9b020024u), // madd x4,x1,x2,x0
+ ("GP to FP observes receiver", false, 0x9e670001u), // fmov d1,x0
+};
+foreach (var c in arithmeticCases)
+{
+ var image = new CodeImage([c.Word, Kill, Ret]);
+ bool actual = Arm64ReceiverProof.IsUnused(image, 0x1000, 0x100c);
+ if (actual != c.Expected) { Console.Error.WriteLine(c.Name + ": " + actual); failed++; }
+}
+var floatingCases = new (string Name, bool Expected, uint[] Words, bool Allow)[]
+{
+ ("FP return can preserve stale x0", true, [0x1e212800u, Ret], true),
+ ("integer return cannot preserve stale x0", false, [0x1e212800u, Ret], false),
+ ("FP arithmetic alone is not a GP overwrite", false, [0x1e212800u, Ret], false),
+ ("FP return cannot observe receiver", false, [0x9e670001u, Ret], true),
+ ("FP return cannot store receiver", false, [0xf9000020u, Ret], true),
+ ("FP return cannot forward receiver", false, [0x94000002u, Ret], true),
+ ("FP return must use ordinary LR", false, [0xd65f0000u], true),
+};
+foreach (var c in floatingCases)
+{
+ var image = new CodeImage(c.Words);
+ bool actual = Arm64ReceiverProof.IsUnused(image, 0x1000, 0x1000 + (ulong)c.Words.Length * 4,
+     allowFloatingReturn: c.Allow);
+ if (actual != c.Expected) { Console.Error.WriteLine(c.Name + ": " + actual); failed++; }
+}
+// Root FP return permission must never leak into a child whose x0 remains live.
+foreach (bool childKills in new[] { false, true })
+{
+ var image = new CodeImage([0x94000002u, Ret, childKills ? Kill : 0x1e212800u, Ret]);
+ FunctionRange? Range(ulong target) => target switch
+ {
+  0x1000 => new(0x1000, 0x1008, 0),
+  0x1008 => new(0x1008, 0x1010, 0),
+  _ => null
+ };
+ bool actual = Arm64ReceiverProof.IsUnusedThroughCalls(image, 0x1000, 0x1008, Range,
+     allowFloatingReturn: true);
+ if (actual != childKills) { Console.Error.WriteLine("FP root leaked return permission to child"); failed++; }
+}
+Console.WriteLine($"SCALAR_FP_RECEIVER_SMOKE arithmetic=8 floating=7 transitive=2 failed={failed}");
 Console.WriteLine($"RECEIVER_PROOF_SMOKE positive={cases.Count(c=>c.Expected)} negative={cases.Count(c=>!c.Expected)+3} failed={failed}");
 return failed==0?0:1;
 sealed class CodeImage:NativeImage{
