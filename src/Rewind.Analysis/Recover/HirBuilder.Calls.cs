@@ -3092,8 +3092,8 @@ public sealed partial class HirBuilder
                     if (!TryEmitMetadataFieldHelper(call, helper, tail)) RetainReferenceCompareExchange(call, tail);
                     return;
                 }
-                if (a0 == null || a1 == null || a2 == null || InstanceField(a0, a1) is not { Type: { } fieldType } field) break;
-                Emit(new HAssign(field, ValueFor(a2, fieldType)), call.Addr);
+                if (a0 == null || a1 == null || InstanceField(a0, a1) is not { } field ||
+                    !(TryEmitRuntimeFieldBufferWrite(call, helper, field) || TryEmitRuntimeFieldIntValue(call, helper, field))) break;
                 if (tail) Emit(new HReturn(null), call.Addr);
                 return;
             }

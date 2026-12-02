@@ -70,4 +70,68 @@ public sealed partial class HirBuilder
             return null;
         return RuntimeFieldInfo(owner, 0);
     }
+
+    /// <summary>
+    /// The non-template overload copies a buffer; the template overload takes a value. The helper kind alone
+    /// does not distinguish their ABIs. Accept only the full non-template Itanium signature and a complete,
+    /// already typed source location. Unproved overloads keep the original helper diagnostic.
+    /// </summary>
+    private bool TryEmitRuntimeFieldBufferWrite(Node call, Rewind.Analysis.Runtime.HelperInfo helper, Rewind.Analysis.Hir.HField field)
+    {
+        const string rawWriter = "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j";
+        if (_ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            _m.Image.Format != Rewind.Binary.ImageFormat.Elf ||
+            helper.Kind != Rewind.Analysis.Runtime.HelperKind.WriteInstanceFieldData || helper.Name != rawWriter || helper.IntArgs != 4 || helper.FloatArgs != 0 ||
+            helper.NoReturn || helper.ReturnsValue || helper.BufferFirst || helper.IsDouble ||
+            call.Dead || call.Type != VT.None ||
+            call.Op is not (Op.Call or Op.TailCall) ||
+            call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            _p.Helpers.At(info.Target) != helper ||
+            call.Block is not { } block || !_fn.Blocks.Contains(block) || !block.Nodes.Contains(call) ||
+            call.Addr < _fn.Address || call.Addr >= _fn.End ||
+            !RuntimeFieldWriteTarget(field) ||
+            _uses.TryGetValue(call, out List<Node>? direct) && direct.Any(n => !n.Dead && n.Op != Op.Proj) ||
+            Projections(call).Values.Any(n => !n.Dead && IsUsed(n)) ||
+            info.Slots.Count != 4 || call.In.Length != 4 || field.Type is not { } type)
+            return false;
+        if (call.Op == Op.TailCall &&
+            (!_abi.Known || _abi.Return != Rewind.Analysis.Abi.ReturnKind.Void || !_abi.ReturnType.IsVoid ||
+             _abi.ReturnBuffer != null || !_method.ReturnType.IsVoid ||
+             _fn.TryRegions.Count != 0 || block.Scope != -1 || block.Succs.Count != 0 ||
+             !ReferenceEquals(block.Terminator, call))) return false;
+        var inputs = new Node?[4];
+        for (int i = 0; i < info.Slots.Count; i++)
+        {
+            ArgSlot slot = info.Slots[i];
+            if (slot.Kind != ArgSlotKind.IntReg || slot.Index is < 0 or > 3 || call.In[i].Dead) return false;
+            if (inputs[slot.Index] != null) return false;
+            inputs[slot.Index] = call.In[i];
+        }
+        VT pointer = _ptr == 8 ? VT.I64 : VT.I32;
+        if (inputs.Any(n => n == null) || inputs[0]!.Type != pointer || inputs[1]!.Type != pointer ||
+            inputs[2] is not { } sourceAddress || sourceAddress.Type != pointer ||
+            inputs[3] is not { } size || !SizeMatchesWholeType(size, type))
+            return false;
+        // No expected type is supplied: an unknown frame location must not acquire the field's type merely
+        // because a copy wants it. Native scalar-as-value and buffer-as-address inputs cannot be conflated.
+        Rewind.Analysis.Hir.HExpr? source = WholeMemoryLocation(sourceAddress, type);
+        if (source is not { Type: { } sourceType } || sourceType.Key != type.Key) return false;
+        Emit(new Rewind.Analysis.Hir.HAssign(field, source), call.Addr);
+        return true;
+    }
+
+    private bool RuntimeFieldWriteTarget(Rewind.Analysis.Hir.HField field)
+    {
+        TypeSig owner = field.DeclaringType ?? field.Field.DeclaringType.Sig;
+        if (field.Field.IsStatic || field.Field.IsLiteral || field.Field.IsThreadStatic ||
+            !ReferenceEquals(owner.Definition, field.Field.DeclaringType) ||
+            field.Object?.Type?.Key != owner.Key || !Nameable(owner) || Open(owner) ||
+            (owner is GenericInstSig generic ? generic.Arguments.Length != generic.Definition.GenericParameters.Length
+                : field.Field.DeclaringType.GenericParameters.Length != 0) ||
+            (field.Field.Attrs & FieldDef.InitOnly) != 0 &&
+                !(_method.IsConstructor && ReferenceEquals(_method.DeclaringType, field.Field.DeclaringType))) return false;
+        TypeSig actual = owner is GenericInstSig instance
+            ? _m.Sigs.Substitute(field.Field.Type, instance.Arguments, []) : field.Field.Type;
+        return !actual.IsVoid && Nameable(actual) && !Open(actual) && field.Type?.Key == actual.Key;
+    }
 }

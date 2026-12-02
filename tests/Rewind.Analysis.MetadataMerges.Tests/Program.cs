@@ -431,6 +431,71 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void RuntimeFieldWrites()
+    {
+        const string bufferName = "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j";
+        const string integerName = "_Z40il2cpp_codegen_write_instance_field_dataIiEvPvP9FieldInfoNSt6__ndk111common_typeIJT_EE4typeE";
+        var f = new Fixture(); var scene = new Scene(f);
+        var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        TypeSig type = f.P(Il2CppTypeEnum.I4), owner = f.Model.Sigs.GenericInst(f.Owner, [type]);
+        var definition = new FieldDef { DeclaringType = f.Owner, Name = "Value", Type = f.Own, Attrs = 6, Offset = 16 };
+        var receiver = new HArg(0) { Type = owner };
+        var field = new HField { Field = definition, Object = receiver, DeclaringType = owner, Type = type };
+        Node instance = scene.Root(Sem("SVal", receiver));
+        Node metadata = scene.Root(Sem("SFieldInfo", definition, owner));
+        HVar payload = scene.Hir.NewLocal(type, "payload");
+        Node pointer = scene.Root(Sem("SRef", new HLocal(payload) { Type = type }, type));
+        Node size = scene.Constant(4, VT.I32);
+        Node call = scene.Node(scene.Entry, Op.Call, VT.None, instance, metadata, pointer, size);
+        call.Addr = 0x1180;
+        call.Aux = new CallInfo { Target = 0x1800, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+            new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)] };
+        var helper = new Rewind.Analysis.Runtime.HelperInfo(Rewind.Analysis.Runtime.HelperKind.WriteInstanceFieldData,
+            4, false, false, bufferName);
+        f.Analysis.Helpers.Add(0x1800, helper);
+        bool Buffer() => (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldBufferWrite", call, helper, field)!;
+        Check(Buffer() && output.Statements.Last() is HAssign { Value: HLocal value } && ReferenceEquals(value.Variable, payload),
+            "Buffer overload reads the payload rather than assigning its address");
+        Invoke(scene.Builder, "EmitHelperCall", call, helper, false);
+        Check(output.Statements.Count == 2 && scene.Hir.Problems.Count == 0,
+            "Production helper dispatch selects the buffer overload");
+        int before = output.Statements.Count;
+        size.Imm = 8;
+        Check(!Buffer(), "Buffer extent must equal the complete field size"); size.Imm = 4;
+        call.In[2] = scene.Root(Sem("SVal", new HConst(42, type)));
+        Check(!Buffer(), "A scalar value is not a typed buffer address");
+        call.In[2] = scene.Root(Sem("SFrame", -256));
+        Check(!Buffer() && !((IDictionary)Get(scene.Builder, "_frameTypes")).Contains(-256),
+            "Unknown source storage cannot inherit the field's type");
+        call.In[2] = pointer;
+        definition.Attrs |= FieldDef.Static;
+        Check(!Buffer(), "Instance helper cannot write a static field"); definition.Attrs = 6 | FieldDef.InitOnly;
+        Check(!Buffer(), "Readonly field write outside its constructor is rejected"); definition.Attrs = 6;
+        var slots = ((CallInfo)call.Aux).Slots;
+        slots[3] = new(ArgSlotKind.IntReg, 2);
+        Check(!Buffer(), "Duplicate physical registers cannot supply the buffer extent");
+        slots[3] = new(ArgSlotKind.IntReg, 3);
+        pointer.Dead = true;
+        Check(!Buffer(), "A dead source address cannot establish payload identity"); pointer.Dead = false;
+        Check(output.Statements.Count == before, "Rejected buffer contracts emit no assignment");
+
+        var integer = helper with { Name = integerName };
+        f.Analysis.Helpers.Add(0x1840, integer);
+        call.Aux = new CallInfo { Target = 0x1840, Slots = slots };
+        Node scalar = scene.Root(Sem("SVal", new HConst(42, type))); scalar.Type = VT.I32;
+        call.In = [instance, metadata, scalar, scene.Constant(0)];
+        bool Integer() => (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, integer, field)!;
+        Check(Integer(), "Exact integer template writes its scalar argument");
+        before = output.Statements.Count;
+        call.In[2] = pointer;
+        Check(!Integer(), "A source address cannot acquire scalar meaning");
+        call.In[2] = scalar;
+        Check(!(bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, helper, field)!,
+            "Buffer signature cannot use the integer-template proof");
+        Check(output.Statements.Count == before, "Rejected scalar contracts emit no assignment");
+    }
+
     private static void RuntimeSizedMemory()
     {
         var f = new Fixture(); var scene = new Scene(f);
@@ -674,9 +739,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

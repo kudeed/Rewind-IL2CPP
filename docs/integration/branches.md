@@ -25,6 +25,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Preserve signed-size meaning: known positive layouts and reference slots qualify; otherwise an exact strictly-positive dominating branch is required before signed widening. An unconstrained own generic parameter alone does not prove the signed size positive.
 - Add the metadata-merge `runtime-sized-memory` CI group covering production block-op dispatch, copy/default HIR, invalid storage/read contracts, reified generic sizes, and positive-edge versus join/dead-comparison boundaries. Deferred array-address storage and the larger dynamic generic-frame port remain outstanding. Static checks only; .NET execution remains delegated to CI.
 
+## Runtime field write overload integration candidate
+
+- PAP `5df6b41`: integrate exact buffer-copy and integer-template overloads of `il2cpp_codegen_write_instance_field_data`. Replace main's unconditional conversion of argument three to the destination field type; the buffer overload must dereference independently typed source storage, while the integer template must already carry an integer value.
+- Preserve main's separate complete native field-helper proof path. Require exact named signatures, registered helper identity, ARM64 ELF ABI, complete unique argument slots, valid field owner/type, ordinary mutable instance fields, and no observed return lanes. Tail calls must have a compatible void return and no surrounding exception region.
+- Adapt the buffer path to use `WholeMemoryLocation` for both constant and symbolic sizes, so unknown or conflicting frame bytes cannot acquire a payload type. Reject static/literal/thread-static/readonly-invalid fields, dead operands, mismatched extents and malformed calls. Unproved overloads retain the original helper diagnostic rather than silently treating pointers as values.
+- Add the metadata-merge `runtime-field-writes` CI group for production buffer dispatch, payload identity, integer specialization and invalid overload/storage/field/register contracts. The PAP aggregate-by-value writer and its native pair-register/body proofs remain outstanding. Local validation is static only; compilation and execution remain pending CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.
