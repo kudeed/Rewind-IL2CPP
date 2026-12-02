@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `ab9ea1c`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `22053c1`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46969668790](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668790),
-exact commit `ab9ea1c604487ac63348fbc2ba448756d52a1081`, completed successfully.
+Recovery run [46971225972](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225972),
+exact commit `22053c104dc618b3aa46ee6ca64af59ad977ec19`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol and 55 Burst-managed-object assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object and 610 Burst-delegate assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,39 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Burst delegate description and reflection identity
+
+Ported PAP's `BurstAotBindings.DelegateDescription` and six complete Unity body
+patterns in `22053c1`, together with the shared native metadata/PLT/helper bindings.
+The contract requires the frozen Unity image, exact object/class and reflection
+projection APIs, complete method-name lookup and invoke/marshalling bodies, actual
+API publications, and the previously authenticated managed-object slot protocol.
+The class-side proof checks the core Delegate/MulticastDelegate hierarchy, unique
+getters, the exact virtual slot and implementation, original RuntimeMethodInfo usage
+tokens and the native method-object API's local PLT binding. It preserves all
+original failure paths and assumes only the fresh unicast delegate established by
+its future caller; it does not apply to arbitrary incoming delegate instances.
+
+Main additionally checks the supplied Unity image identity at this entry, rejects
+unaligned or non-ARM64 PLT stubs and requires a successfully decoded initialization
+byte address rather than allowing two absent addresses to compare equal. Existing
+native body, RELRO and immutable symbol checks remain shared.
+
+The test fixture uses complete primary/Unity ELF bodies, real CIE/FDE and RELRO
+records, original metadata usage tokens, model types and vtable entries. It does
+not inject successful proof answers. The fixed instruction corpus is separate from
+production pattern objects. Tests exercise the complete positive description chain,
+metadata and API identity mutations, every mandatory API publication and every
+instruction in the required primary/Unity bodies. The previous object-slot fixture
+is now shared with its existing suite. Recovery run
+[46971225972](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225972) passed all
+610 new assertions, the existing 262 symbol and 55 object-slot assertions, independent
+hash oracle, recovery regressions, ARM64 CPU comparisons and CLR checks with zero
+compiler warnings. Release run
+[46971225242](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225242) passed both
+Windows and Linux jobs for the same commit. Full request routing and the allocator,
+object-domain and TLS protocols are still outstanding.
 
 ## Managed object slot and GC bitmap protocol
 
@@ -54,7 +87,7 @@ passed all 55 new assertions, the shared 262-assertion symbol suite, independent
 oracle, existing recovery regressions, ARM64 CPU comparisons and CLR checks with zero
 compiler warnings. Release run
 [46969668651](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46969668651) passed both
-Windows and Linux jobs for the same commit. Delegate description, full request routing,
+Windows and Linux jobs for the same commit. Delegate description was integrated in the later batch above; full request routing,
 allocator/object-domain and TLS consumers remain outstanding.
 
 ## Unity symbol publication and internal-call registration
