@@ -1,0 +1,5203 @@
+{
+  "schema": "mj0-v12-aggregate-reference-original-v1",
+  "state": "SOURCE_ONLY_ORIGINAL_ABI_NATIVE_BINDING",
+  "logical_session_id": "s_3bff24f94a6f0517dbc7cbba",
+  "base_commit": "bb1aa1c267fbd6f25a583c1cc4c0273ad2e0fc50",
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "platform": "Android ARM64",
+    "unity": "2022.3.62f2c1"
+  },
+  "inputs": [
+    {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "bytes": 83363552,
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6"
+    },
+    {
+      "path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "bytes": 12193928,
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/recovery-evidence.jsonl",
+      "bytes": 28904884,
+      "sha256": "d1b3455481e703662d4bba9af62f1993df317d10b6e2578d8b2dd3377ce05134"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/static-dfs-v11.policy-tasks.jsonl.gz",
+      "bytes": 542596,
+      "sha256": "8372a54706f64db3ce829f74089d913be9d0e9b5c2b1da94ebe5f9543313f4de"
+    }
+  ],
+  "readers": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.py",
+      "bytes": 22063,
+      "sha256": "da962f0d151175838882f076192ece46f121f198f893c5fe8911b7ffd5039132"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.json",
+      "bytes": 34499,
+      "sha256": "c4d59431bbda494a32fd8479a07e1b4ed9ea7c5f9259f36782c4065e2b9363f7"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tools/native_disasm.py",
+      "bytes": 3894,
+      "sha256": "6de2726c3bbe51fb20a2de089a6ce9e662aea3bc5161c4237b8379e13dd7de24"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tools/collect_aggregate_reference_original_v12.py",
+      "bytes": 14925,
+      "sha256": "e4000c7ed04c30255502b7148748a81de498b720ee7ffc081cd324879900c8b1"
+    }
+  ],
+  "historical_exclusion": {
+    "file": {
+      "path": "/data/projects/rewind-v11-arithmetic/docs/checkpoints/mj0-v11-stage5-prior-original-exclusions-20261202.json",
+      "bytes": 11141,
+      "sha256": "15602b646270375e3dc3edb07fcea6e724acab62b2aed0216922d5573e604f47"
+    },
+    "additional_stage5_ids": [
+      "Assembly-CSharp:0x06001012",
+      "Assembly-CSharp:0x06001FC3"
+    ],
+    "distinct_ids": 197,
+    "scope_is_complete_pre_v11_history": false
+  },
+  "source_rule": "Only Arm64 ptr8 live I64 SParts Size8 with exactly one offset0 size8 closed managed-reference Part. Reuse the exact existing HExpr in address/value consumers; no numeric reference reinterpretation, no producer reread.",
+  "selection": {
+    "existing_b20_reference_number_diagnostic_surface": 150,
+    "nongeneric_original_aggregate_signatures": 23,
+    "native_parameter_use_bound_methods": 23,
+    "exact_policy_bound": 2,
+    "source_bound_ids": [
+      "Assembly-CSharp:0x060014A5",
+      "Newtonsoft.Json:0x060003C4",
+      "Newtonsoft.Json:0x060003C5",
+      "SolitarySpark.AssetBundle:0x06000026",
+      "PrimeTween.Runtime:0x0600000D",
+      "PrimeTween.Runtime:0x0600006A",
+      "PrimeTween.Runtime:0x06000078",
+      "PrimeTween.Runtime:0x06000098",
+      "PrimeTween.Runtime:0x0600009B",
+      "PrimeTween.Runtime:0x0600009C",
+      "PrimeTween.Runtime:0x060000A1",
+      "PrimeTween.Runtime:0x060000A2",
+      "PrimeTween.Runtime:0x060000AF",
+      "PrimeTween.Runtime:0x060000B4",
+      "PrimeTween.Runtime:0x060000B5",
+      "SolitarySpark.Runtime:0x06000184",
+      "SolitarySpark.Runtime:0x06000185",
+      "SolitarySpark.Runtime:0x06000186",
+      "SolitarySpark.Runtime:0x06000187",
+      "SolitarySpark.Runtime:0x06000189",
+      "SolitarySpark.Runtime:0x0600018A",
+      "SolitarySpark.StateMachine:0x0600003A",
+      "SolitarySpark.StateMachine:0x0600003D"
+    ],
+    "excluded_or_not_admitted": []
+  },
+  "type_layouts": {
+    "1874": {
+      "original_type": {
+        "index": 1874,
+        "name": "OnePassengerAboard",
+        "image": "Assembly-CSharp.dll",
+        "token": "0x200016F",
+        "byval_type_index": 38162,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048842,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 0,
+        "row_offset": 10111380,
+        "row_sha256": "b627e3bd6e90e90cbc554d1f4ba2b0ee8f8829ccdbe9fdf1c9336e91361de4c1"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xD8DDBC",
+      "field_offsets_pointer": "0xD4D300",
+      "fields": [
+        {
+          "name": "P",
+          "token": "0x04000721",
+          "definition_index": 8551,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27481,
+            "address": "0x4E21038",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1914,
+              "name": "BusJam.Passenger",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x2000195",
+              "byval_type_index": 27478,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 59,
+              "row_offset": 10114900,
+              "row_sha256": "238cfa46be0ef56ee31769c55a1c14c1db738dfa7431e33371b0da7b3d89330d"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8300812,
+          "row_sha256": "814b16dd272622bdc6cc79f89a98019b89c0476d8e2f2ba1987a9f4e52f3f21e"
+        },
+        {
+          "name": "V",
+          "token": "0x04000722",
+          "definition_index": 8552,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 32887,
+            "address": "0x4E5E158",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1967,
+              "name": "BusJam.Vehicle",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x20001C3",
+              "byval_type_index": 32884,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3080,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 97,
+              "row_offset": 10119564,
+              "row_sha256": "523fe4ba4ce3fe76d541505b3acbcfea3c52bbf87786dbfc0ca58d1e77658398"
+            }
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8300824,
+          "row_sha256": "cad81d524d28d1d5b9a36a09f9ef3dfc8518bee173c4cfbf760b1c8c78ca66d2"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "P"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27481,
+            "address": "0x4E21038",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1914,
+              "name": "BusJam.Passenger",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x2000195",
+              "byval_type_index": 27478,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 59,
+              "row_offset": 10114900,
+              "row_sha256": "238cfa46be0ef56ee31769c55a1c14c1db738dfa7431e33371b0da7b3d89330d"
+            }
+          }
+        },
+        {
+          "offset": 8,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "V"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 32887,
+            "address": "0x4E5E158",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1967,
+              "name": "BusJam.Vehicle",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x20001C3",
+              "byval_type_index": 32884,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3080,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 97,
+              "row_offset": 10119564,
+              "row_sha256": "523fe4ba4ce3fe76d541505b3acbcfea3c52bbf87786dbfc0ca58d1e77658398"
+            }
+          }
+        }
+      ]
+    },
+    "8356": {
+      "original_type": {
+        "index": 8356,
+        "name": "Newtonsoft.Json.Utilities.StringReference",
+        "image": "Newtonsoft.Json.dll",
+        "token": "0x200008C",
+        "byval_type_index": 30691,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048840,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 6,
+        "row_offset": 10681796,
+        "row_sha256": "27f79aa2a1a9be4d98b2fa9423bfe8dff762270dc50ecf0797173b3037af6094"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        16,
+        0,
+        0
+      ],
+      "size_pointer": "0xDA72DC",
+      "field_offsets_pointer": "0xD68808",
+      "fields": [
+        {
+          "name": "_chars",
+          "token": "0x04000258",
+          "definition_index": 36521,
+          "type": {
+            "kind_code": 29,
+            "kind": "SZARRAY",
+            "byref": false,
+            "registered_type_index": 16203,
+            "address": "0x4B90CD8",
+            "bits": "0x1D0021",
+            "definition": null
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8636452,
+          "row_sha256": "8011c0e7d06ecb852d99e9c1c79a649a00617afc0cfc607140a858bea4428d57"
+        },
+        {
+          "name": "_startIndex",
+          "token": "0x04000259",
+          "definition_index": 36522,
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24793,
+            "address": "0x4E1FAC8",
+            "bits": "0x80080021",
+            "definition": null
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8636464,
+          "row_sha256": "bd801a900fd243695390298b2261d7bb7333f6501a0d5d455217ce3baf2cd412"
+        },
+        {
+          "name": "_length",
+          "token": "0x0400025A",
+          "definition_index": 36523,
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24793,
+            "address": "0x4E1FAC8",
+            "bits": "0x80080021",
+            "definition": null
+          },
+          "offset": 12,
+          "original_offset": 28,
+          "row_offset": 8636476,
+          "row_sha256": "7cde02e97692b6c51e2f3f9e599a7d9c94a6d189418d86842b076359fe1ebd1f"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "_chars"
+          ],
+          "type": {
+            "kind_code": 29,
+            "kind": "SZARRAY",
+            "byref": false,
+            "registered_type_index": 16203,
+            "address": "0x4B90CD8",
+            "bits": "0x1D0021",
+            "definition": null
+          }
+        },
+        {
+          "offset": 8,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "_startIndex"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24793,
+            "address": "0x4E1FAC8",
+            "bits": "0x80080021",
+            "definition": null
+          }
+        },
+        {
+          "offset": 12,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "_length"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24793,
+            "address": "0x4E1FAC8",
+            "bits": "0x80080021",
+            "definition": null
+          }
+        }
+      ]
+    },
+    "10830": {
+      "original_type": {
+        "index": 10830,
+        "name": "SolitarySpark.AssetBundle.BundleInfo",
+        "image": "SolitarySpark.AssetBundle.dll",
+        "token": "0x2000085",
+        "byval_type_index": 19016,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048840,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 3,
+        "row_offset": 10899508,
+        "row_sha256": "64d8c8cd3532808c081887c2acc74322dcdf5affbadca9a62b26e20276e74615"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xDB0D7C",
+      "field_offsets_pointer": "0xD73684",
+      "fields": [
+        {
+          "name": "<Bundle>k__BackingField",
+          "token": "0x040002B1",
+          "definition_index": 47683,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27535,
+            "address": "0x4E4B818",
+            "bits": "0x120021",
+            "definition": {
+              "index": 10763,
+              "name": "SolitarySpark.AssetBundle.PatchBundle",
+              "image": "SolitarySpark.AssetBundle.dll",
+              "token": "0x2000043",
+              "byval_type_index": 27531,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056768,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 10,
+              "row_offset": 10893612,
+              "row_sha256": "e38f8385768de405b0de17c0154eace95349e502ff598a931fea1330bc7320a0"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8770396,
+          "row_sha256": "fc563d5eb8ece7f4dd1197813a51042aaec46c226e66bf028370ad050520d324"
+        },
+        {
+          "name": "<LoadStyle>k__BackingField",
+          "token": "0x040002B2",
+          "definition_index": 47684,
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 35702,
+            "address": "0x4E68A78",
+            "bits": "0x80110021",
+            "definition": {
+              "index": 10829,
+              "name": "LoadMode",
+              "image": "SolitarySpark.AssetBundle.dll",
+              "token": "0x2000086",
+              "byval_type_index": 35700,
+              "parent_type_index": 21667,
+              "generic_container": -1,
+              "flags": 258,
+              "native_bitfield": 3091,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 0,
+              "row_offset": 10899420,
+              "row_sha256": "5378d16f872d8fa135a34c5e7789c7e01a3480c62eec919c0d1c9392972bd1b6"
+            }
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8770408,
+          "row_sha256": "db8cd49756c83dc2ffd33c754912d25c6ccc0f93ec24accd9948a2101e8f02b0"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "<Bundle>k__BackingField"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27535,
+            "address": "0x4E4B818",
+            "bits": "0x120021",
+            "definition": {
+              "index": 10763,
+              "name": "SolitarySpark.AssetBundle.PatchBundle",
+              "image": "SolitarySpark.AssetBundle.dll",
+              "token": "0x2000043",
+              "byval_type_index": 27531,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056768,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 10,
+              "row_offset": 10893612,
+              "row_sha256": "e38f8385768de405b0de17c0154eace95349e502ff598a931fea1330bc7320a0"
+            }
+          }
+        },
+        {
+          "offset": 8,
+          "size": 4,
+          "reference": false,
+          "field_path": [
+            "<LoadStyle>k__BackingField",
+            "value__"
+          ],
+          "type": {
+            "kind_code": 8,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24806,
+            "address": "0x4E1FB98",
+            "bits": "0x80080606",
+            "definition": null
+          }
+        }
+      ]
+    },
+    "12102": {
+      "original_type": {
+        "index": 12102,
+        "name": "PrimeTween.Tween",
+        "image": "PrimeTween.Runtime.dll",
+        "token": "0x2000006",
+        "byval_type_index": 31990,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048841,
+        "native_bitfield": 3081,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 107,
+        "row_offset": 11011444,
+        "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        8,
+        0
+      ],
+      "size_pointer": "0xDB5CFC",
+      "field_offsets_pointer": "0xD78FAC",
+      "fields": [
+        {
+          "name": "id",
+          "token": "0x04000010",
+          "definition_index": 53388,
+          "type": {
+            "kind_code": 10,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24829,
+            "address": "0x4E1FC98",
+            "bits": "0x800A0023",
+            "definition": null
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8838856,
+          "row_sha256": "4ab3adb944e76646ced46915efca4ff054f27b1ecf74291a4a0633c80f4c074f"
+        },
+        {
+          "name": "tween",
+          "token": "0x04000011",
+          "definition_index": 53389,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8838868,
+          "row_sha256": "6784054e314ec82557badf884175a08b32d16074f5353a537f9da945b50c3d90"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": false,
+          "field_path": [
+            "id"
+          ],
+          "type": {
+            "kind_code": 10,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24829,
+            "address": "0x4E1FC98",
+            "bits": "0x800A0023",
+            "definition": null
+          }
+        },
+        {
+          "offset": 8,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "tween"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          }
+        }
+      ]
+    },
+    "12107": {
+      "original_type": {
+        "index": 12107,
+        "name": "PrimeTween.Sequence",
+        "image": "PrimeTween.Runtime.dll",
+        "token": "0x200000A",
+        "byval_type_index": 29629,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048841,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 46,
+        "row_offset": 11011884,
+        "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xDB5D4C",
+      "field_offsets_pointer": "0xD78FFC",
+      "fields": [
+        {
+          "name": "root",
+          "token": "0x0400001C",
+          "definition_index": 53400,
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31995,
+            "address": "0x4E5B368",
+            "bits": "0x80110023",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8839000,
+          "row_sha256": "b13d3014c8119e758dff275c8f4fdb82497b265e6da98e2f7506e66a45de23dc"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": false,
+          "field_path": [
+            "root",
+            "id"
+          ],
+          "type": {
+            "kind_code": 10,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 24829,
+            "address": "0x4E1FC98",
+            "bits": "0x800A0023",
+            "definition": null
+          }
+        },
+        {
+          "offset": 8,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "root",
+            "tween"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          }
+        }
+      ]
+    },
+    "13407": {
+      "original_type": {
+        "index": 13407,
+        "name": "SolitarySpark.Config.GroupRule",
+        "image": "SolitarySpark.Runtime.dll",
+        "token": "0x2000057",
+        "byval_type_index": 23118,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1057032,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 1,
+        "row_offset": 11126284,
+        "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xDBAE8C",
+      "field_offsets_pointer": "0xD7E77C",
+      "fields": [
+        {
+          "name": "Type",
+          "token": "0x0400011B",
+          "definition_index": 59014,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8906368,
+          "row_sha256": "1dc793b73b132a2fa96e755cb1254eceb9771a143d62c023cf08eb6ed7248ff5"
+        },
+        {
+          "name": "Rule",
+          "token": "0x0400011C",
+          "definition_index": 59015,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8906380,
+          "row_sha256": "4e65c6eaad624314a120465c5902155e19e14269cc401f4eaa5c91b52a9108d8"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "Type"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          }
+        },
+        {
+          "offset": 8,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "Rule"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          }
+        }
+      ]
+    },
+    "15397": {
+      "original_type": {
+        "index": 15397,
+        "name": "SolitarySpark.StateMachine.EnterData",
+        "image": "SolitarySpark.StateMachine.dll",
+        "token": "0x2000003",
+        "byval_type_index": 21609,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048841,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 1,
+        "row_offset": 11301404,
+        "row_sha256": "9963894f15a563a3b5d3421f5e3d45d5cf09e1f60bebc05b9d0188c06a6fd009"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xDC2AEC",
+      "field_offsets_pointer": "0xD85880",
+      "fields": [
+        {
+          "name": "FromNode",
+          "token": "0x0400000A",
+          "definition_index": 66247,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8993164,
+          "row_sha256": "7b6ac248963a53d5948b601b189574338c66051ea4e7bc42f7a7685bb8353ef3"
+        },
+        {
+          "name": "Force",
+          "token": "0x0400000B",
+          "definition_index": 66248,
+          "type": {
+            "kind_code": 2,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 18873,
+            "address": "0x4E1D508",
+            "bits": "0x80020006",
+            "definition": null
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8993176,
+          "row_sha256": "fb9f9e6d0b61d3435f1fa036a99c9a9f90342beca92771578c426d682469085d"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "FromNode"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          }
+        },
+        {
+          "offset": 8,
+          "size": 1,
+          "reference": false,
+          "field_path": [
+            "Force"
+          ],
+          "type": {
+            "kind_code": 2,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 18873,
+            "address": "0x4E1D508",
+            "bits": "0x80020006",
+            "definition": null
+          }
+        }
+      ]
+    },
+    "15398": {
+      "original_type": {
+        "index": 15398,
+        "name": "SolitarySpark.StateMachine.ExitData",
+        "image": "SolitarySpark.StateMachine.dll",
+        "token": "0x2000004",
+        "byval_type_index": 21931,
+        "parent_type_index": 32777,
+        "generic_container": -1,
+        "flags": 1048841,
+        "native_bitfield": 3073,
+        "is_interface": false,
+        "is_value_type": true,
+        "is_import_or_winrt": false,
+        "method_count": 1,
+        "row_offset": 11301492,
+        "row_sha256": "97d93599e0f4290d95193f15c6e042925c0bf063349c3df750b7e121542c42b6"
+      },
+      "size": 16,
+      "raw_type_sizes": [
+        32,
+        -1,
+        0,
+        0
+      ],
+      "size_pointer": "0xDC2AFC",
+      "field_offsets_pointer": "0xD85888",
+      "fields": [
+        {
+          "name": "ToNode",
+          "token": "0x0400000C",
+          "definition_index": 66249,
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          },
+          "offset": 0,
+          "original_offset": 16,
+          "row_offset": 8993188,
+          "row_sha256": "d0678a046f81a0a6075c7f9b7299933271cd5b00f9af06aa8644515b9314c22d"
+        },
+        {
+          "name": "Force",
+          "token": "0x0400000D",
+          "definition_index": 66250,
+          "type": {
+            "kind_code": 2,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 18873,
+            "address": "0x4E1D508",
+            "bits": "0x80020006",
+            "definition": null
+          },
+          "offset": 8,
+          "original_offset": 24,
+          "row_offset": 8993200,
+          "row_sha256": "b61940c52b70985adabb6cf25e5e7b093ebd53914623e11d84e5a8513827bf59"
+        }
+      ],
+      "leaves": [
+        {
+          "offset": 0,
+          "size": 8,
+          "reference": true,
+          "field_path": [
+            "ToNode"
+          ],
+          "type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          }
+        },
+        {
+          "offset": 8,
+          "size": 1,
+          "reference": false,
+          "field_path": [
+            "Force"
+          ],
+          "type": {
+            "kind_code": 2,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 18873,
+            "address": "0x4E1D508",
+            "bits": "0x80020006",
+            "definition": null
+          }
+        }
+      ]
+    }
+  },
+  "original_methods": [
+    {
+      "original_id": "Assembly-CSharp:0x060014A5",
+      "original_method": {
+        "index": 16832,
+        "name": "OnOnePassengerAboard",
+        "owner": {
+          "index": 2649,
+          "name": "BusJam.UI.GamePresenter",
+          "image": "Assembly-CSharp.dll",
+          "token": "0x200046F",
+          "byval_type_index": 22795,
+          "parent_type_index": 14450,
+          "generic_container": -1,
+          "flags": 1048577,
+          "native_bitfield": 3084,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 28,
+          "row_offset": 10179580,
+          "row_sha256": "b1f4e6d64c582a8ddbbe5af702266c5228925bc957772dc117c7b1f1b1c8ea53"
+        },
+        "token": "0x60014A5",
+        "generic_container": -1,
+        "row_offset": 3533988,
+        "row_sha256": "8e3c6da606e5550410e4ced2d6583c1a273eaa77bb0bc8729aeb8117cee342a0"
+      },
+      "display_name": "BusJam.UI.GamePresenter::OnOnePassengerAboard",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "msg",
+          "token": "0x08000D33",
+          "row_offset": 7233424,
+          "row_sha256": "e779572c57583b033b9e180f27dd4a42118658c2bacf40ca39efd1d20fea232a",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 38162,
+            "address": "0x4E720C8",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 1874,
+              "name": "OnePassengerAboard",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x200016F",
+              "byval_type_index": 38162,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048842,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 0,
+              "row_offset": 10111380,
+              "row_sha256": "b627e3bd6e90e90cbc554d1f4ba2b0ee8f8829ccdbe9fdf1c9336e91361de4c1"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "msg",
+          "word_offset": 0,
+          "field_path": [
+            "P"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27481,
+            "address": "0x4E21038",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1914,
+              "name": "BusJam.Passenger",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x2000195",
+              "byval_type_index": 27478,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 59,
+              "row_offset": 10114900,
+              "row_sha256": "238cfa46be0ef56ee31769c55a1c14c1db738dfa7431e33371b0da7b3d89330d"
+            }
+          },
+          "aggregate_definition_index": 1874,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "msg",
+          "word_offset": 8,
+          "field_path": [
+            "V"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 32887,
+            "address": "0x4E5E158",
+            "bits": "0x120006",
+            "definition": {
+              "index": 1967,
+              "name": "BusJam.Vehicle",
+              "image": "Assembly-CSharp.dll",
+              "token": "0x20001C3",
+              "byval_type_index": 32884,
+              "parent_type_index": 26470,
+              "generic_container": -1,
+              "flags": 1048577,
+              "native_bitfield": 3080,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 97,
+              "row_offset": 10119564,
+              "row_sha256": "523fe4ba4ce3fe76d541505b3acbcfea3c52bbf87786dbfc0ca58d1e77658398"
+            }
+          },
+          "aggregate_definition_index": 1874,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4D52650",
+      "module_pointer_value": "0x210CBB4",
+      "native_range": {
+        "start": "0x210CBB4",
+        "end": "0x210CC1C",
+        "mapped_bytes_sha256": "222795c090e9c56efbca759e9286f0acf649d2ee5a95b2e050326e34e2ae4299",
+        "source": "native_function_table"
+      },
+      "native_bytes": 104,
+      "native_sha256": "222795c090e9c56efbca759e9286f0acf649d2ee5a95b2e050326e34e2ae4299",
+      "native_hex": "fe0f1ef8f44f01a9082040f9c80200b414740190888e5339f30301aac8000035a05b0190007042f9de82f89728008052888e1339930100b4a85b0190087142f9080140f9085d40f9000140f9c00000b4612e40b9f44f41a9e2031faafe0742f8b84805147583f897",
+      "native_reference_observations": [
+        {
+          "pc": "0x210CBE8",
+          "bytes": "930100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x210cc18",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x210CC04",
+          "bytes": "612e40b9",
+          "mnemonic": "ldr",
+          "operands": "w1, [x19, #0x2c]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 44
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load4)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "primary_game_candidate",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "Newtonsoft.Json:0x060003C4",
+      "original_method": {
+        "index": 55188,
+        "name": "StartsWith",
+        "owner": {
+          "index": 8357,
+          "name": "Newtonsoft.Json.Utilities.StringReferenceExtensions",
+          "image": "Newtonsoft.Json.dll",
+          "token": "0x200008D",
+          "byval_type_index": 30693,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048960,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 3,
+          "row_offset": 10681884,
+          "row_sha256": "7743aa76c2317925dd41fb4f5a3f587ffb3064a62b7148331c262380fd44bd7a"
+        },
+        "token": "0x60003C4",
+        "generic_container": -1,
+        "row_offset": 4914804,
+        "row_sha256": "4432d5fcf0652cc11e74644cba69e3aebd54ff017152affed02adf338304a438"
+      },
+      "display_name": "Newtonsoft.Json.Utilities.StringReferenceExtensions::StartsWith",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "s",
+          "token": "0x08000492",
+          "row_offset": 7734760,
+          "row_sha256": "3f4d254da519badd570c868e74c9d3ab379c1e7c969cbb5dd1ca20be7022cc36",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 30691,
+            "address": "0x4E569F8",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 8356,
+              "name": "Newtonsoft.Json.Utilities.StringReference",
+              "image": "Newtonsoft.Json.dll",
+              "token": "0x200008C",
+              "byval_type_index": 30691,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048840,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 6,
+              "row_offset": 10681796,
+              "row_sha256": "27f79aa2a1a9be4d98b2fa9423bfe8dff762270dc50ecf0797173b3037af6094"
+            }
+          }
+        },
+        {
+          "index": 1,
+          "name": "text",
+          "token": "0x08000493",
+          "row_offset": 7734772,
+          "row_sha256": "dd4fc49f90dd4b6973bdf29a0cf3a2c277d2d2129232e18aff7b47ce755cc266",
+          "type": {
+            "kind_code": 14,
+            "kind": "STRING",
+            "byref": false,
+            "registered_type_index": 30622,
+            "address": "0x4E22AB8",
+            "bits": "0xE0000",
+            "definition": {
+              "index": 99,
+              "name": "System.String",
+              "image": "mscorlib.dll",
+              "token": "0x2000062",
+              "byval_type_index": 30622,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 198,
+              "row_offset": 9955180,
+              "row_sha256": "4f51e6926f6d7ecea6e3cdbd5362ede8b275b812a09b473997f7ad5e49e04127"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x0",
+          "parameter": 0,
+          "parameter_name": "s",
+          "word_offset": 0,
+          "field_path": [
+            "_chars"
+          ],
+          "reference_type": {
+            "kind_code": 29,
+            "kind": "SZARRAY",
+            "byref": false,
+            "registered_type_index": 16203,
+            "address": "0x4B90CD8",
+            "bits": "0x1D0021",
+            "definition": null
+          },
+          "aggregate_definition_index": 8356,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4EFE480",
+      "module_pointer_value": "0x3D436E8",
+      "native_range": {
+        "start": "0x3D436E8",
+        "end": "0x3D437A8",
+        "mapped_bytes_sha256": "9451f6be98ca03a5b9bfff2d8421dc6eb82c0362f55050d8452e499a2387102f",
+        "source": "native_function_table"
+      },
+      "native_bytes": 192,
+      "native_sha256": "9451f6be98ca03a5b9bfff2d8421dc6eb82c0362f55050d8452e499a2387102f",
+      "native_hex": "fe0f1cf8f85f01a9f65702a9f44f03a9420500b4481040b929fc60d3f30302aa1f01096b6d000054e0031f2a1e0000141f0500716b030054367c4092f40300aaf5031faad77e60d33800c0d2e00313aae103152ae2031faac7e9f797f40200b4881a40b9c902158b3f0108eb82020054887e978b08414079093c00123f01086be0179f1a01010054681280b9b5060091f702188bbf0208ebabfdff540200001420008052f44f43a9f65742a9f85f41a9fe0744f8c0035fd693a8879794a88797",
+      "native_reference_observations": [
+        {
+          "pc": "0x3D43744",
+          "bytes": "f40200b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3d437a0",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3D43748",
+          "bytes": "881a40b9",
+          "mnemonic": "ldr",
+          "operands": "w8, [x20, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "native operation left in the code (load4)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load2)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "Newtonsoft.Json:0x060003C5",
+      "original_method": {
+        "index": 55189,
+        "name": "EndsWith",
+        "owner": {
+          "index": 8357,
+          "name": "Newtonsoft.Json.Utilities.StringReferenceExtensions",
+          "image": "Newtonsoft.Json.dll",
+          "token": "0x200008D",
+          "byval_type_index": 30693,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048960,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 3,
+          "row_offset": 10681884,
+          "row_sha256": "7743aa76c2317925dd41fb4f5a3f587ffb3064a62b7148331c262380fd44bd7a"
+        },
+        "token": "0x60003C5",
+        "generic_container": -1,
+        "row_offset": 4914840,
+        "row_sha256": "e9120bb8fbc8d5f96e98dd16b7a68edee32843f0003ee9eb2678660dbc9c6681"
+      },
+      "display_name": "Newtonsoft.Json.Utilities.StringReferenceExtensions::EndsWith",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "s",
+          "token": "0x08000494",
+          "row_offset": 7734784,
+          "row_sha256": "f92f9dbfd0c0b21cbe07778ba8b00bdbc92918c8ebab9999ec06b281ee5d51f3",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 30691,
+            "address": "0x4E569F8",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 8356,
+              "name": "Newtonsoft.Json.Utilities.StringReference",
+              "image": "Newtonsoft.Json.dll",
+              "token": "0x200008C",
+              "byval_type_index": 30691,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048840,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 6,
+              "row_offset": 10681796,
+              "row_sha256": "27f79aa2a1a9be4d98b2fa9423bfe8dff762270dc50ecf0797173b3037af6094"
+            }
+          }
+        },
+        {
+          "index": 1,
+          "name": "text",
+          "token": "0x08000495",
+          "row_offset": 7734796,
+          "row_sha256": "e974c1460c889c3424461eadd1d1ba1cf0db7b139c40bb9696b6887f639349e9",
+          "type": {
+            "kind_code": 14,
+            "kind": "STRING",
+            "byref": false,
+            "registered_type_index": 30622,
+            "address": "0x4E22AB8",
+            "bits": "0xE0000",
+            "definition": {
+              "index": 99,
+              "name": "System.String",
+              "image": "mscorlib.dll",
+              "token": "0x2000062",
+              "byval_type_index": 30622,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 198,
+              "row_offset": 9955180,
+              "row_sha256": "4f51e6926f6d7ecea6e3cdbd5362ede8b275b812a09b473997f7ad5e49e04127"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x0",
+          "parameter": 0,
+          "parameter_name": "s",
+          "word_offset": 0,
+          "field_path": [
+            "_chars"
+          ],
+          "reference_type": {
+            "kind_code": 29,
+            "kind": "SZARRAY",
+            "byref": false,
+            "registered_type_index": 16203,
+            "address": "0x4B90CD8",
+            "bits": "0x1D0021",
+            "definition": null
+          },
+          "aggregate_definition_index": 8356,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4EFE488",
+      "module_pointer_value": "0x3D437A8",
+      "native_range": {
+        "start": "0x3D437A8",
+        "end": "0x3D4386C",
+        "mapped_bytes_sha256": "963b8785f7e3f220047ea0051b8149809eb92c5f0479773016f821a09bf3eade",
+        "source": "native_function_table"
+      },
+      "native_bytes": 196,
+      "native_sha256": "963b8785f7e3f220047ea0051b8149809eb92c5f0479773016f821a09bf3eade",
+      "native_hex": "fe0f1cf8f85f01a9f65702a9f44f03a9620500b4481040b929fc60d3f30302aa1f01096b6d000054e0031f2a1f0000141f0500718b0300542901010b3601084bf40300aaf5031faad77e60d33800c0d2e00313aae103152ae2031faa96e9f797f40200b4881a40b9c902158b3f0108eb82020054887e978b08414079093c00123f01086be0179f1a01010054681280b9b5060091f702188bbf0208ebabfdff540200001420008052f44f43a9f65742a9f85f41a9fe0744f8c0035fd662a8879763a88797",
+      "native_reference_observations": [
+        {
+          "pc": "0x3D43808",
+          "bytes": "f40200b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3d43864",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3D4380C",
+          "bytes": "881a40b9",
+          "mnemonic": "ldr",
+          "operands": "w8, [x20, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "native operation left in the code (load4)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load2)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.AssetBundle:0x06000026",
+      "original_method": {
+        "index": 71263,
+        "name": ".ctor",
+        "owner": {
+          "index": 10706,
+          "name": "SolitarySpark.AssetBundle.Downloader",
+          "image": "SolitarySpark.AssetBundle.dll",
+          "token": "0x2000008",
+          "byval_type_index": 21310,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048704,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 29,
+          "row_offset": 10888596,
+          "row_sha256": "f40b142d9c0ef628d6b751996d27971438c9c7c4acc62ff8875d02bf5fa53ad0"
+        },
+        "token": "0x6000026",
+        "generic_container": -1,
+        "row_offset": 5493504,
+        "row_sha256": "44e99f1256edcd61b4615a908a407d5cd3957efbfa384e95a1b301830aa3507a"
+      },
+      "display_name": "SolitarySpark.AssetBundle.Downloader::.ctor",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "bundleInfo",
+          "token": "0x08000015",
+          "row_offset": 7913284,
+          "row_sha256": "e3de2f4bc3a665c5972b572aeb29a424226b272df9b1fdbaa1ff53699c826501",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 19016,
+            "address": "0x4E2CEA8",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 10830,
+              "name": "SolitarySpark.AssetBundle.BundleInfo",
+              "image": "SolitarySpark.AssetBundle.dll",
+              "token": "0x2000085",
+              "byval_type_index": 19016,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048840,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 3,
+              "row_offset": 10899508,
+              "row_sha256": "64d8c8cd3532808c081887c2acc74322dcdf5affbadca9a62b26e20276e74615"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "bundleInfo",
+          "word_offset": 0,
+          "field_path": [
+            "<Bundle>k__BackingField"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 27535,
+            "address": "0x4E4B818",
+            "bits": "0x120021",
+            "definition": {
+              "index": 10763,
+              "name": "SolitarySpark.AssetBundle.PatchBundle",
+              "image": "SolitarySpark.AssetBundle.dll",
+              "token": "0x2000043",
+              "byval_type_index": 27531,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056768,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 10,
+              "row_offset": 10893612,
+              "row_sha256": "e38f8385768de405b0de17c0154eace95349e502ff598a931fea1330bc7320a0"
+            }
+          },
+          "aggregate_definition_index": 10830,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F0DC60",
+      "module_pointer_value": "0x3EB08C8",
+      "native_range": {
+        "start": "0x3EB08C8",
+        "end": "0x3EB0A10",
+        "mapped_bytes_sha256": "0cdcb74e10712f54bb94eff144c29638eaee78075fe0d0c26e8cb049322ef60f",
+        "source": "native_function_table"
+      },
+      "native_bytes": 328,
+      "native_sha256": "0cdcb74e10712f54bb94eff144c29638eaee78075fe0d0c26e8cb049322ef60f",
+      "native_hex": "fe0f1df8f65701a9f44f02a9368700b0c8267539f50302aaf40301aaf30300aa2801003720700090002842f998f3819720700090002c42f995f3819728008052c8263539e0031faa81a52194e00313aae1031faa606a00bd59bef897f60313aad40e02f8e00316aae1031faad50600f970f38197c00240f9600600b435700090b52e42f927feff97a10240f9e2031faaff22f297e10300aae00313aa018c03f864f38197140500b435700090b52a42f9941a40f9a00240f94463e797400400b4086880b99f0208ebe8d79f1a68020139a00240f93d63e797600300b4005840bd604600bda00240f93863e797c00200b4085c40b9684a00b9a00240f93363e797681240f9080200b4f40300aae00308aa7c000094940100b4e10300aae00314aae2031faaffb70094600e03f8e10300aae00313aaf44f42a9f65741a9fe0743f83cf38117f8f38197",
+      "native_reference_observations": [
+        {
+          "pc": "0x3EB096C",
+          "bytes": "140500b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3eb0a0c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3EB0978",
+          "bytes": "941a40f9",
+          "mnemonic": "ldr",
+          "operands": "x20, [x20, #0x30]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 48
+        }
+      ],
+      "all_b20_problems": [
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x0600000D",
+      "original_method": {
+        "index": 78923,
+        "name": "StopTweenOrSequence",
+        "owner": {
+          "index": 12102,
+          "name": "PrimeTween.Tween",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x2000006",
+          "byval_type_index": 31990,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3081,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 107,
+          "row_offset": 11011444,
+          "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+        },
+        "token": "0x600000D",
+        "generic_container": -1,
+        "row_offset": 5769264,
+        "row_sha256": "130d078f17620a656ff18a1c6bf6722a0dfded32c680f65502cd87cec907c24f"
+      },
+      "display_name": "PrimeTween.Tween::StopTweenOrSequence",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "tweenOrSequenceRoot",
+          "token": "0x08000019",
+          "row_offset": 8004340,
+          "row_sha256": "8c60a63986d532f42b00038be9061ae72c83cb3f2447ec2ec34d05cf1a13dff2",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "tweenOrSequenceRoot",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01688",
+      "module_pointer_value": "0x3DABEC8",
+      "native_range": {
+        "start": "0x3DABEC8",
+        "end": "0x3DABF98",
+        "mapped_bytes_sha256": "387cd5700ac597f86e430e204b5cadc394087a9ce42f5617cf529ffa8419dfab",
+        "source": "native_function_table"
+      },
+      "native_bytes": 208,
+      "native_sha256": "387cd5700ac597f86e430e204b5cadc394087a9ce42f5617cf529ffa8419dfab",
+      "native_hex": "ff4301d1fe1b00f9f44f04a9548f00d0886a5339f30301aae00701a9c8000037a0760090003844f91906869728008052886a1339d30400b4680a40f9880400b4081540f9691a80b90819098b089940391f95007141020054e8030091e0830091e10313aaff7f00a914017db2ff7f02a97b170094e00bc03de00314aae1031faae003803deb058697e003c03de0830091e00b803d1d00009409000014a8760090083944f9000140f908e040b94800003555068697e043009122000094f44f44a9fe1b40f9ff430191c0035fd696068697",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DABEFC",
+          "bytes": "d30400b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3dabf94",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DABF00",
+          "bytes": "680a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x19, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DABF0C",
+          "bytes": "691a80b9",
+          "mnemonic": "ldrsw",
+          "operands": "x9, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%234 Add)",
+        "native operation left in the code (load1)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x0600006A",
+      "original_method": {
+        "index": 79016,
+        "name": "ValidateCanModify",
+        "owner": {
+          "index": 12102,
+          "name": "PrimeTween.Tween",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x2000006",
+          "byval_type_index": 31990,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3081,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 107,
+          "row_offset": 11011444,
+          "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+        },
+        "token": "0x600006A",
+        "generic_container": -1,
+        "row_offset": 5772612,
+        "row_sha256": "2ccccd65691a754373a48974e3f77dff63544cc7fb825795c970948ee6f460bb"
+      },
+      "display_name": "PrimeTween.Tween::ValidateCanModify",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "t",
+          "token": "0x08000157",
+          "row_offset": 8008156,
+          "row_sha256": "81ec59172cc1e7d31fe36426de95dd3652fad7062b1ee7218f88d01ddce8af74",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "t",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01970",
+      "module_pointer_value": "0x3DB38B0",
+      "native_range": {
+        "start": "0x3DB38B0",
+        "end": "0x3DB3990",
+        "mapped_bytes_sha256": "55fa237164c5bba93d529267c82031f6c5e24fdaf4c38f6910d965158db7874f",
+        "source": "native_function_table"
+      },
+      "native_bytes": 224,
+      "native_sha256": "55fa237164c5bba93d529267c82031f6c5e24fdaf4c38f6910d965158db7874f",
+      "native_hex": "ffc300d1fe5701a9f44f02a9148f00d0e00700a97576009088b65439b53a44f9f30301aa88010037207600d0007442f99de7859760760090003844f99ae78597c07700f000cc44f997e785972800805288b61439a00240f908e040b948000035efe78597e00300912100805278e3ff97c0020036530300b4680a40f9080300b4081540f9691a80b90819098b080d403968001037200080520d000014287600d0087542f9000140f908e040b948000035dbe78597c87700f008cd44f9e1031faa000140f950d22494e0031f2af44f42a9fe5741a9ffc30091c0035fd618e88597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB3924",
+          "bytes": "530300b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3db398c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB3928",
+          "bytes": "680a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x19, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DB3934",
+          "bytes": "691a80b9",
+          "mnemonic": "ldrsw",
+          "operands": "x9, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "native operation left in the code (load1)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x06000078",
+      "original_method": {
+        "index": 79030,
+        "name": ".ctor",
+        "owner": {
+          "index": 12099,
+          "name": "TweenAwaiter",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x2000007",
+          "byval_type_index": 40655,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048842,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11011180,
+          "row_sha256": "d0bdc91e7bf7ea1bf7111f1169b921fd3bd244fbb874e5e7eb93debe2ef165f4"
+        },
+        "token": "0x6000078",
+        "generic_container": -1,
+        "row_offset": 5773116,
+        "row_sha256": "0b1a8f98a0f10623fdcb384e568c96a850de38c962bf9c42b2a6b0944a97825b"
+      },
+      "display_name": "PrimeTween.Tween/TweenAwaiter::.ctor",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "awaitedTween",
+          "token": "0x08000162",
+          "row_offset": 8008288,
+          "row_sha256": "e23f2aa0f98e586c28e14b7f8847ff409fe2eb052a0bf5cc4fb8e6c1286ca724",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "awaitedTween",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F019E0",
+      "module_pointer_value": "0x3DAC100",
+      "native_range": {
+        "start": "0x3DAC100",
+        "end": "0x3DAC434",
+        "mapped_bytes_sha256": "a05c6c62dc6583045d0c1d8d316b0a3a337bca9a8ffacea2b371e5046db391cd",
+        "source": "native_function_table"
+      },
+      "native_bytes": 820,
+      "native_sha256": "a05c6c62dc6583045d0c1d8d316b0a3a337bca9a8ffacea2b371e5046db391cd",
+      "native_hex": "ff4302d1fe6705a9f85f06a9f65707a9f44f08a9568f00b0e10b04a998760090c8e65439182340f9f50302aaf30301aaf40300aae801003780760090002040f985058697007800d0008843f982058697807600f0003844f97f058697007800d0001844f97c05869728008052c8e6143900e4006fe00301ade00300ad9f7e00a9000340f9977600f008e040b9f73a44f948000035ce058697e0031faac04efd97f60314aac00e01f8e00316aae1031faa52058697e00240f908e040b968000034930000b517000014c1058697b30200b4151300b4a88640f91f0113eb21020054a80a40f9e80100b4a91a40b9a901f8370a2140b93f010a6b4a010054081540f90819098b080d4039c8001836a88a40f9e00316aae1031faa880a00f937058697e00240f908e040b948000035a8058697598f00b0282f5739c8000035807600f0003844f94405869728008052282f1739e00240f908e040b968000034930000b56e0000149a058697930d00b4350e00b4a88640f91f0113eb010d0054a80a40f9c80c00b4a91a40b9890cf8370a2140b93f010a6b2a0c0054081540f90819098b08054039a80b0036e00240f908e040b94800003586058697e0030191210080520f010094a00a0036000340f908e040b9480000357e058697e00316aae1031faa714efd9720010036e00240f908e040b94800003576058697e00313aae10315aaf2feff9745000014167800d0d61a44f9c00240f908e040b9680000356c058697c00240f9097800d0085c40f9298943f9e0030091e003271e05054039260140f90810b012e103271ee303271ee403271e21008052020080120201271ee3031f2ae4031f2a0c4dc197e00240f908e040b94800003556058697e103009122098052e00315aa36020094f50314aa800200f9a18e00f8e00315aae1031faad7048697282f5739c8000035807600f0003844f9e904869728008052282f1739e00240f908e040b94800003541058697890240f9490200b4a80240f9c80200b40a8540f95f0109eba1010054090940f9690100b40a1940b92a01f8372b2140b95f010b6bca000054291540f929190a8b2905403949000036134500f9f44f48a9f65747a9f85f46a9fe6745a9ff430291c0035fd66f058697",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DAC1D0",
+          "bytes": "151300b4",
+          "mnemonic": "cbz",
+          "operands": "x21, #0x3dac430",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DAC1D4",
+          "bytes": "a88640f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x21, #0x108]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 264
+        },
+        {
+          "pc": "0x3DAC1E0",
+          "bytes": "a80a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x21, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DAC1E8",
+          "bytes": "a91a40b9",
+          "mnemonic": "ldr",
+          "operands": "w9, [x21, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 24
+        },
+        {
+          "pc": "0x3DAC20C",
+          "bytes": "a88a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x21, #0x110]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 272
+        },
+        {
+          "pc": "0x3DAC26C",
+          "bytes": "350e00b4",
+          "mnemonic": "cbz",
+          "operands": "x21, #0x3dac430",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DAC270",
+          "bytes": "a88640f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x21, #0x108]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 264
+        },
+        {
+          "pc": "0x3DAC27C",
+          "bytes": "a80a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x21, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DAC284",
+          "bytes": "a91a40b9",
+          "mnemonic": "ldr",
+          "operands": "w9, [x21, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x21",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (load1)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x06000098",
+      "original_method": {
+        "index": 79062,
+        "name": "AddLinkedReference",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x6000098",
+        "generic_container": -1,
+        "row_offset": 5774268,
+        "row_sha256": "5e490ed5a207bc3dcd7eca60d948a62f3e080d28c4310c63532c0270dfd6bb48"
+      },
+      "display_name": "PrimeTween.Sequence::AddLinkedReference",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "tween",
+          "token": "0x0800017A",
+          "row_offset": 8008576,
+          "row_sha256": "5fe997e68f77a29e8f4a679a68cc5db74af396a05c9ab88f3df25d4e6d879bdc",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "tween",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01AE0",
+      "module_pointer_value": "0x3DB5510",
+      "native_range": {
+        "start": "0x3DB5510",
+        "end": "0x3DB55B8",
+        "mapped_bytes_sha256": "2700b4b1d8976f9f52ff700ca5319a075dc8bc9f5fb3597ef360550e01646492",
+        "source": "native_function_table"
+      },
+      "native_bytes": 168,
+      "native_sha256": "2700b4b1d8976f9f52ff700ca5319a075dc8bc9f5fb3597ef360550e01646492",
+      "native_hex": "fe0f1df8f65701a9f44f02a9150440f9b50400b4a81a40f9f30300aaf40302aa280200b4e00313aa20000094f50300aae00313aa8effff97600300b4f60300aa140c04f8e10314aa68e08597d40200b4e00314aa168c03f8e10316aa63e08597350200b4e00315aa140c03f8e10314aa5ee08597940100b4958e02f8e00314aae10315aa59e08597680640f9c80000b4f44f42a9f65741a91f4500f9fe0743f8c0035fd60ee18597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB555C",
+          "bytes": "d40200b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3db55b4",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB5564",
+          "bytes": "168c03f8",
+          "mnemonic": "str",
+          "operands": "x22, [x0, #0x38]!",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x0",
+          "offset": 56
+        },
+        {
+          "pc": "0x3DB5584",
+          "bytes": "940100b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3db55b4",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB5588",
+          "bytes": "958e02f8",
+          "mnemonic": "str",
+          "operands": "x21, [x20, #0x28]!",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 40
+        }
+      ],
+      "all_b20_problems": [
+        "a reference used as a number",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (store8)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x0600009B",
+      "original_method": {
+        "index": 79065,
+        "name": "Insert",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x600009B",
+        "generic_container": -1,
+        "row_offset": 5774376,
+        "row_sha256": "8b8098381ff3557a0fe04be9e3e98256a886afec87b675d8148801748bbddc5c"
+      },
+      "display_name": "PrimeTween.Sequence::Insert",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "atTime",
+          "token": "0x0800017C",
+          "row_offset": 8008600,
+          "row_sha256": "f69fe5636382d44912dc0919d215959ef7618cc2428c3b29c9f7e0329ad02869",
+          "type": {
+            "kind_code": 12,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 29909,
+            "address": "0x4E225C8",
+            "bits": "0x800C0000",
+            "definition": null
+          }
+        },
+        {
+          "index": 1,
+          "name": "tween",
+          "token": "0x0800017D",
+          "row_offset": 8008612,
+          "row_sha256": "b2a62c7c9c00a3610c81039a9b29211e36f245c6ba41d23ac341322ca96c148a",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 1,
+          "parameter_name": "tween",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01AF8",
+      "module_pointer_value": "0x3DB53D4",
+      "native_range": {
+        "start": "0x3DB53D4",
+        "end": "0x3DB5510",
+        "mapped_bytes_sha256": "f5d53de4287fb3b981e5d396247e19373bfe1a718331978bd1b23a1eea7874d4",
+        "source": "native_function_table"
+      },
+      "native_bytes": 316,
+      "native_sha256": "f5d53de4287fb3b981e5d396247e19373bfe1a718331978bd1b23a1eea7874d4",
+      "native_hex": "e80f1dfcfe0700f9f65701a9f44f02a9168f0090c83a5539f40302aaf50301aa081ca04ef30300aa8801003720760090007442f9d3e08597007700f000f843f9d0e08597c07700b000e444f9cde0859728008052c83a1539e00313aae10315aae20314aa81000094c0050036740600b4881240f9480400b4800a40f9e00500b4811a40b985120094087700f008f943f9f40300aa080140f909e140b969000035e00308aa15e18597e00314aafff3ff97c87700b008e544f9e10300aae2031faa080140f9e00308aa2e10f69728760090087542f9f40300aa080140f909e140b969000035e00308aa04e18597e00314aae1031faa7bcb24940a000014e00313aae10315aae20314aa93ffff97e00313aa001da84ee10315aae20314aa51010094600640a9f44f42a9f65741a9fe0740f9e80743fcc0035fd638e18597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB5440",
+          "bytes": "740600b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3db550c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB5444",
+          "bytes": "881240f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x20]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 32
+        },
+        {
+          "pc": "0x3DB544C",
+          "bytes": "800a40f9",
+          "mnemonic": "ldr",
+          "operands": "x0, [x20, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DB5454",
+          "bytes": "811a40b9",
+          "mnemonic": "ldr",
+          "operands": "w1, [x20, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x0600009C",
+      "original_method": {
+        "index": 79066,
+        "name": "Insert_internal",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x600009C",
+        "generic_container": -1,
+        "row_offset": 5774412,
+        "row_sha256": "cb73f7df0c42822e5e61b52d86b97e2c42440e5e056dc7925ad3d5635d84581f"
+      },
+      "display_name": "PrimeTween.Sequence::Insert_internal",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "atTime",
+          "token": "0x0800017E",
+          "row_offset": 8008624,
+          "row_sha256": "5c835b2dba1e25dff2c3a7821fd964510bce6ef0b4830709769bc3bc0f1b324d",
+          "type": {
+            "kind_code": 12,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 29909,
+            "address": "0x4E225C8",
+            "bits": "0x800C0000",
+            "definition": null
+          }
+        },
+        {
+          "index": 1,
+          "name": "other",
+          "token": "0x0800017F",
+          "row_offset": 8008636,
+          "row_sha256": "15b10750acae0601bac57738ead2ff43adfa9d0dcb9f8bc0b3a52a382cb9d16a",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 1,
+          "parameter_name": "other",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01B00",
+      "module_pointer_value": "0x3DB5A34",
+      "native_range": {
+        "start": "0x3DB5A34",
+        "end": "0x3DB5BB8",
+        "mapped_bytes_sha256": "bca48b1a96d565171034d707bd3ff1e4765f4cbc9697a3371429d67e6f64416c",
+        "source": "native_function_table"
+      },
+      "native_bytes": 388,
+      "native_sha256": "bca48b1a96d565171034d707bd3ff1e4765f4cbc9697a3371429d67e6f64416c",
+      "native_hex": "ff8301d1e923026dfe5f03a9f65704a9f44f05a9168f0090c83e5539f30302aaf40301aa081ca04ef50300aae10b01a94802003720760090007442f939df8597c07700b0001044f936df859720760090009442f933df8597407600d0003844f930df8597c07700b0000445f92ddf859728008052c83e15390821201e4503005428760090089542f9d67700b037760090e1330091000140f9d60645f9f77642f9e80f00bd7fdf8597c80240f9e10300aae2031faae00308aaa011f697e80240f9f60300aa09e140b969000035e00308aa72df8597e00316aae1031faae9c92494e803271ef30400b4680a40f9a80400b4081540f9691a80b9577600d0d67700b0f73a44f9d61244f90819098be00315aa081500bde6fcff97e00240f9081ca04e08e040b9480000355cdf8597e04300912bf9ff97c00240f9091ca04e08e040b94800003555df85970021291e00cd291ee00315aaebfcff97e00315aae10314aae20313aa5efeff97f44f45a9f65744a9fe5f43a9e923426dff830191c0035fd68edf8597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB5B18",
+          "bytes": "f30400b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3db5bb4",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB5B1C",
+          "bytes": "680a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x19, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DB5B28",
+          "bytes": "691a80b9",
+          "mnemonic": "ldrsw",
+          "operands": "x9, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "store: address with several index terms",
+        "native operation left in the code (store4)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x060000A1",
+      "original_method": {
+        "index": 79071,
+        "name": "SetSequence",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x60000A1",
+        "generic_container": -1,
+        "row_offset": 5774592,
+        "row_sha256": "0cee67efd5a6a68a2ad6b9dd406b8ed11eb4085d86c38fc1cfd18216222f8694"
+      },
+      "display_name": "PrimeTween.Sequence::SetSequence",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "handle",
+          "token": "0x0800018A",
+          "row_offset": 8008768,
+          "row_sha256": "f127b010c16a82636337d40b1bcb4701908d54b434011d53f728c198676f7d8d",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "handle",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01B28",
+      "module_pointer_value": "0x3DB5328",
+      "native_range": {
+        "start": "0x3DB5328",
+        "end": "0x3DB537C",
+        "mapped_bytes_sha256": "d07aa34b631e8a7982ee6f75c06b310233d08d509a6d55203676b484aa80a5bb",
+        "source": "native_function_table"
+      },
+      "native_bytes": 84,
+      "native_sha256": "d07aa34b631e8a7982ee6f75c06b310233d08d509a6d55203676b484aa80a5bb",
+      "native_hex": "fe0f1ef8f44f01a9420200b4010440f9f40302aaf30302aa810e02f8e00314aaece0859788025ff8480100b4691a80b9081540f9f44f41a929e57ad32a6968b84a0110322a6928b8fe0742f8c0035fd69de18597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB5330",
+          "bytes": "420200b4",
+          "mnemonic": "cbz",
+          "operands": "x2, #0x3db5378",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB5340",
+          "bytes": "810e02f8",
+          "mnemonic": "str",
+          "operands": "x1, [x20, #0x20]!",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 32
+        },
+        {
+          "pc": "0x3DB5354",
+          "bytes": "691a80b9",
+          "mnemonic": "ldrsw",
+          "operands": "x9, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "a reference used as a number",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address with several index terms",
+        "load: address with several index terms",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (store8)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (store4)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x060000A2",
+      "original_method": {
+        "index": 79072,
+        "name": "ValidateCanAdd",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x60000A2",
+        "generic_container": -1,
+        "row_offset": 5774628,
+        "row_sha256": "fd3ca37b906e0d133504f3ce63c7afc29d138020c2e0686c33a73c845aa9001b"
+      },
+      "display_name": "PrimeTween.Sequence::ValidateCanAdd",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "other",
+          "token": "0x0800018B",
+          "row_offset": 8008780,
+          "row_sha256": "de6ff33f3bdc5258a86473556757b79de3dba779249d1503236eec997afedd8a",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 31990,
+            "address": "0x4E5B318",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12102,
+              "name": "PrimeTween.Tween",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x2000006",
+              "byval_type_index": 31990,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3081,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 107,
+              "row_offset": 11011444,
+              "row_sha256": "0335bfff3d79172d9cdc9b8360eaa158748c0eb0246bf6c61454b3698a485edf"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "other",
+          "word_offset": 8,
+          "field_path": [
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12102,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01B30",
+      "module_pointer_value": "0x3DB563C",
+      "native_range": {
+        "start": "0x3DB563C",
+        "end": "0x3DB5A34",
+        "mapped_bytes_sha256": "a96b5fcb5f69c1754828a781d082cdb47c3955f9f229f2ed456cfc21423f5f6b",
+        "source": "native_function_table"
+      },
+      "native_bytes": 1016,
+      "native_sha256": "a96b5fcb5f69c1754828a781d082cdb47c3955f9f229f2ed456cfc21423f5f6b",
+      "native_hex": "ffc301d1e923026dfe1b00f9f85f04a9f65705a9f44f06a9168f0090587600d0c8425539183b44f9f40302aaf50301aaf30300aa480500372076009000b442f936e0859720760090007442f933e0859720770090008442f930e0859720760090009442f92de08597407600d0003844f92ae08597c07700b0007044f927e08597c07700b000e844f924e08597c07700b000ec44f921e08597c07700b000f044f91ee08597c07700b000f444f91be08597c07700b000f844f918e08597c07700b000fc44f915e08597c07700b0000045f912e0859728008052c8421539000340f9775a40a908e040b94800003569e08597e00317aae10316aa5ff8ff97c0050036000340f908e040b94800003561e08597168f0090c82e5739c8000035407600d0003844f9fddf859728008052c82e1739000340f908e040b968000034950000b51200001453e08597150200b4541500b4888640f91f0115eb81010054880a40f9480100b4891a40b90901f8370a2140b93f010a6baa000054081540f90819098b090540398902003728760090087542f9000140f908e040b9480000353de08597c87700b008ed44f9000140f9e1031faab2ca2494e0031f2af44f46a9f65745a9f85f44a9fe1b40f9e923426dffc30191c0035fd6091140b93f050031800e0054160140b9760fd837690640f9491000b42a0940f90a1000b44a1540f9291980b9080940bd149d40394819098b170140b9090940bd159d4039b6028836970288373876009018b742f9e1f30091fff30039000340f919e08597f30300aa000340f928008052e1e30091e8e3003913e08597c87700b008f144f9e20300aae10313aa080140f9e00308aaee00009400102e1e0021201ea00200540021291e6002005438760090189742f9e1730091e91f00bd000340f901e08597f30300aa000340f9e1630091e81b00bdfcdf8597c87700b008f544f9e20300aae10313aa080140f9e00308aad7000094b60278369702783736760090d6b642f9e1530091ff530039c00240f9eddf8597f30300aac00240f928008052e1430091e8430039e7df8597c87700b008f944f9e20300aae10313aa080140f9e00308aac200009433770090738642f9600240f908e040b968000035d8df8597600240f9085c40f9080540f9a80500b49f02156b2000805260f3ff54082542399f02086b00f3ff54d67700b0d67244f9e1330091f5330039c00240f9cadf8597f30300aac00240f9e1230091f4230039c5df8597c87700b008fd44f9e20300aae10313aa080140f9e00308aaa00000942000805284ffff1728760090087542f9000140f908e040b948000035b4df8597c87700b008e944f977ffff1728760090087542f9000140f908e040b948000035abdf8597c87700b0080145f96effff17efdf8597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB5788",
+          "bytes": "541500b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3db5a30",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB578C",
+          "bytes": "888640f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x108]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 264
+        },
+        {
+          "pc": "0x3DB5798",
+          "bytes": "880a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DB57A0",
+          "bytes": "891a40b9",
+          "mnemonic": "ldr",
+          "operands": "w9, [x20, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (load1)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x060000AF",
+      "original_method": {
+        "index": 79085,
+        "name": "Insert",
+        "owner": {
+          "index": 12107,
+          "name": "PrimeTween.Sequence",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000A",
+          "byval_type_index": 29629,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048841,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 46,
+          "row_offset": 11011884,
+          "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+        },
+        "token": "0x60000AF",
+        "generic_container": -1,
+        "row_offset": 5775096,
+        "row_sha256": "06b0156828afecbe542785790e68aeb8759b8d342ffbbc1a9a06b9c70c435c29"
+      },
+      "display_name": "PrimeTween.Sequence::Insert",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "atTime",
+          "token": "0x08000192",
+          "row_offset": 8008864,
+          "row_sha256": "52062c6c5c9176b7c48245fe625e46c920ed235f7b39d53a7d890a34e1a0f695",
+          "type": {
+            "kind_code": 12,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 29909,
+            "address": "0x4E225C8",
+            "bits": "0x800C0000",
+            "definition": null
+          }
+        },
+        {
+          "index": 1,
+          "name": "sequence",
+          "token": "0x08000193",
+          "row_offset": 8008876,
+          "row_sha256": "0d9d01d50dff2cbade8403e6ef79bdaee3539faa5287a44f1b29244cbb93fd49",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 29629,
+            "address": "0x4E52F18",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12107,
+              "name": "PrimeTween.Sequence",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200000A",
+              "byval_type_index": 29629,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 46,
+              "row_offset": 11011884,
+              "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 1,
+          "parameter_name": "sequence",
+          "word_offset": 8,
+          "field_path": [
+            "root",
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12107,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01B98",
+      "module_pointer_value": "0x3DB6994",
+      "native_range": {
+        "start": "0x3DB6994",
+        "end": "0x3DB6A80",
+        "mapped_bytes_sha256": "aa2fff79babf37e77269f44e5c9c705da69a977646478067471f7904cfe0bcca",
+        "source": "native_function_table"
+      },
+      "native_bytes": 236,
+      "native_sha256": "aa2fff79babf37e77269f44e5c9c705da69a977646478067471f7904cfe0bcca",
+      "native_hex": "e80f1dfcfe0700f9f65701a9f44f02a9f68e00f0c8625539f40302aaf50301aa081ca04ef30300aa28010037007600f0007442f963db8597c0770090002445f960db859728008052c8621539e00313aae10315aae20314aa14fbff97a0030036540400b4880a40f9080400b4081540f9891a80b90819098b099940393f9500712101005409068052e00313aa001da84ee10315aae20314aa0999003901fcff970c000014087600f0087542f9000140f908e040b948000035a0db8597c8770090082545f9e1031faa000140f915c62494600640a9f44f42a9f65741a9fe0740f9e80743fcc0035fd6dcdb8597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB69F4",
+          "bytes": "540400b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3db6a7c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB69F8",
+          "bytes": "880a40f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x10]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 16
+        },
+        {
+          "pc": "0x3DB6A04",
+          "bytes": "891a80b9",
+          "mnemonic": "ldrsw",
+          "operands": "x9, [x20, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "load: address with several index terms",
+        "store: address with several index terms",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (load1)",
+        "native operation left in the code (store1)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x060000B4",
+      "original_method": {
+        "index": 79090,
+        "name": ".ctor",
+        "owner": {
+          "index": 12103,
+          "name": "SequenceDirectEnumerator",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000B",
+          "byval_type_index": 39700,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048845,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11011532,
+          "row_sha256": "45fdf2d5e4f42db4a5464fe165c4a4b4e0678f4b5d0c16fcbf1e9bc32b2445a6"
+        },
+        "token": "0x60000B4",
+        "generic_container": -1,
+        "row_offset": 5775276,
+        "row_sha256": "439ac0134b854ea30c391a6864bf75cea4014410833f5b58577786d81aca7024"
+      },
+      "display_name": "PrimeTween.Sequence/SequenceDirectEnumerator::.ctor",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "s",
+          "token": "0x08000198",
+          "row_offset": 8008936,
+          "row_sha256": "610e01875bfef6c4a554e06e13d6f122e425ef33f3f5e773c17f32caae2b1a06",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 29629,
+            "address": "0x4E52F18",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12107,
+              "name": "PrimeTween.Sequence",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200000A",
+              "byval_type_index": 29629,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 46,
+              "row_offset": 11011884,
+              "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+            }
+          }
+        },
+        {
+          "index": 1,
+          "name": "isForward",
+          "token": "0x08000199",
+          "row_offset": 8008948,
+          "row_sha256": "628e6cb6bc5f95ae51658d8a774e0ad775462440573c9efe9d3df4e77d2d21dd",
+          "type": {
+            "kind_code": 2,
+            "kind": "OTHER_NOT_EXPANDED",
+            "byref": false,
+            "registered_type_index": 18867,
+            "address": "0x4E1D4A8",
+            "bits": "0x80020000",
+            "definition": null
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "s",
+          "word_offset": 8,
+          "field_path": [
+            "root",
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12107,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01BC0",
+      "module_pointer_value": "0x3DB67E4",
+      "native_range": {
+        "start": "0x3DB67E4",
+        "end": "0x3DB68A4",
+        "mapped_bytes_sha256": "d7bb8a7b5fa27f0531c2b8705d862ef4ccdadf6fda2672d007188a9600ef3e0b",
+        "source": "native_function_table"
+      },
+      "native_bytes": 192,
+      "native_sha256": "d7bb8a7b5fa27f0531c2b8705d862ef4ccdadf6fda2672d007188a9600ef3e0b",
+      "native_hex": "fe5fbda9f65701a9f44f02a9f50300aa010000f9a28e00f8f30300aae00315aae1031faaf403032af60302aa77000012b9db8597776600397f6a0039160400b4c88a40b91fad0031e8179f1a68620039010100547f0e01f8e00313aaf44f42a9f65741a9e1031faafe5fc3a8aadb8517a80240f9480200b4011940f9610e01f8e00313aaa4db8597b4000036f44f42a9f65741a9fe5fc3a8c0035fd6680240f9e80000b4012140f921ffffb4e00313aa610200f998db8597f9ffff1753dc8597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB6820",
+          "bytes": "160400b4",
+          "mnemonic": "cbz",
+          "operands": "x22, #0x3db68a0",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB6824",
+          "bytes": "c88a40b9",
+          "mnemonic": "ldr",
+          "operands": "w8, [x22, #0x88]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x22",
+          "offset": 136
+        }
+      ],
+      "all_b20_problems": [
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "PrimeTween.Runtime:0x060000B5",
+      "original_method": {
+        "index": 79091,
+        "name": "IsSequenceEmpty",
+        "owner": {
+          "index": 12103,
+          "name": "SequenceDirectEnumerator",
+          "image": "PrimeTween.Runtime.dll",
+          "token": "0x200000B",
+          "byval_type_index": 39700,
+          "parent_type_index": 32777,
+          "generic_container": -1,
+          "flags": 1048845,
+          "native_bitfield": 3073,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11011532,
+          "row_sha256": "45fdf2d5e4f42db4a5464fe165c4a4b4e0678f4b5d0c16fcbf1e9bc32b2445a6"
+        },
+        "token": "0x60000B5",
+        "generic_container": -1,
+        "row_offset": 5775312,
+        "row_sha256": "284911cffb91fc214a7f1476daccbf797e6528c8519d976661aed5da5eeb350e"
+      },
+      "display_name": "PrimeTween.Sequence/SequenceDirectEnumerator::IsSequenceEmpty",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "s",
+          "token": "0x0800019A",
+          "row_offset": 8008960,
+          "row_sha256": "8e72bcdf6279666abbab73ad680fdb45b105aed6c1e22e670bcbd61e709662d0",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 29629,
+            "address": "0x4E52F18",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 12107,
+              "name": "PrimeTween.Sequence",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200000A",
+              "byval_type_index": 29629,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 46,
+              "row_offset": 11011884,
+              "row_sha256": "86bcfc16adb942134efabd067458408556ebeab584b549283229f1aabc9eb18d"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "s",
+          "word_offset": 8,
+          "field_path": [
+            "root",
+            "tween"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 19575,
+            "address": "0x4E1DC48",
+            "bits": "0x120023",
+            "definition": {
+              "index": 12121,
+              "name": "PrimeTween.ColdData",
+              "image": "PrimeTween.Runtime.dll",
+              "token": "0x200001C",
+              "byval_type_index": 19572,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1048576,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 8,
+              "row_offset": 11013116,
+              "row_sha256": "b107394b22176fa43e81eee4231266b5aaa4b6d17a62d608c96f3abe6341c515"
+            }
+          },
+          "aggregate_definition_index": 12107,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F01BC8",
+      "module_pointer_value": "0x3DB6B44",
+      "native_range": {
+        "start": "0x3DB6B44",
+        "end": "0x3DB6B64",
+        "mapped_bytes_sha256": "c6885cf8a484c80e40812c64e4f5af768efb9d7063c0564710d202c94838865b",
+        "source": "native_function_table"
+      },
+      "native_bytes": 32,
+      "native_sha256": "c6885cf8a484c80e40812c64e4f5af768efb9d7063c0564710d202c94838865b",
+      "native_hex": "fe0f1ff8c10000b4288840b91fad0031e0179f1afe0741f8c0035fd6a3db8597",
+      "native_reference_observations": [
+        {
+          "pc": "0x3DB6B48",
+          "bytes": "c10000b4",
+          "mnemonic": "cbz",
+          "operands": "x1, #0x3db6b60",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3DB6B4C",
+          "bytes": "288840b9",
+          "mnemonic": "ldr",
+          "operands": "w8, [x1, #0x88]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x1",
+          "offset": 136
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load4)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x06000184",
+      "original_method": {
+        "index": 86260,
+        "name": "<TrySetRule>b__0",
+        "owner": {
+          "index": 13404,
+          "name": "<>c__DisplayClass2_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000055",
+          "byval_type_index": 37427,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11126020,
+          "row_sha256": "cfec018642ae579a091902888f84f7d052bba7588988d37a30a531a5e5c14125"
+        },
+        "token": "0x6000184",
+        "generic_container": -1,
+        "row_offset": 6033396,
+        "row_sha256": "9bdb1d9cc011e9a0f009dcae1c55791df9dc0531404c6af925861ac9ef0dc297"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass2_0::<TrySetRule>b__0",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x0800011F",
+          "row_offset": 8079388,
+          "row_sha256": "13a704eb358d6e8824f8701d0f4438a643a7cab9503eddb5c7b8137e9e96250f",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A20",
+      "module_pointer_value": "0x3F5DD80",
+      "native_range": {
+        "start": "0x3F5DD80",
+        "end": "0x3F5DDF0",
+        "mapped_bytes_sha256": "48d4befa73cd83999dc8461244738b05d949a478bb0832c12b9d4fa9946be569",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "48d4befa73cd83999dc8461244738b05d949a478bb0832c12b9d4fa9946be569",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8be4a39f30301aaf40300aac8000037e068009000d444f96c3e7f9728008052a8be0a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b948000035bf3e7f97e00313aae10314aaf44f41a9e2031faafe57c2a8bd62f517003f7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DDB0",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5ddec",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DDBC",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x06000185",
+      "original_method": {
+        "index": 86261,
+        "name": "<TrySetRule>b__2",
+        "owner": {
+          "index": 13404,
+          "name": "<>c__DisplayClass2_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000055",
+          "byval_type_index": 37427,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11126020,
+          "row_sha256": "cfec018642ae579a091902888f84f7d052bba7588988d37a30a531a5e5c14125"
+        },
+        "token": "0x6000185",
+        "generic_container": -1,
+        "row_offset": 6033432,
+        "row_sha256": "4102c6bee62d771f8519cf21cb1c15a1e4e5e49411c34c9b06796817867dce64"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass2_0::<TrySetRule>b__2",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x08000120",
+          "row_offset": 8079400,
+          "row_sha256": "a57eb24696ba9fa880ddf0e70187662c843e4def1bf557a67acfcb3db4a023b9",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A28",
+      "module_pointer_value": "0x3F5DDF0",
+      "native_range": {
+        "start": "0x3F5DDF0",
+        "end": "0x3F5DE60",
+        "mapped_bytes_sha256": "e887830a84249c6ddcbf4cc29d0720c6183c4d14cc5f2b9e973c44ee285b53d3",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "e887830a84249c6ddcbf4cc29d0720c6183c4d14cc5f2b9e973c44ee285b53d3",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8c24a39f30301aaf40300aac8000037e068009000d444f9503e7f9728008052a8c20a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b948000035a33e7f97e00313aae10314aaf44f41a9e2031faafe57c2a8a162f517e43e7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DE20",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5de5c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DE2C",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x06000186",
+      "original_method": {
+        "index": 86262,
+        "name": "<TrySetRule>b__1",
+        "owner": {
+          "index": 13404,
+          "name": "<>c__DisplayClass2_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000055",
+          "byval_type_index": 37427,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11126020,
+          "row_sha256": "cfec018642ae579a091902888f84f7d052bba7588988d37a30a531a5e5c14125"
+        },
+        "token": "0x6000186",
+        "generic_container": -1,
+        "row_offset": 6033468,
+        "row_sha256": "e0920d39e68918f1a118c1f396fb2f8815efa418c60afb972ee28c9c901d9754"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass2_0::<TrySetRule>b__1",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x08000121",
+          "row_offset": 8079412,
+          "row_sha256": "adfe9c084220b62a5297a0f556ca5c1c1baf5b8cffbf954e904a186fe2557009",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A30",
+      "module_pointer_value": "0x3F5DE60",
+      "native_range": {
+        "start": "0x3F5DE60",
+        "end": "0x3F5DED0",
+        "mapped_bytes_sha256": "bc80432decbad98b40200ffa5ef8f0ff38e1ffcf0a2ab7b6ddd23a0322be8e23",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "bc80432decbad98b40200ffa5ef8f0ff38e1ffcf0a2ab7b6ddd23a0322be8e23",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8c64a39f30301aaf40300aac8000037e068009000d444f9343e7f9728008052a8c60a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b948000035873e7f97e00313aae10314aaf44f41a9e2031faafe57c2a88562f517c83e7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DE90",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5decc",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DE9C",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x06000187",
+      "original_method": {
+        "index": 86263,
+        "name": "<TrySetRule>b__3",
+        "owner": {
+          "index": 13404,
+          "name": "<>c__DisplayClass2_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000055",
+          "byval_type_index": 37427,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 5,
+          "row_offset": 11126020,
+          "row_sha256": "cfec018642ae579a091902888f84f7d052bba7588988d37a30a531a5e5c14125"
+        },
+        "token": "0x6000187",
+        "generic_container": -1,
+        "row_offset": 6033504,
+        "row_sha256": "09fea3416e55df347a7a55a9445f2ef2ba901150b794c7e63b63a5ef5358602e"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass2_0::<TrySetRule>b__3",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x08000122",
+          "row_offset": 8079424,
+          "row_sha256": "a933b540b64982137507fbae1e7a000c92e4afc26a24f49cc75187684f6b0695",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A38",
+      "module_pointer_value": "0x3F5DED0",
+      "native_range": {
+        "start": "0x3F5DED0",
+        "end": "0x3F5DF40",
+        "mapped_bytes_sha256": "deffe5242429119a64f1994bde4f18490da7f896aec05ba966dfba1761565d07",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "deffe5242429119a64f1994bde4f18490da7f896aec05ba966dfba1761565d07",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8ca4a39f30301aaf40300aac8000037e068009000d444f9183e7f9728008052a8ca0a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b9480000356b3e7f97e00313aae10314aaf44f41a9e2031faafe57c2a86962f517ac3e7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DF00",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5df3c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DF0C",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x06000189",
+      "original_method": {
+        "index": 86265,
+        "name": "<TryGetRule>b__0",
+        "owner": {
+          "index": 13405,
+          "name": "<>c__DisplayClass3_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000056",
+          "byval_type_index": 37428,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 3,
+          "row_offset": 11126108,
+          "row_sha256": "3be03fa0b8248afea51ef919937c4f2b71a11d3fc95499e0dbb49c837726627a"
+        },
+        "token": "0x6000189",
+        "generic_container": -1,
+        "row_offset": 6033576,
+        "row_sha256": "dc0245f495e93e14fd4e9099ada1d85e42d74e49e13a2a9edc193b2755ac581a"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass3_0::<TryGetRule>b__0",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x08000123",
+          "row_offset": 8079436,
+          "row_sha256": "3b0b844e2aa1fff548a789ed233a804eb249c64e728d0d10db1d99a6f75a0663",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A48",
+      "module_pointer_value": "0x3F5DF40",
+      "native_range": {
+        "start": "0x3F5DF40",
+        "end": "0x3F5DFB0",
+        "mapped_bytes_sha256": "0feaa467b61f61af75bfdbbbeee89ae4e540b7d62c007e4427c5508eb0e9846a",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "0feaa467b61f61af75bfdbbbeee89ae4e540b7d62c007e4427c5508eb0e9846a",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8ce4a39f30301aaf40300aac8000037e068009000d444f9fc3d7f9728008052a8ce0a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b9480000354f3e7f97e00313aae10314aaf44f41a9e2031faafe57c2a8c365f517903e7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DF70",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5dfac",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DF7C",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "direct",
+        "policy_safe_direct_reached": true,
+        "next_candidate_rank": 136
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.Runtime:0x0600018A",
+      "original_method": {
+        "index": 86266,
+        "name": "<TryGetRule>b__1",
+        "owner": {
+          "index": 13405,
+          "name": "<>c__DisplayClass3_0",
+          "image": "SolitarySpark.Runtime.dll",
+          "token": "0x2000056",
+          "byval_type_index": 37428,
+          "parent_type_index": 27015,
+          "generic_container": -1,
+          "flags": 1048835,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 3,
+          "row_offset": 11126108,
+          "row_sha256": "3be03fa0b8248afea51ef919937c4f2b71a11d3fc95499e0dbb49c837726627a"
+        },
+        "token": "0x600018A",
+        "generic_container": -1,
+        "row_offset": 6033612,
+        "row_sha256": "4061c533f88eacd0b0d3eedb130c364855b411635e99f003117f0eda8f80ccad"
+      },
+      "display_name": "SolitarySpark.Config.GroupRulesSettings/<>c__DisplayClass3_0::<TryGetRule>b__1",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "x",
+          "token": "0x08000124",
+          "row_offset": 8079448,
+          "row_sha256": "b318e0e1652c07aeabfa178292fbef1dbed50abfdb336402221d2a0a5b9ac948",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 23118,
+            "address": "0x4E3BA68",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 13407,
+              "name": "SolitarySpark.Config.GroupRule",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000057",
+              "byval_type_index": 23118,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1057032,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11126284,
+              "row_sha256": "12ce448cbde662978bd77607fbae07014ab717869e1e9bbe2721a552b3288144"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 0,
+          "field_path": [
+            "Type"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        },
+        {
+          "register": "x2",
+          "parameter": 0,
+          "parameter_name": "x",
+          "word_offset": 8,
+          "field_path": [
+            "Rule"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 29706,
+            "address": "0x4E53368",
+            "bits": "0x120006",
+            "definition": {
+              "index": 13353,
+              "name": "SolitarySpark.SerializedType",
+              "image": "SolitarySpark.Runtime.dll",
+              "token": "0x2000021",
+              "byval_type_index": 29703,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1057025,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 9,
+              "row_offset": 11121532,
+              "row_sha256": "0dd1dd3832896d3c2a839b958fd2311ddab4a90ff980de4c5164b2e594bf1f4a"
+            }
+          },
+          "aggregate_definition_index": 13407,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F14A50",
+      "module_pointer_value": "0x3F5DFB0",
+      "native_range": {
+        "start": "0x3F5DFB0",
+        "end": "0x3F5E020",
+        "mapped_bytes_sha256": "c9d29fe592219fbf628bdf9e5a4a87d60afe5f395eae31ee9b7ce86f808cc683",
+        "source": "native_function_table"
+      },
+      "native_bytes": 112,
+      "native_sha256": "c9d29fe592219fbf628bdf9e5a4a87d60afe5f395eae31ee9b7ce86f808cc683",
+      "native_hex": "fe57bea9f44f01a9d58100b0a8d24a39f30301aaf40300aac8000037e068009000d444f9e03d7f9728008052a8d20a39f30100b4e868009008d544f9730e40f9940a40f9000140f908e040b948000035333e7f97e00313aae10314aaf44f41a9e2031faafe57c2a83162f517743e7f97",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F5DFE0",
+          "bytes": "f30100b4",
+          "mnemonic": "cbz",
+          "operands": "x19, #0x3f5e01c",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F5DFEC",
+          "bytes": "730e40f9",
+          "mnemonic": "ldr",
+          "operands": "x19, [x19, #0x18]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x19",
+          "offset": 24
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "direct",
+        "policy_safe_direct_reached": true,
+        "next_candidate_rank": 137
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.StateMachine:0x0600003A",
+      "original_method": {
+        "index": 96713,
+        "name": "OnEnterNode",
+        "owner": {
+          "index": 15407,
+          "name": "SolitarySpark.StateMachine.State",
+          "image": "SolitarySpark.StateMachine.dll",
+          "token": "0x200000D",
+          "byval_type_index": 30434,
+          "parent_type_index": 26803,
+          "generic_container": -1,
+          "flags": 1056769,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 16,
+          "row_offset": 11302284,
+          "row_sha256": "d5261a728d9335fd777ed42ef3ba10baaa94549a2fb147530e01417fcaab6ec8"
+        },
+        "token": "0x600003A",
+        "generic_container": -1,
+        "row_offset": 6409704,
+        "row_sha256": "32e5d71ec68d7afc0e186bfc1fb36ee435179fe62376b3403dab71af7f5af942"
+      },
+      "display_name": "SolitarySpark.StateMachine.State::OnEnterNode",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "enterData",
+          "token": "0x08000021",
+          "row_offset": 8184868,
+          "row_sha256": "c4a9665fd4be0271d8ee42be3173af75d68bd6913885617f496beee2ec65e672",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 21609,
+            "address": "0x4E36298",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 15397,
+              "name": "SolitarySpark.StateMachine.EnterData",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000003",
+              "byval_type_index": 21609,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11301404,
+              "row_sha256": "9963894f15a563a3b5d3421f5e3d45d5cf09e1f60bebc05b9d0188c06a6fd009"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "enterData",
+          "word_offset": 0,
+          "field_path": [
+            "FromNode"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          },
+          "aggregate_definition_index": 15397,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F15AA0",
+      "module_pointer_value": "0x3F79868",
+      "native_range": {
+        "start": "0x3F79868",
+        "end": "0x3F79928",
+        "mapped_bytes_sha256": "9eb4e47bfc89d9d6bc12ae3a1da3859640fcbcf4dca99459a4ebf777138dab4b",
+        "source": "native_function_table"
+      },
+      "native_bytes": 192,
+      "native_sha256": "9eb4e47bfc89d9d6bc12ae3a1da3859640fcbcf4dca99459a4ebf777138dab4b",
+      "native_hex": "fe0f1df8f65701a9f44f02a9f68000b0c8d64d39f30302aaf40301aaf50300aac80000370069009000f044f9b0cf7e9728008052c8d60d39940200b40869009008f144f9890240f9080140f92bc144390ac144397f010a6b63020054296540f9290d0a8b29815ff83f0108ebc1010054a04240f9800100b4884240f91f0100eb8100005408000014a04240f9c00000b4080040f9e10314aae20313aa098d59a920013fd6e00315aae10314aae20313aaf44f42a9f65741a9fe0743f801000014",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F798A0",
+          "bytes": "940200b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3f798f0",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F798AC",
+          "bytes": "890240f9",
+          "mnemonic": "ldr",
+          "operands": "x9, [x20]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 0
+        },
+        {
+          "pc": "0x3F798E0",
+          "bytes": "884240f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x80]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 128
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "Depth value used as data (%209 ZExt)",
+        "load: address with several index terms",
+        "Depth value used as data (%207 ZExt)",
+        "Klass value used as data (%505 SlotValue)",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (load1)",
+        "native operation left in the code (depth)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    },
+    {
+      "original_id": "SolitarySpark.StateMachine:0x0600003D",
+      "original_method": {
+        "index": 96716,
+        "name": "OnExitNode",
+        "owner": {
+          "index": 15407,
+          "name": "SolitarySpark.StateMachine.State",
+          "image": "SolitarySpark.StateMachine.dll",
+          "token": "0x200000D",
+          "byval_type_index": 30434,
+          "parent_type_index": 26803,
+          "generic_container": -1,
+          "flags": 1056769,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 16,
+          "row_offset": 11302284,
+          "row_sha256": "d5261a728d9335fd777ed42ef3ba10baaa94549a2fb147530e01417fcaab6ec8"
+        },
+        "token": "0x600003D",
+        "generic_container": -1,
+        "row_offset": 6409812,
+        "row_sha256": "514e594004805f7111945d88231baefb0fd1d531bf7b963deb87562a0007c367"
+      },
+      "display_name": "SolitarySpark.StateMachine.State::OnExitNode",
+      "parameters": [
+        {
+          "index": 0,
+          "name": "exitData",
+          "token": "0x08000024",
+          "row_offset": 8184904,
+          "row_sha256": "2681d3d7df088f4d01db53451986daf18e97249584c9a2b72d123e3ad043eae5",
+          "type": {
+            "kind_code": 17,
+            "kind": "VALUETYPE",
+            "byref": false,
+            "registered_type_index": 21931,
+            "address": "0x4E37468",
+            "bits": "0x80110000",
+            "definition": {
+              "index": 15398,
+              "name": "SolitarySpark.StateMachine.ExitData",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000004",
+              "byval_type_index": 21931,
+              "parent_type_index": 32777,
+              "generic_container": -1,
+              "flags": 1048841,
+              "native_bitfield": 3073,
+              "is_interface": false,
+              "is_value_type": true,
+              "is_import_or_winrt": false,
+              "method_count": 1,
+              "row_offset": 11301492,
+              "row_sha256": "97d93599e0f4290d95193f15c6e042925c0bf063349c3df750b7e121542c42b6"
+            }
+          }
+        }
+      ],
+      "reference_word_carriers": [
+        {
+          "register": "x1",
+          "parameter": 0,
+          "parameter_name": "exitData",
+          "word_offset": 0,
+          "field_path": [
+            "ToNode"
+          ],
+          "reference_type": {
+            "kind_code": 18,
+            "kind": "CLASS",
+            "byref": false,
+            "registered_type_index": 26805,
+            "address": "0x4E20CC8",
+            "bits": "0x120006",
+            "definition": {
+              "index": 15400,
+              "name": "SolitarySpark.StateMachine.Node",
+              "image": "SolitarySpark.StateMachine.dll",
+              "token": "0x2000005",
+              "byval_type_index": 26803,
+              "parent_type_index": 27015,
+              "generic_container": -1,
+              "flags": 1056769,
+              "native_bitfield": 3072,
+              "is_interface": false,
+              "is_value_type": false,
+              "is_import_or_winrt": false,
+              "method_count": 15,
+              "row_offset": 11301668,
+              "row_sha256": "732623fc293153d0eeb50da59cf43e9042ac26afeee46b144274b029966b951f"
+            }
+          },
+          "aggregate_definition_index": 15398,
+          "aggregate_size": 16
+        }
+      ],
+      "module_pointer_slot": "0x4F15AB8",
+      "module_pointer_value": "0x3F79C38",
+      "native_range": {
+        "start": "0x3F79C38",
+        "end": "0x3F79D04",
+        "mapped_bytes_sha256": "fecead3778e28d42ad6e738e84d9aa40788d8d14e7a6c1870481e9c1cc89d047",
+        "source": "native_function_table"
+      },
+      "native_bytes": 204,
+      "native_sha256": "fecead3778e28d42ad6e738e84d9aa40788d8d14e7a6c1870481e9c1cc89d047",
+      "native_hex": "fe0f1df8f65701a9f44f02a9f68000b0c8e24d39f30302aaf40301aaf50300aac80000370069009000f044f9bcce7e9728008052c8e20d39e00315aae10314aae20313aa8dffff97f40200b40869009008f144f9890240f9080140f92bc144390ac144397f010a6b63010054296540f9290d0a8b29815ff83f0108ebc1000054a04240f9800000b4884240f91f0100ebe1000054f44f42a9f65741a9fe0743f8c0035fd6a04240f960ffffb4080040f9e10314aae20313aaf44f42a9048d5aa9f65741a9fe0743f880001fd6",
+      "native_reference_observations": [
+        {
+          "pc": "0x3F79C80",
+          "bytes": "f40200b4",
+          "mnemonic": "cbz",
+          "operands": "x20, #0x3f79cdc",
+          "carrier_index": 0,
+          "kind": "native_full_reference_zero_test"
+        },
+        {
+          "pc": "0x3F79C8C",
+          "bytes": "890240f9",
+          "mnemonic": "ldr",
+          "operands": "x9, [x20]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 0
+        },
+        {
+          "pc": "0x3F79CC0",
+          "bytes": "884240f9",
+          "mnemonic": "ldr",
+          "operands": "x8, [x20, #0x80]",
+          "carrier_index": 0,
+          "kind": "native_reference_memory_base",
+          "base": "x20",
+          "offset": 128
+        }
+      ],
+      "all_b20_problems": [
+        "load: address without a typed base",
+        "Depth value used as data (%351 ZExt)",
+        "load: address with several index terms",
+        "Depth value used as data (%349 ZExt)",
+        "Klass value used as data (%484 SlotValue)",
+        "a reference used as a number",
+        "native operation left in the code (load8)",
+        "native operation left in the code (load1)",
+        "native operation left in the code (depth)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "policy": {
+        "policy_group": "runtime_dependency_on_demand",
+        "reachability": "not-reached-in-partial-graph",
+        "policy_safe_direct_reached": false,
+        "next_candidate_rank": null
+      },
+      "status": "original native parameter-use bound; source-only; no matcher or whole-method acceptance"
+    }
+  ],
+  "validation": {
+    "Rewind_build": false,
+    "Rewind_test": false,
+    "Rewind_matcher": false,
+    "Rewind_export": false,
+    "postpatch_MIR_or_HIR_observed": false,
+    "whole_methods_accepted": 0,
+    "batch300_gate_credit": 0
+  },
+  "limits": [
+    "This reader runs only original metadata/ELF parsing and native alias observations; it never executes a Rewind rule.",
+    "A native reference carrier does not prove that the changed source closes the complete original method or all independent gaps.",
+    "Closed generic aggregate parameters, returned aggregates, memory-carried aggregates and incomplete parameter layouts remain outside this original-method batch.",
+    "Exception landing pads and dynamic execution are not proven by these local source bindings."
+  ]
+}

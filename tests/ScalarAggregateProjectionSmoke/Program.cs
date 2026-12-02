@@ -10,6 +10,11 @@ using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
+if (args is ["--v12-aggregate-reference-only"])
+{
+    BuilderHooks.RunV12AggregateReference();
+    return;
+}
 if (args is ["--b18-snapshot-only"])
 {
     BuilderHooks.RunB18Snapshot();

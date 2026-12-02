@@ -1325,7 +1325,9 @@ public sealed partial class HirBuilder
     /// <summary>The managed value of a node, or an opaque placeholder (with a recorded problem) when it has none.</summary>
     private HExpr Value(Node n)
     {
-        Sem s = Eval(n);
+        // A complete reference carried in one aggregate word remains a reference. In
+        // particular, null tests must not reconstruct it through integer bit operations.
+        Sem s = AggregateReferenceAddressBase(n, Eval(n));
         switch (s)
         {
             case SVal v:

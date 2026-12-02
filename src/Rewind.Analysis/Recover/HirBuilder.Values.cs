@@ -1181,6 +1181,7 @@ public sealed partial class HirBuilder
                 offset += past;
             }
             else s = Eval(node);
+            s = AggregateReferenceAddressBase(node, s);
             if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
             baseNode = node;
             baseSem = s;

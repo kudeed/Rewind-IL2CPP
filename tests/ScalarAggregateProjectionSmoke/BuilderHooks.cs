@@ -91,6 +91,13 @@ internal static class BuilderHooks
         return checks;
     }
 
+    internal static void RunV12AggregateReference()
+    {
+        Il2CppModel model = EmptyModel();
+        var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+        AggregateReferenceWordHooks.Run(model, program);
+    }
+
     internal static void RunB18Snapshot() => RunB18("B18_SNAPSHOT", ValuePartsHooks.Run, runtime: true);
     internal static void RunB18PairedFrame() => RunB18("B18_PAIRED_FRAME", PairedFrameHooks.Run, runtime: false);
 
