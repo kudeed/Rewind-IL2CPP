@@ -12,12 +12,12 @@ internal sealed class Scene
         .OrderBy(f=>f.Name,StringComparer.Ordinal).Select(f=>new Body(f.Name,0,
             plain?new Template((PatternWords)f.GetValue(null)!,[]):(Template)f.GetValue(null)!,plain));
     internal static readonly Body[] Bodies = Corpus(typeof(AllocatorWords),false)
-        .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false)).Concat(Corpus(typeof(HeapWords),false)).Concat(Corpus(typeof(DebugWords),true)).Concat(Corpus(typeof(ManagerCopyWords),false))
+        .Concat(Corpus(typeof(LinearWords),true)).Concat(Corpus(typeof(RegionWords),false)).Concat(Corpus(typeof(HeapWords),false)).Concat(Corpus(typeof(DebugWords),true)).Concat(Corpus(typeof(ManagerCopyWords),false)).Concat(Corpus(typeof(DualWords),true))
         .Select((body,index)=>body with { Address=index<80?0x1000+index*0x600:0x40000+(index-80)*0x600 }).ToArray();
     internal static readonly Dictionary<string,Body> ByName=Bodies.ToDictionary(b=>b.Name);
     internal readonly byte[] Bytes;
     internal readonly ElfImage Image;
-    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall","memset","pthread_self","realloc","memmove"];
+    internal static readonly string[] Imports=["malloc","memcpy","free","getpagesize","mmap","munmap","__errno","madvise","mprotect","printf","pthread_getspecific","pthread_setspecific","__stack_chk_fail","syscall","memset","pthread_self","realloc","memmove","sched_yield"];
     internal static readonly (string From,int Index,string To)[] Links=[
         ("UnityGuardAllocate",16,"malloc"),("UnityGuardAllocate",39,"UnityAllocatorAddCounter"),("UnityGuardAllocate",44,"UnityAllocatorAddCounter"),("UnityGuardAllocate",47,"UnityGuardReserve"),
         ("UnityGuardReallocate",19,"memcpy"),("UnityGuardFree",9,"UnityAllocatorAddCounter"),("UnityGuardFree",15,"UnityAllocatorAddCounter"),("UnityGuardFree",25,"free"),("UnityGuardFree",34,"UnityGuardRelease"),
@@ -93,6 +93,7 @@ internal sealed class Scene
         HeapFixture.Configure(b);
         DebugFixture.Configure(b);
         ManagerCopyFixture.Configure(b);
+        DualFixture.Configure(b);
         mutate?.Invoke(b);Bytes=b;Image=new ElfImage(b,"allocator-protocols.so");
         for(int i=0;i<Imports.Length;i++)Image.ImportStubs[(ulong)(0x1F000+i*16)]=Imports[i];
     }
