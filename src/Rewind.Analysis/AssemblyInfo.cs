@@ -20,3 +20,5 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Arm64ExceptionChainSmoke")]
 [assembly: InternalsVisibleTo("ClassConstructorSmoke")]
+
+[assembly: InternalsVisibleTo("RecoveryCacheBoundSmoke")]

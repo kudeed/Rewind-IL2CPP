@@ -6,7 +6,11 @@ using Rewind.Model;
 namespace Rewind.Analysis.Runtime;
 
 /// <summary>What is known about a game's runtime support functions, and how it was found out.</summary>
-public sealed record DiscoveredHelpers(RuntimeHelpers Helpers, ModelCodeContext Context, string Source, int Kinds, bool ExactVersion);
+public sealed record DiscoveredHelpers(RuntimeHelpers Helpers, ModelCodeContext Context, string Source, int Kinds, bool ExactVersion)
+{
+    public string? SignaturePath { get; init; }
+    public HelperMatchReport? MatchReport { get; init; }
+}
 
 /// <summary>
 /// Finds the runtime support functions of a game that ships without symbols by trying the signature
@@ -54,7 +58,7 @@ public static class HelperDiscovery
         return added;
     }
 
-    public static DiscoveredHelpers Discover(Il2CppModel model, IEnumerable<string> signatureFiles, Action<string> log)
+    public static DiscoveredHelpers Discover(Il2CppModel model, IEnumerable<string> signatureFiles, Action<string> log, bool requireCompatible = false)
     {
         var context = new ModelCodeContext(model);
         NativeImage image = model.Image;
@@ -69,18 +73,15 @@ public static class HelperDiscovery
         var libraries = new List<(string File, HelperLibrary Library, bool Exact)>();
         foreach (string file in signatureFiles)
         {
-            HelperLibrary library;
-            try
+            HelperLibrary library = HelperLibrary.Load(file);
+            bool compatible = string.Equals(library.Arch, image.Arch.ToString(), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(library.Platform, image.Os.ToString(), StringComparison.OrdinalIgnoreCase);
+            if (!compatible)
             {
-                library = HelperLibrary.Load(file);
-            }
-            catch (Exception e) when (e is IOException or FormatException)
-            {
-                log($"warning: signature file {Path.GetFileName(file)} could not be read: {e.Message}");
+                if (requireCompatible)
+                    throw new InvalidDataException($"Explicit signature file '{file}' targets {library.Platform}/{library.Arch}, expected {image.Os}/{image.Arch}.");
                 continue;
             }
-            if (!string.Equals(library.Arch, image.Arch.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
-            if (!string.Equals(library.Platform, image.Os.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
             libraries.Add((file, library, unity.Length != 0 && library.Unity == unity));
         }
 
@@ -95,10 +96,12 @@ public static class HelperDiscovery
             int kinds = helpers.ByAddress.Values.Select(i => i.Kind).Distinct().Count();
             log($"signatures {Path.GetFileName(file)} (Unity {library.Unity}): {kinds} kinds of support function identified at {helpers.ByAddress.Count} addresses");
             if (best == null || kinds > best.Kinds)
-                best = new DiscoveredHelpers(helpers, context, Path.GetFileName(file), kinds, exact);
+                best = new DiscoveredHelpers(helpers, context, Path.GetFileName(file), kinds, exact) { SignaturePath = Path.GetFullPath(file), MatchReport = report };
             // The library made for this very version settles it when it recognizes the runtime at all.
             if (exact && kinds >= 20) break;
         }
+        if (requireCompatible && libraries.Count == 0)
+            throw new InvalidDataException("Explicit signature input contained no compatible signature libraries.");
         // No library for this platform (or none at all): what can be found without one still is.
         best ??= new DiscoveredHelpers(new RuntimeHelpers(), context, "no signature library (found by their use alone)", 0, false);
         if (AddImportStubs(image, best.Helpers) > 0)

@@ -814,7 +814,7 @@ public sealed class MethodPipeline
         var made = new RecoveryCache.Body(body, asking.Used, asking.Cut);
         if (RecoveryCache.Check && body != null) made.Text = HirPrinter.Print(body);
         (TKey, int) at = (key, asking.Cut ? left : RecoveryCache.Whole);
-        if (kept is System.Collections.Concurrent.ConcurrentDictionary<(TKey Key, int Left), RecoveryCache.Body> shared) return shared.GetOrAdd(at, made).Statements;
+        if (kept is BoundedRecoveryDictionary<(TKey Key, int Left), RecoveryCache.Body> shared) return shared.GetOrAdd(at, made).Statements;
         kept[at] = made;
         return body;
     }

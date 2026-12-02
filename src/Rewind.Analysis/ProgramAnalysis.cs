@@ -181,6 +181,10 @@ public sealed partial class ProgramAnalysis
         return (Kept.Count + KeptForAccessors.Count, changed);
     }
 
+    public string RecoveryCacheCounts =>
+        $"methods={Kept.Methods.Count},instances={Kept.Instances.Count},constructors={Kept.Constructors.Count},templates={Kept.Templates.Count};" +
+        $"accessorMethods={KeptForAccessors.Methods.Count},accessorInstances={KeptForAccessors.Instances.Count},accessorConstructors={KeptForAccessors.Constructors.Count},accessorTemplates={KeptForAccessors.Templates.Count}";
+
     private readonly Dictionary<(ulong, string), bool> _copiesOf = [];
 
     /// <summary>

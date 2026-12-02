@@ -104,17 +104,17 @@ internal static class Program
         }
         catch (InputException e)
         {
-            Console.Error.WriteLine("error: " + e.Message);
+            Console.Error.WriteLine("error: " + e);
             return 1;
         }
         catch (MetadataFormatException e)
         {
-            Console.Error.WriteLine("error: " + e.Message);
+            Console.Error.WriteLine("error: " + e);
             return e.NotStandardFormat ? 3 : 1;
         }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException)
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException or FormatException)
         {
-            Console.Error.WriteLine("error: " + e.Message);
+            Console.Error.WriteLine("error: " + e);
             return 1;
         }
     }
@@ -231,7 +231,7 @@ internal static class Program
 
     private static int Decompile(Options o)
     {
-        var (_, image, model) = Load(o);
+        var (input, image, model) = Load(o);
         string outDir = Path.GetFullPath(o.OutDir ?? "rewind-out");
 
         Rewind.Analysis.ProgramAnalysis? program = null;
@@ -245,13 +245,26 @@ internal static class Program
                 ? Rewind.Analysis.Runtime.HelperDiscovery.DefaultSignatureFiles()
                 : o.Signatures == "none" ? []
                 : Directory.Exists(o.Signatures) ? Directory.EnumerateFiles(o.Signatures, "*.sig") : [o.Signatures];
-            var found = Rewind.Analysis.Runtime.HelperDiscovery.Discover(model, files, Console.WriteLine);
+            var found = Rewind.Analysis.Runtime.HelperDiscovery.Discover(model, files, Console.WriteLine, requireCompatible: o.Signatures is not (null or "none"));
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "helper-discovery.json"), System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schema = "rewind.helper-discovery/v1",
+                binarySha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input.Binary)),
+                targetUnity = o.Unity ?? model.UnityVersion?.ToString(),
+                signaturePath = found.SignaturePath,
+                signatureSha256 = found.SignaturePath is { } signaturePath ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(signaturePath))) : null,
+                source = found.Source,
+                exactVersion = found.ExactVersion,
+                report = found.MatchReport,
+                helpers = found.Helpers.ByAddress.OrderBy(p => p.Key).Select(p => new { address = $"0x{p.Key:X}", info = p.Value, stage = found.MatchReport?.Stage.TryGetValue(p.Key, out var stage) == true ? stage.ToString() : "StructuralOrImport" })
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
             Console.WriteLine($"runtime:  {found.Kinds} kinds of support function identified using {found.Source}");
             if (found.Kinds < 20)
                 Console.WriteLine("warning:  the runtime's support functions were not recognized (no signature library matches this " +
                                   "Unity version and build configuration); method bodies will be largely incomplete.");
             else if (!found.ExactVersion)
-                Console.WriteLine("note:     no signature library for exactly this Unity version; the closest one was used.");
+                Console.WriteLine($"note:     target Unity version is unchanged; runtime fingerprints were evaluated from {found.Source}.");
             program = new Rewind.Analysis.ProgramAnalysis(model, found.Helpers, found.Context);
         }
         else

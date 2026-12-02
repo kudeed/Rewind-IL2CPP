@@ -35,19 +35,19 @@ internal sealed class RecoveryCache
     /// </summary>
     public const int Whole = -1;
 
-    public readonly ConcurrentDictionary<(MethodDef Key, int Left), Body> Methods = new();
-    public readonly ConcurrentDictionary<(MethodInst Key, int Left), Body> Instances = new();
-    public readonly ConcurrentDictionary<((MethodDef Constructor, string Arguments) Key, int Left), Body> Constructors = new();
+    public readonly BoundedRecoveryDictionary<(MethodDef Key, int Left), Body> Methods = new();
+    public readonly BoundedRecoveryDictionary<(MethodInst Key, int Left), Body> Instances = new();
+    public readonly BoundedRecoveryDictionary<((MethodDef Constructor, string Arguments) Key, int Left), Body> Constructors = new();
 
     /// <summary>
     /// What pasted code is compared with (InlineFolding): the methods of a class made ready for it - as they
     /// read, and with what they have pasted in themselves put back - of an instantiation of a generic class,
     /// and single constructors.
     /// </summary>
-    public readonly ConcurrentDictionary<object, object?> Templates = new();
+    public readonly BoundedRecoveryDictionary<object, object?> Templates = new();
 
     /// <summary>The method of a field's class that does nothing but read it, or write it (AccessorIndex); null: none.</summary>
-    public readonly ConcurrentDictionary<FieldDef, MethodDef?> Getters = new(), Setters = new();
+    public readonly BoundedRecoveryDictionary<FieldDef, MethodDef?> Getters = new(), Setters = new();
 
     /// <summary>REWIND_CHECK_KEPT: remember what is kept as text, to find out afterwards whether anything changed it.</summary>
     public static readonly bool Check = Environment.GetEnvironmentVariable("REWIND_CHECK_KEPT") != null;
@@ -68,4 +68,47 @@ internal sealed class RecoveryCache
     }
 
     public int Count => Methods.Count + Instances.Count + Constructors.Count;
+}
+
+/// <summary>
+/// Bounds completed immutable memoized bodies. Eviction never skips analysis:
+/// a subsequent miss performs the same complete recovery using its original depth key.
+/// </summary>
+internal sealed class BoundedRecoveryDictionary<TKey, TValue> : ConcurrentDictionary<TKey, TValue> where TKey : notnull
+{
+    private readonly int _capacity;
+    private readonly ConcurrentQueue<TKey> _insertions = new();
+
+    internal BoundedRecoveryDictionary() : this(ConfiguredCapacity()) { }
+
+    internal BoundedRecoveryDictionary(int capacity)
+    {
+        if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
+        _capacity = capacity;
+    }
+
+    private static int ConfiguredCapacity()
+    {
+        string? text = Environment.GetEnvironmentVariable("REWIND_CACHE_ENTRIES");
+        if (text == null) return 2048;
+        if (!int.TryParse(text, out int capacity) || capacity < 1)
+            throw new ArgumentException("REWIND_CACHE_ENTRIES must be a positive integer.");
+        return capacity;
+    }
+
+    public new TValue GetOrAdd(TKey key, TValue value)
+    {
+        if (TryGetValue(key, out TValue? known)) return known;
+        TValue result = base.GetOrAdd(key, value);
+        _insertions.Enqueue(key);
+        while (Count > _capacity && _insertions.TryDequeue(out TKey? oldest))
+            TryRemove(oldest, out _);
+        return result;
+    }
+
+    public new TValue GetOrAdd(TKey key, Func<TKey, TValue> factory)
+    {
+        if (TryGetValue(key, out TValue? known)) return known;
+        return GetOrAdd(key, factory(key));
+    }
 }

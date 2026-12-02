@@ -403,21 +403,35 @@ public sealed class HelperLibrary
     public static HelperLibrary Load(string path)
     {
         var library = new HelperLibrary();
+        int lineNumber = 0;
+        bool hasHeader = false;
         foreach (string line in File.ReadLines(path))
         {
+            lineNumber++;
             string[] p = line.Split('\t');
             if (line.StartsWith('#'))
             {
-                if (p.Length >= 4) (library.Unity, library.Platform, library.Arch) = (p[1], p[2], p[3]);
+                if (hasHeader || lineNumber != 1 || p.Length != 4 || p[0] != "# rewind helper signatures" ||
+                    !Rewind.Metadata.UnityVersion.TryParse(p[1], out _) || !Enum.TryParse<TargetOs>(p[2], out var os) || !Enum.IsDefined(os) ||
+                    !Enum.TryParse<CpuArch>(p[3], out var arch) || !Enum.IsDefined(arch))
+                    throw new FormatException($"Invalid signature header in '{path}' at line {lineNumber}.");
+                (library.Unity, library.Platform, library.Arch) = (p[1], p[2], p[3]);
+                hasHeader = true;
                 continue;
             }
-            if (p.Length < 13 || !Enum.TryParse(p[0], out HelperKind kind)) continue;
+            if (!hasHeader || p.Length != 13 || !Enum.TryParse(p[0], out HelperKind kind) || !Enum.IsDefined(kind))
+                throw new FormatException($"Invalid helper record in '{path}' at line {lineNumber}: expected header, 13 columns and known kind.");
+            foreach (int flag in new[] { 2, 3, 5, 9 })
+                if (p[flag] is not ("0" or "1"))
+                    throw new FormatException($"Invalid flag in '{path}', line {lineNumber}, column {flag + 1}.");
             var info = new HelperInfo(kind, int.Parse(p[1], CultureInfo.InvariantCulture), p[2] == "1", p[3] == "1", p[12])
             {
                 FloatArgs = int.Parse(p[4], CultureInfo.InvariantCulture),
                 IsDouble = p[5] == "1",
                 MathName = p[6] == "-" ? "" : p[6],
             };
+            if (info.IntArgs < 0 || info.FloatArgs < 0 || string.IsNullOrWhiteSpace(info.Name))
+                throw new FormatException($"Invalid helper argument counts or name in '{path}' at line {lineNumber}.");
             library.Entries.Add(new HelperSignature(info, p[7].Split(',').Select(Fingerprint.Parse).ToArray())
             {
                 Instructions = int.Parse(p[8], CultureInfo.InvariantCulture),
@@ -426,6 +440,8 @@ public sealed class HelperLibrary
                 Sketch = p[11] == "-" ? [] : p[11].Split(',').Select(v => uint.Parse(v, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToArray(),
             });
         }
+        if (!hasHeader || library.Entries.Count == 0)
+            throw new FormatException($"Signature file '{path}' must contain a header and at least one helper record.");
         return library;
     }
 }

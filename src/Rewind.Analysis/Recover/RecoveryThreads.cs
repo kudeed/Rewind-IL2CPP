@@ -21,7 +21,7 @@ public static class RecoveryThreads
 
     /// <summary>How far the threads may be ahead of what was handed back: results wait in memory until it is their turn.</summary>
     private static readonly int Window =
-        int.TryParse(Environment.GetEnvironmentVariable("REWIND_RECOVERY_WINDOW"), out int window) && window > 0 ? window : 4096;
+        int.TryParse(Environment.GetEnvironmentVariable("REWIND_RECOVERY_WINDOW"), out int window) && window > 0 ? window : 64;
 
     /// <summary>For REWIND_RECOVERY_STATS: how long the threads stood still because they were that far ahead, all of them together.</summary>
     public static double Waited => _waited / (double)System.Diagnostics.Stopwatch.Frequency;

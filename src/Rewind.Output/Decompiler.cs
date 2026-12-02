@@ -127,6 +127,8 @@ public static class Decompiler
                 },
                 (i, recovered) =>
                 {
+                    if (i % 256 == 0)
+                        options.Log($"progress: consumed={i}/{work.Count}; method={work[i].Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}; cache={program.RecoveryCacheCounts}");
                     MethodDef method = work[i].Method;
                     if (work[i].Shared != null)
                     {
