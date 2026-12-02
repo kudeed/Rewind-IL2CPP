@@ -368,6 +368,9 @@ public sealed partial class A64Cfg
             }
             if (Writes(c, indexReg)) break;
         }
+        bool loopBound = bound < 0;
+        if (loopBound && image.SectionAt(table.Value) is { IsWritable: false, IsExecutable: false })
+            bound = ProvenLoopTableBound(context, roots, before, loadAt, start, limit, jumpAddress, null);
         if (bound <= 0 || bound > 4096) return null;
         if (cfgTableConstant)
         {
@@ -396,6 +399,8 @@ public sealed partial class A64Cfg
         // Close the proof over the original targets and all resulting loop backedges.
         if (cfgTableConstant && DominatingTableConstant(context, roots, start, limit,
             load.Address, jumpAddress, load.Rn, targets) != table.Value) return null;
+        if (loopBound && ProvenLoopTableBound(context, roots, before, loadAt, start, limit, jumpAddress, targets) != bound)
+            return null;
         indexLoad = load.Address;
         return targets;
     }

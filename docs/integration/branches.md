@@ -123,6 +123,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep main's returning-load-island and exception handling behavior. The Cars loop-bound recognizer is not enabled: its textual checks still need a control-flow proof that paths cannot revisit the induction increment while bypassing its bound check.
 - Port RequiredMaskedSwitchIndexSmoke and extend it with an actual lifted switch whose index register is overwritten, plus table-base fixed-point tests for unknown roots and clobbering backedges. CI execution is pending.
 
+## Bottom-tested switch loop integration candidate
+
+- Port Cars' bounded loop-shape recognizer and close the bound proof over the actual table targets before accepting a switch. Track whether the induction value is uninitialized, below the bound, incremented, or compared on every reachable instruction path.
+- Only the matching comparison/backedge can re-establish the bounded range after incrementing. Reject case targets that skip the increment/comparison, exhausted paths that re-enter the increment and additional roots lacking initialization evidence.
+- Extend the ARM64 switch CI fixture with a complete two-case induction loop and five negative mutations. This supersedes the earlier deferral of the textual-only loop recognizer; no local .NET execution was performed.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

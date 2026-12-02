@@ -86,6 +86,25 @@ if (Prove([0x1000], [0x1024, 0x102c]) != null)
     throw new InvalidDataException("Table-base proof ignored the clobbering switch backedge");
 Console.WriteLine("SWITCH_SNAPSHOT_PASS lifted=1 dominating-base=1 unknown-root=1 conflicting-backedge=1");
 
+// A bottom-tested induction loop uses the same read-only table without a
+// preceding bound check. Its bound is valid only after closing all case edges.
+uint[] loopWords = [0x52800008u, Adr(19, 0x1004, 0x2000), 0x2a0803f4u,
+    Adr(21, 0x100c, 0x101c), 0x38746a76u, 0x8b160ab5u, 0xd61f02a0u,
+    0xd503201fu, 0x14000002u, 0xd503201fu, 0x11000508u, 0x7100091fu, 0x54fffec1u, 0xd65f03c0u];
+foreach (string scenario in new[] { "valid", "skip-increment", "skip-compare", "repeat-increment", "extra-root", "wrong-step" })
+{
+    var loopImage = new SnapshotImage(loopWords);
+    if (scenario == "skip-increment") loopImage.TableEntry(0, 4); // cmp at 0x102c
+    if (scenario == "skip-compare") loopImage.TableEntry(0, 5); // b.ne at 0x1030
+    if (scenario == "repeat-increment") loopImage.Word(0x1034, 0x17fffffdu); // b 0x1028 after exhausted loop
+    if (scenario == "wrong-step") loopImage.Word(0x1028, 0x11000908u); // add w8,w8,#2
+    var context = new Context(loopImage, 0x1000, 0x1038);
+    var cfg = A64Cfg.Build(context, 0x1000, scenario == "extra-root" ? new ulong[] { 0x1008 } : null);
+    if (cfg.Problems.Count != 0 || cfg.Blocks.Any(b => b.End == BlockEnd.Switch) != (scenario == "valid"))
+        throw new InvalidDataException("Loop table proof: " + scenario + ": " + string.Join("; ", cfg.Problems));
+}
+Console.WriteLine("LOOP_SWITCH_PASS valid=1 rejected=5");
+
 sealed class SnapshotImage : NativeImage
 {
     public override ImageFormat Format => ImageFormat.Elf;
@@ -97,6 +116,7 @@ sealed class SnapshotImage : NativeImage
         Sections.Add(new ImageSection(".text", 0x1000, (ulong)words.Length * 4, SectionFlags.Read | SectionFlags.Execute));
         Sections.Add(new ImageSection(".rodata", 0x2000, 2, SectionFlags.Read));
     }
+    public void TableEntry(int index, byte value) => Memory[0x1000 + index] = value;
     public void Word(ulong at, uint word) => BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)(at - MemoryBase), 4), word);
 }
 
