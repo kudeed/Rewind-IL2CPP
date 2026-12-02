@@ -19,6 +19,8 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - Run [46933315120](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933315120) executes the complete aggregate field-write group successfully, including CLR stores and native-body/ABI rejection cases. The integer group stops at the generic owner: its direct internal entry omitted `RecoverAt`'s own-parameter context. Set and restore that fixture context without weakening production nameability checks; later integer cases and suites remain pending.
 
+- Run [46933415239](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933415239) confirms all 593 runtime-field-value assertions pass, plus the new pointer-parts and index-arithmetic groups. Two direct-entry fixture defects remain: runtime buffer writes omitted instruction positions, and the unaligned test selected an overloaded copy method by name alone. Rebuild call positions/use maps and select the exact expression-copy signature; production validation remains unchanged.
+
 ## Runtime reference type query integration candidate
 
 - PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.

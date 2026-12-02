@@ -442,7 +442,7 @@ internal static class Program
             { Type = f.Model.Sigs.Pointer(scalar) };
         var access = new HDeref(address) { Type = scalar, Unaligned = true };
         var copyType = typeof(HMethod).Assembly.GetType("Rewind.Analysis.Hir.HirCopy", true)!;
-        var copy = (HDeref)copyType.GetMethod("Of", All)!.Invoke(null, [access, null])!;
+        var copy = (HDeref)copyType.GetMethod("Of", All, null, [typeof(HExpr), typeof(Func<HExpr, HExpr>)], null)!.Invoke(null, [access, null])!;
         Check(copy.Unaligned, "HIR copies retain the native alignment requirement");
         const long expected = 0x123456789abcdef;
         var block = new HBlock { Id = 0 };
@@ -628,7 +628,20 @@ internal static class Program
         var helper = new Rewind.Analysis.Runtime.HelperInfo(Rewind.Analysis.Runtime.HelperKind.WriteInstanceFieldData,
             4, false, false, bufferName);
         f.Analysis.Helpers.Add(0x1800, helper);
-        bool Buffer() => (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldBufferWrite", call, helper, field)!;
+        void RefreshCallContext()
+        {
+            Set(scene.Builder, "_cfg", new Cfg(scene.Function));
+            var uses = (Dictionary<Node, List<Node>>)Get(scene.Builder, "_uses"); uses.Clear();
+            foreach (var (node, readers) in Rewind.Analysis.Passes.DeadCode.Uses(scene.Function)) uses[node] = readers;
+            var positions = (IDictionary)Get(scene.Builder, "_position");
+            foreach (Block block in scene.Function.Blocks)
+                for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
+        }
+        bool Buffer()
+        {
+            RefreshCallContext();
+            return (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldBufferWrite", call, helper, field)!;
+        }
         Check(Buffer() && output.Statements.Last() is HAssign { Value: HLocal value } && ReferenceEquals(value.Variable, payload),
             "Buffer overload reads the payload rather than assigning its address");
         Invoke(scene.Builder, "EmitHelperCall", call, helper, false);
@@ -659,7 +672,11 @@ internal static class Program
         call.Aux = new CallInfo { Target = 0x1840, Slots = slots };
         Node scalar = scene.Root(Sem("SVal", new HConst(42, type))); scalar.Type = VT.I32;
         call.In = [instance, metadata, scalar, scene.Constant(0)];
-        bool Integer() => (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, integer, field)!;
+        bool Integer()
+        {
+            RefreshCallContext();
+            return (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, integer, field)!;
+        }
         Check(Integer(), "Exact integer template writes its scalar argument");
         before = output.Statements.Count;
         call.In[2] = pointer;
