@@ -101,6 +101,7 @@ internal sealed class Scene
         var data=Bodies.SelectMany(body=>body.Template.Literals.Select((literal,index)=>new{
             Address=LiteralAddress(body,index),Bytes=Convert.ToHexString(Bytes.AsSpan(LiteralAddress(body,index),Math.Max(1,literal.Width)))}));
         File.WriteAllText(path,JsonSerializer.Serialize(new{Bodies=bodies,Data=data,Printf=Address("printf"),Memcpy=Address("memcpy"),StackFail=Address("__stack_chk_fail"),
-            Malloc=Address("malloc"),Memset=Address("memset"),Free=Address("free")}));
+            Malloc=Address("malloc"),Memset=Address("memset"),Free=Address("free"),ThreadSelf=Address("pthread_self"),
+            HeapManager=LiteralAddress(ByName["UnityHeapInitialize"],0)}));
     }
 }
