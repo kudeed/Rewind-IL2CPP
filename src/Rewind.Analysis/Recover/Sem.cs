@@ -102,23 +102,6 @@ internal sealed class SMethodCode(MethodDef method, MethodInst? inst) : Sem
 }
 
 /// <summary>
-/// A successful class generic-virtual lookup. The public IL2CPP export proves that a normal
-/// return supplies a non-null VirtualInvokeData; its missing-method path does not return.
-/// </summary>
-internal sealed class SVirtualInvokeData(SMethod method, Node receiver, int slot) : Sem
-{
-    public SMethod Method = method;
-    public Node Receiver = receiver;
-    public int Slot = slot;
-}
-
-/// <summary>The method-pointer half of a proven VirtualInvokeData returned by the runtime resolver.</summary>
-internal sealed class SVirtualInvokeCode(SVirtualInvokeData data) : Sem
-{
-    public SVirtualInvokeData Data = data;
-}
-
-/// <summary>
 /// The runtime generic context of an instantiated generic class or method: the table of classes, types and
 /// methods its shared code needs, for these type arguments.
 /// </summary>

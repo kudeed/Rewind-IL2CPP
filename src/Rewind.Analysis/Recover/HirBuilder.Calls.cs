@@ -100,63 +100,6 @@ public sealed partial class HirBuilder
 
     private bool IsUsed(Node n) => _uses.TryGetValue(n, out List<Node>? uses) && uses.Count != 0;
 
-    /// <summary>
-    /// A resolver result may be abstracted only when every use is a null test or one of the
-    /// two exact pointer-sized fields of VirtualInvokeData. The pointer must not escape.
-    /// </summary>
-    private bool VirtualInvokeDataResultShape(Node result)
-    {
-        if (result.Type != VT.I64 || !_uses.TryGetValue(result, out List<Node>? uses) || uses.Count == 0)
-            return false;
-        Node? codePointerLoad = null, methodInfoLoad = null;
-        bool RecordFieldLoad(Node load, long offset)
-        {
-            if (load.Type != VT.I64) return false;
-            if (offset == 0 && codePointerLoad == null) { codePointerLoad = load; return true; }
-            if (offset == _ptr && methodInfoLoad == null) { methodInfoLoad = load; return true; }
-            return false;
-        }
-        foreach (Node user in uses)
-        {
-            if ((user.Op is Op.CmpEq or Op.CmpNe) && user.In.Length == 2 &&
-                (ReferenceEquals(user.In[0], result) && user.In[1].IsConstValue(0) ||
-                 ReferenceEquals(user.In[1], result) && user.In[0].IsConstValue(0)))
-                continue;
-
-            if (user.Op == Op.Load)
-            {
-                AddressParts address = Decompose(user.In[0]);
-                if (!ReferenceEquals(address.Base, result) || address.Index != null || address.Scale != 0 ||
-                    !RecordFieldLoad(user, address.Offset)) return false;
-                continue;
-            }
-
-            // A field offset may be represented by a separate pointer Add before its Load.
-            if (user.Op == Op.Add)
-            {
-                AddressParts address = Decompose(user);
-                if (!ReferenceEquals(address.Base, result) || address.Index != null || address.Scale != 0 ||
-                    (address.Offset != 0 && address.Offset != _ptr) ||
-                    !_uses.TryGetValue(user, out List<Node>? addressUses) || addressUses.Count != 1 ||
-                    addressUses[0].Op != Op.Load || !ReferenceEquals(addressUses[0].In[0], user) ||
-                    !RecordFieldLoad(addressUses[0], address.Offset))
-                    return false;
-                continue;
-            }
-            return false;
-        }
-
-        // The pair must feed one indirect call directly: no pointer escapes, no swapped
-        // MethodInfo, and no unrelated use of the returned data.
-        return codePointerLoad != null && methodInfoLoad != null &&
-            _uses.TryGetValue(codePointerLoad, out List<Node>? codeUses) && codeUses.Count == 1 &&
-            codeUses[0].Op == Op.Call && codeUses[0].Aux is CallInfo { Indirect: true } &&
-            codeUses[0].In.Length != 0 && ReferenceEquals(codeUses[0].In[0], codePointerLoad) &&
-            ReferenceEquals(IntAt(codeUses[0], 1), methodInfoLoad) &&
-            _uses.TryGetValue(methodInfoLoad, out List<Node>? infoUses) && infoUses.Count == 1 &&
-            ReferenceEquals(infoUses[0], codeUses[0]);
-    }
-
     // ---- frame object types ------------------------------------------------------------------------------------
 
     private bool IsFrameAddress(Node n, out int offset)
@@ -2369,19 +2312,6 @@ public sealed partial class HirBuilder
             BuildCall(call, code.Method, code.Inst?.ClassArguments ?? [], code.Inst?.MethodArguments ?? [], isVirtual: false, tail, null, skipFirst: false);
             return;
         }
-        if (target is SVirtualInvokeCode virtualCode)
-        {
-            SVirtualInvokeData data = virtualCode.Data;
-            MethodInst? inst = data.Method.Inst;
-            if (inst != null && ReferenceEquals(IntAt(call, 0), data.Receiver) &&
-                IntAt(call, 1) is { } methodInfo && ReferenceEquals(Eval(methodInfo), data.Method))
-            {
-                BuildCall(call, data.Method.Method, inst.ClassArguments, inst.MethodArguments,
-                    isVirtual: true, tail, null, skipFirst: false, receiverOverride: data.Receiver);
-                return;
-            }
-            Problem("VirtualInvokeData method pointer lost its receiver or MethodInfo identity");
-        }
         if (target is SPInvoke pinvoke)
         {
             if (TryBuildPInvokeCall(call, pinvoke.Method, tail)) return;
@@ -3223,44 +3153,6 @@ public sealed partial class HirBuilder
                 Sem entry = RgctxValue(context, (int)a1.UImm);
                 if (entry is SJunk) break;
                 if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? held)) _sem[held] = entry;
-                return;
-            }
-            case HelperKind.VirtualInvokeDataResolver:
-            {
-                if (tail || a0 == null || a1 == null || a2 == null || !a2.IsConst ||
-                    a2.UImm > ushort.MaxValue || Eval(a1) is not SMethod { Inst: { } inst } named)
-                    break;
-                MethodDef method = named.Method;
-                int slot = (int)a2.UImm;
-                if (!ReferenceEquals(inst.Method, method) || method.IsStatic || !method.IsVirtual ||
-                    !method.HasSlot || method.DeclaringType.IsInterface || method.Slot != slot ||
-                    (method.GenericParameters.Length == 0 && method.DeclaringType.GenericParameters.Length == 0) ||
-                    method.GenericParameters.Length != inst.MethodArguments.Length ||
-                    method.DeclaringType.GenericParameters.Length != inst.ClassArguments.Length ||
-                    inst.ClassArguments.Any(Open) || inst.MethodArguments.Any(Open))
-                    break;
-                HExpr receiver = Value(a0);
-                TypeSig? receiverType = receiver.Type;
-                if (_castTypes.TryGetValue(a0, out List<TypeSig>? receiverCasts) && receiverCasts.Count == 1)
-                    receiverType = receiverCasts[0];
-                if (receiverType == null || !IsReference(receiverType) || FindVirtual(receiverType, slot) == null)
-                    break;
-                if (method.DeclaringType.GenericParameters.Length != 0)
-                {
-                    TypeSig[]? receiverClassArgs = DeclaringArguments(receiverType, method.DeclaringType);
-                    if (receiverClassArgs == null ||
-                        !receiverClassArgs.Select(t => t.Key).SequenceEqual(inst.ClassArguments.Select(t => t.Key)))
-                        break;
-                }
-                if (!Projections(call).TryGetValue(CallResult.IntReturn, out Node? result)) break;
-
-                var resolved = new SVirtualInvokeData(named, a0, slot);
-                _sem[result] = resolved;
-                if (!VirtualInvokeDataResultShape(result))
-                {
-                    _sem.Remove(result);
-                    break;
-                }
                 return;
             }
             case HelperKind.GenericVirtualInvoker:

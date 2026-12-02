@@ -119,41 +119,6 @@ image.FunctionTable.Add(new FunctionRange(0x1100, 0x1130, 0));
 Check(new Arm64RuntimeDispatchShapes.CompleteBodies(image, [0x1100UL], _ => false).Read(0x1100).Length == 0,
     "conflicting whole-function bounds rejected"); negative++;
 
-// The public object_get_virtual_method API independently anchors the resolver's return
-// contract: it dereferences VirtualInvokeData.MethodInfo immediately after the helper call.
-var virtualContract = Arm64VirtualInvokeDataShapes.FromExports(0x1F02D70, Body, _ => false);
-Check(virtualContract is
-    { Resolver: 0x1F4D06C, PublicWrapper: 0x1EF5260, MissingMethodPath: 0x1F4D0F0, ExceptionReporter: 0x1FD2788 },
-    "public object_get_virtual_method export anchors non-null VirtualInvokeData and no-return failure path");
-positive++;
-
-foreach (ulong address in new ulong[] { 0x1F02D70, 0x1EF5260, 0x1F4D06C, 0x1F4D0F0, 0x1FD2788 })
-{
-    A64Instruction[] source = Body(address);
-    for (int i = 0; i < source.Length; i++)
-    {
-        A64Instruction[] mutant = (A64Instruction[])source.Clone();
-        mutant[i] = A64Decoder.Decode(0, mutant[i].Address);
-        bodies[address] = mutant;
-        Check(Arm64VirtualInvokeDataShapes.FromExports(0x1F02D70, Body, _ => false) == null,
-            $"VirtualInvokeData export/helper/fallback instruction mutation {address:X}:{i}");
-        negative++;
-    }
-    bodies[address] = source;
-}
-Check(Arm64VirtualInvokeDataShapes.FromExports(0, Body, _ => false) == null,
-    "missing public object_get_virtual_method anchor rejected");
-negative++;
-Check(Arm64VirtualInvokeDataShapes.FromExports(0x1F02D70, Body, a => a == 0x1F4D06C) == null,
-    "managed address cannot be admitted as native resolver");
-negative++;
-A64Instruction[] resolverBody = Body(0x1F4D06C);
-bodies[0x1F4D06C] = resolverBody[..^1];
-Check(Arm64VirtualInvokeDataShapes.FromExports(0x1F02D70, Body, _ => false) == null,
-    "truncated resolver FDE rejected");
-negative++;
-bodies[0x1F4D06C] = resolverBody;
-
 var result = new { pass = true, positive, negative };
 File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "result.json"), JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"ARM64_RUNTIME_DISPATCH_SHAPE_PASS positive={positive} negative={negative}");

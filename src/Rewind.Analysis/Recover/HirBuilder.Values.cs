@@ -996,8 +996,6 @@ public sealed partial class HirBuilder
     private sealed record PObjKlass(Node Object) : Place;
     private sealed record PStatics(TypeSig Type) : Place;
     private sealed record PVTable(Node Object, int Slot, bool MethodInfo) : Place;
-    private sealed record PVirtualInvokeCode(SVirtualInvokeData Data) : Place;
-    private sealed record PVirtualInvokeMethodInfo(SVirtualInvokeData Data) : Place;
     private sealed record PInternal(string What) : Place;
     /// <summary>The class pointer kept in a method's runtime record.</summary>
     private sealed record PKlassOf(TypeSig Type) : Place;
@@ -1813,10 +1811,6 @@ public sealed partial class HirBuilder
                 if (a.Index == null && a.Offset == _p.Klass.RgctxData && k.Type is GenericInstSig { Definition: { } generic } instance)
                     return new PRgctx(new SRgctx(_m.RgctxOf(generic.Assembly.ImageName, generic.Token), instance.Arguments, []));
                 return new PInternal("class data");
-            case SVirtualInvokeData data when a.Index == null && a.Scale == 0:
-                if (a.Offset == 0) return new PVirtualInvokeCode(data);
-                if (a.Offset == _ptr) return new PVirtualInvokeMethodInfo(data);
-                return new PInternal("VirtualInvokeData");
             case SMethod method when a.Index == null:
             {
                 // A method's runtime record: its code (methodPointer, and from metadata 29 virtualMethodPointer, which
@@ -2323,10 +2317,6 @@ public sealed partial class HirBuilder
                 return new SStatics(st.Type);
             case PVTable vt:
                 return new SVTable(vt.Object, vt.Slot, vt.MethodInfo);
-            case PVirtualInvokeCode code:
-                return new SVirtualInvokeCode(code.Data);
-            case PVirtualInvokeMethodInfo methodInfo:
-                return methodInfo.Data.Method;
             case PInternal:
                 return SJunk.Instance;
             case PKlassOf of:
@@ -2711,7 +2701,7 @@ public sealed partial class HirBuilder
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
                     return new SUnboxed(u.Object);
-                case PArrayLength or PObjKlass or PInternal or PVTable or PVirtualInvokeCode or PVirtualInvokeMethodInfo or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
+                case PArrayLength or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
                     return SJunk.Instance;
             }
             if (a.BaseSem is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } }) return BinarySem(n);

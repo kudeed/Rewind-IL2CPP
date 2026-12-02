@@ -52,8 +52,6 @@ public enum HelperKind
     VirtualInvoker,          // Virtual{Func,Action}InvokerN::Invoke(slot, obj, args...)
     GenericVirtualInvoker,   // GenericVirtual...::Invoke(method, obj, args...)
     GenericInterfaceInvoker,
-    /// <summary>il2cpp_object_get_virtual_method's generic VirtualInvokeData resolver: (object, MethodInfo, slot) -> {methodPointer, MethodInfo}*.</summary>
-    VirtualInvokeDataResolver,
     ConstrainedInvoker,
     InterfaceInvokeDataSlow, // ClassInlines::GetInterfaceInvokeDataFromVTableSlowPath(obj, klass, slot)
     GetGenericVirtualMethod, // il2cpp_codegen_get_generic_virtual_method_internal(def, inflated)

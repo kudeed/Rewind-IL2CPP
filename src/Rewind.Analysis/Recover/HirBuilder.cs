@@ -1261,7 +1261,7 @@ public sealed partial class HirBuilder
     private static bool IsPointerLike(Sem s) => s switch
     {
         SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
-        SMethod or SRgctx or SRuntimeBuffer or SVirtualInvokeData => true,
+        SMethod or SRgctx or SRuntimeBuffer => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
     };
@@ -1370,20 +1370,6 @@ public sealed partial class HirBuilder
             case SFrame f when _fakeBoxes.TryGetValue(f.Offset, out TypeSig? boxed):
                 // A value given an object header on the stack so that it can be passed as an object: a box.
                 return new HTypeExpr(HTypeOp.Box, boxed, new HLocal(FrameVar(f.Offset + _header, boxed)) { Type = boxed }) { Type = _object };
-            case SVirtualInvokeData:
-                // The export-anchored resolver returns a valid entry or takes its no-return
-                // missing-method path. This pointer is used only for the original null guard
-                // and the two typed VirtualInvokeData field loads (proved at the callsite).
-                return new HConst(1, _nint);
-            case SVirtualInvokeCode code:
-                return new HMethodPointer
-                {
-                    Method = code.Data.Method.Method,
-                    DeclaringType = code.Data.Method.Inst is { ClassArguments.Length: > 0 } inst
-                        ? _m.Sigs.GenericInst(code.Data.Method.Method.DeclaringType, inst.ClassArguments) : null,
-                    MethodArguments = code.Data.Method.Inst?.MethodArguments ?? [],
-                    Type = _nint,
-                };
             case SVTable entry when VirtualPointer(entry) is { } virtualPointer:
                 return virtualPointer;
             case SLostRegister:
