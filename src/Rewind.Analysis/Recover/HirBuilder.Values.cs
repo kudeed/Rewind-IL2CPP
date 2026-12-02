@@ -1630,6 +1630,7 @@ public sealed partial class HirBuilder
 
     private HExpr? ScaledIndex(Node index, long scale, long elementSize)
     {
+        if (index.Dead || scale <= 0 || elementSize <= 0) return null;
         if(Environment.GetEnvironmentVariable("REWIND_NO_PACKED_SIGNED_INDEX")==null&&
            _m.Image.Arch==Rewind.Binary.CpuArch.Arm64&&TryPackedSignedIndex(index,scale,elementSize,out var packed,out int delta))
         {
@@ -1641,21 +1642,36 @@ public sealed partial class HirBuilder
             }
         }
 
-        HExpr Times(HExpr e, long k) => k == 1 ? e : new HBinary(HBinaryOp.Mul, e, new HConst((int)k, _int)) { Type = _int };
-        if (scale > elementSize && scale % elementSize == 0)
-            return Times(IntValue(StripExtension(index)), scale / elementSize);
-        if (scale < elementSize && Multiple(StripExtension(index)) is ({ } x, var factor) && factor > 0 && factor * scale % elementSize == 0)
-            return Times(IntValue(StripExtension(x)), factor * scale / elementSize);
-        // An index the compiler keeps already multiplied (a loop counter stepping by 3 for 12-byte elements,
-        // an offset stepping by the element size): always a multiple of what it is missing, so the element
-        // index is that exact quotient.
-        if (scale > 0 && scale < elementSize && !NoProvenMultiples)
+        HExpr Times(HExpr value, long factor) => factor == 1 ? value :
+            new HBinary(HBinaryOp.Mul, value, new HConst(factor, _long)) { Type = value.Type };
+        if (scale >= elementSize && scale % elementSize == 0)
+            return Times(WideIndexValue(index), scale / elementSize);
+        // Read the original SSA value, including a captured multiplication or widening. Cancelling its
+        // factors by going back to an operand can reread memory and can also ignore native overflow.
+        if (scale < elementSize && !NoProvenMultiples)
         {
-            long g = Gcd(scale, elementSize), missing = elementSize / g;
-            if (missing > 1 && missing < 1 << 20 && AlwaysMultiple(index, missing, [], 0))
+            long shared = Gcd(scale, elementSize), missing = elementSize / shared;
+            if (missing is > 1 and < (1 << 20))
             {
-                var quotient = new HBinary(HBinaryOp.Div, IntValue(StripExtension(index)), new HConst((int)missing, _int)) { Type = _int };
-                return Times(quotient, scale / g);
+                HExpr numerator = WideIndexValue(index);
+                bool unsigned = IsUnsigned(numerator.Type);
+                bool multiple = AlwaysMultiple(index, missing, unsigned, [], 0);
+                if (!multiple && unsigned && index.Type == VT.I64 &&
+                    AlwaysMultiple(index, missing, false, [], 0))
+                {
+                    // A full-width native offset can have an exact signed quotient even when
+                    // its managed storage was inferred as unsigned. Reinterpret the same saved
+                    // 64 bits; never apply this to a zero-extended narrower native value.
+                    numerator = new HConv(HConvKind.I8, numerator) { Type = _long };
+                    unsigned = false;
+                    multiple = true;
+                }
+                if (multiple)
+                {
+                    var quotient = new HBinary(unsigned ? HBinaryOp.DivUn : HBinaryOp.Div,
+                        numerator, new HConst(missing, _long)) { Type = numerator.Type };
+                    return Times(quotient, scale / shared);
+                }
             }
         }
         return null;
@@ -1711,46 +1727,6 @@ public sealed partial class HirBuilder
             offset -= slot.Offset;
         }
         return null;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="n"/> is a multiple of <paramref name="k"/> however it is reached: constants,
-    /// products and shifts with a multiple, sums and differences of multiples, and selects and phis of them (a
-    /// phi met again on its own cycle is taken to be one; every way into the cycle must then show it).
-    /// </summary>
-    private static bool AlwaysMultiple(Node n, long k, HashSet<Node> assumed, int depth)
-    {
-        if (depth > 24) return false;
-        if (n.IsConst) return IrBuilder.SImm(n) % k == 0;
-        if (Multiple(n) is ({ } of, var factor) && factor != 0 && (factor % k == 0 || AlwaysMultiple(of, k / Gcd(k, factor), assumed, depth + 1)))
-            return true;
-        switch (n.Op)
-        {
-            case Op.ZExt or Op.SExt or Op.Neg:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1);
-            case Op.Add or Op.Sub:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1) && AlwaysMultiple(n.In[1], k, assumed, depth + 1);
-            case Op.Mul:
-                return AlwaysMultiple(n.In[0], k, assumed, depth + 1) || AlwaysMultiple(n.In[1], k, assumed, depth + 1);
-            case Op.Select:
-                return AlwaysMultiple(n.In[1], k, assumed, depth + 1) && AlwaysMultiple(n.In[2], k, assumed, depth + 1);
-            case Op.Phi:
-            {
-                if (assumed.Contains(n)) return true;
-                // (What is shown while this phi is assumed rests on it: if it fails, so does all of that.)
-                var before = new HashSet<Node>(assumed);
-                assumed.Add(n);
-                foreach (Node input in n.In)
-                    if (!AlwaysMultiple(input, k, assumed, depth + 1))
-                    {
-                        assumed.IntersectWith(before);
-                        return false;
-                    }
-                return true;
-            }
-            default:
-                return false;
-        }
     }
 
     /// <summary>

@@ -43,8 +43,15 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 - PAP `5df6b41`: integrate scalar-width pointer accesses through larger structures after main's exact scalar-field recognizer. Preserve native byte arithmetic and negative/large displacements; select a field only through main's unique-field, accessibility, readonly and protected-receiver checks.
 - Cross-field, padding and element-boundary accesses over proved unmanaged layouts remain one unaligned scalar dereference of the original width. Managed-reference overlap, unknown layouts, inaccessible/byref-like types and malformed address plans remain explicit unknown places. No whole-structure read/write is invented for a scalar access.
-- Reuse the recursive storage-layout proof introduced with aggregate field writers. Keep non-element index strides as exact scalar accesses; PAP's additional wrapping-aware divisibility/index-range analysis is still outstanding, rather than using main's older arithmetic proof to justify a field projection.
+- Reuse the recursive storage-layout proof introduced with aggregate field writers. Keep non-element index strides as exact scalar accesses; the subsequent index-arithmetic batch supplies wrapping-aware proofs, while extending field projection to non-element strides remains outstanding.
 - Add `pointer-parts` CI cases for exact fields, negative and greater-than-32-bit offsets, cross-field widths, non-element strides, single index evaluation and managed-reference overlap rejection. Static checks only; .NET execution remains pending CI.
+
+## Native index arithmetic integration candidate
+
+- PAP `5df6b41`: integrate wrapping-aware divisibility, bounded native ranges, affine/shift coefficient proofs and guarded loop-counter ranges. Replace the old cancellation of multiplication operands with a quotient of the original saved SSA value, retaining width and signedness. Preserve main's dedicated packed signed-index idiom.
+- Add a bounded graph grounding check before coinductive proofs: empty, dead, malformed and seedless cycles cannot justify a quotient; an outer seed does not validate an independent ungrounded cycle. Non-phi arithmetic requires all dependencies to be grounded.
+- Add `index-arithmetic` CI cases for wrapping, signed/zero widening, truncation, exact shifts, affine expressions, grounded cycles, saved-value identity and live loop CFG boundaries. Pointer field projections still require the existing stride condition; address-domain multiplication alignment needs a separate proof.
+- Static diff and reference checks only for this batch; execution remains delegated to CI.
 
 ## Integrated candidate
 

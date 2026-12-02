@@ -431,6 +431,90 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void IndexArithmetic()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        bool Multiple(Node node, long divisor, bool unsigned = false) =>
+            (bool)Invoke(scene.Builder, "AlwaysMultiple", node, divisor, unsigned,
+                new HashSet<(Node Node, long Divisor, bool Unsigned)>(), 0)!;
+        Node Unary(Op op, VT type, Node input) => scene.Node(scene.Entry, op, type, input);
+        Node Binary(Op op, Node left, Node right) => scene.Node(scene.Entry, op, left.Type, left, right);
+        Node x32 = scene.Node(null, Op.Param, VT.I32);
+        Node x64 = scene.Node(null, Op.Param, VT.I64);
+        Node wrapped = Binary(Op.Mul, x32, scene.Constant(12, VT.I32));
+        Check(!Multiple(wrapped, 3), "A wrapped 32-bit multiple of twelve need not remain divisible by three");
+        Check(Multiple(wrapped, 4), "Power-of-two divisibility survives native wrapping");
+        Node wide = Unary(Op.ZExt, VT.I64, x32);
+        Node product = Binary(Op.Mul, wide, scene.Constant(12));
+        Check(Multiple(product, 12), "A zero-extended 32-bit product fits the signed 64-bit domain");
+        Check(!Multiple(Binary(Op.Mul, x64, scene.Constant(12)), 12),
+            "An unbounded 64-bit product cannot cancel a nonbinary factor");
+        Check(!Multiple(Unary(Op.Trunc, VT.I32, product), 3), "Truncation reintroduces native wrapping");
+        Check(Multiple(Unary(Op.SExt, VT.I64, scene.Constant(-3, VT.I32)), 3), "Signed widening retains negative divisibility");
+        Check(!Multiple(Unary(Op.ZExt, VT.I64, scene.Constant(-3, VT.I32)), 3), "Zero widening retains unsigned bits");
+        Check(!Multiple(Unary(Op.SExt, VT.I64, scene.Constant(-3, VT.I32)), 3, true),
+            "Unsigned interpretation must account for the full-width modulus");
+        Node shifted = Binary(Op.ShrU, product, scene.Constant(2));
+        Check(Multiple(shifted, 3, true), "Exact shift division requires all discarded low bits to be zero");
+        Check(!Multiple(Binary(Op.ShrU, Binary(Op.Add, product, scene.Constant(4)), scene.Constant(3)), 3, true),
+            "A shift with unproved discarded bits cannot establish a quotient");
+        Node affine = Binary(Op.Add, wide, Binary(Op.Mul, wide, scene.Constant(2)));
+        Check(Multiple(affine, 3), "Exact affine coefficients can combine the same bounded SSA value");
+        Check(!Multiple(Binary(Op.Add, x64, Binary(Op.Mul, x64, scene.Constant(2))), 3),
+            "Affine combination cannot erase intermediate wrapping");
+        Node empty = scene.Phi();
+        Check(!Multiple(empty, 4), "An empty phi supplies no proof");
+        Node self = scene.Phi(); self.In = [self];
+        Check(!Multiple(self, 4), "An ungrounded self-cycle supplies no proof");
+        Node cycle = scene.Phi(); cycle.In = [Binary(Op.Add, cycle, scene.Constant(4))];
+        Check(!Multiple(cycle, 4), "A constant increment is not an initial seed");
+        Node outer = scene.Phi(scene.Constant(4), cycle);
+        Check(!Multiple(outer, 4), "An outer seed cannot ground an independent inner cycle");
+        Node seeded = scene.Phi(); seeded.In = [scene.Constant(0), Binary(Op.Add, seeded, scene.Constant(4))];
+        Check(Multiple(seeded, 4), "A genuinely seeded induction retains modulo-four divisibility");
+        seeded.In[0] = scene.Constant(1);
+        Check(!Multiple(seeded, 4), "Every initial value must satisfy the invariant");
+        product.Dead = true;
+        Check(!Multiple(product, 4), "Dead arithmetic cannot supply an index proof"); product.Dead = false;
+        Node malformed = scene.Node(scene.Entry, Op.ZExt, VT.I64);
+        Check(!Multiple(malformed, 4), "Malformed extension arity is rejected before traversal");
+
+        var saved = scene.Hir.NewLocal(f.P(Il2CppTypeEnum.I8), "savedIndex");
+        ((IDictionary)Get(scene.Builder, "_sem"))[product] = Sem("SVal", new HLocal(saved) { Type = saved.Type });
+        HExpr? quotient = (HExpr?)Invoke(scene.Builder, "ScaledIndex", product, 1L, 12L);
+        Check(quotient is HBinary { Op: HBinaryOp.Div, Left: HConv { Operand: HLocal local },
+                Right: HConst { Value: long divisor } } && ReferenceEquals(local.Variable, saved) && divisor == 12,
+            "Scaled indexing divides the original saved result without rereading its operands");
+        Check(Invoke(scene.Builder, "ScaledIndex", product, 0L, 12L) == null,
+            "A nonpositive scale is explicitly rejected");
+
+        // Prove a native loop counter through its real predecessor/successor graph.
+        var loop = new Scene(new Fixture());
+        foreach (Block block in loop.Function.Blocks) { block.Preds.Clear(); block.Succs.Clear(); }
+        Scene.Edge(loop.Entry, loop.Left); Scene.Edge(loop.Left, loop.Right);
+        Scene.Edge(loop.Left, loop.Join); Scene.Edge(loop.Right, loop.Left);
+        loop.Node(loop.Entry, Op.Jump, VT.None);
+        Node phi = loop.Node(loop.Left, Op.Phi, VT.I64);
+        Node condition = loop.Node(loop.Left, Op.CmpLtU, VT.I1, phi, loop.Constant(100));
+        loop.Node(loop.Left, Op.Branch, VT.None, condition);
+        Node next = loop.Node(loop.Right, Op.Add, VT.I64, phi, loop.Constant(1));
+        loop.Node(loop.Right, Op.Jump, VT.None);
+        loop.Node(loop.Join, Op.Return, VT.None);
+        phi.In = [loop.Constant(0), next];
+        Set(loop.Builder, "_cfg", new Cfg(loop.Function));
+        Node offset = loop.Node(null, Op.Mul, VT.I64, phi, loop.Constant(12));
+        bool LoopMultiple() => (bool)Invoke(loop.Builder, "AlwaysMultiple", offset, 12L, false,
+            new HashSet<(Node Node, long Divisor, bool Unsigned)>(), 0)!;
+        Check(LoopMultiple(), "A complete guarded induction bounds the original counter before multiplication");
+        condition.Dead = true;
+        Check(!LoopMultiple(), "A dead loop comparison cannot establish the counter range"); condition.Dead = false;
+        loop.Right.Preds.Clear();
+        Check(!LoopMultiple(), "Missing reverse CFG edges invalidate the loop proof");
+        loop.Right.Preds.Add(loop.Left);
+        phi.In[0] = loop.Constant(long.MaxValue);
+        Check(!LoopMultiple(), "The first counter visit is included in the range proof");
+    }
+
     private static void PointerParts()
     {
         var f = new Fixture(); var scene = new Scene(f);
@@ -793,9 +877,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
