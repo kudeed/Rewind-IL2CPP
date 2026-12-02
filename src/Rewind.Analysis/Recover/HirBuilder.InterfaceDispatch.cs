@@ -50,7 +50,7 @@ public sealed partial class HirBuilder
             if (!SameDispatchAbi(abi, implemented)) return false;
         }
         if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
-            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair) ||
+            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair or ReturnKind.Float or ReturnKind.Double) ||
             abi.This is not { Position: 0, Pass: PassKind.Integer, Count: 1 } ||
             abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return false;
         AbiParam descriptor = abi.Params.Single(p => p.Role == ParamRole.MethodInfo);
@@ -59,7 +59,7 @@ public sealed partial class HirBuilder
             !RetainedInterfaceSearchProof.MethodInfo(info, search.Entry) ||
             !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
-            !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(call, abi) ||
+            !DispatchReturnLanes(call, abi) || !DispatchReturnLayout(call, abi) ||
             !ExactRetainedInterfaceContext(binding, info) ||
             call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
@@ -245,7 +245,7 @@ public sealed partial class HirBuilder
         return SameDispatchType(actual, expected);
     }
 
-    private bool DispatchReturnLanes(Node call, ReturnKind kind)
+    private bool DispatchReturnLanes(Node call, MethodAbi abi)
     {
         Node[] used = _uses.TryGetValue(call, out List<Node>? users)
             ? users.Where(n => n.Op == Op.Proj && IsUsed(n)).Distinct().ToArray() : [];
@@ -253,6 +253,9 @@ public sealed partial class HirBuilder
         // FinishCall/FinishRegisterStruct bind only the contiguous projection window.
         // A used lane elsewhere in valid SSA must not be accepted and then become SJunk.
         Dictionary<int, Node> captured = Projections(call);
+        if (abi.Return is ReturnKind.Float or ReturnKind.Double)
+            return ScalarFloatingInterfaceReturn.Proves(_fn, call, abi, used, captured);
+        ReturnKind kind = abi.Return;
         foreach (Node projection in used)
         {
             long lane = projection.Imm;

@@ -21,12 +21,14 @@ internal static class Program
         if (args is ["--speculative-stack-only"]) { SpeculativeStackCaptureCases.Run(); return; }
         if (args is ["--declared-interface-only"]) { DeclaredInterfaceReceiverCases.Run(); return; }
         if (args is ["--closed-interface-only"]) { ClosedInterfaceCases.Run(); return; }
+        if (args is ["--scalar-fp-return-only"]) { ScalarFloatingReturnCases.Run(); return; }
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
         if (args is ["--runtime-constrained-only"]) { RuntimeConstrainedCallCases.Run(); return; }
         ConstrainedRgctxCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();
         ArrayGetterReceiverCases.Run();
+        ScalarFloatingReturnCases.Run();
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();
         HMethod pairBody = Accepted(pair, "pair"); positive++;

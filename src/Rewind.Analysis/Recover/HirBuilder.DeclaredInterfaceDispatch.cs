@@ -73,7 +73,8 @@ public sealed partial class HirBuilder
         if (!contract.Known || contract.UsesFullySharedRuntime || contract.UsesFullySharedReturnBuffer ||
             contract.ReturnBuffer != null || contract.This is not
                 { Position: 0, Pass: PassKind.Integer, Count: 1, Size: 8 } ||
-            contract.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair))
+            contract.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair or ReturnKind.Float or ReturnKind.Double) ||
+            contract.Return is (ReturnKind.Float or ReturnKind.Double) && !ScalarFloatingInterfaceReturn.SupportedAbi(contract))
             return false;
         method = selected.Method;
         abi = contract;
