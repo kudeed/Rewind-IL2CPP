@@ -1,8 +1,33 @@
 # Branch integration status
 
-Status: partial integration. The integrated baseline at `c167cd6` passes recovery CI; remaining branch content is still outstanding.
+Status: partial integration. The latest verified code baseline is `23103c7`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
+
+## Latest verified code and remaining scope
+
+Recovery run [46947826703](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46947826703),
+exact commit `23103c7a191bece794442c7c356f2b3dd490d944`, completed successfully.
+The log confirms zero compiler warnings, all configured recovery suites, the runtime
+factory test, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+CLR checks. Later integration batches below describe the code added since the older
+baseline; this run verifies their configured regressions together.
+
+A fresh fetch and source-tree comparison enumerated **58 non-main origin heads**
+and **376 distinct branch source paths absent under the same filename in main**.
+These figures correct the earlier 57-branch count. They are not a count of missing
+features: some paths contain logic already adapted into other main files, while
+existing but different files can still contain unported changes. The inventory
+records all branch heads and distinguishes identical, different, absent and removed
+source paths. It must be combined with the adaptation notes and semantic review;
+it cannot certify completion by itself. Test, packaging and documentation changes
+remain within the original integration scope and are not counted by this source-only
+inventory.
+
+The largest outstanding source families remain PAP's generic/runtime and native
+exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
+pipeline changes. Existing main fixes and validated cross-file adaptations must be
+preserved when reconciling them. No branch has been directly merged.
 
 ## Verified integration baseline
 
@@ -13,7 +38,7 @@ Recovery run [46933806807](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/
 - ARM64 lane CPU-oracle comparison and 15,264 full-state SIMD cases, including reserved conversion refusal checks.
 - Eleven struct-rvalue owner cases, 48 CLR comparisons, untyped-address rejection before evaluation and the original invalid-IL negative control.
 
-Earlier “pending CI” notes below describe the status when each batch was imported. This run supersedes them only for the checks actually listed in the workflow at this commit. It does not establish full game-corpus equivalence, validate deferred branch features or complete the 57-branch integration. Subsequent code changes require fresh CI evidence.
+Earlier “pending CI” notes below describe the status when each batch was imported. This run supersedes them only for the checks actually listed in the workflow at this commit. It does not establish full game-corpus equivalence, validate deferred branch features or complete the branch integration. Subsequent code changes require fresh CI evidence.
 
 ## CI feedback: metadata emission and runtime field indexing
 
