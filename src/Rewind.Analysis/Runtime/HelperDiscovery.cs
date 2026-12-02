@@ -125,6 +125,8 @@ public static class HelperDiscovery
         if (managedIsInst != 0) lines.Add($"complete ARM64 IsInst contracts at {managedIsInst} addresses; caller target/source proof required");
         int interfaceEntries = Arm64InterfaceInvokeDataShape.Add(model, context, helpers);
         if (interfaceEntries != 0) lines.Add($"complete ARM64 API-anchored interface entries at {interfaceEntries} addresses; effectful caller proof required");
+        int aliases = Arm64CompleteHelperAliases.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts);
+        if (aliases != 0) lines.Add($"complete ARM64 argument-preserving branch aliases at {aliases} addresses");
         return lines;
     }
 }

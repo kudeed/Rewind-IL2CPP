@@ -56,6 +56,18 @@ void InstructionMutants(ulong at, Func<A64Instruction[], bool> matches)
     Check(!matches(original.Append(A64Decoder.Decode(0xD65F03C0, original[^1].NextAddress)).ToArray()), "neighbor instruction rejected");
 }
 InstructionMutants(0x1F02D74, ins => Arm64ExportHelperShapes.ObjectNewTarget(ins, Import) != null);
+using (var hardened = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "hardened-bodies.json"))))
+{
+    var f = hardened.RootElement.GetProperty("functions")[0];
+    byte[] bytes = Convert.FromHexString(f.GetProperty("bytes").GetString()!);
+    Check(bytes.Length == f.GetProperty("length").GetInt32() &&
+        Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() == f.GetProperty("sha256").GetString(), "hardened native body hash");
+    ulong at = f.GetProperty("address").GetUInt64();
+    bodies[at] = Enumerable.Range(0, bytes.Length / 4).Select(i => A64Decoder.Decode(BitConverter.ToUInt32(bytes, i * 4), at + (ulong)i * 4)).ToArray();
+    var hardImports = hardened.RootElement.GetProperty("imports").EnumerateObject().ToDictionary(p => p.Value.GetUInt64(), p => p.Name);
+    InstructionMutants(at, ins => Arm64ExportHelperShapes.ObjectNewTarget(ins, target => hardImports.GetValueOrDefault(target)) == 0x283DD10);
+}
+
 InstructionMutants(0x1F029C8, ins => Arm64ExportHelperShapes.PublicRaiser(ins) != null);
 InstructionMutants(0x1F05A1C, ins => Arm64ExportHelperShapes.RaisesManagedException(ins, Import));
 InstructionMutants(0x1F05B10, ins => Arm64ExportHelperShapes.IndexFactory(ins, Text));

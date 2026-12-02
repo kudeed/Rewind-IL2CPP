@@ -53,6 +53,14 @@ internal sealed class Arm64CompleteHelperBodies
     internal static bool TailBranch(A64Instruction instruction) =>
         instruction.Op == A64Op.B && (instruction.Word & 0xFC000000U) == 0x14000000U;
 
+    // BTI c is an entry guard, not an argument or return-address transformation.
+    // Do not strip arbitrary A64Op.Nop instructions: PAC and other hints share that opcode.
+    internal static ulong? BranchAlias(A64Instruction[] body)
+    {
+        int offset = body.Length == 2 && body[0].Word == 0xD503245FU ? 1 : 0;
+        return body.Length == offset + 1 && TailBranch(body[offset]) ? body[offset].Target : null;
+    }
+
     internal ulong ResolveBranch(ulong at)
     {
         var seen = new HashSet<ulong>();
@@ -61,8 +69,8 @@ internal sealed class Arm64CompleteHelperBodies
             if (!Sizes.TryGetValue(at, out int size)) return 0;
             A64Instruction[] body = Body(at);
             if (body.Length * 4 != size) return 0;
-            if (body.Length != 1 || !TailBranch(body[0])) return at;
-            at = body[0].Target;
+            if (BranchAlias(body) is not { } target) return at;
+            at = target;
         }
         return 0;
     }

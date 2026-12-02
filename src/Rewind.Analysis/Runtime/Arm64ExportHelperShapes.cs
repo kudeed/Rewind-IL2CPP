@@ -10,28 +10,13 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 internal static class Arm64ExportHelperShapes
 {
-    internal static int Add(NativeImage image, Func<ulong, bool> isManaged, RuntimeHelpers helpers)
+    internal static int Add(NativeImage image, Func<ulong, bool> isManaged, RuntimeHelpers helpers, IEnumerable<ulong>? knownEntries = null)
     {
         if (image.Arch != CpuArch.Arm64) return 0;
-        // Use actual unwind extents, not the next discovered branch/call target as a function end.
-        var ranges = new Dictionary<ulong, ulong>();
-        foreach (FunctionRange f in image.FunctionTable)
-        {
-            if (f.Chained || f.End <= f.Start || isManaged(f.Start)) continue;
-            if (ranges.TryGetValue(f.Start, out ulong end) && end != f.End) ranges[f.Start] = 0;
-            else if (!ranges.ContainsKey(f.Start)) ranges.Add(f.Start, f.End);
-        }
-        A64Instruction[] Body(ulong at)
-        {
-            if (!ranges.TryGetValue(at, out ulong end) || end <= at || end - at > 256 || (end - at) % 4 != 0 ||
-                !image.TrySpan(at, (int)(end - at), out ReadOnlySpan<byte> bytes)) return [];
-            var ins = new A64Instruction[bytes.Length / 4];
-            for (int i = 0; i < ins.Length; i++) ins[i] = A64Decoder.Decode(BitConverter.ToUInt32(bytes[(i * 4)..]), at + (ulong)i * 4);
-            return ins;
-        }
+        var native = new Arm64CompleteHelperBodies(image, isManaged, knownEntries);
+        A64Instruction[] Body(ulong at) => native.Body(at);
         string? Import(ulong at) => image is ElfImage elf ? elf.ImportStubs.GetValueOrDefault(at) : null;
-        var sizes = ranges.Where(p => p.Value > p.Key && p.Value - p.Key <= int.MaxValue && (p.Value - p.Key) % 4 == 0)
-            .ToDictionary(p => p.Key, p => (int)(p.Value - p.Key));
+        var sizes = native.Sizes;
         Dictionary<ulong, HelperInfo> found = Identify(image.Exports, sizes, Body,
             at => ReadOnlyText(image, at), Import);
         int added = 0;
@@ -47,18 +32,17 @@ internal static class Arm64ExportHelperShapes
         Func<ulong, string?> import)
     {
         var found = new Dictionary<ulong, HelperInfo>();
-        // Only an entire single-instruction B is an alias. Cycles, missing extents and argument-changing
+        // Only an entire B or BTI c + B is an alias. Cycles, missing extents and argument-changing
         // wrappers are not aliases, even if their first branch happens to reach an identified helper.
         ulong Resolve(ulong at)
         {
             var seen = new HashSet<ulong>();
             for (int depth = 0; depth < 8 && sizes.TryGetValue(at, out int size) && size >= 4 && size % 4 == 0 && seen.Add(at); depth++)
             {
-                if (size != 4) return at;
                 A64Instruction[] ins = body(at);
-                if (ins.Length != 1) return 0;
-                if (ins[0].Op != A64Op.B) return at;
-                at = ins[0].Target;
+                if (ins.Length * 4 != size) return 0;
+                if (Arm64CompleteHelperBodies.BranchAlias(ins) is not { } target) return at;
+                at = target;
             }
             return 0;
         }
@@ -108,7 +92,7 @@ internal static class Arm64ExportHelperShapes
             {
                 if (found.ContainsKey(at)) continue;
                 A64Instruction[] ins = body(at);
-                if (ins.Length == 1 && ins[0].Op == A64Op.B && found.TryGetValue(ins[0].Target, out HelperInfo? alias))
+                if (ins.Length * 4 == sizes[at] && Arm64CompleteHelperBodies.BranchAlias(ins) is { } onward && found.TryGetValue(onward, out HelperInfo? alias))
                     found[at] = alias with { Name = alias.Name + " (complete branch alias)" };
                 else if (Arm64ExceptionChain.CallOnly(ins) is { } target && found.TryGetValue(target, out HelperInfo? called) &&
                     called is { Kind: HelperKind.ThrowIndexOutOfRange, NoReturn: true, ReturnsValue: false })
@@ -125,7 +109,14 @@ internal static class Arm64ExportHelperShapes
         ins.Length == 8 && Words(ins, (0, 0xF81F0FFE), (2, 0xF84107FE), (3, 0xD65F03C0), (6, 0xAA1F03E0)) &&
         ins[1].Op == A64Op.Bl && ins[4].Op == A64Op.Bl && import(ins[4].Target) == "__cxa_begin_catch" &&
         ins[5].Op == A64Op.Bl && import(ins[5].Target) == "__cxa_end_catch" &&
-        ins[7].Op == A64Op.B && ins[7].Target == ins[2].Address ? ins[1].Target : null;
+        ins[7].Op == A64Op.B && ins[7].Target == ins[2].Address ? ins[1].Target :
+        // Branch-protected build: PACIASP signs the saved LR; AUTIASP authenticates it after
+        // restoration on both the normal and catch paths. This is a complete separate shape.
+        ins.Length == 10 && Words(ins, (0, 0xD503233F), (1, 0xF81F0FFE), (3, 0xF84107FE),
+            (4, 0xD50323BF), (5, 0xD65F03C0), (8, 0xAA1F03E0)) &&
+        ins[2].Op == A64Op.Bl && ins[6].Op == A64Op.Bl && import(ins[6].Target) == "__cxa_begin_catch" &&
+        ins[7].Op == A64Op.Bl && import(ins[7].Target) == "__cxa_end_catch" &&
+        ins[9].Op == A64Op.B && ins[9].Target == ins[3].Address ? ins[2].Target : null;
 
     internal static ulong? PublicRaiser(A64Instruction[] ins) =>
         ins.Length == 3 && Words(ins, (0, 0xF81F0FFE), (1, 0xAA1F03E1)) && ins[2].Op == A64Op.Bl ? ins[2].Target : null;

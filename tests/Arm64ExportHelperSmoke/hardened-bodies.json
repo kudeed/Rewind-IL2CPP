@@ -1,0 +1,15 @@
+{
+  "native_sha256": "ba269a3665c93c67cbbc8fc2c5eac3e2059d4cf48aa0aa5c3dcb219e1eff00e8",
+  "functions": [
+    {
+      "address": 41941456,
+      "length": 40,
+      "bytes": "3f2303d5fe0f1ff8cef80094fe0741f8bf2303d5c0035fd6ce9e3995d19e3995e0031faafaffff17",
+      "sha256": "ab5b1f08ef4f502d9a6293ff8dee20a73ee2540f9f1c57fd02688a075928061f"
+    }
+  ],
+  "imports": {
+    "__cxa_begin_catch": 124155168,
+    "__cxa_end_catch": 124155184
+  }
+}

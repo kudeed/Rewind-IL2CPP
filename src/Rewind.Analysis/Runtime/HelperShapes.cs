@@ -24,7 +24,7 @@ public static class HelperShapes
         {
             if (!NoArm64Thunks && AddArm64Thunks(model, context, helpers) is > 0 and var thunks)
                 found.Add($"{thunks} thunks of support functions");
-            if (Arm64ExportHelperShapes.Add(model.Image, context.IsManaged, helpers) is > 0 and var exported)
+            if (Arm64ExportHelperShapes.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts) is > 0 and var exported)
                 found.Add($"{exported} support functions anchored by complete public API wrappers");
             if (Arm64ArrayAllocationShapes.Add(model.Image, context.IsManaged, helpers, context.FunctionStarts) is > 0 and var arrays)
                 found.Add($"{arrays} array-class allocation helpers with complete public API contracts");

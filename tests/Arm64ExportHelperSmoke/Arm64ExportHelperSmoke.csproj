@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" />
+    <None Update="hardened-bodies.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="native-bodies.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

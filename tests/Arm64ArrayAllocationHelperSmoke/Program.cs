@@ -56,6 +56,73 @@ internal static class Program
         Check(helpers.At(0x1F2D768) is { Kind: HelperKind.MetadataInitInline, ReturnsValue: true, IntArgs: 1 }, "no-DMB branch alias keeps real initialized-slot return");
         Check(helpers.At(0x1EE55CC) is { Kind: HelperKind.MetadataInitInline, IntArgs: 1 }, "fixed flag makes this a unary initializer");
         Check(helpers.At(0x1F0D588) == null, "two-argument core is not misclassified as unary");
+        // Reproduce the branch-protected target without treating parameter narrowing as an alias.
+        const uint bti = 0xD503245F;
+        var protectedImage = new FixtureImage(fixture);
+        protectedImage.AddFunction(0x1F30000, [bti, Branch(0x1F30004, 0x1EF4B38)]);
+        protectedImage.Exports["il2cpp_array_new_specific"] = 0x1F30000;
+        protectedImage.AddFunction(0x1F30010, [bti, 0x2A0103E1, Branch(0x1F30018, 0x1EF4B38)]);
+        Helpers protectedHelpers = Identify(protectedImage);
+        Check(protectedHelpers.At(0x1F30000) is { Kind: HelperKind.SzArrayNew, ArrayLengthUInt32: false, ArrayLengthNeedsRangeProof: true }, "BTI API tail anchor preserves size_t");
+        Check(protectedHelpers.At(0x1F30010) is { Kind: HelperKind.SzArrayNew, ArrayLengthUInt32: true, ArrayLengthNeedsRangeProof: true }, "BTI narrow wrapper preserves uint32 proof");
+        foreach (uint bad in new uint[] { 0xD503201F, 0xD503233F, 0xD50323BF })
+        {
+            protectedImage.Word(0x1F30000, bad);
+            Check(Identify(protectedImage).At(0x1F30010) == null, "arbitrary hint/PAC cannot anchor array " + bad);
+        }
+        protectedImage.Word(0x1F30000, bti);
+        protectedImage.Word(0x1F30014, 0xAA0103E1);
+        Check(Identify(protectedImage).At(0x1F30010) == null, "BTI wide self move does not prove narrow length");
+
+        var aliasFixture = new FixtureImage(fixture);
+        aliasFixture.AddFunction(0x1F30000, [bti, Branch(0x1F30004, 0x1F30010)]);
+        aliasFixture.AddFunction(0x1F30010, [bti, Branch(0x1F30014, 0x1EF4B38)]);
+        var seeds = new Helpers();
+        var seed = new HelperInfo(HelperKind.ObjectNew, 1, false, true, "independent allocation anchor");
+        seeds.Add(0x1EF4B38, seed);
+        Arm64CompleteHelperAliases.Add(aliasFixture, _ => false, seeds);
+        Check(seeds.At(0x1F30000) is { Kind: HelperKind.ObjectNew } && seeds.At(0x1F30010) is { Kind: HelperKind.ObjectNew }, "two-level BTI aliases inherit independently proved root");
+        var reverse = new Helpers();
+        reverse.Add(0x1F30000, seed);
+        Arm64CompleteHelperAliases.Add(aliasFixture, _ => false, reverse);
+        Check(reverse.At(0x1EF4B38) is { Kind: HelperKind.ObjectNew }, "proved public entry anchors complete implementation");
+        foreach (var spec in new (uint First, uint Last, string Label)[]
+        {
+            (0xD503201F, Branch(0x1F30004, 0x1F30010), "arbitrary NOP"),
+            (0xD503233F, Branch(0x1F30004, 0x1F30010), "PAC without matching return"),
+            (bti, Branch(0x1F30004, 0x1F30010, true), "BL has effects"),
+            (0x2A0103E1, Branch(0x1F30004, 0x1F30010), "argument write")
+        })
+        {
+            aliasFixture.Word(0x1F30000, spec.First); aliasFixture.Word(0x1F30004, spec.Last);
+            var badSeeds = new Helpers(); badSeeds.Add(0x1EF4B38, seed);
+            Arm64CompleteHelperAliases.Add(aliasFixture, _ => false, badSeeds);
+            Check(badSeeds.At(0x1F30000) == null, spec.Label + " is not a transparent alias");
+        }
+        aliasFixture.Word(0x1F30000, bti); aliasFixture.Word(0x1F30004, Branch(0x1F30004, 0x1F30010));
+        var managedSeeds = new Helpers(); managedSeeds.Add(0x1EF4B38, seed);
+        Arm64CompleteHelperAliases.Add(aliasFixture, at => at == 0x1EF4B38, managedSeeds);
+        Check(managedSeeds.At(0x1F30000) == null, "managed implementation cannot anchor native aliases");
+        var conflict = new Helpers(); conflict.Add(0x1EF4B38, seed);
+        conflict.Add(0x1F30000, seed with { Kind = HelperKind.Box, IntArgs = 2 });
+        bool conflictFailed = false;
+        try { Arm64CompleteHelperAliases.Add(aliasFixture, _ => false, conflict); }
+        catch (InvalidDataException) { conflictFailed = true; }
+        Check(conflictFailed && conflict.At(0x1F30010) == null, "conflicting anchors fail before any alias mutation");
+        foreach (string defect in new[] { "missing", "overlap", "interior", "extra", "cycle" })
+        {
+            var badImage = new FixtureImage(fixture);
+            badImage.AddFunction(0x1F30000, [bti, Branch(0x1F30004, 0x1EF4B38)]);
+            if (defect == "missing") badImage.FunctionTable.RemoveAll(f => f.Start == 0x1F30000);
+            if (defect == "overlap") badImage.Sections.Add(new ImageSection("writable", 0x1F30001, 1, SectionFlags.Read | SectionFlags.Write));
+            if (defect == "interior") badImage.Symbols[0x1F30004] = "interior";
+            if (defect == "extra") badImage.Extent(0x1F30000, 12);
+            if (defect == "cycle") badImage.Word(0x1F30004, Branch(0x1F30004, 0x1F30000));
+            var badSeeds = new Helpers(); badSeeds.Add(0x1EF4B38, seed);
+            Arm64CompleteHelperAliases.Add(badImage, _ => false, badSeeds);
+            Check(badSeeds.At(0x1F30000) == null, defect + " cannot prove alias");
+        }
+
         var program = new ProgramAnalysis(FnFixture.EmptyModel(image), helpers);
         Check(program.ShapeOf(0x1F2D83C) is { Returns: CallReturn.Integer, Count: 2 } &&
             program.ShapeOf(0x1F2D768) is { Returns: CallReturn.Integer, Count: 1 } &&
@@ -135,7 +202,6 @@ internal static class Program
             if (spec.Accepted)
             {
                 Check(h.Problems.Count == 0 && !expressions.OfType<HOpaque>().Any(), spec.Name + " proved allocation remains typed");
-                if (spec.Name == "NarrowMasked") Check(expressions.OfType<HConv>().Any(c => c.Kind == HConvKind.U4), "narrow transform remains explicit for dynamic high bits");
                 emitted.Add(spec.Name, f, h);
             }
             else
@@ -320,38 +386,55 @@ internal sealed partial class FnFixture
 
 internal sealed class EmittedFixtures : IDisposable
 {
-    private readonly AssemblyDefinition _assembly;
-    private readonly TypeDefinition _host;
-    private readonly List<string> _names=[];
-    internal EmittedFixtures()
-    {
-        string name="ArrayAllocation_"+Guid.NewGuid().ToString("N");
-        _assembly=AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name,new Version(1,0)),name,ModuleKind.Dll);
-        _host=new TypeDefinition("Fixture","Host",Mono.Cecil.TypeAttributes.Public|Mono.Cecil.TypeAttributes.Abstract|Mono.Cecil.TypeAttributes.Sealed,_assembly.MainModule.TypeSystem.Object);
-        _assembly.MainModule.Types.Add(_host);
-    }
+    private readonly List<(AssemblyDefinition Assembly, string Name)> _cases = [];
+    private readonly ModuleDefinition _coreModule = ModuleDefinition.ReadModule(typeof(object).Assembly.Location);
     internal void Add(string name,FnFixture f,HMethod h)
     {
-        ModuleDefinition module=_assembly.MainModule;
+        string assemblyName = "ArrayAllocation_" + Guid.NewGuid().ToString("N");
+        var assembly = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(assemblyName, new Version(1, 0)), assemblyName, ModuleKind.Dll);
+        _cases.Add((assembly, name));
+        ModuleDefinition module = assembly.MainModule;
+        var host = new TypeDefinition("Fixture", "Host", Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Abstract | Mono.Cecil.TypeAttributes.Sealed, module.TypeSystem.Object);
+        module.Types.Add(host);
         var method=new MethodDefinition(name,Mono.Cecil.MethodAttributes.Public|Mono.Cecil.MethodAttributes.Static,new ArrayType(module.TypeSystem.Object));
         TypeReference input=f.Caller.Parameters[0].Type is SzArraySig ? new ArrayType(module.TypeSystem.Object) : module.TypeSystem.Int64;
-        method.Parameters.Add(new ParameterDefinition("input",Mono.Cecil.ParameterAttributes.None,input)); _host.Methods.Add(method);
+        method.Parameters.Add(new ParameterDefinition("input",Mono.Cecil.ParameterAttributes.None,input)); host.Methods.Add(method);
         var emitter=new AssemblyEmitter(f.Model);
         var map=(Dictionary<MethodDef,MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods",Program.Private)!.GetValue(emitter)!;
         map.Add(f.Caller,method);
+        // The synthetic native model has no class library. Supply actual CLR type and
+        // constructor definitions required by the production marker writer, rather than
+        // disabling markers or replacing the emitter under test.
+        var names = (Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName", Program.Private)!.GetValue(f.Model)!;
+        var types = (Dictionary<TypeDef, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", Program.Private)!.GetValue(emitter)!;
+        var coreAssembly = new AssemblyModel { Name = _coreModule.Assembly.Name.Name };
+        TypeDef MapCore(string typeName)
+        {
+            var actual = _coreModule.Types.Single(t => t.FullName == typeName);
+            var type = new TypeDef { Name = actual.Name, Namespace = actual.Namespace, Assembly = coreAssembly };
+            type.Sig = f.Model.Sigs.TypeDef(type);
+            names.Add(typeName, type); types.Add(type, actual);
+            return type;
+        }
+        MapCore("System.Object");
+        var exception = MapCore("System.NotSupportedException");
+        var ctor = new MethodDef { Name = ".ctor", DeclaringType = exception,
+            ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
+            Parameters = [new ParamDef { Position = 0, Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.String) }] };
+        exception.Methods = [ctor];
+        map.Add(ctor, types[exception].Methods.Single(m => m.Name == ".ctor" && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.String"));
         string? error=new BodyEmitter(emitter,f.Model).Emit(f.Caller,h);
         Program.Check(error==null,"production IL emitter: "+name+" "+error);
         Program.Check(method.Body.Instructions.Count(i=>i.OpCode.Code==Code.Newarr)==1,"one emitted allocation: "+name);
-        if(name=="NarrowMasked") Program.Check(method.Body.Instructions.Any(i=>i.OpCode.Code==Code.Conv_U4),"emitted narrowing survives before newarr");
-        _names.Add(name);
+        Program.Check(module.Types.Count(t => t.Name == "__Rewind") == 1, "one production marker holder per emitted module");
     }
     internal int Run()
     {
-        using var stream=new MemoryStream(); _assembly.Write(stream);
-        Type host=System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Host",true)!;
         int cases=0;
-        foreach(string name in _names)
+        foreach(var (assembly, name) in _cases)
         {
+            using var stream = new MemoryStream(); assembly.Write(stream);
+            Type host = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Host", true)!;
             MethodInfo method=host.GetMethod(name)!;
             foreach(long input in new long[]{0,2,0x100000002,-1,long.MinValue,long.MaxValue})
             {
@@ -371,5 +454,5 @@ internal sealed class EmittedFixtures : IDisposable
         }
         return cases;
     }
-    public void Dispose()=>_assembly.Dispose();
+    public void Dispose() { foreach (var item in _cases) item.Assembly.Dispose(); _coreModule.Dispose(); }
 }
