@@ -400,6 +400,77 @@ MethodDefinition ConstructedVectorSchedule(string name)
     il.InsertBefore(slow,Instruction.Create(OpCodes.Br,slow.Previous.Previous.Previous.Operand as Instruction??m.Body.Instructions.Last()));
     return m;
 }
+MethodDefinition ValueTupleSchedule(string name, TypeReference tuple, MethodReference tupleCtor,
+    TypeReference firstArgument, TypeReference secondArgument, bool differentSlowValue = false)
+{
+    var listType = new GenericInstanceType(open);
+    listType.GenericArguments.Add(tuple);
+    var items = new FieldReference("_items", new ArrayType(gp), listType);
+    var version = new FieldReference("_version", i32, listType);
+    var sizeField = new FieldReference("_size", i32, listType);
+    var count = new MethodReference("get_Count", i32, listType) { HasThis = true };
+    var resize = new MethodReference("AddWithResize", vd, listType) { HasThis = true };
+    resize.Parameters.Add(new ParameterDefinition(gp));
+    var m = new MethodDefinition(name, MethodAttributes.Public | MethodAttributes.Static, vd);
+    host.Methods.Add(m);
+    m.Parameters.Add(new ParameterDefinition(listType));
+    m.Parameters.Add(new ParameterDefinition(firstArgument));
+    m.Parameters.Add(new ParameterDefinition(secondArgument));
+    m.Body = new MethodBody(m) { InitLocals = true };
+    var il = m.Body.GetILProcessor();
+    var list = new VariableDefinition(listType);
+    var array = new VariableDefinition(new ArrayType(tuple));
+    var size = new VariableDefinition(i32);
+    var value = new VariableDefinition(tuple);
+    m.Body.Variables.Add(list); m.Body.Variables.Add(array); m.Body.Variables.Add(size); m.Body.Variables.Add(value);
+    VariableDefinition slowValue = value;
+    il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Ldarg_2); il.Emit(OpCodes.Newobj, tupleCtor); il.Emit(OpCodes.Stloc, value);
+    if (differentSlowValue)
+    {
+        slowValue = new VariableDefinition(tuple);
+        m.Body.Variables.Add(slowValue);
+        il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Ldarg_2); il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Add); il.Emit(OpCodes.Newobj, tupleCtor); il.Emit(OpCodes.Stloc, slowValue);
+    }
+    il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Stloc, list);
+    il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Ldfld, items); il.Emit(OpCodes.Stloc, array);
+    il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Ldfld, version);
+    il.Emit(OpCodes.Ldc_I4, 1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stfld, version);
+    il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Callvirt, count); il.Emit(OpCodes.Stloc, size);
+    var slow = Instruction.Create(OpCodes.Nop);
+    var join = Instruction.Create(OpCodes.Nop);
+    il.Emit(OpCodes.Ldloc, array); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4);
+    il.Emit(OpCodes.Ldloc, size); il.Emit(OpCodes.Cgt_Un); il.Emit(OpCodes.Ldc_I4, 0);
+    il.Emit(OpCodes.Ceq); il.Emit(OpCodes.Brtrue, slow);
+    il.Emit(OpCodes.Nop);
+    il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Ldloc, size); il.Emit(OpCodes.Ldc_I4, 1);
+    il.Emit(OpCodes.Add); il.Emit(OpCodes.Stfld, sizeField);
+    il.Emit(OpCodes.Ldloc, array); il.Emit(OpCodes.Ldloc, size); il.Emit(OpCodes.Ldloc, value);
+    il.Emit(OpCodes.Stelem_Any, tuple); il.Emit(OpCodes.Br, join);
+    il.Append(slow); il.Emit(OpCodes.Ldloc, list); il.Emit(OpCodes.Ldloc, slowValue);
+    il.Emit(OpCodes.Callvirt, resize);
+    il.Append(join); il.Emit(OpCodes.Ret);
+    return m;
+}
+
+var closedTupleType = mod.ImportReference(typeof(ValueTuple<object,int>));
+var closedTupleCtor = mod.ImportReference(typeof(ValueTuple<object,int>).GetConstructor(new[]{typeof(object),typeof(int)})!);
+var valueTupleAppend = ValueTupleSchedule("ClosedCoreValueTupleAppend",closedTupleType,closedTupleCtor,obj,i32);
+Check(ListAppendIlFolding.Run(valueTupleAppend.Body)==1,"closed corelib ValueTuple append folded");
+Check(!valueTupleAppend.Body.Instructions.Any(i=>i.Operand is FieldReference f&&f.Name is "_items" or "_size" or "_version"),
+    "closed ValueTuple append removes private List fields");
+Check(valueTupleAppend.Body.Instructions.Count(i=>i.Operand is MethodReference mr&&mr.Name=="Add")==1,
+    "closed ValueTuple append uses public Add");
+valueTupleAppend.Body.OptimizeMacros();
+
+var mismatchedTupleAppend = ValueTupleSchedule("MismatchedFastSlowValueTupleAppend",closedTupleType,closedTupleCtor,obj,i32,true);
+var mismatchedTupleBefore = Shape(mismatchedTupleAppend.Body);
+Check(ListAppendIlFolding.Run(mismatchedTupleAppend.Body)==0&&Shape(mismatchedTupleAppend.Body)==mismatchedTupleBefore,
+    "different fast/slow ValueTuple locals rejected without mutation");
+host.Methods.Remove(mismatchedTupleAppend);
+int valueTupleCases=2;
+int valueTupleNegativeCases=1;
+
 var preVector=ConstructedVectorSchedule("PreVersionVectorSchedule");
 var pv=preVector.Body.Instructions;var pvi=preVector.Body.GetILProcessor();
 var versionAt=pv.First(i=>i.OpCode.Code==Code.Ldfld&&i.Operand is FieldReference f&&f.Name=="_version").Previous.Previous;
@@ -673,7 +744,8 @@ foreach(var name in new[]{"PostCountBitConverter","PostVersionBitConverter"})
 Console.WriteLine($"BITCAST_SCHEDULE_APPEND_SMOKE_PASS operations={bitcastRuns} negative={bitcastNegatives} null_cases=2");
 Console.WriteLine($"BRANCH_PRESERVING_APPEND_SMOKE_PASS operations={branchRuns} negative=1 exception_order=4");
 runs+=constructedRuns+divisionRuns+itemRuns;
-Console.WriteLine($"LIST_APPEND_IL_FOLDING_SMOKE_PASS runtime_operations={runs} negative_patterns={negatives.Length+8+bitcastNegatives} null_cases=8 protected_calls={protectedRuns+1}");
+Console.WriteLine($"VALUE_TUPLE_APPEND_FOLD_SMOKE_CASES cases={valueTupleCases} positive=1 negative={valueTupleNegativeCases}");
+Console.WriteLine($"LIST_APPEND_IL_FOLDING_SMOKE_PASS runtime_operations={runs} negative_patterns={negatives.Length+8+bitcastNegatives+valueTupleNegativeCases} null_cases=8 protected_calls={protectedRuns+1}");
 
 sealed class CorpusResolver(string root) : IAssemblyResolver
 {
