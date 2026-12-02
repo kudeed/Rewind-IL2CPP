@@ -61,8 +61,25 @@ internal sealed class ClosedInterfaceDispatchContract
         var parameters = new TypeSig[method.Parameters.Length];
         for (int i = 0; i < parameters.Length; i++)
             if (method.Parameters[i].Position != i ||
-                !InflateMember(model, owner, searched, method.Parameters[i].Type, false, out parameters[i])) return null;
+                !InflateParameter(model, owner, searched, method.Parameters[i], out parameters[i])) return null;
         return new(model, searched, declared, slot, method, arguments, result, parameters, arrayGetter);
+    }
+
+    private static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
+        ParamDef parameter, out TypeSig result)
+    {
+        // An out string is a managed reference to one reference-sized local, not
+        // a reference-valued argument. Its native storage is proved separately.
+        // Keep byref returns, ref/in parameters, pointers and aggregate pointees closed.
+        if (parameter.IsOut && parameter.Type is ByRefSig
+            { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.String } element } reference &&
+            reference.Key == "&" + element.Key &&
+            InflateMember(model, owner, searched, element, false, out TypeSig held))
+        {
+            result = model.Sigs.ByRef(held);
+            return true;
+        }
+        return InflateMember(model, owner, searched, parameter.Type, false, out result);
     }
 
     internal bool Unchanged()

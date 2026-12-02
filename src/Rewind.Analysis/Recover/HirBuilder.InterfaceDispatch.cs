@@ -72,7 +72,9 @@ public sealed partial class HirBuilder
             if (parameter.Pass != PassKind.Integer || parameter.Count != 1 || parameter.Position is < 1 or > 7 ||
                 parameter.Type == null ||
                 RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { } argument ||
-                !DispatchArgument(argument, parameter.Type)) return false;
+                !(parameter.Type is ByRefSig
+                    ? binding != null && DispatchOutStringArgument(call, argument, parameter, binding)
+                    : DispatchArgument(argument, parameter.Type))) return false;
             consumed.Add(argument);
         }
         // Unknown CallInfo retains a physical register snapshot. Extra integer/FP registers are
