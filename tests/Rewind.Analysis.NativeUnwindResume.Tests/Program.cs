@@ -139,6 +139,16 @@ internal static class Program
         Check(!new Fixture(mutate: b => U32(b, 0x1800 + 12 * 4, Call(0x1800 + 12 * 4, 0x2460))).Proves(), "Phase roles must agree across normal and forced paths");
         Check(!new Fixture(mutate: b => U32(b, 0x104C, Call(0x104C, 0x1400))).Proves(), "Distinct phase entry identities are required");
         Check(!new Fixture().Proves(0x1001), "Unaligned entry is rejected");
+        var nonExecutable = new Fixture();
+        nonExecutable.Image.Sections.RemoveAll(section => section.Name == ".text");
+        nonExecutable.Image.Sections.Add(new ImageSection(".entry", 0x1000, 0x400, SectionFlags.Read | SectionFlags.Execute));
+        nonExecutable.Image.Sections.Add(new ImageSection(".phases", 0x1400, 0xC00, SectionFlags.Read));
+        nonExecutable.Image.Sections.Add(new ImageSection(".context", 0x2000, 0x1000, SectionFlags.Read | SectionFlags.Execute));
+        Check(!nonExecutable.Proves(), "Mapped phase bytes with exact FDE still require executable sections");
+        Check(!new Fixture(mutate: b => U32(b, 0x1024, 0xB50000C4)).Proves(), "Selector tests the original exception's private word");
+        Check(!new Fixture(mutate: b => U32(b, 0x103C, Memory(4, 19, 16, load: true))).Proves(), "Forced phase receives the separate stop parameter");
+        Check(!new Fixture(mutate: b => U32(b, 0x101C, Call(0x101C, 0x2004))).Proves(), "Context saver must start at its complete authenticated entry");
+        Check(!new Fixture(mutate: b => U32(b, 0x2000 + 20 * 4, Pair(0, 1, 0, 264, vector: true))).Proves(), "FP context store offsets must preserve the native layout");
         Console.WriteLine($"NATIVE_UNWIND_RESUME_PASS assertions={assertions}");
     }
 }
