@@ -330,10 +330,14 @@ public sealed class MethodPipeline
         MethodAbi abi = FullySharedAbi.For(_program, method, classArgs, methodArgs, address != 0 ? address : method.Address, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
         CheckShape(fn, "lifting");
+        fn.ExceptionInputs?.Bind(fn);
         // (Only calls raise exceptions - with landing pads as with MSVC's funclets - so what a try statement stores
         // before its first call is stored before it.)
         if ((!fn.Regs.SharedPositions || Environment.GetEnvironmentVariable("REWIND_NO_X64_TRY_PROLOGUES") == null) &&
             Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null) TryPrologues.Run(fn);
+        // Consume original call edges before helpers become managed throwing expressions.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ResolveEarlyReferenceParks(fn, abi))
+            DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
         NormalizeResult normalization = _normalizer.Run(fn);
