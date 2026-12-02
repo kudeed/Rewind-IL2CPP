@@ -85,11 +85,13 @@ internal static class Program
         public Type Emit(HMethod hir)
         {
             var emitter = new AssemblyEmitter(Model);
+            using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             void Stage(string name, params object[] args) => typeof(AssemblyEmitter).GetMethod(name, All)!.Invoke(emitter, args);
             Stage("CreateAssemblies"); Stage("CreateTypeShells"); Stage("MarkPrimitives");
             emitter[Owner].BaseType = emitter[Owner].Module.ImportReference(typeof(object));
             Stage("DefineHierarchy", Owner); Stage("DefineMembers", Owner); Stage("DefineOverrides", Owner); Stage("DefineAttributes");
-            Check(new BodyEmitter(emitter, Model).Emit(Method, hir) == null, "The recovered diamond emits through production BodyEmitter");
+            string? error = new BodyEmitter(emitter, Model).Emit(Method, hir);
+            Check(error == null, "Production BodyEmitter failed for " + Method.FullName + ": " + error);
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);
             return System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Reader\u00601", true)!;
         }
@@ -361,6 +363,13 @@ internal static class Program
         object address = Invoke(scene.Builder, "Decompose", add)!;
         object? indexed = Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address);
         Check(indexed != null && ReferenceEquals(Get(indexed, "Field"), second), "Constant pointer indexing retains the exact field identity");
+        object evaluated = scene.Meaning(add);
+        Check(evaluated.GetType().Name == "SFieldInfo" && ReferenceEquals(Get(evaluated, "Field"), second),
+            "Production Eval/AddSem retains indexed field metadata");
+        Node backwards = scene.Node(scene.Entry, Op.Add, VT.I64, scene.Root(At(stride)!), scene.Constant(-stride));
+        object back = scene.Meaning(backwards);
+        Check(back.GetType().Name == "SFieldInfo" && ReferenceEquals(Get(back, "Field"), first),
+            "Signed indexing retains the first field identity");
         add.Type = VT.I32;
         Check(Invoke(scene.Builder, "AddedRuntimeFieldInfo", add, address) == null, "Truncated field-table arithmetic is rejected");
         add.Type = VT.I64;

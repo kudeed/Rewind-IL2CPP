@@ -110,6 +110,7 @@ internal static class Program
             scene.Output.Statements.Add(new HReturn(value));
             Check(scene.Hir.Problems.Count == 0, "Known sizeof has no opaque metadata-load problem");
             var emitter = new AssemblyEmitter(Model);
+            using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             // Synthetic models have no core-library base definitions. Install their real CLR bases
             // before hierarchy and member signatures create constructed generic value-type tokens.
             void Stage(string name, params object[] arguments) =>
@@ -121,7 +122,8 @@ internal static class Program
             foreach (TypeDef type in Model.Types) Stage("DefineMembers", type);
             foreach (TypeDef type in Model.Types) Stage("DefineOverrides", type);
             Stage("DefineAttributes");
-            Check(new BodyEmitter(emitter, Model).Emit(Method, scene.Hir) == null, "The recovered sizeof emits");
+            string? error = new BodyEmitter(emitter, Model).Emit(Method, scene.Hir);
+            Check(error == null, "Production BodyEmitter failed for " + Method.FullName + ": " + error);
             Check(emitter[Method].Body.Instructions.Count(i => i.OpCode == OpCodes.Sizeof) == 1,
                 "Exactly one CLR sizeof is emitted; no guessed native size constant");
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);

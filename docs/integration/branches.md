@@ -4,6 +4,13 @@ Status: partial integration; compilation and execution remain pending CI.
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
+## CI feedback: metadata emission and runtime field indexing
+
+- User-provided CI results passed fully shared ABI (9 positive / 35 negative), defaults, landing float, native call boundaries, and switch fixtures. Metadata merge boundaries and static runtime fields also passed. The metadata merge suite stopped CI with three failures; later suites are not implied to have passed.
+- Fixed the missing `SFieldInfo` pointer classification in production address decomposition. Exact constant indexing now reaches `AddedRuntimeFieldInfo` through `Eval` / `AddSem`, with both forward and backward indexing covered; existing width, dead-node, and offset rejection checks remain.
+- The two CLR emission failures shared a synthetic-model defect: `BodyEmitter` always creates diagnostic marker types and requires real `System.Object` and a string exception constructor. Bind both metadata-merge and runtime-size fixtures to the executing CLR's core-library definitions, including primitive types and `ValueType` needed by the double-bitcast pass. No production emitter requirements are bypassed.
+- Preserve the exact `BodyEmitter` failure reason in both fixture assertions. CLR execution and compilation of these fixes remain pending CI; local validation is limited to diff and project-link checks, as requested.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.
