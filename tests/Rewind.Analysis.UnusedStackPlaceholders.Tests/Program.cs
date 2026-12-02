@@ -217,6 +217,13 @@ internal static class Program
     private static void Main()
     {
         Positive("canonical_private_entry");
+        Positive("fresh_complete_native_lift", f =>
+            ((IDictionary)Get(f.Builder, "_unusedArgumentBodies")).Clear());
+        Positive("fresh_native_lift_disjoint_stack_read", f =>
+        {
+            f.Load(8);
+            ((IDictionary)Get(f.Builder, "_unusedArgumentBodies")).Clear();
+        });
         Positive("private_range_ends_at_entry_sp", f => f.Offset(-8));
         Positive("exact_unbound_junk_cache", f => f.Semantics[f.Placeholder] = Junk);
         Positive("narrow_formal_keeps_full_native_private_cell", scalar: Il2CppTypeEnum.I4);
@@ -276,6 +283,14 @@ internal static class Program
             f.Call.In = [.. f.Call.In, f.Placeholder];
         });
 
+        Reject("fresh_native_lift_reads_formal_bytes", f =>
+        {
+            f.Load(0);
+            ((IDictionary)Get(f.Builder, "_unusedArgumentBodies")).Clear();
+        }, fullProof: true);
+        Reject("callee_authenticated_return", f => f.Image.Word(0x201C, 0xD65F0BFF), fullProof: true);
+        Reject("callee_overwrites_return_address", f => f.Image.Word(0x2000, 0xAA0003FE), fullProof: true);
+        Reject("callee_unrepresented_hint_inputs", f => f.Image.Word(0x2000, 0xD503233F), fullProof: true);
         Reject("callee_reads_the_formal_bytes", f => f.Load(0), fullProof: true);
         Reject("callee_writes_the_formal_bytes", f =>
         {
