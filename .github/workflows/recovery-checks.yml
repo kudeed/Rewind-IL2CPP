@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in Rewind.Analysis.RuntimeFieldValues.Tests FullySharedAbiSmoke RequiredDefaultsSmoke RequiredLandingFloatSmoke RequiredNativeCallBoundariesSmoke RequiredMaskedSwitchIndexSmoke Rewind.Analysis.MetadataMerges.Tests Rewind.Analysis.ReferenceSnapshotLoops.Tests Rewind.Analysis.SelectedReferenceWindows.Tests Rewind.Analysis.UnusedStackPlaceholders.Tests Rewind.Analysis.RuntimeFactoryTypes.Tests Rewind.Analysis.ParkedAddresses.Tests Rewind.Analysis.NativeExceptionInputs.Tests Rewind.Analysis.NativeArgumentCapture.Tests Rewind.Analysis.MetadataSlotCycles.Tests Rewind.Analysis.MetadataProvenance.Tests Rewind.Analysis.InterfaceInputs.Tests Rewind.Analysis.RegisteredInterfaceTargets.Tests Rewind.Analysis.NativeInputs.Tests Rewind.Analysis.NativeUnwindResume.Tests Rewind.Analysis.NativeManagedException.Tests Rewind.Analysis.BurstSymbols.Tests Rewind.Analysis.BurstManagedObjects.Tests Rewind.Analysis.BurstDelegates.Tests MetadataPhiJoinSmoke Rewind.Analysis.RuntimeSizeOf.Tests Arm64ReceiverProofSmoke DoubleBitCastSmoke Arm64CompareExchangeShapeSmoke VirtualDelegateDupSmoke Rewind.Core.RelativePointers.Tests Rewind.Analysis.CopyMatcher.Tests RequiredNativeTryPrefixSmoke RequiredCaughtExceptionSmoke RequiredLandingSmoke RequiredNestedTryRegionsSmoke RequiredResolvedStackGuardSmoke RequiredConstrainedRgctxSmoke; do
+          for suite in Rewind.Analysis.RuntimeFieldValues.Tests FullySharedAbiSmoke RequiredDefaultsSmoke RequiredLandingFloatSmoke RequiredNativeCallBoundariesSmoke RequiredMaskedSwitchIndexSmoke Rewind.Analysis.MetadataMerges.Tests Rewind.Analysis.ReferenceSnapshotLoops.Tests Rewind.Analysis.SelectedReferenceWindows.Tests Rewind.Analysis.UnusedStackPlaceholders.Tests Rewind.Analysis.RuntimeFactoryTypes.Tests Rewind.Analysis.ParkedAddresses.Tests Rewind.Analysis.NativeExceptionInputs.Tests Rewind.Analysis.NativeArgumentCapture.Tests Rewind.Analysis.MetadataSlotCycles.Tests Rewind.Analysis.MetadataProvenance.Tests Rewind.Analysis.InterfaceInputs.Tests Rewind.Analysis.RegisteredInterfaceTargets.Tests Rewind.Analysis.NativeInputs.Tests Rewind.Analysis.NativeUnwindResume.Tests Rewind.Analysis.NativeManagedException.Tests Rewind.Analysis.BurstSymbols.Tests Rewind.Analysis.BurstManagedObjects.Tests Rewind.Analysis.BurstDelegates.Tests Rewind.Analysis.BurstAllocators.Tests MetadataPhiJoinSmoke Rewind.Analysis.RuntimeSizeOf.Tests Arm64ReceiverProofSmoke DoubleBitCastSmoke Arm64CompareExchangeShapeSmoke VirtualDelegateDupSmoke Rewind.Core.RelativePointers.Tests Rewind.Analysis.CopyMatcher.Tests RequiredNativeTryPrefixSmoke RequiredCaughtExceptionSmoke RequiredLandingSmoke RequiredNestedTryRegionsSmoke RequiredResolvedStackGuardSmoke RequiredConstrainedRgctxSmoke; do
             dotnet run --project "tests/$suite/$suite.csproj" -c Release -p:TreatWarningsAsErrors=true
           done
       - name: Verify Burst request identities against reference hash
@@ -40,6 +40,13 @@ jobs:
           dotnet run --project tests/Rewind.Analysis.BurstRequestIdentity.Tests/Rewind.Analysis.BurstRequestIdentity.Tests.csproj -c Release -p:TreatWarningsAsErrors=true -- "$cases"
       - name: Install synthetic ARM64 oracle dependencies
         run: python3 -m pip install unicorn==2.1.4 capstone==5.0.6
+      - name: Execute native TLSF allocator contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/tlsf-native.json"
+          dotnet run --project tests/Rewind.Analysis.BurstAllocators.Tests/Rewind.Analysis.BurstAllocators.Tests.csproj -c Release --no-build -- --oracle "$native"
+          python3 tests/Rewind.Analysis.BurstAllocators.Tests/oracle.py "$native"
       - name: Compare ARM64 recovery with CPU oracle
         shell: bash
         run: |
