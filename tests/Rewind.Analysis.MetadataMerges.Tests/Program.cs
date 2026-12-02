@@ -436,6 +436,90 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void ReferenceBytes()
+    {
+        foreach (bool capture in new[] { false, true })
+        {
+            var f = new Fixture(); TypeSig i4 = f.P(Il2CppTypeEnum.I4), i8 = f.P(Il2CppTypeEnum.I8);
+            var payload = new TypeDef { Index = 60, Token = 0x02000002, Assembly = f.Assembly,
+                Namespace = "Fixture", Name = "ReferenceWindow", Flags = 1 | TypeDef.SequentialLayout,
+                IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            payload.Sig = f.Model.Sigs.TypeDef(payload);
+            payload.Fields = Enumerable.Range(0, 4).Select(i => new FieldDef { Index = i, Token = 0x04000001U + (uint)i,
+                DeclaringType = payload, Name = "Word" + i, Type = i4, Attrs = 6, Offset = 16 + i * 4 }).ToArray();
+            f.Model.Types = [f.Owner, payload]; f.Model.Fields = payload.Fields; f.Assembly.Types.Add(payload);
+            f.Method.ReturnType = i8;
+            f.Method.Parameters = [new ParamDef { Position = 0, Name = "value", Type = f.Model.Sigs.ByRef(payload.Sig) },
+                new ParamDef { Position = 1, Name = "way", Type = f.P(Il2CppTypeEnum.Boolean) }];
+            var s = new Scene(f); var block = new HBlock { Id = 0 }; s.Hir.Blocks.Add(block);
+            Set(s.Builder, "_cur", block); Set(s.Builder, "_block", s.Entry); Set(s.Builder, "_cfg", new Cfg(s.Function));
+            var owner = new HDeref(new HArg(0) { Type = f.Method.Parameters[0].Type }) { Type = payload.Sig };
+            HExpr FieldAddress(int field) => new HAddressOf(new HField { Object = owner, Field = payload.Fields[field],
+                DeclaringType = payload.Sig, Type = i4 }) { Type = f.Model.Sigs.ByRef(i4) };
+            var condition = new HArg(1) { Type = f.Method.Parameters[1].Type };
+            var selected = new HSelect(condition, FieldAddress(0), FieldAddress(1)) { Type = f.Model.Sigs.ByRef(i4) };
+            bool Contains(HExpr pointer, long offset, int width) => (bool)Invoke(s.Builder, "ReferenceStorageContains", pointer, offset, width)!;
+            Check(Contains(selected, 0, 8) && !Contains(selected, 0, 16), "Selected address uses the intersection of both enclosing windows");
+            Check(Contains(FieldAddress(1), -4, 8) && !Contains(FieldAddress(0), -4, 8), "Negative offsets require real preceding storage");
+            Check(!Contains(new HSelect(condition, FieldAddress(0), FieldAddress(3)) { Type = selected.Type }, 0, 8),
+                "A short selection arm cannot borrow the other arm's extent");
+            Check(!Contains(new HBinary(HBinaryOp.Add, FieldAddress(0), new HConst(long.MinValue, f.P(Il2CppTypeEnum.I)))
+                { Type = selected.Type }, 0, 8), "Overflowing storage-window shifts do not prove an address");
+            Node address = s.Root(Sem("SVal", selected));
+            if (capture)
+            {
+                Invoke(s.Builder, "Materialize", address);
+                block.Statements.Add(new HAssign(condition, new HConst(false, condition.Type)));
+            }
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, address); load.Addr = 0x1010;
+            f.Image.Instruction(load.Addr, 0xF9400000); Set(s.Builder, "_node", load);
+            object meaning = Invoke(s.Builder, "LoadSem", load)!;
+            Check(meaning.GetType().Name == "SVal" && Get(meaning, "Expr") is HDeref { Unaligned: true },
+                "Selected scalar field addresses recover one eight-byte native read");
+            block.Statements.Add(new HReturn((HExpr)Get(meaning, "Expr")));
+            Check(s.Hir.Problems.Count == 0, "Enclosing-storage reference proof completes without opaque operations");
+            Type reader = f.Emit(s.Hir).MakeGenericType(typeof(int)); Type data = reader.Assembly.GetType("Fixture.ReferenceWindow", true)!;
+            int[] words = [unchecked((int)0x89abcdef), 0x12345678, unchecked((int)0xfedcba98), 0x76543210];
+            foreach (bool way in new[] { false, true })
+            {
+                object value = Activator.CreateInstance(data)!;
+                for (int i = 0; i < words.Length; i++) data.GetField("Word" + i)!.SetValue(value, words[i]);
+                int first = way ? 0 : 1;
+                long expected = unchecked((long)((ulong)(uint)words[first] | (ulong)(uint)words[first + 1] << 32));
+                Check((long)reader.GetMethod("Read")!.Invoke(null, [value, way])! == expected,
+                    "CLR reads both chosen adjacent fields and preserves a captured selection: " + capture + "/" + way);
+            }
+        }
+        foreach (bool capture in new[] { false, true })
+        {
+            var f = new Fixture(); var s = new Scene(f); var output = new HBlock(); s.Hir.Blocks.Add(output);
+            Set(s.Builder, "_cur", output); Set(s.Builder, "_block", s.Entry); Set(s.Builder, "_cfg", new Cfg(s.Function));
+            TypeSig i4 = f.P(Il2CppTypeEnum.I4); HVar local = s.Hir.NewLocal(i4, "bounded");
+            Node basis = s.Root(Sem("SVal", new HAddressOf(new HLocal(local) { Type = i4 }) { Type = f.Model.Sigs.ByRef(i4) }));
+            if (capture) Invoke(s.Builder, "Materialize", basis);
+            Node address = s.Node(s.Entry, Op.Add, VT.I64, basis, s.Constant(4));
+            Node load = s.Node(s.Entry, Op.Load, VT.I32, address); load.Addr = 0x1010; f.Image.Instruction(load.Addr, 0xB9400000);
+            object result = Invoke(s.Builder, "LoadSem", load)!;
+            Check(result.GetType().Name == "SVal" && Get(result, "Expr") is HOpaque && s.Hir.Problems.Count > 0,
+                "Local storage boundaries survive address capture: " + capture);
+        }
+        {
+            var f = new Fixture(); var s = new Scene(f);
+            Node stack = s.Root(Sem("SFrame", 0)); s.Function.Params[s.Function.Regs.StackPointer] = stack;
+            ulong Zeros(Node node) => (ulong)Invoke(s.Builder, "AddressKnownZeros", node, new HashSet<Node>(), 0)!;
+            Check((Zeros(stack) & 15) == 15, "AAPCS64 entry stack alignment supplies exactly its low known-zero bits");
+            Node address = s.Node(s.Entry, Op.Or, VT.I64, stack, s.Constant(12));
+            object resolved = s.Meaning(address);
+            Check(resolved.GetType().Name == "SFrame" && (int)Get(resolved, "Offset") == 12,
+                "Disjoint stack address OR recovers the original byte offset");
+            Node arbitrary = s.Root(Sem("SVal", new HArg(0) { Type = f.Model.Sigs.ByRef(f.P(Il2CppTypeEnum.I4)) }));
+            Check(Zeros(arbitrary) == 0, "Managed pointee alignment is not native address alignment");
+            stack.Dead = true; Check(Zeros(stack) == 0, "Dead stack definitions carry no alignment proof");
+            Node cycle = s.Phi(); cycle.In = [cycle];
+            Check(Zeros(cycle) == 0, "A seedless phi cannot supply address bits");
+        }
+    }
+
     private static void ArrayMemoryParts()
     {
         (Fixture Fixture, TypeDef Payload) Model(bool managed = false)
@@ -1419,9 +1503,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|array-memory-parts|reference-bytes|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["array-memory-parts"] = ArrayMemoryParts, ["reference-bytes"] = ReferenceBytes, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

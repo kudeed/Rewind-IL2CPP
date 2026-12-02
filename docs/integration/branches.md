@@ -85,6 +85,13 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
 - Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
 
+## Managed reference byte offsets and enclosing storage
+
+- PAP `5df6b41`: integrate managed-byref byte arithmetic, enclosing inline-storage windows, selected-window intersection and exact saved-address provenance. Keep the pointer as a managed byref. Local/argument addresses, including captured and selected local addresses, retain their storage boundary.
+- Require an ordinary matching native operation for new raw byte views. Reject unknown generic extents, managed byte views, invalid local offsets and overflowing window shifts explicitly. Carry current memory-operation context through address resolution without changing non-memory consumers.
+- Integrate disjoint stack-address OR and exact field recovery through existing frame-reference phis. Validate live, reachable phi inputs; only grounded address graphs supply alignment facts. The [AAPCS64 stack constraints](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#6452stack-constraints-at-a-public-interface) justify the entry SP's low four zero bits; managed type alignment supplies none.
+- Add CLR selected/captured adjacent-field reads, asymmetric/negative/overflowing window boundaries, captured-local escape refusal and native alignment tests. This batch awaits CI. Memory-part commit `bdda8fe` passed full recovery run [46938163844](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46938163844).
+
 ## Unmanaged array and storage memory parts
 
 - PAP `5df6b41`: integrate exact scalar memory views spanning fields/padding inside proved unmanaged storage, including structure-array elements, established byrefs and noncompeting typed frame objects. Require ordinary matching-width ARM64 instructions, an intact extent and no barrier instruction in the native function; preserve unresolved places when proof fails.

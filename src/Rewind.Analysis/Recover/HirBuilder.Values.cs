@@ -98,6 +98,7 @@ public sealed partial class HirBuilder
             case Op.Proj: return SJunk.Instance; // set when the call is processed
             case Op.Load: return LoadSem(n);
             case Op.Add: return AddSem(n);
+            case Op.Or when DisjointAddressOr(n, out _, out _): return AddSem(n);
             case Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.DivS or Op.DivU or Op.RemS or Op.RemU
                 or Op.Shl or Op.ShrU or Op.ShrS:
                 return BinarySem(n);
@@ -1258,6 +1259,11 @@ public sealed partial class HirBuilder
                 pending.Push((n.In[0], k));
                 offset -= k * IrBuilder.SImm(n.In[1]);
             }
+            else if (wide && DisjointAddressOr(n, out Node aligned, out long bits))
+            {
+                pending.Push((aligned, k));
+                offset = unchecked(offset + k * bits);
+            }
             else if (n.Op == Op.Mul && n.In[1].IsConst)
             {
                 if (wide) pending.Push((n.In[0], k * IrBuilder.SImm(n.In[1])));
@@ -1780,11 +1786,13 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    private Place ResolvePlace(Node address, int size)
+    private Place ResolvePlace(Node address, int size) => ResolveMemoryPlace(address, size, null);
+
+    private Place ResolveMemoryPlace(Node address, int size, Node? memoryOperation)
     {
         AddressParts a = Decompose(address);
         if (a.Scale < 0) return new PUnknown("address with several index terms");
-        Place place = ResolveParts(a, size);
+        Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
         if (place is PUnknown { Why: var why } && why.StartsWith("no field at offset", StringComparison.Ordinal) && a.Base is { Op: Op.Phi } mergedBase &&
@@ -1855,7 +1863,7 @@ public sealed partial class HirBuilder
 
     private static readonly bool NoAddressConflicts = Environment.GetEnvironmentVariable("REWIND_NO_ADDRESS_CONFLICTS") != null;
 
-    private Place ResolveParts(AddressParts a, int size)
+    private Place ResolveParts(AddressParts a, int size, Node? memoryOperation = null)
     {
         if (a.Base == null)
         {
@@ -1876,16 +1884,26 @@ public sealed partial class HirBuilder
                 return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
                     : new PUnknown("array address has no exact element displacement");
             case SVal v:
-                return ValuePlace(a, v, size);
+                return ValuePlace(a, v, size, memoryOperation);
             case SNewObject o:
-                return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size);
+                return ValuePlace(a, new SVal(new HLocal(o.Variable) { Type = o.Type }), size, memoryOperation);
             case SRef r:
             {
                 if (RuntimeArrayReferencePlace(r, a, size) is { } runtime) return runtime;
                 if (a.Index != null)
-                    return !NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element ? element
-                        : new PUnknown("indexed access through a reference");
-                var (refSize, _, _) = _p.Layouts.SizeOf(r.Type);
+                {
+                    if (!NoFixedBuffers && FixedBufferPlace(r.Location, r.Type, a, size) is { } element) return element;
+                    return r.Location is HDeref
+                        ? ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size, memoryOperation)
+                            ?? new PUnknown("indexed access through a reference")
+                        : new PUnknown("indexed reference has no proved contiguous storage");
+                }
+                var (refSize, _, refKnown) = _p.Layouts.SizeOf(r.Type);
+                if (r.Location is HDeref && !IsStructType(r.Type) &&
+                    (a.Offset != 0 || refKnown && size > 0 && size != refSize) &&
+                    ReferenceBytesPlace(a, new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) }, r.Type, size, memoryOperation) is { } bytes)
+                    return bytes;
+                if (a.Offset is < int.MinValue or > int.MaxValue) return new PUnknown("reference field offset exceeds layout range");
                 bool isStruct = r.Type.Definition is { IsValueType: true, IsEnum: false } && r.Type is not PrimitiveSig;
                 if (a.Offset == 0 && (!isStruct || size < 0 || size == refSize)) return new PLocation(r.Location, r.Type);
                 if (isStruct) return FieldPlace(r.Location, r.Type, (int)a.Offset, size);
@@ -1967,7 +1985,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private Place ValuePlace(AddressParts a, SVal v, int size)
+    private Place ValuePlace(AddressParts a, SVal v, int size, Node? memoryOperation)
     {
         HExpr e = v.Expr;
         TypeSig? type = e.Type;
@@ -2063,6 +2081,8 @@ public sealed partial class HirBuilder
             case ByRefSig byRef:
             {
                 var target = new HDeref(e) { Type = byRef.ElementType };
+                if (!NoFixedBuffers && FixedBufferPlace(target, byRef.ElementType, a, size) is { } fixedElement) return fixedElement;
+                if (ReferenceBytesPlace(a, e, byRef.ElementType, size, memoryOperation) is { } bytes) return bytes;
                 bool isStruct = byRef.ElementType.Definition is { IsValueType: true, IsEnum: false } && byRef.ElementType is not PrimitiveSig;
                 if (a.Index == null && a.Offset == 0 && !isStruct) return new PLocation(target, byRef.ElementType);
                 if (a.Index == null && isStruct) return FieldPlace(target, byRef.ElementType, (int)a.Offset, size);
@@ -2360,7 +2380,7 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
-        Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes()));
+        Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolveMemoryPlace(n.In[0], n.Type.Bytes(), n));
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
@@ -2552,7 +2572,7 @@ public sealed partial class HirBuilder
         if (valueNode.Op == Op.SlotValue && IsFrameAddress(n.In[0], out int headerAt) && FrameObjectAt(headerAt) is int reused &&
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
-        Place place = UnmanagedMemoryPart(n, ResolvePlace(n.In[0], size));
+        Place place = UnmanagedMemoryPart(n, ResolveMemoryPlace(n.In[0], size, n));
         // Bytes of untyped stack memory copied into bytes of a struct: the stack memory is a copy of that struct
         // (a struct built on the stack field by field, then copied out eight bytes at a time).
         // (Only from the struct's first bytes: where just a later part of it was put together on the stack, the
