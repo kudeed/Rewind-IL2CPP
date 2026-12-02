@@ -414,7 +414,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Node address = Resolve(n.In[0]);
                 ulong va;
                 if (address.IsConst) va = address.UImm;
-                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va))
+                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va) &&
+                    !(OrdinaryMetadataSlotRead(n) && ProvenMetadataSlotAddress(address, out va)))
                 {
                     if (!n.Dead && IsSlotChoice(address, 0, [])) chosen.Add(n);
                     continue;
