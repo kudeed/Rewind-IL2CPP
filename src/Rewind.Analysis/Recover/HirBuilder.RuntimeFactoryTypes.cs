@@ -14,13 +14,13 @@ public sealed partial class HirBuilder
         if (tail || kind != ReturnKind.Integer || expression is not HCall managed ||
             managed.MethodArguments.Length != 0 || managed.Method.GenericParameters.Length != 0) return expression;
         MethodDef method = managed.Method;
-        TypeDef? obj = _object.Definition, type = _m.FindType("System.Type");
+        TypeDef? obj = _m.FindType("System.Object"), type = _m.FindType("System.Type");
         if (obj == null || type == null || !ReferenceEquals(type.Assembly, obj.Assembly)) return expression;
         if (ReferenceEquals(method.DeclaringType, obj) && method.Name == "GetType" && !method.IsStatic && !method.IsVirtual &&
             method.Parameters.Length == 0 && ReferenceEquals(method.ReturnType.Definition, type) &&
             IntAt(call, 0) is { } subject && managed.This is { } receiver &&
             RuntimeFactoryReceiverType(subject, receiver.Type) is { ContainsGenericParameter: false, Definition: { IsValueType: false, IsInterface: false } } known &&
-            known.Key != _object.Key && Projections(call).TryGetValue(CallResult.IntReturn, out Node? returnedType))
+            !ReferenceEquals(known.Definition, obj) && Projections(call).TryGetValue(CallResult.IntReturn, out Node? returnedType))
             _runtimeTypeSubjects[returnedType] = known;
         if (!method.IsStatic || method.DeclaringType.GenericParameters.Length != 0 || method.Parameters is not [var parameter] ||
             !ReferenceEquals(parameter.Type.Definition, type) || IntAt(call, 0) is not { } supplied ||
