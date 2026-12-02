@@ -197,7 +197,15 @@ internal static class Program
             var positions = (IDictionary)Get(Builder, "_position");
             foreach (Block block in Function.Blocks)
                 for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
-            Invoke(Builder, "EmitHelperCall", Call, Helper, Call.Op == Op.TailCall);
+            // Direct helper entry bypasses RecoverAt's own-parameter scope.
+            FieldInfo ownField = typeof(HirBuilder).GetField("OwnParameters", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object? previousOwn = ownField.GetValue(null);
+            try
+            {
+                ownField.SetValue(null, Generic ? Owner.GenericParameters.ToHashSet() : null);
+                Invoke(Builder, "EmitHelperCall", Call, Helper, Call.Op == Op.TailCall);
+            }
+            finally { ownField.SetValue(null, previousOwn); }
         }
         public HAssign[] Writes() => Output.Statements.OfType<HAssign>()
             .Where(a => a.Target is HField field && ReferenceEquals(field.Field, Field)).ToArray();
