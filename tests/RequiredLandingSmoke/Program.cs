@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Ir;
 using Rewind.Binary;
+using CallSite = Rewind.Binary.CallSite;
 
 void Check(bool condition, string name) { if (!condition) throw new InvalidDataException(name); }
 const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
