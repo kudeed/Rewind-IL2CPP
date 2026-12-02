@@ -311,6 +311,63 @@ internal static class Program
         }
     }
 
+    private static void RuntimeArraySizes()
+    {
+        foreach (bool generic in new[] { false, true })
+        {
+            var f = new Fixture(methodGeneric: generic);
+            TypeSig element = generic ? f.OwnMethod! : f.Primitive(Il2CppTypeEnum.I8);
+            var s = new Scene(f, element);
+            s.Seed(s.Klass, Sem("SKlass", f.Model.Sigs.SzArray(element)));
+            s.Load.In[0] = s.Add(Op.Add, VT.I64, s.Klass, s.Constant(f.Analysis.Klass.ElementSize));
+            f.Image.Instruction(s.Load.Addr, 0xB9400000u | ((uint)f.Analysis.Klass.ElementSize / 4 << 10));
+            Type emitted = f.Build(s);
+            MethodInfo method = emitted.GetMethod("Read")!;
+            if (generic) method = method.MakeGenericMethod(typeof(long));
+            Check((uint)method.Invoke(null, null)! == 8U, "Known array descriptor emits sizeof its element, not sizeof the array");
+        }
+        foreach (string shape in new[] { "non-null-ne", "non-null-eq", "reversed", "reference-element",
+            "no-guard", "null-edge", "other-array", "bypass", "acquire-class", "wrong-class-offset", "dead-class" })
+        {
+            var f = new Fixture();
+            TypeSig element = f.Primitive(shape == "reference-element" ? Il2CppTypeEnum.Object : Il2CppTypeEnum.I4);
+            var s = new Scene(f, element);
+            var guard = new Block { Id = 1, Start = 0x1000, End = 0x1008 };
+            var other = new Block { Id = 2, Start = 0x1020, End = 0x1024 };
+            s.Function.Blocks.Insert(0, guard); s.Function.Blocks.Add(other);
+            Node AddGuard(Op op, VT type, params Node[] inputs)
+            {
+                Node n = s.Function.NewNode(op, type, guard, inputs); guard.Nodes.Add(n); return n;
+            }
+            Node array = AddGuard(Op.Param, VT.I64);
+            s.Seed(array, Sem("SVal", new HArg(0) { Type = f.Model.Sigs.SzArray(element) }));
+            Node checkedArray = shape == "other-array" ? AddGuard(Op.Param, VT.I64) : array;
+            Node condition = AddGuard(shape == "non-null-eq" ? Op.CmpEq : Op.CmpNe, VT.I32,
+                shape == "reversed" ? s.Constant(0) : checkedArray,
+                shape == "reversed" ? checkedArray : s.Constant(0));
+            AddGuard(shape == "no-guard" ? Op.Return : Op.Branch, VT.None, condition);
+            bool swapped = shape is "non-null-eq" or "null-edge";
+            guard.Succs.AddRange(swapped ? [other, s.Block] : [s.Block, other]);
+            s.Block.Preds.Add(guard); other.Preds.Add(guard);
+            if (shape == "bypass") { other.Succs.Add(s.Block); s.Block.Preds.Add(other); }
+            s.Klass.Op = Op.Load;
+            s.Klass.In = [shape == "wrong-class-offset" ? s.Add(Op.Add, VT.I64, array, s.Constant(8)) : array];
+            s.Klass.Addr = 0x1008;
+            s.Klass.Dead = shape == "dead-class";
+            f.Image.Instruction(s.Klass.Addr, shape == "acquire-class" ? 0xC8DFFC00u : 0xF9400000u);
+            s.Seed(s.Klass, Sem("SObjKlass", array));
+            s.Load.In[0] = s.Add(Op.Add, VT.I64, s.Klass, s.Constant(f.Analysis.Klass.ElementSize));
+            f.Image.Instruction(s.Load.Addr, 0xB9400000u | ((uint)f.Analysis.Klass.ElementSize / 4 << 10));
+            Set(s.Builder, "_cfg", new Cfg(s.Function));
+            Node[] before = guard.Nodes.Concat(s.Block.Nodes).ToArray();
+            HExpr? size = s.Size();
+            bool expected = shape is "non-null-ne" or "non-null-eq" or "reversed" or "reference-element";
+            Check((size is HTypeExpr { Op: HTypeOp.SizeOf }) == expected, "Array size proof: " + shape);
+            if (size is HTypeExpr recovered) Check(ReferenceEquals(recovered.Target, element), "Exact element type retained");
+            Check(before.SequenceEqual(guard.Nodes.Concat(s.Block.Nodes)), "Size interpretation leaves the null guard and native reads in place");
+        }
+    }
+
     private static int Main(string[] args)
     {
         string group = "all"; string? report = null;
@@ -318,11 +375,12 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Expected --group <runtime-sizeof-clr|runtime-sizeof-boundaries|all> and/or --report.");
+            else throw new ArgumentException("Expected --group <runtime-sizeof-clr|runtime-sizeof-boundaries|runtime-array-sizes|all> and/or --report.");
         }
         var groups = new Dictionary<string, Action>
         {
             ["runtime-sizeof-clr"] = RuntimeSizeOfClr, ["runtime-sizeof-boundaries"] = RuntimeSizeOfBoundaries,
+            ["runtime-array-sizes"] = RuntimeArraySizes,
         };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
@@ -336,7 +394,7 @@ internal static class Program
             suite = "runtime-sizeof", group, assertions, passed, failed,
             analysis_sha256 = Hash(typeof(HirBuilder).Assembly.Location), core_sha256 = Hash(typeof(Il2CppModel).Assembly.Location),
             output_sha256 = Hash(typeof(BodyEmitter).Assembly.Location),
-            scope = "Exact ordinary ARM64 uint32 class.stack_slot_size reads; closed and owned generic CLR sizeof; unknown runtime classes, unnameable parameters, bad layouts and nonordinary loads rejected.",
+            scope = "Exact ordinary ARM64 class stack-slot and array element-size reads; closed and owned generic CLR sizeof; array instances require a dominating non-null edge; bad layouts, foreign parameters and nonordinary loads are rejected.",
         }, new JsonSerializerOptions { WriteIndented = true });
         Console.WriteLine(json); if (report != null) File.WriteAllText(report, json + Environment.NewLine);
         return failed.Count == 0 ? 0 : 1;

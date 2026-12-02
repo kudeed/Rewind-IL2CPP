@@ -83,6 +83,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Preserve main's earlier SRuntimeSize classification for fully shared bodies, whose stack/memcpy consumers depend on that semantic value. Array element-size and PAP generic-memory recovery are outside this port; omit their unused size cache.
 - Adapt RuntimeSizeOf.Tests to source project references and remove its frozen-binary layout substitution. CI covers emitted CLR behavior, owned generic instantiations, layout/address/native-load rejection and the fully shared semantic boundary. Not executed locally.
 
+## Runtime array element-size integration candidate
+
+- PAP: retain symbolic sizeof(element) for exact SZ-array class descriptors, including owned generic element types. For an array instance, require ordinary ARM64 class and element-size loads, the same array identity and an explicit dominating non-null edge.
+- Keep main's fully shared SRuntimeSize path first. Do not infer an exact runtime element class from a covariant static array type; only its element storage size is interpreted here.
+- Port the metadata pointer-load/address predicates needed by this path. Reject unknown/acquire/writeback loads and malformed addresses. Length-based null proofs, dynamic array indexing, element-class tests and the unused owner cache remain deferred with their dependent recovery paths.
+- Extend the existing CI sizeof fixture with emitted fixed/generic array-element sizes, both null-comparison polarities, reversed operands, reference elements, missing/wrong guards, bypass paths and invalid class reads. Tests remain unexecuted locally.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

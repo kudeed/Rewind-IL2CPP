@@ -2159,6 +2159,10 @@ public sealed partial class HirBuilder
                 return new SRuntimeSize(array.ElementType, o.Object);
             case SKlass k when RuntimeStackSize(n, a, k.Type) is { } size:
                 return size;
+            case SKlass { Type: SzArraySig arrayType } when RuntimeTypeSizeRead(n, a, arrayType.ElementType, _p.Klass.ElementSize) is { } elementSize:
+                return elementSize;
+            case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
+                return observedElementSize;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
                 return new SDepth(k.Type, null);
             case SObjKlass o when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
