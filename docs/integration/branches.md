@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `91fe749`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `bcbcdd1`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery job for run [46950691088](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46950691088),
-exact commit `91fe749355b578639a7726bb6ab6160404df220d`, completed successfully.
+Recovery job for run [46952324966](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46952324966),
+exact commit `bcbcdd1ece2a82cdf670a1eb8b6bac449fe7625f`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking and 19 native-exception-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -44,10 +44,23 @@ aliases and handler reads without a demonstrated native entry retain storage.
 Private-store proofs are consumed against one unchanged IR snapshot at a time.
 
 `Rewind.Analysis.ParkedAddresses.Tests` exercises the production pass with positive
-and negative extent, identity, lifetime and exception-order fixtures. The early API
-is not yet wired into `MethodPipeline`: original native exception inputs, interface
-target contracts and complete argument-capture proofs remain outstanding. This
-batch does not claim entry-reference recovery is enabled in the full pipeline.
+and negative extent, identity, lifetime and exception-order fixtures.
+
+The follow-up native exception-input port (`4ac7914`, `bcbcdd1`) connects the early
+API to `MethodPipeline.Lift`, before helper normalization. ARM64 region planning
+records original instruction words, complete LSDA coverage and nearest landing
+regions; the pipeline binds only original IR call nodes. Same-PC clones, changed
+targets, deleted/detached calls, changed ancestry and incomplete functions cannot
+borrow that proof. Outer protected handlers remain possible observation edges.
+An exact LSDA-free unwind range provides the separate no-local-handler case.
+
+`Rewind.Analysis.NativeExceptionInputs.Tests` exercises native input construction,
+identity rejection, LSDA boundaries, ancestry and the production early pipeline
+helper with a real byref ABI parameter. Interface target contracts and complete
+argument-capture proofs remain outstanding. Until those are ported, a call that
+can touch the parking cell prevents early substitution; access extent alone does
+not establish non-retention. The original-reference snapshot required by later
+interface recovery is also still outstanding.
 
 ## Verified integration baseline
 
