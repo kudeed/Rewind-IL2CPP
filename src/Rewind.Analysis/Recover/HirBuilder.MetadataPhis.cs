@@ -21,6 +21,11 @@ public sealed partial class HirBuilder
             return MetadataPhiJoin.Known(slot) ? slot : null;
         }
         if (node.Op != Op.Load || node.In.Length != 1 || node.Type.Bytes() != _ptr) return null;
+        // The same MethodRef may be read through separate immutable GOT
+        // pointers on the incoming paths. The existing MetadataPhiJoin still
+        // decides whether all descriptor identities are equal.
+        if (LateMethodRefSlot.Resolve(_m.Image, node, _m.ResolveUsageSlot) is { } descriptor)
+            return UsageSem(descriptor);
         Node address = node.In[0];
         long offset = 0;
         if (address.Op == Op.Add && address.In.Length == 2)

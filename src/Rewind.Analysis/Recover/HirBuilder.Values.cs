@@ -2288,6 +2288,10 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
+        // Stack/receiver propagation can expose a metadata descriptor after the
+        // last slot-normalization pass. Recover only the exact original MethodRef.
+        if (LateMethodRefSlot.Resolve(_m.Image, n, _m.ResolveUsageSlot) is { } descriptor)
+            return UsageSem(descriptor);
         Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
         switch (place)
         {
