@@ -129,6 +129,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Only the matching comparison/backedge can re-establish the bounded range after incrementing. Reject case targets that skip the increment/comparison, exhausted paths that re-enter the increment and additional roots lacking initialization evidence.
 - Extend the ARM64 switch CI fixture with a complete two-case induction loop and five negative mutations. This supersedes the earlier deferral of the textual-only loop recognizer; no local .NET execution was performed.
 
+## Native call continuation integration candidate
+
+- Cars: before exception-region planning, split two-way guard blocks immediately after direct calls explicitly marked unprotected by one unambiguous LSDA entry. Preserve instruction order, call addresses and the original conditional targets.
+- Keep protected/ambiguous/absent entries, indirect calls, noncontiguous instructions and switch-index blocks unchanged. Main's outline and late try-start handling remain intact.
+- Add a self-contained CI fixture for single/multiple splits, unchanged instruction sequences, fallthrough edges, idempotence and ten rejected boundary shapes. Not executed locally.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

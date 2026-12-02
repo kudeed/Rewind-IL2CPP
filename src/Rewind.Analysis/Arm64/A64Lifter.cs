@@ -97,6 +97,7 @@ public sealed partial class A64Lifter : IMachineLifter
         A64Cfg cfg = table == null
             ? A64Cfg.Build(_ctx, start)
             : A64Cfg.Build(_ctx, start, pads, leaders, target => target == _endCatch && _endCatch != 0);
+        if (table != null) SplitUnprotectedCallContinuations(cfg, table);
         _fn = new Function { Address = start, End = cfg.Limit, Regs = RegisterModel.Arm64 };
         _fn.Problems.AddRange(cfg.Problems);
         _b = new IrBuilder(_fn);
