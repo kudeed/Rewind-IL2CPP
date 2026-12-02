@@ -86,7 +86,29 @@ internal static class ManagedIsInstConsumerSmoke
         var open = new GenericParam { OwnerMethod = caller, IsMethodParameter = true, Name = "T", Index = 20,
             Flags = GenericParam.ReferenceTypeConstraint, Constraints = [fixture.Interface.Sig] };
         caller.GenericParameters = [open];
-        No(RuntimeAccept(fixture.Signatures.GenericParam(open), Argument()), "class-constrained open T remains GAP");
+        No(RuntimeAccept(fixture.Signatures.GenericParam(open), Argument()), "closed-interface gate stays closed");
+        bool OpenAccept(HExpr value, MethodDef owner) =>
+            ManagedClassIsInstProof.CreateRuntimeReferenceParameter(fixture.Signatures.GenericParam(open),
+                value, owner, fixture.ObjectRoot, fixture.Signatures) != null;
+        Yes(OpenAccept(Argument(), caller), "full helper: exact reference-constrained lexical method T");
+        Yes(OpenAccept(new HConst(null, null), caller), "full helper: null to reference-constrained T");
+        No(OpenAccept(Argument(), scalarCaller), "foreign method owner");
+        No(OpenAccept(new HLocal(new HVar { Type = fixture.IntType }) { Type = fixture.ObjectType }, caller),
+            "declared scalar is not a reference source");
+        open.Flags = 0;
+        No(OpenAccept(Argument(), caller), "interface constraint alone permits value types");
+        open.Flags = GenericParam.ReferenceTypeConstraint | GenericParam.NotNullableValueTypeConstraint;
+        No(OpenAccept(Argument(), caller), "contradictory value constraint");
+        open.Flags = GenericParam.ReferenceTypeConstraint;
+        open.Position = 1;
+        No(OpenAccept(Argument(), caller), "incorrect parameter position");
+        open.Position = 0;
+        open.Constraints = [fixture.Imported.Sig];
+        No(OpenAccept(Argument(), caller), "imported constraint not admitted by this source gate");
+        open.Constraints = [fixture.Interface.Sig];
+        fixture.EmitOpenReference("OpenReference");
+        fixture.EmitOpenReference("RepeatedOpenReference", repeated: true);
+
         No(RuntimeAccept(fixture.Struct.Sig, Argument()), "full path never treats an unboxed value result as an object");
         No(ManagedClassIsInstProof.CreateRuntimeInterface(fixture.Interface.Sig, Argument(),
             caller, otherRoot, fixture.Signatures) != null, "full path requires the canonical object root");
@@ -124,6 +146,23 @@ internal static class ManagedIsInstConsumerSmoke
             object baseObject = Activator.CreateInstance(loaded.GetType("Fixture.Target", throwOnError: true)!)!;
             object derivedObject = Activator.CreateInstance(loaded.GetType("Fixture.Derived", throwOnError: true)!)!;
             object other = Activator.CreateInstance(loaded.GetType("Fixture.Other", throwOnError: true)!)!;
+            // Generic method T is constrained by both class and the original
+            // interface contract, yet T itself may be either class or interface.
+            foreach (string genericName in new[] { "OpenReference", "RepeatedOpenReference" })
+            {
+            var genericTest = host.GetMethod(genericName)!;
+            foreach (Type targetType in new[] { baseObject.GetType(), loaded.GetType("Fixture.IQuery", true)! })
+            {
+                var specialized = genericTest.MakeGenericMethod(targetType);
+                foreach (object? value in new object?[] { baseObject, derivedObject, other, new object(), 17, null })
+                {
+                    object? expected = targetType.IsInstanceOfType(value) ? value : null;
+                    Check(ReferenceEquals(specialized.Invoke(null, [value]), expected),
+                        "single open-reference isinst retains identity or null");
+                    executed++;
+                }
+            }
+            }
             foreach (var test in cases)
             {
                 MethodInfo method = host.GetMethod(test.Name)!;
@@ -306,6 +345,48 @@ internal static class ManagedIsInstConsumerSmoke
             if (mode != "unused" || runtimeEffects) Check(instructions.Count(i => i.OpCode.Code == Code.Isinst) == 1, "one actual Isinst operation, including unused effectful results");
             Check(instructions.Count(i => i.Operand is MethodReference m && m.Name == "Produce") == (producer ? 1 : 0), "one actual producer call");
         }
+        internal void EmitOpenReference(string name, bool repeated = false)
+        {
+            var model = Caller(name, ObjectType);
+            var p = new GenericParam { Name = "T", Index = 21, Position = 0, IsMethodParameter = true,
+                OwnerMethod = model, Flags = GenericParam.ReferenceTypeConstraint, Constraints = [Interface.Sig] };
+            model.GenericParameters = [p];
+            TypeSig target = Signatures.GenericParam(p);
+            model.ReturnType = target;
+            var method = NativeMethod(name, Assembly.MainModule.TypeSystem.Object);
+            method.Parameters.Add(new ParameterDefinition("input", Mono.Cecil.ParameterAttributes.None, Assembly.MainModule.TypeSystem.Object));
+            var emitted = new GenericParameter("T", method) { Attributes = Mono.Cecil.GenericParameterAttributes.ReferenceTypeConstraint };
+            method.GenericParameters.Add(emitted);
+            emitted.Constraints.Add(new GenericParameterConstraint(_types[Interface]));
+            method.ReturnType = emitted;
+            _methods.Add(model, method);
+            var parameters = (Dictionary<GenericParam, GenericParameter>)typeof(AssemblyEmitter)
+                .GetField("_genericParams", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_emitter)!;
+            parameters.Add(p, emitted);
+            var test = ManagedClassIsInstProof.CreateRuntimeReferenceParameter(target,
+                new HArg(0) { Type = ObjectType }, model, ObjectRoot, Signatures)
+                ?? throw new InvalidOperationException("open reference consumer rejected");
+            var block = new HBlock { Id = 0 };
+            var hir = new HMethod { Method = model, Blocks = [block] };
+            HLocal result = ManagedClassIsInstProof.Capture(hir, block, test, 0x100);
+            block.Statements.Add(new HEval(new HCall { Method = _mark, Type = _void }) { Address = 0x104 });
+            if (repeated)
+            {
+                var second = ManagedClassIsInstProof.CreateRuntimeReferenceParameter(target, result,
+                    model, ObjectRoot, Signatures) ?? throw new InvalidOperationException("second reference test rejected");
+                result = ManagedClassIsInstProof.Capture(hir, block, second, 0x108);
+            }
+            block.Statements.Add(new HReturn(result) { Address = 0x10C });
+            HirCleanup.Run(hir);
+            string? error = _writer.Emit(model, hir);
+            Check(error == null, "open reference emitter: " + error);
+            Check(method.Body.Instructions.Count(i => i.OpCode.Code == Code.Isinst) == (repeated ? 2 : 1) &&
+                method.Body.Instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any or Code.Castclass)),
+                "one type test, no repeated cast or unbox");
+            Check(method.Body.Instructions.Where(i => i.OpCode.Code == Code.Isinst).All(i => ReferenceEquals(i.Operand, emitted)),
+                "actual lexical generic operand, not a System.Object fallback");
+        }
+
         private static Il2CppModel EmptyModel()
         {
             var image = new FixtureImage();

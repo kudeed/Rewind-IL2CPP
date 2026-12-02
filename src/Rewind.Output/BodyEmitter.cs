@@ -1232,18 +1232,39 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Unbox_Any, type);
                     return;
                 case HTypeOp.RuntimeIsInst:
-                    // An effectful type test is emitted exactly once. Open/value targets need a
-                    // separate stack contract; do not silently append unbox.any (a second type test
-                    // for a reference T) or manufacture an argument domain from finite AOT records.
-                    if (t.Operand == null || t.Target.ContainsGenericParameter ||
-                        t.Target is not (PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } or
+                {
+                    // A reference-constrained lexical T has a reference stack
+                    // representation: a single isinst can feed its typed local
+                    // or return directly. Never add unbox.any / a second test.
+                    // Independently check the actual emitted generic parameter,
+                    // since Import may otherwise fall back to Object.
+                    bool closedReference = !t.Target.ContainsGenericParameter &&
+                        t.Target is (PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } or
                             TypeDefSig { IsValueType: false, Definition.IsGenericDefinition: false } or
-                            GenericInstSig { IsValueType: false } or SzArraySig or ArraySig) ||
-                        Own(t.Operand.Type) != null)
+                            GenericInstSig { IsValueType: false } or SzArraySig or ArraySig);
+                    bool EmittedReference(TypeSig signature, TypeReference actual) =>
+                        signature is GenericParamSig modelParameter &&
+                        modelParameter.Parameter.IsExplicitReferenceOf(_method) &&
+                        actual is GenericParameter emitted && emitted.HasReferenceTypeConstraint &&
+                        !emitted.HasNotNullableValueTypeConstraint &&
+                        emitted.Position == modelParameter.Parameter.Position &&
+                        (modelParameter.Parameter.IsMethodParameter
+                            ? ReferenceEquals(emitted.Owner, _body.Method)
+                            : ReferenceEquals(emitted.Owner, _body.Method.DeclaringType));
+                    bool genericReference = EmittedReference(t.Target, type);
+                    // A proven reference T itself supplies an object-reference
+                    // stack value. In particular, preserve a second native
+                    // type test fed by the captured result of the first.
+                    bool genericSource = t.Operand?.Type is GenericParamSig sourceParameter &&
+                        EmittedReference(sourceParameter, Ref(sourceParameter));
+                    if (t.Operand == null || (!closedReference && !genericReference) ||
+                        (Own(t.Operand.Type) != null && !genericSource) ||
+                        (t.Operand.Type is GenericParamSig && !genericSource))
                         throw new CannotEmit("runtime isinst needs a proven reference stack contract");
                     Value(t.Operand);
                     _il.Emit(OpCodes.Isinst, type);
                     return;
+                }
                 case HTypeOp.IsInst:
                     Value(t.Operand!);
                     if (Own(t.Operand!.Type) is { } tested) _il.Emit(OpCodes.Box, Ref(tested));

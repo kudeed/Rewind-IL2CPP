@@ -122,6 +122,27 @@ public sealed class GenericParam
     public const ushort Covariant = 1, Contravariant = 2, ReferenceTypeConstraint = 4,
         NotNullableValueTypeConstraint = 8, DefaultConstructorConstraint = 0x10;
 
+    // The declaration, not a finite set of AOT instantiations, must prove a
+    // generic stack value is a reference. Verify its exact lexical owner.
+    public bool IsExplicitReferenceOf(MethodDef caller)
+    {
+        if ((Flags & ReferenceTypeConstraint) == 0 ||
+            (Flags & NotNullableValueTypeConstraint) != 0 || Position < 0)
+            return false;
+        GenericParam[] parameters;
+        if (IsMethodParameter)
+        {
+            if (!ReferenceEquals(OwnerMethod, caller) || OwnerType != null) return false;
+            parameters = caller.GenericParameters;
+        }
+        else
+        {
+            if (!ReferenceEquals(OwnerType, caller.DeclaringType) || OwnerMethod != null) return false;
+            parameters = caller.DeclaringType.GenericParameters;
+        }
+        return Position < parameters.Length && ReferenceEquals(parameters[Position], this);
+    }
+
     public override string ToString() => Name;
 }
 

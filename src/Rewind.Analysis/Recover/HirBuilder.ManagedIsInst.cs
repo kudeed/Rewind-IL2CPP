@@ -99,6 +99,31 @@ internal static class ManagedClassIsInstProof
         return new HTypeExpr(HTypeOp.RuntimeIsInst, target, operand) { Type = target };
     }
 
+    internal static HTypeExpr? CreateRuntimeReferenceParameter(TypeSig target, HExpr operand,
+        MethodDef caller, TypeDef objectRoot, SigFactory signatures)
+    {
+        // The full runtime helper, including possible query/cache effects, is
+        // required. A class constraint does NOT imply an ordinary class:
+        // interfaces are valid type arguments. Admit only a lexical, explicit
+        // reference constraint, not a sharing sample or a guessed closed T.
+        if (!CanonicalObject(objectRoot) || target is not GenericParamSig parameter ||
+            !parameter.Parameter.IsExplicitReferenceOf(caller) ||
+            !parameter.Parameter.Constraints.All(c =>
+                ClosedManagedInterface(c, objectRoot, signatures) || ClosedClass(c, objectRoot)))
+            return null;
+        TypeSig? declared = OperandType(operand, caller, signatures);
+        // A second original type-test may consume the first one's typed
+        // generic result. Its exact owned declaration proves reference
+        // storage too; do not merge the two effectful native tests.
+        bool sourceReference = ClosedReference(declared) ||
+            declared is GenericParamSig sourceParameter &&
+                sourceParameter.Parameter.IsExplicitReferenceOf(caller);
+        if (operand is not HConst { Value: null } &&
+            (!sourceReference || operand.Type != null && !SameType(operand.Type, declared!)))
+            return null;
+        return new HTypeExpr(HTypeOp.RuntimeIsInst, target, operand) { Type = target };
+    }
+
     // For an ordinary interface target the native helper's failed-assignability
     // path can query/cache/release COM interfaces. Do not erase that arm for an
     // Object/interface-valued source or infer its absence from Android alone.
@@ -245,7 +270,8 @@ public sealed partial class HirBuilder
             ? ManagedClassIsInstProof.CreateExactArrayElement(target, operand, _method, objectRoot, _m.Sigs, _m)
             : ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
         if (test == null && fullRuntimeContract)
-            test = ManagedClassIsInstProof.CreateRuntimeInterface(target, operand, _method, objectRoot, _m.Sigs);
+            test = ManagedClassIsInstProof.CreateRuntimeInterface(target, operand, _method, objectRoot, _m.Sigs)
+                ?? ManagedClassIsInstProof.CreateRuntimeReferenceParameter(target, operand, _method, objectRoot, _m.Sigs);
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);
