@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `bcbcdd1`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `ff0f8ac`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery job for run [46952324966](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46952324966),
-exact commit `bcbcdd1ece2a82cdf670a1eb8b6bac449fe7625f`, completed successfully.
+Recovery run [46953331276](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46953331276),
+exact commit `ff0f8accd9c4fa876c03b5569466a4aa56d51985`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking and 19 native-exception-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input and 29 native-argument-capture assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -56,11 +56,32 @@ An exact LSDA-free unwind range provides the separate no-local-handler case.
 
 `Rewind.Analysis.NativeExceptionInputs.Tests` exercises native input construction,
 identity rejection, LSDA boundaries, ancestry and the production early pipeline
-helper with a real byref ABI parameter. Interface target contracts and complete
-argument-capture proofs remain outstanding. Until those are ported, a call that
-can touch the parking cell prevents early substitution; access extent alone does
-not establish non-retention. The original-reference snapshot required by later
-interface recovery is also still outstanding.
+helper with a real byref ABI parameter. Interface target contracts and the
+original-reference snapshot required by later interface recovery remain outstanding.
+
+## Complete native argument non-retention
+
+`NativeArgumentCapture` ports PAP's complete raw-body argument tracking and connects
+it to early reference parking. Ordinary loads and writes through the pointer are
+separate from publishing that pointer. Derived integer/FP/phi representations stay
+tainted; address stores, observed return lanes, unknown operations and unproved
+forwarding reject the proof. The source body must have exact ARM64 ELF unwind bounds,
+no local exception handlers, complete raw lifting and validated return control.
+Both main fully-shared ABI modes are rejected. A bounded write extent alone still
+does not establish non-retention.
+
+Scoped queries that exclude a body recheck forwarding chains even when an ordinary
+query has cached success; scoped failures do not poison unrestricted summaries.
+Unexpected analysis exceptions report the method address/register instead of being
+silently cached as negative answers. Direct address queries validate their physical
+register kind/range. Registered interface dispatch remains unported and receives no
+stronger non-retention contract.
+
+`Rewind.Analysis.NativeArgumentCapture.Tests` constructs ELF/FDE-backed raw ARM64
+bodies for reads, writes, published/stored/returned addresses, transformed addresses,
+unsupported instructions, tail forwarding and excluded-body queries. Production
+early-pipeline fixtures check both ending a former non-retaining call's lifetime
+and retaining storage when that callee publishes the pointer.
 
 ## Verified integration baseline
 
