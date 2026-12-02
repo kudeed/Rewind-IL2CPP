@@ -61,7 +61,8 @@ public sealed partial class A64Lifter : IMachineLifter
             _lateStarts.Clear();
             Function? withRegions = null;
             string? why = null;
-            for (int round = 0; round < 4; round++)
+            const int maxPlanRounds = 4;
+            for (int round = 0; round < maxPlanRounds; round++)
             {
                 _newStarts.Clear();
                 if (LiftCore(start, table) is { } attempt) withRegions = attempt;
@@ -69,6 +70,8 @@ public sealed partial class A64Lifter : IMachineLifter
                 int before = _lateStarts.Count;
                 _lateStarts.UnionWith(_newStarts);
                 if (_lateStarts.Count == before) break;
+                if (round + 1 == maxPlanRounds)
+                    throw new InvalidDataException($"Exception-region planning at 0x{start:X} still requested new block boundaries after {maxPlanRounds} rounds");
             }
             if (withRegions != null) return withRegions;
             Function plain = LiftCore(start, null)!;
@@ -125,6 +128,10 @@ public sealed partial class A64Lifter : IMachineLifter
                 }
         }
         if (table != null && !PlanRegions(table, pads, rawOf, blockAt)) return null;
+        // A late try entry can split ordinary continuation instructions from the branch
+        // which starts the try. Discard this provisional topology before validating its
+        // scopes or lifting SSA; the outer loop must apply every new cut and re-plan.
+        if (table != null && _newStarts.Any(at => !_lateStarts.Contains(at))) return null;
         foreach (var (block, raw) in rawOf)
         {
             if (raw.ReturningLoadIslandSource is not ulong source) continue;
