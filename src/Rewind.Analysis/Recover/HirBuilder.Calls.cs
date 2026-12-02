@@ -621,7 +621,11 @@ public sealed partial class HirBuilder
                     (IsReceiverScalar(returnType) || Environment.GetEnvironmentVariable("REWIND_NO_TYPED_UNUSED_RECEIVER") == null && IsTypedStaleReceiver(returnType)) && !IsPure(expr) && HasProvenReceiverOnlyUse(result, returnType))
                 {
                     HVar t = Temp(returnType, result.Type);
-                    var assignment = new HAssign(new HLocal(t) { Type = t.Type }, expr);
+                    var assignment = new HAssign(new HLocal(t) { Type = t.Type }, expr)
+                    {
+                        PreserveEvaluation = _requiredArgumentEvaluations.Contains(result)
+                    };
+                    if (assignment.PreserveEvaluation) _completedArgumentEvaluations.Add(result);
                     Emit(assignment, call.Addr);
                     _sem[result] = new SVal(new HLocal(t) { Type = t.Type });
                     RecordReceiverSnapshot(call, result, t, assignment);
@@ -730,6 +734,11 @@ public sealed partial class HirBuilder
                 : declarations.FirstOrDefault(d => ReferenceEquals(d.DeclaringType.Assembly, _method.DeclaringType.Assembly)) ?? declarations[0];
             if (TryBuildPInvokeCall(call, declaration, tail)) return;
         }
+        EmitUnidentifiedCall(call, info, tail);
+    }
+
+    private void EmitUnidentifiedCall(Node call, CallInfo info, bool tail)
+    {
         // A metadata slot address or its loaded content does not establish the callee contract.
         // Only identified helpers above may remove metadata initialization; unknown calls keep their effect.
         _h.UnidentifiedNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
@@ -1316,6 +1325,34 @@ public sealed partial class HirBuilder
 
     private void EmitManagedCall(Node call, CallTarget target, bool tail)
     {
+        // Inspect the actual callee, not a same-code metadata candidate from an unrelated assembly.
+        // Argument producers were materialized before traversal; a pure callee does not make them disappear.
+        if (call.Aux is CallInfo { Indirect: false } direct &&
+            _p.Arm64LeafConstantAt(direct.Target) is { } nativeConstant)
+        {
+            bool supportedTail = _abi.Return == ReturnKind.Void ||
+                _abi.Return == ReturnKind.Integer && !IsReference(_abi.ReturnType) && !IsStructType(_abi.ReturnType);
+            var secondary = tail ? [] : Projections(call).Where(p => p.Key != CallResult.IntReturn && IsUsed(p.Value)).ToArray();
+            if (tail && !supportedTail || secondary.Length != 0)
+            {
+                Problem("complete ARM64 constant-return callee has an unproved tail ABI or live secondary return lane");
+                EmitUnidentifiedCall(call, direct, tail);
+                foreach (var (lane, projection) in secondary)
+                {
+                    if (lane == CallResult.IntReturn2) continue; // already explicit in FinishUnidentifiedCall
+                    TypeSig type = TypeForBits(projection.Type);
+                    string why = $"constant-return callee has unproved physical return lane {lane}";
+                    Problem(why);
+                    HVar held = Temp(type, projection.Type);
+                    Emit(new HAssign(new HLocal(held) { Type = type }, Site(new HOpaque("constant_return_lane_" + lane) { Type = type }, why)), call.Addr);
+                    _sem[projection] = new SVal(new HLocal(held) { Type = type });
+                }
+                return;
+            }
+            FinishCall(call, new HConst(nativeConstant, _long), ReturnKind.Integer, _long, tail);
+            _h.Notes.Add($"complete ARM64 constant-return body at 0x{direct.Target:X}; managed identity not inferred");
+            return;
+        }
         MethodDef? best = null;
         MethodInst? bestInst = null;
         int bestScore = int.MinValue;
@@ -1405,6 +1442,8 @@ public sealed partial class HirBuilder
                 }
             }
             Problem($"call to code shared only by methods this assembly cannot reach ({best.DeclaringType.Name}.{best.Name})");
+            EmitUnidentifiedCall(call, (CallInfo)call.Aux!, tail);
+            return;
         }
         BuildCall(call, best, bestInst?.ClassArguments ?? [], bestInst?.MethodArguments ?? [], isVirtual: false, tail, ties, skipFirst: false, listed: bestInst != null);
     }
@@ -1417,6 +1456,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool? SumFunction(ulong address)
     {
+        if (_m.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         if (address == 0) return null;
         if (_sumFunctions.TryGetValue(address, out bool? known)) return known;
         bool? wide = null;
@@ -1453,6 +1493,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private int? IdentityFunction(ulong address)
     {
+        if (_m.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         if (address == 0) return null;
         if (!_identityFunctions.TryGetValue(address, out int known))
         {
@@ -1626,6 +1667,8 @@ public sealed partial class HirBuilder
     /// <summary>What a function gives when giving a constant is all it does ("xor eax, eax; ret"); null for any other.</summary>
     private long? ConstantFunction(ulong address)
     {
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64) return _p.Arm64LeafConstantAt(address);
+        if (_m.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         if (address == 0) return null;
         if (_constantFunctions.TryGetValue(address, out long? known)) return known;
         long? value = null;

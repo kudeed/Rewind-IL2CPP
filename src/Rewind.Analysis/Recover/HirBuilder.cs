@@ -33,6 +33,8 @@ public sealed partial class HirBuilder
     private readonly Dictionary<Block, HBlock> _hblock = [];
     private readonly Dictionary<Node, HVar> _phiVar = [];
     private readonly HashSet<Node> _materialize = [];
+    private readonly HashSet<Node> _requiredArgumentEvaluations = [];
+    private readonly HashSet<Node> _completedArgumentEvaluations = [];
     private readonly Dictionary<Node, int> _position = [];
     private readonly Dictionary<Node, List<TypeSig>> _castTypes = [];
     /// <summary>Where each object's class checks are (CastFact's At and From): a check holds only past its place.</summary>
@@ -864,7 +866,7 @@ public sealed partial class HirBuilder
             foreach (var (n, (_, assign)) in _lookedAt.ToList())
             {
                 if (!Held(n)) _lookedAt.Remove(n);
-                else if (!Plain(assign.Value))
+                else if (assign.PreserveEvaluation || !Plain(assign.Value))
                 {
                     Release(n);
                     _lookedAt.Remove(n);
@@ -893,7 +895,7 @@ public sealed partial class HirBuilder
             foreach (HBlock block in _h.Blocks)
                 foreach (HStmt s in block.Statements)
                 {
-                    if (s is HAssign { Target: HLocal { Variable: var target } } &&
+                    if (s is HAssign { PreserveEvaluation: false, Target: HLocal { Variable: var target } } &&
                         (unread.Contains(target) || (temps.TryGetValue(target, out Node? own) && ReferenceEquals(_lookedAt[own].Assign, s)))) continue;
                     FinallyFolding.Visit(s, e =>
                     {
@@ -909,11 +911,12 @@ public sealed partial class HirBuilder
             Settle();
             FindUnread();
         }
-        foreach (var (_, (block, assign)) in _lookedAt) block.Statements.Remove(assign);
+        foreach (var (_, (block, assign)) in _lookedAt)
+            if (!assign.PreserveEvaluation) block.Statements.Remove(assign);
         _lookedAt.Clear();
         if (unread.Count == 0) return;
         foreach (HBlock block in _h.Blocks)
-            block.Statements.RemoveAll(s => s is HAssign { Target: HLocal { Variable: var target } } && unread.Contains(target));
+            block.Statements.RemoveAll(s => s is HAssign { PreserveEvaluation: false, Target: HLocal { Variable: var target } } && unread.Contains(target));
     }
 
     /// <summary>
@@ -1267,6 +1270,28 @@ public sealed partial class HirBuilder
     /// </summary>
     private void DecideMaterialization()
     {
+        // Plan on the IR graph, but execute each real producer only at its original block/PC.
+        // Phi/back edges must not cause all incoming paths to be evaluated at the call.
+        Node[] calls = _fn.Blocks.SelectMany(b => b.Nodes).Where(n => n.Op is Op.Call or Op.TailCall).ToArray();
+        var speculative = calls.SelectMany(n => n.Aux is CallInfo { SpeculativeStackInputs: { } captures }
+            ? captures.Keys : Enumerable.Empty<Node>()).ToHashSet();
+        var visited = new HashSet<Node>();
+        var pending = new Stack<Node>();
+        foreach (Node call in calls)
+            if (!call.Dead && call.Aux is CallInfo { Indirect: false, Intrinsic: null } info &&
+                _p.Resolve(info.Target).IsManaged && _p.Arm64LeafConstantAt(info.Target) != null)
+                foreach (Node argument in call.In) pending.Push(argument);
+        while (pending.TryPop(out Node? node))
+        {
+            if (!visited.Add(node) || speculative.Contains(node)) continue;
+            // Mark actual loads and effectful call results, not pure address computations.
+            if (node.Op == Op.Load || node.Op == Op.Proj && node.In is [{ Op: Op.Call }])
+            {
+                _materialize.Add(node);
+                _requiredArgumentEvaluations.Add(node);
+            }
+            foreach (Node input in node.In) pending.Push(input);
+        }
         foreach (Block b in _fn.Blocks)
         {
             // Position at which each node's value is finally consumed by something with a fixed position.
@@ -1922,7 +1947,7 @@ public sealed partial class HirBuilder
                 if (!ReferenceEquals(other, copy) && Mentions(other.Value, merged)) safe = false;
             if (!safe) continue;
             var definition = (HAssign)statements[at];
-            statements[at] = new HAssign(new HLocal(merged) { Type = merged.Type }, definition.Value) { Address = definition.Address };
+            statements[at] = new HAssign(new HLocal(merged) { Type = merged.Type }, definition.Value) { Address = definition.Address, PreserveEvaluation = definition.PreserveEvaluation };
             remaining.Remove(copy);
         }
         return remaining;
@@ -1994,7 +2019,8 @@ public sealed partial class HirBuilder
 
     private void Materialize(Node n)
     {
-        if (_sem.ContainsKey(n)) return;
+        bool mustEvaluate = _requiredArgumentEvaluations.Contains(n) && _completedArgumentEvaluations.Add(n);
+        if (_sem.ContainsKey(n) && !mustEvaluate) return;
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
         // paths meet, and nothing may ever read it. What cannot be said about it counts when it is read.
@@ -2017,7 +2043,7 @@ public sealed partial class HirBuilder
                 _peeking--;
             }
         }
-        else s = Compute(n);
+        else s = _sem.TryGetValue(n, out Sem? existing) ? existing : Compute(n);
         switch (s)
         {
             case SVal v when v.Expr is not (HConst or HLocal or HArg):
@@ -2025,7 +2051,7 @@ public sealed partial class HirBuilder
                 HVar t = Temp(v.Type, n.Type);
                 if (_uses.TryGetValue(n, out List<Node>? users) && users.Count == 1) _singleUseTemps.Add(t);
                 if (v.Expr is HField) _fieldTemps[t] = (HField)v.Expr;
-                var assign = new HAssign(new HLocal(t) { Type = t.Type }, v.Expr);
+                var assign = new HAssign(new HLocal(t) { Type = t.Type }, v.Expr) { PreserveEvaluation = mustEvaluate };
                 Emit(assign, n.Addr);
                 RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
@@ -2036,13 +2062,13 @@ public sealed partial class HirBuilder
             {
                 // Read both halves now so later stores cannot change what they mean.
                 HVar lo = Temp(p.Low.Type, VT.I32), hi = Temp(p.High.Type, VT.I32);
-                Emit(new HAssign(new HLocal(lo) { Type = lo.Type }, p.Low), n.Addr);
-                Emit(new HAssign(new HLocal(hi) { Type = hi.Type }, p.High), n.Addr);
+                Emit(new HAssign(new HLocal(lo) { Type = lo.Type }, p.Low) { PreserveEvaluation = mustEvaluate }, n.Addr);
+                Emit(new HAssign(new HLocal(hi) { Type = hi.Type }, p.High) { PreserveEvaluation = mustEvaluate }, n.Addr);
                 _sem[n] = new SPair(new HLocal(lo) { Type = lo.Type }, new HLocal(hi) { Type = hi.Type });
                 break;
             }
             case SParts parts when n.Op == Op.Load:
-                _sem[n] = MaterializeParts(parts, n);
+                _sem[n] = MaterializeParts(parts, n, mustEvaluate);
                 break;
             default:
                 _sem[n] = s;

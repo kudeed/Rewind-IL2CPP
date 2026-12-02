@@ -26,6 +26,11 @@ internal static class Program
     internal static void Check(bool condition, string text) { if (!condition) throw new Exception(text); _checks++; }
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--managed-constant-scope-only" }))
+        {
+            ManagedConstantScopeCases.Run();
+            return;
+        }
         if (args.SequenceEqual(new[] { "--b14-array-range-only" }))
         {
             ArrayAllocationRangeCases.Run();
@@ -41,6 +46,7 @@ internal static class Program
             ArrayInteriorAddressCases.Run(sharedProducerOnly: true);
             return;
         }
+        if (args.Length == 0) ManagedConstantScopeCases.Run();
         if (args.Length != 0) throw new ArgumentException("Expected --b14-array-range-only, --b14-array-address-only, --b15-shared-array-producer-only or no arguments");
         using JsonDocument data = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement fixture = data.RootElement;

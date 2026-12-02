@@ -242,6 +242,8 @@ public abstract class HStmt
 public sealed class HAssign(HExpr target, HExpr value) : HStmt
 {
     public HExpr Target = target, Value = value;
+    /// <summary>The original argument evaluation must execute even when its value becomes unused.</summary>
+    public bool PreserveEvaluation;
 }
 
 public sealed class HEval(HExpr expression) : HStmt

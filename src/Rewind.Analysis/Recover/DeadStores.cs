@@ -198,7 +198,7 @@ internal static class DeadStores
                 for (int k = b.Statements.Count - 1; k >= 0; k--)
                 {
                     HStmt s = b.Statements[k];
-                    if (!live && s is HAssign a && ReferenceEquals(StoreRoot(a.Target), v) && HirBuilder.IsPure(a.Value))
+                    if (!live && s is HAssign { PreserveEvaluation: false } a && ReferenceEquals(StoreRoot(a.Target), v) && HirBuilder.IsPure(a.Value))
                     {
                         b.Statements.RemoveAt(k);
                         any = true;

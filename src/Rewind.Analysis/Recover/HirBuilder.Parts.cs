@@ -472,7 +472,7 @@ public sealed partial class HirBuilder
     };
 
     /// <summary>Preserves the value of every field at the native load, before a later store can change it.</summary>
-    private SParts MaterializeParts(SParts source, Node load)
+    private SParts MaterializeParts(SParts source, Node load, bool preserveEvaluation = false)
     {
         var captured = new List<Part>(source.Parts.Count);
         var emissions = new List<(HAssign Assignment, HLocal Snapshot, int StatementIndex)>(source.Parts.Count);
@@ -495,7 +495,7 @@ public sealed partial class HirBuilder
                     if (address == 0) address = load.Addr;
                     break;
                 }
-            Emit(new HAssign(value, expression), address);
+            Emit(new HAssign(value, expression) { PreserveEvaluation = preserveEvaluation }, address);
             owners.Add(expression, value);
             return value;
         }
@@ -538,7 +538,7 @@ public sealed partial class HirBuilder
             } : part.Value;
             HVar snapshot = Temp(read.Type, load.Type);
             var value = new HLocal(snapshot) { Type = snapshot.Type };
-            var assignment = new HAssign(value, read);
+            var assignment = new HAssign(value, read) { PreserveEvaluation = preserveEvaluation };
             int statementIndex = _cur.Statements.Count;
             Emit(assignment, load.Addr);
             captured.Add(new Part(part.Offset, part.Size, value));

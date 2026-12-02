@@ -11,7 +11,7 @@ namespace Rewind.Analysis;
 /// or from one it refers to directly (or through a facade that only forwards). Machine code is less strict - a
 /// method pasted in from a library can call into that library's own libraries - so for which function is called,
 /// the assemblies reached through references of references count too.
-/// Where the metadata lists no references for an assembly at all, nothing is ruled out.
+/// An empty metadata reference list is a known zero-reference assembly, not permission to name arbitrary plugins.
 /// </summary>
 public static class AssemblyScope
 {
@@ -21,14 +21,14 @@ public static class AssemblyScope
     /// <summary>Whether IL of <paramref name="from"/> can name a type or member of <paramref name="to"/>.</summary>
     public static bool Names(AssemblyModel from, AssemblyModel to)
     {
-        if (Disabled || ReferenceEquals(from, to) || from.References.Count == 0) return true;
+        if (Disabled || ReferenceEquals(from, to)) return true;
         return DirectSets.GetValue(from, Direct).Contains(to);
     }
 
     /// <summary>Whether code of <paramref name="from"/> can end up running code of <paramref name="to"/> directly.</summary>
     public static bool Reaches(AssemblyModel from, AssemblyModel to)
     {
-        if (Disabled || ReferenceEquals(from, to) || from.References.Count == 0) return true;
+        if (Disabled || ReferenceEquals(from, to)) return true;
         return ClosureSets.GetValue(from, Closure).Contains(to);
     }
 

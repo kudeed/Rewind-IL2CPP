@@ -139,6 +139,7 @@ public static class Decompiler
                 try
                 {
                     var pipeline = new MethodPipeline(program);
+                    using var diagnostics = new StreamWriter(Path.Combine(options.OutputDirectory, "diagnostic-method-results.jsonl"), false, new UTF8Encoding(false)) { AutoFlush = true };
                     foreach (int index in probeWork.Split(',').Select(int.Parse).Distinct())
                     {
                         if (index < 0 || index >= work.Count) throw new ArgumentOutOfRangeException(nameof(probeWork), index, "Diagnostic work index is outside the complete work plan.");
@@ -148,6 +149,20 @@ public static class Decompiler
                         HMethod recovered = item.Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(item.Method);
                         options.Log($"diagnostic recovered: work={index}; problems={recovered.Problems.Count}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
                         string? refusal = bodies.Emit(item.Method, recovered);
+                        diagnostics.WriteLine(JsonSerializer.Serialize(new {
+                            workIndex = index, assembly = item.Method.DeclaringType.Assembly.Name,
+                            method = item.Method.FullName, recovered.Notes, recovered.Problems, refusal,
+                            instructions = emitter[item.Method].Body?.Instructions.Select(instruction => new {
+                                instruction.Offset, opcode = instruction.OpCode.ToString(),
+                                operand = instruction.Operand?.ToString(),
+                                scope = instruction.Operand switch {
+                                    Mono.Cecil.MethodReference method => method.DeclaringType.Scope?.ToString(),
+                                    Mono.Cecil.FieldReference field => field.DeclaringType.Scope?.ToString(),
+                                    Mono.Cecil.TypeReference type => type.Scope?.ToString(),
+                                    _ => null
+                                }
+                            }).ToArray()
+                        }));
                         options.Log($"diagnostic emitted: work={index}; refusal={refusal ?? "none"}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
                     }
                 }

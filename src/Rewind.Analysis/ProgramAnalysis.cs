@@ -32,6 +32,9 @@ public sealed partial class ProgramAnalysis
     public KlassLayout Klass { get; }
 
     private readonly Dictionary<ulong, CallShape?> _shapes = [];
+    private readonly Arm64LeafConstants _arm64LeafConstants;
+    internal long? Arm64LeafConstantAt(ulong address) => _arm64LeafConstants.At(address);
+
 
     private static readonly bool NoSlotInvokers = Environment.GetEnvironmentVariable("REWIND_NO_SLOT_INVOKERS") != null;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, SlotInvoker?> _slotInvokers = new();
@@ -503,6 +506,7 @@ public sealed partial class ProgramAnalysis
         Helpers = helpers;
         _pinvoke = new(ScanPInvoke, LazyThreadSafetyMode.ExecutionAndPublication);
         Context = context ?? new ModelCodeContext(model);
+        _arm64LeafConstants = new Arm64LeafConstants(Model.Image, Context.FunctionStarts);
         Context.ShapeProvider = ShapeOf;
         Context.ExceptionProvider = ExceptionInfo;
         Context.InlineProvider = ShouldInline;
@@ -542,6 +546,7 @@ public sealed partial class ProgramAnalysis
         KeptForAccessors = source.KeptForAccessors;
         _pinvoke = source._pinvoke;
         Context = source.Context.Fork();
+        _arm64LeafConstants = new Arm64LeafConstants(Model.Image, Context.FunctionStarts);
         Context.ShapeProvider = ShapeOf;
         Context.ExceptionProvider = ExceptionInfo;
         Context.InlineProvider = ShouldInline;

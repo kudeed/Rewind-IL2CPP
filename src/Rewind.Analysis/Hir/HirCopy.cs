@@ -60,7 +60,7 @@ internal static class HirCopy
     {
         HStmt? copy = s switch
         {
-            HAssign a => new HAssign(Of(a.Target, map), Of(a.Value, map)),
+            HAssign a => new HAssign(Of(a.Target, map), Of(a.Value, map)) { PreserveEvaluation = a.PreserveEvaluation },
             HEval e => new HEval(Of(e.Expression, map)),
             _ => null,
         };

@@ -226,7 +226,7 @@ public static class HirCleanup
                 {
                     if (block.Statements[i] is not HAssign { Target: HLocal target } assign) continue;
                     if (reads.GetValueOrDefault(target.Variable) != 0) continue;
-                    if (HirBuilder.IsPure(assign.Value)) block.Statements.RemoveAt(i);
+                    if (!assign.PreserveEvaluation && HirBuilder.IsPure(assign.Value)) block.Statements.RemoveAt(i);
                     else block.Statements[i] = new HEval(assign.Value) { Address = assign.Address };
                     changed = true;
                 }
