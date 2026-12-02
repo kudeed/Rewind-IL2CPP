@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `4b13265`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `93c8a78`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46958018738](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46958018738),
-exact commit `4b13265035df3a7b54c446b10ddb4e1d2f40096c`, completed successfully.
+Recovery run [46959907763](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907763),
+exact commit `93c8a78aef3d8e86b28457ad03ee544f8dcc75b4`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance and 31 interface-input assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input and 38 registered-interface-target assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,41 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Registered interface targets and early reference lifetime integration
+
+Ported PAP's `RegisteredInterfaceTargets` and `MethodPipeline.InterfaceReferenceParks`
+in `93c8a78`. The original indirect-call snapshot now bounds closed indirect aggregate
+accesses and excludes ABI-absent captures. Shortening a reference lifetime additionally
+requires the independent native-body non-retention proof for every registered target.
+The dispatch, its receiver and hidden descriptor, and the original lookup effects remain
+intact. Changed inputs, slots, call identity or block membership invalidate the snapshot.
+
+Target enumeration requires a complete ARM64 ELF registration: original module pointers,
+image/assembly coverage, type and parent identities, interfaces, interface offsets and
+vtable entries must agree. Concrete implementations must have registered code addresses
+and compatible physical ABIs. Imported types, open generics, value-type adjustors,
+runtime array interfaces and incomplete registrations remain unproved. Main's two
+fully shared ABI flags are checked independently. The target cache includes the ABI
+identity; another contract for the same interface/slot cannot reuse its authorization.
+Unexpected registration-reader failures throw with code/metadata addresses and version;
+duplicate registered module addresses are explicitly rejected before dictionary creation.
+
+The new fixture constructs mapped registration bytes and metadata/model tables for two
+concrete implementations, without setting a cached completeness result. Its 38 assertions
+cover complete enumeration, registration/ABI/target rejection, exact aggregate extent,
+unused captures, all-target native non-retention and invalidated original inputs.
+Recovery run [46959907763](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907763)
+passed all configured suites with zero compiler warnings. Windows release run
+[46959907933](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46959907933) also succeeded
+for the same commit, publishing [v0.3.69](https://github.com/kudeed/Rewind-IL2CPP/releases/tag/v0.3.69).
+
+This does not complete private-frame feedback. Upstream `MethodPipeline.PrivateFrameProofs`
+depends on `HirBuilder.FixedPointerCarriers`, `HirBuilder.IndexedStackBuffers`,
+`HirBuilder.InitializedStackAllocations`, `NativeBoundedIterators`, their bounds proofs
+and HIR rebuild integration. Those components still need reconciliation. The general
+full-sharing logical-storage extent helper is also outstanding; this interface path
+rejects fully shared ABIs and uses the positive size of a closed physical indirect argument.
 
 ## Reference parking lifetime and exception proof integration
 
