@@ -32,6 +32,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Adapt the buffer path to use `WholeMemoryLocation` for both constant and symbolic sizes, so unknown or conflicting frame bytes cannot acquire a payload type. Reject static/literal/thread-static/readonly-invalid fields, dead operands, mismatched extents and malformed calls. Unproved overloads retain the original helper diagnostic rather than silently treating pointers as values.
 - Add the metadata-merge `runtime-field-writes` CI group for production buffer dispatch, payload identity, integer specialization and invalid overload/storage/field/register contracts. The PAP aggregate-by-value writer and its native pair-register/body proofs remain outstanding. Local validation is static only; compilation and execution remain pending CI.
 
+## Aggregate runtime field write integration candidate
+
+- PAP `5df6b41`: integrate the sixteen-byte integer-pair field writer, complete ARM64 native-body verifier, and recursive storage-layout proof. The native verifier requires an LSDA-free bounded FDE, exact no-op size assertion, known field-address helper, ordered two-word store, typed write-barrier tail, balanced stack and restored callee-saved registers. Reject an intervening function start inside the body.
+- The caller proof accepts only two original entry registers bound to one complete argument, with exact integer field coverage and no padding/overlap/reference/float reinterpretation. Cross-check live input edges as well as the use map; reject prior mutation, argument escape, unresolved expressions, materialization and main's speculative temporary records. Preserve the common field-owner/mutability and return-lane checks from the preceding integration.
+- Port the source-based `Rewind.Analysis.RuntimeFieldValues.Tests` suite, covering scalar and aggregate HIR, real CLR writes/null/effect ordering, synthetic ELF unwind records, native body mutations, argument identity and lifetime boundaries. Adapt core-library binding and early value-type bases to main. Remove branch journal-based test skipping: both groups execute on every CI run and failures include the emitter's reason.
+- Add the suite to recovery CI. Local diff, member/link and workflow checks only; compilation and all runtime/ELF fixture assertions remain pending CI. This integrates the aggregate writer deferred above; broader pointer-part and generic-frame recovery remains outstanding.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.

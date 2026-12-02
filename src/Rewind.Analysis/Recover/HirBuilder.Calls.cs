@@ -3093,7 +3093,8 @@ public sealed partial class HirBuilder
                     return;
                 }
                 if (a0 == null || a1 == null || InstanceField(a0, a1) is not { } field ||
-                    !(TryEmitRuntimeFieldBufferWrite(call, helper, field) || TryEmitRuntimeFieldIntValue(call, helper, field))) break;
+                    !(TryEmitRuntimeFieldBufferWrite(call, helper, field) || TryEmitRuntimeFieldIntValue(call, helper, field) ||
+                      TryEmitRuntimeFieldAggregateValue(call, helper, field))) break;
                 if (tail) Emit(new HReturn(null), call.Addr);
                 return;
             }
