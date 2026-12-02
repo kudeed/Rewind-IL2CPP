@@ -6,7 +6,7 @@ namespace Rewind.Analysis.Recover;
 /// A retained branch can prove the effective uint32 array length without changing
 /// the branch, its operands, or any native effect. The proof is local to this call.
 /// </summary>
-internal static class ArrayAllocationRangeProof
+internal static partial class ArrayAllocationRangeProof
 {
     /// <summary>
     /// CSEL keeps one of two physical words. Each selected arm must be independently bounded

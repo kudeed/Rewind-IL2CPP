@@ -1,0 +1,360 @@
+{
+  "schema": "mj0-array-length-forward-phi-source-v1",
+  "state": "SOURCE_ONLY_NOT_BUILT_NOT_RUN_NOT_EXPORTED",
+  "parent_commit": "fee792ba0c15f2f4931f54060e138c85b3866a10",
+  "logical_session_id": "s_46f1a5c91931284a7aba1d6a",
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "platform": "Android ARM64",
+    "unity": "2022.3.62f2c1"
+  },
+  "inputs": [
+    {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "size": 83363552,
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6"
+    },
+    {
+      "path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "size": 12193928,
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    }
+  ],
+  "original_reader": {
+    "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.py",
+    "size": 22063,
+    "sha256": "da962f0d151175838882f076192ece46f121f198f893c5fe8911b7ffd5039132"
+  },
+  "native_table_evidence": {
+    "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.json",
+    "size": 34499,
+    "sha256": "c4d59431bbda494a32fd8479a07e1b4ed9ea7c5f9259f36782c4065e2b9363f7"
+  },
+  "native_disassembler": {
+    "path": "/data/projects/rewind-v11-arithmetic/tools/native_disasm.py",
+    "size": 3894,
+    "sha256": "6de2726c3bbe51fb20a2de089a6ce9e662aea3bc5161c4237b8379e13dd7de24"
+  },
+  "policy": {
+    "pin": {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/static-dfs-v11.policy-tasks.jsonl.gz",
+      "size": 542596,
+      "sha256": "8372a54706f64db3ce829f74089d913be9d0e9b5c2b1da94ebe5f9543313f4de"
+    },
+    "record": {
+      "kind": "task",
+      "original_id": "Assembly-CSharp:0x060017F4",
+      "emitted_id": "Assembly-CSharp:0x060017F4",
+      "method": "BusJam.Game.ConveyorBelt::InitSlots",
+      "current_status": "gaps",
+      "state": "diagnostic-pending",
+      "policy_group": "primary_game_candidate",
+      "reachability": "not-reached-in-partial-graph",
+      "action": "retain_pending_not_reached_by_incomplete_graph",
+      "next_candidate_rank": null,
+      "current_native_range": {
+        "start": "0x2158C24",
+        "end": "0x2158DE4",
+        "mapped_bytes_sha256": "a4ce023f02f4909453233df93ab8ba7f274e1b1b0f31e3e24249d0bd3a566bc0",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "array allocation effective length is not proved within 0..Int32.MaxValue",
+        "runtime helper SzArrayNew not translated",
+        "Klass value used as data (%2643 SlotValue)",
+        "Klass value used as data (%2645 SlotValue)",
+        "runtime helper ManagedClassIsInst not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (SzArrayNew)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (ManagedClassIsInst)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "old_ledger": {
+        "old_state": "pending",
+        "old_priority": 899,
+        "old_owner_family": "game_other_open",
+        "old_scope": "primary_game_candidate",
+        "old_claims": [],
+        "historical_whole_method_accepted": false
+      },
+      "claimed_by_this_generation": false,
+      "recovery_run_by_this_generation": false,
+      "whole_method_verified": false,
+      "target_only_prior_candidate_rank": null,
+      "policy_safe_direct_reached": false
+    }
+  },
+  "emitted_census": {
+    "pin": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/structural/candidate-census.jsonl",
+      "size": 54018269,
+      "sha256": "32cfa1f01d7db345487352118efcf294f790354ab44e98173a43922a956f6ec5"
+    },
+    "record": {
+      "record_type": "method",
+      "assembly": "Assembly-CSharp",
+      "emitted_token": "0x060017F4",
+      "identity": {
+        "full_name": "System.Void BusJam.Game.ConveyorBelt::InitSlots()",
+        "declaring_type": "BusJam.Game.ConveyorBelt",
+        "method_name": "InitSlots",
+        "return_type": "System.Void",
+        "parameter_types": [],
+        "parameter_scopes": [],
+        "is_static": false,
+        "is_virtual": false,
+        "is_abstract": false,
+        "attributes": 129,
+        "impl_attributes": 0,
+        "generic_parameters": [],
+        "type_generic_parameters": []
+      },
+      "identity_sha256": "2badda75ca20cad163ef0331647f210328fbb32033616519184a07b96b37f52d",
+      "has_body": true,
+      "body_sha256": "543273346f9ef0786ae8eb0c78221f216dfde3bc5017f9f8d48aa9f6bfcd6324",
+      "instruction_count": 168,
+      "active_instructions": 153,
+      "throw_instructions": 3,
+      "return_instructions": 1,
+      "small_unconditional_throw_body": false,
+      "trivial_return_body": false,
+      "markers": [
+        {
+          "kind": "Note",
+          "method": "System.Void __Rewind::Note(System.String)",
+          "index": 1,
+          "message": "12 part(s) of this method were not recovered: array allocation effective length is not proved within 0..Int32.MaxValue; runtime helper SzArrayNew not translated; Klass value used as data (%2643 SlotValue); Klass value used as data (%2645 SlotValue)",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Note(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 4,
+          "message": "__klass()",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 11,
+          "message": "__SzArrayNew(__klass(), conv.u8(this.capacity))",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 56,
+          "message": "__klass()",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 62,
+          "message": "__SzArrayNew(__klass(), conv.u8(m0))",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 112,
+          "message": "__ManagedClassIsInst(o11)",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Effect",
+          "method": "System.Void __Rewind::Effect(System.String)",
+          "index": 140,
+          "message": "__WriteBarrier(&t10[m1])",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Effect(System.String)@Assembly-CSharp.dll"
+        }
+      ]
+    }
+  },
+  "original_method": {
+    "index": 17679,
+    "name": "InitSlots",
+    "owner": {
+      "index": 2811,
+      "name": "BusJam.Game.ConveyorBelt",
+      "image": "Assembly-CSharp.dll",
+      "token": "0x2000515",
+      "byval_type_index": 20103,
+      "parent_type_index": 26470,
+      "generic_container": -1,
+      "flags": 1048577,
+      "native_bitfield": 3072,
+      "is_interface": false,
+      "is_value_type": false,
+      "is_import_or_winrt": false,
+      "method_count": 105,
+      "row_offset": 10193836,
+      "row_sha256": "3409fc7d73c7c1f800de796f314caffdee49b576558d9b8520bedad4382e391e"
+    },
+    "token": "0x60017F4",
+    "generic_container": -1,
+    "row_offset": 3564480,
+    "row_sha256": "b33a732d5ff4c9ab26c82a83285340cdcbd71bdc291f45ccfb7f5768a442e7a8"
+  },
+  "original_method_pointer": {
+    "table_address": "0x4d540c8",
+    "value": "0x2158c24",
+    "binding": "Original Assembly-CSharp codegen module methodPointers[original MethodDef RID - 1]"
+  },
+  "original_array_producer": {
+    "original_field_index": 12749,
+    "original_token": "0x04001787",
+    "name": "_entryQueues",
+    "native_offset": 104,
+    "native_field_offset_table_address": "0xd514d8",
+    "metadata_row_offset": 8351188,
+    "metadata_row_sha256": "f905b14032dcc695701290b9560868620a5a2c474880afa7d746b80888f43ff3",
+    "type": {
+      "registered_type_index": 16565,
+      "address": "0x4B953D8",
+      "data": "0x4E210D8",
+      "bits": "0x1D0001",
+      "kind_code": 29,
+      "byref": false,
+      "pinned": false,
+      "num_mods": 0,
+      "kind": "SZARRAY",
+      "element": {
+        "address": "0x4E210D8",
+        "data": "0xB0C",
+        "bits": "0x120000",
+        "kind_code": 18,
+        "byref": false,
+        "pinned": false,
+        "num_mods": 0,
+        "kind": "CLASS",
+        "definition": {
+          "index": 2828,
+          "name": "BusJam.Game.PassengerQueue",
+          "image": "Assembly-CSharp.dll",
+          "token": "0x2000525",
+          "byval_type_index": 27512,
+          "parent_type_index": 26470,
+          "generic_container": -1,
+          "flags": 1048577,
+          "native_bitfield": 3072,
+          "is_interface": false,
+          "is_value_type": false,
+          "is_import_or_winrt": false,
+          "method_count": 51,
+          "row_offset": 10195332,
+          "row_sha256": "e744106f596b604e29fceb921bea069814f1edce84d4375767061f9acdaecf5f"
+        }
+      }
+    }
+  },
+  "native_function": {
+    "start": "0x2158c24",
+    "end": "0x2158de4",
+    "bytes": 448,
+    "sha256": "a4ce023f02f4909453233df93ab8ba7f274e1b1b0f31e3e24249d0bd3a566bc0",
+    "range_source": "native_function_table",
+    "focused_instructions": [
+      {
+        "address": "0x2158cd4",
+        "bytes": "683640f9",
+        "mnemonic": "ldr",
+        "operands": "x8, [x19, #0x68]"
+      },
+      {
+        "address": "0x2158cd8",
+        "bytes": "680000b4",
+        "mnemonic": "cbz",
+        "operands": "x8, #0x2158ce4"
+      },
+      {
+        "address": "0x2158cdc",
+        "bytes": "011940b9",
+        "mnemonic": "ldr",
+        "operands": "w1, [x8, #0x18]"
+      },
+      {
+        "address": "0x2158ce0",
+        "bytes": "02000014",
+        "mnemonic": "b",
+        "operands": "#0x2158ce8"
+      },
+      {
+        "address": "0x2158ce4",
+        "bytes": "21008052",
+        "mnemonic": "movz",
+        "operands": "w1, #0x1"
+      },
+      {
+        "address": "0x2158ce8",
+        "bytes": "800240f9",
+        "mnemonic": "ldr",
+        "operands": "x0, [x20]"
+      },
+      {
+        "address": "0x2158cec",
+        "bytes": "d452f797",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d83c"
+      }
+    ]
+  },
+  "source_rule": {
+    "name": "IsBoundedMerge",
+    "scope": "uint32 allocator; live forward two-predecessor SSA phi; both physical-width arms independently proved within effective 0..Int32.MaxValue",
+    "native_case": "_entryQueues != null ? _entryQueues.Length : 1",
+    "allocator_call": "0x2158CEC",
+    "allocator_helper": "0x1F2D83C",
+    "preserved": "Original CFG, phi, array read, null branch, allocation and exception effects; no argument replacement or helper deletion",
+    "rejected": [
+      "size_t allocator extension",
+      "unproved or negative incoming arm",
+      "mixed widths",
+      "dead or unowned phi/value",
+      "missing/duplicate/nonreciprocal predecessor",
+      "unreachable predecessor",
+      "any join-to-predecessor cycle",
+      "producer unavailable on its assigned edge"
+    ]
+  },
+  "remaining_original_gaps": [
+    "First allocation reads capacity without a proved nonnegative bound",
+    "Other existing class/helper/ManagedClassIsInst/WriteBarrier gaps are retained",
+    "Static native range binding does not establish current rebuilt SSA or complete managed behavior"
+  ],
+  "deduplication": {
+    "original_ids": [
+      "Assembly-CSharp:0x060017F4"
+    ],
+    "new_source_binding_records": 1,
+    "tracked_historical_checkpoint_match": false,
+    "policy_historical_whole_method_accepted": false,
+    "all_historical_untracked_ledgers_proved_complete": false
+  },
+  "validation": {
+    "source_whitespace_check": true,
+    "Core_build_run": false,
+    "Rewind_tests_run": false,
+    "matcher_run": false,
+    "export_run": false,
+    "prepared_smoke_cases_executed": false,
+    "whole_method_verified": false,
+    "newly_accepted_methods": 0,
+    "batch_gate_credit": 0
+  },
+  "prepared_tests": "Arm64ArrayAllocationHelperSmoke --v11-array-phi-only (deferred; native-style null/array-length branch, I32/I64, null/empty/nonempty/freshness oracle, unsafe-arm/size_t/CFG rejects)",
+  "notes": [
+    "Existing policy is primary_game_candidate and not-reached-in-partial-graph; no exact DFS reachability is claimed.",
+    "This one real original method is a local source-rule case, not a batch of 300 or whole-method acceptance."
+  ]
+}
