@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Fixtures/NativeUnwindFixture.cs" Link="NativeUnwindFixture.cs" />
+    <Compile Include="../Fixtures/NativeSymbolsFixture.cs" Link="NativeSymbolsFixture.cs" />
+    <Compile Include="../Fixtures/SymbolWords.cs" Link="SymbolWords.cs" />
     <ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" />
   </ItemGroup>
 </Project>

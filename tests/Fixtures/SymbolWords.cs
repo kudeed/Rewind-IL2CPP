@@ -1,3 +1,5 @@
+namespace RewindTestFixtures;
+
 // Fixed upstream instruction corpus; no production pattern reflection.
 internal static class SymbolWords
 {
