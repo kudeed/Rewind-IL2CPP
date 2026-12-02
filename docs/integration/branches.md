@@ -39,6 +39,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Port the source-based `Rewind.Analysis.RuntimeFieldValues.Tests` suite, covering scalar and aggregate HIR, real CLR writes/null/effect ordering, synthetic ELF unwind records, native body mutations, argument identity and lifetime boundaries. Adapt core-library binding and early value-type bases to main. Remove branch journal-based test skipping: both groups execute on every CI run and failures include the emitter's reason.
 - Add the suite to recovery CI. Local diff, member/link and workflow checks only; compilation and all runtime/ELF fixture assertions remain pending CI. This integrates the aggregate writer deferred above; broader pointer-part and generic-frame recovery remains outstanding.
 
+## Partial structure-pointer access integration candidate
+
+- PAP `5df6b41`: integrate scalar-width pointer accesses through larger structures after main's exact scalar-field recognizer. Preserve native byte arithmetic and negative/large displacements; select a field only through main's unique-field, accessibility, readonly and protected-receiver checks.
+- Cross-field, padding and element-boundary accesses over proved unmanaged layouts remain one unaligned scalar dereference of the original width. Managed-reference overlap, unknown layouts, inaccessible/byref-like types and malformed address plans remain explicit unknown places. No whole-structure read/write is invented for a scalar access.
+- Reuse the recursive storage-layout proof introduced with aggregate field writers. Keep non-element index strides as exact scalar accesses; PAP's additional wrapping-aware divisibility/index-range analysis is still outstanding, rather than using main's older arithmetic proof to justify a field projection.
+- Add `pointer-parts` CI cases for exact fields, negative and greater-than-32-bit offsets, cross-field widths, non-element strides, single index evaluation and managed-reference overlap rejection. Static checks only; .NET execution remains pending CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.

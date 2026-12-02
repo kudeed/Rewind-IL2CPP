@@ -431,6 +431,60 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void PointerParts()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        TypeSig i4 = f.P(Il2CppTypeEnum.I4);
+        var triple = new TypeDef { Index = 30, Assembly = f.Assembly, Name = "Triple", Flags = 1,
+            IsValueType = true, Sizes = new RawTypeSizes(28, 12, 0, 0) };
+        triple.Sig = f.Model.Sigs.TypeDef(triple);
+        triple.Fields = Enumerable.Range(0, 3).Select(i => new FieldDef { DeclaringType = triple,
+            Name = "Value" + i, Type = i4, Attrs = 6, Offset = 16 + i * 4 }).ToArray();
+        TypeSig pointerType = f.Model.Sigs.Pointer(triple.Sig);
+        Node pointer = scene.Root(Sem("SVal", new HArg(0) { Type = pointerType }));
+        Node Address(long offset) => scene.Node(scene.Entry, Op.Add, VT.I64, pointer, scene.Constant(offset));
+        object Resolve(Node address, int width) => Invoke(scene.Builder, "ResolvePlace", address, width)!;
+        HExpr Location(object place) => (HExpr)place.GetType().GetProperty("Location", All)!.GetValue(place)!;
+        Check(Location(Resolve(Address(4), 4)) is HField exact && ReferenceEquals(exact.Field, triple.Fields[1]),
+            "Exact scalar field retains the main field projection");
+        foreach (long offset in new long[] { 0, 2, 8, 10, -2, (1L << 32) + 2 })
+        {
+            object place = Resolve(Address(offset), 8);
+            Check(Location(place) is HDeref { Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 }, Unaligned: true },
+                "Cross-field pointer access retains exactly eight bytes at offset " + offset);
+        }
+        Check(Location(Resolve(Address(-8), 4)) is HField previous && ReferenceEquals(previous.Field, triple.Fields[1]),
+            "Negative displacement identifies the field in the preceding element");
+        Node index = scene.Root(Sem("SVal", new HArg(1) { Type = f.P(Il2CppTypeEnum.I8) }));
+        Node indexed = scene.Node(scene.Entry, Op.Add, VT.I64, pointer,
+            scene.Node(scene.Entry, Op.Mul, VT.I64, index, scene.Constant(5)));
+        HExpr scalar = Location(Resolve(indexed, 4));
+        Check(scalar is HDeref { Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 }, Unaligned: true },
+            "A byte stride that crosses elements remains one scalar access");
+        int occurrences = 0;
+        void Visit(HExpr expression)
+        {
+            if (expression is HArg { Index: 1 }) occurrences++;
+            switch (expression)
+            {
+                case HDeref d: Visit(d.Pointer); break;
+                case HConv c: Visit(c.Operand); break;
+                case HBinary b: Visit(b.Left); Visit(b.Right); break;
+            }
+        }
+        Visit(scalar);
+        Check(occurrences == 1, "The scalar address evaluates the original index once");
+        var managed = new TypeDef { Index = 31, Assembly = f.Assembly, Name = "ManagedPayload", Flags = 1,
+            IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+        managed.Sig = f.Model.Sigs.TypeDef(managed);
+        managed.Fields = [new FieldDef { DeclaringType = managed, Name = "Reference", Attrs = 6,
+            Type = f.P(Il2CppTypeEnum.Object), Offset = 16 }];
+        Node unsafePointer = scene.Root(Sem("SVal", new HArg(2) { Type = f.Model.Sigs.Pointer(managed.Sig) }));
+        Node partial = scene.Node(scene.Entry, Op.Add, VT.I64, unsafePointer, scene.Constant(2));
+        Check(Resolve(partial, 4).GetType().Name == "PUnknown",
+            "A partial pointer access cannot reinterpret managed reference storage");
+    }
+
     private static void RuntimeFieldWrites()
     {
         const string bufferName = "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j";
@@ -739,9 +793,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
