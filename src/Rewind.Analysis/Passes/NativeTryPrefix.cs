@@ -42,7 +42,15 @@ internal static class NativeTryPrefix
         // Move through an inner gate before its outer gate. Every moved
         // memory operation/call must have explicit native evidence that no
         // landing pad protects it, including the surrounding region.
-        foreach (var (gate, region) in fn.TryGates().OrderByDescending(g => Depth(g.Region)).ToArray())
+        // Validation must execute independently of sorting: a one-element ordering
+        // need not evaluate its key selector. Validate even regions without a gate.
+        var depths = new int[fn.TryRegions.Count];
+        for (int region = 0; region < depths.Length; region++) depths[region] = Depth(region);
+        var gates = fn.TryGates().ToArray();
+        foreach (var (_, region) in gates)
+            if (region < 0 || region >= depths.Length)
+                throw new InvalidDataException($"Invalid try gate region {region} in function 0x{fn.Address:X}");
+        foreach (var (gate, region) in gates.OrderByDescending(g => depths[g.Region]))
         {
             if (gate.Scope != fn.TryRegions[region].Outer) continue;
             Block body = gate.Succs[1];

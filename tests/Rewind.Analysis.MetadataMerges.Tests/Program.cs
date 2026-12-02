@@ -431,6 +431,338 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void UnalignedMemory()
+    {
+        var f = new Fixture();
+        TypeSig scalar = f.P(Il2CppTypeEnum.I8), native = f.P(Il2CppTypeEnum.I);
+        f.Method.ReturnType = scalar;
+        f.Method.Parameters[0].Type = native;
+        var scene = new Scene(f);
+        var address = new HConv(HConvKind.U, new HArg(0) { Type = native })
+            { Type = f.Model.Sigs.Pointer(scalar) };
+        var access = new HDeref(address) { Type = scalar, Unaligned = true };
+        var copyType = typeof(HMethod).Assembly.GetType("Rewind.Analysis.Hir.HirCopy", true)!;
+        var copy = (HDeref)copyType.GetMethod("Of", All, null, [typeof(HExpr), typeof(Func<HExpr, HExpr>)], null)!.Invoke(null, [access, null])!;
+        Check(copy.Unaligned, "HIR copies retain the native alignment requirement");
+        const long expected = 0x123456789abcdef;
+        var block = new HBlock { Id = 0 };
+        block.Statements.Add(new HAssign(copy, new HConst(expected, scalar)));
+        block.Statements.Add(new HReturn(access)); scene.Hir.Blocks.Add(block);
+        MethodInfo method = f.Emit(scene.Hir).MakeGenericType(typeof(int)).GetMethod("Read")!;
+        byte[] il = method.GetMethodBody()!.GetILAsByteArray()!;
+        int prefixes = 0;
+        for (int i = 0; i + 3 < il.Length; i++)
+            if (il[i] == 0xfe && il[i + 1] == 0x12 && il[i + 2] == 1 && il[i + 3] is 0x71 or 0x81) prefixes++;
+        Check(prefixes == 2, "Production emitter prefixes both ldobj and stobj with unaligned.1");
+        IntPtr memory = System.Runtime.InteropServices.Marshal.AllocHGlobal(32);
+        try
+        {
+            byte[] bytes = new byte[32]; System.Runtime.InteropServices.Marshal.Copy(bytes, 0, memory, bytes.Length);
+            Check((long)method.Invoke(null, [IntPtr.Add(memory, 3)])! == expected,
+                "Emitted CLR reads back the exact unaligned eight-byte store");
+            System.Runtime.InteropServices.Marshal.Copy(memory, bytes, 0, bytes.Length);
+            Check(bytes.Take(3).Concat(bytes.Skip(11)).All(value => value == 0),
+                "Unaligned store leaves every adjacent byte untouched");
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(memory); }
+    }
+
+    private static void IndexArithmetic()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        bool Multiple(Node node, long divisor, bool unsigned = false) =>
+            (bool)Invoke(scene.Builder, "AlwaysMultiple", node, divisor, unsigned,
+                new HashSet<(Node Node, long Divisor, bool Unsigned)>(), 0)!;
+        Node Unary(Op op, VT type, Node input) => scene.Node(scene.Entry, op, type, input);
+        Node Binary(Op op, Node left, Node right) => scene.Node(scene.Entry, op, left.Type, left, right);
+        Node x32 = scene.Node(null, Op.Param, VT.I32);
+        Node x64 = scene.Node(null, Op.Param, VT.I64);
+        Node wrapped = Binary(Op.Mul, x32, scene.Constant(12, VT.I32));
+        Check(!Multiple(wrapped, 3), "A wrapped 32-bit multiple of twelve need not remain divisible by three");
+        Check(Multiple(wrapped, 4), "Power-of-two divisibility survives native wrapping");
+        Node wide = Unary(Op.ZExt, VT.I64, x32);
+        Node product = Binary(Op.Mul, wide, scene.Constant(12));
+        Check(Multiple(product, 12), "A zero-extended 32-bit product fits the signed 64-bit domain");
+        Check(!Multiple(Binary(Op.Mul, x64, scene.Constant(12)), 12),
+            "An unbounded 64-bit product cannot cancel a nonbinary factor");
+        Check(!Multiple(Unary(Op.Trunc, VT.I32, product), 3), "Truncation reintroduces native wrapping");
+        Check(Multiple(Unary(Op.SExt, VT.I64, scene.Constant(-3, VT.I32)), 3), "Signed widening retains negative divisibility");
+        Check(!Multiple(Unary(Op.ZExt, VT.I64, scene.Constant(-3, VT.I32)), 3), "Zero widening retains unsigned bits");
+        Check(!Multiple(Unary(Op.SExt, VT.I64, scene.Constant(-3, VT.I32)), 3, true),
+            "Unsigned interpretation must account for the full-width modulus");
+        Node shifted = Binary(Op.ShrU, product, scene.Constant(2));
+        Check(Multiple(shifted, 3, true), "Exact shift division requires all discarded low bits to be zero");
+        Check(!Multiple(Binary(Op.ShrU, Binary(Op.Add, product, scene.Constant(4)), scene.Constant(3)), 3, true),
+            "A shift with unproved discarded bits cannot establish a quotient");
+        Node affine = Binary(Op.Add, wide, Binary(Op.Mul, wide, scene.Constant(2)));
+        Check(Multiple(affine, 3), "Exact affine coefficients can combine the same bounded SSA value");
+        Check(!Multiple(Binary(Op.Add, x64, Binary(Op.Mul, x64, scene.Constant(2))), 3),
+            "Affine combination cannot erase intermediate wrapping");
+        Node empty = scene.Phi();
+        Check(!Multiple(empty, 4), "An empty phi supplies no proof");
+        Node self = scene.Phi(); self.In = [self];
+        Check(!Multiple(self, 4), "An ungrounded self-cycle supplies no proof");
+        Node cycle = scene.Phi(); cycle.In = [Binary(Op.Add, cycle, scene.Constant(4))];
+        Check(!Multiple(cycle, 4), "A constant increment is not an initial seed");
+        Node outer = scene.Phi(scene.Constant(4), cycle);
+        Check(!Multiple(outer, 4), "An outer seed cannot ground an independent inner cycle");
+        Node seeded = scene.Phi(); seeded.In = [scene.Constant(0), Binary(Op.Add, seeded, scene.Constant(4))];
+        Check(Multiple(seeded, 4), "A genuinely seeded induction retains modulo-four divisibility");
+        seeded.In[0] = scene.Constant(1);
+        Check(!Multiple(seeded, 4), "Every initial value must satisfy the invariant");
+        product.Dead = true;
+        Check(!Multiple(product, 4), "Dead arithmetic cannot supply an index proof"); product.Dead = false;
+        Node malformed = scene.Node(scene.Entry, Op.ZExt, VT.I64);
+        Check(!Multiple(malformed, 4), "Malformed extension arity is rejected before traversal");
+
+        var saved = scene.Hir.NewLocal(f.P(Il2CppTypeEnum.I8), "savedIndex");
+        ((IDictionary)Get(scene.Builder, "_sem"))[product] = Sem("SVal", new HLocal(saved) { Type = saved.Type });
+        HExpr? quotient = (HExpr?)Invoke(scene.Builder, "ScaledIndex", product, 1L, 12L);
+        Check(quotient is HBinary { Op: HBinaryOp.Div, Left: HConv { Operand: HLocal local },
+                Right: HConst { Value: long divisor } } && ReferenceEquals(local.Variable, saved) && divisor == 12,
+            "Scaled indexing divides the original saved result without rereading its operands");
+        Check(Invoke(scene.Builder, "ScaledIndex", product, 0L, 12L) == null,
+            "A nonpositive scale is explicitly rejected");
+
+        // Prove a native loop counter through its real predecessor/successor graph.
+        var loop = new Scene(new Fixture());
+        foreach (Block block in loop.Function.Blocks) { block.Preds.Clear(); block.Succs.Clear(); }
+        Scene.Edge(loop.Entry, loop.Left); Scene.Edge(loop.Left, loop.Right);
+        Scene.Edge(loop.Left, loop.Join); Scene.Edge(loop.Right, loop.Left);
+        loop.Node(loop.Entry, Op.Jump, VT.None);
+        Node phi = loop.Node(loop.Left, Op.Phi, VT.I64);
+        Node condition = loop.Node(loop.Left, Op.CmpLtU, VT.I1, phi, loop.Constant(100));
+        loop.Node(loop.Left, Op.Branch, VT.None, condition);
+        Node next = loop.Node(loop.Right, Op.Add, VT.I64, phi, loop.Constant(1));
+        loop.Node(loop.Right, Op.Jump, VT.None);
+        loop.Node(loop.Join, Op.Return, VT.None);
+        phi.In = [loop.Constant(0), next];
+        Set(loop.Builder, "_cfg", new Cfg(loop.Function));
+        Node offset = loop.Node(null, Op.Mul, VT.I64, phi, loop.Constant(12));
+        bool LoopMultiple() => (bool)Invoke(loop.Builder, "AlwaysMultiple", offset, 12L, false,
+            new HashSet<(Node Node, long Divisor, bool Unsigned)>(), 0)!;
+        Check(LoopMultiple(), "A complete guarded induction bounds the original counter before multiplication");
+        condition.Dead = true;
+        Check(!LoopMultiple(), "A dead loop comparison cannot establish the counter range"); condition.Dead = false;
+        loop.Right.Preds.Clear();
+        Check(!LoopMultiple(), "Missing reverse CFG edges invalidate the loop proof");
+        loop.Right.Preds.Add(loop.Left);
+        phi.In[0] = loop.Constant(long.MaxValue);
+        Check(!LoopMultiple(), "The first counter visit is included in the range proof");
+    }
+
+    private static void PointerParts()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        TypeSig i4 = f.P(Il2CppTypeEnum.I4);
+        var triple = new TypeDef { Index = 30, Assembly = f.Assembly, Name = "Triple", Flags = 1,
+            IsValueType = true, Sizes = new RawTypeSizes(28, 12, 0, 0) };
+        triple.Sig = f.Model.Sigs.TypeDef(triple);
+        triple.Fields = Enumerable.Range(0, 3).Select(i => new FieldDef { DeclaringType = triple,
+            Name = "Value" + i, Type = i4, Attrs = 6, Offset = 16 + i * 4 }).ToArray();
+        TypeSig pointerType = f.Model.Sigs.Pointer(triple.Sig);
+        Node pointer = scene.Root(Sem("SVal", new HArg(0) { Type = pointerType }));
+        Node Address(long offset) => scene.Node(scene.Entry, Op.Add, VT.I64, pointer, scene.Constant(offset));
+        object Resolve(Node address, int width) => Invoke(scene.Builder, "ResolvePlace", address, width)!;
+        HExpr Location(object place) => (HExpr)place.GetType().GetProperty("Location", All)!.GetValue(place)!;
+        Check(Location(Resolve(Address(4), 4)) is HField exact && ReferenceEquals(exact.Field, triple.Fields[1]),
+            "Exact scalar field retains the main field projection");
+        foreach (long offset in new long[] { 0, 2, 8, 10, -2, (1L << 32) + 2 })
+        {
+            object place = Resolve(Address(offset), 8);
+            Check(Location(place) is HDeref { Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 }, Unaligned: true },
+                "Cross-field pointer access retains exactly eight bytes at offset " + offset);
+        }
+        Check(Location(Resolve(Address(-8), 4)) is HField previous && ReferenceEquals(previous.Field, triple.Fields[1]),
+            "Negative displacement identifies the field in the preceding element");
+        Node index = scene.Root(Sem("SVal", new HArg(1) { Type = f.P(Il2CppTypeEnum.I8) }));
+        Node indexed = scene.Node(scene.Entry, Op.Add, VT.I64, pointer,
+            scene.Node(scene.Entry, Op.Mul, VT.I64, index, scene.Constant(5)));
+        HExpr scalar = Location(Resolve(indexed, 4));
+        Check(scalar is HDeref { Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 }, Unaligned: true },
+            "A byte stride that crosses elements remains one scalar access");
+        int occurrences = 0;
+        void Visit(HExpr expression)
+        {
+            if (expression is HArg { Index: 1 }) occurrences++;
+            switch (expression)
+            {
+                case HDeref d: Visit(d.Pointer); break;
+                case HConv c: Visit(c.Operand); break;
+                case HBinary b: Visit(b.Left); Visit(b.Right); break;
+            }
+        }
+        Visit(scalar);
+        Check(occurrences == 1, "The scalar address evaluates the original index once");
+        var managed = new TypeDef { Index = 31, Assembly = f.Assembly, Name = "ManagedPayload", Flags = 1,
+            IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+        managed.Sig = f.Model.Sigs.TypeDef(managed);
+        managed.Fields = [new FieldDef { DeclaringType = managed, Name = "Reference", Attrs = 6,
+            Type = f.P(Il2CppTypeEnum.Object), Offset = 16 }];
+        Node unsafePointer = scene.Root(Sem("SVal", new HArg(2) { Type = f.Model.Sigs.Pointer(managed.Sig) }));
+        Node partial = scene.Node(scene.Entry, Op.Add, VT.I64, unsafePointer, scene.Constant(2));
+        Check(Resolve(partial, 4).GetType().Name == "PUnknown",
+            "A partial pointer access cannot reinterpret managed reference storage");
+    }
+
+    private static void RuntimeFieldWrites()
+    {
+        const string bufferName = "_Z40il2cpp_codegen_write_instance_field_dataPvP9FieldInfoS_j";
+        const string integerName = "_Z40il2cpp_codegen_write_instance_field_dataIiEvPvP9FieldInfoNSt6__ndk111common_typeIJT_EE4typeE";
+        var f = new Fixture(); var scene = new Scene(f);
+        var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        TypeSig type = f.P(Il2CppTypeEnum.I4), owner = f.Model.Sigs.GenericInst(f.Owner, [type]);
+        var definition = new FieldDef { DeclaringType = f.Owner, Name = "Value", Type = f.Own, Attrs = 6, Offset = 16 };
+        var receiver = new HArg(0) { Type = owner };
+        var field = new HField { Field = definition, Object = receiver, DeclaringType = owner, Type = type };
+        Node instance = scene.Root(Sem("SVal", receiver));
+        Node metadata = scene.Root(Sem("SFieldInfo", definition, owner));
+        HVar payload = scene.Hir.NewLocal(type, "payload");
+        Node pointer = scene.Root(Sem("SRef", new HLocal(payload) { Type = type }, type));
+        Node size = scene.Constant(4, VT.I32);
+        Node call = scene.Node(scene.Entry, Op.Call, VT.None, instance, metadata, pointer, size);
+        call.Addr = 0x1180;
+        call.Aux = new CallInfo { Target = 0x1800, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+            new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)] };
+        var helper = new Rewind.Analysis.Runtime.HelperInfo(Rewind.Analysis.Runtime.HelperKind.WriteInstanceFieldData,
+            4, false, false, bufferName);
+        f.Analysis.Helpers.Add(0x1800, helper);
+        void RefreshCallContext()
+        {
+            Set(scene.Builder, "_cfg", new Cfg(scene.Function));
+            var uses = (Dictionary<Node, List<Node>>)Get(scene.Builder, "_uses"); uses.Clear();
+            foreach (var (node, readers) in Rewind.Analysis.Passes.DeadCode.Uses(scene.Function)) uses[node] = readers;
+            var positions = (IDictionary)Get(scene.Builder, "_position");
+            foreach (Block block in scene.Function.Blocks)
+                for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
+        }
+        bool Buffer()
+        {
+            RefreshCallContext();
+            return (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldBufferWrite", call, helper, field)!;
+        }
+        Check(Buffer() && output.Statements.Last() is HAssign { Value: HLocal value } && ReferenceEquals(value.Variable, payload),
+            "Buffer overload reads the payload rather than assigning its address");
+        Invoke(scene.Builder, "EmitHelperCall", call, helper, false);
+        Check(output.Statements.Count == 2 && scene.Hir.Problems.Count == 0,
+            "Production helper dispatch selects the buffer overload");
+        int before = output.Statements.Count;
+        size.Imm = 8;
+        Check(!Buffer(), "Buffer extent must equal the complete field size"); size.Imm = 4;
+        call.In[2] = scene.Root(Sem("SVal", new HConst(42, type)));
+        Check(!Buffer(), "A scalar value is not a typed buffer address");
+        call.In[2] = scene.Root(Sem("SFrame", -256));
+        Check(!Buffer() && !((IDictionary)Get(scene.Builder, "_frameTypes")).Contains(-256),
+            "Unknown source storage cannot inherit the field's type");
+        call.In[2] = pointer;
+        definition.Attrs |= FieldDef.Static;
+        Check(!Buffer(), "Instance helper cannot write a static field"); definition.Attrs = 6 | FieldDef.InitOnly;
+        Check(!Buffer(), "Readonly field write outside its constructor is rejected"); definition.Attrs = 6;
+        var slots = ((CallInfo)call.Aux).Slots;
+        slots[3] = new(ArgSlotKind.IntReg, 2);
+        Check(!Buffer(), "Duplicate physical registers cannot supply the buffer extent");
+        slots[3] = new(ArgSlotKind.IntReg, 3);
+        pointer.Dead = true;
+        Check(!Buffer(), "A dead source address cannot establish payload identity"); pointer.Dead = false;
+        Check(output.Statements.Count == before, "Rejected buffer contracts emit no assignment");
+
+        var integer = helper with { Name = integerName };
+        f.Analysis.Helpers.Add(0x1840, integer);
+        call.Aux = new CallInfo { Target = 0x1840, Slots = slots };
+        Node scalar = scene.Root(Sem("SVal", new HConst(42, type))); scalar.Type = VT.I32;
+        call.In = [instance, metadata, scalar, scene.Constant(0)];
+        bool Integer()
+        {
+            RefreshCallContext();
+            return (bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, integer, field)!;
+        }
+        Check(Integer(), "Exact integer template writes its scalar argument");
+        before = output.Statements.Count;
+        call.In[2] = pointer;
+        Check(!Integer(), "A source address cannot acquire scalar meaning");
+        call.In[2] = scalar;
+        Check(!(bool)Invoke(scene.Builder, "TryEmitRuntimeFieldIntValue", call, helper, field)!,
+            "Buffer signature cannot use the integer-template proof");
+        Check(output.Statements.Count == before, "Rejected scalar contracts emit no assignment");
+    }
+
+    private static void RuntimeSizedMemory()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        TypeSig type = f.P(Il2CppTypeEnum.I4);
+        Node klass = scene.Root(Sem("SKlass", type));
+        Node address = scene.Node(scene.Entry, Op.Add, VT.I64, klass, scene.Constant(f.Analysis.Klass.StackSlotSize));
+        Node size = scene.Node(scene.Entry, Op.Load, VT.I32, address); size.Addr = 0x1180;
+        f.Image.Instruction(size.Addr, 0xb9400000u | (uint)f.Analysis.Klass.StackSlotSize / 4 << 10);
+        Node wide = scene.Node(scene.Entry, Op.ZExt, VT.I64, size);
+        HVar destination = scene.Hir.NewLocal(type, "destination"), source = scene.Hir.NewLocal(type, "source");
+        Node to = scene.Root(Sem("SRef", new HLocal(destination) { Type = type }, type));
+        Node from = scene.Root(Sem("SRef", new HLocal(source) { Type = type }, type));
+        Node call = scene.Node(scene.Entry, Op.Call, VT.None, to, from, wide);
+        call.Addr = 0x1190; call.Aux = new CallInfo { Intrinsic = "memcpy" };
+        bool Emit() => (bool)Invoke(scene.Builder, "TryEmitBlockOp", call)!;
+        Check(Emit() && output.Statements.Last() is HAssign { Target: HLocal left, Value: HLocal right } &&
+            ReferenceEquals(left.Variable, destination) && ReferenceEquals(right.Variable, source),
+            "Runtime sizeof copy becomes one complete typed assignment");
+        call.In = [to, scene.Constant(0, VT.I32), wide];
+        call.Aux = new CallInfo { Intrinsic = "memset1" };
+        Check(Emit() && output.Statements.Last() is HAssign, "Runtime sizeof zero fill is a typed default assignment");
+        int before = output.Statements.Count;
+        call.In = [to, scene.Constant(1, VT.I32), wide];
+        Check(!Emit(), "Nonzero runtime fill cannot become default");
+        call.Aux = new CallInfo { Intrinsic = "memcpy" };
+        Node unknown = scene.Root(Sem("SFrame", -128));
+        call.In = [to, unknown, wide];
+        Check(!Emit() && !((IDictionary)Get(scene.Builder, "_frameTypes")).Contains(-128),
+            "Unknown source frame bytes do not acquire the destination type");
+        Node mismatch = scene.Root(Sem("SRef", new HConst(0L, f.P(Il2CppTypeEnum.I8)), f.P(Il2CppTypeEnum.I8)));
+        call.In = [to, mismatch, wide];
+        Check(!Emit(), "Differently typed complete source is rejected");
+        call.In = [to, from, wide];
+        f.Image.Instruction(size.Addr, 0x88dffc00); // ldar w0,[x0]
+        Check(!Emit(), "Acquire size load cannot be erased as immutable metadata");
+        f.Image.Instruction(size.Addr, 0xb9400000u | (uint)f.Analysis.Klass.StackSlotSize / 4 << 10);
+        size.Dead = true;
+        Check(!Emit(), "Dead size read cannot prove a later copy");
+        size.Dead = false;
+        from.Type = VT.I32;
+        Check(!Emit(), "Truncated source pointer is rejected");
+        from.Type = VT.I64;
+        Check(output.Statements.Count == before, "Rejected copies and fills emit no assignments");
+        Node signed = scene.Node(scene.Entry, Op.SExt, VT.I64, size);
+        Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", signed), type),
+            "A closed positive layout permits signed size widening");
+        FieldInfo own = typeof(HirBuilder).GetField("OwnParameters", All)!;
+        object? previous = own.GetValue(null);
+        try
+        {
+            own.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters));
+            ((IDictionary)Get(scene.Builder, "_sem"))[klass] = Sem("SKlass", f.Own);
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", wide), f.Own),
+                "Unsigned size widening preserves reified T");
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", signed) == null,
+                "Unconstrained T does not prove a positive signed size");
+            Node positive = scene.Node(scene.Entry, Op.CmpLtS, VT.I1, scene.Constant(0, VT.I32), size);
+            scene.Node(scene.Entry, Op.Branch, VT.None, positive);
+            Node guarded = scene.Node(scene.Left, Op.SExt, VT.I64, size);
+            Node joined = scene.Node(scene.Join, Op.SExt, VT.I64, size);
+            Set(scene.Builder, "_cfg", new Cfg(scene.Function));
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", guarded), f.Own),
+                "A dominating strictly-positive edge proves signed generic size");
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", joined) == null,
+                "A join reachable from the non-positive edge cannot inherit the proof");
+            positive.Dead = true;
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", guarded) == null, "A dead comparison supplies no range proof");
+            f.Owner.GenericParameters[0].Flags = GenericParam.ReferenceTypeConstraint;
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", signed), f.Own),
+                "Reference-constrained T has a positive pointer-sized slot");
+        }
+        finally { f.Owner.GenericParameters[0].Flags = 0; own.SetValue(null, previous); }
+    }
+
     private static void RuntimeTypeQueries()
     {
         const ulong start = 0x1800, contextAddress = 0x1880, initialize = 0x18c0, export = 0x1900, fromType = 0x1940;
@@ -598,9 +930,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

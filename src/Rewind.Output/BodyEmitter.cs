@@ -567,6 +567,7 @@ public sealed class BodyEmitter
                 case HDeref d:
                     Value(d.Pointer);
                     ValueAs(value, d.Type);
+                    if (d.Unaligned) _il.Emit(OpCodes.Unaligned, (byte)1);
                     _il.Emit(OpCodes.Stobj, Ref(d.Type));
                     return;
                 case HArg a when a.Index < 0 && a.Type is { IsValueType: true }:
@@ -985,11 +986,13 @@ public sealed class BodyEmitter
                     Value(bits);
                     _il.Emit(OpCodes.Stloc, temp);
                     _il.Emit(OpCodes.Ldloca, temp);
+                    if (d.Unaligned) _il.Emit(OpCodes.Unaligned, (byte)1);
                     _il.Emit(OpCodes.Ldobj, Ref(d.Type));
                     return;
                 }
                 case HDeref d:
                     Value(d.Pointer);
+                    if (d.Unaligned) _il.Emit(OpCodes.Unaligned, (byte)1);
                     _il.Emit(OpCodes.Ldobj, Ref(d.Type));
                     return;
                 case HUnary u:

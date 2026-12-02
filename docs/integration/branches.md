@@ -11,12 +11,57 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - The two CLR emission failures shared a synthetic-model defect: `BodyEmitter` always creates diagnostic marker types and requires real `System.Object` and a string exception constructor. Bind both metadata-merge and runtime-size fixtures to the executing CLR's core-library definitions, including primitive types and `ValueType` needed by the double-bitcast pass. No production emitter requirements are bypassed.
 - Preserve the exact `BodyEmitter` failure reason in both fixture assertions. CLR execution and compilation of these fixes remain pending CI; local validation is limited to diff and project-link checks, as requested.
 
+## CI follow-up from authenticated run logs
+
+- Recovery run [46932024659](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46932024659), commit `a15f8b6`, confirms metadata-merge (443 assertions), runtime-sizeof (194 assertions), metadata phi, receiver, double-bitcast, compare-exchange, delegate, relative-pointer and copy-matcher fixtures passed. It then failed the native try-prefix cyclic-scope assertion; later fixtures did not run.
+- Run [46932703559](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46932703559), commit `2e49516`, and its Windows release both fail compilation: missing `HDeref.Unaligned` and references to PAP-only `HIndirectCall`. Carry unaligned semantics through HIR copies and production load/store emission, and adapt opaque-expression rejection to main's HIR representation.
+- Validate exception-region ancestry independently of the LINQ sorting key selector. Single-gate inputs must reject cycles even if sorting does not evaluate a key; invalid and ungated regions are validated before prefix movement. Added negative fixtures and CLR unaligned load/store/adjacent-byte coverage. Run [46933201406](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933201406) confirms CLI compilation with warnings-as-errors now passes; fixture compilation then exposed a PAP-only `CheckedReceiver` slot in the aggregate negative case. Adapt that case to main's `Target` slot, which likewise cannot carry a value argument. Runtime fixes still await execution.
+
+- Run [46933315120](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933315120) executes the complete aggregate field-write group successfully, including CLR stores and native-body/ABI rejection cases. The integer group stops at the generic owner: its direct internal entry omitted `RecoverAt`'s own-parameter context. Set and restore that fixture context without weakening production nameability checks; later integer cases and suites remain pending.
+
+- Run [46933415239](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46933415239) confirms all 593 runtime-field-value assertions pass, plus the new pointer-parts and index-arithmetic groups. Two direct-entry fixture defects remain: runtime buffer writes omitted instruction positions, and the unaligned test selected an overloaded copy method by name alone. Rebuild call positions/use maps and select the exact expression-copy signature; production validation remains unchanged.
+
 ## Runtime reference type query integration candidate
 
 - PAP `5df6b41`: port the complete ARM64 `IsReferenceOrContainsReferences` recognizer and managed-call recovery. The native body is anchored by the exported class-from-type wrapper, an exact generic-context accessor, and a known class metadata initializer; every instruction on both paths is checked.
 - Preserve main's existing helper kinds and discoveries. Require an eight-byte pointer ABI for the native recognizer; require an exact direct call, a single pointer-width descriptor in the physical first integer argument register, and matching generic descriptor arity before lowering.
 - Use only the unique public canonical core-library generic query with no added constraints or class constructor. Preserve reified own type parameters; reject unowned parameters, shared-body placeholder types, pointers, byrefs, ref structs and malformed generic arguments. Failed proofs retain the existing helper diagnostic.
 - Add CI coverage to the existing metadata-merge suite: positive complete native body, twenty individual instruction mutations, incorrect accessor/export/initializer/boundary conditions, exact managed generic arguments, own-parameter handling, and invalid caller/type contracts. Local validation is static only; compilation and execution remain pending CI.
+
+## Runtime-sized typed memory integration candidate
+
+- PAP `5df6b41`: port runtime `sizeof` identity and complete typed block-copy/zero-fill recovery. Main's existing fully shared runtime-buffer path is preserved; the new path handles symbolic sizes with independently typed locations, including main's `SRuntimeBuffer` representation.
+- Recheck immutable metadata reads instead of trusting a cached size after native read validation. Reject dead reads/address operands, acquire reads, truncated pointers, conflicting frame slots, untyped source bytes, mismatched types and nonzero fills. Do not infer a source type from the destination.
+- Preserve signed-size meaning: known positive layouts and reference slots qualify; otherwise an exact strictly-positive dominating branch is required before signed widening. An unconstrained own generic parameter alone does not prove the signed size positive.
+- Add the metadata-merge `runtime-sized-memory` CI group covering production block-op dispatch, copy/default HIR, invalid storage/read contracts, reified generic sizes, and positive-edge versus join/dead-comparison boundaries. Deferred array-address storage and the larger dynamic generic-frame port remain outstanding. Static checks only; .NET execution remains delegated to CI.
+
+## Runtime field write overload integration candidate
+
+- PAP `5df6b41`: integrate exact buffer-copy and integer-template overloads of `il2cpp_codegen_write_instance_field_data`. Replace main's unconditional conversion of argument three to the destination field type; the buffer overload must dereference independently typed source storage, while the integer template must already carry an integer value.
+- Preserve main's separate complete native field-helper proof path. Require exact named signatures, registered helper identity, ARM64 ELF ABI, complete unique argument slots, valid field owner/type, ordinary mutable instance fields, and no observed return lanes. Tail calls must have a compatible void return and no surrounding exception region.
+- Adapt the buffer path to use `WholeMemoryLocation` for both constant and symbolic sizes, so unknown or conflicting frame bytes cannot acquire a payload type. Reject static/literal/thread-static/readonly-invalid fields, dead operands, mismatched extents and malformed calls. Unproved overloads retain the original helper diagnostic rather than silently treating pointers as values.
+- Add the metadata-merge `runtime-field-writes` CI group for production buffer dispatch, payload identity, integer specialization and invalid overload/storage/field/register contracts. The PAP aggregate-by-value writer and its native pair-register/body proofs remain outstanding. Local validation is static only; compilation and execution remain pending CI.
+
+## Aggregate runtime field write integration candidate
+
+- PAP `5df6b41`: integrate the sixteen-byte integer-pair field writer, complete ARM64 native-body verifier, and recursive storage-layout proof. The native verifier requires an LSDA-free bounded FDE, exact no-op size assertion, known field-address helper, ordered two-word store, typed write-barrier tail, balanced stack and restored callee-saved registers. Reject an intervening function start inside the body.
+- The caller proof accepts only two original entry registers bound to one complete argument, with exact integer field coverage and no padding/overlap/reference/float reinterpretation. Cross-check live input edges as well as the use map; reject prior mutation, argument escape, unresolved expressions, materialization and main's speculative temporary records. Preserve the common field-owner/mutability and return-lane checks from the preceding integration.
+- Port the source-based `Rewind.Analysis.RuntimeFieldValues.Tests` suite, covering scalar and aggregate HIR, real CLR writes/null/effect ordering, synthetic ELF unwind records, native body mutations, argument identity and lifetime boundaries. Adapt core-library binding and early value-type bases to main. Remove branch journal-based test skipping: both groups execute on every CI run and failures include the emitter's reason.
+- Add the suite to recovery CI. Local diff, member/link and workflow checks only; compilation and all runtime/ELF fixture assertions remain pending CI. This integrates the aggregate writer deferred above; broader pointer-part and generic-frame recovery remains outstanding.
+
+## Partial structure-pointer access integration candidate
+
+- PAP `5df6b41`: integrate scalar-width pointer accesses through larger structures after main's exact scalar-field recognizer. Preserve native byte arithmetic and negative/large displacements; select a field only through main's unique-field, accessibility, readonly and protected-receiver checks.
+- Cross-field, padding and element-boundary accesses over proved unmanaged layouts remain one unaligned scalar dereference of the original width. Managed-reference overlap, unknown layouts, inaccessible/byref-like types and malformed address plans remain explicit unknown places. No whole-structure read/write is invented for a scalar access.
+- Reuse the recursive storage-layout proof introduced with aggregate field writers. Keep non-element index strides as exact scalar accesses; the subsequent index-arithmetic batch supplies wrapping-aware proofs, while extending field projection to non-element strides remains outstanding.
+- Add `pointer-parts` CI cases for exact fields, negative and greater-than-32-bit offsets, cross-field widths, non-element strides, single index evaluation and managed-reference overlap rejection. Static checks only; .NET execution remains pending CI.
+
+## Native index arithmetic integration candidate
+
+- PAP `5df6b41`: integrate wrapping-aware divisibility, bounded native ranges, affine/shift coefficient proofs and guarded loop-counter ranges. Replace the old cancellation of multiplication operands with a quotient of the original saved SSA value, retaining width and signedness. Preserve main's dedicated packed signed-index idiom.
+- Add a bounded graph grounding check before coinductive proofs: empty, dead, malformed and seedless cycles cannot justify a quotient; an outer seed does not validate an independent ungrounded cycle. Non-phi arithmetic requires all dependencies to be grounded.
+- Add `index-arithmetic` CI cases for wrapping, signed/zero widening, truncation, exact shifts, affine expressions, grounded cycles, saved-value identity and live loop CFG boundaries. Pointer field projections still require the existing stride condition; address-domain multiplication alignment needs a separate proof.
+- Static diff and reference checks only for this batch; execution remains delegated to CI.
 
 ## Integrated candidate
 

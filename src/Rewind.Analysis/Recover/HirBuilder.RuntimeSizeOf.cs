@@ -19,7 +19,7 @@ public sealed partial class HirBuilder
     private SVal? RuntimeTypeSizeRead(Node node, AddressParts address, TypeSig type, int metadataOffset)
     {
         VT pointer = _ptr == 8 ? VT.I64 : VT.I32;
-        if (_ptr is not (4 or 8) || metadataOffset < 0 || node.Op != Op.Load || node.Type != VT.I32 ||
+        if (_ptr is not (4 or 8) || metadataOffset < 0 || node.Dead || node.Op != Op.Load || node.Type != VT.I32 ||
             node.In.Length != 1 || address.Base == null || address.Index != null || address.Scale < 0 ||
             address.Offset != metadataOffset || !RuntimeSizeType(type))
             return null;
@@ -37,7 +37,7 @@ public sealed partial class HirBuilder
         int bases = 0, budget = 64;
         bool Exact(Node part)
         {
-            if (--budget < 0 || part.Type != pointer) return false;
+            if (--budget < 0 || part.Dead || part.Type != pointer) return false;
             if (ReferenceEquals(part, address.Base)) return ++bases == 1;
             if (part.IsConst)
             {

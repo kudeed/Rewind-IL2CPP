@@ -520,7 +520,7 @@ public sealed partial class HirBuilder
                 {
                     Array = OwnerOnce(element.Array), Index = OwnerOnce(element.Index), Type = element.Type,
                 },
-                HDeref dereference => new HDeref(OwnerOnce(dereference.Pointer)) { Type = dereference.Type },
+                HDeref dereference => new HDeref(OwnerOnce(dereference.Pointer)) { Type = dereference.Type, Unaligned = dereference.Unaligned },
                 HField { Object: null } => expression,
                 // A call, unbox.any or another computed aggregate already produces a value.
                 _ => SaveOwner(expression),

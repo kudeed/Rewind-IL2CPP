@@ -79,6 +79,13 @@ Check(Run(ambiguous.Fn, ambiguous.Sites) == 0, "Overlapping LSDA entries cannot 
 var cycle = TryPrefix23(); cycle.Fn.TryRegions[0].Outer = 0;
 try { Run(cycle.Fn, cycle.Sites); throw new Exception("Cyclic scopes were accepted"); }
 catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { }
+var noGateCycle = TryPrefix23(); noGateCycle.Fn.TryRegions[0].Outer = 1;
+noGateCycle.Gate.Nodes.Clear();
+try { Run(noGateCycle.Fn, noGateCycle.Sites); throw new Exception("Ungated cyclic scopes were accepted"); }
+catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { }
+var badGate = TryPrefix23(); badGate.Gate.Nodes[0].Aux = 3;
+try { Run(badGate.Fn, badGate.Sites); throw new Exception("Invalid gate index was accepted"); }
+catch (TargetInvocationException error) when (error.InnerException is InvalidDataException) { }
 Console.WriteLine("NESTED_TRY_PREFIX_PASS ordering protected-call overlap cycle-rejection");
 
 var entryCopies = typeof(A64Lifter).GetMethod("EntryRegisterCopies", BindingFlags.Static | BindingFlags.NonPublic)!;
