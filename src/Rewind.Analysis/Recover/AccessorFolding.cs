@@ -139,6 +139,28 @@ public sealed class AccessorIndex(ProgramAnalysis program)
         }
     }
 
+    /// <summary>Body evidence independent of the automatic-property naming shortcut.</summary>
+    internal bool ProvesExactFieldRead(MethodDef getter, FieldDef field)
+    {
+        if (_busy || !ReferenceEquals(getter.DeclaringType, field.DeclaringType) ||
+            getter.IsStatic != field.IsStatic || getter.IsAbstract || getter.IsGenericDefinition ||
+            getter.IsConstructor || getter.Parameters.Length != 0) return false;
+        _busy = true;
+        program.Auxiliary++;
+        long started = RecoveryStats.Begin();
+        try
+        {
+            return Bodies(getter).Any(body => body.Blocks[0].Statements is
+                [HReturn { Value: { } value }] && IsFieldOfThis(value, field));
+        }
+        finally
+        {
+            RecoveryStats.End(RecoveryStats.Kind.Accessor, started);
+            program.Auxiliary--;
+            _busy = false;
+        }
+    }
+
     /// <summary>The property's name when the field is the storage the compiler made for an automatic property.</summary>
     public static string? AutoPropertyName(FieldDef field)
     {
@@ -260,6 +282,7 @@ public static class AccessorFolding
         AccessorIndex index = program.Accessors;
         MethodDef current = method.Method;
         var unfolded = new HashSet<FieldDef>();
+        StaticGetterPublicView.RetypeLocals(method, program);
 
         // The storage of an automatic property has no name in source. Outside the accessors, every use of it was
         // a use of the property - in the class itself too. Only a constructor of the class writes it directly:
@@ -354,7 +377,7 @@ public static class AccessorFolding
             return Getter(f);
         }
 
-        void Arguments(MethodDef callee, HExpr[] arguments)
+        void Arguments(MethodDef callee, TypeSig? declaring, TypeSig[] methodArguments, HExpr[] arguments)
         {
             for (int i = 0; i < arguments.Length; i++)
             {
@@ -374,7 +397,13 @@ public static class AccessorFolding
                     if (a is HAddressOf at) { at.Target = Place(at.Target); continue; }
                     if (a is HField or HElement) { arguments[i] = Place(a); continue; }
                 }
-                arguments[i] = Read(a);
+                if (a is HField field && StaticGetterPublicView.TryArgument(
+                    field, current, callee, declaring, methodArguments, i, arguments.Length, program) is { } publicView)
+                {
+                    arguments[i] = publicView;
+                    method.Notes.Add("restored static getter public argument: " + publicView.Method.FullName);
+                }
+                else arguments[i] = Read(a);
             }
         }
 
@@ -420,10 +449,10 @@ public static class AccessorFolding
                         else if (!call.Method.IsConstructor && ValueOfStorage(call.This) is { } copy) call.This = copy;
                         else call.This = Place(call.This);
                     }
-                    Arguments(call.Method, call.Arguments);
+                    Arguments(call.Method, call.DeclaringType, call.MethodArguments, call.Arguments);
                     return call;
                 case HNewObject n:
-                    Arguments(n.Constructor, n.Arguments);
+                    Arguments(n.Constructor, n.DeclaringType, [], n.Arguments);
                     return n;
                 case HNewArray na: na.Length = Read(na.Length); return na;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); return t;
