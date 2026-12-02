@@ -5,7 +5,7 @@ using static RewindTestFixtures.NativeUnwindFixture;
 
 internal static class BaseFixture
 {
-    internal const int Singleton=0x2D200, Table=0x26200, Getter=0x1F700, Registration=0x1F710;
+    internal const int Singleton=0x2DC60, Table=0x26880, Getter=0x1F700, Registration=0x1F710;
     private const BindingFlags All=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static;
     private static readonly MethodInfo Proof=typeof(A64Lifter).Assembly.GetType("Rewind.Analysis.Runtime.BurstAotBindings",true)!
         .GetMethod("UnityAllocatorBaseConstructor",All)!;
@@ -13,6 +13,7 @@ internal static class BaseFixture
     private static void Check(bool value,string why){assertions++;if(!value)throw new InvalidOperationException(why);}
     internal static void Configure(byte[] bytes)
     {
+        // This upstream pattern permits page relocation but keeps both ADD immediates exact.
         DebugFixture.Relocate(bytes,"UnityJobBaseConstructor",3,4,Table,1);
         DebugFixture.Relocate(bytes,"UnityJobBaseConstructor",18,19,Singleton,1);
         int entry=Scene.Address("UnityJobBaseConstructor");
