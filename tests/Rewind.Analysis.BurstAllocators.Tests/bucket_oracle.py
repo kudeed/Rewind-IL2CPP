@@ -28,6 +28,12 @@ checks = calls = reserves = commits = copies = thread_reads = 0
 committed = []
 live = {}
 capacity = {}
+QUEUE, CHILD, SECOND_CHILD, CHILD_TABLE, PAYLOADS = 0x221000, 0x222000, 0x223000, 0x26400, 0x800000
+arrays = {}
+next_array = 0x400000
+pending = []
+released = []
+queue_growths = 0
 
 
 def args(count):
@@ -50,7 +56,7 @@ def read_word(at):
 
 
 def code_hook(machine, address, size, _):
-    global reserves, commits, copies, thread_reads
+    global reserves, commits, copies, thread_reads, next_array, queue_growths
     if address == 0x1F300:
         check(machine.reg_read(ac.UC_ARM64_REG_LR) == bodies["UnityBucketConstructor"]["Address"] + 44,
               "only the declared base-constructor boundary may use the unresolved entry")
@@ -70,6 +76,26 @@ def code_hook(machine, address, size, _):
         committed.append((base, base + count))
         commits += 1
         machine.reg_write(ac.UC_ARM64_REG_X0, base)
+    elif address == fixture["Realloc"]:
+        old, count = args(2)
+        check(old == 0 or old in arrays, "deferred queue grows its actual private array")
+        check(count in (1024, 2048, 4096), "native deferred queue retains its doubling policy")
+        result = next_array
+        next_array += 0x2000
+        machine.mem_map(result, 0x1000)
+        if old:
+            machine.mem_write(result, bytes(machine.mem_read(old, min(arrays[old], count))))
+            del arrays[old]
+        arrays[result] = count
+        queue_growths += 1
+        machine.reg_write(ac.UC_ARM64_REG_X0, result)
+    elif address == bodies["UnityHeapFree"]["Address"]:
+        # The child allocation contract has its own real heap CPU oracle. Here its
+        # release boundary checks the queue's exact child and pointer ordering.
+        child, pointer = args(2)
+        check(child == CHILD and pending and pointer == pending[0], "drain releases the first child's queued pointers in order")
+        pending.pop(0)
+        released.append(pointer)
     elif address == fixture["ThreadSelf"]:
         thread_reads += 1
         machine.reg_write(ac.UC_ARM64_REG_X0, 0x1234)
@@ -87,7 +113,8 @@ def code_hook(machine, address, size, _):
 
 def write_hook(machine, access, address, size, value, _):
     if not any(start <= address and address + size <= end for start, end in (
-        (BUCKET, BUCKET + 11000), (STACK, STACK + 0x10000), *committed)):
+        (BUCKET, BUCKET + 11000), (STACK, STACK + 0x10000), (QUEUE, QUEUE + 120),
+        (0x2F100, 0x2F108), *committed, *((base, base + length) for base, length in arrays.items()))):
         raise AssertionError(f"native bucket write outside object/committed pool/stack: {address:#x}+{size}")
 
 
@@ -202,3 +229,39 @@ for pointer in list(live):
     release(pointer)
 check(copies > 0 and thread_reads > 0 and commits == 2, "native copy, synchronization and second backend commit paths executed")
 print(f"BURST_BUCKET_CPU_PASS calls={calls} assertions={checks} commits={commits} copies={copies} thread_reads={thread_reads} randomized_operations=160")
+
+# Execute the real deferred queue and its scoped locks over separately owned
+# pointer storage. No enqueue/drain operation may write any payload bytes.
+u.mem_map(PAYLOADS, 0x10000)
+word(QUEUE + 24, CHILD)
+word(QUEUE + 32, SECOND_CHILD)
+word(CHILD, CHILD_TABLE)
+word(CHILD_TABLE + 32, bodies["UnityHeapFree"]["Address"])
+queue_calls = calls
+queue_checks = checks
+for start, count in ((0, 300), (300, 70)):
+    expected = []
+    for index in range(start, start + count):
+        pointer = PAYLOADS + index * 32
+        payload = bytes([index & 255]) * 32
+        u.mem_write(pointer, payload)
+        expected.append((pointer, payload))
+        call("UnityDualDeferFree", QUEUE, pointer)
+        pending.append(pointer)
+        check(int.from_bytes(u.mem_read(QUEUE + 8, 4), "little") == len(pending), "enqueue increments the actual count")
+        check(int.from_bytes(u.mem_read(QUEUE + 20, 4), "little") == 1, "enqueue publishes the pending flag")
+        check([read_word(read_word(QUEUE) + i * 8) for i in range(len(pending))] == pending, "array growth retains every queued pointer")
+    before = len(released)
+    call("UnityDualDrain", QUEUE)
+    check(not pending and len(released) == before + count, "drain releases every pending pointer exactly once")
+    check(int.from_bytes(u.mem_read(QUEUE + 8, 4), "little") == 0 and
+          int.from_bytes(u.mem_read(QUEUE + 20, 4), "little") == 0, "drain clears count and pending flag")
+    check(read_word(QUEUE + 104) == 0 and read_word(QUEUE + 40) == 0, "deferred recursive mutex is released")
+    for pointer, payload in expected:
+        check(bytes(u.mem_read(pointer, 32)) == payload, "deferred storage operations do not overwrite payload bytes")
+check(queue_growths == 3 and len(arrays) == 1, "drain reuses the private array after its three actual growths")
+check(int.from_bytes(u.mem_read(QUEUE + 16, 4), "little") == 300, "drain retains the historical maximum count")
+for main_thread in (0, 0x1234, 0x5678):
+    word(0x2D108, main_thread)
+    check(call("UnityAllocatorThreadChoice") == int(main_thread == 0x1234), "native thread selection observes the current identity")
+print(f"BURST_DEFERRED_CPU_PASS calls={calls - queue_calls} assertions={checks - queue_checks} queued=370 growths={queue_growths} drains=2")
