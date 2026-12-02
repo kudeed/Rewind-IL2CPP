@@ -68,18 +68,32 @@ internal sealed class ClosedInterfaceDispatchContract
     private static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
         ParamDef parameter, out TypeSig result)
     {
-        // An out string is a managed reference to one reference-sized local, not
-        // a reference-valued argument. Its native storage is proved separately.
-        // Keep byref returns, ref/in parameters, pointers and aggregate pointees closed.
-        if (parameter.IsOut && parameter.Type is ByRefSig
-            { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.String } element } reference &&
+        // The original Out flag and canonical owner substitution must identify a
+        // reference-sized pointee before the separate private-frame proof runs.
+        // Preserve the existing explicit out-string surface; extend only exact Out
+        // named classes, including an owner TValue inflated to a closed class.
+        if (parameter.IsOut && parameter.Type is ByRefSig { ElementType: { } element } reference &&
             reference.Key == "&" + element.Key &&
-            InflateMember(model, owner, searched, element, false, out TypeSig held))
+            InflateMember(model, owner, searched, element, false, out TypeSig held) &&
+            IsLocalOutReferenceElement(model, held) &&
+            (element is PrimitiveSig { Element: Il2CppTypeEnum.String } ||
+                parameter.Attrs == ParamDef.Out && held is TypeDefSig))
         {
             result = model.Sigs.ByRef(held);
             return true;
         }
         return InflateMember(model, owner, searched, parameter.Type, false, out result);
+    }
+
+    internal static bool IsLocalOutReferenceElement(Il2CppModel model, TypeSig type)
+    {
+        if (!Closed(model, type, false)) return false;
+        if (type is PrimitiveSig { Element: Il2CppTypeEnum.String }) return true;
+        // No pointer, primitive Object, array, interface, aggregate, open/constructed
+        // generic pointee or imported/WinRT class is authorized by this extension.
+        return type is TypeDefSig { Definition: { IsValueType: false, IsEnum: false,
+                IsInterface: false, IsGenericDefinition: false } definition } &&
+            ReferenceEquals(definition.Sig, type) && (definition.Flags & (Import | WindowsRuntime)) == 0;
     }
 
     internal bool Unchanged()

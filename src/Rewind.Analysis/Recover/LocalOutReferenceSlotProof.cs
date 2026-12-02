@@ -7,11 +7,11 @@ using Rewind.Runtime;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// One private, zero-initialized ARM64 frame word passed to an exact out-string
+/// One private, zero-initialized ARM64 frame word passed to an exact out-reference
 /// interface parameter. This checks native storage only; it never creates a type,
 /// rewrites a memory access or authorizes a different interface declaration.
 /// </summary>
-internal static class LocalOutStringSlotProof
+internal static class LocalOutReferenceSlotProof
 {
     internal static bool Proves(Function function, Cfg cfg, Node call, Node argument, out int offset)
     {
@@ -113,15 +113,16 @@ internal static class LocalOutStringSlotProof
 
 public sealed partial class HirBuilder
 {
-    private bool DispatchOutStringArgument(Node call, Node argument, AbiParam parameter,
+    private bool DispatchOutReferenceArgument(Node call, Node argument, AbiParam parameter,
         ClosedInterfaceDispatchContract binding)
     {
         if (parameter is not { Pass: PassKind.Integer, Count: 1, Size: 8, IsDouble: false,
-                Type: ByRefSig { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.String } held } } ||
+                Type: ByRefSig { ElementType: { } held } } ||
+            !ClosedInterfaceDispatchContract.IsLocalOutReferenceElement(_m, held) ||
             parameter.ArgumentIndex < 0 || parameter.ArgumentIndex >= binding.Method.Parameters.Length ||
             !binding.Method.Parameters[parameter.ArgumentIndex].IsOut ||
             !ReferenceEquals(parameter.Type, binding.ParameterTypes[parameter.ArgumentIndex]) ||
-            !LocalOutStringSlotProof.Proves(_fn, _cfg, call, argument, out int offset) ||
+            !LocalOutReferenceSlotProof.Proves(_fn, _cfg, call, argument, out int offset) ||
             FrameConflicts.Contains(offset) ||
             _frameVotes.TryGetValue(offset, out HashSet<TypeSig>? votes) &&
                 votes.Any(type => !SameDispatchType(type, held))) return false;

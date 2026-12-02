@@ -24,6 +24,7 @@ internal static class Program
         if (args is ["--closed-interface-only"]) { ClosedInterfaceCases.Run(); return; }
         if (args is ["--scalar-fp-return-only"]) { ScalarFloatingReturnCases.Run(); return; }
         if (args is ["--out-string-only"]) { OutStringInterfaceCases.Run(); return; }
+        if (args is ["--out-class-only"]) { OutClassInterfaceCases.Run(); return; }
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
         if (args is ["--runtime-constrained-only"]) { RuntimeConstrainedCallCases.Run(); return; }
         ConstrainedRgctxCases.Run();
@@ -32,6 +33,7 @@ internal static class Program
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
         OutStringInterfaceCases.Run();
+        OutClassInterfaceCases.Run();
         ConstantIntegerArgumentCases.Run();
         int positive = 0, negative = 0, structure = 0, runtime = 0;
         var pair = new Fixture();

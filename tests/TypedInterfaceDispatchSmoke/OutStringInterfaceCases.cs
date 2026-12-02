@@ -102,7 +102,7 @@ internal static class OutStringInterfaceCases
     private static ClosedInterfaceDispatchContract? Binding(Fixture f) =>
         ClosedInterfaceDispatchContract.Select(f.Model, f.Interface.Sig, f.Interface.Sig, 0);
 
-    private static bool Proves(Case c) => LocalOutStringSlotProof.Proves(c.Fixture.Function,
+    private static bool Proves(Case c) => LocalOutReferenceSlotProof.Proves(c.Fixture.Function,
         new Cfg(c.Fixture.Function), c.Fixture.Dispatch, c.Address, out int at) && at == -40;
 
     private static Case Create()
