@@ -85,6 +85,13 @@ Earlier “pending CI” notes below describe the status when each batch was imp
 - Add the `original-padding` CI group covering identity reuse, invalid extents, overlap, declaration/layout mutation rejection, production store dispatch, actual CLR stored bits and original/padding offsets plus total size. Emitter dependencies expose the original owner, offsets and declaration requirement.
 - Composite padding-copy plans, split-pointer frame stores and original zero-range helpers remain outstanding; those require the remaining frame-storage proof chain. This batch's compilation and runtime assertions await CI.
 
+## Adjacent primitive array reads
+
+- PAP `5df6b41`: integrate wide array loads as complete ordered primitive-element snapshots, including a single-consumer read. Reject incomplete ranges, Boolean packing, mutable fields, effectful operands and late unplanned captures explicitly.
+- Make parts materialization idempotent and rebind cached dependent lane expressions to saved values. Preserve the existing struct-owner capture implementation.
+- Add actual CLR execution over signed/unsigned bytes, halfwords, words, characters and float bit patterns, followed by an aliasing store. Check full-range failure before that store and null failures. This batch awaits CI.
+- Array-address integration through `44a84cf` passed full recovery run [46935476391](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46935476391), including production build rounds and CLR phi execution. Runtime-array length observation, wider memory-part handling and other branch features remain outstanding.
+
 ## Deferred array address integration candidate
 
 - PAP `5df6b41`: retain array owner, native-width index and byte displacement as semantic values until a real memory or by-reference use. Copy ordinary owner/index values across phi edges; rebuild with learned plans and diagnose unsettled plans. Preserve snapshot rebinding and current-iteration ownership for the new representation.

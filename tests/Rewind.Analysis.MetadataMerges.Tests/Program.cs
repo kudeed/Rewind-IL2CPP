@@ -436,6 +436,86 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void WideArrayReads()
+    {
+        foreach (var (kind, input) in new (Il2CppTypeEnum, Array)[]
+        {
+            (Il2CppTypeEnum.U1, new byte[] { 0x80, 2, 3, 4, 5, 6, 7, 0xff }),
+            (Il2CppTypeEnum.I1, new sbyte[] { -128, 2, 3, 4, 5, 6, 7, -1 }),
+            (Il2CppTypeEnum.U2, new ushort[] { 0x8000, 2, 3, 0xffff }),
+            (Il2CppTypeEnum.I2, new short[] { -32768, 2, 3, -1 }),
+            (Il2CppTypeEnum.Char, new char[] { '\u8000', '\u0002', '\u0003', '\uffff' }),
+            (Il2CppTypeEnum.U4, new uint[] { 0x80000001, 0xffffffff }),
+            (Il2CppTypeEnum.I4, new int[] { int.MinValue, -1 }),
+            (Il2CppTypeEnum.R4, new float[] { BitConverter.UInt32BitsToSingle(0x80000000), BitConverter.UInt32BitsToSingle(0x7fc12345) })
+        })
+        {
+            var f = new Fixture(); TypeSig element = f.P(kind); SzArraySig array = f.Model.Sigs.SzArray(element);
+            f.Method.ReturnType = f.P(Il2CppTypeEnum.U8);
+            f.Method.Parameters = [new ParamDef { Position = 0, Name = "array", Type = array }];
+            var s = new Scene(f); s.Function.Blocks.Clear(); s.Function.Blocks.Add(s.Entry); s.Entry.Succs.Clear();
+            Node parameter = s.Node(null, Op.Param, VT.I64); parameter.Imm = 0; s.Function.Params[0] = parameter;
+            Node address = s.Node(s.Entry, Op.Add, VT.I64, parameter, s.Constant(32));
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, address); load.Addr = 0x1010;
+            f.Image.Instruction(load.Addr, 0xF9400000);
+            int size = f.Analysis.Layouts.SizeOf(element).Size;
+            Node store = s.Node(s.Entry, Op.Store, VT.None, address, s.Constant(0, VTExtensions.IntOfBytes(size)));
+            store.Addr = 0x1014;
+            s.Node(s.Entry, Op.Return, VT.None, load);
+            var lifted = new LiftedMethod { Function = s.Function, Method = f.Method, ClassArguments = [f.Own],
+                MethodArguments = [], Normalization = new NormalizeResult(), Abi = f.Analysis.Abi.For(f.Method, [f.Own], []) };
+            var builder = new HirBuilder(f.Analysis, lifted);
+            HMethod hir = builder.Build();
+            Check(hir.Problems.Count == 0, "Wide primitive array recovery: " + kind + ": " + string.Join("; ", hir.Problems));
+            object meaning = ((IDictionary)Get(builder, "_sem"))[load]!;
+            Check(meaning.GetType().Name == "SParts", "Wide array load retains all primitive lanes: " + kind);
+            var parts = ((IEnumerable)Get(meaning, "Parts")).Cast<object>().ToArray();
+            Check(parts.Length == 8 / size && parts.All(part => part.GetType().GetProperty("Value")!.GetValue(part) is HLocal),
+                "Every lane is saved at its native load, including a single-consumer load: " + kind);
+            int statements = hir.Blocks.Sum(block => block.Statements.Count);
+            Invoke(builder, "Materialize", load);
+            Check(hir.Blocks.Sum(block => block.Statements.Count) == statements, "Parts snapshot is idempotent: " + kind);
+            MethodInfo read = f.Emit(hir).MakeGenericType(typeof(int)).GetMethod("Read")!;
+            byte[] bytes = new byte[8]; Buffer.BlockCopy(input, 0, bytes, 0, 8);
+            ulong expected = BitConverter.ToUInt64(bytes);
+            Array values = (Array)input.Clone();
+            Check((ulong)read.Invoke(null, [values])! == expected, "CLR preserves exact lanes across a later aliasing store: " + kind);
+            byte[] after = new byte[8]; Buffer.BlockCopy(values, 0, after, 0, 8);
+            Check(after.Take(size).All(value => value == 0) && after.Skip(size).SequenceEqual(bytes.Skip(size)),
+                "Later scalar store changes only its original first element: " + kind);
+            Array shortInput = Array.CreateInstance(input.GetType().GetElementType()!, input.Length - 1);
+            Array.Copy(input, shortInput, shortInput.Length);
+            byte[] originalShort = new byte[8 - size]; Buffer.BlockCopy(shortInput, 0, originalShort, 0, originalShort.Length);
+            bool threw = false;
+            try { read.Invoke(null, [shortInput]); }
+            catch (TargetInvocationException error) { threw = error.InnerException is IndexOutOfRangeException; }
+            byte[] currentShort = new byte[originalShort.Length]; Buffer.BlockCopy(shortInput, 0, currentShort, 0, currentShort.Length);
+            Check(threw && originalShort.SequenceEqual(currentShort), "All wide lanes are read before the later store: " + kind);
+            threw = false;
+            try { read.Invoke(null, [null]); }
+            catch (TargetInvocationException error) { threw = error.InnerException is NullReferenceException; }
+            Check(threw, "Null observation remains at the array load: " + kind);
+        }
+        foreach (string shape in new[] { "boolean", "mutable-array", "mutable-index", "effectful-array", "late-unplanned" })
+        {
+            var f = new Fixture(); var s = new Scene(f); TypeSig scalar = f.P(shape == "boolean" ? Il2CppTypeEnum.Boolean : Il2CppTypeEnum.I4);
+            SzArraySig array = f.Model.Sigs.SzArray(scalar);
+            HExpr owner = new HArg(0) { Type = array }, index = new HConst(0L, f.P(Il2CppTypeEnum.I8));
+            var field = new FieldDef { Name = "Mutable", DeclaringType = f.Owner,
+                Type = shape == "mutable-index" ? index.Type! : array, Attrs = 6 | FieldDef.Static };
+            if (shape == "mutable-array") owner = new HField { Field = field, Type = array };
+            if (shape == "mutable-index") index = new HField { Field = field, Type = field.Type };
+            if (shape == "effectful-array") owner = new HCall { Method = f.Other, Type = array };
+            Node load = s.Node(s.Entry, Op.Load, VT.I64, s.Constant(0));
+            if (shape == "late-unplanned") Set(s.Builder, "_building", true);
+            object result = Invoke(s.Builder, "WideArrayRead", load,
+                new HElement { Array = owner, Index = index, Type = scalar }, scalar,
+                f.Analysis.Layouts.SizeOf(scalar).Size)!;
+            Check(result.GetType().Name == "SVal" && Get(result, "Expr") is HOpaque && s.Hir.Problems.Count > 0,
+                "Unproved wide array load retains an explicit diagnostic: " + shape);
+        }
+    }
+
     private static void ArrayAddresses()
     {
         var f = new Fixture(); TypeSig integer = f.P(Il2CppTypeEnum.I4), wide = f.P(Il2CppTypeEnum.I8);
@@ -1222,9 +1302,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|runtime-field-writes|pointer-parts|index-arithmetic|unaligned-memory|original-padding|reference-snapshots|array-addresses|wide-array-reads|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["runtime-field-writes"] = RuntimeFieldWrites, ["pointer-parts"] = PointerParts, ["index-arithmetic"] = IndexArithmetic, ["unaligned-memory"] = UnalignedMemory, ["original-padding"] = OriginalPadding, ["reference-snapshots"] = ReferenceSnapshots, ["array-addresses"] = ArrayAddresses, ["wide-array-reads"] = WideArrayReads, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {

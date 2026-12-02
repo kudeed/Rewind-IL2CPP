@@ -1994,15 +1994,18 @@ public sealed partial class HirBuilder
                     break; // given a meaning when its call is processed
                 default:
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
+                    if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
                     if (_materialize.Contains(n)) Materialize(n);
                     break;
             }
         }
     }
 
+    private readonly HashSet<Node> _capturedParts = [];
+
     private void Materialize(Node n)
     {
-        if (_capturedValues.ContainsKey(n) || _capturedReferences.Contains(n)) return;
+        if (_capturedValues.ContainsKey(n) || _capturedReferences.Contains(n) || _capturedParts.Contains(n)) return;
         // A peek may have cached an expression without saving its value. Honor the
         // existing capture decision at the original native definition.
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
@@ -2063,8 +2066,14 @@ public sealed partial class HirBuilder
                 break;
             }
             case SParts parts when n.Op == Op.Load:
-                _sem[n] = MaterializeParts(parts, n);
+            {
+                SParts saved = MaterializeParts(parts, n);
+                for (int i = 0; i < parts.Parts.Count; i++)
+                    RebindCapturedValue(n, parts.Parts[i].Value, saved.Parts[i].Value);
+                _sem[n] = saved;
+                _capturedParts.Add(n);
                 break;
+            }
             default:
                 _sem[n] = s;
                 break;
