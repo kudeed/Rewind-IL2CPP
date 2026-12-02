@@ -133,7 +133,10 @@ public sealed partial class A64Lifter : IMachineLifter
             Block[] continuations = rawOf.Where(pair => pair.Value.Instructions.Any(i => i.Address == source + 4))
                 .Select(pair => pair.Key).ToArray();
             if (block.Scope != -1 || sources is not [{ Scope: -1 }] || continuations is not [{ Scope: -1 }])
-                throw new InvalidDataException($"Returning load island 0x{raw.Start:X} from 0x{source:X} lost its unique unprotected source/continuation or acquired scope {block.Scope}");
+                throw new InvalidDataException($"Returning load island 0x{raw.Start:X} from 0x{source:X} lost its unique unprotected source/continuation or acquired scope {block.Scope}; " +
+                    $"source blocks=[{string.Join(", ", sources.Select(b => $"B{b.Id}:0x{b.Start:X}..0x{b.End:X}/scope={b.Scope}"))}]; " +
+                    $"continuation blocks=[{string.Join(", ", continuations.Select(b => $"B{b.Id}:0x{b.Start:X}..0x{b.End:X}/scope={b.Scope}"))}]; " +
+                    $"try regions={_fn.TryRegions.Count}; late starts={_lateStarts.Count}; requested starts={_newStarts.Count}");
         }
         if (table == null) ExpandOutline(cfg, rawOf);
 
