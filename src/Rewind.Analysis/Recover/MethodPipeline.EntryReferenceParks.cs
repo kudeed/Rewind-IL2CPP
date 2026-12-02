@@ -8,6 +8,11 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class MethodPipeline
 {
+    private NativeArgumentCapture? _nativeArgumentCapture;
+
+    private bool DoesNotRetainArgument(Node call, int input) =>
+        (_nativeArgumentCapture ??= new NativeArgumentCapture(_program)).DoesNotRetain(call, input);
+
     private bool ResolveEarlyReferenceParks(Function fn, MethodAbi abi)
     {
         Func<Node, int, bool> exceptionEdge;
@@ -19,11 +24,10 @@ public sealed partial class MethodPipeline
             exceptionEdge = static (_, _) => false; // Positive no-local-handler proof, not a NoThrow claim.
         else return false;
 
-        // Until complete callee capture proofs are integrated, every call that can touch a
-        // parking cell rejects the early substitution. A bounded extent alone cannot end a
-        // pointer's lifetime. Interface dispatch receives no stronger contract here.
-        return ParkedAddresses.Run(fn, EscapeExtent, exceptionEdge,
-            entryReferences: EntryReferences(fn, abi));
+        // Access extent and non-retention are independent obligations. Indirect dispatch
+        // remains unknown until its complete registered-target contracts are integrated.
+        return ParkedAddresses.Run(fn, EscapeExtent, exceptionEdge, DoesNotRetainArgument,
+            EntryReferences(fn, abi));
     }
 
     private static HashSet<Node> EntryReferences(Function fn, MethodAbi abi)
