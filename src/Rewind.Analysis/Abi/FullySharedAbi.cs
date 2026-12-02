@@ -12,16 +12,33 @@ namespace Rewind.Analysis.Abi;
 /// </summary>
 internal static class FullySharedAbi
 {
-    private static bool Placeholder(TypeSig type) =>
+    internal static bool IsPlaceholder(TypeSig type) =>
         type is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata",
             Name: "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType" } };
 
     public static MethodAbi For(ProgramAnalysis program, MethodDef method, TypeSig[] classArguments,
-        TypeSig[] methodArguments, ulong address) =>
-        Adapt(program.Model.Image.Arch, program.Model.Sigs, method, program.InstsOf(method),
+        TypeSig[] methodArguments, ulong address, MethodInst? bodyInstantiation = null) =>
+        Adapt(program.Model.Image.Arch, program.Model.Sigs, method,
+            SelectInstances(method, program.InstsOf(method), address, bodyInstantiation),
             program.Abi.For(method, classArguments, methodArguments), address);
 
-    private static bool SharedValue(TypeSig type) => Placeholder(type) ||
+    // An open template's logical arguments must not select another registration
+    // at the same address. Explicit provenance is exact and never repaired by
+    // looking for a different candidate when the supplied body is invalid.
+    internal static IEnumerable<MethodInst> SelectInstances(MethodDef method, IEnumerable<MethodInst> registered,
+        ulong address, MethodInst? selected)
+    {
+        if (selected == null) return registered;
+        if (address == 0 || selected.Address != address || !ReferenceEquals(selected.Method, method) ||
+            selected.BodyInstantiation != null ||
+            selected.ClassArguments.Length != method.DeclaringType.GenericParameters.Length ||
+            selected.MethodArguments.Length != method.GenericParameters.Length ||
+            !registered.Any(instance => ReferenceEquals(instance, selected)))
+            throw new InvalidDataException($"Invalid registered body instantiation for {method.FullName} at 0x{address:X}");
+        return [selected];
+    }
+
+    private static bool SharedValue(TypeSig type) => IsPlaceholder(type) ||
         type is GenericInstSig { IsValueType: true } value && value.Arguments.Any(SharedValue);
 
     private static bool ContainsReturnedValue(TypeSig parameter, TypeSig returned) =>
@@ -40,7 +57,7 @@ internal static class FullySharedAbi
             // A void(T[]) body has no additional return argument. Its T scratch locals and element
             // stride still use the fully shared runtime sizes, proved by the registered instantiation.
             bool registered = instances.Any(instance => ReferenceEquals(instance.Method, method) &&
-                instance.Address == address && Placeholder(sigs.Substitute(element, instance.ClassArguments, instance.MethodArguments)));
+                instance.Address == address && IsPlaceholder(sigs.Substitute(element, instance.ClassArguments, instance.MethodArguments)));
             if (registered)
             {
                 var runtime = new MethodAbi
@@ -65,7 +82,7 @@ internal static class FullySharedAbi
         {
             if (!ReferenceEquals(instance.Method, method) || instance.Address != address) continue;
             TypeSig nativeReturn = sigs.Substitute(method.ReturnType, instance.ClassArguments, instance.MethodArguments);
-            if (!Placeholder(nativeReturn)) continue;
+            if (!IsPlaceholder(nativeReturn)) continue;
             if (method.Parameters.Any(p => SharedValue(sigs.Substitute(p.Type, instance.ClassArguments, instance.MethodArguments))))
                 return ordinary;
             found = true;

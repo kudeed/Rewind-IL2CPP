@@ -72,6 +72,9 @@ public abstract class CallingConvention
     /// </summary>
     public abstract MethodAbi For(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs);
 
+    /// <summary>The exact official IL2CPP marker types used by fully shared registrations.</summary>
+    public static bool IsFullySharedPlaceholder(TypeSig type) => FullySharedAbi.IsPlaceholder(type);
+
     public MethodAbi For(MethodInst inst) => For(inst.Method, inst.ClassArguments, inst.MethodArguments);
 
     /// <summary>The convention for code of this image's machine.</summary>

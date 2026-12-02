@@ -166,6 +166,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Adapt the branch's veneer exclusion to main's original-address CFG: reject out-of-range blocks for this proof. Preserve the existing locator, but include its results in conflict checks and report contradictory slot identities explicitly instead of overwriting them. Bound identifiers to their immutable section.
 - Add a CI fixture for exact/wrong lookup targets and image identities, preserved/volatile registers, paired/partial/writeback stores, slot bounds, identifier boundaries and address overflow. Full ELF unwind/CFG discovery and compilation remain pending CI; no local .NET execution.
 
+## Generic body provenance integration candidate
+
+- PAP: open generic recovery templates retain the exact registered MethodInst supplying their native body. Thread this provenance through recovery/rebuilds to main's ABI adapter, so another registration at the same address cannot select its ABI.
+- Validate explicit registration identity, address, method, generic arity and absence of nested/cyclic body references. Invalid explicit provenance reports an error instead of searching for a replacement. Select full-sharing placeholders by the two exact official type names, not a name prefix.
+- Add the existing fully shared ABI fixture to CI and extend it with same-address ordinary/shared selection and invalid provenance cases. This retains main's currently supported runtime/return-buffer conventions; PAP's broader direct-T, aggregate, stack-argument and generic-memory ABI consumers still require integration. No local .NET execution.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.

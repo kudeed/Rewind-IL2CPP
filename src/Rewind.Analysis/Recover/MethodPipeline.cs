@@ -150,7 +150,7 @@ public sealed class MethodPipeline
     }
 
     /// <summary>Lifts and builds the method from the code at <paramref name="address"/>.</summary>
-    private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address)
+    private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address, MethodInst? bodyInstantiation = null)
     {
         // A definition's own type parameters as the arguments: the body its reference-type instantiations share
         // is being read, and there each of them stands for a reference type.
@@ -165,13 +165,13 @@ public sealed class MethodPipeline
         long started = RecoveryStats.Begin();
         try
         {
-            HMethod built = Build(Lift(method, classArgs, methodArgs, address));
+            HMethod built = Build(Lift(method, classArgs, methodArgs, address, bodyInstantiation));
             // Written as nothing but a call of a method that is itself nothing but such a call: see TwinOf.
             for (int round = 0; round < 8 && !NoTwins && !_probing && (TwinOf(built, address != 0 ? address : method.Address) ?? CallerPutBack(built)) is { } twin; round++)
             {
                 if (!_barred.TryGetValue(method, out HashSet<MethodDef>? barred)) _barred[method] = barred = [];
                 if (!barred.Add(twin)) break;
-                built = Build(Lift(method, classArgs, methodArgs, address));
+                built = Build(Lift(method, classArgs, methodArgs, address, bodyInstantiation));
             }
             return built;
         }
@@ -323,11 +323,11 @@ public sealed class MethodPipeline
         return false;
     }
 
-    public LiftedMethod Lift(MethodDef method, TypeSig[]? classArgs = null, TypeSig[]? methodArgs = null, ulong address = 0)
+    public LiftedMethod Lift(MethodDef method, TypeSig[]? classArgs = null, TypeSig[]? methodArgs = null, ulong address = 0, MethodInst? bodyInstantiation = null)
     {
         classArgs ??= [];
         methodArgs ??= [];
-        MethodAbi abi = FullySharedAbi.For(_program, method, classArgs, methodArgs, address != 0 ? address : method.Address);
+        MethodAbi abi = FullySharedAbi.For(_program, method, classArgs, methodArgs, address != 0 ? address : method.Address, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
         CheckShape(fn, "lifting");
         // (Only calls raise exceptions - with landing pads as with MSVC's funclets - so what a try statement stores
@@ -534,7 +534,7 @@ public sealed class MethodPipeline
     public HMethod Recover(MethodDef method) => RecoverAt(method, null, null, 0);
 
     /// <summary>Recovers the body compiled for one instantiation of a generic method (or method of a generic type).</summary>
-    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address);
+    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation);
 
     private GuardedAccessorFolding? _guardedAccessors;
     private InlineFolding? _inlineFolding;

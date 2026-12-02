@@ -236,6 +236,8 @@ public sealed class EventDef
 public sealed class MethodInst
 {
     public int SpecIndex;
+    /// <summary>For an open recovery template, the registered instantiation supplying its native body.</summary>
+    public MethodInst? BodyInstantiation;
     public MethodDef Method = null!;
     public TypeSig[] ClassArguments = [];
     public TypeSig[] MethodArguments = [];

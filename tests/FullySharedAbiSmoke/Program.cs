@@ -45,6 +45,39 @@ RejectVoid("void extra argument unsupported",f=>f.Method.Parameters=f.Method.Par
 RejectVoid("void instance shape unsupported",f=>f.Method.Flags=0);
 RejectVoid("void missing MethodInfo",f=>f.Abi.Params.RemoveAt(1));
 RejectVoid("void wrong MethodInfo register",f=>f.Abi.Params[1]=f.Abi.Params[1] with{Position=2});
+// Explicit body provenance must distinguish registrations sharing one address.
+var selectedFixture = new Fixture();
+var objectBody = new MethodInst { Method = selectedFixture.Method, Address = selectedFixture.Address,
+    MethodArguments = [selectedFixture.Sigs.Primitive(Il2CppTypeEnum.Object)] };
+MethodInst[] registrations = [selectedFixture.Instance, objectBody];
+var selected = FullySharedAbi.SelectInstances(selectedFixture.Method, registrations, selectedFixture.Address, objectBody);
+Check(selected.Count() == 1 && ReferenceEquals(selected.Single(), objectBody), "exact registered body identity");
+Check(ReferenceEquals(FullySharedAbi.Adapt(selectedFixture.Arch, selectedFixture.Sigs, selectedFixture.Method,
+    selected, selectedFixture.Abi, selectedFixture.Address), selectedFixture.Abi), "object body must not borrow the shared body's ABI");
+positive++;
+foreach (string scenario in new[] { "address", "method", "arity", "unregistered", "cycle" })
+{
+    var f = new Fixture();
+    MethodInst body = f.Instance;
+    switch (scenario)
+    {
+        case "address": body.Address++; break;
+        case "method": body.Method = new MethodDef(); break;
+        case "arity": body.MethodArguments = []; break;
+        case "unregistered": f.Instances = []; break;
+        case "cycle": body.BodyInstantiation = body; break;
+    }
+    bool rejected = false;
+    try { FullySharedAbi.SelectInstances(f.Method, f.Instances, f.Address, body).ToArray(); }
+    catch (InvalidDataException error) { rejected = error.Message.Contains("Invalid registered body instantiation", StringComparison.Ordinal); }
+    Check(rejected, "invalid explicit body must report its failure: " + scenario);
+    negative++;
+}
+var named = new Fixture();
+Check(CallingConvention.IsFullySharedPlaceholder(named.Placeholder.Sig), "official shared type marker");
+named.Placeholder.Name = "__Il2CppFullySharedGenericTypeExtra";
+Check(!CallingConvention.IsFullySharedPlaceholder(named.Placeholder.Sig), "marker prefix alone is not a registration contract");
+positive++; negative++;
 Console.WriteLine($"FULLY_SHARED_ABI_PASS positive={positive} negative={negative}");
 sealed class Fixture
 {
