@@ -791,7 +791,9 @@ public sealed class BodyEmitter
         /// </summary>
         private void Owner(HExpr e, TypeSig? owner = null)
         {
-            if (IsValueType(e.Type) && IsAddressable(e)) Address(e);
+            // Struct rvalues need a temporary address too. Address evaluates the
+            // receiver once; pointers and byrefs keep their existing value path.
+            if (IsValueType(e.Type) && (IsAddressable(e) || e.Type is TypeDefSig or GenericInstSig)) Address(e);
             else if (NumberForReference(e, owner)) ReferenceOf(e, owner!);
             else Value(e);
             // A field of a T is a field of the class T is declared to derive from: reached through the box.

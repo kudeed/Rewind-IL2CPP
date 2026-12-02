@@ -40,3 +40,9 @@ jobs:
             python3 "tests/$suite/oracle.py" "$cases"
             dotnet run --project "tests/$suite/$suite.csproj" -c Release -p:TreatWarningsAsErrors=true -- "$cases"
           done
+      - name: Verify struct rvalue field owners
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(mktemp -d "$RUNNER_TEMP/struct-owner.XXXXXX")"
+          dotnet run --project tests/RequiredStructRvalueOwnerSmoke/RequiredStructRvalueOwnerSmoke.csproj -c Release -p:TreatWarningsAsErrors=true -- "$output"

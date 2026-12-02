@@ -34,6 +34,11 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Cars: fold null comparisons only for loads from a caught-exception wrapper, including seeded identity phis. Arbitrary pointers and nullable merges retain their original comparisons.
 - CI fixtures cover prefix movement, nested ordering, protected/missing/overlapping LSDA ranges, invalid ancestry, entry-register proof boundaries and caught-exception facts. Broader landing-pad constant and floating-state reconstruction remains outstanding.
 
+## Struct field owner integration candidate
+
+- Cars `eaab2d7`: spill struct-valued expressions once before field-address access. Preserve main's numeric-reference diagnostics, byref behavior and pointer handling.
+- Adapt the managed-only struct owner fixture to main's two-argument Owner method. CI checks generated IL, call evaluation order, generic/nested struct returns, writeback, exception behavior and rejection of untyped addresses.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
