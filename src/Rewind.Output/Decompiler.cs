@@ -35,6 +35,12 @@ public sealed class DecompileOptions
     /// </summary>
     public bool StateMachines;
     /// <summary>
+    /// Write every name that is no C# identifier (what the compiler makes up for generated members, what a
+    /// renaming tool left) as a legal one in the source, and list them in name-map.tsv (see NameSanitizer). The
+    /// rebuilt assemblies keep the metadata's names.
+    /// </summary>
+    public bool SanitizeNames;
+    /// <summary>
     /// How many threads recover method bodies; zero for the default (REWIND_THREADS, else one per processor).
     /// What comes out is the same for any number.
     /// </summary>
@@ -53,7 +59,7 @@ public sealed class DecompileResult
 }
 
 /// <summary>Runs the whole pipeline: recover method bodies, rebuild the assemblies with them, write C# source.</summary>
-public static partial class Decompiler
+public static class Decompiler
 {
     public static DecompileResult Run(Il2CppModel model, ProgramAnalysis? program, DecompileOptions options)
     {
@@ -180,13 +186,20 @@ public static partial class Decompiler
         {
             sw.Restart();
             string sourceDirectory = Path.Combine(options.OutputDirectory, "src");
+            NameSanitizer? sanitizer = options.SanitizeNames ? new NameSanitizer(model) : null;
             foreach (AssemblyModel asm in model.Assemblies)
             {
                 if (!selected.Contains(asm)) continue;
                 string path = result.AssembliesWritten.FirstOrDefault(p =>
                     string.Equals(Path.GetFileNameWithoutExtension(p), Path.GetFileNameWithoutExtension(asm.ImageName), StringComparison.OrdinalIgnoreCase)) ?? "";
                 if (path.Length == 0) continue;
-                WriteSource(path, assemblyDirectory, Path.Combine(sourceDirectory, asm.Name), result, options);
+                WriteSource(path, assemblyDirectory, Path.Combine(sourceDirectory, asm.Name), result, options, sanitizer);
+            }
+            if (sanitizer != null)
+            {
+                string map = Path.Combine(options.OutputDirectory, "name-map.tsv");
+                sanitizer.WriteMap(map);
+                options.Log($"names:    {sanitizer.Written} names that are no C# identifiers written as legal ones in the source; the list is {map}");
             }
             options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected ({sw.ElapsedMilliseconds} ms)");
         }
@@ -236,8 +249,12 @@ public static partial class Decompiler
         return s.Length > 120 ? s[..120] : s.Length == 0 ? "_" : s;
     }
 
+    /// <param name="keptIterators">
+    /// Iterators are turned back into "yield return" but for the methods with these metadata tokens, which stay
+    /// the statements that create their state machine, with that class written (see IteratorCheck).
+    /// </param>
     private static CSharpDecompiler NewDecompiler(string assemblyPath, string assemblyDirectory, LanguageVersion language, bool stateMachines, bool iteratorsOnly = false,
-        bool closures = false)
+        bool closures = false, HashSet<int>? keptIterators = null, bool usings = true)
     {
         var module = new PEFile(assemblyPath);
         var resolver = new UniversalAssemblyResolver(assemblyPath, false, module.Metadata.DetectTargetFrameworkId());
@@ -253,6 +270,9 @@ public static partial class Decompiler
             settings.YieldReturn = false;
             if (!iteratorsOnly) settings.AsyncAwait = false;
         }
+        // Every name written out in full: for a type that is put into another type's file (see HiddenTypes), where
+        // the file's own "using" lines are not the ones it was written for.
+        if (!usings) settings.UsingDeclarations = false;
         // Lambdas and local functions as the closure classes the compiler made (see ClosureCheck).
         if (closures)
         {
@@ -260,14 +280,35 @@ public static partial class Decompiler
             settings.LocalFunctions = false;
             settings.ExpressionTrees = false;
         }
-        return new CSharpDecompiler(module, resolver, settings);
+        var decompiler = new CSharpDecompiler(module, resolver, settings);
+        if (keptIterators != null)
+        {
+            for (int i = 0; i < decompiler.ILTransforms.Count; i++)
+                if (decompiler.ILTransforms[i] is ICSharpCode.Decompiler.IL.ControlFlow.YieldReturnDecompiler yields)
+                    decompiler.ILTransforms[i] = new SelectiveYield(yields, keptIterators);
+        }
+        return decompiler;
+    }
+
+    /// <summary>
+    /// The C# source of one assembly that was rebuilt before (a "decompile" output's assemblies folder), written
+    /// again: what the source step alone makes of it, without recovering anything. Names stay as they are.
+    /// </summary>
+    public static DecompileResult WriteSourceAgain(string assemblyPath, string targetDirectory, DecompileOptions options)
+    {
+        var result = new DecompileResult();
+        WriteSource(assemblyPath, Path.GetDirectoryName(Path.GetFullPath(assemblyPath))!, targetDirectory, result, options, null);
+        return result;
     }
 
     /// <summary>Decompiles one rebuilt assembly into one C# file per top-level type.</summary>
-    private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options)
+    private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options,
+        NameSanitizer? sanitizer)
     {
         Action<string> log = options.Log;
         List<(string File, FullTypeName Name)> types = [];
+        // Whether the assembly has the markers' class with "Unset<T>" in it (see RefLocals).
+        bool hasMarkers = false;
         try
         {
             using var probe = new PEFile(assemblyPath);
@@ -278,8 +319,18 @@ public static partial class Decompiler
                 TypeDefinition definition = reader.GetTypeDefinition(handle);
                 if (!definition.GetDeclaringType().IsNil) continue; // nested types come with their parent
                 string name = reader.GetString(definition.Name), ns = reader.GetString(definition.Namespace);
-                if (name is "<Module>" or "__Rewind") continue;
-                string relative = Path.Combine(ns.Length == 0 ? "" : Path.Combine(ns.Split('.').Select(SafeName).ToArray()), SafeName(name));
+                // (The markers' own class is written too: source that names "__Rewind.Opaque" compiles with it.)
+                if (name == "<Module>") continue;
+                if (name == "__Rewind" && ns.Length == 0)
+                    hasMarkers = definition.GetNestedTypes().Any(n => reader.GetString(reader.GetTypeDefinition(n).Name) == "Unset`1");
+                // (Files are named as the source names the type: with legal names where those are asked for.)
+                string Written(string part)
+                {
+                    if (sanitizer == null) return part;
+                    int arity = part.IndexOf('`');
+                    return arity > 0 ? sanitizer.Map(part[..arity]) + part[arity..] : sanitizer.Map(part);
+                }
+                string relative = Path.Combine(ns.Length == 0 ? "" : Path.Combine(ns.Split('.').Select(part => SafeName(Written(part))).ToArray()), SafeName(Written(name)));
                 string unique = relative;
                 for (int n = 2; !used.Add(unique); n++) unique = relative + "_" + n;
                 types.Add((unique + ".cs", handle.GetFullTypeName(reader)));
@@ -291,7 +342,8 @@ public static partial class Decompiler
             return;
         }
 
-        int errors = 0, iteratorsKept = 0, closuresKept = 0, markersUsed = 0;
+        int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0, storageNamed = 0, hiddenDeclared = 0, hiddenNamed = 0,
+            refLocalsGiven = 0, initializersMoved = 0;
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -300,10 +352,15 @@ public static partial class Decompiler
             var thread = new Thread(() =>
             {
                 CSharpDecompiler decompiler;
-                CSharpDecompiler? machines = null, closures = null;
-                bool machinesUsed = false;
+                CSharpDecompiler? machines = null, closures = null, selective = null, qualified = null;
+                var keptIterators = new HashSet<int>();
+                var backingFields = new BackingFieldUses();
+                bool machinesUsed = false, selectiveUsed = false;
                 // (What DecompileTypeAsString writes with: the formatting of these settings, which NewDecompiler keeps.)
-                CSharpFormattingOptions format = new DecompilerSettings(options.Language).CSharpFormattingOptions;
+                var languageSettings = new DecompilerSettings(options.Language);
+                CSharpFormattingOptions format = languageSettings.CSharpFormattingOptions;
+                // (C# 14's "field": see BackingFieldUses.)
+                bool fieldKeyword = languageSettings.FieldKeyword;
                 try
                 {
                     decompiler = NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines);
@@ -322,23 +379,57 @@ public static partial class Decompiler
                         SyntaxTree tree = decompiler.DecompileType(item.Name);
                         // An iterator whose rebuilt "yield return"s could never advance: the type is written with its
                         // state machines as classes instead (see IteratorCheck).
-                        if (!options.StateMachines && !NoIteratorCheck && IteratorCheck.HasStuckIterator(tree))
+                        if (!options.StateMachines && !NoIteratorCheck)
                         {
-                            machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true);
-                            tree = machines.DecompileType(item.Name);
-                            machinesUsed = true;
-                            Interlocked.Increment(ref iteratorsKept);
+                            List<int>? unfit = IteratorCheck.Unfit(tree);
+                            bool inLambda = IteratorCheck.YieldsInAnonymousFunction(tree);
+                            // Those methods alone as state machines, every other iterator as "yield return" still.
+                            if (!NoSelectiveIterators && unfit != null && (unfit.Count != 0 || inLambda))
+                            {
+                                keptIterators.Clear();
+                                keptIterators.UnionWith(unfit);
+                                selective ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, keptIterators: keptIterators);
+                                SyntaxTree chosen = selective.DecompileType(item.Name);
+                                IteratorCheck.RemoveUnusedMachines(chosen);
+                                if (IteratorCheck.Unfit(chosen) is { Count: 0 } && !IteratorCheck.YieldsInAnonymousFunction(chosen))
+                                {
+                                    tree = chosen;
+                                    selectiveUsed = true;
+                                    Interlocked.Add(ref iteratorMethodsKept, unfit.Count);
+                                    if (inLambda) Interlocked.Increment(ref lambdaIteratorsKept);
+                                }
+                            }
+                            // (Not settled that way: the whole type with its state machines as classes.)
+                            if (!selectiveUsed && (unfit == null || unfit.Count != 0 || inLambda))
+                            {
+                                machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true);
+                                tree = machines.DecompileType(item.Name);
+                                machinesUsed = true;
+                                Interlocked.Increment(ref iteratorsKept);
+                            }
                         }
                         // A closure class named and not written: the type with its closures as classes.
                         if (!NoClosureCheck && ClosureCheck.NamesMissingClosure(tree))
                         {
-                            CSharpDecompiler with = machinesUsed
+                            CSharpDecompiler with = selectiveUsed
+                                ? NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: true, keptIterators: keptIterators)
+                                : machinesUsed
                                 ? NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: true)
                                 : closures ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines, closures: true);
                             tree = with.DecompileType(item.Name);
+                            if (selectiveUsed) IteratorCheck.RemoveUnusedMachines(tree);
                             Interlocked.Increment(ref closuresKept);
                         }
                         machinesUsed = false;
+                        selectiveUsed = false;
+                        var (typesDeclared, typesNamed) = HiddenTypes.Apply(tree,
+                            () => qualified ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines, usings: false));
+                        Interlocked.Add(ref hiddenDeclared, typesDeclared);
+                        Interlocked.Add(ref hiddenNamed, typesNamed);
+                        if (!fieldKeyword) Interlocked.Add(ref storageNamed, backingFields.Apply(tree));
+                        Interlocked.Add(ref initializersMoved, ConstructorInitializers.Apply(tree));
+                        if (hasMarkers) Interlocked.Add(ref refLocalsGiven, RefLocals.Apply(tree));
+                        sanitizer?.Apply(tree);
                         var writer = new StringWriter();
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
                         text = writer.ToString();
@@ -346,12 +437,9 @@ public static partial class Decompiler
                     catch (Exception e)
                     {
                         failed = true;
-                        text = DecompileMemberwise(decompiler, item.Name, e);
+                        text = DecompileMemberwise(decompiler, item.Name, e, sanitizer, format);
                     }
                     if (MarkFailedMembers(ref text)) failed = true;
-                    SanitizeIdentifiers(ref text);
-                    SourceCleanup(ref text);
-                    if (text.Contains("__Rewind.", StringComparison.Ordinal)) Interlocked.Exchange(ref markersUsed, 1);
                     if (failed) Interlocked.Increment(ref errors);
                     string file = Path.Combine(targetDirectory, item.File);
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -362,13 +450,24 @@ public static partial class Decompiler
             threads.Add(thread);
         }
         foreach (Thread t in threads) t.Join();
-        // The marker calls the written bodies make (__Rewind.Note, .Opaque, .Effect) name a type the body writer
-        // adds to the rebuilt assembly; it is not written from the metadata, so the file that declares it is.
-        if (markersUsed != 0) File.WriteAllText(Path.Combine(targetDirectory, "__Rewind.cs"), MarkerHelper);
         if (iteratorsKept != 0)
             log($"note:     {iteratorsKept} types written with their iterators as state machine classes: the C# decompiler's \"yield return\" for them could not advance");
+        if (iteratorMethodsKept != 0)
+            log($"note:     {iteratorMethodsKept} iterators written as the state machine class the compiler made of them: the C# decompiler's 'yield return' for them could not advance, or needed pointers");
+        if (lambdaIteratorsKept != 0)
+            log($"note:     {lambdaIteratorsKept} types have a lambda that creates an iterator's state machine itself (a pasted-in copy of the iterator's first statements); that class is written as well");
         if (closuresKept != 0)
             log($"note:     {closuresKept} types written with their lambdas and local functions as closure classes: a body named a closure class the C# decompiler left out");
+        if (hiddenDeclared != 0)
+            log($"note:     {hiddenDeclared} compiler-made types (state machines, closures) written out: the code names them and the C# decompiler had left them out");
+        if (hiddenNamed != 0)
+            log($"note:     {hiddenNamed} types in attributes named by the type itself: the C# decompiler had not found them by the name kept there");
+        if (initializersMoved != 0)
+            log($"note:     {initializersMoved} initializers that stood in constructors before the base class's constructor call written on their declarations");
+        if (refLocalsGiven != 0)
+            log($"note:     {refLocalsGiven} \"ref\" variables that are set on more than one way declared as referring to __Rewind.Unset<T>.Value first: C# has no declaration of one without a place");
+        if (storageNamed != 0)
+            log($"note:     {storageNamed} uses of an automatic property's storage written as the property (found by its accessor's code: its name does not say which property it belongs to)");
         lock (result)
         {
             result.Types += types.Count;
@@ -378,41 +477,10 @@ public static partial class Decompiler
 
     private static readonly bool NoClosureCheck = Environment.GetEnvironmentVariable("REWIND_NO_CLOSURE_CHECK") != null;
     private static readonly bool NoIteratorCheck = Environment.GetEnvironmentVariable("REWIND_NO_ITERATOR_CHECK") != null;
+    /// <summary>The whole type as state machines where one iterator is not fit, as it was before single methods could be kept.</summary>
+    private static readonly bool NoSelectiveIterators = Environment.GetEnvironmentVariable("REWIND_NO_SELECTIVE_ITERATORS") != null;
 
     private const string FailedMember = "// ILSpy could not decompile this member";
-
-    /// <summary>
-    /// The type the marker calls in the written bodies need. Its members say what the decompiler could not put back:
-    /// <c>Note</c> does nothing (a gap whose code is not needed to compile), <c>Opaque</c> and <c>Effect</c> throw if
-    /// the method is ever called, because the value or the call they stand for was not recovered.
-    /// </summary>
-    private const string MarkerHelper = """
-        internal static class __Rewind
-        {
-            internal static T Opaque<T>(string what) { throw new System.NotSupportedException(what); }
-            internal static void Effect(string what) { throw new System.NotSupportedException(what); }
-            internal static void Note(string what) { }
-            internal static ref T Ref<T>(T value) => ref RefCell<T>.Value;
-            internal static int Sign(System.Numerics.BigInteger value) => value.Sign;
-            private static class RefCell<T> { internal static T Value; }
-            internal static uint StringHash(string s) { uint num = 0u; if (s != null) { num = 2166136261u; for (int i = 0; i < s.Length; i++) num = (s[i] ^ num) * 16777619u; } return num; }
-            internal static UnityEngine.Vector3 Slerp(in UnityEngine.Vector3 a, in UnityEngine.Vector3 b, float t) => UnityEngine.Vector3.Slerp(a, b, t);
-            internal static UnityEngine.Vector3 RotateTowards(in UnityEngine.Vector3 current, in UnityEngine.Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta) => UnityEngine.Vector3.RotateTowards(current, target, maxRadiansDelta, maxMagnitudeDelta);
-            internal static UnityEngine.Vector3 Normalize(in UnityEngine.Vector3 v) => UnityEngine.Vector3.Normalize(v);
-            internal static UnityEngine.Vector3 Cross(in UnityEngine.Vector3 a, in UnityEngine.Vector3 b) => UnityEngine.Vector3.Cross(a, b);
-            internal static UnityEngine.Vector3 Project(in UnityEngine.Vector3 v, in UnityEngine.Vector3 onNormal) => UnityEngine.Vector3.Project(v, onNormal);
-            internal static UnityEngine.Vector3 ProjectOnPlane(in UnityEngine.Vector3 v, in UnityEngine.Vector3 planeNormal) => UnityEngine.Vector3.ProjectOnPlane(v, planeNormal);
-            internal static UnityEngine.Quaternion Slerp(in UnityEngine.Quaternion a, in UnityEngine.Quaternion b, float t) => UnityEngine.Quaternion.Slerp(a, b, t);
-            internal static UnityEngine.Quaternion Lerp(in UnityEngine.Quaternion a, in UnityEngine.Quaternion b, float t) => UnityEngine.Quaternion.Lerp(a, b, t);
-            internal static UnityEngine.Quaternion AngleAxis(float angle, in UnityEngine.Vector3 axis) => UnityEngine.Quaternion.AngleAxis(angle, axis);
-            internal static UnityEngine.Quaternion FromToRotation(in UnityEngine.Vector3 from, in UnityEngine.Vector3 to) => UnityEngine.Quaternion.FromToRotation(from, to);
-            internal static UnityEngine.Quaternion Inverse(in UnityEngine.Quaternion q) => UnityEngine.Quaternion.Inverse(q);
-            internal static UnityEngine.Quaternion LookRotation(in UnityEngine.Vector3 forward, in UnityEngine.Vector3 upwards) => UnityEngine.Quaternion.LookRotation(forward, upwards);
-            internal static UnityEngine.Matrix4x4 TRS(in UnityEngine.Vector3 pos, in UnityEngine.Quaternion q, in UnityEngine.Vector3 s) => UnityEngine.Matrix4x4.TRS(pos, q, s);
-            internal static UnityEngine.Matrix4x4 Inverse(in UnityEngine.Matrix4x4 m) => m.inverse;
-            internal static bool TestPlanesAABB(UnityEngine.Plane[] planes, in UnityEngine.Bounds bounds) => UnityEngine.GeometryUtility.TestPlanesAABB(planes, bounds);
-        }
-        """ + "\n";
 
     /// <summary>
     /// A member the C# decompiler gave up on comes out as a body of comments: an empty method, which compiles and
@@ -447,7 +515,8 @@ public static partial class Decompiler
     /// When a whole type cannot be decompiled because one member trips the C# decompiler, decompile the members
     /// one by one so that a single bad method costs only itself.
     /// </summary>
-    private static string DecompileMemberwise(CSharpDecompiler decompiler, FullTypeName name, Exception whole)
+    private static string DecompileMemberwise(CSharpDecompiler decompiler, FullTypeName name, Exception whole, NameSanitizer? sanitizer,
+        CSharpFormattingOptions format)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"// The C# decompiler could not process this type as a whole ({whole.GetType().Name}); members follow one by one.");
@@ -461,7 +530,15 @@ public static partial class Decompiler
                 if (member.MetadataToken.IsNil) continue;
                 try
                 {
-                    sb.AppendLine(decompiler.DecompileAsString(member.MetadataToken));
+                    if (sanitizer == null) sb.AppendLine(decompiler.DecompileAsString(member.MetadataToken));
+                    else
+                    {
+                        SyntaxTree tree = decompiler.Decompile(member.MetadataToken);
+                        sanitizer.Apply(tree);
+                        var writer = new StringWriter();
+                        tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
+                        sb.AppendLine(writer.ToString());
+                    }
                 }
                 catch (Exception e)
                 {

@@ -31,6 +31,7 @@ public sealed class GuiSettings
     public bool WriteSource { get; set; } = true;
     public string CSharp { get; set; } = "latest";
     public bool StateMachines { get; set; }
+    public bool SanitizeNames { get; set; }
     public int Threads { get; set; }
     public bool Verbose { get; set; }
 }

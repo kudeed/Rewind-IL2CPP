@@ -667,16 +667,6 @@ public sealed partial class HirBuilder
         return FloatAt(call, position, isDouble);
     }
 
-    /// <summary>The address of a metadata slot a value is: a constant, or a slot read the normalizer folded.</summary>
-    private static bool MetadataSlot(Node n, out ulong address)
-    {
-        address = 0;
-        if (n.IsConst) address = (ulong)n.Imm;
-        else if (n.Op == Op.SlotValue) address = (ulong)n.Imm;
-        else return false;
-        return address != 0;
-    }
-
     private void EmitCall(Node call, bool tail)
     {
         var info = (CallInfo)call.Aux!;
@@ -712,15 +702,17 @@ public sealed partial class HirBuilder
             EmitHelperCall(call, target.Helper, tail);
             return;
         }
-        // A function no table lists that is handed a metadata slot: the runtime's metadata initializer. Its
-        // result is the slot's content (the class, method, field or string), and calling it only makes sure
-        // that content exists. (Unity 6 keeps one such initializer per code shape, so the signature library
-        // cannot list them all.)
-        if (!tail && IntAt(call, 0) is { } slot && MetadataSlot(slot, out ulong slotAddress) && _m.ResolveUsageSlot(slotAddress) is { } usage)
+        // An imported function a P/Invoke declaration wraps (AArch64, linked directly): a call of the declaration,
+        // where it is the only declaration of that function (overloads would have to be told apart).
+        // (Each assembly declares its own copy of Interop's imports: declarations that agree in every type are one.)
+        // (In the declaration's own wrapper it is the declaration itself, as on x64: declarations are written without a
+        // body, extern, whatever their wrapper's code says.)
+        if (!NoPInvokeStubs && _p.PInvokeStubs.TryGetValue(info.Target, out List<MethodDef>? declarations) &&
+            (declarations.Contains(_method) || declarations.All(d => SameSignature(d, declarations[0]))))
         {
-            _h.Notes.Add($"call to 0x{info.Target:X} with a metadata slot: treated as the runtime's metadata initializer");
-            if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? held) && IsUsed(held)) _sem[held] = UsageSem(usage);
-            return;
+            MethodDef declaration = declarations.Contains(_method) ? _method
+                : declarations.FirstOrDefault(d => ReferenceEquals(d.DeclaringType.Assembly, _method.DeclaringType.Assembly)) ?? declarations[0];
+            if (TryBuildPInvokeCall(call, declaration, tail)) return;
         }
         Problem($"call to unidentified native function 0x{info.Target:X}");
         var args = new List<HExpr>();
@@ -2211,6 +2203,12 @@ public sealed partial class HirBuilder
     }
 
     private static readonly bool NoPInvokeChoices = Environment.GetEnvironmentVariable("REWIND_NO_PINVOKE_CHOICES") != null;
+    private static readonly bool NoPInvokeStubs = Environment.GetEnvironmentVariable("REWIND_NO_PINVOKE_STUBS") != null;
+
+    /// <summary>Whether two methods take and return the same types (by name, across assemblies).</summary>
+    private static bool SameSignature(MethodDef a, MethodDef b) =>
+        a.Parameters.Length == b.Parameters.Length && a.ReturnType.Key == b.ReturnType.Key &&
+        a.Parameters.Zip(b.Parameters).All(p => p.First.Type.Key == p.Second.Type.Key);
     private static readonly bool NoNullReceivers = Environment.GetEnvironmentVariable("REWIND_NO_NULL_RECEIVERS") != null;
     internal const string UnkeptReceiver = "an instance method called on an object the code did not keep";
 
@@ -2450,7 +2448,13 @@ public sealed partial class HirBuilder
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type is not SzArraySig array || a1 == null) break;
-                FinishCall(call, new HNewArray(array.ElementType, IntValue(a1)) { Type = type }, ReturnKind.Integer, type, tail);
+                // The length is an int: the runtime takes it widened to an unsigned word and refuses what is
+                // negative as an int, as "newarr" does. Written "new T[(uint)n]", a negative n asked for four
+                // billion elements instead of raising OverflowException.
+                Node count = !NoSignedLengths && a1.Op == Op.ZExt && a1.In[0].Type == VT.I32 ? a1.In[0] : a1;
+                HExpr length = IntValue(count);
+                if (!NoSignedLengths && length is HConv { Kind: HConvKind.U4 or HConvKind.U8 or HConvKind.U, Operand: { } signed } && ReferenceEquals(signed.Type, _int)) length = signed;
+                FinishCall(call, new HNewArray(array.ElementType, length) { Type = type }, ReturnKind.Integer, type, tail);
                 return;
             }
             case HelperKind.Box:
@@ -2505,7 +2509,7 @@ public sealed partial class HirBuilder
                 if (a0 == null || a1 == null || EvalKlass(a1) is not { } boxedType) break;
                 if (!_castTypes.TryGetValue(a0, out List<TypeSig>? known)) _castTypes[a0] = known = [];
                 if (!known.Contains(boxedType)) known.Insert(0, boxedType);
-                AddCastPlace(a0, _block, call);
+                AddCastPlace(a0, _block, call, type: boxedType);
                 if (result != null) _sem[result] = new SUnboxed(a0);
                 return;
             }
@@ -2551,6 +2555,8 @@ public sealed partial class HirBuilder
                 if (a0 == null || a1 == null || EvalKlass(a0) is not { } type || Eval(a1) is not SObjKlass { Object: var subject }) break;
                 // (Of a struct type the object is a boxed one: there is one or there is none, as with any object.)
                 HExpr test = new HCompare(HCompareOp.Ne, new HTypeExpr(HTypeOp.IsInst, type, Value(subject)) { Type = type }, new HConst(null, IsReference(type) ? type : _object)) { Type = _bool };
+                // (A branch on the answer says what the object is on its "yes" side: see InstanceTestOf.)
+                if (result != null && !NoAssignableFacts) _assignableTests[result] = (subject, type);
                 FinishCall(call, test, ReturnKind.Integer, _bool, tail);
                 return;
             }
@@ -2661,7 +2667,7 @@ public sealed partial class HirBuilder
                 return; // part of calling a declaration with SetLastError, which the call itself does
             case HelperKind.Rethrow:
                 // Outside a catch clause (the code after a try/finally's handler) this throws the stored exception again.
-                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null), call.Addr);
+                Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null) { Again = true }, call.Addr);
                 return;
             case HelperKind.ThrowNullReference:
                 Emit(new HThrow(NewException("System.NullReferenceException")), call.Addr);

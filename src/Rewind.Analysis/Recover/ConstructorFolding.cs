@@ -732,7 +732,24 @@ internal static partial class ConstructorFolding
         public Func<HCall, bool>? Quiet;
 
         /// <summary>What a test of the constructor comes to with the values found for its parameters; null when that is not certain.</summary>
-        public bool? Decides(HExpr condition) => Worth(condition, -1, 0) is long v ? v != 0 : null;
+        public bool? Decides(HExpr condition)
+        {
+            if (Worth(condition, -1, 0) is long v) return v != 0;
+            // "p != null" (or "p == null") for a parameter the site hands an object it has just made.
+            if (NotNull != null && condition is HCompare { Op: HCompareOp.Ne or HCompareOp.Eq } test)
+            {
+                HExpr? tested = test.Right is HConst { Value: null } ? test.Left : test.Left is HConst { Value: null } ? test.Right : null;
+                if (tested is HArg { Index: >= 0 and var p } && p < Arguments.Length && Arguments[p] is { } given && NotNull(given))
+                    return test.Op == HCompareOp.Ne;
+            }
+            return null;
+        }
+
+        /// <summary>Temporaries of the constructor that only carry a parameter or a constant (ConstructorFlows.Match): what each stands for.</summary>
+        public readonly Dictionary<HVar, HExpr> Carried = [];
+
+        /// <summary>Whether a value of the site is known not to be null there (an object just made); null: nothing is known.</summary>
+        public Func<HExpr, bool>? NotNull;
 
         /// <summary>Whether a statement found does nothing but fill the new object (nothing else can see it yet).</summary>
         public bool Inert(HStmt s) => s switch
@@ -1025,6 +1042,8 @@ internal static partial class ConstructorFolding
                     Arguments[a.Index] = site;
                     _boundAt[a.Index] = _statement;
                     return true;
+                case HLocal l when Carried.TryGetValue(l.Variable, out HExpr? standsFor):
+                    return Expression(standsFor, site);
                 case HLocal l:
                     return site is HLocal sl && _locals.TryGetValue(l.Variable, out HVar? mapped) && ReferenceEquals(mapped, sl.Variable);
                 case HConst c:

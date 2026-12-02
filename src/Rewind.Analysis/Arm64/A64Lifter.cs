@@ -56,8 +56,21 @@ public sealed partial class A64Lifter : IMachineLifter
         ItaniumExceptionTable? table = _image is ElfImage elf ? elf.ExceptionTableOf(start) : null;
         if (table != null && table.CallSites.Any(c => c.Catches))
         {
-            if (LiftCore(start, table) is { } withRegions) return withRegions;
-            string? why = _ehFailure;
+            // Where a try statement turns out to begin inside a block (PlanRegions), the function is lifted again
+            // with the block cut there. The last attempt that gave regions counts.
+            _lateStarts.Clear();
+            Function? withRegions = null;
+            string? why = null;
+            for (int round = 0; round < 4; round++)
+            {
+                _newStarts.Clear();
+                if (LiftCore(start, table) is { } attempt) withRegions = attempt;
+                else why ??= _ehFailure;
+                int before = _lateStarts.Count;
+                _lateStarts.UnionWith(_newStarts);
+                if (_lateStarts.Count == before) break;
+            }
+            if (withRegions != null) return withRegions;
             Function plain = LiftCore(start, null)!;
             plain.Problems.Add($"exception handling not reconstructed: {why}");
             return plain;
@@ -75,7 +88,7 @@ public sealed partial class A64Lifter : IMachineLifter
         _ehFailure = null;
         List<ulong> pads = table?.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c)).Select(c => CanonicalPad(c.LandingPad)).Distinct().OrderBy(a => a).ToList() ?? [];
         // Blocks start where the protection changes, and after the prologue (a region may begin there).
-        IEnumerable<ulong>? leaders = table?.CallSites.SelectMany(c => new[] { c.Start, c.End }).Append(PrologueEnd(start)).ToList();
+        IEnumerable<ulong>? leaders = table?.CallSites.SelectMany(c => new[] { c.Start, c.End }).Append(PrologueEnd(start)).Concat(_lateStarts).ToList();
         A64Cfg cfg = table == null
             ? A64Cfg.Build(_ctx, start)
             : A64Cfg.Build(_ctx, start, pads, leaders, target => target == _endCatch && _endCatch != 0);

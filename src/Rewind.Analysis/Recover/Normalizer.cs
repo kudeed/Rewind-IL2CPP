@@ -1373,6 +1373,24 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     // ---- implicit checks -----------------------------------------------------------------------------------
 
     /// <summary>Recognizes a block that does nothing but raise one of the exceptions IL raises implicitly.</summary>
+    private static readonly bool NoThrowSideSaves = Environment.GetEnvironmentVariable("REWIND_NO_THROW_SIDE_SAVES") != null;
+
+    /// <summary>
+    /// A register's value as the function was entered with it, put into the function's own stack frame: the
+    /// frame set up on the failing side of a check alone. A function that calls nothing on its usual way needs no
+    /// frame there, and clang then makes one only where the check fails ("stp x29, x30, [sp, #-16]!" before the
+    /// call that raises the exception). No part of the check: nothing reads those slots but the unwinder.
+    /// </summary>
+    private bool SavesRegister(Node store)
+    {
+        if (NoThrowSideSaves || !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0)) return false;
+        Node at = Resolve(store.In[0]);
+        if (at.Op is Op.Add or Op.Sub && Resolve(at.In[1]).IsConst) at = Resolve(at.In[0]);
+        if (!ReferenceEquals(at, sp0)) return false;
+        Node value = Resolve(store.In[1]);
+        return value.Op == Op.Param && !ReferenceEquals(value, sp0);
+    }
+
     private ThrowKind ClassifyThrowBlock(Block b, out Node? first, out Node? second)
     {
         first = second = null;
@@ -1383,7 +1401,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (n.Dead) continue;
             // Saves for exception handlers belong to the throw; where the check goes, the throwing call that
             // takes its place saves the same values.
-            if (n.Op == Op.Store && n.Aux is not HandlerSave) return ThrowKind.None;
+            if (n.Op == Op.Store && n.Aux is not HandlerSave && !SavesRegister(n)) return ThrowKind.None;
             if (n.Op == Op.Call) calls.Add(n);
         }
         if (calls.Count == 1)
@@ -1445,7 +1463,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private bool RemoveGuards()
     {
         bool changed = false;
-        foreach (Block p in _fn.Blocks)
+        // (A copy of the list: KeepGuardedInRegion cuts blocks in two.)
+        foreach (Block p in _fn.Blocks.ToList())
         {
             Node? term = p.Terminator;
             if (term?.Op != Op.Branch || p.Succs.Count != 2) continue;
@@ -1457,6 +1476,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (kind == ThrowKind.None) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
+
+                // The check's exception would be caught: what raises it once the check is gone must be caught too.
+                if (!NoGuardedInRegion && kind is ThrowKind.NullReference or ThrowKind.IndexOutOfRange or ThrowKind.DivideByZero or ThrowKind.ArrayTypeMismatch &&
+                    CatchingRegion(target) is int region and >= 0 && !_fn.IsProtectedBy(other, region) &&
+                    !KeepGuardedInRegion(p, other, kind, term.In[0]))
+                    continue;
 
                 if (kind == ThrowKind.InvalidCast && a != null && b != null)
                     _result.Casts.Add(new CastFact(p, PhiInputFor(a, target, p), PhiInputFor(b, target, p)));
@@ -1473,6 +1498,147 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             }
         }
         return changed;
+    }
+
+    private static readonly bool NoGuardedInRegion = Environment.GetEnvironmentVariable("REWIND_NO_GUARDED_IN_REGION") != null;
+    private static readonly bool GuardedTrace = Environment.GetEnvironmentVariable("REWIND_GUARDED_TRACE") != null;
+    private static readonly bool NoLateGuardCuts = Environment.GetEnvironmentVariable("REWIND_NO_LATE_GUARD_CUTS") != null;
+
+    /// <summary>The try region whose handler an exception raised in the block arrives at first (-1: none).</summary>
+    private int CatchingRegion(Block b)
+    {
+        for (int s = b.Scope, guard = 0; s >= 0 && guard < 64; guard++, s = _fn.TryRegions[s >> 1].Outer)
+            if ((s & 1) == 0) return s >> 1;
+        return -1;
+    }
+
+    /// <summary>
+    /// A check inside a try region whose way on leaves the region. With the check gone, its exception is raised
+    /// by what it guarded - the read of the element behind a bounds check, the division behind a test for zero -
+    /// and that would then happen outside the try statement: nothing would catch it, no finally would run. So the
+    /// block the check leads on to is cut after the guarded operation, and its first part joins the region the
+    /// check is in. False when that cannot be done (the operation is not found before something else happens,
+    /// or the block has other ways in): the check then stays, written out as a test and a throw.
+    /// </summary>
+    private bool KeepGuardedInRegion(Block p, Block other, ThrowKind kind, Node condition)
+    {
+        bool Give(string why)
+        {
+            if (GuardedTrace) Console.Error.WriteLine($"[guarded] 0x{_fn.Address:X} {kind} at 0x{p.End:X}: {why}");
+            return false;
+        }
+        if (other.Preds.Count != 1 || !ReferenceEquals(other.Preds[0], p) || ReferenceEquals(other, _fn.Entry)) return Give("the way on has other ways in");
+        if (CatchingRegion(p) < 0) return Give("the check itself is outside the region");
+
+        // What the check tested: the object, the index, the divisor - and for a length read from an array, the array.
+        var subjects = new HashSet<Node>();
+        void Collect(Node value, int depth)
+        {
+            Node n = Resolve(value);
+            if (depth > 10 || n.IsConst) return;
+            switch (n.Op)
+            {
+                case Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU or Op.And or Op.Or or Op.Xor or Op.Not
+                    or Op.ZExt or Op.SExt or Op.Trunc or Op.Flags:
+                    foreach (Node input in n.In) Collect(input, depth + 1);
+                    return;
+                case Op.Load:
+                    subjects.Add(n);
+                    Node at = Resolve(n.In[0]);
+                    while (at.Op == Op.Add && Resolve(at.In[1]).IsConst) at = Resolve(at.In[0]);
+                    if (!at.IsConst) subjects.Add(at);
+                    return;
+                default:
+                    subjects.Add(n);
+                    return;
+            }
+        }
+        Collect(condition, 0);
+        if (subjects.Count == 0) return Give("what the check tests is not known");
+
+        bool Reads(Node value, int depth)
+        {
+            Node n = Resolve(value);
+            if (subjects.Contains(n)) return true;
+            if (depth > 10 || n.Op is not (Op.Add or Op.Sub or Op.Mul or Op.Shl or Op.ZExt or Op.SExt or Op.Trunc)) return false;
+            foreach (Node input in n.In)
+                if (Reads(input, depth + 1)) return true;
+            return false;
+        }
+
+        int found = -1;
+        for (int k = 0; k < other.Nodes.Count && found < 0; k++)
+        {
+            Node n = other.Nodes[k];
+            if (n.Dead) continue;
+            if (n.IsTerminator || n.Op is Op.Call or Op.TailCall) break;
+            bool guarded = kind switch
+            {
+                ThrowKind.DivideByZero => n.Op is Op.DivS or Op.DivU or Op.RemS or Op.RemU && Reads(n.In[1], 0),
+                ThrowKind.ArrayTypeMismatch => n.Op == Op.Store,
+                _ => n.Op is Op.Load or Op.Store && Reads(n.In[0], 0),
+            };
+            if (guarded) found = k;
+            // Something stored first would be stored although the check failed.
+            else if (n.Op == Op.Store) break;
+        }
+        if (found < 0) return Give("the guarded operation was not found");
+
+        // Where to cut: as late as nothing else can raise an exception - before the block's first call, or at its
+        // end. What belongs together then stays in one block: the stores that fill one struct, the statements of a
+        // method pasted in (cut right behind the guarded operation, "items[n] = new Sample(a, b, c)" came out as
+        // three field stores on two sides of the try, and a pasted-in List.Add was no longer found to be one).
+        // A block that ends in a plain jump or an ordinary branch joins the region whole.
+        int last = found;
+        bool whole = false;
+        if (!NoLateGuardCuts)
+            for (int k = found + 1; k < other.Nodes.Count; k++)
+            {
+                Node n = other.Nodes[k];
+                if (n.Dead) continue;
+                if (n.Op is Op.Call or Op.TailCall) break;
+                if (n.IsTerminator)
+                {
+                    whole = n.Op == Op.Jump || (n.Op == Op.Branch && !Function.IsTryEntry(n.In[0]));
+                    break;
+                }
+                last = k;
+            }
+        found = last;
+
+        if (!whole && found + 1 < other.Nodes.Count)
+        {
+            var rest = new Block { Start = other.Start, End = other.End, Scope = other.Scope };
+            for (int k = found + 1; k < other.Nodes.Count; k++)
+            {
+                other.Nodes[k].Block = rest;
+                rest.Nodes.Add(other.Nodes[k]);
+            }
+            other.Nodes.RemoveRange(found + 1, other.Nodes.Count - found - 1);
+            Node jump = _fn.NewNode(Op.Jump, VT.None, other);
+            jump.Addr = other.Nodes[found].Addr;
+            other.Nodes.Add(jump);
+            rest.Succs.AddRange(other.Succs);
+            foreach (Block next in rest.Succs)
+                for (int i = 0; i < next.Preds.Count; i++)
+                    if (ReferenceEquals(next.Preds[i], other))
+                        next.Preds[i] = rest;
+            other.Succs.Clear();
+            other.Succs.Add(rest);
+            rest.Preds.Add(other);
+            _fn.Blocks.Insert(_fn.Blocks.IndexOf(other) + 1, rest);
+            for (int i = 0; i < _fn.Blocks.Count; i++) _fn.Blocks[i].Id = i;
+            // A class check that holds from a node now in the second part (or past the block's end) is that part's.
+            for (int c = 0; c < _result.Casts.Count; c++)
+            {
+                CastFact cast = _result.Casts[c];
+                if (ReferenceEquals(cast.At, other) && (cast.From == null || ReferenceEquals(cast.From.Block, rest)))
+                    _result.Casts[c] = cast with { At = rest };
+            }
+        }
+        other.Scope = p.Scope;
+        if (GuardedTrace) Console.Error.WriteLine($"[guarded] 0x{_fn.Address:X} {kind} at 0x{p.End:X}: kept in try {p.Scope >> 1}");
+        return true;
     }
 
     /// <summary>Drops the edge from <paramref name="pred"/> into <paramref name="block"/>, fixing phi inputs.</summary>

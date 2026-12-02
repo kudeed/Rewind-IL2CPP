@@ -21,6 +21,7 @@ internal static class FinallyFolding
 {
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_FINALLY_FOLD") != null;
     private static readonly bool Stats = Environment.GetEnvironmentVariable("REWIND_FINALLY_STATS") != null;
+    private static readonly string? StatsFile = Environment.GetEnvironmentVariable("REWIND_FINALLY_STATS") is { Length: > 1 } path ? path : null;
     private static readonly Dictionary<string, (int Count, List<string> Examples)> Outcomes = [];
 
     static FinallyFolding()
@@ -46,6 +47,8 @@ internal static class FinallyFolding
                 if (!entry.Examples.Contains(name)) entry.Examples.Add(name);
             }
             Outcomes[outcome] = (entry.Count + 1, entry.Examples);
+            // (REWIND_FINALLY_STATS=<file>: every outcome with its method, too.)
+            if (StatsFile != null) File.AppendAllText(StatsFile, $"{outcome}\t0x{method.Method.Address:X}\t{method.Method.FullName}\n");
         }
     }
 
@@ -70,9 +73,16 @@ internal static class FinallyFolding
                 Count("catch given its type", method);
                 any = true;
             }
+            // (REWIND_FINALLY_TRACE=<part of a method's name>: the method as each try statement finds it, and what came of it.)
+            bool trace = Trace != null && method.Method.FullName.Contains(Trace, StringComparison.Ordinal);
+            if (trace) Console.Error.WriteLine($"[finally] try {r.Index} of {method.Method.FullName}, before:\n{HirPrinter.Print(method)}");
             string outcome = Fold(method, r, program);
+            if (trace) Console.Error.WriteLine($"[finally] try {r.Index}: {outcome}");
             Count(outcome, method);
             any |= outcome is Folded or Removed;
+            // What a folded statement no longer leads to (the copies of its clean-up code, the re-throw) is gone
+            // for the statement around it too: left in, it counts as another way into that one's code.
+            if (outcome is Folded or Removed && !NoEarlySweep) HirCleanup.RemoveUnreachable(method);
         }
         if (!any) return;
         HirCleanup.Run(method);
@@ -247,6 +257,46 @@ internal static class FinallyFolding
         return true;
     }
 
+    private static readonly string? Trace = Environment.GetEnvironmentVariable("REWIND_FINALLY_TRACE");
+    private static readonly bool NoHandlerCopies = Environment.GetEnvironmentVariable("REWIND_NO_HANDLER_COPIES") != null;
+    private static readonly bool NoPassedBlocks = Environment.GetEnvironmentVariable("REWIND_NO_PASSED_BLOCKS") != null;
+    private static readonly bool NoOuterContinuations = Environment.GetEnvironmentVariable("REWIND_NO_OUTER_CONTINUATIONS") != null;
+    private static readonly bool NoRenamedCopies = Environment.GetEnvironmentVariable("REWIND_NO_RENAMED_COPIES") != null;
+    private static readonly bool NoTailCopies = Environment.GetEnvironmentVariable("REWIND_NO_TAIL_COPIES") != null;
+    private static readonly bool NoMidCopies = Environment.GetEnvironmentVariable("REWIND_NO_MID_COPIES") != null;
+    private static readonly bool NoKeptTwice = Environment.GetEnvironmentVariable("REWIND_NO_KEPT_TWICE") != null;
+    private static readonly bool NoEarlySweep = Environment.GetEnvironmentVariable("REWIND_NO_EARLY_SWEEP") != null;
+
+    /// <summary>
+    /// Where the C++ handler ends before the copies that prepare its way on (clang ends the catch as soon as it
+    /// has the exception; keeping it, and setting the merged values of where the handler goes, is ordinary code
+    /// after that): a handler that is nothing but a jump to a block only it leads to, which only assigns
+    /// variables - the caught exception, values that read nothing - and goes on. Those assignments are the
+    /// handler's own, as they are where the compiler keeps them inside it (MSVC's catch funclet): they move in,
+    /// and the block between goes.
+    /// </summary>
+    private static void TakeInCopies(HMethod method, HBlock handler, HVar caught, int outer)
+    {
+        if (NoHandlerCopies || handler.Statements is not [HJump { Target: var next } jump]) return;
+        if (ReferenceEquals(next, handler) || next.Scope != outer || next.Statements.Count < 2 || next.Statements[^1] is not HJump { Target: var onward }) return;
+        if (ReferenceEquals(onward, next) || method.TryRegions.Values.Any(q => ReferenceEquals(q.Entry, next) || ReferenceEquals(q.HandlerEntry, next))) return;
+        for (int i = 0; i < next.Statements.Count - 1; i++)
+        {
+            if (next.Statements[i] is not HAssign { Target: HLocal, Value: var value }) return;
+            if (value is HLocal { Variable: var v } && ReferenceEquals(v, caught)) continue;
+            if (ConstructorFolding.Mentions(value, caught) || !HirBuilder.IsPure(value)) return;
+        }
+        foreach (HBlock b in method.Blocks)
+            if (!ReferenceEquals(b, handler) && Successors(b).Any(s => ReferenceEquals(s, next)))
+                return;
+        handler.Statements.Clear();
+        handler.Statements.AddRange(next.Statements.Take(next.Statements.Count - 1));
+        jump.Target = onward;
+        handler.Statements.Add(jump);
+        method.Blocks.Remove(next);
+        for (int i = 0; i < method.Blocks.Count; i++) method.Blocks[i].Id = i;
+    }
+
     private static string Fold(HMethod method, HTryRegion r, ProgramAnalysis program)
     {
         int body = 2 * r.Index, handlerScope = body + 1, outer = r.Outer;
@@ -263,6 +313,7 @@ internal static class FinallyFolding
             handler = b;
         }
         if (handler == null || !ReferenceEquals(handler, r.HandlerEntry)) return "handler missing";
+        TakeInCopies(method, handler, caught, outer);
         if (handler.Statements.Count == 0 || handler.Statements[^1] is not HJump { Target: var x }) return "handler of several blocks";
         if (x.Scope != outer) return "handler leaves to another scope";
         HVar? slot = null;
@@ -359,6 +410,12 @@ internal static class FinallyFolding
         foreach (HStmt s in originals)
             if (s is HAssign { Target: HLocal l })
                 assigned.Add(l.Variable);
+        // How often each variable is set, in the whole method.
+        var sets = new Dictionary<HVar, int>();
+        foreach (HBlock b in method.Blocks)
+            foreach (HStmt s in b.Statements)
+                if (s is HAssign { Target: HLocal l })
+                    sets[l.Variable] = sets.GetValueOrDefault(l.Variable) + 1;
 
         // The protected code, and every way out of it. Each way out begins with the clean-up statements - or is
         // more of the protected code: the C++ compiler keeps track of the region only where something can be
@@ -372,10 +429,67 @@ internal static class FinallyFolding
         var absorbed = new List<HTryRegion>();
         var leaves = new Dictionary<HBlock, Copy?>();
         var exits = new List<(HBlock From, HBlock To)>();
+        var triedTails = new HashSet<HBlock>();
+        // A way out that begins with more of the protected code and goes on, in the same block, with a copy of
+        // the clean-up code ("foreach (...) { return x; }": the element read, the enumerator disposed of, the
+        // return - the read cannot throw, so nothing ended the block before the copy). The block is cut where
+        // the copy begins; what is before it is statements that cannot throw, and joins the protected code.
+        bool CutBeforeCopy(HBlock t)
+        {
+            if (NoMidCopies) return false;
+            for (int i = 1; i < t.Statements.Count; i++)
+            {
+                if (t.Statements[i - 1] is not HAssign before) return false;
+                bool calls = false;
+                Visit(before, e => calls |= e is HCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
+                                         e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny });
+                if (calls) return false;
+                var tail = new HBlock { Id = method.Blocks.Count, Scope = outer };
+                tail.Statements.AddRange(t.Statements.Skip(i));
+                var candidate = new Copy(method, test, cut, assigned, sets);
+                if (!candidate.Match(tail, x) || candidate.Shared || candidate.TestCopy == null) continue;
+                t.Statements.RemoveRange(i, t.Statements.Count - i);
+                t.Statements.Add(new HJump(tail) { Address = tail.Statements[0].Address });
+                method.Blocks.Add(tail);
+                return true;
+            }
+            return false;
+        }
         for (int round = 0; ; round++)
         {
             if (round > 200) return "protected code not delimited";
             exits.Clear();
+            // A copy of the clean-up code that begins at the end of a block of the protected code: its first
+            // statements cannot throw ("if (lockTaken)", before "Monitor.Exit(...)"), so nothing ended the block
+            // before them. They are cut off into a block of their own, where the copy then begins.
+            // (Where all the clean-up statements are in the block that then looks at the exception - "flag = false;
+            // if (kept != null) throw kept;" - the copy is those statements, and what ends the block goes on from it.)
+            bool whole = ReferenceEquals(x, test);
+            if (!NoTailCopies && (whole ? cut is > 0 and <= 8 : x.Statements.Count is > 0 and <= 8))
+                foreach (HBlock b in region.ToList())
+                {
+                    int count = whole ? cut + 1 : x.Statements.Count;
+                    if (!triedTails.Add(b) || b.Statements.Count < count) continue;
+                    if (b.Statements[^1] is not HReturn && !Successors(b).Any(s => !region.Contains(s))) continue;
+                    var tail = new HBlock { Id = method.Blocks.Count, Scope = outer };
+                    tail.Statements.AddRange(b.Statements.Skip(b.Statements.Count - count));
+                    // (A jump alone is no statement of the copy: the copy then begins where it leads.)
+                    if (tail.Statements is [HJump]) continue;
+                    if (whole)
+                    {
+                        bool calls = tail.Statements.Take(cut).Any(s => s is not HAssign);
+                        foreach (HStmt s in tail.Statements)
+                            Visit(s, e => calls |= e is HCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
+                                                e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny });
+                        if (calls || tail.Statements[^1] is HThrow or HEndFinally) continue;
+                    }
+                    else if (!CannotThrow(tail)) continue;
+                    var candidate = new Copy(method, test, cut, assigned, sets);
+                    if (!candidate.Match(tail, x) || candidate.Shared || candidate.TestCopy == null) continue;
+                    b.Statements.RemoveRange(b.Statements.Count - count, count);
+                    b.Statements.Add(new HJump(tail) { Address = tail.Statements[0].Address });
+                    method.Blocks.Add(tail);
+                }
             var more = new List<HBlock>();
             foreach (HBlock b in region)
                 foreach (HBlock t in Successors(b))
@@ -390,7 +504,7 @@ internal static class FinallyFolding
                     }
                     if (t.Scope == outer)
                     {
-                        var candidate = new Copy(test, cut, assigned);
+                        var candidate = new Copy(method, test, cut, assigned, sets);
                         if (candidate.Match(t, x) && (candidate.Shared ? candidate.TestCopy == null : candidate.TestCopy != null))
                         {
                             leaves[t] = candidate;
@@ -404,7 +518,7 @@ internal static class FinallyFolding
             {
                 if (t.Scope == outer)
                 {
-                    if (inside.Contains(t) || !CannotThrow(t)) return "ways out differ";
+                    if (inside.Contains(t) || (!CannotThrow(t) && !CutBeforeCopy(t))) return "ways out differ";
                     region.Add(t);
                     grown.Add(t);
                 }
@@ -422,6 +536,14 @@ internal static class FinallyFolding
         foreach (HBlock b in region)
             if (b.Statements.Count != 0 && b.Statements[^1] is HReturn)
                 return "protected code returns directly";
+        // (Blocks were cut in two above: who leads where, as it is now.)
+        predecessors.Clear();
+        foreach (HBlock b in method.Blocks)
+            foreach (HBlock s in Successors(b))
+            {
+                if (!predecessors.TryGetValue(s, out List<HBlock>? list)) predecessors[s] = list = [];
+                list.Add(b);
+            }
 
         // Where it is entered: once, from outside.
         HBlock entry = r.Entry;
@@ -447,6 +569,7 @@ internal static class FinallyFolding
         // Where each way out goes on once the clean-up code is no longer its own business.
         var onward = new Dictionary<HBlock, (HBlock Block, int At)>();
         var copies = new HashSet<HBlock>();
+        var renames = new Dictionary<HVar, HVar>();
         foreach (var (t, found) in leaves)
         {
             if (found == null || found.Shared)
@@ -461,23 +584,49 @@ internal static class FinallyFolding
             }
             Copy copy = found;
             copies.UnionWith(copy.Blocks);
+            // (A temporary of the copy that stood for another of its variables goes with it: nothing may read it later.)
+            foreach (HVar temp in copy.AliasTemps)
+                foreach (HBlock b in method.Blocks)
+                    foreach (HStmt s in b.Statements)
+                        if (!copy.Statements.Contains(s) && ConstructorFolding.Mentions(s, temp))
+                            return "copy of the clean-up code feeds later code";
             foreach (HBlock c in copy.Blocks)
                 foreach (HBlock p in predecessors.GetValueOrDefault(c) ?? [])
                 {
                     if (copy.Blocks.Contains(p) && !ReferenceEquals(p, copy.TestCopy)) continue;
-                    if (ReferenceEquals(c, t) && region.Contains(p)) continue;
+                    // (The protected code leads to where the copy begins: straight, or by blocks that only lead on.)
+                    if ((ReferenceEquals(c, t) || copy.Start.Contains(c)) && region.Contains(p)) continue;
                     // The copy's last block may be shared with what follows it when no clean-up statement is in it.
                     if (ReferenceEquals(c, copy.TestCopy) && cut == 0) continue;
                     return "copy of the clean-up code entered from elsewhere";
                 }
-            // A temporary of the copy must not be needed after it: the handler's statements set their own.
+            // A temporary of the copy that is needed after it ("finally { result = Take(buffer); } return result;"):
+            // the handler's statements set their own, and that is the one there is to read once they stand for
+            // the copy. So what reads the copy's reads the handler's instead - where each of the two is set by
+            // these statements alone: the handler's is then set nowhere on a way that does not throw, and nothing
+            // that follows the copy can be reading another value of it.
             foreach (var (original, renamed) in copy.Names)
             {
                 if (ReferenceEquals(original, renamed)) continue;
+                bool read = false;
                 foreach (HBlock b in method.Blocks)
-                    for (int i = 0; i < b.Statements.Count; i++)
-                        if (!copy.Statements.Contains(b.Statements[i]) && ConstructorFolding.Mentions(b.Statements[i], renamed))
+                    foreach (HStmt s in b.Statements)
+                    {
+                        if (copy.Statements.Contains(s)) continue;
+                        if (ConstructorFolding.Mentions(s, renamed))
+                        {
+                            if (NoRenamedCopies || s is HAssign { Target: HLocal { Variable: var set } } && ReferenceEquals(set, renamed))
+                                return "copy of the clean-up code feeds later code";
+                            read = true;
+                        }
+                    }
+                if (!read) continue;
+                if (original.AddressTaken || renamed.AddressTaken) return "copy of the clean-up code feeds later code";
+                foreach (HBlock b in method.Blocks)
+                    foreach (HStmt s in b.Statements)
+                        if (s is HAssign { Target: HLocal { Variable: var set } } && ReferenceEquals(set, original) && !originals.Contains(s))
                             return "copy of the clean-up code feeds later code";
+                renames[renamed] = original;
             }
             // (A copy that runs into the handler's own statements part of the way shares the rest with them.)
             onward[t] = copy.Shared ? (continuation!, 0) : (copy.TestCopy!, cut);
@@ -492,6 +641,17 @@ internal static class FinallyFolding
             }
 
         // ---- nothing can fail from here on ----
+
+        if (renames.Count != 0)
+        {
+            var copied = new HashSet<HStmt>();
+            foreach (Copy? found in leaves.Values)
+                if (found != null) copied.UnionWith(found.Statements);
+            foreach (HBlock b in method.Blocks)
+                foreach (HStmt s in b.Statements)
+                    if (!copied.Contains(s))
+                        EnumeratorLoops.Rewrite(s, e => e is HLocal l && renames.TryGetValue(l.Variable, out HVar? own) ? new HLocal(own) { Type = l.Type } : null);
+        }
 
         var rest = new Dictionary<HBlock, HBlock>();
         foreach (var (t, (block, at)) in onward)
@@ -561,10 +721,12 @@ internal static class FinallyFolding
     /// One copy of the clean-up code, compared with the statements the handler leads to: the same statements in
     /// the same arrangement, where temporaries set inside may have other names.
     /// </summary>
-    private sealed class Copy(HBlock test, int cut, HashSet<HVar> assigned)
+    private sealed class Copy(HMethod method, HBlock test, int cut, HashSet<HVar> assigned, Dictionary<HVar, int> sets)
     {
         private readonly Dictionary<HBlock, HBlock> _pair = [];
         public readonly HashSet<HBlock> Blocks = [];
+        /// <summary>Where the copy begins: its first block with statements, and the blocks that only lead on to it.</summary>
+        public readonly HashSet<HBlock> Start = [];
         public readonly Dictionary<HVar, HVar> Names = [];
         private readonly Dictionary<HVar, HVar> _back = [];
         public readonly HashSet<HStmt> Statements = [];
@@ -572,8 +734,25 @@ internal static class FinallyFolding
         /// <summary>Set when the copy runs into the statements it is compared with: from there on the two are one.</summary>
         public bool Shared;
 
+        /// <summary>The block a block leads on to, when it does nothing else (what is left where a merge's copies or a check went).</summary>
+        private HBlock? LeadsOn(HBlock block) =>
+            !NoPassedBlocks && !ReferenceEquals(block, test) && block.Statements is [HJump { Target: var next }] && next.Scope == block.Scope && !ReferenceEquals(next, block)
+                ? next
+                : null;
+
         public bool Match(HBlock copy, HBlock original)
         {
+            // Blocks that only lead on are no statements of either side: one side may have them where the other has none.
+            bool first = _pair.Count == 0 && Start.Count == 0;
+            for (int guard = 0; guard < 16 && LeadsOn(original) is { } on; guard++) original = on;
+            for (int guard = 0; guard < 16 && !ReferenceEquals(copy, original) && LeadsOn(copy) is { } next; guard++)
+            {
+                Blocks.Add(copy);
+                Statements.Add(copy.Statements[0]);
+                if (first) Start.Add(copy);
+                copy = next;
+            }
+            if (first) Start.Add(copy);
             if (_pair.TryGetValue(original, out HBlock? known)) return ReferenceEquals(known, copy);
             if (ReferenceEquals(copy, original))
             {
@@ -581,7 +760,11 @@ internal static class FinallyFolding
                 Shared = true;
                 return true;
             }
-            if (!Blocks.Add(copy) || copy.Scope != original.Scope) return false;
+            if (!Blocks.Add(copy)) return false;
+            // Where a copy goes on once it is through (none of its statements are there) may be further out: the
+            // way out of the protected code leaves the try statements around it as well.
+            bool onward = ReferenceEquals(original, test) && cut == 0 && !NoOuterContinuations;
+            if (onward ? !method.Encloses(copy.Scope, original.Scope) : copy.Scope != original.Scope) return false;
             _pair[original] = copy;
             if (ReferenceEquals(original, test))
             {
@@ -592,13 +775,14 @@ internal static class FinallyFolding
                 TestCopy = copy;
                 return true;
             }
-            if (copy.Statements.Count != original.Statements.Count) return false;
-            int last = original.Statements.Count - 1;
+            IReadOnlyList<HStmt> ours = View(original, _originalAlias, false), theirs = View(copy, _copyAlias, true);
+            if (theirs.Count != ours.Count) return false;
+            int last = ours.Count - 1;
             for (int i = 0; i < last; i++)
-                if (!Statement(original.Statements[i], copy.Statements[i]))
+                if (!Statement(ours[i], theirs[i]))
                     return false;
-            Statements.Add(copy.Statements[last]);
-            switch (original.Statements[last], copy.Statements[last])
+            Statements.Add(theirs[last]);
+            switch (ours[last], theirs[last])
             {
                 case (HJump a, HJump b):
                     return Match(b.Target, a.Target);
@@ -615,9 +799,52 @@ internal static class FinallyFolding
             }
         }
 
+        // A value kept twice: "t = E; v = t;" on one side where the other has "v = E;" and reads v where the first
+        // reads t (how a value was materialized is no part of what the code does). The pair is read as "v = E", and t
+        // stands for v from there on - which holds while v is not set again, so a later statement of the side that
+        // sets v ends the comparison. Only for a t that is set this once in the whole method.
+        private readonly Dictionary<HVar, HVar> _copyAlias = [], _originalAlias = [];
+        private readonly HashSet<HStmt> _read = [];
+        /// <summary>The copy's temporaries that stand for another variable of it: they go with the copy.</summary>
+        public readonly HashSet<HVar> AliasTemps = [];
+
+        private IReadOnlyList<HStmt> View(HBlock block, Dictionary<HVar, HVar> alias, bool own)
+        {
+            List<HStmt> list = block.Statements;
+            List<HStmt>? view = null;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!NoKeptTwice && i + 1 < list.Count &&
+                    list[i] is HAssign { Target: HLocal { Variable: var t }, Value: var value } first &&
+                    list[i + 1] is HAssign { Target: HLocal { Variable: var v } kept, Value: HLocal { Variable: var from } } &&
+                    ReferenceEquals(from, t) && !ReferenceEquals(v, t) && !t.AddressTaken && t.Type.Key == v.Type.Key &&
+                    sets.GetValueOrDefault(t) == 1 && !alias.ContainsKey(t) && !alias.ContainsValue(t) && !ConstructorFolding.Mentions(value, v))
+                {
+                    view ??= [.. list.Take(i)];
+                    var read = new HAssign(kept, value) { Address = first.Address };
+                    view.Add(read);
+                    _read.Add(read);
+                    alias[t] = v;
+                    if (own)
+                    {
+                        Statements.Add(list[i]);
+                        Statements.Add(list[i + 1]);
+                        AliasTemps.Add(t);
+                    }
+                    i++;
+                    continue;
+                }
+                view?.Add(list[i]);
+            }
+            return view ?? list;
+        }
+
         private bool Statement(HStmt original, HStmt copy)
         {
             Statements.Add(copy);
+            // (A variable something stands for is set again: what stands for it no longer does.)
+            if (copy is HAssign { Target: HLocal { Variable: var theirs } } && !_read.Contains(copy) && _copyAlias.ContainsValue(theirs)) return false;
+            if (original is HAssign { Target: HLocal { Variable: var ours } } && !_read.Contains(original) && _originalAlias.ContainsValue(ours)) return false;
             switch (original, copy)
             {
                 case (HAssign a, HAssign b): return Expression(a.Target, b.Target) && Expression(a.Value, b.Value);
@@ -628,6 +855,8 @@ internal static class FinallyFolding
 
         private bool Variable(HVar original, HVar copy)
         {
+            original = _originalAlias.GetValueOrDefault(original, original);
+            copy = _copyAlias.GetValueOrDefault(copy, copy);
             if (Names.TryGetValue(original, out HVar? known)) return ReferenceEquals(known, copy);
             if (_back.ContainsKey(copy)) return false;
             if (!ReferenceEquals(original, copy) && (!assigned.Contains(original) || !ReferenceEquals(original.Type, copy.Type))) return false;

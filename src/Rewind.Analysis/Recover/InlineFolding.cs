@@ -589,12 +589,15 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     /// A value that is the same wherever in the block it is computed, as long as the variables it names are not
     /// assigned in between: constants, variables nothing points to, and parts of them.
     /// </summary>
+    private static readonly bool NoStableThis = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_STABLE_THIS") != null;
+
     private static bool Stable(HExpr? e) => e switch
     {
         null => true,
         HConst => true,
         HLocal l => !l.Variable.AddressTaken,
-        HArg a => a.Index >= 0 && a.Type is not (ByRefSig or PointerSig),
+        // ("this" of a class is the same object all through the method; of a struct it is a place that may be written.)
+        HArg a => (a.Index >= 0 || (!NoStableThis && a.Type is { IsValueType: false })) && a.Type is not (ByRefSig or PointerSig),
         HField { Object: { } o } f => o.Type is { IsValueType: true } and not (ByRefSig or PointerSig) && !f.Field.IsStatic && Stable(o),
         HUnary u => Stable(u.Operand),
         HBinary b => HirBuilder.IsPure(b) && Stable(b.Left) && Stable(b.Right),
@@ -2441,6 +2444,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     }
 
     /// <summary>The comparison of a method that has branches with the code from one position on.</summary>
+    private static readonly bool NoPassedOwn = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_PASSED_OWN") != null;
+
     private sealed class FlowMatch(Unifier unifier, int scope)
     {
         public Unifier U = unifier;
@@ -2479,7 +2484,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 if (b.Statements[i] is not HAssign { Target: var into, Value: var value } own || HasCall(value) || HasCall(into) ||
                     VariableOf(into) is not { } mine || U.SiteLocals.Contains(mine))
                     return false;
-                for (int u = 0; u < site.Count - 1; u++)
+                // (It stays ahead of the call: only what the method does before it comes to stand behind it.)
+                for (int u = 0; u < (NoPassedOwn ? site.Count - 1 : c); u++)
                     if (used[u] && !Commute(site[u].Block.Statements[site[u].Index], own))
                         return false;
                 (kept ??= []).Add((b, i));
@@ -2568,6 +2574,11 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             bool entry = EntryEnd < 0;
             var used = new bool[site.Count];
             int cursor = 0;
+            // Statements of the place passed over that look like the place's own (see Left), each with a statement
+            // of the method found behind it. One of the place's own stays where it is, ahead of the call, and what
+            // is behind it stays behind it: nothing changes places. Should it turn out to be the method's after all
+            // (found for a later statement of it), the two must do the same in either order - asked then.
+            var passed = new List<(int Over, int Behind)>();
             for (int k = 0; k < method.Count - 1; k++)
             {
                 HStmt statement = method[k].Block.Statements[method[k].Index];
@@ -2580,16 +2591,30 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                     (HBlock b, int i) = site[c];
                     Unifier trial = Trial(b, i);
                     bool fits = trial.Statement(statement, b.Statements[i]);
+                    List<(int Over, int Behind)>? own = null;
                     for (int u = cursor; u < c && fits; u++)
                     {
                         if (used[u] || (ReferenceEquals(site[u].Block, b) && trial.Consumed.Contains(site[u].Index))) continue;
-                        fits = Commute(site[u].Block.Statements[site[u].Index], b.Statements[i]);
+                        HStmt over = site[u].Block.Statements[site[u].Index];
+                        if (!NoPassedOwn && entry && !NoKept && ReferenceEquals(site[u].Block, site[0].Block) &&
+                            over is HAssign { Target: var into, Value: var given } && !HasCall(given) && !HasCall(into) &&
+                            VariableOf(into) is { } mine && !trial.SiteLocals.Contains(mine))
+                        {
+                            (own ??= []).Add((u, c));
+                            continue;
+                        }
+                        fits = Commute(over, b.Statements[i]);
                     }
+                    // (This one was passed over before, taken for the place's own: it is the method's.)
+                    for (int q = 0; q < passed.Count && fits; q++)
+                        if (passed[q].Over == c)
+                            fits = Commute(b.Statements[i], site[passed[q].Behind].Block.Statements[site[passed[q].Behind].Index]);
                     if (!fits)
                     {
                         skipped++;
                         continue;
                     }
+                    if (own != null) passed.AddRange(own);
                     Take(site, used, b, trial);
                     used[c] = true;
                     Used.Add((b, i));

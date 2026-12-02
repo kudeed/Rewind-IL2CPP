@@ -253,6 +253,11 @@ public sealed class HThrow(HExpr? exception) : HStmt
 {
     /// <summary>Null means rethrow.</summary>
     public HExpr? Exception = exception;
+    /// <summary>
+    /// The exception is thrown on as it was caught (the runtime's rethrow of a kept exception): where the
+    /// statement stands in the clause that caught it, it is "throw;" (see CatchBodies).
+    /// </summary>
+    public bool Again;
 }
 
 public sealed class HJump(HBlock target) : HStmt

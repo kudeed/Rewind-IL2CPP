@@ -465,6 +465,7 @@ public sealed class X64Lifter : IMachineLifter
     /// <summary>Callee-saved registers as variable numbers: rbx, rbp, rsi, rdi, r12-r15.</summary>
     internal static readonly int[] CalleeSaved = [3, 5, 6, 7, 12, 13, 14, 15];
     private static readonly bool NoTailStackFix = Environment.GetEnvironmentVariable("REWIND_NO_TAIL_STACK_ARGS") != null;
+    private static readonly bool NoSharedFuncletReturns = Environment.GetEnvironmentVariable("REWIND_NO_SHARED_FUNCLET_RETURNS") != null;
 
     /// <summary>The first instruction after the prologue (register homing, pushes, frame allocation).</summary>
     private ulong PrologueEnd(ulong start)
@@ -694,11 +695,40 @@ public sealed class X64Lifter : IMachineLifter
                 Block block = funcletBlocks[raw.Start];
                 foreach (ulong successor in raw.Successors)
                     if (funcletBlocks.TryGetValue(successor, out Block? target)) Link(block, target);
+            }
+            foreach (RawBlock raw in funclet.Blocks)
+            {
                 if (raw.End != BlockEnd.Return) continue;
-                if (ContinuationOf(raw, handler, rawAt, funclet) is not ulong continuation || BlockAt(continuation) is not { } next ||
-                    Inside(next, t)) return Fail("catch continuation not found");
-                _funcletReturns.Add(block);
-                Link(block, next);
+                Block block = funcletBlocks[raw.Start];
+                if (ContinuationOf(raw, handler, rawAt, funclet) is ulong continuation)
+                {
+                    if (BlockAt(continuation) is not { } next || Inside(next, t)) return Fail("catch continuation not found");
+                    _funcletReturns.Add(block);
+                    Link(block, next);
+                    continue;
+                }
+                // One return that several ways lead to, each having set where the function goes on: "catch (A) { }
+                // catch (B) { }" is one C++ handler that tells the clauses apart and returns the place of the
+                // clause's code. Each way gets a return of its own, which goes on where that way said.
+                var ways = funclet.Blocks.Where(other => other.Successors.Contains(raw.Start)).ToList();
+                if (NoSharedFuncletReturns || ways.Count < 2) return Fail("catch continuation not found");
+                foreach (RawBlock way in ways)
+                {
+                    if (ContinuationOf(way, handler, rawAt, funclet) is not ulong chosen || BlockAt(chosen) is not { } next || Inside(next, t))
+                        return Fail("catch continuation not found");
+                    Block from = funcletBlocks[way.Start];
+                    Block own = NewBlock(raw.Start, raw.EndAddress, 2 * t + 1);
+                    rawOf[own] = raw;
+                    for (int i = 0; i < from.Succs.Count; i++)
+                        if (ReferenceEquals(from.Succs[i], block))
+                        {
+                            from.Succs[i] = own;
+                            own.Preds.Add(from);
+                        }
+                    block.Preds.RemoveAll(p => ReferenceEquals(p, from));
+                    _funcletReturns.Add(own);
+                    Link(own, next);
+                }
             }
             Link(landing, funcletBlocks[handler.Funclet]);
             _gates[gate] = t;

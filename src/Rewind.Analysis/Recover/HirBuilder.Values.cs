@@ -583,6 +583,68 @@ public sealed partial class HirBuilder
     }
 
     private static readonly bool NoHeldSigned = Environment.GetEnvironmentVariable("REWIND_NO_HELD_SIGNED") != null;
+    private static readonly bool NoStructCompares = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_COMPARES") != null;
+
+    /// <summary>
+    /// "Every field of the one equals that field of the other" (or, for unequal, "some field differs") for two
+    /// values of one struct type whose bits were compared whole; with no <paramref name="right"/>, the struct
+    /// against all bits zero: every field is zero or null. Only where the bits are the fields': integer, bool,
+    /// char, enum, pointer and reference fields that fill the struct (a float's bits equal is not the float
+    /// equal, and bytes between fields belong to no field). A union is compared by fields that cover it once.
+    /// Null otherwise.
+    /// </summary>
+    private HExpr? FieldwiseCompare(HExpr left, HExpr? right, bool equal)
+    {
+        // (Read once for each field: reading must do nothing, or - an unboxing - the same every time.)
+        static bool Repeats(HExpr e) => IsPure(e) || (e is HTypeExpr { Op: HTypeOp.UnboxAny, Operand: { } boxed } && IsPure(boxed));
+        if (!Repeats(left) || (right != null && (left.Type!.Key != right.Type!.Key || !Repeats(right)))) return null;
+        var (size, _, known) = _p.Layouts.SizeOf(left.Type);
+        if (!known || size is <= 0 or > 16) return null;
+        List<Part>? Cover(HExpr value)
+        {
+            if (StructLeaves(value, value.Type!, 0, size) is { } leaves) return leaves;
+            var union = new List<Part>();
+            return UnionLeaves(value, value.Type!, size, union) ? union : null;
+        }
+        List<Part>? a = Cover(left), b = right != null ? Cover(right) : a;
+        if (a == null || b == null || a.Count != b.Count) return null;
+        int covered = 0;
+        HExpr? result = null;
+        for (int i = 0; i < a.Count; i++)
+        {
+            TypeSig? type = a[i].Value.Type;
+            bool whole = IsReference(type) || type is PointerSig || (!IsFloat(type) && !IsStructType(type) && BitsOf(type) == 8 * a[i].Size);
+            if (a[i].Offset != b[i].Offset || a[i].Size != b[i].Size || a[i].Offset != covered || !whole) return null;
+            covered += a[i].Size;
+            HExpr other = right != null ? b[i].Value
+                : IsReference(type) || type is PointerSig ? new HConst(null, type)
+                : IsBool(type) ? new HConst(false, type)
+                : BitsOf(type) == 64 ? new HConst(0L, type) : new HConst(0, type);
+            HExpr one = new HCompare(equal ? HCompareOp.Eq : HCompareOp.Ne, a[i].Value, other) { Type = _bool };
+            result = result == null
+                ? one
+                : equal
+                    ? new HSelect(result, one, new HConst(false, _bool)) { Type = _bool }
+                    : new HSelect(result, new HConst(true, _bool), one) { Type = _bool };
+        }
+        return covered == size ? result : null;
+    }
+
+    private static readonly bool NoStructLeafCompares = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_LEAF_COMPARES") != null;
+
+    /// <summary>
+    /// The one field a struct value consists of (through structs of one field inside it), where its bits are that
+    /// field's: an integer, bool, char, enum, pointer or reference that fills the struct. Null otherwise.
+    /// </summary>
+    private HExpr? OnlyLeaf(HExpr value)
+    {
+        var (size, _, known) = _p.Layouts.SizeOf(value.Type!);
+        if (!known || size is not (1 or 2 or 4 or 8)) return null;
+        if (StructLeaves(value, value.Type!, 0, size) is not [{ Offset: 0 } one] || one.Size != size) return null;
+        TypeSig? type = one.Value.Type;
+        bool whole = IsReference(type) || type is PointerSig || (!IsFloat(type) && !IsStructType(type) && BitsOf(type) == 8 * size);
+        return whole ? one.Value : null;
+    }
 
     private Sem CompareSem(Node n)
     {
@@ -629,6 +691,25 @@ public sealed partial class HirBuilder
             if (right is HTypeExpr { Op: HTypeOp.IsInst } && left is HConst) (left, right) = (right, left);
             if (left is HTypeExpr { Op: HTypeOp.IsInst, Target: var tested } && !IsReference(tested) && right is HConst { Value: null or 0 or 0L or false })
                 return new SVal(new HCompare(op, left, new HConst(null, _object)) { Type = _bool });
+        }
+
+        // Two structs compared as the bits they travel in (a struct of two ints in one register each: "cmp x0,
+        // x1"): equal when every field is. Left as "a == b" it was no IL at all (a comparison of two structs),
+        // and as C# the struct's own operator - inside that operator, a call of itself without end.
+        if (n.Op is Op.CmpEq or Op.CmpNe && !NoStructCompares && (IsStructType(left.Type) || IsStructType(right.Type)))
+        {
+            static bool Nothing(HExpr e) => e is HConst { Value: null or 0 or 0L or false };
+            HExpr? fieldwise = IsStructType(left.Type) && IsStructType(right.Type) ? FieldwiseCompare(left, right, n.Op == Op.CmpEq)
+                : IsStructType(left.Type) && Nothing(right) ? FieldwiseCompare(left, null, n.Op == Op.CmpEq)
+                : IsStructType(right.Type) && Nothing(left) ? FieldwiseCompare(right, null, n.Op == Op.CmpEq)
+                : null;
+            if (fieldwise != null) return new SVal(fieldwise);
+            // A struct that is one field, against a value that is no struct ("other.m_Mode == this" inside the
+            // struct, "this" being the four bytes of its one field): that field against the value.
+            HExpr? leaf = NoStructLeafCompares || IsStructType(left.Type) == IsStructType(right.Type) ? null : OnlyLeaf(IsStructType(left.Type) ? left : right);
+            if (leaf != null && IsStructType(left.Type)) left = leaf;
+            else if (leaf != null) right = leaf;
+            else Problem($"{(IsStructType(left.Type) ? left : right).Type!.DisplayName} used as a number");
         }
 
         // Comparing a reference with the constant 0 is a null test.
@@ -1233,6 +1314,7 @@ public sealed partial class HirBuilder
 
     /// <summary>Follows struct fields inward until the accessed bytes line up with one field (or a pair).</summary>
     private static readonly bool NoReplicatedTypes = Environment.GetEnvironmentVariable("REWIND_NO_REPLICATED_TYPES") != null;
+    private static readonly bool NoPointedFields = Environment.GetEnvironmentVariable("REWIND_NO_POINTED_FIELDS") != null;
 
     private static bool IsReplicatedStorage(FieldDef f) =>
         f.Name == "Ptr" && f.DeclaringType is { Name: "NetworkBehaviour", Namespace: "Fusion", DeclaringType: null };
@@ -1835,6 +1917,22 @@ public sealed partial class HirBuilder
                     if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
+                // A pointer to a struct, and what is read or written is not the whole struct at the start of
+                // one: a field of the struct pointed at ("states[i].lastPerformed" is "*(states + i * 68 + 32)",
+                // four bytes of the 68). Taken as the struct it was a struct where a number is read or stored.
+                if (!NoPointedFields && size > 0 && pointer.ElementType is { IsVoid: false } pointed && pointed is not PrimitiveSig &&
+                    pointed.Definition is { IsValueType: true, IsEnum: false } && _p.Layouts.SizeOf(pointed) is { Known: true, Size: > 0 } whole &&
+                    (a.Index == null || a.Scale == whole.Size))
+                {
+                    long inside = a.Offset % whole.Size;
+                    if (inside < 0) inside += whole.Size;
+                    if (inside != 0 || size != whole.Size)
+                    {
+                        long before = a.Offset - inside;
+                        HExpr start = before == 0 ? p : new HBinary(HBinaryOp.Add, p, new HConst((int)before, _int)) { Type = type };
+                        if (FieldPlace(new HDeref(start) { Type = pointed }, pointed, (int)inside, size) is { } field and not PUnknown) return field;
+                    }
+                }
                 if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
                 TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
                 // As many bytes as are read or written, whatever the pointer says it points at: eight bytes
@@ -1930,9 +2028,19 @@ public sealed partial class HirBuilder
         static bool Boxed(TypeSig t) => t.IsValueType && t is not SzArraySig and not ArraySig && !t.IsVoid;
         if (TestedType(obj) is { } tested && Boxed(tested)) return tested;
         if (ProvenClass(obj, _block) is { } proven && Boxed(proven)) return proven;
-        if (_castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && Boxed(casts[0])) return casts[0];
+        // (The class check of a cast counts where it holds, like any other use of it: one on another way - "if (o
+        // is int) ... if (o is float) ... (Weekday)o" with the value read once for all three - made the int and
+        // the float an unboxed Weekday, which throws for the float.)
+        if (NoBoxedCheckPlaces)
+        {
+            if (_castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && Boxed(casts[0])) return casts[0];
+        }
+        else if (CheckedClassHere(obj) is { } checkedHere && Boxed(checkedHere)) return checkedHere;
         return null;
     }
+
+    private static readonly bool NoBoxedCheckPlaces = Environment.GetEnvironmentVariable("REWIND_NO_BOXED_CHECK_PLACES") != null;
+    private static readonly bool NoPlacedUnboxes = Environment.GetEnvironmentVariable("REWIND_NO_PLACED_UNBOXES") != null;
 
     /// <summary>
     /// The value type an object is known to be a boxed instance of where <paramref name="at"/> runs: an exact
@@ -2161,7 +2269,17 @@ public sealed partial class HirBuilder
                 return RgctxValue(entry.Context, entry.Index);
             case PUnboxed u:
             {
-                TypeSig? type = u.Type ?? (_castTypes.TryGetValue(u.Object, out List<TypeSig>? casts) && casts.Count != 0 ? casts[0] : null);
+                _castTypes.TryGetValue(u.Object, out List<TypeSig>? casts);
+                TypeSig? type = u.Type ?? (casts is { Count: > 0 } ? casts[0] : null);
+                // Checked as several classes, each on its own way ("if (o is int) ... if (o is float) ... (Weekday)o",
+                // the object unboxed on each): the class checked on the way here, not the first of the list - a boxed
+                // float unboxed as the enum throws.
+                if (u.Type == null && casts is { Count: > 1 } && !NoPlacedUnboxes && (n.Block ?? _block) is { } here)
+                {
+                    TypeSig? onWay = CheckedClassOnWay(u.Object, here) ?? TestedTypeAt(u.Object, here) ?? ProvenClass(u.Object, here);
+                    if (onWay is { IsValueType: true }) type = onWay;
+                    else Problem("unboxed value of an object checked as several types");
+                }
                 if (type == null && n.Block != null) type = ProvenClass(u.Object, n.Block);
                 if (type == null)
                 {
@@ -2525,10 +2643,13 @@ public sealed partial class HirBuilder
             }
             if (a.BaseSem is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } }) return BinarySem(n);
             // An address into something no managed location was found in: the arithmetic stays, as the operand
-            // of a marker (a number added to a reference is no value IL has).
+            // of a marker (a number added to a reference is no value IL has). Moving a managed or unmanaged
+            // pointer on is IL ("ref Unsafe.Add(ref r, 1)"), and does what the native code did: it stays as it is,
+            // reported as before.
             string what = "address computation: " + (place is PUnknown unknown ? unknown.Why : place.GetType().Name[1..]);
             Problem(what);
             Sem arithmetic = BinarySem(n);
+            if (arithmetic is SVal { Expr: HBinary { Left.Type: ByRefSig or PointerSig } or HBinary { Right.Type: ByRefSig or PointerSig } }) return arithmetic;
             return arithmetic is SVal { Expr: var computed } ? new SVal(Site(new HOpaque("address", computed) { Type = TypeForBits(n.Type) }, what)) : arithmetic;
         }
         return BinarySem(n);

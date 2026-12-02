@@ -1,5 +1,6 @@
 // Modified by xob0t (2026): metadata initializer by use.
 using Iced.Intel;
+using Rewind.Analysis.Arm64;
 using Rewind.Model;
 using Decoder = Iced.Intel.Decoder;
 
@@ -29,10 +30,14 @@ public static class HelperRoles
     /// <summary>Adds what the calls show to <paramref name="helpers"/>; returns a line for the log, or null.</summary>
     public static string? Identify(Il2CppModel model, ModelCodeContext context, CodeIndex code, RuntimeHelpers helpers)
     {
-        if (NoRoles || model.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
+        if (NoRoles) return null;
+        if (model.Image.Arch == Rewind.Binary.CpuArch.Arm64 && model.Image.PointerSize == 8) return IdentifyArm64(model, context, code, helpers);
+        if (model.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         bool wantAllocator = !helpers.ByAddress.Values.Any(i => i.Kind == HelperKind.ObjectNew);
         bool wantResolver = !helpers.ByAddress.Values.Any(i => i.Kind == HelperKind.ResolveICall);
-        bool wantInit = !NoInit && !helpers.ByAddress.Values.Any(i => i.Kind is HelperKind.MetadataInit or HelperKind.MetadataInitInline);
+        // (Wanted while the one that returns the slot's content has no name: a library made from another version
+        // may know its plain twin alone.)
+        bool wantInit = !NoInit && !helpers.ByAddress.Values.Any(i => i.Kind is HelperKind.MetadataInitInline);
         if (!wantAllocator && !wantResolver && !wantInit) return null;
 
         var allocations = new Dictionary<ulong, int>();
@@ -123,6 +128,122 @@ public static class HelperRoles
                           $" (handed metadata slot addresses {initializers.Sum(kv => kv.Value)} times)");
         }
         return found.Count == 0 ? null : "roles:    found by their use: " + string.Join("; ", found);
+    }
+
+    /// <summary>
+    /// ARM64: the metadata initializer, by what it is handed. "adrp x0, page; ldr x0, [x0, #offset]; bl F" (or
+    /// "add x0, x0, #offset") with the address of a metadata slot is how the generated code asks for a slot's content where it may not be filled in
+    /// yet (the class in a catch clause's type test, a string, the class of an object made in rarely run code); every
+    /// other function is handed what a slot holds, never where it is.
+    /// </summary>
+    private static string? IdentifyArm64(Il2CppModel model, ModelCodeContext context, CodeIndex code, RuntimeHelpers helpers)
+    {
+        // REWIND_ROLES_CHECK: looked for although the library named it, nothing registered, the line says whether
+        // both ways agree.
+        bool check = Environment.GetEnvironmentVariable("REWIND_ROLES_CHECK") != null;
+        if (NoInit || (!check && helpers.ByAddress.Values.Any(i => i.Kind is HelperKind.MetadataInitInline))) return null;
+        HelperKind? Kind(ulong target) => (helpers.At(target) ?? helpers.At(code.ThunkTarget(target)))?.Kind;
+        bool Unknown(ulong target) => Kind(target) is null || (check && Kind(target) is HelperKind.MetadataInit or HelperKind.MetadataInitInline);
+        // REWIND_ROLES_SITES=<address>: the first calls of that function that were not counted, with what stands before them.
+        ulong sites = Environment.GetEnvironmentVariable("REWIND_ROLES_SITES") is { Length: > 0 } text ? Convert.ToUInt64(text, 16) : 0;
+        int shown = 0;
+        var initializations = new Dictionary<ulong, int>();
+        var calls = new Dictionary<ulong, int>();
+        var slots = new Dictionary<ulong, bool>();
+        var pages = new Dictionary<byte, ulong>();
+        var addresses = new Dictionary<byte, (ulong Address, int At)>();
+        foreach (ulong start in context.FunctionStarts)
+        {
+            if (!context.IsManaged(start)) continue;
+            ulong end = context.NextFunctionStart(start);
+            ulong length = end > start ? Math.Min(end - start, MaximumFunctionBytes) : 0x400;
+            int count = (int)(length / 4);
+            if (count <= 0 || !model.Image.IsMapped(start, count * 4)) continue;
+            pages.Clear();
+            addresses.Clear();
+            for (int k = 0; k < count; k++)
+            {
+                A64Instruction i = A64Decoder.Decode(model.Image.U32(start + (ulong)k * 4), start + (ulong)k * 4);
+                if (i.Op == A64Op.Bl)
+                {
+                    ulong target = i.Target;
+                    calls[target] = calls.GetValueOrDefault(target) + 1;
+                    // (Set within the few instructions before the call: what an earlier way left in x0 says nothing.)
+                    bool counted = false;
+                    if (addresses.TryGetValue(0, out var handed) && k - handed.At <= 4 &&
+                        !context.IsManaged(target) && Unknown(target))
+                    {
+                        if (!slots.TryGetValue(handed.Address, out bool slot)) slots[handed.Address] = slot = model.ResolveUsageSlot(handed.Address) != null;
+                        if (slot) initializations[target] = initializations.GetValueOrDefault(target) + 1;
+                        counted = slot;
+                    }
+                    if (!counted && sites != 0 && target == sites && shown++ < 12)
+                    {
+                        Console.Error.WriteLine($"[roles] a call of 0x{target:X} not counted, in 0x{start:X}:");
+                        for (int back = Math.Max(0, k - 8); back <= k; back++)
+                        {
+                            ulong at = start + (ulong)back * 4;
+                            Console.Error.WriteLine($"    {at:X}  {A64Format.Describe(A64Decoder.Decode(model.Image.U32(at), at))}");
+                        }
+                    }
+                }
+                if (i.IsCall || i.IsBranch)
+                {
+                    pages.Clear();
+                    addresses.Clear();
+                    continue;
+                }
+                if (i.Op == A64Op.Adrp)
+                {
+                    pages[i.Rd] = i.Target;
+                    addresses.Remove(i.Rd);
+                    continue;
+                }
+                if (i.Op == A64Op.Adr)
+                {
+                    pages.Remove(i.Rd);
+                    addresses[i.Rd] = (i.Target, k);
+                    continue;
+                }
+                if (i.Op == A64Op.AddImm && !i.SetFlags && i.Is64 && i.Rn < 31 && i.Rd < 31 && pages.TryGetValue(i.Rn, out ulong page))
+                {
+                    pages.Remove(i.Rd);
+                    addresses[i.Rd] = (page + (ulong)i.Imm, k);
+                    continue;
+                }
+                // "adrp x0, page; ldr x0, [x0, #offset]": the address read from the table of addresses the loader
+                // fills in once (how position-independent code names what stands in another section).
+                if (i.Op == A64Op.Ldr && !i.Vector && i.Mode == A64Mode.Offset && i.Size == 8 && i.Rn < 31 && i.Rd < 31 &&
+                    pages.TryGetValue(i.Rn, out ulong table) && model.Image.IsReadOnlyAfterLoad(table + (ulong)i.Imm))
+                {
+                    pages.Remove(i.Rd);
+                    addresses[i.Rd] = (model.Image.U64(table + (ulong)i.Imm), k);
+                    continue;
+                }
+                foreach (byte r in pages.Keys.ToList())
+                    if (A64Cfg.Writes(i, r))
+                        pages.Remove(r);
+                foreach (byte r in addresses.Keys.ToList())
+                    if (A64Cfg.Writes(i, r))
+                        addresses.Remove(r);
+            }
+        }
+        if (Environment.GetEnvironmentVariable("REWIND_ROLES_DEBUG") != null)
+            Console.Error.WriteLine("[roles] initializations: " + string.Join(", ", initializations.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"0x{kv.Key:X}={kv.Value} of {calls.GetValueOrDefault(kv.Key)} calls")));
+        // (As on x64: every function used nearly only that way is one, taken as the one that returns the content.)
+        var initializers = initializations
+            .Where(kv => kv.Value >= MinimumEvidence && kv.Value * 10 >= calls.GetValueOrDefault(kv.Key) * 9)
+            .OrderBy(kv => kv.Key).ToList();
+        if (check)
+            return "roles:    check of the by-use step: metadata initializer: " +
+                   (initializers.Count == 0 ? "nothing clear" : string.Join(", ", initializers.Select(kv => $"0x{kv.Key:X} [{Kind(kv.Key)?.ToString() ?? "unknown"}] {kv.Value} of {calls.GetValueOrDefault(kv.Key)} calls"))) +
+                   "; most handed slot addresses: " + string.Join(", ", initializations.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"0x{kv.Key:X}={kv.Value} of {calls.GetValueOrDefault(kv.Key)} [{Kind(kv.Key)?.ToString() ?? "unknown"}]"));
+        foreach (var (address, _) in initializers)
+            Add(helpers, code, address, new HelperInfo(HelperKind.MetadataInitInline, 1, false, true, "il2cpp_codegen_initialize_runtime_metadata (by its use)"));
+        return initializers.Count == 0
+            ? null
+            : "roles:    found by their use: the metadata initializer at " + string.Join(", ", initializers.Select(kv => $"0x{kv.Key:X}")) +
+              $" (handed metadata slot addresses {initializers.Sum(kv => kv.Value)} times)";
     }
 
     /// <summary>The one function with clearly the most evidence, when it has enough.</summary>
