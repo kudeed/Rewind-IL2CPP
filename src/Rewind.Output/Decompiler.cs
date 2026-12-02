@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Text;
+using System.Text.Json;
 using ICSharpCode.Decompiler;
 using ICSharpCode.Decompiler.CSharp;
 using ICSharpCode.Decompiler.CSharp.OutputVisitor;
@@ -34,6 +35,12 @@ public sealed class DecompileOptions
     /// code has exactly the shape the C# compiler gives such a class; the class itself is always what ran.
     /// </summary>
     public bool StateMachines;
+    /// <summary>Keep compiler-generated local methods and closures as members.</summary>
+    public bool RawClosures;
+    /// <summary>Preserve explicit single-precision rounding in C# output.</summary>
+    public bool PreserveFloatBoundaries = true;
+    /// <summary>Optional exact top-level type filter for source-only export.</summary>
+    public HashSet<string>? SourceTypes;
     /// <summary>
     /// Write every name that is no C# identifier (what the compiler makes up for generated members, what a
     /// renaming tool left) as a legal one in the source, and list them in name-map.tsv (see NameSanitizer). The
@@ -56,6 +63,8 @@ public sealed class DecompileResult
     public int Types, TypesWithErrors;
     public Dictionary<string, int> EmitFailures = [];
     public List<string> AssembliesWritten = [];
+    /// <summary>All assembly emission warnings, in emission order; never truncated.</summary>
+    public List<string> AssemblyWarnings = [];
 }
 
 /// <summary>Runs the whole pipeline: recover method bodies, rebuild the assemblies with them, write C# source.</summary>
@@ -71,6 +80,7 @@ public static class Decompiler
 
         var selected = new HashSet<AssemblyModel>(model.Assemblies.Where(a => options.Assemblies?.Invoke(a) ?? true));
         var report = new StringBuilder();
+        var evidence = new RecoveryEvidence(model, program, selected);
         // A row names the method in full: the assembly and the parameter types tell overloads and same-named types
         // in different assemblies apart, which "Type::Method" alone does not.
         static string Row(string kind, MethodDef method, string reason) =>
@@ -90,6 +100,7 @@ public static class Decompiler
             // Where parts of it are left open they are marked as in any other method (the placeholder said
             // nothing of what the method does; what was recovered around a gap does).
             var work = new List<(MethodDef Method, MethodInst? Shared)>();
+            var sharedGaps = new HashSet<MethodDef>();
             foreach (MethodDef method in model.Methods)
             {
                 if (!selected.Contains(method.DeclaringType.Assembly)) continue;
@@ -126,10 +137,16 @@ public static class Decompiler
                             HMethod generic = recovered.Recovered!;
                             if (generic.Problems.Count != 0)
                             {
+                                sharedGaps.Add(method);
                                 report.AppendLine(Row("generic, gaps", method, string.Join(" | ", generic.Problems.Distinct().Take(6))));
-                                if (!genericGaps) return;
+                                if (!genericGaps)
+                                {
+                                    evidence.Record(method, work[i].Shared!.Address, "generic_gaps_not_emitted", generic);
+                                    return;
+                                }
                             }
                             string? refused = bodies.Emit(method, generic);
+                            evidence.Record(method, work[i].Shared!.Address, refused != null ? "not_emitted" : generic.Problems.Count == 0 ? "clean" : "gaps", generic, refused);
                             if (refused != null) report.AppendLine(Row("generic, not emitted", method, refused));
                             else if (generic.Problems.Count == 0) result.GenericClean++;
                             else result.GenericWithGaps++;
@@ -137,6 +154,7 @@ public static class Decompiler
                         catch (Exception e)
                         {
                             report.AppendLine(Row("generic, failed", method, $"{e.GetType().Name}: {e.Message}"));
+                            evidence.Record(method, work[i].Shared!.Address, "failed", recovered.Recovered, $"{e.GetType().Name}: {e.Message}");
                         }
                         return;
                     }
@@ -147,6 +165,7 @@ public static class Decompiler
                         HMethod h = recovered.Recovered!;
                         result.Recovered++;
                         string? why = bodies.Emit(method, h);
+                        evidence.Record(method, method.Address, why != null ? "not_emitted" : h.Problems.Count == 0 ? "clean" : "gaps", h, why);
                         if (why != null)
                         {
                             result.NotEmitted++;
@@ -164,8 +183,10 @@ public static class Decompiler
                     {
                         result.Crashed++;
                         report.AppendLine(Row("failed", method, $"{e.GetType().Name}: {e.Message}"));
+                        evidence.Record(method, method.Address, "failed", recovered.Recovered, $"{e.GetType().Name}: {e.Message}");
                     }
                 });
+            ClosedArraySpecializations.Run(model,program,emitter,bodies,work.Select(w=>w.Method),sharedGaps,options);
             options.Log($"method bodies: {result.Methods} with native code, {result.Clean} recovered completely, {result.WithGaps} with gaps marked in the output, " +
                         $"{result.NotEmitted + result.Crashed} left as stubs ({sw.ElapsedMilliseconds} ms)");
             if (result.GenericShared != 0)
@@ -176,11 +197,20 @@ public static class Decompiler
         sw.Restart();
         string assemblyDirectory = Path.Combine(options.OutputDirectory, "assemblies");
         result.AssembliesWritten = emitter.Write(assemblyDirectory);
-        foreach (string warning in emitter.Warnings.Take(20)) options.Log("warning: " + warning);
+        result.AssemblyWarnings.AddRange(emitter.Warnings);
+        foreach (string warning in result.AssemblyWarnings) options.Log("warning: " + warning);
         options.Log($"wrote {result.AssembliesWritten.Count} assemblies to {assemblyDirectory} ({sw.ElapsedMilliseconds} ms)");
 
         Directory.CreateDirectory(options.OutputDirectory);
+        File.WriteAllText(Path.Combine(options.OutputDirectory, "recovery-warnings.json"), JsonSerializer.Serialize(new
+        {
+            schema_version = 1,
+            source = "AssemblyEmitter",
+            warning_count = result.AssemblyWarnings.Count,
+            warnings = result.AssemblyWarnings,
+        }, new JsonSerializerOptions { WriteIndented = true }) + "\n");
         File.WriteAllText(Path.Combine(options.OutputDirectory, "recovery-report.tsv"), report.ToString());
+        evidence.Write(options.OutputDirectory);
 
         if (options.WriteSource)
         {
@@ -264,6 +294,9 @@ public static class Decompiler
             ThrowOnAssemblyResolveErrors = false,
             // Compiler-generated members are part of what was compiled; keep the names as they are.
             ShowXmlDocumentation = false,
+            // Keep explicit delegate constructions; a method-group cast can
+            // be ill-typed on C# 9 and may introduce caching on newer compilers.
+            UseImplicitMethodGroupConversion = false,
         };
         if (stateMachines)
         {
@@ -301,14 +334,28 @@ public static class Decompiler
         return result;
     }
 
+    /// <summary>Export an already recovered assembly without rerunning native analysis.</summary>
+    public static DecompileResult ExportSource(string assemblyPath, string targetDirectory, DecompileOptions options)
+    {
+        var result = new DecompileResult();
+        string fullPath = Path.GetFullPath(assemblyPath);
+        WriteSource(fullPath, Path.GetDirectoryName(fullPath)!, targetDirectory, result, options, null);
+        return result;
+    }
+
     /// <summary>Decompiles one rebuilt assembly into one C# file per top-level type.</summary>
     private static void WriteSource(string assemblyPath, string assemblyDirectory, string targetDirectory, DecompileResult result, DecompileOptions options,
         NameSanitizer? sanitizer)
     {
         Action<string> log = options.Log;
+        using var sourceImage = new SourceFloatBoundaries(assemblyPath, options.PreserveFloatBoundaries);
+        assemblyPath = sourceImage.AssemblyPath;
+        if (sourceImage.Calls != 0)
+            log($"source precision: {sourceImage.Calls} explicit rounding boundaries, {sourceImage.Negations} typed negations in temporary {Path.GetFileName(assemblyPath)}");
         List<(string File, FullTypeName Name)> types = [];
         // Whether the assembly has the markers' class with "Unset<T>" in it (see RefLocals).
         bool hasMarkers = false;
+        int requestedTypesFound = 0;
         try
         {
             using var probe = new PEFile(assemblyPath);
@@ -320,9 +367,15 @@ public static class Decompiler
                 if (!definition.GetDeclaringType().IsNil) continue; // nested types come with their parent
                 string name = reader.GetString(definition.Name), ns = reader.GetString(definition.Namespace);
                 // (The markers' own class is written too: source that names "__Rewind.Opaque" compiles with it.)
-                if (name == "<Module>") continue;
+                if (name == "<Module>" || name == SourceFloatBoundaries.HelperName && ns.Length == 0) continue;
                 if (name == "__Rewind" && ns.Length == 0)
                     hasMarkers = definition.GetNestedTypes().Any(n => reader.GetString(reader.GetTypeDefinition(n).Name) == "Unset`1");
+                if (options.SourceTypes != null)
+                {
+                    bool requested = options.SourceTypes.Contains(ns.Length == 0 ? name : ns + "." + name);
+                    if (requested) requestedTypesFound++;
+                    else if (name != "__Rewind" || ns.Length != 0) continue;
+                }
                 // (Files are named as the source names the type: with legal names where those are asked for.)
                 string Written(string part)
                 {
@@ -342,8 +395,11 @@ public static class Decompiler
             return;
         }
 
+        if (options.SourceTypes != null && requestedTypesFound != options.SourceTypes.Count)
+            throw new InvalidDataException("one or more requested top-level source types were not found");
+        Directory.CreateDirectory(targetDirectory);
         int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0, storageNamed = 0, hiddenDeclared = 0, hiddenNamed = 0,
-            refLocalsGiven = 0, initializersMoved = 0;
+            refLocalsGiven = 0, initializersMoved = 0, precisionUsed = 0;
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -363,7 +419,7 @@ public static class Decompiler
                 bool fieldKeyword = languageSettings.FieldKeyword;
                 try
                 {
-                    decompiler = NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines);
+                    decompiler = NewDecompiler(assemblyPath, assemblyDirectory, options.Language, options.StateMachines, closures: options.RawClosures);
                 }
                 catch (Exception e)
                 {
@@ -388,7 +444,7 @@ public static class Decompiler
                             {
                                 keptIterators.Clear();
                                 keptIterators.UnionWith(unfit);
-                                selective ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, keptIterators: keptIterators);
+                                selective ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: options.RawClosures, keptIterators: keptIterators);
                                 SyntaxTree chosen = selective.DecompileType(item.Name);
                                 IteratorCheck.RemoveUnusedMachines(chosen);
                                 if (IteratorCheck.Unfit(chosen) is { Count: 0 } && !IteratorCheck.YieldsInAnonymousFunction(chosen))
@@ -402,7 +458,7 @@ public static class Decompiler
                             // (Not settled that way: the whole type with its state machines as classes.)
                             if (!selectiveUsed && (unfit == null || unfit.Count != 0 || inLambda))
                             {
-                                machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true);
+                                machines ??= NewDecompiler(assemblyPath, assemblyDirectory, options.Language, stateMachines: true, iteratorsOnly: true, closures: options.RawClosures);
                                 tree = machines.DecompileType(item.Name);
                                 machinesUsed = true;
                                 Interlocked.Increment(ref iteratorsKept);
@@ -440,6 +496,8 @@ public static class Decompiler
                         text = DecompileMemberwise(decompiler, item.Name, e, sanitizer, format);
                     }
                     if (MarkFailedMembers(ref text)) failed = true;
+                    if (sourceImage.Calls != 0 && text.Contains(SourceFloatBoundaries.HelperName, StringComparison.Ordinal))
+                        Interlocked.Exchange(ref precisionUsed, 1);
                     if (failed) Interlocked.Increment(ref errors);
                     string file = Path.Combine(targetDirectory, item.File);
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -450,6 +508,7 @@ public static class Decompiler
             threads.Add(thread);
         }
         foreach (Thread t in threads) t.Join();
+        if (precisionUsed != 0) File.WriteAllText(Path.Combine(targetDirectory, SourceFloatBoundaries.HelperName + ".cs"), SourceFloatBoundaries.HelperSource);
         if (iteratorsKept != 0)
             log($"note:     {iteratorsKept} types written with their iterators as state machine classes: the C# decompiler's \"yield return\" for them could not advance");
         if (iteratorMethodsKept != 0)

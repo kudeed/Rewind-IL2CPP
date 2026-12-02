@@ -1,0 +1,88 @@
+# Branch integration status
+
+Status: partial integration; compilation and execution remain pending CI.
+
+This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
+
+## Integrated candidate
+
+- Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.
+- Preserve upstream P/Invoke recognition, per-method iterator handling, structured name sanitation and emitted marker types. Do not restore `SourceCleanup` or the old marker-helper replacement.
+- Preserve generic value-type flags from PAP commit `5df6b41`.
+- Preserve declared generic fixed-buffer extent only when field storage is independent of type arguments (PAP LayoutCalculator change).
+- Keep the nullable fixes and escaped-type syntax-node fix on main.
+
+## Outstanding
+
+- Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
+- Remaining PAP recovery: ABI, metadata, native control flow and output changes still need review and integration.
+- Archive/checkpoint-only variants: compare to their later replacements; do not restore obsolete source rewriting or environment-specific state.
+
+## Validation
+
+- Completed: patch whitespace checks, conflict marker scan, project-reference file existence checks and workflow YAML structure checks.
+- Not run locally: .NET compilation or regression suites, per user instruction.
+- Added `recovery-checks.yml` for CLI compilation with warnings as errors and DoubleBitCastSmoke, Arm64CompareExchangeShapeSmoke, VirtualDelegateDupSmoke. This is an initial regression subset, not full corpus coverage.
+
+## Remote branch inventory
+
+| Branch | Status |
+| --- | --- |
+| `origin/archive/mj0-pretransition-worktree-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/checkpoint/20261130-historical-generic-source` | Outstanding; selected PAP fixes noted above |
+| `origin/experiment/batch-double-bitcast-v155` | Included through first candidate; pending CI |
+| `origin/experiment/batch-guarded-receiver-v165` | Included through first candidate; pending CI |
+| `origin/experiment/batch-inline-receiver-v162` | Included through first candidate; pending CI |
+| `origin/experiment/batch-list-append-v147` | Included through first candidate; pending CI |
+| `origin/experiment/batch-list-append-v151` | Included through first candidate; pending CI |
+| `origin/experiment/batch-list-branches-v159` | Included through first candidate; pending CI |
+| `origin/experiment/batch-list-clear-v158` | Included through first candidate; pending CI |
+| `origin/experiment/batch-list-schedule-v157` | Included through first candidate; pending CI |
+| `origin/experiment/batch-packed-float-v154` | Included through first candidate; pending CI |
+| `origin/experiment/batch-proven-receiver-v160` | Included through first candidate; pending CI |
+| `origin/experiment/batch-virtual-delegate-v161` | Included through first candidate; pending CI |
+| `origin/experiment/batch-wider-getter-v156` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch01` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch02` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch03` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch04` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch05` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch06` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch07` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch08` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch09` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch10` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch11` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch12` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch13` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch14` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch15` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch16-v10` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch17-v10` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch18-v10` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch19-v10` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch19-v10-c1` | Included through first candidate; pending CI |
+| `origin/experiment/bus-fever-batch20-v10-c1` | Included through first candidate; pending CI |
+| `origin/experiment/cars-recovery-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/experiment/cars-recovery-20261130` | Outstanding; selected PAP fixes noted above |
+| `origin/experiment/diagnostics-warning-v153` | Included through first candidate; pending CI |
+| `origin/experiment/first5-tested-snapshot-v141` | Included through first candidate; pending CI |
+| `origin/experiment/list-array-schedule-v171` | Included through first candidate; pending CI |
+| `origin/experiment/mj0-bus-seed-20261128` | Included through first candidate; pending CI |
+| `origin/experiment/native-guards-selected-fields-v170` | Included through first candidate; pending CI |
+| `origin/experiment/nested-list-owner-v172` | Included through first candidate; pending CI |
+| `origin/experiment/recovery-evidence-v07` | Included through first candidate; pending CI |
+| `origin/fix/pap-v10-batch-recovery-20261129` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v8-batch-recovery-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-arm64-numeric-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-arm64-simd-memory-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-branch-veneers-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-cleanup-and-call-receivers-20261129` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-closure-receivers-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-derived-virtual-dispatch-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-exception-factories-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-r24-conservative-recovery-20261129` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-r26-batch-recovery-20261129` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-sincos-output-effects-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/pap-v9-typed-wide-stores-20261128` | Outstanding; selected PAP fixes noted above |
+| `origin/fix/v11-rgctx-polarity-20261201` | Outstanding; selected PAP fixes noted above |

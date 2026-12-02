@@ -1,0 +1,14 @@
+{
+  "native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "methods": [
+    {
+      "assembly": "Assembly-CSharp",
+      "token": "0x06000875",
+      "signature": "void BusJam.VehicleCombination::set_RenderWhole(UnityEngine.MeshRenderer)",
+      "start": 36205424,
+      "end": 36205440,
+      "sha256": "1fa956952c73d499104ecc88e34a7f287a051360d76e0c352aba189721a7d972",
+      "bytes": "08a00491019400f9e00308aadf98f217"
+    }
+  ]
+}

@@ -36,6 +36,7 @@ internal static partial class ConstructorFolding
                 string problem = $"the constructor of {allocation.Target.ShortName} was inlined and could not be folded back";
                 string note = $"the constructor of {allocation.Target.ShortName} was inlined here; the object is allocated raw and its statements follow";
                 if (TryFold(block, i, target, allocation.Target, program, pipeline) || TryFoldChain(method, block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldScheduledReads(method, block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldAround(block, i, target, allocation.Target, program, pipeline))
                 {
                     if (again)
@@ -149,7 +150,7 @@ internal static partial class ConstructorFolding
                     !RunsConstructorOn(method, created))
                     continue;
                 string invalid = $"the constructor of {allocation.Target.ShortName} was not put back: a constructor runs on the object allocated raw";
-                if (method.Problems.Count < 64) method.Problems.Add(invalid);
+                method.Problems.Add(invalid);
                 method.SiteProblems.Add(invalid);
                 block.Statements.Insert(i, new HEval(new HOpaque("raw_constructor") { Problem = invalid, Remark = true }) { Address = block.Statements[i].Address });
             }
@@ -265,6 +266,53 @@ internal static partial class ConstructorFolding
             a = b;
         }
         return unifier;
+    }
+
+    /// <summary>Recover a constructor with a caller-this field read scheduled
+    /// between its base call and its final plain stores to the fresh object.
+    /// The read is moved only across those stores, not across a call.
+    /// </summary>
+    private static bool TryFoldScheduledReads(HMethod method, HBlock block, int at, HLocal target, TypeSig type, ProgramAnalysis program, MethodPipeline pipeline)
+    {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_SCHEDULED_CTOR_READS") != null ||
+            method.Method.IsStatic || method.Method.DeclaringType.IsValueType ||
+            type is not TypeDefSig { Definition: { IsValueType: false } definition } ||
+            definition.GenericParameters.Length != 0) return false;
+        var site = block.Statements;
+        var created = target.Variable;
+        foreach (MethodDef ctor in definition.Methods)
+        {
+            if (ctor.Name != ".ctor" || ctor.IsStatic || pipeline.ConstructorBody(ctor, []) is not { } body)
+                continue;
+            var template = body.Blocks[0].Statements;
+            if (!ScheduledConstructorReads.TryGather(method.Method, site, at, created, template.Count - 1,
+                    out List<int> picked) &&
+                !(program.Model.FindType("System.Object") is { } objectType &&
+                  ScheduledConstructorReads.TryGatherGetters(method.Method, site, at, created, template.Count - 1,
+                      objectType, pipeline.CoreBody, out picked))) continue;
+            var gathered = picked.Select(i => site[i]).ToList();
+            var unifier = new Unifier(created, ctor.Parameters.Length) { Constructor = ctor, Quiet = c => QuietConstructor(c, pipeline) };
+            bool match = true;
+            for (int k = 0; k < picked.Count && match; k++)
+                match = unifier.Statement(template[k], gathered[k], k);
+            if (!match || !unifier.ArgumentsAreValid(gathered, 0, picked.Count)) continue;
+            // A matched argument must not be supplied by any moved read.
+            var delayed = Enumerable.Range(picked[0], picked[^1] - picked[0] + 1)
+                .Where(i => !picked.Contains(i)).Select(i => ((HLocal)((HAssign)site[i]).Target).Variable).ToArray();
+            if (unifier.Arguments.Any(arg => arg != null && delayed.Any(v => Mentions(arg, v)))) continue;
+            if (unifier.Arguments.Any(arg => arg == null)) continue; // require all arguments
+            var creation = new HAssign(target, new HNewObject
+            {
+                Constructor = ctor, Type = type, Arguments = unifier.Arguments.Select(a => a!).ToArray()
+            }) { Address = site[at].Address };
+            int first = picked[0];
+            for (int k = picked.Count - 1; k >= 0; k--) site.RemoveAt(picked[k]);
+            site.Insert(first, creation);
+            site.RemoveAt(at);
+            method.Notes.Add($"constructor scheduled reads: {ctor.FullName}, {delayed.Length} independent caller read(s)");
+            return true;
+        }
+        return false;
     }
 
     private static readonly bool NoAround = Environment.GetEnvironmentVariable("REWIND_NO_CONSTRUCTOR_INTERLEAVING") != null;
@@ -395,6 +443,7 @@ internal static partial class ConstructorFolding
             }
         }
         if (preds.Count < 2) return false;
+        if (TryFoldDirectConstructorJoin(method, join, preds)) return true;
 
         int most = Math.Min(8, join.Statements.Count - 1);
         for (int n = 1; n <= most; n++)
@@ -558,6 +607,7 @@ internal static partial class ConstructorFolding
                 {
                     Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments, This = self,
                     Arguments = arguments, Virtual = call.Virtual, Constrained = call.Constrained, Type = call.Type,
+                    ReceiverIndependentTarget = call.ReceiverIndependentTarget,
                 };
                 copy.Alternatives.AddRange(call.Alternatives);
                 return copy;
@@ -1077,7 +1127,7 @@ internal static partial class ConstructorFolding
                            (ReferenceEquals(call.Method, sc4.Method) ||
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
-                           call.Virtual == sc4.Virtual &&
+                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) &&
                            SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n:
                     return site is HNewObject sn && ReferenceEquals(n.Constructor, sn.Constructor) && All(n.Arguments, sn.Arguments);

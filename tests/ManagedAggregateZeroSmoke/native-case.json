@@ -1,0 +1,51 @@
+{
+  "native": {
+    "identity": "Assembly-CSharp:0x060010BE",
+    "method": "BusJam.MainLoop.States.MainLoopStateGame.ReleaseLevelConfig",
+    "start": 34325616,
+    "end": 34325712,
+    "length": 96,
+    "sha256": "95f60547c8279659ca5ec2bf2e6a45718b6204aa83ff1023928335682254efc8",
+    "bytes": "fe57bea9f44f01a995760190345e01b0a8a6553994c645f9f30300aac8000037205e01b000c445f9afc4f99728008052a8a61539810240f96002019195ec4a947f2200f97f8e03f87f0a00f9e00313aaf44f41a9e1031faafe57c2a88bc4f917"
+  },
+  "struct_metadata": {
+    "input": {
+      "path": "/data/projects/bus-fever/rewind-batch-06/export/assemblies/SolitarySpark.AssetBundle.dll",
+      "sha256": "8988ee9c82a463452c62714b330430d517879afd911360aaff86b22c6c4fa693",
+      "size": 383488
+    },
+    "method_bodies_read": 0,
+    "native_models": 0,
+    "new_dependencies_installed": false,
+    "types": [
+      {
+        "token": "0x200007e",
+        "namespace": "SolitarySpark.AssetBundle",
+        "name": "BundleAssetHandle`1",
+        "flags": 1048841,
+        "base": "System.ValueType",
+        "fields": [
+          {
+            "token": "0x400026a",
+            "name": "m_Asset",
+            "flags": 33,
+            "signature_hex": "061300",
+            "type": "!0",
+            "signature_complete": true
+          },
+          {
+            "token": "0x400026b",
+            "name": "m_Lease",
+            "flags": 33,
+            "signature_hex": "06128220",
+            "type": "class SolitarySpark.AssetBundle.BundleReleaseLease",
+            "signature_complete": true
+          }
+        ],
+        "managed_field_layout": []
+      }
+    ],
+    "interpretation": "Only existing exported metadata inspected. Managed FieldLayout is not asserted to equal native offsets. Native outer offset56 reference plus offset64 16-byte closed generic value is independently bound by complete 10BE native bytes and prior typed IL."
+  },
+  "contract": "Native outer offsets 56/64 and complete 24-byte zero range anchor the modeled layout. Managed FieldLayout is absent and is not native offset evidence. Closed BundleAssetHandle<LevelConfig> substitutes m_Asset:T with reference LevelConfig; m_Lease is reference BundleReleaseLease. Only the independent string field at 56 may witness WB."
+}

@@ -120,6 +120,16 @@ public sealed class CallInfo
     public bool NoReturn;
     /// <summary>Names the inputs: which register or outgoing stack slot each captured value came from.</summary>
     public List<ArgSlot> Slots = [];
+
+    /// <summary>
+    /// A64 unknown-call argument discovery adds these loads to capture possible outgoing
+    /// stack values. They are not native load instructions. Keep exact load identity and follow
+    /// only formal Phi replacements: the lifter's trivial-phi map and Normalizer's proved Phi
+    /// mappings, at their rewrite boundaries while the recorded input still matches.
+    /// Other address rewrites and copied values must not inherit this provenance.
+    /// A known signature's actual stack arguments never get this annotation.
+    /// </summary>
+    internal Dictionary<Node, (int Slot, Node Address)>? SpeculativeStackInputs;
 }
 
 /// <summary>Where a captured call argument lived: an integer register, a float register lane, or a stack slot.</summary>

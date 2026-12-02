@@ -103,6 +103,14 @@ public enum HelperKind
     /// calls. Later versions read it out of the method's record in place (virtualMethodPointer).
     /// </summary>
     MethodVirtualCallPointer,
+    /// <summary>Complete rank-two eight-byte element getter; caller must prove reference element and canonical indices.</summary>
+    RectangularArrayGetAt,
+    /// <summary>Native IsInst with COM fallback; only a proved closed managed class target may be lowered.</summary>
+    ManagedClassIsInst,
+    /// <summary>Effectful interface dispatch-entry lookup; a caller proof is required before any managed replacement.</summary>
+    InterfaceInvokeDataEntry,
+    /// <summary>Explicit runtime static-constructor execution; retained at the call with a strict caller proof.</summary>
+    RuntimeClassConstructor,
 }
 
 public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, bool ReturnsValue, string Name)
@@ -116,6 +124,24 @@ public sealed record HelperInfo(HelperKind Kind, int IntArgs, bool NoReturn, boo
     /// ("Invoke(&amp;result, slot, interfaceClass, obj, args...)").
     /// </summary>
     public bool BufferFirst { get; init; }
+    /// <summary>A proved ARM64 store shape; recovery requires an exact fresh object[] and 32-bit index.</summary>
+    public bool ArrayAccessFreshObjectStore { get; init; }
+    /// <summary>The complete array allocation wrapper writes w1 before forwarding: length is uint32, zero-extended.</summary>
+    public bool ArrayLengthUInt32 { get; init; }
+    /// <summary>Newly proved native array helpers lower only when their effective length is within managed Int32 bounds.</summary>
+    public bool ArrayLengthNeedsRangeProof { get; init; }
+    /// <summary>One-argument native mark-only helper; keep opaque until a typed managed store witnesses it.</summary>
+    public bool ManagedStoreBarrierOnly { get; init; }
+    /// <summary>Complete reference CAS plus mark-only barrier; retain unknown physical result lanes until typed caller proof.</summary>
+    public bool ReferenceAtomicCallerProof { get; init; }
+    /// <summary>Complete null-message exception factory; preserve native result lanes until a typed caller proof.</summary>
+    public bool ArrayMismatchFactoryCallerProof { get; init; }
+    /// <summary>API-anchored field metadata/address/store contract; unknown lanes remain until typed caller proof.</summary>
+    public bool MetadataFieldCallerProof { get; init; }
+    /// <summary>Exact native scalar store size, or zero for the address-only helper.</summary>
+    public int MetadataFieldStoreWidth { get; init; }
+    /// <summary>Physical writes proved with the complete ARM64 body, never inferred from a helper name.</summary>
+    public Rewind.Analysis.Arm64.A64CallClobbers? Arm64Clobbers { get; init; }
 }
 
 /// <summary>Maps function addresses to the runtime helpers they implement.</summary>
@@ -226,7 +252,8 @@ public sealed class RuntimeHelpers
         ["tan"] = (1, true, "Tan"), ["tanf"] = (1, false, "Tan"), ["asin"] = (1, true, "Asin"), ["asinf"] = (1, false, "Asin"),
         ["acos"] = (1, true, "Acos"), ["acosf"] = (1, false, "Acos"), ["atan"] = (1, true, "Atan"), ["atanf"] = (1, false, "Atan"),
         ["atan2"] = (2, true, "Atan2"), ["atan2f"] = (2, false, "Atan2"), ["pow"] = (2, true, "Pow"), ["powf"] = (2, false, "Pow"),
-        ["exp"] = (1, true, "Exp"), ["expf"] = (1, false, "Exp"), ["log"] = (1, true, "Log"), ["logf"] = (1, false, "Log"),
+        ["exp"] = (1, true, "Exp"), ["expf"] = (1, false, "Exp"),
+        ["exp2"] = (1, true, "Exp2"), ["exp2f"] = (1, false, "Exp2"), ["log"] = (1, true, "Log"), ["logf"] = (1, false, "Log"),
         ["log10"] = (1, true, "Log10"), ["log10f"] = (1, false, "Log10"), ["fmod"] = (2, true, "fmod"), ["fmodf"] = (2, false, "fmod"),
         ["floor"] = (1, true, "Floor"), ["floorf"] = (1, false, "Floor"), ["ceil"] = (1, true, "Ceiling"), ["ceilf"] = (1, false, "Ceiling"),
         ["sinh"] = (1, true, "Sinh"), ["cosh"] = (1, true, "Cosh"), ["tanh"] = (1, true, "Tanh"), ["fabs"] = (1, true, "Abs"),

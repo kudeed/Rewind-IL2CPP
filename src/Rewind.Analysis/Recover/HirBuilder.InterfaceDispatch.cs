@@ -1,0 +1,277 @@
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Model;
+using Rewind.Runtime;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    /// <summary>
+    /// Recover only the invocation after a complete retained exact-interface search. The search,
+    /// its miss call, native observation and any remaining gaps stay at their original positions.
+    /// No contract of the miss helper's variance/RCW/failure descendants is inferred here.
+    /// </summary>
+    private bool TryEmitRetainedInterfaceDispatch(Node call, bool tail)
+    {
+        if (tail || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
+            !_cfg.Dominates(search.Start, call.Block!) ||
+            Peek(search.Interface) is not SKlass { Type: TypeDefSig interfaceType } ||
+            interfaceType.Definition is not { IsInterface: true, IsGenericDefinition: false } iface) return false;
+
+        // A declared interface proves a dynamic interface contract; it does not identify
+        // a concrete receiver or permit weakening the original sealed-class proof.
+        bool declaredReceiver = TryBindDeclaredInterfaceInvocation(call, search, interfaceType,
+            out MethodDef method, out MethodAbi abi);
+        if (!declaredReceiver)
+        {
+            if (_m.FindType("System.Object") is not { } objectRoot ||
+                ExactInterfaceReceiver(search.Receiver) is not TypeDefSig receiverType ||
+                !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return false;
+            TypeDef concrete = receiverType.Definition;
+            if (concrete.IsAbstract) return false;
+            MethodDef[] slots = iface.Methods.Where(m => m.HasSlot && m.Slot == search.Slot).ToArray();
+            var offsets = concrete.InterfaceOffsets.Where(o => SameDispatchType(o.Interface, interfaceType)).ToArray();
+            if (slots.Length != 1 || offsets.Length != 1 || offsets[0].Offset < 0 ||
+                (long)offsets[0].Offset + search.Slot >= concrete.VTable.Length) return false;
+            method = slots[0];
+            var (implementation, instantiation) = _m.DecodeVTableEntry(concrete.VTable[offsets[0].Offset + search.Slot]);
+            if (method.IsStatic || !method.IsVirtual || method.IsGenericDefinition || method.IsConstructor ||
+                implementation == null || instantiation != null || implementation.IsStatic || !implementation.IsVirtual || implementation.IsAbstract ||
+                implementation.IsGenericDefinition || implementation.DeclaringType.IsGenericDefinition ||
+                implementation.DeclaringType.IsValueType || implementation.AdjustorThunk != 0 ||
+                !SameDispatchSignature(method, implementation)) return false;
+            abi = _p.Abi.For(method, [], []);
+            MethodAbi implemented = _p.Abi.For(implementation, [], []);
+            if (!SameDispatchAbi(abi, implemented)) return false;
+        }
+        if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
+            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair) ||
+            abi.This is not { Position: 0, Pass: PassKind.Integer, Count: 1 } ||
+            abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return false;
+        AbiParam descriptor = abi.Params.Single(p => p.Role == ParamRole.MethodInfo);
+        if (descriptor.Pass != PassKind.Integer || descriptor.Count != 1 || descriptor.Position is < 1 or > 7 ||
+            RetainedInterfaceSearchProof.Argument(call, descriptor.Position) is not { } info ||
+            !RetainedInterfaceSearchProof.MethodInfo(info, search.Entry) ||
+            !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
+            !_position.TryGetValue(call, out int callAt) || infoAt >= callAt ||
+            !DispatchReturnLanes(call, abi.Return) || !DispatchReturnLayout(call, abi) ||
+            call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
+                !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
+                !UntakenSpeculativeStackInput(call, n, abi))) return false;
+
+        var consumed = new HashSet<Node> { call.In[0], search.Receiver, info };
+        foreach (AbiParam parameter in abi.Params)
+        {
+            if (parameter.Role != ParamRole.Argument) continue;
+            if (parameter.Pass != PassKind.Integer || parameter.Count != 1 || parameter.Position is < 1 or > 7 ||
+                parameter.Type == null ||
+                RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { } argument ||
+                !DispatchArgument(argument, parameter.Type)) return false;
+            consumed.Add(argument);
+        }
+        // Unknown CallInfo retains a physical register snapshot. Extra integer/FP registers are
+        // not additional ABI arguments. Accept them only when dropping their value use cannot
+        // drop a deferred producer; an already materialized producer remains in the original IR.
+        foreach (Node snapshot in call.In)
+            if (!consumed.Contains(snapshot) && !RetainedSnapshot(snapshot, []) &&
+                !UntakenSpeculativeStackInput(call, snapshot, abi)) return false;
+
+        // Binding the invocation must not erase the original pointer/descriptor reads. Both
+        // remain in native order; the proved join prefix contains no other native effect or read.
+        // Already materialized values are merely read again as locals, never reevaluated.
+        foreach (Node read in new[] { search.FunctionPointer, info }.OrderBy(n => _position[n]))
+            Emit(new HEval(Value(read)), read.Addr);
+
+        int problemsBeforeInvocation = _h.Problems.Count;
+        BuildCall(call, method, [], [], isVirtual: true, tail: false, alternatives: null,
+            skipFirst: false, receiverOverride: search.Receiver);
+        if (_h.Problems.Count == problemsBeforeInvocation)
+        {
+            RecordTypedInterfaceFloatingSnapshot(call, method, abi);
+            RecordTypedInterfaceStackSnapshot(call, method, abi);
+        }
+        _h.Notes.Add($"typed interface invocation at 0x{call.Addr:X}: {iface.FullName} slot {search.Slot}; " +
+            (declaredReceiver ? "declared interface receiver; " : "") + "exact search and miss effect retained");
+        return true;
+    }
+
+    private TypeSig? ExactInterfaceReceiver(Node receiver)
+    {
+        if (Peek(receiver) is SNewObject { Constructed: true, Type: TypeDefSig fresh } &&
+            !fresh.Definition.IsGenericDefinition) return fresh;
+        if (Peek(receiver) is not SVal { Expr: { } expression }) return null;
+        TypeSig? declared = DispatchOperandType(expression);
+        return declared is TypeDefSig { Definition: { IsSealed: true, IsGenericDefinition: false } } &&
+            expression.Type != null && SameDispatchType(declared, expression.Type) ? declared : null;
+    }
+
+    private TypeSig? DispatchOperandType(HExpr expression) => expression switch
+    {
+        HLocal local => local.Variable.Type,
+        HArg { Index: -1 } => _method.IsStatic ? null : _method.DeclaringType.Sig,
+        HArg arg => arg.Index >= 0 && arg.Index < _method.Parameters.Length ? _method.Parameters[arg.Index].Type : null,
+        HField field when field.DeclaringType is not GenericInstSig => field.Field.Type,
+        HCall c when c.DeclaringType is not GenericInstSig && c.MethodArguments.Length == 0 => c.Method.ReturnType,
+        HConst => expression.Type,
+        _ => null,
+    };
+
+    private bool DispatchArgument(Node argument, TypeSig expected)
+    {
+        if (expected is not PrimitiveSig && !ManagedClassIsInstProof.ClosedReference(expected)) return false;
+        if (expected is PrimitiveSig p && p.Element is not (Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
+            Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+            Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+            Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.Object or Il2CppTypeEnum.String)) return false;
+        if (NarrowIntegerDispatchArgument(argument, expected)) return true;
+        if (Peek(argument) is not SVal { Expr: HArg or HLocal or HConst } value ||
+            DispatchOperandType(value.Expr) is not { } actual || value.Expr.Type == null ||
+            !SameDispatchType(actual, value.Expr.Type)) return false;
+        if (IsReference(expected))
+            return value.Expr is HConst { Value: null } ||
+                ManagedClassIsInstProof.ClosedReference(actual) && IsAssignable(actual, expected);
+        return SameDispatchType(actual, expected);
+    }
+
+    private bool DispatchReturnLanes(Node call, ReturnKind kind)
+    {
+        Node[] used = _uses.TryGetValue(call, out List<Node>? users)
+            ? users.Where(n => n.Op == Op.Proj && IsUsed(n)).Distinct().ToArray() : [];
+        if (used.Select(n => n.Imm).Distinct().Count() != used.Length) return false;
+        // FinishCall/FinishRegisterStruct bind only the contiguous projection window.
+        // A used lane elsewhere in valid SSA must not be accepted and then become SJunk.
+        Dictionary<int, Node> captured = Projections(call);
+        foreach (Node projection in used)
+        {
+            long lane = projection.Imm;
+            if (kind == ReturnKind.Void ||
+                kind == ReturnKind.Integer && lane != CallResult.IntReturn ||
+                kind == ReturnKind.StructInRegisterPair && lane is not (CallResult.IntReturn or CallResult.IntReturn2)) return false;
+            if (projection.Type != VT.I64 ||
+                !captured.TryGetValue((int)lane, out Node? bound) || !ReferenceEquals(bound, projection)) return false;
+        }
+        return true;
+    }
+
+    private bool DispatchReturnLayout(Node call, MethodAbi abi)
+    {
+        if (abi.Return != ReturnKind.StructInRegisterPair) return true;
+        if (abi.ReturnSize != 16 || abi.ReturnType is not TypeDefSig { Definition.IsGenericDefinition: false } ||
+            _p.Layouts.SizeOf(abi.ReturnType) is not { Size: 16, Known: true }) return false;
+        var probe = new HLocal(new HVar { Type = abi.ReturnType }) { Type = abi.ReturnType };
+        int dataSize = 0;
+        bool padded = false;
+        for (int word = 0; word < 2; word++)
+        {
+            List<Part>? leaves = StructLeaves(probe, abi.ReturnType, word * 8, 8);
+            if (leaves == null) return false;
+            int end = 0;
+            foreach (Part part in leaves.OrderBy(p => p.Offset))
+            {
+                if (part.Offset != end || part.Size <= 0 || part.Offset + part.Size > 8) return false;
+                end += part.Size;
+            }
+            // Only a tail of the second word may be padding. Interior holes, overlapping
+            // fields and fields crossing a word remain outside this proof.
+            if (end != 8 && word == 0) return false;
+            padded |= end != 8;
+            dataSize += end;
+        }
+        if (!padded) return true;
+
+        // Missing bytes are padding only when all recorded instance fields are known.
+        // Keep this extension flat: no omitted/open nested layout can masquerade as padding.
+        TypeLayout layout = _p.Layouts.Of(abi.ReturnType);
+        if (abi.ReturnType.Definition is not { IsValueType: true, IsEnum: false } ||
+            !layout.Known || layout.Size != 16 || layout.Align != 8 || layout.DataSize != dataSize ||
+            dataSize is <= 8 or >= 16 || layout.Fields.Any(f => f.Size <= 0 || IsStructType(f.Type) ||
+                _p.Layouts.SizeOf(f.Type) is not { Known: true } known || known.Size != f.Size))
+            return false;
+
+        // A raw physical word may observe padding; a managed return of the identical
+        // aggregate observes its fields. Prove every use before permitting FinishRegisterStruct
+        // to represent the result as fields. No arithmetic/store/call use may see synthesized
+        // padding, even when another use also returns the correct aggregate.
+        return DispatchPaddedReturnUses(call, abi);
+    }
+
+    private bool DispatchPaddedReturnUses(Node call, MethodAbi abi)
+    {
+        if (!_abi.Known || _abi.UsesFullySharedRuntime || _abi.UsesFullySharedReturnBuffer ||
+            _abi.Return != ReturnKind.StructInRegisterPair || _abi.ReturnSize != abi.ReturnSize ||
+            !SameDispatchType(_abi.ReturnType, abi.ReturnType)) return false;
+        Dictionary<int, Node> projections = Projections(call);
+        for (int word = 0; word < 2; word++)
+        {
+            int lane = word == 0 ? CallResult.IntReturn : CallResult.IntReturn2;
+            if (!projections.TryGetValue(lane, out Node? projection) ||
+                !OnlyTypedReturn(projection, word, [], [])) return false;
+        }
+        return true;
+
+        bool OnlyTypedReturn(Node value, int word, HashSet<Node> active, HashSet<Node> proved)
+        {
+            if (proved.Contains(value)) return true;
+            if (value.Dead || value.Type != VT.I64 || active.Count >= 64 || !active.Add(value)) return false;
+            try
+            {
+                if (!_uses.TryGetValue(value, out List<Node>? users) || users.Count == 0) return false;
+                foreach (Node user in users.Distinct())
+                {
+                    if (user.Dead) continue;
+                    if (user.Op == Op.Return)
+                    {
+                        if (user.In.Length != 2 || !ReferenceEquals(user.In[word], value) ||
+                            ReferenceEquals(user.In[1 - word], value)) return false;
+                        continue;
+                    }
+                    if (user is not { Op: Op.Phi, Type: VT.I64, Block: { } block } ||
+                        !block.Phis.Contains(user) || user.In.Length != block.Preds.Count ||
+                        block.Preds.Count == 0 || block.Preds.Distinct().Count() != block.Preds.Count ||
+                        !OnlyTypedReturn(user, word, active, proved)) return false;
+                }
+                proved.Add(value);
+                return true;
+            }
+            finally { active.Remove(value); }
+        }
+    }
+
+    private bool RetainedSnapshot(Node node, HashSet<Node> active)
+    {
+        if (!active.Add(node)) return false;
+        try
+        {
+            if (_sem.TryGetValue(node, out Sem? meaning) &&
+                meaning is SVal { Expr: HLocal or HArg or HConst } or SJunk or SKlass or SMethod or SType or SFrame)
+                return true;
+            if (node.Op is Op.Const or Op.Param or Op.Undef or Op.SlotValue) return true;
+            // A projection with no emitted local may still hold an inline HCall. Reject it rather
+            // than invent an evaluation at this later dispatch position or silently lose it.
+            return (node.Op is (Op.Add or Op.Sub or Op.Mul or Op.Shl or Op.And or Op.Or or Op.Xor or
+                Op.ZExt or Op.SExt or Op.Trunc) || RetainedInterfaceSearchProof.PackedSnapshotValue(node)) &&
+                node.In.All(n => RetainedSnapshot(n, active));
+        }
+        finally { active.Remove(node); }
+    }
+
+    private static bool SameDispatchSignature(MethodDef a, MethodDef b) =>
+        SameDispatchType(a.ReturnType, b.ReturnType) && a.Parameters.Length == b.Parameters.Length &&
+        a.Parameters.Zip(b.Parameters).All(p => SameDispatchType(p.First.Type, p.Second.Type));
+
+    private static bool SameDispatchType(TypeSig a, TypeSig b) =>
+        ReferenceEquals(a, b) || a.Key.Length != 0 && a.Key == b.Key;
+
+    private static bool SameDispatchAbi(MethodAbi a, MethodAbi b) =>
+        a.Known && b.Known && !a.UsesFullySharedRuntime && !b.UsesFullySharedRuntime &&
+        !a.UsesFullySharedReturnBuffer && !b.UsesFullySharedReturnBuffer &&
+        a.Return == b.Return && a.ReturnSize == b.ReturnSize && a.ReturnCount == b.ReturnCount &&
+        a.ReturnIsDouble == b.ReturnIsDouble && a.Params.Count == b.Params.Count &&
+        a.Params.Zip(b.Params).All(p => p.First.Role == p.Second.Role &&
+            p.First.ArgumentIndex == p.Second.ArgumentIndex && p.First.Pass == p.Second.Pass &&
+            p.First.Position == p.Second.Position && p.First.Count == p.Second.Count &&
+            p.First.Size == p.Second.Size && p.First.IsDouble == p.Second.IsDouble);
+}

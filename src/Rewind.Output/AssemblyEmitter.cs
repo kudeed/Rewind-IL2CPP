@@ -85,6 +85,19 @@ public sealed class AssemblyEmitter
         CreateAssemblies();
         CreateTypeShells();
         MarkPrimitives();
+        // Cecil determines a definition's value-type kind from its base.
+        // A generic base/interface/constraint can import a value type from
+        // a later assembly before that definition's hierarchy is assigned.
+        // Seed value-type bases before any such signature is imported;
+        // otherwise Cecil caches a CLASS TypeRef instead of VALUETYPE.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_EARLY_VALUE_TYPE_BASES") == null)
+        {
+            foreach (TypeDef type in _model.Types.Where(t => t.IsValueType && t.BaseType != null))
+            {
+                TypeDefinition definition = _types[type];
+                definition.BaseType = Import(definition.Module, type.BaseType!);
+            }
+        }
         foreach (TypeDef type in _model.Types) DefineHierarchy(type);
         foreach (TypeDef type in _model.Types) DefineMembers(type);
         foreach (TypeDef type in _model.Types) DefineOverrides(type);
@@ -261,7 +274,12 @@ public sealed class AssemblyEmitter
                 return Import(module, d.Definition);
             case GenericInstSig g:
             {
-                var instance = new GenericInstanceType(Import(module, g.Definition));
+                // Hierarchy signatures may reference a definition before its Cecil base type is assigned.
+                // Preserve the original model's class/value discriminator on the closed TypeSpec.
+                var instance = new GenericInstanceType(Import(module, g.Definition))
+                {
+                    IsValueType = g.IsValueType
+                };
                 foreach (TypeSig a in g.Arguments) instance.GenericArguments.Add(Import(module, a));
                 return instance;
             }
@@ -614,7 +632,23 @@ public sealed class AssemblyEmitter
     /// <summary>References a method, on an instantiated generic declaring type when one is given.</summary>
     public MethodReference ImportMethod(ModuleDefinition module, MethodDef method, TypeSig? declaringType = null)
     {
-        MethodDefinition definition = _methods[method];
+        if (!_methods.TryGetValue(method, out MethodDefinition? definition))
+        {
+            if (declaringType == null && Rewind.Analysis.Runtime.FrameworkClassConstructor.IsReferenceOnly(_model, method))
+            {
+                // IL2CPP can strip this unused managed declaration while native
+                // callers still request a cctor. Reference the real target
+                // framework API; never synthesize a body or original method token.
+                var external = new MethodReference(method.Name, Import(module, method.ReturnType),
+                    Import(module, method.DeclaringType.Sig))
+                {
+                    HasThis = false, ExplicitThis = false, CallingConvention = MethodCallingConvention.Default,
+                };
+                external.Parameters.Add(new ParameterDefinition(Import(module, method.Parameters[0].Type)));
+                return external;
+            }
+            throw new KeyNotFoundException($"Method has no emitted definition: {method.FullName}");
+        }
         if (declaringType is not GenericInstSig)
             return definition.Module == module ? definition : module.ImportReference(definition);
 

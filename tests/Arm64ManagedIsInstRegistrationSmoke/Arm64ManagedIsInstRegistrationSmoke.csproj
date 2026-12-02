@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Arm64ManagedIsInstRegistrationSmoke</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj"/></ItemGroup>
+  <ItemGroup>
+    <None Include="../Arm64ManagedIsInstSmoke/native-bodies.json" Link="native-bodies.json" CopyToOutputDirectory="PreserveNewest"/>
+    <None Update="anchor-data.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

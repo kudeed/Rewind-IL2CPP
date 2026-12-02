@@ -299,6 +299,8 @@ public sealed partial class HirBuilder
 
     private Sem BinarySem(Node n)
     {
+        if (RuntimeBufferAllocation(n) is { } buffer) return buffer;
+        if (RuntimeAllocationExtent(n) is { } extent) return extent;
         HBinaryOp op = n.Op switch
         {
             Op.Add => HBinaryOp.Add,
@@ -368,6 +370,14 @@ public sealed partial class HirBuilder
             return new SVal(field);
         }
 
+        // AArch64 passes small Nullable<float> values in integer registers.
+        // For a complete low-byte test, recover the public HasValue accessor
+        // only when its closed native body proves that exact field read.
+        if (n.Op == Op.And && n.Type == VT.I64 && n.In[1].IsConstValue(255) &&
+            Eval(n.In[0]) is SVal { Expr: { } optional } &&
+            NullableFlagValue(optional) is { } flag)
+            return new SVal(new HConv(HConvKind.U8, flag) { Type = _ulong });
+
         bool isShift = n.Op is Op.Shl or Op.ShrU or Op.ShrS;
         HExpr left = IntValue(n.In[0]), right = isShift ? ShiftCount(n.In[1], n.Type.Bits()) : IntValue(n.In[1]);
         // A shift takes its width from the value shifted: a 64-bit shift of what the program holds as a 32-bit
@@ -426,6 +436,39 @@ public sealed partial class HirBuilder
             if (left is HConst { Value: int or long } nothing && Convert.ToInt64(nothing.Value) == 0 && op is HBinaryOp.Or or HBinaryOp.Xor or HBinaryOp.Add && right is not HConst) return new SVal(right);
         }
         return new SVal(new HBinary(op, left, right) { Type = type });
+    }
+
+    private HCall? NullableFlagValue(HExpr value)
+    {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_NULLABLE_FLAG_VALUE")!=null ||
+            _m.Image.Arch!=Rewind.Binary.CpuArch.Arm64 ||
+            value.Type is not GenericInstSig g ||
+            g.Definition.Assembly.Name!="mscorlib" ||
+            g.Definition.ReflectionName!="System.Nullable`1" ||
+            g.Arguments is not [PrimitiveSig {Element:Il2CppTypeEnum.R4}] ||
+            _p.Layouts.Of(g) is not {Known:true,Size:8} layout ||
+            layout.Fields.Length!=2 ||
+            !layout.Fields.Any(f=>f.Offset==0&&f.Size==1&&f.Field.Name=="hasValue"&&
+                f.Type is PrimitiveSig {Element:Il2CppTypeEnum.Boolean}) ||
+            !layout.Fields.Any(f=>f.Offset==4&&f.Size==4&&f.Field.Name=="value"&&
+                f.Type is PrimitiveSig {Element:Il2CppTypeEnum.R4})) return null;
+        var getters=g.Definition.Properties.Where(p=>p.Name=="HasValue"&&p.Getter!=null).Select(p=>p.Getter!).ToArray();
+        if(getters.Length!=1)return null;
+        var getter=getters[0];
+        if(getter.IsStatic||getter.IsVirtual||getter.Parameters.Length!=0||getter.GenericParameters.Length!=0||
+            (getter.Flags&MethodDef.AccessMask)!=6||getter.ReturnType is not PrimitiveSig{Element:Il2CppTypeEnum.Boolean})return null;
+        var insts=_p.InstsOf(getter).Where(i=>i.Address!=0&&i.MethodArguments.Length==0&&
+            i.ClassArguments.Length==1&&i.ClassArguments[0].Key==g.Arguments[0].Key).ToArray();
+        if(insts.Length==0||insts.Any(i=>!NullableFlagGetterCode(_m.Image,i.Address)))return null;
+        return new HCall{Method=getter,DeclaringType=g,This=value,Arguments=[],Type=_bool};
+    }
+
+    internal static bool NullableFlagGetterCode(Rewind.Binary.NativeImage image,ulong address)
+    {
+        // ldrb w0, [x0]; ret (no extra effects).
+        return address!=0&&image.Arch==Rewind.Binary.CpuArch.Arm64&&
+            image.SectionAt(address) is {IsExecutable:true} s&&address+8<=s.End&&
+            image.IsMapped(address,8)&&image.U32(address)==0x39400000&&image.U32(address+4)==0xd65f03c0;
     }
 
     private static readonly bool NoWholeStructTruncation = Environment.GetEnvironmentVariable("REWIND_NO_WHOLE_STRUCT_TRUNCATION") != null;
@@ -661,6 +704,35 @@ public sealed partial class HirBuilder
             _ => HCompareOp.LeUn,
         };
         if (TypeTestCompare(n) is { } typeTest) return typeTest;
+        // A signed register comparison with zero observes only its highest bit. A complete small
+        // struct in that register can expose that bit through its exact, public signed top field.
+        // This is a view for this comparison only: the struct keeps its managed type everywhere else.
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && n.Op == Op.CmpLtS && n.In.Length == 2 &&
+            n.In[0].Type is VT.I32 or VT.I64 && n.In[1].IsConstValue(0) &&
+            Value(n.In[0]) is HLocal { Variable.Type: TypeDefSig signType } signValue &&
+            signType.Definition is { IsValueType: true, IsEnum: false } &&
+            ScalarSignView.Compare(n.Op, n.In[0].Type, n.In[1], signValue, _p.Layouts.Of(signType), _m.Sigs) is { } signTest)
+            return new SVal(signTest);
+        // Native OR followed by an exact zero test is a joint reference-null test.
+        // Keep bitwise eager evaluation, and do not translate the OR itself as numeric
+        // reference arithmetic. Pointer, truncated, masked and nonzero tests are excluded.
+        if (n.Op is Op.CmpEq or Op.CmpNe && n.In.Length == 2)
+        {
+            Node joint = n.In[0], zero = n.In[1];
+            if (joint.IsConstValue(0)) (joint, zero) = (zero, joint);
+            if (zero.IsConstValue(0) && zero.Type == VT.I64 &&
+                joint.Op == Op.Or && joint.Type == VT.I64 && joint.In.Length == 2 &&
+                joint.In[0].Type == VT.I64 && joint.In[1].Type == VT.I64 &&
+                Value(joint.In[0]) is { } first && Value(joint.In[1]) is { } second &&
+                IsReference(first.Type) && IsReference(second.Type) &&
+                (first.Type is not GenericParamSig ga || (ga.Parameter.Flags & 4) != 0) &&
+                (second.Type is not GenericParamSig gb || (gb.Parameter.Flags & 4) != 0))
+            {
+                var a = new HCompare(op, first, new HConst(null, _object)) { Type = _bool };
+                var b = new HCompare(op, second, new HConst(null, _object)) { Type = _bool };
+                return new SVal(new HBinary(n.Op == Op.CmpEq ? HBinaryOp.And : HBinaryOp.Or, a, b) { Type = _bool });
+            }
+        }
         // "x as T" of a struct T against zero, before the operands become numbers: taken as a number, a T that is
         // one number became that number - its field read out of the box, which is null where x is no T.
         if (n.Op is Op.CmpEq or Op.CmpNe && !NoBoxedTests)
@@ -761,6 +833,18 @@ public sealed partial class HirBuilder
         if (s is not SVal v) return s; // references and other non-numeric meanings pass through unchanged
         HExpr e = v.Expr;
         int from = inner.Type.Bits(), to = n.Type.Bits();
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && from is 8 or 16 && to > from)
+        {
+            // LDRH/STRH can copy the whole two-byte Nullable<bool>, while LDRB of a larger
+            // Nullable<T> reads only its leading flag. These are different typed operations.
+            if (ScalarAggregateProjections.WholeValue(e, from, _p.Layouts.Of, _m.Sigs, ProjectionArgumentType)) return v;
+            if (ScalarAggregateProjections.Read(e, 0, from / 8, _p.Layouts.Of, _m.Sigs,
+                _p.Accessors.GetterOf, ProjectionArgumentType) is { } component)
+            {
+                e = component;
+                v = new SVal(e);
+            }
+        }
         // A float's bytes made wider are its bits made wider. Converting the float itself would turn 60f into 60.
         if (ReferenceEquals(e.Type, _float) && from <= 32) e = FloatBits(e);
         // A constant made wider is a constant.
@@ -854,6 +938,11 @@ public sealed partial class HirBuilder
                     (shift != 0 || _p.Layouts.FieldAt(whole.Type!, 0) is not { Offset: 0 } first || first.Size * 8 != to) &&
                     _p.Layouts.FieldExactly(whole.Type!, shift, to / 8) is { } part && !IsStructType(part.Type))
                     return new SVal(new HField { Object = whole, Field = part.Field, DeclaringType = whole.Type, Type = part.Type });
+                // Arm64 native input is little-endian: a narrow register slice can cross adjacent public
+                // byte fields even when no single managed field covers the requested bits (e.g. Color32.r/g).
+                if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && IsStructType(whole.Type) &&
+                    ScalarByteSlice.Read(whole, _p.Layouts.Of(whole.Type!), shift, to / 8, _m.Sigs) is { } packedBytes)
+                    return new SVal(packedBytes);
             }
         }
 
@@ -888,6 +977,14 @@ public sealed partial class HirBuilder
             if (s is SPair or SParts) s = new SVal(Value(inner));
             if (s is not SVal v) return s;
             HExpr e = v.Expr;
+            // A merge local's storage can be 64-bit even when the
+            // expression view has no annotation. The native Trunc node is
+            // explicit proof that the low 32 bits, not the full local, are used.
+            if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_TRUNC_LOCAL")==null &&
+                to==32 && inner.Type==VT.I64 && e is HLocal l &&
+                l.Variable.Type is PrimitiveSig {Element:Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8} &&
+                (e.Type==null || e.Type is PrimitiveSig {Element:Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8}))
+                return new SVal(new HConv(HConvKind.I4,e){Type=_int});
             int known = BitsOf(e.Type);
             // Already no wider than the target: the truncation only drops undefined upper register bits.
             if (known != 0 && known <= to) return v;
@@ -998,6 +1095,7 @@ public sealed partial class HirBuilder
     private sealed record PKlassOf(TypeSig Type) : Place;
     /// <summary>The code pointer kept in a method's runtime record.</summary>
     private sealed record PMethodCode(SMethod Method) : Place;
+    private sealed record PMethodInvoker(SMethod Method) : Place;
     /// <summary>The pointer to a runtime generic context (of a class or a method), and one entry of such a context.</summary>
     private sealed record PRgctx(SRgctx Context) : Place;
     private sealed record PRgctxItem(SRgctx Context, int Index) : Place;
@@ -1128,6 +1226,13 @@ public sealed partial class HirBuilder
             if (n.IsConst)
             {
                 offset += k * IrBuilder.SImm(n);
+                continue;
+            }
+            // A previously emitted element pointer is the native SSA snapshot. Expanding it again
+            // would reread its pointer/index producers after intervening stores or calls.
+            if (k == 1 && HasPointerElementSnapshot(n))
+            {
+                Term(n, k);
                 continue;
             }
             // Multiples are followed inward only through full-width arithmetic: a 32-bit product wraps before
@@ -1506,8 +1611,36 @@ public sealed partial class HirBuilder
     /// of it: "a[i * 6 + k]" of an int array, the 6 folded into the scale (24). A smaller scale: the index was
     /// multiplied already ("i * 12", or "i &lt;&lt; 4"), by enough to make whole elements. Null otherwise.
     /// </summary>
+    // ARM64 combines signed 32-bit index arithmetic with element scaling:
+    // asr((uint64(x) << 32) + (c << 32), 32-log2(size)).
+    // Recover the exact modulo-2^32 addition before the sign extension,
+    // rather than dividing a raw address or treating it as a reference.
+    internal static bool TryPackedSignedIndex(Node n,long scale,long size,out Node value,out int delta)
+    {
+        value=null!;delta=0;
+        if(scale!=1||size is not(2 or 4 or 8 or 16)||
+           n is not{Op:Op.ShrS,Type:VT.I64,In.Length:2}||!n.In[1].IsConstValue(32-System.Numerics.BitOperations.Log2((uint)size))||
+           n.In[0] is not{Op:Op.Add,Type:VT.I64,In.Length:2} add)return false;
+        var a=add.In[0];var b=add.In[1];if(b.IsConst)(a,b)=(b,a);
+        if(!a.IsConst||(a.UImm&0xfffffffful)!=0||
+           b is not{Op:Op.Shl,Type:VT.I64,In.Length:2}||!b.In[1].IsConstValue(32))return false;
+        var x=StripExtension(b.In[0]);if(x.Type!=VT.I32)return false;
+        value=x;delta=unchecked((int)(a.UImm>>32));return true;
+    }
+
     private HExpr? ScaledIndex(Node index, long scale, long elementSize)
     {
+        if(Environment.GetEnvironmentVariable("REWIND_NO_PACKED_SIGNED_INDEX")==null&&
+           _m.Image.Arch==Rewind.Binary.CpuArch.Arm64&&TryPackedSignedIndex(index,scale,elementSize,out var packed,out int delta))
+        {
+            var v=IntValue(packed);
+            if(v.Type is PrimitiveSig{Element:Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4})
+            {
+                var signed=new HConv(HConvKind.I4,v){Type=_int};
+                return delta==0?signed:new HBinary(HBinaryOp.Add,signed,new HConst(delta,_int)){Type=_int};
+            }
+        }
+
         HExpr Times(HExpr e, long k) => k == 1 ? e : new HBinary(HBinaryOp.Mul, e, new HConst((int)k, _int)) { Type = _int };
         if (scale > elementSize && scale % elementSize == 0)
             return Times(IntValue(StripExtension(index)), scale / elementSize);
@@ -1773,6 +1906,8 @@ public sealed partial class HirBuilder
                 int klassAt = (twoPointers ? 4 : 3) * _ptr;
                 TypeSig[] classArguments = method.Inst?.ClassArguments ?? [];
                 if (size == _ptr && (a.Offset == 0 || (twoPointers && a.Offset == _ptr))) return new PMethodCode(method);
+                if (_abi.UsesFullySharedRuntime && size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr)
+                    return new PMethodInvoker(method);
                 if (a.Offset == klassAt)
                     return new PKlassOf(classArguments.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classArguments) : method.Method.DeclaringType.Sig);
                 if (a.Offset == klassAt + 3 * _ptr && method.Inst is { MethodArguments.Length: > 0 } inst)
@@ -1864,6 +1999,18 @@ public sealed partial class HirBuilder
                 int lengthOffset = _header + _ptr;      // { klass, monitor, bounds, max_length, elements... }
                 int dataOffset = lengthOffset + _ptr;
                 if (a.Index == null && a.Offset == lengthOffset) return new PArrayLength(e);
+                // Full sharing indexes an array with its runtime element stride. The stride must
+                // come from this exact array's class and describe this exact element type.
+                if (size < 0 && a.Offset == dataOffset && a.Scale == 1 && a.Index is { Op: Op.Mul } product)
+                {
+                    Node? scaledIndex = null;
+                    for (int side = 0; side < 2; side++)
+                        if (RuntimeSize(product.In[side]) is { Array: { } of } stride &&
+                            ReferenceEquals(of, a.Base) && stride.Type.Key == array.ElementType.Key)
+                            scaledIndex = product.In[1 - side];
+                    if (scaledIndex != null)
+                        return new PLocation(new HElement { Array = e, Index = IntValue(scaledIndex), Type = array.ElementType }, array.ElementType);
+                }
                 var (elementSize, _, known) = _p.Layouts.SizeOf(array.ElementType);
                 if (!known || elementSize <= 0) return new PUnknown("array element size unknown");
                 if (a.Index == null && a.Offset < dataOffset) return new PInternal("array header");
@@ -1899,6 +2046,7 @@ public sealed partial class HirBuilder
             }
             case PointerSig pointer:
             {
+                if (PointerAggregateScalar(e, pointer, a, size) is { } scalar) return scalar;
                 // The replicated memory of a networked object: what lies at an offset is the property that
                 // was given those words.
                 if (!NoReplicatedTypes && a.Index == null)
@@ -1916,8 +2064,23 @@ public sealed partial class HirBuilder
                 HExpr p = e;
                 if (a.Index != null)
                 {
-                    HExpr scaled = IntValue(StripExtension(a.Index));
-                    if (a.Scale != 1) scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    HExpr scaled;
+                    if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 && a.Index.Type == VT.I64)
+                    {
+                        // Native pointer arithmetic uses the extended index. Narrowing before the
+                        // multiply changes its address when an Int32 product overflows.
+                        scaled = DeclaredPointerIndex(IntValue(a.Index));
+                        if (scaled.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
+                            return new PUnknown("pointer index has no exact 64-bit integer meaning");
+                        if (a.Scale != 1)
+                            scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst(a.Scale, scaled.Type)) { Type = scaled.Type };
+                    }
+                    else
+                    {
+                        scaled = IntValue(StripExtension(a.Index));
+                        if (a.Scale != 1)
+                            scaled = new HBinary(HBinaryOp.Mul, scaled, new HConst((int)a.Scale, _int)) { Type = _int };
+                    }
                     p = new HBinary(HBinaryOp.Add, p, scaled) { Type = type };
                 }
                 // A pointer to a struct, and what is read or written is not the whole struct at the start of
@@ -1989,6 +2152,11 @@ public sealed partial class HirBuilder
         {
             case SInterfaceEntry e when a.Index == null && a.Offset is 0 or 8 && (a.Offset == 0 || a.Offset == _ptr):
                 return new SVTable(e.Object, e.Slot, a.Offset != 0) { Interface = e.Interface };
+            case SKlass k when _abi.UsesFullySharedRuntime && n.Type == VT.I32 && a.Index == null && _p.Klass.StackSlotSize > 0 && a.Offset == _p.Klass.StackSlotSize:
+                return new SRuntimeSize(k.Type);
+            case SObjKlass o when _abi.UsesFullySharedRuntime && n.Type == VT.I32 && a.Index == null && a.Offset == _p.Klass.ElementSize &&
+                                  Eval(o.Object) is SVal { Type: SzArraySig array }:
+                return new SRuntimeSize(array.ElementType, o.Object);
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
                 return new SDepth(k.Type, null);
             case SObjKlass o when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
@@ -2218,6 +2386,7 @@ public sealed partial class HirBuilder
 
     private Sem LoadSem(Node n)
     {
+        if (MdArrayLoad(n) is { } multiArray) return multiArray;
         if (_spillLoads.TryGetValue(n, out int parked)) return new SFrame(parked);
         if (_refLoads.TryGetValue(n, out Node? reference)) return Eval(reference);
         // The catch object is Il2CppExceptionWrapper&: its first field is the managed exception. (Reading the
@@ -2231,7 +2400,7 @@ public sealed partial class HirBuilder
             return new SVal(new HLocal(exception) { Type = exception.Type });
         }
         if (ClassDataLoad(n) is { } classData) return classData;
-        Place place = ResolvePlace(n.In[0], n.Type.Bytes());
+        Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
@@ -2266,6 +2435,8 @@ public sealed partial class HirBuilder
                 return new SKlass(of.Type);
             case PMethodCode code:
                 return new SMethodCode(code.Method.Method, code.Method.Inst);
+            case PMethodInvoker invoker:
+                return new SMethodInvoker(invoker.Method);
             case PRgctx table:
                 return table.Context;
             case PRgctxItem entry:
@@ -2388,6 +2559,8 @@ public sealed partial class HirBuilder
 
     private void EmitStore(Node n)
     {
+        // These exact header stores were proved with their payload, stack mark and Enum.ToString use.
+        if (_projectedEnumHeaders.Contains(n)) return;
         // The header of a value boxed in place (its class, and the "not a real object" mark) is not a store
         // the program makes.
         if (_fakeBoxes.Count != 0 && IsFrameAddress(n.In[0], out int boxOffset) &&
@@ -2404,6 +2577,7 @@ public sealed partial class HirBuilder
             // Dropped, that local read as never set.
             FrameConflicts.Add(first ? boxOffset : boxOffset - _ptr);
         }
+        if (_runtimeInvokerStores.Contains(n)) return; // proven local invocation address table
         if (_spillStores.Contains(n)) return; // a parked stack address (see PlanAddressSpills)
         if (_caughtStores.Contains(n)) return; // the catch object (see PlanCaughtSlots)
         Node valueNode = n.In[1];
@@ -2451,7 +2625,9 @@ public sealed partial class HirBuilder
                 if (!NoStoredCasts && IsReference(loc.Type) && CheckedClassHere(valueNode) is { } storedAs &&
                     stored.Type != null && !IsAssignable(stored.Type, loc.Type) && IsAssignable(storedAs, loc.Type))
                     stored = new HTypeExpr(HTypeOp.CastClass, storedAs, stored) { Type = storedAs };
-                Emit(new HAssign(loc.Location, stored), n.Addr);
+                var referenceStore = new HAssign(loc.Location, stored);
+                Emit(referenceStore, n.Addr);
+                RecordManagedStoreBarrier(n, referenceStore);
                 return;
             case PPair pair:
             {
@@ -2637,7 +2813,13 @@ public sealed partial class HirBuilder
             switch (place)
             {
                 case PLocation loc:
-                    if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig) return new SVal(pointer);
+                    if (!RangeLengthArrayAddressIsSafe(n, a, loc.Location))
+                        return RawRangeArrayAddress(n);
+                    if (loc.Location is HDeref { Pointer: var pointer } && pointer.Type is PointerSig pointerType)
+                    {
+                        RecordPointerElementSnapshot(n, a, pointerType);
+                        return new SVal(pointer);
+                    }
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
                     return new SUnboxed(u.Object);

@@ -1,0 +1,31 @@
+name: Recovery checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build CLI with warnings as errors
+        run: dotnet build src/Rewind.Cli/Rewind.Cli.csproj -c Release -p:TreatWarningsAsErrors=true
+      - name: Run self-contained recovery regression fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in DoubleBitCastSmoke Arm64CompareExchangeShapeSmoke VirtualDelegateDupSmoke; do
+            dotnet run --project "tests/$suite/$suite.csproj" -c Release -p:TreatWarningsAsErrors=true
+          done

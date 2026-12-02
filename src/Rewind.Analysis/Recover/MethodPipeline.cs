@@ -327,7 +327,7 @@ public sealed class MethodPipeline
     {
         classArgs ??= [];
         methodArgs ??= [];
-        MethodAbi abi = _program.Abi.For(method, classArgs, methodArgs);
+        MethodAbi abi = FullySharedAbi.For(_program, method, classArgs, methodArgs, address != 0 ? address : method.Address);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
         CheckShape(fn, "lifting");
         // (Only calls raise exceptions - with landing pads as with MSVC's funclets - so what a try statement stores
@@ -343,6 +343,17 @@ public sealed class MethodPipeline
         {
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
+        }
+        if (_program.Model.Image is Rewind.Binary.ElfImage elf &&
+            _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            fn.TryRegions.Count == 1 && elf.ExceptionTableOf(fn.Address) is { } table)
+        {
+            int moved = NativeTryPrefix.Run(fn, table.CallSites);
+            if (moved > 0)
+            {
+                normalization.ReceiverNotes.Add($"native try prefix: {moved} nodes before protected calls");
+                _normalizer.Cleanup(fn);
+            }
         }
         if (Environment.GetEnvironmentVariable("REWIND_NO_LEFTOVERS") == null && UndefinedValues.Run(fn, Leftovers(fn, abi), deadArguments: !fn.Regs.SharedPositions))
         {
@@ -386,6 +397,24 @@ public sealed class MethodPipeline
             // The copies read their own slots now: those reads are the slots' values.
             _normalizer.CanonicalizeSlots(fn);
             _normalizer.Cleanup(fn);
+        }
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+            _program.Model.Image.Format == Rewind.Binary.ImageFormat.Elf &&
+            Environment.GetEnvironmentVariable("REWIND_NO_LATE_METADATA_GOT") == null)
+        {
+            _normalizer.CanonicalizeSlots(fn);
+            _normalizer.Cleanup(fn);
+        }
+        if(classArgs.Length!=0||methodArgs.Length!=0)
+        {
+            _normalizer.FoldOwnMethodKlass(fn,abi);
+            _normalizer.FoldOwnMethodRgctx(fn,abi);
+            _normalizer.Cleanup(fn);
+        }
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 && IndexedBaseMerges.Run(fn))
+        {
+            _normalizer.Cleanup(fn);
+            normalization.ReceiverNotes.Add("indexed base merge split: exact incoming address load");
         }
         CheckShape(fn, "class merges");
         if (Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_CONSTANTS") == null) FoldWidenedConstants(fn);
@@ -580,15 +609,23 @@ public sealed class MethodPipeline
             StructFolding.Run(result, _program, this);
             Inline.Run(result);
         }
-        StructFromParts.Run(result, this);
+        StructFromParts.Run(result, _program, this);
         WriteBacks.Run(result, _program);
+        ReadonlyPropertyAddressPhis.Run(result, _program, this);
         AccessorFolding.Run(result, _program);
+        CompleteStructInitialization.Run(result, _program, this);
+        ScheduledSetterWrites.Run(result, _program, this);
+        Arm64TargetPositionSetter.Run(result, _program);
         LibraryInternals.Run(result, _program);
         HiddenImplementations.Run(result, _program);
         BaseConstructorCalls.Run(result, this, _program);
+        MergedDelegateConstruction.Run(result);
         ConstructorFolding.MarkRawConstructors(result);
         InitializerOrder.Run(result);
         UnsetLocals.Run(result);
+        // UnsetLocals supplies the default initializer required by the complete-spill proof.
+        Arm64NullableParameterCopy.Run(result, _program);
+        FreshStructNullInitialization.Run(result, _program, this);
         FlagMarkers(result);
         CatchBodies.Run(result);
         return result;
@@ -630,6 +667,7 @@ public sealed class MethodPipeline
                 case HConv c: Visit(c.Operand); return;
                 case HCall call: Visit(call.This); foreach (HExpr a in call.Arguments) Visit(a); return;
                 case HNewObject n: foreach (HExpr a in n.Arguments) Visit(a); return;
+                case HCachedDelegate cached: Visit(cached.Cache); Visit(cached.Creation); return;
                 case HNewArray na: Visit(na.Length); return;
                 case HTypeExpr t: Visit(t.Operand); return;
                 case HSelect s: Visit(s.Condition); Visit(s.WhenTrue); Visit(s.WhenFalse); return;
@@ -650,12 +688,18 @@ public sealed class MethodPipeline
                 }
             }
         }
-        // (Not when problems were dropped for want of room: then it cannot be told which are left.)
-        if (!NoSiteProblems && method.SiteProblems.Count != 0 && method.Problems.Count < 64)
+        // Problems are collected in full, so every site-linked diagnostic can be checked against its marker.
+        if (!NoSiteProblems && method.SiteProblems.Count != 0)
             method.Problems.RemoveAll(p => method.SiteProblems.Contains(p) && !(sited?.Contains(p) ?? false));
-        if (found == null || method.Problems.Count != 0) return;
-        // Nothing reported this method as incomplete, yet it is.
-        foreach (string text in found) method.Problems.Add($"native operation left in the code ({text})");
+        if (found == null) return;
+        // An existing problem must not hide a different unfinished native operation. Report every marker
+        // kind even when another phase already found gaps; calling this again does not duplicate entries.
+        var reported = new HashSet<string>(method.Problems, StringComparer.Ordinal);
+        foreach (string text in found)
+        {
+            string problem = $"native operation left in the code ({text})";
+            if (reported.Add(problem)) method.Problems.Add(problem);
+        }
     }
 
     private static readonly bool NoSharedConstructors = Environment.GetEnvironmentVariable("REWIND_NO_SHARED_CONSTRUCTORS") != null;
@@ -907,6 +951,69 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        // Only a completed typed invocation proves which physical FP captures are not
+        // arguments. Remove pure snapshots, then rebuild so strict return-lane checks
+        // see the reduced use graph. An unanchored cycle remains an explicit gap.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_FP_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceFloatingSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceFloatingSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface FP snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
+        // Consume the exact unused stack-load witnesses while their original addresses
+        // still exist. Frame splitting/promotion may rewrite those addresses afterwards;
+        // the original interface guard must continue to reject such stale annotations.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_STACK_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceStackSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceStackSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface stack snapshots: removed {trimmed} unused speculative inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
+        // Integer snapshots are separate from the already-proven FP/stack rules.
+        // Their consumer must have completed the full typed invocation proof first.
+        // Trim only ABI-unused pure inputs, then let normal DCE expose whether an
+        // earlier return lane was genuinely live or only an unknown-call capture.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_INTEGER_SNAPSHOTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceIntegerSnapshot.Trim(lifted.Function,
+                    builder.TypedInterfaceIntegerSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"typed interface integer snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
+        // Use the already typed call choices to prove array cursor recovery.
+        // Rebuild from SSA only after a complete bounded shape was recognized.
+        if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&
+           _program.Model.Image.Arch==Rewind.Binary.CpuArch.Arm64)
+        {
+            int? ProvenSize(Node array,Node receiverCall)
+            {
+                if(array is not {Op:Op.Proj,Imm:CallResult.IntReturn,In.Length:1}||
+                   !builder.ChosenCalls.TryGetValue(array.In[0],out var producer)||
+                   producer.Shift!=0||producer.Method.IsGenericDefinition||producer.Method.DeclaringType.IsGenericDefinition||
+                   producer.Method.ReturnType is not SzArraySig {ElementType:TypeDefSig element}||
+                   !element.Definition.IsValueType||element.Definition.IsEnum||
+                   !builder.ChosenCalls.TryGetValue(receiverCall,out var consumer)||consumer.Shift!=0||
+                   consumer.Method.IsStatic||consumer.Method.IsVirtual||consumer.Method.IsGenericDefinition||
+                   consumer.Method.Parameters.Length!=0||consumer.Method.DeclaringType!=element.Definition||
+                   receiverCall.Aux is not CallInfo ci||ci.Target!=consumer.Method.Address)return null;
+                var layout=_program.Layouts.SizeOf(element);
+                return layout.Known&&layout.Size>0?layout.Size:null;
+            }
+            if(ArrayCursorRecovery.Run(lifted.Function,4*_program.Model.Image.PointerSize,ProvenSize,
+              (at,size)=>lifted.Normalization.ReceiverNotes.Add($"array cursor at 0x{at:X}, exact element stride {size}"))!=0)
+                (builder,result)=BuildRounds(lifted);
+        }
         // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
         for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
         {
@@ -929,8 +1036,15 @@ public sealed class MethodPipeline
             ParkedAddresses.Canonicalize(fn);
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
+            int MarkOnlyRead(Node call, int input) =>
+                !NoHelperExtents && call.Aux is CallInfo info
+                    ? MarkOnlyBarrierStackRead.Of(call, input, _program.Helpers.At(info.Target), fn.Regs)
+                    : -1;
             int Extent(Node call, int input)
             {
+                // A proved mark-only barrier observes a slot address, not every object above it.
+                // Keep it with the preceding reference write without joining unrelated lifetimes.
+                if (MarkOnlyRead(call, input) is > 0 and var markRead) return markRead;
                 int extent = EscapeExtent(call, input, fn, boxes, current);
                 if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } ||
                     current.ChosenCalls.ContainsKey(call)) return extent;
@@ -941,7 +1055,9 @@ public sealed class MethodPipeline
                 return reach;
             }
             if (StackSplitting.Run(fn, current.FrameConflicts, Extent,
-                    (call, input) => WritesOnly(call, input, current), ReadsOnly, WritesAndNothingElse, current.ReachThrough,
+                    (call, input) => WritesOnly(call, input, current),
+                    (call, input) => MarkOnlyRead(call, input) > 0 || ReadsOnly(call, input),
+                    WritesAndNothingElse, current.ReachThrough,
                     (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts) <= 0)
                 break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
@@ -967,11 +1083,11 @@ public sealed class MethodPipeline
         }
         // A bool's stack slot that still holds another number in the last build: read through the bool, that number
         // would come out as 0 or 1.
-        if (builder.BoolSlotConflicts.Count != 0 && result.Problems.Count < 64)
+        if (builder.BoolSlotConflicts.Count != 0)
             result.Problems.Add("a number kept in the stack slot of a bool");
         // A call taken to reach no more than one object that turns out to take more - or that is still not
         // known, so that nothing says what it takes: the lifetimes were told apart on a footing that does not hold.
-        if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder) && result.Problems.Count < 64)
+        if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder))
             result.Problems.Add("a stack object handed to a call may be larger than it was taken to be");
         FusionWeaving.Run(result);
         FinallyFolding.Run(result, _program);
@@ -989,6 +1105,9 @@ public sealed class MethodPipeline
         if (LateMoves.Run(result)) StructConstruction.Run(result);
         for (int round = 0; round < 4 && ShiftedTests.Run(result); round++) { }
         SwitchRanges.Run(result);
+        DelegateChoiceFolding.Run(result);
+        ListAppendFolding.Run(result, _program.Model.Sigs, _program.Model.Image);
+        ListClearFolding.Run(result, _program.Model.Sigs);
         return result;
     }
 
@@ -1043,7 +1162,7 @@ public sealed class MethodPipeline
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
-        if (builder.FrameTypesRefined && result.Problems.Count < 64) result.Problems.Add("types of stack objects did not settle");
+        if (builder.FrameTypesRefined) result.Problems.Add("types of stack objects did not settle");
         return (builder, result);
     }
 
@@ -1192,6 +1311,8 @@ public sealed class MethodPipeline
         int position = _program.Abi.Regs.IntPositionOfSlot(slot);
         if (position < 0) return false;
         CallTarget target = _program.Resolve(info.Target);
+        if (!NoHelperExtents && target.Helper is { } scalar &&
+            ScalarMathWriteExtent.Of(scalar, slot, _program.Abi.Regs) > 0) return true;
         if (target.Helper != null || !target.IsManaged) return false;
         bool all = true, any = false;
         void Consider(MethodDef method, MethodAbi abi)
@@ -1541,10 +1662,10 @@ public sealed class MethodPipeline
         CallTarget target = _program.Resolve(info.Target);
         if (target.Helper != null)
         {
-            // modf(x, &whole) writes the whole part there, one number as wide as x, and nothing else. (Without a
-            // bound, the address of a pasted Math.Round's local reached the whole frame, and nothing on the stack
-            // became a value: the registers a catch handler saves stayed stores, of what it cannot know.)
-            if (!NoHelperExtents && target.Helper.Kind == HelperKind.Modf && position == 1) return target.Helper.IsDouble ? 8 : 4;
+            // modf and sincos write one scalar at each output pointer. An unknown extent here ties unrelated
+            // stack objects together; use the target ABI's separate/shared float argument positions.
+            if (!NoHelperExtents && ScalarMathWriteExtent.Of(target.Helper, slot, _program.Abi.Regs) is > 0 and var written)
+                return written;
             return HelperReads(call, info, target.Helper.Kind, position);
         }
 

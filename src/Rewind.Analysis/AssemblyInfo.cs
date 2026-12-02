@@ -1,0 +1,22 @@
+using System.Runtime.CompilerServices;
+[assembly: InternalsVisibleTo("DelegateChoiceSmoke")]
+[assembly: InternalsVisibleTo("FsmConstructionSmoke")]
+[assembly: InternalsVisibleTo("WiderGetterSmoke")]
+[assembly: InternalsVisibleTo("InlineReceiverTypeSmoke")]
+[assembly: InternalsVisibleTo("ScalarAggregateProjectionSmoke")]
+[assembly: InternalsVisibleTo("Arm64ManagedStoreRegisterSmoke")]
+[assembly: InternalsVisibleTo("Arm64ManagedIsInstSmoke")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Arm64ManagedIsInstRegistrationSmoke")]
+[assembly: InternalsVisibleTo("Arm64ArrayAllocationHelperSmoke")]
+[assembly: InternalsVisibleTo("ConstructorJoinCallSmoke")]
+[assembly: InternalsVisibleTo("Arm64InterfaceInvokeDataSmoke")]
+[assembly: InternalsVisibleTo("Arm64InterfaceDispatchSmoke")]
+[assembly: InternalsVisibleTo("ManagedStoreSequenceSmoke")]
+[assembly: InternalsVisibleTo("TypedInterfaceDispatchSmoke")]
+[assembly: InternalsVisibleTo("ManagedAggregateZeroSmoke")]
+[assembly: InternalsVisibleTo("InterfaceTypeTestSmoke")]
+
+[assembly: InternalsVisibleTo("Arm64CompareExchangeShapeSmoke")]
+
+[assembly: InternalsVisibleTo("Arm64ExceptionChainSmoke")]
+[assembly: InternalsVisibleTo("ClassConstructorSmoke")]

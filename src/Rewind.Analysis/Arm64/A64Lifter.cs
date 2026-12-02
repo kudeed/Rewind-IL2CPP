@@ -82,6 +82,8 @@ public sealed partial class A64Lifter : IMachineLifter
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
         _gates.Clear();
+        _outlineCalls.Clear();
+        _outlineReturns.Clear();
         _landings.Clear();
         _decided.Clear();
         _deferredConditions.Clear();
@@ -118,6 +120,7 @@ public sealed partial class A64Lifter : IMachineLifter
                 }
         }
         if (table != null && !PlanRegions(table, pads, rawOf, blockAt)) return null;
+        if (table == null) ExpandOutline(cfg, rawOf);
 
         // A function whose first instruction is also a jump target needs a separate entry block.
         if (_fn.Blocks[0].Preds.Count != 0)
@@ -170,6 +173,7 @@ public sealed partial class A64Lifter : IMachineLifter
         }
         foreach (Block block in _fn.Blocks) _ssa.Seal(block);
         SettleDeferredConditions();
+        FinishSpeculativeStackOrigins();
         _ssa.Finish();
         return _fn;
     }
@@ -682,6 +686,23 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private const int SpeculativeStackSlots = 4;
 
+    // Follow only the SSA builder's proven trivial-phi renames, while the capture still has its
+    // original input. Do this before Finish rewrites Node.In. Reusing the final load address later
+    // would incorrectly bless arbitrary address rewrites or copied capture nodes.
+    private void FinishSpeculativeStackOrigins()
+    {
+        foreach (Block block in _fn.Blocks)
+            foreach (Node call in block.Nodes)
+                if (call.Aux is CallInfo { SpeculativeStackInputs: { } captures })
+                    foreach (Node load in captures.Keys.ToArray())
+                    {
+                        var origin = captures[load];
+                        if (load is { Op: Op.Load, In.Length: 1 } &&
+                            ReferenceEquals(load.In[0], origin.Address))
+                            captures[load] = (origin.Slot, _ssa.Resolve(origin.Address));
+                    }
+    }
+
     private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget)
     {
         var inputs = new List<Node>();
@@ -697,7 +718,14 @@ public sealed partial class A64Lifter : IMachineLifter
             {
                 case ArgSlotKind.IntReg: inputs.Add(X((byte)slot.Index)); break;
                 case ArgSlotKind.FloatReg: inputs.Add(Lane(slot.Index / 4, slot.Index % 4)); break;
-                case ArgSlotKind.Stack: inputs.Add(_b.Load(At(sp, 8 * slot.Index), VT.I64)); break;
+                case ArgSlotKind.Stack:
+                {
+                    Node capture = _b.Load(At(sp, 8 * slot.Index), VT.I64);
+                    inputs.Add(capture);
+                    if (shape?.Slots == null)
+                        (info.SpeculativeStackInputs ??= [])[capture] = (slot.Index, capture.In[0]);
+                    break;
+                }
                 default: return;
             }
             info.Slots.Add(slot);
@@ -720,6 +748,20 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private void AfterCall(Node call, CallShape? shape, CallReturn returns)
     {
+        // Some complete runtime leaves follow a narrower physical contract than the public ABI.
+        // Keep untouched SSA values (including SIMD lanes) instead of inventing return values.
+        // The Call effect remains in the IR: this does not authorize removing a GC barrier.
+        // Result-bearing or unknown signatures cannot use this void-only preservation contract.
+        if (returns == CallReturn.Void && shape?.Arm64Clobbers is { } exact)
+        {
+            for (int r = 0; r <= 30; r++)
+                if (r == 30 || (exact.IntegerRegisters & (1U << r)) != 0) SetVar(r, _b.Undef(VT.I64));
+            for (int v = 0; v < 32; v++)
+                if ((exact.VectorRegisters & (1U << v)) != 0)
+                    for (int lane = 0; lane < 4; lane++) SetLane(v, lane, _b.Undef(VT.I32));
+            if (exact.Flags) SetVar(VarFlags, _b.Undef(VT.Flags));
+            return;
+        }
         Node Proj(int which, VT type)
         {
             Node p = _b.Raw(Op.Proj, type, call);
@@ -727,25 +769,39 @@ public sealed partial class A64Lifter : IMachineLifter
             return p;
         }
         bool any = returns == CallReturn.Unknown;
-        int ints = shape?.IntResults ?? 1, floats = shape?.FloatResults ?? 1;
+        // A target not known until managed dispatch recovery may return an HFA in v0-v3.
+        // Keep those possible result lanes until the actual return ABI binds them; assuming
+        // one FP result here irreversibly turns the other members into Undef.
+        int ints = shape?.IntResults ?? 1, floats = any ? 4 : shape?.FloatResults ?? 1;
         SetVar(0, any || returns == CallReturn.Integer ? Proj(CallResult.IntReturn, VT.I64) : _b.Undef(VT.I64));
-        SetVar(1, ints >= 2 && returns == CallReturn.Integer ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
+        // A yet-unresolved managed dispatch may return a two-GPR aggregate. Preserve the possible x1
+        // lane until its actual ABI is bound, just as the unknown HFA lanes below are retained.
+        SetVar(1, any || ints >= 2 && returns == CallReturn.Integer ? Proj(CallResult.IntReturn2, VT.I64) : _b.Undef(VT.I64));
         for (int r = 2; r <= 18; r++) SetVar(r, _b.Undef(VT.I64));
         SetVar(30, _b.Undef(VT.I64));
         bool floating = any || returns is CallReturn.Float or CallReturn.Double;
         bool wide = any || returns == CallReturn.Double;
         int[] lane0 = [CallResult.FloatLane0, CallResult.Float1Lane0, CallResult.Float2Lane0, CallResult.Float3Lane0];
         int[] lane1 = [CallResult.FloatLane1, CallResult.Float1Lane1, CallResult.Float2Lane1, CallResult.Float3Lane1];
+        // A logical result may still be unknown after a complete native body proved
+        // its physical writes. An untouched FP register is the old SSA value, not a
+        // fresh result of this call. Only Unknown uses this refinement: an explicit
+        // Float/Double ABI keeps its declared result lanes even with a contradictory
+        // mask. Absence of a proof must never be treated as an empty write set.
+        uint? exactVectorWrites = any ? shape?.Arm64Clobbers?.VectorRegisters : null;
         for (int v = 0; v < 32; v++)
         {
+            if (exactVectorWrites is { } writes && (writes & (1U << v)) == 0) continue;
             bool result = floating && v < floats;
-            bool preserved = v is >= 8 and < 16;
+            // A proven write also invalidates the low halves of v8-v15. Ordinary
+            // calls without that proof retain their existing ABI preservation.
+            bool preserved = exactVectorWrites == null && v is >= 8 and < 16;
             if (!preserved || result)
             {
                 SetLane(v, 0, result ? Proj(lane0[v], VT.I32) : _b.Undef(VT.I32));
                 SetLane(v, 1, result && wide ? Proj(lane1[v], VT.I32) : _b.Undef(VT.I32));
             }
-            // Only the bottom 64 bits of v8-v15 survive a call.
+            // Without an exact proof, only the bottom 64 bits of v8-v15 survive a call.
             SetLane(v, 2, _b.Undef(VT.I32));
             SetLane(v, 3, _b.Undef(VT.I32));
         }
@@ -855,6 +911,13 @@ public sealed partial class A64Lifter : IMachineLifter
                 sw.Aux = new List<Block>(block.Succs);
                 return true;
             }
+            case BlockEnd.InlinedCall when _outlineCalls.TryGetValue(block, out ulong continuation):
+                SetVar(30, C(VT.I64, (long)continuation));
+                _b.Raw(Op.Jump, VT.None);
+                return true;
+            case BlockEnd.Return when _outlineReturns.Contains(block):
+                _b.Raw(Op.Jump, VT.None);
+                return true;
             case BlockEnd.Return:
                 _b.Raw(Op.Return, VT.None, ReturnValues());
                 return true;
@@ -1061,6 +1124,22 @@ public sealed partial class A64Lifter : IMachineLifter
                 Op op = i.Op switch { A64Op.Lslv => Op.Shl, A64Op.Lsrv => Op.ShrU, A64Op.Asrv => Op.ShrS, _ => Op.Ror };
                 Node count = _b.And(_b.Trunc(X(i.Rm), VT.I8), C(VT.I8, bits - 1));
                 SetR(i.Rd, i.Is64, _b.Shift(op, R(i.Rn, i.Is64), count));
+                return;
+            }
+            case A64Op.Rev16 or A64Op.Rev32:
+            {
+                Node a = R(i.Rn, i.Is64);
+                long mask = unchecked((long)0x00FF00FF00FF00FFUL);
+                Node v = _b.Or(
+                    _b.Shift(Op.Shl, _b.And(a, C(t, mask)), C(VT.I8, 8)),
+                    _b.And(_b.Shift(Op.ShrU, a, C(VT.I8, 8)), C(t, mask)));
+                if (i.Op == A64Op.Rev32)
+                {
+                    long halves = unchecked((long)0x0000FFFF0000FFFFUL);
+                    v = _b.Or(_b.Shift(Op.Shl, _b.And(v, C(t, halves)), C(VT.I8, 16)),
+                        _b.And(_b.Shift(Op.ShrU, v, C(VT.I8, 16)), C(t, halves)));
+                }
+                SetR(i.Rd, i.Is64, v);
                 return;
             }
             case A64Op.Rev:
@@ -1276,7 +1355,15 @@ public sealed partial class A64Lifter : IMachineLifter
             {
                 if (i.FpSize == 2) Unknown(i, i.Op + " (half)");
                 Node a = R(i.Rn, i.Is64);
-                SetFp(i.Rd, _b.Raw(i.Op == A64Op.Scvtf ? Op.SIntToF : Op.UIntToF, FpType(i.FpSize), a));
+                VT ft = FpType(i.FpSize);
+                Node converted = _b.Raw(i.Op == A64Op.Scvtf ? Op.SIntToF : Op.UIntToF, ft, a);
+                if (i.Amount != 0)
+                {
+                    double factor = Math.ScaleB(1.0, -i.Amount);
+                    long raw = ft == VT.F64 ? BitConverter.DoubleToInt64Bits(factor) : BitConverter.SingleToInt32Bits((float)factor);
+                    converted = _b.Raw(Op.FMul, ft, converted, C(ft, raw));
+                }
+                SetFp(i.Rd, converted);
                 return;
             }
             case A64Op.FCvtToInt:
@@ -1317,6 +1404,17 @@ public sealed partial class A64Lifter : IMachineLifter
                 bool q = (i.Imm2 & 1) != 0;
                 SetQword(i.Rd, 0, C(VT.I64, (long)pattern));
                 SetQword(i.Rd, 1, C(VT.I64, q ? (long)pattern : 0));
+                return;
+            }
+            case A64Op.VOrImm or A64Op.VBicImm:
+            {
+                bool q = (i.Imm2 & 1) != 0;
+                Node mask = C(VT.I64, unchecked((long)i.Target));
+                Node lo = Qword(i.Rd, 0), hi = q ? Qword(i.Rd, 1) : C(VT.I64, 0);
+                bool or = i.Op == A64Op.VOrImm;
+                Node Apply(Node value) => or ? _b.Or(value, mask) : _b.And(value, _b.Not(mask));
+                SetQword(i.Rd, 0, Apply(lo));
+                SetQword(i.Rd, 1, q ? Apply(hi) : hi);
                 return;
             }
             case A64Op.VMov:

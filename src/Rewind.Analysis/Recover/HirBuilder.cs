@@ -935,7 +935,7 @@ public sealed partial class HirBuilder
             held.Add(text);
             return;
         }
-        if (_h.Problems.Count < 64) _h.Problems.Add(text);
+        _h.Problems.Add(text); // Complete evidence: presentation may shorten; collection must not.
         // Debugging aid: where a problem of this kind is raised from.
         if (ProblemTrace != null && text.Contains(ProblemTrace, StringComparison.Ordinal))
         {
@@ -949,6 +949,7 @@ public sealed partial class HirBuilder
     public HMethod Build()
     {
         foreach (string p in _fn.Problems) Problem("lift: " + p);
+        _h.Notes.AddRange(_l.Normalization.ReceiverNotes);
         // Code that only runs when an exception is caught is not part of the function's ordinary flow; unless the
         // lifter rebuilt the try regions (or said why not), what was recovered is the no-exception path only.
         if (_p.ExceptionInfo(_fn.Address) is { TryBlocks.Count: > 0 } regions && _fn.TryRegions.Count == 0 &&
@@ -968,6 +969,11 @@ public sealed partial class HirBuilder
             for (int i = 0; i < b.Nodes.Count; i++) _position[b.Nodes[i]] = i;
         }
 
+        // Cast facts can read a type from this method's runtime generic context. Bind the ABI parameters
+        // before evaluating them: otherwise those reads memoize an undefined MethodInfo and stay undefined
+        // after its parameter is bound, even when later reads of the same context are known.
+        BindParameters();
+
         // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
         // neither a cast type nor a place.
         var reach = new Cfg(_fn);
@@ -979,11 +985,11 @@ public sealed partial class HirBuilder
             AddCastPlace(cast.Object, cast.At, cast.From, cast.Over, type);
         }
 
-        BindParameters();
         FindFakeBoxes();
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
+        PlanReferenceCompareExchangeProducers();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -994,6 +1000,8 @@ public sealed partial class HirBuilder
         FindPieceCopies();
         FindPieceFills();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
+        PlanRuntimeInvokers();
+        PlanRuntimeStackGuards();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
@@ -1379,7 +1387,7 @@ public sealed partial class HirBuilder
     private static bool IsPointerLike(Sem s) => s switch
     {
         SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
-        SMethod or SRgctx => true,
+        SMethod or SRgctx or SRuntimeBuffer => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
     };
@@ -1452,6 +1460,8 @@ public sealed partial class HirBuilder
                 return v.Expr;
             case SRef r:
                 return new HAddressOf(r.Location) { Type = _m.Sigs.ByRef(r.Type) };
+            case SRuntimeBuffer buffer:
+                return new HAddressOf(new HLocal(buffer.Variable) { Type = buffer.Type }) { Type = _m.Sigs.ByRef(buffer.Type) };
             case SNewObject o:
                 return new HLocal(o.Variable) { Type = o.Type };
             case SType t:
@@ -1531,11 +1541,28 @@ public sealed partial class HirBuilder
                 _sem[phi] = boundSem;
                 continue;
             }
+            // Immutable class/method/context metadata must keep its identity through a branch join. A
+            // managed integer local would lose the type needed by subsequent rgctx loads and allocations.
+            if (MergedMetadata(phi) is { } metadata)
+            {
+                _sem[phi] = metadata;
+                continue;
+            }
             // One class's static data whichever way in: the compiler merged the paths after each read the
             // pointer (tail merging), and the field reads after the merge are of that class's statics.
             if (!NoMergedStatics && MergedStatics(phi) is { } statics)
             {
                 _sem[phi] = statics;
+                continue;
+            }
+            // Runtime-sized T locals still have one managed type, even though their stack offsets vary.
+            if (RuntimeBufferPhiType(phi) is { } runtimeType)
+            {
+                TypeSig reference = _m.Sigs.ByRef(runtimeType);
+                HVar merged = _h.NewLocal(reference, "m");
+                _phiVar[phi] = merged;
+                _phiOfVar[merged] = phi;
+                _sem[phi] = new SVal(new HLocal(merged) { Type = reference });
                 continue;
             }
             // The address of one stack object or another, by the way in: a reference variable.
@@ -1914,6 +1941,7 @@ public sealed partial class HirBuilder
 
     private void ProcessBlock(Block b)
     {
+        if (_runtimeReachable != null && !_runtimeReachable.Contains(b)) return;
         _block = b;
         _cur = _hblock[b];
         foreach (Node n in b.Nodes)
@@ -1923,6 +1951,8 @@ public sealed partial class HirBuilder
             _nodeClock = ++_clock;
             switch (n.Op)
             {
+                case Op.Load when TryEmitMdArrayRead(n):
+                    break;
                 case Op.Store:
                     // A piece of a struct copy: the copy stands where its last piece is stored.
                     if (_pieceMembers.Contains(n))
@@ -1934,11 +1964,14 @@ public sealed partial class HirBuilder
                     if (_fillMembers.Contains(n))
                     {
                         if (!_pieceFills.TryGetValue(n, out PieceFill? fill)) break;
+                        if (TryEmitManagedPieceFill(fill)) break;
                         if (CutsAcrossFields(fill) && TryEmitFill(fill.To, fill.Size, fill.Address, quiet: true)) break;
                         // Not one thing cleared, as far as can be told: each store as the code has it.
                         foreach (Node member in fill.Members) _fillMembers.Remove(member);
                     }
+                    int beforeStore = _cur.Statements.Count;
                     EmitStore(n);
+                    RecordManagedAggregateCopy(n, beforeStore);
                     break;
                 case Op.Call:
                     EmitCall(n, tail: false);
@@ -1994,6 +2027,7 @@ public sealed partial class HirBuilder
                 if (v.Expr is HField) _fieldTemps[t] = (HField)v.Expr;
                 var assign = new HAssign(new HLocal(t) { Type = t.Type }, v.Expr);
                 Emit(assign, n.Addr);
+                RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
                 _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
                 break;
@@ -2007,6 +2041,9 @@ public sealed partial class HirBuilder
                 _sem[n] = new SPair(new HLocal(lo) { Type = lo.Type }, new HLocal(hi) { Type = hi.Type });
                 break;
             }
+            case SParts parts when n.Op == Op.Load:
+                _sem[n] = MaterializeParts(parts, n);
+                break;
             default:
                 _sem[n] = s;
                 break;
@@ -2108,6 +2145,18 @@ public sealed partial class HirBuilder
             }
             case Op.Branch:
             {
+                // Both native views of the same T become one argument only after proving the exact
+                // value-type/reference marshalling diamond and the invoker consuming its result.
+                if (_runtimeStackGuards.Contains(b))
+                {
+                    Emit(new HJump(Edge(1)), term.Addr);
+                    break;
+                }
+                if (_runtimeMarshalGuards.Contains(b))
+                {
+                    Emit(new HJump(Edge(0)), term.Addr);
+                    break;
+                }
                 if (b.Succs.Count == 2 && InstanceTestOf(term.In[0]) is var (tested, testedType, whenTrue))
                 {
                     Block instanceSide = b.Succs[whenTrue ? 0 : 1];

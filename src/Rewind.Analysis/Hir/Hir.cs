@@ -136,6 +136,9 @@ public sealed class HCall : HExpr
     public HExpr? This;
     public HExpr[] Arguments = [];
     public bool Virtual;
+    // Exact native proof that this target never reads its incoming receiver. The target identity
+    // prevents the permission surviving a later rewrite to a different method.
+    public MethodDef? ReceiverIndependentTarget;
     /// <summary>
     /// Set for an interface method called on a struct where it is ("constrained."): the struct's type, by which
     /// the implementation is found. Method is then the interface's method and This the struct's location.
@@ -310,6 +313,8 @@ public sealed class HTryRegion
     public bool Finally;
 }
 
+public readonly record struct NativeCallObservation(ulong InstructionAddress, ulong TargetAddress, bool IsTail, bool NoReturn);
+
 public sealed class HMethod
 {
     public MethodDef Method = null!;
@@ -317,6 +322,8 @@ public sealed class HMethod
     public List<HBlock> Blocks = [];
     /// <summary>Things the recovery could not express faithfully; an empty list means a clean translation.</summary>
     public List<string> Problems = [];
+    /// <summary>Unidentified direct calls observed during HIR construction, before dead-code elimination.</summary>
+    public List<NativeCallObservation> UnidentifiedNativeCalls = [];
     /// <summary>
     /// Problems that are each reported together with the marker (HOpaque.Problem) standing in for what was not
     /// recovered. When no such marker is left in the finished method, the code that had the problem is no part

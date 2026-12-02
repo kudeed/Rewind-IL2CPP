@@ -22,6 +22,7 @@ public sealed class BodyEmitter
     private readonly AssemblyEmitter _emitter;
     private readonly Il2CppModel _model;
     private readonly Dictionary<ModuleDefinition, Markers> _markers = [];
+    private readonly DoubleBitCast _doubleBitCast = new();
 
     /// <summary>
     /// How to make an object without running a constructor (and Type.GetTypeFromHandle, which it needs): the
@@ -46,7 +47,11 @@ public sealed class BodyEmitter
     /// <summary>Replaces the placeholder body of <paramref name="method"/>. Returns null on success, else why not.</summary>
     public string? Emit(MethodDef method, HMethod h)
     {
-        MethodDefinition target = _emitter[method];
+        return EmitTo(method,h,_emitter[method]);
+    }
+
+    internal string? EmitTo(MethodDef method,HMethod h,MethodDefinition target)
+    {
         MethodBody saved = target.Body;
         try
         {
@@ -55,6 +60,23 @@ public sealed class BodyEmitter
             MarkersFor(target.Module);
             var body = new MethodBody(target) { InitLocals = true };
             new Writer(this, method, h, target, body).Run();
+            // HIR already folds many List.Add diamonds. A final exact
+            // IL-shape pass handles only the remaining proven patterns.
+            if (Environment.GetEnvironmentVariable("REWIND_NO_LIST_APPEND_IL_FOLDING") == null &&
+                ListAppendIlFolding.Run(body) is int folded && folded > 0)
+                h.Notes.Add($"public List.Add restored from {folded} complete emitted capacity diamond(s)");
+            if (Environment.GetEnvironmentVariable("REWIND_NO_LIST_CLEAR_IL_FOLDING") == null &&
+                ListClearIlFolding.Run(body) is int cleared && cleared>0)
+                h.Notes.Add($"public List.Clear restored from {cleared} complete emitted clear tail(s)");
+            if (Environment.GetEnvironmentVariable("REWIND_NO_DOUBLE_BITCAST_LAYOUT") == null &&
+                _model.FindType("System.ValueType") is { } valueType &&
+                _doubleBitCast.Run(body,_emitter.Import(target.Module,valueType)) is int bitcasts && bitcasts>0)
+                h.Notes.Add($"restored {bitcasts} integer-to-double bit reinterpretation(s) with primitive explicit layout");
+            if (Environment.GetEnvironmentVariable("REWIND_NO_VIRTUAL_DELEGATE_DUP") == null &&
+                VirtualDelegateDup.Run(body) is int delegates && delegates>0)
+                h.Notes.Add($"canonical virtual delegate construction restored at {delegates} identical receiver load(s)");
+            if (ReadOnlyFieldReadIlFolding.Run(body) is int readonlyReads && readonlyReads > 0)
+                h.Notes.Add($"restored {readonlyReads} readonly struct field value read(s)");
             body.OptimizeMacros();
             target.Body = body;
             return null;
@@ -198,6 +220,23 @@ public sealed class BodyEmitter
             PointerSig p => OpenOnlyIn(p.ElementType, method),
             ByRefSig r => OpenOnlyIn(r.ElementType, method),
             _ => !t.ContainsGenericParameter,
+        };
+
+        private static bool OpaqueResultArgument(TypeSig type) => type switch
+        {
+            PointerSig or ByRefSig or OpaqueSig => false,
+            PrimitiveSig p => p.Element is Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
+                Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+                Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or
+                Il2CppTypeEnum.String or Il2CppTypeEnum.Object,
+            TypeDefSig d => !d.Definition.IsByRefLike && !d.Definition.IsGenericDefinition,
+            GenericInstSig g => !g.Definition.IsByRefLike &&
+                g.Arguments.Length == g.Definition.GenericParameters.Length && g.Arguments.All(OpaqueResultArgument),
+            SzArraySig a => OpaqueResultArgument(a.ElementType),
+            ArraySig a => OpaqueResultArgument(a.ElementType),
+            GenericParamSig => true, // caller ownership is checked separately by OpenOnlyIn
+            _ => false
         };
 
         public void Run()
@@ -410,6 +449,7 @@ public sealed class BodyEmitter
                 case HEval e:
                     if (e.Expression is HOpaque opaque)
                     {
+                        EmitOpaqueOperands(opaque);
                         _il.Emit(OpCodes.Ldstr, opaque.Remark ? opaque.Problem ?? Describe(opaque) : Describe(opaque));
                         _il.Emit(OpCodes.Call, opaque.Remark ? _owner.MarkersFor(_module).Note : _owner.MarkersFor(_module).Effect);
                         return false;
@@ -418,6 +458,8 @@ public sealed class BodyEmitter
                     if (!IsVoid(e.Expression)) _il.Emit(OpCodes.Pop);
                     return false;
                 case HReturn r:
+                    if (r.Value != null && AggregateReferenceReturns.Error(r.Value, _method, _model.Sigs) is { } returnError)
+                        throw new CannotEmit(returnError);
                     if (r.Value != null && !_method.ReturnType.IsVoid) ValueAs(r.Value, _method.ReturnType);
                     else if (!_method.ReturnType.IsVoid) Default(_method.ReturnType);
                     EmitReturn();
@@ -430,6 +472,7 @@ public sealed class BodyEmitter
                     }
                     else if (t.Exception is HOpaque marker)
                     {
+                        EmitOpaqueOperands(marker);
                         _il.Emit(OpCodes.Ldstr, Describe(marker));
                         _il.Emit(OpCodes.Call, _owner.MarkersFor(_module).Effect);
                         EmitDefaultReturn();
@@ -513,7 +556,13 @@ public sealed class BodyEmitter
                     Value(el.Array);
                     Index(el.Index);
                     ValueAs(value, el.Type);
-                    _il.Emit(OpCodes.Stelem_Any, Ref(el.Type));
+                    // Boolean arrays use the CLI byte storage opcodes. The
+                    // evaluation stack still carries int32 values for bool.
+                    if (el.Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean } &&
+                        el.Array.Type is SzArraySig { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.Boolean } })
+                        _il.Emit(OpCodes.Stelem_I1);
+                    else
+                        _il.Emit(OpCodes.Stelem_Any, Ref(el.Type));
                     return;
                 case HDeref d:
                     Value(d.Pointer);
@@ -567,15 +616,49 @@ public sealed class BodyEmitter
         private string Describe(HExpr e) => HirPrinter.Print(e, _h);
 
         /// <summary>The integer width an expression has on the IL stack: 64 for long and native int, else 32.</summary>
-        private static int StackBits(HExpr e) => Bits(e.Type) == 64 ? 64 : 32;
+        private int StackBits(HExpr e) => e switch
+        {
+            HLocal l => Bits(l.Variable.Type),
+            HArg a when a.Index >= 0 => Bits(ParameterType(a.Index)),
+            HArg a => Bits(a.Type),
+            HBinary b => StackBits(b.Left) == 64 ||
+                         (b.Op is not (HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn) && StackBits(b.Right) == 64)
+                ? 64 : 32,
+            HConv c => Bits(c.Type),
+            HCompare => 32,
+            HSelect s => Bits(s.Type),
+            _ => Bits(e.Type),
+        };
+
+        // Managed reference downcasts are explicit IL operations. IL2CPP
+        // sometimes leaves only the checked native type test in a getter;
+        // recover that cast when the declared destination is a strict subtype
+        // of the recovered source type (e.g. Graphic -> Image).
+        private bool IsReferenceAssignable(TypeSig from, TypeSig to)
+        {
+            if (ReferenceEquals(from, to)) return true;
+            TypeDef? target = to.Definition;
+            if (target == null) return false;
+            for (TypeSig? t = from; t?.Definition != null;)
+            {
+                TypeDef def = t.Definition;
+                if (ReferenceEquals(def, target)) return true;
+                if (target.IsInterface)
+                    foreach (TypeSig iface in def.Interfaces)
+                        if (ReferenceEquals(iface.Definition, target)) return true;
+                if (def.BaseType == null) break;
+                t = _model.Sigs.Substitute(def.BaseType, t is GenericInstSig g ? g.Arguments : [], []);
+            }
+            return false;
+        }
 
         /// <summary>Pushes a value and adapts integer width to what the destination holds.</summary>
         private void ValueAs(HExpr e, TypeSig? target)
         {
             // "null" given to a T is T's nothing: null only where T is a class.
-            if (target != null && Own(target) != null && e is HConst { Value: null })
+            if (Own(target) is { } openTarget && e is HConst { Value: null })
             {
-                Default(target);
+                Default(openTarget);
                 return;
             }
             if (NumberForReference(e, target))
@@ -584,6 +667,14 @@ public sealed class BodyEmitter
                 return;
             }
             Value(e);
+            if (target != null && e.Type != null &&
+                !IsValueType(e.Type) && !IsValueType(target) &&
+                IsReferenceAssignable(target, e.Type) &&
+                !IsReferenceAssignable(e.Type, target))
+            {
+                _il.Emit(OpCodes.Castclass, Ref(target));
+                return;
+            }
             // The address of a local handed over as an unmanaged pointer: "&local" (ldloca, conv.u).
             if (target is PointerSig && (e is HAddressOf || e.Type is ByRefSig))
             {
@@ -604,10 +695,10 @@ public sealed class BodyEmitter
                 return;
             }
             if (target == null || IsFloat(target) || IsFloat(e.Type)) return;
-            int want = Bits(target), have = Bits(e.Type);
+            int want = Bits(target), have = StackBits(e);
             if (want == 64 && have == 32 && target is PrimitiveSig or { Definition.IsEnum: true })
                 _il.Emit(IsUnsigned(e.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
-            else if (want == 32 && have == 64 && e.Type is PrimitiveSig)
+            else if (want == 32 && have == 64 && e.Type is PrimitiveSig or { Definition.IsEnum: true })
                 _il.Emit(OpCodes.Conv_I4);
         }
 
@@ -674,8 +765,9 @@ public sealed class BodyEmitter
 
         private void Index(HExpr e)
         {
-            // A constant is the 32-bit number the instruction takes, whatever width the machine code had it in:
-            // "new T[5] { ... }" is known by it.
+            // The actual IL stack width can differ from the HIR use-site annotation:
+            // a local is loaded with its declared variable type, and a binary expression
+            // widens when either operand is 64-bit. Array instructions still take Int32.
             long? constant = e is HConst { Value: var value } ? value switch
             {
                 long n => n,
@@ -688,7 +780,7 @@ public sealed class BodyEmitter
                 return;
             }
             Value(e);
-            if (Bits(e.Type) == 64) _il.Emit(OpCodes.Conv_I4);
+            if (StackBits(e) == 64) _il.Emit(OpCodes.Conv_I4);
         }
 
         private static readonly bool WideIndexConstants = Environment.GetEnvironmentVariable("REWIND_WIDE_INDEX_CONSTANTS") != null;
@@ -802,7 +894,22 @@ public sealed class BodyEmitter
                     }
                     else _il.Emit(OpCodes.Ldc_I8, l);
                     return;
-                case int i: _il.Emit(OpCodes.Ldc_I4, i); return;
+                case int i:
+                    // HIR may carry a 32-bit literal with an explicitly widened 64-bit
+                    // stack type (e.g. long index + -8). Emit the declared stack width;
+                    // otherwise the following add/ldelem sees mixed Int32/Int64 operands.
+                    if (Bits(c.Type) == 64)
+                    {
+                        if (c.Type is PointerSig or ByRefSig || c.Type is PrimitiveSig
+                            { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U })
+                        {
+                            _il.Emit(OpCodes.Ldc_I4, i);
+                            _il.Emit(IsUnsigned(c.Type) ? OpCodes.Conv_U : OpCodes.Conv_I);
+                        }
+                        else _il.Emit(OpCodes.Ldc_I8, (long)i);
+                    }
+                    else _il.Emit(OpCodes.Ldc_I4, i);
+                    return;
                 default: throw new CannotEmit("constant of type " + c.Value.GetType().Name);
             }
         }
@@ -827,6 +934,17 @@ public sealed class BodyEmitter
                     return;
                 case HField f:
                 {
+                    if (_model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+                        Environment.GetEnvironmentVariable("REWIND_NO_PUBLIC_COLOR32_OVERLAY") == null &&
+                        f.Object is { } color &&
+                        PublicOverlayRead.TryColor32(f.Field,color.Type,2*_model.Image.PointerSize,out FieldDef[] channels))
+                    {
+                        var snapshot=new VariableDefinition(Ref(color.Type));
+                        _body.Variables.Add(snapshot);
+                        Value(color);
+                        PublicOverlayRead.Emit(_il,snapshot,channels.Select(c=>_e.ImportField(_module,c)).ToArray());
+                        return;
+                    }
                     FieldReference field = _e.ImportField(_module, f.Field, f.DeclaringType);
                     if (f.Object == null)
                     {
@@ -840,7 +958,13 @@ public sealed class BodyEmitter
                 case HElement el:
                     Value(el.Array);
                     Index(el.Index);
-                    _il.Emit(OpCodes.Ldelem_Any, Ref(el.Type));
+                    // Boolean arrays use the CLI byte storage opcodes. The
+                    // evaluation stack still carries int32 values for bool.
+                    if (el.Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean } &&
+                        el.Array.Type is SzArraySig { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.Boolean } })
+                        _il.Emit(OpCodes.Ldelem_U1);
+                    else
+                        _il.Emit(OpCodes.Ldelem_Any, Ref(el.Type));
                     return;
                 case HArrayLength len:
                     Value(len.Array);
@@ -867,6 +991,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Ldobj, Ref(d.Type));
                     return;
                 case HUnary u:
+                    CheckAggregateNumeric(u.Op.ToString(), u.Operand);
                     Value(u.Operand);
                     switch (u.Op)
                     {
@@ -885,6 +1010,7 @@ public sealed class BodyEmitter
                     Compare(c);
                     return;
                 case HConv c:
+                    CheckAggregateNumeric(c.Kind.ToString(), c.Operand);
                     Value(c.Operand);
                     _il.Emit(c.Kind switch
                     {
@@ -898,6 +1024,14 @@ public sealed class BodyEmitter
                     });
                     return;
                 case HCall call:
+                    if (Environment.GetEnvironmentVariable("REWIND_NO_PACKED_FLOAT_LANE") == null &&
+                        PackedFloatLane.Resolve(call, _model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+                            _model.Image.Format == Rewind.Binary.ImageFormat.Elf, 2*_model.Image.PointerSize) is { } lane)
+                    {
+                        Value(lane);
+                        _h.Notes.Add("restored explicit packed float lane using exact sequential field layout");
+                        return;
+                    }
                     Call(call);
                     return;
                 case HNewObject n:
@@ -958,6 +1092,30 @@ public sealed class BodyEmitter
                     return;
                 case HOpaque o:
                 {
+                    if (o.Text == "unproved_wider_getter_field_read")
+                    {
+                        TypeSig? result = o.Type;
+                        if (result == null || !OpaqueResultArgument(result) || !OpenOnlyIn(result, _method))
+                            throw new CannotEmit("unproved_wider_getter_field_read has an unrepresentable marker result type");
+                        EmitOpaqueOperands(o);
+                        _il.Emit(OpCodes.Ldstr, Describe(o));
+                        // A private nested result type is legal in a local, but not as a
+                        // MethodSpec argument on __Rewind.Opaque<T> from an outside caller.
+                        // Effect is non-generic and always throws after the original operands.
+                        _il.Emit(OpCodes.Call, _owner.MarkersFor(_module).Effect);
+                        // Unreachable continuation for the expression's evaluation-stack type.
+                        // Do not introduce initobj, a constructor, a cast or a private MethodSpec.
+                        if (result.IsValueType || result is GenericParamSig)
+                        {
+                            if (!_body.InitLocals) throw new CannotEmit("unproved_wider_getter_field_read requires initialized locals");
+                            var unused = new VariableDefinition(Ref(result));
+                            _body.Variables.Add(unused);
+                            _il.Emit(OpCodes.Ldloc, unused);
+                        }
+                        else _il.Emit(OpCodes.Ldnull);
+                        return;
+                    }
+                    EmitOpaqueOperands(o);
                     TypeSig type = o.Type is { IsVoid: false } known ? known : _model.Sigs.Primitive(Il2CppTypeEnum.I4);
                     var marker = new GenericInstanceMethod(_owner.MarkersFor(_module).Opaque);
                     marker.GenericArguments.Add(Ref(type));
@@ -970,8 +1128,34 @@ public sealed class BodyEmitter
             }
         }
 
+        // An opaque operation still consumes its operands. In particular, a single-use
+        // managed producer may remain inline here rather than in a preceding HAssign.
+        // Keep HIR order and normal Value control flow: a throwing operand prevents later
+        // operands and the marker. Materialized SSA values are HLocals, so reading them
+        // does not repeat their producer. Do not deduplicate calls by expression identity
+        // or text, or hoist operands out of the current statement/branch/exception region.
+        private void EmitOpaqueOperands(HOpaque opaque)
+        {
+            foreach (HExpr operand in opaque.Operands)
+            {
+                Value(operand);
+                if (!IsVoid(operand)) _il.Emit(OpCodes.Pop);
+            }
+        }
+
+        private void CheckAggregateNumeric(string operation, HExpr operand)
+        {
+            TypeSig? declared = operand is HArg a
+                ? (a.Index < 0 ? _method.DeclaringType.Sig : ParameterType(a.Index))
+                : null;
+            if (AggregateNumericOperands.Error(operation, operand, declared) is { } error)
+                throw new CannotEmit(error);
+        }
+
         private void Binary(HBinary b)
         {
+            CheckAggregateNumeric(b.Op.ToString(), b.Left);
+            CheckAggregateNumeric(b.Op.ToString(), b.Right);
             bool shift = b.Op is HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn;
             bool wide = StackBits(b.Left) == 64 || (!shift && StackBits(b.Right) == 64);
             Value(b.Left);
@@ -999,21 +1183,55 @@ public sealed class BodyEmitter
                 HBinaryOp.SubOvf => OpCodes.Sub_Ovf, HBinaryOp.SubOvfUn => OpCodes.Sub_Ovf_Un, HBinaryOp.MulOvf => OpCodes.Mul_Ovf,
                 _ => OpCodes.Mul_Ovf_Un,
             });
+            // ARM64 scalar/vector FP32 arithmetic rounds at each instruction.
+            // A CLI runtime may retain excess precision on the evaluation
+            // stack (in particular Mono before widening an operand to R8).
+            // Preserve the native rounding boundary explicitly.
+            if (_model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+                b.Type is PrimitiveSig { Element: Il2CppTypeEnum.R4 } &&
+                b.Op is HBinaryOp.Add or HBinaryOp.Sub or HBinaryOp.Mul or HBinaryOp.Div or HBinaryOp.Rem &&
+                Environment.GetEnvironmentVariable("REWIND_NO_EXPLICIT_FP32_ROUNDING") == null)
+                _il.Emit(OpCodes.Conv_R4);
         }
 
         private void Compare(HCompare c)
         {
+            // IsInst yields an object reference even when its HIR type (or the literal null's
+            // type) is the tested struct. Classify this exact pair before the numeric guard;
+            // Operand below already preserves that reference instead of unboxing it.
+            bool referenceTypeTest = (c.Op is HCompareOp.Eq or HCompareOp.Ne) &&
+                ((c.Left is HTypeExpr { Op: HTypeOp.IsInst } && c.Right is HConst { Value: null }) ||
+                 (c.Right is HTypeExpr { Op: HTypeOp.IsInst } && c.Left is HConst { Value: null }));
+            if (!referenceTypeTest)
+            {
+                CheckAggregateNumeric(c.Op.ToString(), c.Left);
+                CheckAggregateNumeric(c.Op.ToString(), c.Right);
+            }
             bool isFloat = IsFloat(c.Left.Type) || IsFloat(c.Right.Type);
             // ("x as long" is an object or null, not a number of 64 bits: nothing to widen the other side to.)
             bool tested = c.Left is HTypeExpr { Op: HTypeOp.IsInst } || c.Right is HTypeExpr { Op: HTypeOp.IsInst };
             bool wide = !isFloat && !tested && (StackBits(c.Left) == 64 || StackBits(c.Right) == 64);
-            Value(c.Left);
-            if (wide && StackBits(c.Left) == 32 && c.Left.Type is PrimitiveSig) _il.Emit(IsUnsigned(c.Left.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
-            // A T is compared (with null, with another reference) as the object it is when boxed.
-            if (Own(c.Left.Type) is { } openLeft) _il.Emit(OpCodes.Box, Ref(openLeft));
-            Value(c.Right);
-            if (wide && StackBits(c.Right) == 32 && c.Right.Type is PrimitiveSig) _il.Emit(IsUnsigned(c.Right.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
-            if (Own(c.Right.Type) is { } openRight) _il.Emit(OpCodes.Box, Ref(openRight));
+            void Operand(HExpr value, HExpr other)
+            {
+                // A type test compared with null asks whether isinst returned an object. Do not unbox
+                // that object as T first: when T is a value type, a failed test must be false rather
+                // than throw while unboxing null. The reference also needs no box afterwards.
+                if (c.Op is HCompareOp.Eq or HCompareOp.Ne && other is HConst { Value: null } &&
+                    value is HTypeExpr { Op: HTypeOp.IsInst } test)
+                {
+                    TypeOperation(test, preserveIsInstObject: true);
+                    return;
+                }
+                Value(value);
+                if (wide && StackBits(value) == 32 && value.Type is PrimitiveSig)
+                    _il.Emit(IsUnsigned(value.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+                // A T is compared as its boxed object. A literal null already pushes an object
+                // reference, even when recovery annotated it as T; boxing that null is invalid IL.
+                if (value is not HConst { Value: null } && Own(value.Type) is { } open)
+                    _il.Emit(OpCodes.Box, Ref(open));
+            }
+            Operand(c.Left, c.Right);
+            Operand(c.Right, c.Left);
 
             void Not()
             {
@@ -1076,9 +1294,10 @@ public sealed class BodyEmitter
             }
             // A method called on a T: on the T where it is, with its type for the runtime to find the method by
             // (right for a class and for a struct alike).
-            if (!m.IsStatic && m.Name != ".ctor" && call.This is { } instance && Own(instance.Type) is { } receiver)
+            if (!m.IsStatic && m.Name != ".ctor" && call.This is { } actualReceiver &&
+                Own(actualReceiver.Type) is { } receiver)
             {
-                Address(instance);
+                Address(actualReceiver);
                 Arguments(m, call.DeclaringType, call.Arguments);
                 _il.Emit(OpCodes.Constrained, Ref(receiver));
                 _il.Emit(OpCodes.Callvirt, target);
@@ -1096,7 +1315,9 @@ public sealed class BodyEmitter
 
             // Calls on objects check the receiver for null, as "callvirt" does; a direct "call" is for struct
             // methods, constructors, and "base.Method()".
-            bool direct = m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
+            bool receiverIndependent = ReferenceEquals(call.ReceiverIndependentTarget, m) &&
+                !m.IsStatic && !m.IsVirtual && !call.Virtual && call.Constrained == null;
+            bool direct = receiverIndependent || m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
             _il.Emit(direct ? OpCodes.Call : OpCodes.Callvirt, target);
         }
 
@@ -1108,7 +1329,7 @@ public sealed class BodyEmitter
             else Value(operand);
         }
 
-        private void TypeOperation(HTypeExpr t)
+        private void TypeOperation(HTypeExpr t, bool preserveIsInstObject = false)
         {
             TypeReference type = Ref(t.Target);
             switch (t.Op)
@@ -1126,7 +1347,7 @@ public sealed class BodyEmitter
                     if (Own(t.Operand!.Type) is { } tested) _il.Emit(OpCodes.Box, Ref(tested));
                     _il.Emit(OpCodes.Isinst, type);
                     // "x as T": the object, or null, as a T.
-                    if (Own(t.Target) != null) _il.Emit(OpCodes.Unbox_Any, type);
+                    if (!preserveIsInstObject && Own(t.Target) != null) _il.Emit(OpCodes.Unbox_Any, type);
                     return;
                 case HTypeOp.CastClass:
                     // (A number cast to a class: the number used as an object of that class - see ReferenceOf.)

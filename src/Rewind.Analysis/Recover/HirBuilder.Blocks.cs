@@ -185,6 +185,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitBlockOp(Node call)
     {
+        if (TryEmitRuntimeSizedCopy(call) || TryEmitRuntimeSizedFill(call)) return true;
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op || op.Bytes < 0) return false;
         if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
         int size = op.Bytes;
@@ -529,10 +530,20 @@ public sealed partial class HirBuilder
     /// <summary>The copy as one, where its last piece is stored; failing that, its pieces one by one as the code has them.</summary>
     private void EmitPieceCopy(PieceCopy copy)
     {
-        if (TryEmitCopy(copy.To, copy.From, copy.Size, copy.Address, quiet: true)) return;
+        int beforeCopy = _cur.Statements.Count;
+        if (TryEmitCopy(copy.To, copy.From, copy.Size, copy.Address, quiet: true))
+        {
+            RecordManagedClosedPieceCopy(copy, beforeCopy);
+            return;
+        }
         foreach (Node n in copy.Members)
         {
-            if (n.Op == Op.Store) EmitStore(n);
+            if (n.Op == Op.Store)
+            {
+                int beforeStore = _cur.Statements.Count;
+                EmitStore(n);
+                RecordManagedAggregateCopy(n, beforeStore);
+            }
             else if (_materialize.Contains(n)) Materialize(n);
         }
     }

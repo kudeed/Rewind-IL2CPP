@@ -118,6 +118,10 @@ public static class HelperDiscovery
         if (HelperRoles.Identify(model, context, index, helpers) is { } roles) lines.Add(roles);
         if (ThrowRoles.Identify(model, context, index, helpers) is { } throwers) lines.Add(throwers);
         if (RoleRules.Identify(model, context, index, helpers) is { } named) lines.Add(named);
+        int managedIsInst = Arm64ManagedIsInstShape.Add(model, context, helpers);
+        if (managedIsInst != 0) lines.Add($"complete ARM64 IsInst contracts at {managedIsInst} addresses; caller target/source proof required");
+        int interfaceEntries = Arm64InterfaceInvokeDataShape.Add(model, context, helpers);
+        if (interfaceEntries != 0) lines.Add($"complete ARM64 API-anchored interface entries at {interfaceEntries} addresses; effectful caller proof required");
         return lines;
     }
 }

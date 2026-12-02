@@ -264,7 +264,8 @@ public static class AccessorFolding
         // The storage of an automatic property has no name in source. Outside the accessors, every use of it was
         // a use of the property - in the class itself too. Only a constructor of the class writes it directly:
         // an initializer, or the assignment of a property without a setter.
-        bool Nameable(FieldDef field) => !AccessorIndex.IsBackingField(field) && IsAccessible(field, current);
+        bool Nameable(HField field) => !AccessorIndex.IsBackingField(field.Field) && IsAccessible(field.Field, current) &&
+            ProtectedFieldReceiver.Allows(field.Field, current, field.Object);
         bool OwnConstructor(FieldDef field) => current.IsConstructor && ReferenceEquals(current.DeclaringType, field.DeclaringType);
 
         // The storage of a base class's property, used on "this" in a class that has its own version of the
@@ -275,11 +276,55 @@ public static class AccessorFolding
             !ReferenceEquals(current.DeclaringType, accessor.DeclaringType) && Derives(current.DeclaringType, accessor.DeclaringType) &&
             Overridden(accessor, current.DeclaringType);
 
-        HCall? Getter(HField f)
+        HExpr? Getter(HField f)
         {
             if (index.GetterOf(f.Field) is not { } getter || ReferenceEquals(getter, current)) return null;
-            return new HCall { Method = getter, DeclaringType = f.DeclaringType is GenericInstSig ? f.DeclaringType : null, This = f.Object, Arguments = [], Virtual = getter.IsVirtual && !ViaBase(getter, f.Object), Type = f.Type };
+            // A call has its declared, instantiated return type. A native field's more precise
+            // type is not evidence that a virtual or generic getter can safely produce that type.
+            TypeDef owner = getter.DeclaringType;
+            GenericInstSig? declaring = f.DeclaringType as GenericInstSig;
+            bool bound = !getter.IsGenericDefinition && ReferenceEquals(owner, f.Field.DeclaringType) &&
+                (declaring == null ? !owner.IsGenericDefinition :
+                    ReferenceEquals(declaring.Definition, owner) && declaring.Arguments.Length == owner.GenericParameters.Length) &&
+                InOwnerScope(getter.ReturnType, owner) && InOwnerScope(f.Field.Type, owner);
+            TypeSig[] arguments = bound && declaring != null ? declaring.Arguments : [];
+            TypeSig returned = program.Model.Sigs.Substitute(getter.ReturnType, arguments, []);
+            TypeSig held = program.Model.Sigs.Substitute(f.Field.Type, arguments, []);
+            var call = new HCall { Method = getter, DeclaringType = declaring, This = f.Object, Arguments = [],
+                Virtual = getter.IsVirtual && !ViaBase(getter, f.Object), Type = returned };
+            bool typedField = bound && Known(f.Type) && ReferenceEquals(f.Type, held);
+            if (typedField && ReferenceEquals(f.Type, returned)) return call;
+            if (typedField && WiderGetterResult.TryRestore(f, call, program) is { } typed)
+            {
+                method.Notes.Add("restored exact wider getter field return: " + getter.FullName);
+                return typed;
+            }
+            // A legal native field read remains a field read; do not add virtual dispatch,
+            // an unproved cast, or a getter's different null/exception behavior.
+            if (IsAccessible(f.Field, current) && ProtectedFieldReceiver.Allows(f.Field, current, f.Object)) return null;
+            // A private/protected read cannot be emitted as a raw ldfld either. Keep the gap
+            // at this expression, evaluating only its already-rewritten receiver once.
+            string problem = $"getter return type cannot preserve field read: {getter.FullName} returns {returned.DisplayName}; " +
+                $"{f.Field} requires {f.Type?.DisplayName ?? "unknown"}";
+            if (method.SiteProblems.Add(problem)) method.Problems.Add(problem);
+            return new HOpaque("unproved_wider_getter_field_read", f.Object == null ? [] : [f.Object])
+                { Type = Known(f.Type) ? f.Type : held, Problem = problem };
         }
+
+        // SigFactory substitutes by position. Only substitute parameters actually declared by
+        // this owner; a foreign !0 (or an unsupplied method parameter) is not the same type.
+        static bool InOwnerScope(TypeSig type, TypeDef owner) => type switch
+        {
+            GenericParamSig p => !p.Parameter.IsMethodParameter && ReferenceEquals(p.Parameter.OwnerType, owner) &&
+                p.Parameter.Position >= 0 && p.Parameter.Position < owner.GenericParameters.Length &&
+                ReferenceEquals(owner.GenericParameters[p.Parameter.Position], p.Parameter),
+            GenericInstSig g => g.Arguments.All(a => InOwnerScope(a, owner)),
+            _ => type.ElementType == null || InOwnerScope(type.ElementType, owner)
+        };
+
+        static bool Known(TypeSig? type) => type != null && !type.IsVoid && type is not OpaqueSig &&
+            (type is not GenericInstSig g || g.Arguments.All(Known)) &&
+            (type.ElementType == null || Known(type.ElementType));
 
         // What a field is reached through, when the field is written or its address is taken: a struct that
         // sits in a field or an array element stays that place (a copy of it would take the write); anything
@@ -338,8 +383,14 @@ public static class AccessorFolding
             switch (e)
             {
                 case HField f:
+                    if (Arm64ChainedGetter.TryFold(f,current,program) is { } chain)
+                    {
+                        method.Notes.Add($"chained getter restored {chain.Method.FullName}");
+                        chain.This=Read(chain.This!);
+                        return chain;
+                    }
                     if (f.Object != null) f.Object = Read(f.Object);
-                    if (Nameable(f.Field)) return f;
+                    if (Nameable(f)) return f;
                     if (Getter(f) is { } get) return get;
                     if (!IsAccessible(f.Field, current)) unfolded.Add(f.Field);
                     return f;
@@ -355,6 +406,12 @@ public static class AccessorFolding
                 case HCompare c: c.Left = Read(c.Left); c.Right = Read(c.Right); return c;
                 case HConv c: c.Operand = Read(c.Operand); return c;
                 case HCall call:
+                    if (Arm64ChainedGetter.TryFold(call,current,program) is { } chained)
+                    {
+                        method.Notes.Add($"chained getter restored {chained.Method.FullName}");
+                        chained.This=Read(chained.This!);
+                        return chained;
+                    }
                     if (call.This != null)
                     {
                         // A struct receiver is a location (its address is taken), not a value to read through a
@@ -396,7 +453,7 @@ public static class AccessorFolding
         bool PropertyParts(HBlock block, int i)
         {
             if (AccessorIndex.NoPropertyParts || block.Statements[i] is not HAssign { Target: HField { Object: HField { Object: { } owner } inner } } ||
-                Nameable(inner.Field) || inner.Type is not { IsValueType: true } partsType || owner is not (HLocal or HArg or HField) ||
+                Nameable(inner) || inner.Type is not { IsValueType: true } partsType || owner is not (HLocal or HArg or HField) ||
                 index.GetterOf(inner.Field) is not { } getter || index.SetterOf(inner.Field) is not { } setter ||
                 ReferenceEquals(getter, current) || ReferenceEquals(setter, current)) return false;
             int end = i;
@@ -445,7 +502,7 @@ public static class AccessorFolding
                         if (a.Target is HField f)
                         {
                             if (f.Object != null) f.Object = Owner(f.Object);
-                            if (Nameable(f.Field) || (AccessorIndex.IsBackingField(f.Field) && OwnConstructor(f.Field))) break;
+                            if (Nameable(f) || (AccessorIndex.IsBackingField(f.Field) && OwnConstructor(f.Field))) break;
                             if (index.SetterOf(f.Field) is { } setter && !ReferenceEquals(setter, current))
                             {
                                 var call = new HCall { Method = setter, DeclaringType = f.DeclaringType is GenericInstSig ? f.DeclaringType : null, This = f.Object, Arguments = [a.Value], Virtual = setter.IsVirtual && !ViaBase(setter, f.Object), Type = setter.ReturnType };

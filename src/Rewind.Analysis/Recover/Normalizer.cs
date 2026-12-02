@@ -21,6 +21,7 @@ public sealed record CastFact(Block At, Node Object, Node Klass, Node? From = nu
 public sealed class NormalizeResult
 {
     public List<CastFact> Casts = [];
+    public List<string> ReceiverNotes = [];
     /// <summary>(operation, left, right) triples whose overflow is checked.</summary>
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
@@ -48,6 +49,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _slotValues.Clear();
         _lazyTargets.Clear();
         if (ExpandLookupTables()) ApplyReplacements();
+        FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
@@ -68,6 +70,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             changed |= CollapseDelegateGuards();
             changed |= CollapsePInvokeTargets();
         }
+        RestoreArrayArgumentReceivers();
         return _result;
     }
 
@@ -314,6 +317,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private void ApplyReplacements()
     {
         if (_replace.Count == 0) return;
+        FinishSpeculativeStackPhiOrigins();
         foreach (Block b in _fn.Blocks)
         {
             foreach (Node n in b.Phis)
@@ -322,6 +326,36 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 for (int i = 0; i < n.In.Length; i++) n.In[i] = Resolve(n.In[i]);
         }
         _replace.Clear();
+    }
+
+    // Phi simplification (including one-value cycles) applies a proved identity replacement.
+    // Preserve capture provenance at that exact rewrite boundary, before Node.In changes.
+    // Other replacement kinds and addresses already rewritten elsewhere grant no provenance.
+    private void FinishSpeculativeStackPhiOrigins()
+    {
+        foreach (Block block in _fn.Blocks)
+            foreach (Node call in block.Nodes)
+                if (call.Aux is CallInfo { SpeculativeStackInputs: { } captures })
+                    foreach (Node load in captures.Keys.ToArray())
+                    {
+                        var origin = captures[load];
+                        if (load is not { Dead: false, Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
+                            !ReferenceEquals(load.In[0], origin.Address) ||
+                            origin.Address is not { Op: Op.Phi, Type: VT.I64 } || !_replace.ContainsKey(origin.Address)) continue;
+                        Node? address = origin.Address;
+                        var seen = new HashSet<Node>();
+                        while (_replace.TryGetValue(address, out Node? next))
+                        {
+                            if (address.Op != Op.Phi || address.Type != VT.I64 || next.Type != VT.I64 || !seen.Add(address))
+                            {
+                                address = null;
+                                break;
+                            }
+                            address = next;
+                        }
+                        if (address is { Dead: false } && !ReferenceEquals(address, origin.Address))
+                            captures[load] = (origin.Slot, address);
+                    }
     }
 
     private static Node? Arg(Node call, ArgSlotKind kind, int index)
@@ -363,6 +397,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// </summary>
     private void CanonicalizeSlotLoads()
     {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_LATE_METADATA_GOT") == null)
+            FoldMetadataGotLoads();
         // A read through a choice of slots (a select or phi of their addresses) reads the chosen slot's value.
         var chosen = new List<Node>();
         foreach (Block b in _fn.Blocks)
@@ -370,12 +406,14 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             foreach (Node n in b.Nodes)
             {
                 if (n.Op != Op.Load || n.Type != VT.I64) continue;
-                if (!n.In[0].IsConst)
+                Node address = Resolve(n.In[0]);
+                ulong va;
+                if (address.IsConst) va = address.UImm;
+                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va))
                 {
-                    if (!n.Dead && IsSlotChoice(Resolve(n.In[0]), 0, [])) chosen.Add(n);
+                    if (!n.Dead && IsSlotChoice(address, 0, [])) chosen.Add(n);
                     continue;
                 }
-                ulong va = (ulong)n.In[0].Imm;
                 if (!IsMetadataSlot(va)) continue;
                 _replace[n] = SlotValue(va);
                 n.Dead = true;
@@ -390,6 +428,36 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             n.Dead = true;
         }
         foreach (Block b in _fn.Blocks) b.Nodes.RemoveAll(n => n.Dead);
+    }
+
+    // Late SSA simplification can expose ADRP + constant after the lifter has
+    // already missed the read-only GOT load. Only fold a full-width aligned
+    // RELRO pointer when its relocated value is an actual metadata slot.
+    // Never read arbitrary writable globals as constants.
+    private void FoldMetadataGotLoads()
+    {
+        NativeImage image = program.Model.Image;
+        if (image.Arch != CpuArch.Arm64 || image.Format != ImageFormat.Elf || image.PointerSize != 8) return;
+        foreach (Block b in _fn.Blocks)
+        {
+            foreach (Node n in b.Nodes)
+            {
+                if (n.Dead || n.Op != Op.Load || n.Type != VT.I64) continue;
+                Node a = Resolve(n.In[0]);
+                ulong va;
+                if (a.IsConst) va = a.UImm;
+                else if (a.Op == Op.Add && a.Type == VT.I64 &&
+                         Resolve(a.In[0]) is { IsConst: true } left &&
+                         Resolve(a.In[1]) is { IsConst: true } right)
+                    va = unchecked(left.UImm + right.UImm);
+                else continue;
+                if (!MetadataGotLoad.TryResolve(image, va, IsMetadataSlot, out ulong slot)) continue;
+                _replace[n] = _b.Const(VT.I64, unchecked((long)slot));
+                n.Dead = true;
+            }
+            b.Nodes.RemoveAll(n => n.Dead);
+        }
+        ApplyReplacements();
     }
 
     // ---- helpers with no managed meaning -------------------------------------------------------------------
@@ -407,6 +475,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         {
             Node? tail = b.Terminator;
             if (tail?.Op != Op.TailCall || tail.Aux is not CallInfo { Indirect: false, Intrinsic: null } info) continue;
+            if (program.Helpers.At(info.Target) is { ManagedStoreBarrierOnly: true }) continue;
             if (program.Helpers.KindAt(info.Target) is not (HelperKind.WriteBarrier or HelperKind.WriteBarrierForClass
                 or HelperKind.WriteBarrierForType or HelperKind.NullCheck or HelperKind.MetadataInit or HelperKind.ClassInit
                 or HelperKind.ArrayElementTypeCheck or HelperKind.MemoryBarrier)) continue;
@@ -427,6 +496,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Node call = b.Nodes[i];
                 HelperKind kind = HelperOf(call);
                 if (kind == HelperKind.None) continue;
+                if (call.Aux is CallInfo barrier && program.Helpers.At(barrier.Target) is { ManagedStoreBarrierOnly: true }) continue;
 
                 Node? result = null;
                 bool remove = true;
@@ -1421,6 +1491,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         }
         else if (calls.Count == 2 && HelperOf(calls[1]) == HelperKind.Throw)
         {
+            // New factory discovery is not yet a proof of this caller's live lanes,
+            // thrown operand, or an equivalent implicit array store check.
+            if (calls[0].Aux is CallInfo factory &&
+                program.Resolve(factory.Target).Helper?.ArrayMismatchFactoryCallerProof == true) return ThrowKind.None;
             switch (HelperOf(calls[0]))
             {
                 // Overflow checks are NOT implicit in ordinary IL arithmetic: they stay, as an explicit
@@ -1474,6 +1548,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (ReferenceEquals(target, other) || Function.IsTryEntry(term.In[0])) continue;
                 ThrowKind kind = ClassifyThrowBlock(target, out Node? a, out Node? b);
                 if (kind == ThrowKind.None) continue;
+                // Exception identity alone does not prove that a recovered indexed operation will repeat
+                // this check. Keep its real branch for multidimensional accesses and pointer induction
+                // too; removing it early can also erase the proof needed to recover a typed array cursor.
+                if (kind == ThrowKind.IndexOutOfRange) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
 
@@ -1486,6 +1564,16 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (kind == ThrowKind.InvalidCast && a != null && b != null)
                     _result.Casts.Add(new CastFact(p, PhiInputFor(a, target, p), PhiInputFor(b, target, p)));
                 if (kind == ThrowKind.Overflow) NoteOverflow(term.In[0]);
+                if (kind == ThrowKind.NullReference)
+                {
+                    // An exception helper does not make an arbitrary condition an implicit null check.
+                    // In particular, an exact class test followed by NullReferenceException is the
+                    // original "as T" failure path. Retain its branch and type fact for later uses.
+                    if (NullGuardValue(term.In[0], side) == null) continue;
+                    if (KeepUnprovedInstanceReceiverGuard(p, other, term.In[0], side)) continue;
+                    RestoreGuardedReceiver(p, other, term.In[0], side);
+                    if (KeepOrphanStaticNullGuard(p, term.In[0], side)) continue;
+                }
 
                 RemoveEdge(p, target);
                 term.Op = Op.Jump;

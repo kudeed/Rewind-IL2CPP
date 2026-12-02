@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "source_native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "c2_evidence_path": "/tmp/rewind-bus-b10c2-heavy/export/recovery-evidence.jsonl",
+  "c2_managed_il": {
+    "path": "/data/projects/bus-fever/rewind-batch-11/validation/baseline-method-review/baseline-methods-v10.jsonl",
+    "sha256": "92e5ab395f1902e3572055da291af99259f494737e742db15c254e81d04ea9b7"
+  },
+  "known_mark_only_helper": "0x1F2D6F8, unchanged existing API-anchored proof and ABI",
+  "scope": "Complete native function bytes and C2 actual String& IL bind the reviewed cases. Isolated HIR graphs supply explicit fixture metadata and exercise production HirBuilder, BodyEmitter and CLR; they do not execute the actual game or load its model. The 11A6 second path has an intervening read and is a negative native boundary, not a predicted full-method repair.",
+  "candidates": [
+    {
+      "identity": "Assembly-CSharp:0x060011A6",
+      "method": "BusJam.FeverPass.FeverPassConfig::IsValid",
+      "start": 34395552,
+      "end": 34395696,
+      "length": 144,
+      "sha256": "12125cbb35df9d788c4c2a83232ecdcc7fa5e9f276f995eb7c46e032ed46ea8d",
+      "bytes": "fe57bea9f44f01a9f57501f0a8f65739f30301aaf40300aac8000037a05d01b0008c41f96480f99728008052a8f61739882240b91fc91e716b010054882640b9080500511f310071e2000054e00313aae1031faa7f0200f94080f9972000805209000014a85d01b0088d41f9e00313aa090140f9690200f9010140f93780f997e0031f2af44f41a9fe57c2a8c0035fd6",
+      "c2_full_name": "System.Boolean BusJam.FeverPass.FeverPassConfig::IsValid(System.String&)",
+      "c2_raw_body_json_sha256": "2152be20428552ebed325750d228703689507575cb24dc9672e4643caa227583",
+      "reference_type": "System.String",
+      "managed_parameter_type": "System.String&"
+    },
+    {
+      "identity": "Assembly-CSharp:0x06002005",
+      "method": "BusJam.Common.Network.NativeProtocolBase::TryGetErrorCodeMessage",
+      "start": 35726312,
+      "end": 35726344,
+      "length": 32,
+      "sha256": "af52f20342203aa492e768e904a05831125d6937aa0b86ec490a9eb62afced45",
+      "bytes": "fe0f1ff8e00302aae1031faa5f0000f9c06cf497e0031f2afe0741f8c0035fd6",
+      "c2_full_name": "System.Boolean BusJam.Common.Network.NativeProtocolBase::TryGetErrorCodeMessage(System.Int64,System.String&)",
+      "c2_raw_body_json_sha256": "a9a347a53cff8508940af33073eff13642a47bffb1e674fba461b566be6b4504",
+      "reference_type": "System.String",
+      "managed_parameter_type": "System.String&"
+    }
+  ]
+}

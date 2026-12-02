@@ -132,6 +132,8 @@ public sealed partial class HirBuilder
     /// </summary>
     private HExpr StructFromRegisters(IReadOnlyList<Node?> nodes, TypeSig structType, Carried how, ulong address)
     {
+        if (how == Carried.Words && TryMergePairedAggregateReturn(nodes, structType, address) is { } merged)
+            return merged;
         TypeLayout layout = _p.Layouts.Of(structType);
         HVar whole = _h.NewLocal(structType, "s");
         whole.AddressTaken = true;
@@ -265,7 +267,8 @@ public sealed partial class HirBuilder
         }
         HVar t = _h.NewLocal(returnType, "t");
         t.AddressTaken = true;
-        Emit(new HAssign(new HLocal(t) { Type = returnType }, expr), call.Addr);
+        var assignment = new HAssign(new HLocal(t) { Type = returnType }, expr);
+        Emit(assignment, call.Addr);
         int size = _p.Layouts.SizeOf(returnType).Size;
         if (kind == ReturnKind.StructInRegisterPair)
         {
@@ -275,6 +278,7 @@ public sealed partial class HirBuilder
                 List<Part>? leaves = StructLeaves(new HLocal(t) { Type = returnType }, returnType, 8 * word, Math.Min(8, size - 8 * word));
                 _sem[reg] = leaves != null ? new SParts(leaves, 8) : SJunk.Instance;
             }
+            RecordPairedAggregateResult(call, expr, returnType, t, assignment, projs);
             return;
         }
         List<Part>? members = StructLeaves(new HLocal(t) { Type = returnType }, returnType, 0, size);

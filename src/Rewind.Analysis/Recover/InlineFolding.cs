@@ -23,6 +23,7 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis program)
 {
+    private Il2CppModel Model => program.Model;
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_FOLD") != null;
     private static readonly bool NoFlows = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_FLOWS") != null;
     private static readonly bool NoGenerics = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_GENERICS") != null;
@@ -709,6 +710,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         private readonly InlineFolding _owner;
         /// <summary>Where the site statement being compared stands in the block, and the method's statement it is compared with.</summary>
         public int At, Position;
+        private int _pointerAddressDepth;
 
         public Unifier(InlineFolding owner, Template template, List<HStmt> site, Counts counts)
         {
@@ -733,6 +735,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             Given = Given,
             At = At,
             Position = Position,
+            _pointerAddressDepth = _pointerAddressDepth,
             Loose = Loose,
             Working = Working,
             Order = [.. Order],
@@ -878,15 +881,46 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             return null;
         }
 
+        /// <summary>
+        /// Whether the actual receiver can name the method's declaring type.
+        /// Inlining a method body is not enough to justify calling that
+        /// method on an unrelated receiver (for example Int32.Equals
+        /// must never be put back as String.Equals).
+        /// </summary>
+        public bool ReceiverCompatible(TypeSig? actual)
+        {
+            TypeSig expected = _template.Declaring ?? _method.DeclaringType.Sig;
+            if (expected.IsValueType && actual is (ByRefSig or PointerSig)) actual = actual.ElementType;
+            if (actual == null || actual.IsValueType != expected.IsValueType) return false;
+
+            bool SameInstantiation(TypeSig wanted, TypeSig found)
+            {
+                if (wanted.Definition == null || !ReferenceEquals(wanted.Definition, found.Definition)) return false;
+                if (wanted is GenericInstSig || found is GenericInstSig)
+                    return ReferenceEquals(wanted, found);
+                return wanted.Definition.GenericParameters.Length == 0 || ReferenceEquals(wanted, found);
+            }
+            TypeSig? Substitute(TypeSig current, TypeSig parent) =>
+                current is GenericInstSig instance
+                    ? _owner.Model.Sigs.Substitute(parent, instance.Arguments, [])
+                    : parent;
+            return InlineReceiverCompatibility.IsAssignable(expected, actual, SameInstantiation, Substitute);
+        }
+
         public bool Expression(HExpr? method, HExpr? site)
         {
             if (method == null || site == null) return method == null && site == null;
             if (Given != null && site is HLocal { Variable: var named } && Given.TryGetValue(named, out HExpr? standing)) return Expression(method, standing);
+            if (_pointerAddressDepth != 0 && _owner._currentHir is { } caller &&
+                InlinePointerIndexes.Argument(method, site, _method, caller, Site, At, _owner.Model.Sigs) is { } index &&
+                method is HConv { Operand: HArg parameter })
+                return Expression(parameter, index);
             switch (method)
             {
                 case HArg { Index: < 0 }:
                     // A struct's method is handed the address of the struct: the receiver is the place itself.
                     if (_method.DeclaringType.IsValueType && site is HAddressOf { Target: var self }) site = self;
+                    if (!ReceiverCompatible(site.Type)) return false;
                     if (This != null) return HirCleanup.Same(This, site);
                     // Something that does work (a call that hands over the object) only for a method that reads
                     // its object once, before it does anything else: then it is worked out first either way.
@@ -960,7 +994,10 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 case HAddressOf addr:
                     return site is HAddressOf sa && Expression(addr.Target, sa.Target);
                 case HDeref d:
-                    return site is HDeref sd && Expression(d.Pointer, sd.Pointer);
+                    if (site is not HDeref sd) return false;
+                    _pointerAddressDepth++;
+                    try { return Expression(d.Pointer, sd.Pointer); }
+                    finally { _pointerAddressDepth--; }
                 case HUnary u:
                     return site is HUnary su && u.Op == su.Op && Expression(u.Operand, su.Operand);
                 case HBinary b:
@@ -978,7 +1015,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                            (ReferenceEquals(call.Method, sc4.Method) ||
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
-                           call.Virtual == sc4.Virtual && Types(call.DeclaringType, sc4.DeclaringType) && Types(call.Constrained, sc4.Constrained) &&
+                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) && Types(call.DeclaringType, sc4.DeclaringType) && Types(call.Constrained, sc4.Constrained) &&
                            SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n when !NoZeroMade && site is HTypeExpr { Op: HTypeOp.Default, Target: var cleared } && n.Constructor.DeclaringType.IsValueType &&
                                        Types(n.Type, cleared) && _owner.ZeroMade(n.Constructor, n.Type):
@@ -1040,22 +1077,27 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         if (Disabled) return;
         MethodDef current = method.Method;
         MethodDef? outer = _current;
+        HMethod? outerHir = _currentHir;
         HashSet<MethodDef>? outerBarred = _barred;
         _current = current;
+        _currentHir = method;
         _barred = pipeline.BarredFor(current);
         try
         {
+            MergedInlineArguments.Run(method);
             Fold(method, current);
         }
         finally
         {
             _current = outer;
+            _currentHir = outerHir;
             _barred = outerBarred;
         }
     }
 
     /// <summary>The method whose statements are being looked at (null outside Run).</summary>
     private MethodDef? _current;
+    private HMethod? _currentHir;
     /// <summary>The methods that one must not be written as a call of.</summary>
     private HashSet<MethodDef>? _barred;
     private static readonly bool NoStoredBehind = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_STORED_BEHIND") != null;
@@ -1151,6 +1193,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                 foreach (MethodDef constructor in definition.Methods)
                 {
                     if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.Address == 0 || ReferenceEquals(constructor, method.Method)) continue;
+                    if (!IsAccessible(constructor, method.Method) || !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) continue;
                     if (!Made(constructor, out Template? template))
                         template = Keep(constructor, program.Code.Get(constructor.Address) is { Instructions: <= 200 } ? MakeFlow(constructor, pipeline.CoreBody(constructor)) : null);
                     if (template == null) continue;
@@ -1195,6 +1238,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         foreach (MethodDef constructor in definition.Methods)
         {
             if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.Address == 0 || ReferenceEquals(constructor, method.Method)) continue;
+            if (!IsAccessible(constructor, method.Method) || !PointerAggregateScalars.Nameable(type, method.Method.DeclaringType)) continue;
             if (!Made(constructor, out Template? template))
                 template = Keep(constructor, program.Code.Get(constructor.Address) is { Instructions: <= 200 } ? MakeFlow(constructor, pipeline.CoreBody(constructor)) : null);
             if (template == null) continue;
@@ -1377,7 +1421,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     private HCall? MakeCall(Template template, Unifier unifier)
     {
         MethodDef m = template.Method;
-        if (!m.IsStatic && unifier.This == null) return null;
+        if (!m.IsStatic && (unifier.This == null || !unifier.ReceiverCompatible(unifier.This.Type))) return null;
         // (A struct worked out on the spot is a copy the method runs on: right for one that only reads it.)
         if (!m.IsStatic && m.DeclaringType.IsValueType && unifier.This is not (HLocal or HArg or HField or HElement or HDeref) && !ThisFirst(template)) return null;
         TypeSig? declaring = template.Declaring;
@@ -1940,12 +1984,12 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                             if (!trial.Expression(new HCompare(other, question.Left, question.Right) { Type = question.Type }, candidate)) continue;
                             turned = true;
                         }
-                        // Arguments that do work are worked out in the order of the parameters, after the object
-                        // the method is called on: that must be the order they stand in here.
+                        // Observable arguments keep their declaration order, after the receiver. Independent
+                        // scalar calculations may have been scheduled around them by the native compiler.
                         if (trial.Working)
                         {
                             bool ordered = Stable(trial.This) || ThisFirst(template);
-                            for (int k = 1; k < trial.Order.Count && ordered; k++) ordered = trial.Order[k - 1] < trial.Order[k];
+                            ordered &= InlineArgumentOrder.Preserves(trial.Order, trial.Arguments, method, site, start, u);
                             if (!ordered) continue;
                         }
                         // In the next statement, only through the temporary: the read must be the one it holds.
@@ -1965,13 +2009,13 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             }
             else if (n == 0) continue;
 
-            // Arguments that do work, found among the method's statements: they are worked out in the order of
-            // the parameters, after the object the method is called on, and where the call is written - which
-            // must be the first thing done there.
+            // Arguments that do work, found among the method's statements: preserve the order of observable
+            // computations, after the receiver, and put them where the call is written - which must be the
+            // first thing done there. Independent scalar calculations may cross those computations.
             if (n != 0 && unifier.Working)
             {
                 bool ordered = Stable(unifier.This) || ThisFirst(template);
-                for (int k = 1; k < unifier.Order.Count && ordered; k++) ordered = unifier.Order[k - 1] < unifier.Order[k];
+                ordered &= InlineArgumentOrder.Preserves(unifier.Order, unifier.Arguments, method, site, start, replaced != null ? user : start + n - 1);
                 if (ordered && replaced != null) ordered = WorkedOutFirst(site[user], replaced);
                 if (!ordered)
                 {
@@ -3109,6 +3153,12 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     private bool TryFoldFlow(HMethod method, HBlock block, int at, Template template, Counts counts)
     {
         HMethod flow = template.Flow!;
+        if (_decided && template.ClassArguments.Length == 0 &&
+            InlineBooleanDispatch.TryFold(method, flow, block.Statements[at], out HCall? dispatch))
+        {
+            ((HEval)block.Statements[at]).Expression = dispatch!;
+            return true;
+        }
         // Where the method's first statement would be: in this block, or in one that leads here.
         Dictionary<HBlock, List<HBlock>> before = counts.Predecessors(method);
         var starts = new List<HBlock> { block };
@@ -3385,6 +3435,20 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             if (!Valid(unifier.Arguments[p], p))
                 return Why($"argument {p} is not worth the same before");
         if (MakeCall(template, unifier) is not { } call) return Why("no call could be written");
+        if (m.IsConstructor)
+        {
+            // These calls are synthesized from a field/flow summary. Check the actual
+            // caller and operands before modifying the CFG or replacing an allocation.
+            TypeSig owner = call.DeclaringType ?? m.DeclaringType.Sig;
+            if (!IsAccessible(m, method.Method) || !PointerAggregateScalars.Nameable(owner, method.Method.DeclaringType))
+                return Why("constructor is not accessible here");
+            for (int p = 0; p < call.Arguments.Length; p++)
+            {
+                TypeSig parameter = program.Model.Sigs.Substitute(m.Parameters[p].Type, template.SiteArguments, call.MethodArguments);
+                if (!StructConstructorArguments.Compatible(method.Method, parameter, call.Arguments[p], program))
+                    return Why($"constructor argument {p} has no compatible declared type");
+            }
+        }
 
         // The first block: what was before, the call, and how it goes on.
         HBlock target = next.Block;
