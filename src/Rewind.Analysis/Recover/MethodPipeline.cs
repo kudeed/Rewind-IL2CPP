@@ -22,7 +22,7 @@ public sealed class LiftedMethod
 }
 
 /// <summary>Runs the per-method stages in order: lift, apply the calling convention, normalize, promote the stack.</summary>
-public sealed class MethodPipeline
+public sealed partial class MethodPipeline
 {
     private readonly ProgramAnalysis _program;
     private readonly IMachineLifter _lifter;

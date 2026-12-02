@@ -1,6 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Rewind.Analysis.Arm64;
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Recover;
+using Rewind.Model;
+using Rewind.Runtime;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 using Rewind.Binary;
@@ -125,8 +129,15 @@ internal static class Program
         Node load = s.Fn.NewNode(Op.Load, VT.I64, handler, handlerSlot);
         Node use = s.Fn.NewNode(Op.Return, VT.None, handler, load); handler.Nodes = [handlerSlot, load, use];
         object proof = s.Bound();
-        Check(ParkedAddresses.Run(s.Fn, exceptionEdge: (call, region) => s.Reaches(proof, call, region),
-            entryReferences: new HashSet<Node> { reference }), "Original native call edge feeds production parking analysis");
+        typeof(Function).GetProperty("ExceptionInputs", Hidden)!.SetValue(s.Fn, proof);
+        var sigs = new SigFactory();
+        var abi = new MethodAbi { Params = [new AbiParam(ParamRole.Argument, 0,
+            sigs.ByRef(sigs.Primitive(Il2CppTypeEnum.I4)), PassKind.Integer, 0, false, 8)] };
+        // This path consumes the bound native proof; no model lookup is needed for a
+        // call with no stack inputs. Exercise the exact helper invoked by Lift.
+        var pipeline = (MethodPipeline)RuntimeHelpers.GetUninitializedObject(typeof(MethodPipeline));
+        Check((bool)typeof(MethodPipeline).GetMethod("ResolveEarlyReferenceParks", Hidden)!
+            .Invoke(pipeline, [s.Fn, abi])!, "Original native call edge feeds production pipeline parking analysis");
         Check(load.Dead && park.Dead && use.In[0] == reference, "Handler reload preserves exact incoming reference");
     }
     private static void Main()
