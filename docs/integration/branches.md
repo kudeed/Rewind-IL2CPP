@@ -439,3 +439,18 @@ exceptions propagate with the callee address, offset and width instead of silent
 becoming a negative cached result. The fixture is now part of Recovery checks and
 adds rejection cases for mismatched native call instructions/targets. Receiver
 substitution and its EH/phi dependencies are still outstanding.
+
+### Runtime reference factory postconditions
+
+Adapted PAP's complete native Type-to-object factory proof and call-result refinement.
+The original factory call remains in the HIR; only its normally returned reference
+receives a cast to the known GetType subject. The proof requires exact core-library
+identities, supported ABI, an exact LSDA-free ELF range, a complete raw lift, allowed
+Type queries and preservation of the incoming runtime Type on every returning path.
+Main's fully-shared flags and dominating type-fact APIs are used. Unexpected proof
+exceptions propagate with the method/address instead of silently caching failure.
+
+Added a synthetic ELF fixture with actual unwind records and ARM64 tail code,
+negative type/source/target/ABI cases, and a call-postcondition test that retains the
+original HCall. Added the suite to Recovery checks. Broader unused receiver recovery
+remains separate and outstanding.

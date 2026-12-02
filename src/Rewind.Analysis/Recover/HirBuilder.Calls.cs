@@ -561,6 +561,7 @@ public sealed partial class HirBuilder
     private void FinishCall(Node call, HExpr expr, ReturnKind kind, TypeSig returnType, bool tail)
     {
         expr.Type ??= returnType;
+        expr = RefineRuntimeFactoryResult(call, expr, kind, ref returnType, tail);
         if (tail)
         {
             if (kind == ReturnKind.Void || _abi.Return == ReturnKind.Void)
