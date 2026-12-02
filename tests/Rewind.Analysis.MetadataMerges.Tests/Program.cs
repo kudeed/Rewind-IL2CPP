@@ -448,6 +448,8 @@ internal static class Program
             cell.Fields = Enumerable.Range(0, 2).Select(i => new FieldDef { Index = i,
                 Token = 0x04000001U + (uint)i, Name = "Head" + i, DeclaringType = cell,
                 Type = cell.Sig, Offset = i * 8, Attrs = 6 | FieldDef.Static }).ToArray();
+            cell.Fields = [.. cell.Fields, new FieldDef { Index = 2, Token = 0x04000003,
+                Name = "Next", DeclaringType = cell, Type = cell.Sig, Offset = 16, Attrs = 6 }];
             f.Model.Types = [f.Owner, cell]; f.Model.Fields = cell.Fields; f.Assembly.Types.Add(cell);
             TypeSig element = managed ? cell.Sig : i4;
             f.Method.ReturnType = element;
@@ -462,6 +464,26 @@ internal static class Program
                 Check(((HashSet<Node>)Get(scene.Builder, "_managedFieldAddressPhis")).Contains(phi),
                     "Exact ordinary static reference field merge is planned before semantic peeks");
                 reference = (HVar)((IDictionary)Get(scene.Builder, "_phiVar"))[phi]!;
+                foreach (string shape in new[] { "anchored-loop", "missing-anchor", "effect-before-read" })
+                {
+                    var loop = new Scene(f);
+                    loop.Entry.Succs.Remove(loop.Right); loop.Right.Preds.Remove(loop.Entry);
+                    Scene.Edge(loop.Join, loop.Right);
+                    Node anchor = loop.Root(Sem("SStatics", cell.Sig));
+                    Node merged = loop.Phi(anchor, anchor);
+                    Node current = loop.Read(loop.Join, merged, 0);
+                    Node next = loop.Node(loop.Right, Op.Add, VT.I64, current, loop.Constant(16));
+                    merged.In[1] = next;
+                    if (shape == "missing-anchor") merged.In[0] = next;
+                    if (shape == "effect-before-read")
+                    {
+                        Node store = loop.Node(loop.Join, Op.Store, VT.None, anchor, current);
+                        loop.Join.Nodes.Remove(store); loop.Join.Nodes.Insert(0, store);
+                    }
+                    Invoke(loop.Builder, "PlanManagedFieldAddressPhis");
+                    Check(((HashSet<Node>)Get(loop.Builder, "_managedFieldAddressPhis")).Contains(merged) ==
+                        (shape == "anchored-loop"), "Reference-field loop proof requires a concrete anchor and immediate read: " + shape);
+                }
                 // Malformed graph and ordered native reads cannot establish the field proof.
                 foreach (string invalid in new[] { "dead", "arity", "edge", "atomic" })
                 {
