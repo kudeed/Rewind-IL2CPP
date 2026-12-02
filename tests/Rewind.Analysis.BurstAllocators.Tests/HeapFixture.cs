@@ -72,7 +72,7 @@ internal static class HeapFixture
         object?[] args=[scene.Image,(ulong)Scene.Address("UnityHeapInitialize"),
             manager??(ulong)Scene.LiteralAddress(Scene.ByName["UnityHeapInitialize"],0),0UL];
         bool result=(bool)Invoke("UnityDynamicHeapInitialization",args)!;
-        Check((ulong)args[^1]! == (result?0x1F100UL:0UL),"Lazy initializer identity is published only after a complete initialization proof");
+        Check((ulong)args[^1]! == (result?0x1F300UL:0UL),"Lazy initializer identity is published only after a complete initialization proof");
         return result;
     }
     internal static bool Authenticated(Scene scene)=>Heap(scene)&&Initialize(scene);
@@ -91,7 +91,7 @@ internal static class HeapFixture
             }
         foreach(var link in Links)
         {
-            var changed=new Scene(b=>Scene.Link(b,Scene.Address(link.From)+link.Index*4,0x1F100));
+            var changed=new Scene(b=>Scene.Link(b,Scene.Address(link.From)+link.Index*4,0x1F300));
             Check(!(link.From=="UnityHeapInitialize"?Initialize(changed):Heap(changed)),
                 $"Exact dynamic heap edge {link.From}[{link.Index}] -> {link.To}");
         }

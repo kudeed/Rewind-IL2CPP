@@ -55,7 +55,7 @@ internal static class RegionFixture
                 Check(!Tracker(changed,Wrapped),$"Every tracker instruction required: {body.Name}[{i}]");
             }
         foreach(var link in Links)
-            Check(!Tracker(new Scene(b=>Scene.Link(b,Scene.Address(link.From)+link.Index*4,0x1F100))),
+            Check(!Tracker(new Scene(b=>Scene.Link(b,Scene.Address(link.From)+link.Index*4,0x1F300))),
                 $"Exact tracker edge {link.From}[{link.Index}] -> {link.To}");
         foreach(int table in new[]{Root,Wrapped})
             for(int offset=0;offset<48;offset+=8)

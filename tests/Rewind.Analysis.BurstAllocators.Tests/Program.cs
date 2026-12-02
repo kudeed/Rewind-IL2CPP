@@ -48,7 +48,7 @@ internal static class Program
         if(args.Length!=0)
         {
             if(args is not ["--oracle",_])throw new ArgumentException("Expected --oracle <output-path>.");
-            Check(Tlsf(scene)&&Control(scene)&&LinearFixture.Authenticated(scene)&&RegionFixture.Authenticated(scene)&&HeapFixture.Authenticated(scene),"Only authenticated allocator bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
+            Check(Tlsf(scene)&&Control(scene)&&LinearFixture.Authenticated(scene)&&RegionFixture.Authenticated(scene)&&HeapFixture.Authenticated(scene)&&DebugFixture.Authenticated(scene),"Only authenticated allocator bodies may be exported to the CPU oracle");scene.Export(args[1]);return;
         }
         foreach(var body in Scene.Bodies)Check(Body(scene,body),$"Complete relocated native body {body.Name}");
         Check(Guard(scene),"Complete guard-page allocation graph");Check(Tlsf(scene),"Complete TLSF allocation graph");Check(Control(scene),"TLSF control initialization graph");
@@ -61,7 +61,7 @@ internal static class Program
         foreach(var link in Scene.Links)
         {
             int at=Scene.Address(link.From)+link.Index*4;
-            var changed=new Scene(b=>Scene.Link(b,at,0x1F100));
+            var changed=new Scene(b=>Scene.Link(b,at,0x1F300));
             bool accepted=link.From=="UnityTlsfCreate"?Control(changed):link.From.StartsWith("UnityTlsf",StringComparison.Ordinal)?Tlsf(changed):Guard(changed);
             Check(!accepted,$"Exact native call edge {link.From}[{link.Index}] -> {link.To}");
         }
@@ -89,6 +89,7 @@ internal static class Program
         LinearFixture.Run();
         RegionFixture.Run();
         HeapFixture.Run();
+        DebugFixture.Run();
         Console.WriteLine($"BURST_ALLOCATORS_PASS assertions={assertions} templates={Scene.Bodies.Length} graph_edges={Scene.Links.Length}");
     }
 }

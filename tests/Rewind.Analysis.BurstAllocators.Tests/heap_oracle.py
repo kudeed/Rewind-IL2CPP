@@ -73,7 +73,7 @@ def code_hook(machine, address, size, _):
         machine.reg_write(ac.UC_ARM64_REG_X0, 0)
     elif address == fixture["StackFail"]:
         raise AssertionError("native heap corrupted the stack guard")
-    elif address == 0x1F100:
+    elif address == 0x1F300:
         raise AssertionError(f"unbound native call reached: LR={machine.reg_read(ac.UC_ARM64_REG_LR):#x}")
     else:
         return
