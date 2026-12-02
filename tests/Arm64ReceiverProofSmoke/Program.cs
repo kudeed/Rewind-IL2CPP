@@ -87,6 +87,16 @@ Console.WriteLine($"INDIRECT_STRUCT_RECEIVER_EXIT_SMOKE positive={indirectCases.
 var sretCases=new (string Name,bool Expected,uint[] Words)[]{
  ("x8 copied to callee-saved sret pointer",true,new[]{0xAA0803F3u,Ret}), // mov x19,x8
  ("ordinary x7 copied to callee-saved register",false,new[]{0xAA0703F3u,Ret}),
+ ("x8 overwritten before copy",false,new[]{0xD2800008u,0xAA0803F3u,Ret}),
+ ("unconditional branch ends entry proof",false,new[]{0x14000002u,0xAA0803F3u,Ret}),
+ ("conditional branch ends entry proof",false,new[]{0xB4000040u,0xAA0803F3u,Ret}),
+ ("indirect branch ends entry proof",false,new[]{0xD61F0000u,0xAA0803F3u,Ret}),
+ ("trap ends entry proof",false,new[]{0xD4200000u,0xAA0803F3u,Ret}),
+ ("truncated pointer copy is not sret",false,new[]{0x2A0803F3u,Ret}),
+ ("OR with another input is not pointer copy",false,new[]{0xAA080033u,Ret}),
+ ("shifted pointer is not pointer copy",false,new[]{0xAA0807F3u,Ret}),
+ ("independent GP write preserves incoming x8",true,new[]{0xD2800009u,0xAA0803F3u,Ret}),
+ ("store through incoming x8",true,new[]{0xF9000100u,Ret}),
  ("x8 scratch after first call is not an sret proof",false,new[]{0x94000001u,0xAA0803F3u,Ret}),
 };
 foreach(var c in sretCases){

@@ -77,18 +77,27 @@ public static class Arm64ReceiverProof
     /// </summary>
     public static bool HasIndirectReturnBuffer(NativeImage image, ulong start, ulong end)
     {
-        if (image.Arch != Rewind.Binary.CpuArch.Arm64 || end <= start ||
-            !image.IsMapped(start, 4) || image.SectionAt(start) is not { IsExecutable: true }) return false;
+        if (image.Arch != CpuArch.Arm64 || end <= start || (start & 3) != 0 || (end & 3) != 0 ||
+            !image.IsMapped(start, 4) || image.SectionAt(start) is not { IsExecutable: true } section ||
+            end > section.End) return false;
         int count = (int)Math.Min(64UL, (end - start) / 4);
         for (int n = 0; n < count; n++)
         {
             ulong pc = start + (ulong)n * 4;
             if (!image.IsMapped(pc, 4)) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc), pc);
-            if (i.Op is A64Op.Bl or A64Op.Blr or A64Op.Ret) return false;
-            if (i.Op == A64Op.Orr && i.Rm == 8 && i.Rd is >= 19 and <= 28) return true;
+            // Evidence must use the incoming x8 on this entry block, before
+            // any transfer, unknown operation or overwrite of that register.
+            if (i.Op is A64Op.B or A64Op.Bl or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or
+                A64Op.Tbz or A64Op.Tbnz or A64Op.Br or A64Op.Blr or A64Op.Ret or
+                A64Op.Brk or A64Op.Udf or A64Op.Hlt or A64Op.Svc or A64Op.Sys or
+                A64Op.Invalid or A64Op.Unknown or A64Op.Vector) return false;
+            if (i.Op == A64Op.Orr && i.Is64 && !i.SetFlags && i.Rn == A64Instruction.Zr &&
+                i.Rm == 8 && i.Shift == A64Shift.Lsl && i.Amount == 0 && i.Rd is >= 19 and <= 28) return true;
             if (i.Op is A64Op.Ldr or A64Op.Str or A64Op.Ldp or A64Op.Stp && i.Rn == 8) return true;
-            if (i.Op == A64Op.AddImm && i.Rn == 8 && i.Rd is >= 19 and <= 28) return true;
+            if (i.Op == A64Op.AddImm && i.Is64 && !i.SetFlags && i.Rn == 8 &&
+                i.Rd is >= 19 and <= 28) return true;
+            if (A64Cfg.Writes(i, 8)) return false;
         }
         return false;
     }

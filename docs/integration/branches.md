@@ -69,6 +69,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep main's public-key and storage-name handling. This ports model information only; the broader runtime-constrained-invoker recovery remains outstanding.
 - Add synthetic RgctxOf CI coverage for pre/post-v27 token encodings, method definitions, generic instances, invalid/missing tokens, ordinary entries, cache identity and image separation.
 
+## Archived receiver branch disposition
+
+- Compared all four changed files in `250ed55` (`archive/mj0-pretransition-worktree-20261128`) against main. Atomic checked arguments, unused receiver restoration, indirect-result handling, stack-width adaptation and reference casts are already represented by the bus integration. Main also contains the complete archived receiver fixture plus newer direct-transfer tests.
+- Keep the current implementations and their newer safety checks; no archived source replacement is needed. Add Arm64ReceiverProofSmoke to CI with warnings as errors.
+- Tighten the archived indirect-result entry recognizer: stop at transfers, traps, unknown operations and x8 overwrites; require full-width unshifted pointer copies. Add negative cases for branch boundaries, overwritten x8 and non-copy OR instructions, alongside positive store and independent-write cases. This helper currently has no production callers; ABI-based receiver recovery remains separate.
+- Static checks only; execution of the receiver fixture remains pending CI.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
@@ -85,7 +92,7 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 
 | Branch | Status |
 | --- | --- |
-| `origin/archive/mj0-pretransition-worktree-20261128` | Outstanding; selected adaptations noted above |
+| `origin/archive/mj0-pretransition-worktree-20261128` | Content accounted for through bus integration; receiver fixture pending CI |
 | `origin/checkpoint/20261130-historical-generic-source` | Outstanding; selected adaptations noted above |
 | `origin/experiment/batch-double-bitcast-v155` | Included through first candidate; pending CI |
 | `origin/experiment/batch-guarded-receiver-v165` | Included through first candidate; pending CI |
