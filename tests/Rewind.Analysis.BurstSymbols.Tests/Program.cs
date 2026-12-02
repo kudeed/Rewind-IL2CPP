@@ -42,6 +42,10 @@ internal static class Program
         {
             Array.Clear(b, 0x1000, 0x3000);
             U16(b, 60, 7);
+            // A genuine RELRO pointer cell; names remain ordinary read-only .rodata.
+            U16(b, 56, 2); U32(b, 0x78, 0x6474E552); U32(b, 0x7C, 4);
+            U64(b, 0x80, 0x3300); U64(b, 0x88, 0x3300);
+            U64(b, 0x98, 8); U64(b, 0xA0, 8);
             int section = 0x5000 + 6 * 64;
             U32(b, section + 4, 1); U64(b, section + 8, 3); U64(b, section + 16, 0x4000);
             U64(b, section + 24, 0x4000); U64(b, section + 32, 0x800); U64(b, section + 48, 8);

@@ -144,7 +144,7 @@ internal static partial class BurstAotBindings
         int maximum = checked((int)Math.Min((ulong)limit, section.End - address));
         string? value = image.TryCString(address, maximum);
         return value == null || value.Any(c => c is < ' ' or > '~') ||
-            !image.IsReadOnlyAfterLoad(address + (ulong)value.Length) ? null : value;
+            section.IsWritable && !image.IsReadOnlyAfterLoad(address + (ulong)value.Length) ? null : value;
     }
 
     private static ulong? PageOffset(A64Instruction page, A64Instruction use)
