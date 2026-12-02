@@ -473,8 +473,8 @@ public sealed partial class HirBuilder
         switch (s)
         {
             case SArrayAddress address:
-                return DeferredArrayPlace(address, -1) is PLocation located &&
-                    (expected == null || located.Type.Key == expected.Key) ? located.Location : null;
+                return DeferredArrayPlace(address, -1) is PLocation located
+                    ? AtStart(located.Location, located.Type, expected) : null;
             case SRef r:
                 return AtStart(r.Location, r.Type, expected);
             case SRuntimeBuffer buffer when expected?.Key == buffer.Type.Key:
@@ -1120,7 +1120,7 @@ public sealed partial class HirBuilder
             // A method of a struct is called on the address of one. A receiver that is no address of anything
             // (a number, a leftover) means the call is to something else that shares this code.
             if (p.Role == ParamRole.This && p.Type.Definition is { IsValueType: true } &&
-                s is not (SRef or SFrame or SUnboxed or SStatics) && !(s is SVal { Type: ByRefSig or PointerSig }) &&
+                s is not (SRef or SArrayAddress or SFrame or SUnboxed or SStatics) && !(s is SVal { Type: ByRefSig or PointerSig }) &&
                 !(s is SVal { Type: { } boxed } && IsReference(boxed)))
                 score -= 40;
             // A constructor runs a constructor of its base class (or another of its own) on the object it is
@@ -1151,6 +1151,7 @@ public sealed partial class HirBuilder
             {
                 SVal v => v.Type,
                 SRef r => r.Type,
+                SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation element => element.Type,
                 SNewObject o => o.Type,
                 // The address of a stack object: what lives there (a struct local as receiver or by reference,
                 // a value boxed in place as an object).
@@ -1167,7 +1168,7 @@ public sealed partial class HirBuilder
             else if (SharesCode(actual, expected)) score += p.Role == ParamRole.This ? 16 : 3;
             else if (IsReference(actual) && IsReference(expected))
                 score += IsAssignable(actual, expected) ? (p.Role == ParamRole.This ? 10 : 2) : (p.Role == ParamRole.This ? -100 : -20);
-            else if (IsReference(actual) != IsReference(expected) && !(s is SRef)) score -= 30;
+            else if (IsReference(actual) != IsReference(expected) && s is not (SRef or SArrayAddress)) score -= 30;
         }
         // What the call gives goes straight into a place whose type is known (a field, a typed piece of the
         // stack): of the methods that share this code, the one that gives that type is the one written.
@@ -1706,6 +1707,7 @@ public sealed partial class HirBuilder
                 SNewObject o => o.Type,
                 SVal v => v.Type,
                 SRef r => r.Type,
+                SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation element => element.Type,
                 _ => null,
             };
             if (receiverNode != null && receiverType != null && DeclaringArguments(receiverType, method.DeclaringType) == null &&

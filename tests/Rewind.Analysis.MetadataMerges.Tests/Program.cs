@@ -466,6 +466,14 @@ internal static class Program
         object leftMeaning = s.Meaning(left), rightMeaning = s.Meaning(right);
         Check(leftMeaning.GetType().Name == "SArrayAddress" && rightMeaning.GetType().Name == "SArrayAddress",
             "Both array addresses retain an ordinary owner and native index");
+        Invoke(s.Builder, "Materialize", left);
+        leftMeaning = s.Bound(left)!;
+        Check(l.Statements.Count == 2 && Get(leftMeaning, "Array") is HLocal && Get(leftMeaning, "Index") is HLocal,
+            "Deferred array materialization captures owner and index without reading an element");
+        Invoke(s.Builder, "Materialize", left);
+        Check(l.Statements.Count == 2, "Deferred array captures are idempotent");
+        l.Statements.Add(new HAssign(new HArg(0) { Type = arrayType }, new HConst(null, arrayType)));
+        l.Statements.Add(new HAssign(new HArg(2) { Type = wide }, new HConst(-1L, wide)));
         s.Declare();
         ((HashSet<Node>)Get(s.Builder, "_phiRead")).Add(phi);
         Invoke(s.Builder, "RememberArrayAddressInput", phi, 0, leftMeaning);
@@ -486,6 +494,9 @@ internal static class Program
         object location = Invoke(s.Builder, "ResolvePlace", phi, 4)!;
         Check(location.GetType().Name == "PLocation", "Actual consumption resolves the selected array element");
         HExpr read = (HExpr)location.GetType().GetProperty("Location")!.GetValue(location)!;
+        Check(Invoke(s.Builder, "LocationOf", phi, integer) is HElement &&
+            Invoke(s.Builder, "ValueFor", phi, f.Model.Sigs.ByRef(integer)) is HAddressOf,
+            "By-reference consumers resolve the selected location at consumption");
         entry.Statements.Add(new HBranch(new HArg(3) { Type = f.P(Il2CppTypeEnum.Boolean) }, l, r));
         l.Statements.AddRange(leftCopies); l.Statements.Add(new HJump(join));
         r.Statements.AddRange(rightCopies); r.Statements.Add(new HJump(join));
@@ -508,7 +519,15 @@ internal static class Program
         Check(Invoke(s.Builder, "ArrayAddressArithmetic", differentOwner) == null,
             "Distinct array owners cannot be canceled");
 
-        var native = new Scene(f);
+        var nf = new Fixture();
+        nf.Method.ReturnType = nf.P(Il2CppTypeEnum.I4);
+        nf.Method.Parameters = f.Method.Parameters.Select(parameter => new ParamDef
+        {
+            Position = parameter.Position, Name = parameter.Name,
+            Type = parameter.Position < 2 ? nf.Model.Sigs.SzArray(nf.P(Il2CppTypeEnum.I4))
+                : nf.P(parameter.Position == 2 ? Il2CppTypeEnum.I8 : Il2CppTypeEnum.Boolean)
+        }).ToArray();
+        var native = new Scene(nf);
         Node Parameter(int slot)
         {
             Node value = native.Node(null, Op.Param, VT.I64); value.Imm = slot;
@@ -526,23 +545,23 @@ internal static class Program
         Node mergedAddress = native.Phi(addressLeft, addressRight);
         Node loaded = native.Node(native.Join, Op.Load, VT.I32, mergedAddress);
         native.Node(native.Join, Op.Return, VT.None, loaded);
-        var lifted = new LiftedMethod { Function = native.Function, Method = f.Method,
-            ClassArguments = [f.Own], MethodArguments = [], Normalization = new NormalizeResult(),
-            Abi = f.Analysis.Abi.For(f.Method, [f.Own], []) };
+        var lifted = new LiftedMethod { Function = native.Function, Method = nf.Method,
+            ClassArguments = [nf.Own], MethodArguments = [], Normalization = new NormalizeResult(),
+            Abi = nf.Analysis.Abi.For(nf.Method, [nf.Own], []) };
         FieldInfo ownParameters = typeof(HirBuilder).GetField("OwnParameters", All)!;
         object? previousParameters = ownParameters.GetValue(null);
         (HirBuilder Builder, HMethod Result) recovered;
         try
         {
-            ownParameters.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters));
-            recovered = ((HirBuilder, HMethod))Invoke(new MethodPipeline(f.Analysis), "BuildRounds", lifted, true)!;
+            ownParameters.SetValue(null, new HashSet<GenericParam>(nnf.Owner.GenericParameters));
+            recovered = ((HirBuilder, HMethod))Invoke(new MethodPipeline(nf.Analysis), "BuildRounds", lifted, true)!;
         }
         finally { ownParameters.SetValue(null, previousParameters); }
         Check(recovered.Result.Problems.Count == 0, "Complete production build rounds resolve array phi: " +
             string.Join("; ", recovered.Result.Problems));
         Check(((IDictionary)Get(recovered.Builder, "_sem"))[mergedAddress]?.GetType().Name == "SArrayAddress",
             "Production build rounds retain the learned array plan");
-        MethodInfo recoveredRead = f.Emit(recovered.Result).MakeGenericType(typeof(int)).GetMethod("Read")!;
+        MethodInfo recoveredRead = nf.Emit(recovered.Result).MakeGenericType(typeof(int)).GetMethod("Read")!;
         foreach (bool chooseFirst in new[] { false, true })
             Check((int)recoveredRead.Invoke(null, [new[] { 10, 20, 30 }, new[] { 40, 50 }, 2L, chooseFirst])! ==
                 (chooseFirst ? 30 : 50), "Recovered native diamond executes both CLR edges");
