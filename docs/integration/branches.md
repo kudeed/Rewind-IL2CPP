@@ -18,6 +18,13 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Use only the unique public canonical core-library generic query with no added constraints or class constructor. Preserve reified own type parameters; reject unowned parameters, shared-body placeholder types, pointers, byrefs, ref structs and malformed generic arguments. Failed proofs retain the existing helper diagnostic.
 - Add CI coverage to the existing metadata-merge suite: positive complete native body, twenty individual instruction mutations, incorrect accessor/export/initializer/boundary conditions, exact managed generic arguments, own-parameter handling, and invalid caller/type contracts. Local validation is static only; compilation and execution remain pending CI.
 
+## Runtime-sized typed memory integration candidate
+
+- PAP `5df6b41`: port runtime `sizeof` identity and complete typed block-copy/zero-fill recovery. Main's existing fully shared runtime-buffer path is preserved; the new path handles symbolic sizes with independently typed locations, including main's `SRuntimeBuffer` representation.
+- Recheck immutable metadata reads instead of trusting a cached size after native read validation. Reject dead reads/address operands, acquire reads, truncated pointers, conflicting frame slots, untyped source bytes, mismatched types and nonzero fills. Do not infer a source type from the destination.
+- Preserve signed-size meaning: known positive layouts and reference slots qualify; otherwise an exact strictly-positive dominating branch is required before signed widening. An unconstrained own generic parameter alone does not prove the signed size positive.
+- Add the metadata-merge `runtime-sized-memory` CI group covering production block-op dispatch, copy/default HIR, invalid storage/read contracts, reified generic sizes, and positive-edge versus join/dead-comparison boundaries. Deferred array-address storage and the larger dynamic generic-frame port remain outstanding. Static checks only; .NET execution remains delegated to CI.
+
 ## Integrated candidate
 
 - Content from `origin/experiment/bus-fever-batch20-v10-c1` (`775848d`), including its ancestor branches, adapted to the upstream recovery and source APIs on main.

@@ -186,7 +186,8 @@ public sealed partial class HirBuilder
     private bool TryEmitBlockOp(Node call)
     {
         if (TryEmitRuntimeSizedCopy(call) || TryEmitRuntimeSizedFill(call)) return true;
-        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op || op.Bytes < 0) return false;
+        if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
+        if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
         if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
         int size = op.Bytes;
         if (!op.IsCopy)

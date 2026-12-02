@@ -431,6 +431,82 @@ internal static class Program
         Check(Resolve() == null, "Descriptor owner must match field definition");
     }
 
+    private static void RuntimeSizedMemory()
+    {
+        var f = new Fixture(); var scene = new Scene(f);
+        var output = new HBlock { Id = 0 }; scene.Hir.Blocks.Add(output);
+        Set(scene.Builder, "_cur", output); Set(scene.Builder, "_block", scene.Entry);
+        TypeSig type = f.P(Il2CppTypeEnum.I4);
+        Node klass = scene.Root(Sem("SKlass", type));
+        Node address = scene.Node(scene.Entry, Op.Add, VT.I64, klass, scene.Constant(f.Analysis.Klass.StackSlotSize));
+        Node size = scene.Node(scene.Entry, Op.Load, VT.I32, address); size.Addr = 0x1180;
+        f.Image.Instruction(size.Addr, 0xb9400000u | (uint)f.Analysis.Klass.StackSlotSize / 4 << 10);
+        Node wide = scene.Node(scene.Entry, Op.ZExt, VT.I64, size);
+        HVar destination = scene.Hir.NewLocal(type, "destination"), source = scene.Hir.NewLocal(type, "source");
+        Node to = scene.Root(Sem("SRef", new HLocal(destination) { Type = type }, type));
+        Node from = scene.Root(Sem("SRef", new HLocal(source) { Type = type }, type));
+        Node call = scene.Node(scene.Entry, Op.Call, VT.None, to, from, wide);
+        call.Addr = 0x1190; call.Aux = new CallInfo { Intrinsic = "memcpy" };
+        bool Emit() => (bool)Invoke(scene.Builder, "TryEmitBlockOp", call)!;
+        Check(Emit() && output.Statements.Last() is HAssign { Target: HLocal left, Value: HLocal right } &&
+            ReferenceEquals(left.Variable, destination) && ReferenceEquals(right.Variable, source),
+            "Runtime sizeof copy becomes one complete typed assignment");
+        call.In = [to, scene.Constant(0, VT.I32), wide];
+        call.Aux = new CallInfo { Intrinsic = "memset1" };
+        Check(Emit() && output.Statements.Last() is HAssign, "Runtime sizeof zero fill is a typed default assignment");
+        int before = output.Statements.Count;
+        call.In = [to, scene.Constant(1, VT.I32), wide];
+        Check(!Emit(), "Nonzero runtime fill cannot become default");
+        call.Aux = new CallInfo { Intrinsic = "memcpy" };
+        Node unknown = scene.Root(Sem("SFrame", -128));
+        call.In = [to, unknown, wide];
+        Check(!Emit() && !((IDictionary)Get(scene.Builder, "_frameTypes")).Contains(-128),
+            "Unknown source frame bytes do not acquire the destination type");
+        Node mismatch = scene.Root(Sem("SRef", new HConst(0L, f.P(Il2CppTypeEnum.I8)), f.P(Il2CppTypeEnum.I8)));
+        call.In = [to, mismatch, wide];
+        Check(!Emit(), "Differently typed complete source is rejected");
+        call.In = [to, from, wide];
+        f.Image.Instruction(size.Addr, 0x88dffc00); // ldar w0,[x0]
+        Check(!Emit(), "Acquire size load cannot be erased as immutable metadata");
+        f.Image.Instruction(size.Addr, 0xb9400000u | (uint)f.Analysis.Klass.StackSlotSize / 4 << 10);
+        size.Dead = true;
+        Check(!Emit(), "Dead size read cannot prove a later copy");
+        size.Dead = false;
+        from.Type = VT.I32;
+        Check(!Emit(), "Truncated source pointer is rejected");
+        from.Type = VT.I64;
+        Check(output.Statements.Count == before, "Rejected copies and fills emit no assignments");
+        Node signed = scene.Node(scene.Entry, Op.SExt, VT.I64, size);
+        Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", signed), type),
+            "A closed positive layout permits signed size widening");
+        FieldInfo own = typeof(HirBuilder).GetField("OwnParameters", All)!;
+        object? previous = own.GetValue(null);
+        try
+        {
+            own.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters));
+            ((IDictionary)Get(scene.Builder, "_sem"))[klass] = Sem("SKlass", f.Own);
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", wide), f.Own),
+                "Unsigned size widening preserves reified T");
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", signed) == null,
+                "Unconstrained T does not prove a positive signed size");
+            Node positive = scene.Node(scene.Entry, Op.CmpLtS, VT.I1, scene.Constant(0, VT.I32), size);
+            scene.Node(scene.Entry, Op.Branch, VT.None, positive);
+            Node guarded = scene.Node(scene.Left, Op.SExt, VT.I64, size);
+            Node joined = scene.Node(scene.Join, Op.SExt, VT.I64, size);
+            Set(scene.Builder, "_cfg", new Cfg(scene.Function));
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", guarded), f.Own),
+                "A dominating strictly-positive edge proves signed generic size");
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", joined) == null,
+                "A join reachable from the non-positive edge cannot inherit the proof");
+            positive.Dead = true;
+            Check(Invoke(scene.Builder, "RuntimeSizeOf", guarded) == null, "A dead comparison supplies no range proof");
+            f.Owner.GenericParameters[0].Flags = GenericParam.ReferenceTypeConstraint;
+            Check(ReferenceEquals(Invoke(scene.Builder, "RuntimeSizeOf", signed), f.Own),
+                "Reference-constrained T has a positive pointer-sized slot");
+        }
+        finally { f.Owner.GenericParameters[0].Flags = 0; own.SetValue(null, previous); }
+    }
+
     private static void RuntimeTypeQueries()
     {
         const ulong start = 0x1800, contextAddress = 0x1880, initialize = 0x18c0, export = 0x1900, fromType = 0x1940;
@@ -598,9 +674,9 @@ internal static class Program
         {
             if (args[i] == "--group" && ++i < args.Length) group = args[i];
             else if (args[i] == "--report" && ++i < args.Length) report = args[i];
-            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|scaling|all --report path");
+            else throw new ArgumentException("Use --group metadata-merge-clr|metadata-merge-boundaries|runtime-fields|runtime-static-fields|runtime-type-queries|runtime-sized-memory|scaling|all --report path");
         }
-        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["scaling"] = Scaling };
+        var groups = new Dictionary<string, Action> { ["metadata-merge-clr"] = Clr, ["metadata-merge-boundaries"] = Boundaries, ["runtime-fields"] = RuntimeFields, ["runtime-static-fields"] = RuntimeStaticFields, ["runtime-type-queries"] = RuntimeTypeQueries, ["runtime-sized-memory"] = RuntimeSizedMemory, ["scaling"] = Scaling };
         if (group != "all" && !groups.ContainsKey(group)) throw new ArgumentException("Unknown group " + group);
         foreach (var (name, action) in groups)
         {
