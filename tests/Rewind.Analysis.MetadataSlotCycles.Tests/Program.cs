@@ -5,6 +5,7 @@ using Rewind.Analysis.Recover;
 using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
+using Rewind.Runtime;
 
 internal static class Program
 {
