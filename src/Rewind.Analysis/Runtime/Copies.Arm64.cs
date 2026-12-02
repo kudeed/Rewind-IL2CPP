@@ -32,8 +32,9 @@ public static partial class CopyMatcher
         foreach (A64Block block in cfg.Blocks.OrderBy(b => b.Start))
         {
             var pages = new Dictionary<byte, ulong>();
-            foreach (A64Instruction ins in block.Instructions)
+            for (int index = 0; index < block.Instructions.Count; index++)
             {
+                A64Instruction ins = block.Instructions[index];
                 if (ins.IsInvalid) return null;
                 BinaryPrimitives.WriteUInt32LittleEndian(note, (uint)(ins.Address - address));
                 hash.AppendData(note[..4]);
@@ -80,6 +81,15 @@ public static partial class CopyMatcher
                         break;
                     case A64Op.Adrp:
                         w &= 0x9F00001F;
+                        // The page tracker is local to this block. Only an immediately consuming overwrite
+                        // closes the page value: Refer on that next instruction then carries the exact target
+                        // identity. Otherwise the page may cross a block, be copied, returned or stored, so keep
+                        // its absolute identity rather than silently equating different globals.
+                        if (index + 1 >= block.Instructions.Count || !ClosesPage(ins.Rd, block.Instructions[index + 1]))
+                        {
+                            tag = 1;
+                            identity = ins.Target;
+                        }
                         break;
                     case A64Op.LdrLit:
                         w &= 0xFF00001F;
@@ -112,6 +122,11 @@ public static partial class CopyMatcher
         }
         return new Body { Code = Finish(hash), Callees = callees.ToArray(), Instructions = count };
     }
+
+    private static bool ClosesPage(byte register, in A64Instruction next) =>
+        next.Rn == register && next.Rd == register &&
+        ((next.Op == A64Op.AddImm && next.Is64 && !next.SetFlags) ||
+         (next.Op == A64Op.Ldr && !next.Vector && next.Mode == A64Mode.Offset && (next.Word & 0x3B000000) == 0x39000000));
 }
 
 public static partial class InlineCopyFinder

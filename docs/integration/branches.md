@@ -21,6 +21,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Keep main's public-key loading, existing recovery APIs and .NET 10 target. Branch snapshots containing older versions of these files are not replacements for main.
 - Checkpoint `08c3b5c` adds historical snapshots only, with no active source changes. Its .NET 9 variant is not selected. Its unvalidated method-class initialization experiment remains deferred alongside the PAP initialization review.
 
+## Copy matcher integration candidate
+
+- PAP: separate body-descriptor and class-key hashes, resetting descriptor state even after rejection. A malformed body must not affect a neighboring function or a later refinement round.
+- PAP: retain absolute ADRP page identity unless the next instruction completely consumes and overwrites that register. Cross-block and escaping page values must not equate different globals.
+- Port CopyMatcher hash-isolation and ARM64 page-identity fixtures into CI using source project references. Sparse-reference alias expansion remains pending its independent proof review.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
