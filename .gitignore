@@ -5,6 +5,10 @@ artifacts/
 TestResults/
 *.nupkg
 
+# Python oracle bytecode
+__pycache__/
+*.py[cod]
+
 # IDE and editor state
 .vs/
 .vscode/
