@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `7612270`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `0a96978`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46954986840](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46954986840),
-exact commit `7612270a3e66b909ad57f1c80868bd3b7e3cd6ac`, completed successfully.
+Recovery run [46956669884](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46956669884),
+exact commit `0a969781ee651753dd517fc908e51d89703abfef`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture and 21 metadata-slot-cycle assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle and 20 metadata-provenance assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -98,8 +98,30 @@ inputs and invalid predecessor relationships reject the proof. Main additionally
 checks reciprocal/reachable/unique predecessors and mapped aligned slot leaves.
 `Rewind.Analysis.MetadataSlotCycles.Tests` checks the production normalizer and
 negative native-access boundaries. This is a dependency port; interface target
-contracts, dispatch metadata/type provenance and registered target enumeration
-are still outstanding.
+contracts, full dispatch input contracts and registered target enumeration
+are still outstanding. The metadata/type provenance follow-up is described below.
+
+## Generic metadata provenance for interface dispatch
+
+Ported own-method ABI context, MethodInfo provenance, grounded method-slot phi
+families, MethodInfo/class RGCTX descriptors and loaded-type checks. The pipeline
+supplies its selected physical ABI and body instantiation to the normalizer;
+context-free callers explicitly clear prior method context. A method at the same
+shared address is not substituted for that identity. Main additionally rejects
+dead values and malformed/unavailable phi inputs before recursive provenance paths.
+
+The normalizer remembers the exact interface declaration carried by each original
+slow lookup before CFG/metadata folding, and attaches it to the resulting
+`InterfaceEntry`. HIR recovery consumes this proven declaration and requires a real
+interface with a bounded slot. RGCTX class/array entries substitute the exact class
+and method arguments; Type/Method/Constrained entries are not class pointers.
+Loads and initializer effects are not forwarded or deleted by these queries.
+
+`Rewind.Analysis.MetadataProvenance.Tests` covers own ABI, MethodInfo.klass,
+generic RGCTX substitution, entry kinds/bounds, original-lookup identity,
+method-slot cycles and context isolation. Full fast/slow interface input contracts,
+registered-target enumeration, class-readiness path rewriting and RGCTX guard
+rewriting remain outstanding; the supporting provenance helpers are now present.
 
 ## Verified integration baseline
 
