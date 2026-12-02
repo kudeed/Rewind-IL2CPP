@@ -1,15 +1,15 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `22053c1`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `3a856cd`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46971225972](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46971225972),
-exact commit `22053c104dc618b3aa46ee6ca64af59ad977ec19`, completed successfully.
+Recovery run [46973639097](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639097),
+exact commit `3a856cdda84cd7862224a29e6736d8bf120119c4`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object and 610 Burst-delegate assertions, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate and 2,004 Burst-allocator assertions, 816 native TLSF CPU calls with 33,543 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
@@ -28,6 +28,43 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Guard-page and TLSF allocator contracts
+
+Ported PAP's `AllocatorDefaults`, `AllocatorDefaultPatterns`, `AllocatorTlsf`,
+`AllocatorTlsfPatterns` and `AllocatorBufferBounds` in `646d9f4`. Extracted the
+self-dispatching ownership helpers from `AllocatorFallback` into `AllocatorOwnership`;
+the manager copy/release fallback graph itself remains outstanding. Guard-page
+allocation requires the complete allocate/reallocate/free/contains/size implementations,
+matching counters, page reservation/protection/release graph and exact imports. TLSF
+requires the complete aligned allocate/resize/free graph, split/merge/free-list
+operations, pool registration/removal and exact control layout. All original failure
+branches remain part of the authenticated bodies. The future caller must independently
+prove initialized objects, non-overlapping owned pools and still-owned payloads.
+
+Main requires complete non-executable writable ranges for mutable literals/pointees
+and aligned allocator tables and native targets. The fixed test corpus covers 34 native
+templates, exact immutable literal values, vtable slots and required graph edges.
+Boundary tests cover buffer alignment/size domains and debug-header prefix retention.
+
+CI additionally executes the authenticated TLSF instructions with Unicorn. This checks
+actual allocation alignment and non-overlap, control/pool write boundaries, callee-saved
+registers/SP, payload retention during shrink/growth/failure, random allocation/free
+sequences, coalescing, pool removal and the original invalid-control diagnostic path.
+It is separate from the C# template matcher and does not execute game or host native
+libraries. The initial CPU run exposed an incorrect test expectation near full pool
+capacity: native free-bucket search rounding can reject a request even when its byte
+count fits the physical free block. Fix `3a856cd` checks the exact coalesced block size,
+retains that near-capacity refusal, and verifies successful allocation within the bucket
+bound. The production allocator proof already reserves slack for this behavior.
+Recovery run [46973639097](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639097)
+passed all 2,004 allocator assertions (34 templates and 57 graph edges), 816 native TLSF
+calls with 33,543 checks and 320 seeded random operations, plus the existing recovery,
+hash, ARM64 and CLR suites, with zero compiler warnings. Release run
+[46973639060](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46973639060) passed both
+Windows and Linux jobs for the same commit. Region tracking, dynamic heap,
+linear/debug/dual/JobTemp allocators, manager object-domain and TLS lifetime integration
+remain outstanding.
 
 ## Burst delegate description and reflection identity
 
