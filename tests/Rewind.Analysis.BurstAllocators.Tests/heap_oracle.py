@@ -23,8 +23,8 @@ for body in bodies.values():
     u.mem_write(body["Address"], struct.pack("<"+"I"*len(body["Words"]), *body["Words"]))
 for data in fixture["Data"]:
     u.mem_write(data["Address"], bytes.fromhex(data["Bytes"]))
-checks = calls = mallocs = thread_reads = copies = reserve_failures = 0
-reject_reserve = False
+checks = calls = mallocs = thread_reads = copies = commit_failures = 0
+reject_commit = False
 resizing = None
 physical = {}
 live = {}
@@ -46,7 +46,7 @@ def read_word(address):
 
 
 def code_hook(machine, address, size, _):
-    global mallocs, thread_reads, copies, reserve_failures
+    global mallocs, thread_reads, copies, commit_failures
     if address == fixture["Malloc"]:
         check(mallocs == 0 and machine.reg_read(ac.UC_ARM64_REG_X0) == 6536, "constructor obtains exactly one fresh TLSF control allocation")
         mallocs += 1
@@ -63,11 +63,12 @@ def code_hook(machine, address, size, _):
         check(destination + count <= source or source + count <= destination, "replacement memcpy does not overlap")
         copies += 1
         machine.mem_write(destination, bytes(machine.mem_read(source, count)))
-    elif address == bodies["UnityTrackerReserve"]["Address"]:
-        check(reject_reserve, "unexpected new-region request outside the precommitted pool scenario")
-        check(machine.reg_read(ac.UC_ARM64_REG_X0) == ROOT and machine.reg_read(ac.UC_ARM64_REG_X1) == 1 << 28,
-              "failed backend reservation receives the actual tracker and region size")
-        reserve_failures += 1
+    elif address == bodies["UnityLinearCommit"]["Address"]:
+        check(reject_commit, "unexpected pool commit outside the precommitted pool scenario")
+        check(machine.reg_read(ac.UC_ARM64_REG_X0) == ROOT and machine.reg_read(ac.UC_ARM64_REG_X1) == POOL + POOL_SIZE and
+              machine.reg_read(ac.UC_ARM64_REG_X2) == POOL_SIZE,
+              "failed backend commit receives the next free pool and exact pool size")
+        commit_failures += 1
         machine.reg_write(ac.UC_ARM64_REG_X0, 0)
     elif address == fixture["StackFail"]:
         raise AssertionError("native heap corrupted the stack guard")
@@ -102,7 +103,7 @@ word(HEAP + 240, ROOT)
 word(ROOT, ROOT_TABLE)
 word(ROOT + 96, RADIX)
 u.mem_write(RADIX + 4, struct.pack("<I", 7))
-for offset, name in ((0, "UnityTrackerReserve"), (32, "UnityTrackerLookup"), (40, "UnityTrackerOwner")):
+for offset, name in ((0, "UnityTrackerReserve"), (16, "UnityLinearCommit"), (32, "UnityTrackerLookup"), (40, "UnityTrackerOwner")):
     word(ROOT_TABLE + offset, bodies[name]["Address"])
 for offset, name in ((16, "Allocate"), (24, "Reallocate"), (32, "Free"), (48, "Contains"), (56, "Size")):
     word(HEAP_TABLE + offset, bodies["UnityHeap" + name]["Address"])
@@ -198,14 +199,18 @@ check(moved != 0 and moved != first and copies == before_copies + 1,
       "blocked in-place growth executes native allocate-copy-free and returns the replacement")
 release(moved)
 release(second)
-# Explicitly inject a failed backend reservation after exhausting usable TLSF space.
+# Explicitly inject a failed backend commit after exhausting usable TLSF space.
+# The initialized region still has free pool indices, so AcquirePool commits its
+# next pool before it would reserve any new region.
 # The caller's real AcquirePool and allocate/resize failure paths must preserve the old block.
 first, second = allocate(64, 16, 4), allocate(64, 16, 5)
 fillers = [allocate(32769, 16, i) for i in range(3)]
-reject_reserve = True
-check(resize(first, 32769, 16, 6) == 0 and reserve_failures == 1,
+region_before = bytes(u.mem_read(POOL, HEADER))
+reject_commit = True
+check(resize(first, 32769, 16, 6) == 0 and commit_failures == 1,
       "failed native replacement preserves the original live payload and reports null")
-reject_reserve = False
+reject_commit = False
+check(bytes(u.mem_read(POOL, HEADER)) == region_before, "failed pool commit restores the original region free-index metadata")
 release(first)
 release(second)
 for pointer in fillers:
@@ -224,4 +229,4 @@ for pointer in list(live):
 check(read_word(HEAP + 304) == 0, "all native allocated-byte accounting is balanced")
 check(call("UnityHeapContains", HEAP, POOL + (1 << 28)) == 0, "unregistered region does not belong to this heap")
 check(thread_reads > 0, "thread-safe mode executes the actual owner/lock paths")
-print(f"BURST_HEAP_CPU_PASS calls={calls} assertions={checks} thread_reads={thread_reads} copies={copies} reserve_failures={reserve_failures} randomized_operations=160")
+print(f"BURST_HEAP_CPU_PASS calls={calls} assertions={checks} thread_reads={thread_reads} copies={copies} commit_failures={commit_failures} randomized_operations=160")
