@@ -508,6 +508,45 @@ internal static class Program
         Check(Invoke(s.Builder, "ArrayAddressArithmetic", differentOwner) == null,
             "Distinct array owners cannot be canceled");
 
+        var native = new Scene(f);
+        Node Parameter(int slot)
+        {
+            Node value = native.Node(null, Op.Param, VT.I64); value.Imm = slot;
+            native.Function.Params[slot] = value; return value;
+        }
+        Node first = Parameter(0), second = Parameter(1), position = Parameter(2), choose = Parameter(3);
+        Node condition = native.Node(native.Entry, Op.CmpNe, VT.I1, choose, native.Constant(0));
+        native.Node(native.Entry, Op.Branch, VT.None, condition);
+        Node bytes = native.Node(native.Left, Op.Mul, VT.I64, position, native.Constant(4));
+        Node addressBase = native.Node(native.Left, Op.Add, VT.I64, first, bytes);
+        Node addressLeft = native.Node(native.Left, Op.Add, VT.I64, addressBase, native.Constant(32));
+        native.Node(native.Left, Op.Jump, VT.None);
+        Node addressRight = native.Node(native.Right, Op.Add, VT.I64, second, native.Constant(36));
+        native.Node(native.Right, Op.Jump, VT.None);
+        Node mergedAddress = native.Phi(addressLeft, addressRight);
+        Node loaded = native.Node(native.Join, Op.Load, VT.I32, mergedAddress);
+        native.Node(native.Join, Op.Return, VT.None, loaded);
+        var lifted = new LiftedMethod { Function = native.Function, Method = f.Method,
+            ClassArguments = [f.Own], MethodArguments = [], Normalization = new NormalizeResult(),
+            Abi = f.Analysis.Abi.For(f.Method, [f.Own], []) };
+        FieldInfo ownParameters = typeof(HirBuilder).GetField("OwnParameters", All)!;
+        object? previousParameters = ownParameters.GetValue(null);
+        (HirBuilder Builder, HMethod Result) recovered;
+        try
+        {
+            ownParameters.SetValue(null, new HashSet<GenericParam>(f.Owner.GenericParameters));
+            recovered = ((HirBuilder, HMethod))Invoke(new MethodPipeline(f.Analysis), "BuildRounds", lifted, true)!;
+        }
+        finally { ownParameters.SetValue(null, previousParameters); }
+        Check(recovered.Result.Problems.Count == 0, "Complete production build rounds resolve array phi: " +
+            string.Join("; ", recovered.Result.Problems));
+        Check(((IDictionary)Get(recovered.Builder, "_sem"))[mergedAddress]?.GetType().Name == "SArrayAddress",
+            "Production build rounds retain the learned array plan");
+        MethodInfo recoveredRead = f.Emit(recovered.Result).MakeGenericType(typeof(int)).GetMethod("Read")!;
+        foreach (bool chooseFirst in new[] { false, true })
+            Check((int)recoveredRead.Invoke(null, [new[] { 10, 20, 30 }, new[] { 40, 50 }, 2L, chooseFirst])! ==
+                (chooseFirst ? 30 : 50), "Recovered native diamond executes both CLR edges");
+
         // Mutated, incomplete, ungrounded and inconsistent plans never become proof.
         foreach (string bad in new[] { "missing", "misaligned", "dead", "width", "arity", "self-cycle" })
         {

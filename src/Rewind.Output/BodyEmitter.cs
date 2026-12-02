@@ -768,7 +768,7 @@ public sealed class BodyEmitter
         {
             // The actual IL stack width can differ from the HIR use-site annotation:
             // a local is loaded with its declared variable type, and a binary expression
-            // widens when either operand is 64-bit. Array instructions still take Int32.
+            // widens when either operand is 64-bit. Array instructions accept native int.
             long? constant = e is HConst { Value: var value } ? value switch
             {
                 long n => n,
@@ -781,7 +781,12 @@ public sealed class BodyEmitter
                 return;
             }
             Value(e);
-            if (StackBits(e) == 64) _il.Emit(OpCodes.Conv_I4);
+            if (StackBits(e) == 64)
+            {
+                if (_model.Image.PointerSize != 8)
+                    throw new CannotEmit("64-bit array index has no lossless native-width representation");
+                _il.Emit(OpCodes.Conv_I);
+            }
         }
 
         private static readonly bool WideIndexConstants = Environment.GetEnvironmentVariable("REWIND_WIDE_INDEX_CONSTANTS") != null;

@@ -90,7 +90,7 @@ public sealed partial class HirBuilder
             if (inside < 0) { inside += elementSize; whole--; }
         }
         var element = new HElement { Array = address.Array, Index = AddArrayIndex(address.Index, whole), Type = elementType };
-        if (inside == 0 && (size < 0 || size == elementSize)) return new PLocation(element, elementType);
+        if (inside == 0 && (size < 0 || size == elementSize || !IsStructType(elementType))) return new PLocation(element, elementType);
         if (elementSize > 0 && IsStructType(elementType))
             return FieldPlace(element, elementType, (int)inside, size);
         // Wide scalar array loads/stores already have their own exact-width snapshot/parts machinery.

@@ -879,7 +879,11 @@ public sealed partial class HirBuilder
         {
             unread.Clear();
             foreach (var (phi, variable) in _phiVar)
-                if (!_phiRead.Contains(phi)) unread.Add(variable);
+                if (!_phiRead.Contains(phi))
+                {
+                    unread.Add(variable);
+                    if (_arrayPhiOwners.TryGetValue(phi, out HVar? arrayOwner)) unread.Add(arrayOwner);
+                }
         }
         FindUnread();
         // (To be sure of it: a temporary that a statement which stays still names stays as well, and what was
