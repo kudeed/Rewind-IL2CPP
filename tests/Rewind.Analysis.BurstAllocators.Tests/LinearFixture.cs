@@ -48,10 +48,37 @@ internal static class LinearFixture
         Check((ulong)args[^1]! == (result?Key:0UL),"TLS key is published only after the complete protocol succeeds");
         return result;
     }
+    private static void ImportThunks()
+    {
+        string[] names=["UnityLinearSize","UnityTlsfBlockSize","UnityGuardSize"];
+        for(int count=0;count<=3;count++)
+        {
+            var scene=new Scene(b=>
+            {
+                for(int i=0;i<count;i++)
+                {
+                    var body=Scene.ByName[names[i]];
+                    int target=i+1<count?Scene.Address(names[i+1]):Scene.Address("syscall");
+                    U32(b,body.Address,0x14000000U|(Call(body.Address,target)&0x03FFFFFFU));
+                    U32(b,0x600+Array.IndexOf(Scene.Bodies,body)*32+12,4);
+                }
+            });
+            ulong entry=(ulong)Scene.Address(count==0?"syscall":names[0]);
+            Check((bool)Invoke("UnityImportedFunction",scene.Image,entry,"syscall")! == (count<3),
+                "Only the bounded chain of complete import forwarding bodies is accepted");
+            Check(!(bool)Invoke("UnityImportedFunction",scene.Image,entry,"malloc")!,"Exact import name required");
+        }
+        var invalid=new Scene();
+        invalid.Image.ImportStubs[0x28000]="syscall";
+        invalid.Image.ImportStubs[0x1F001]="syscall";
+        Check(!(bool)Invoke("UnityImportedFunction",invalid.Image,0x28000UL,"syscall")!,"Import metadata cannot make data executable");
+        Check(!(bool)Invoke("UnityImportedFunction",invalid.Image,0x1F001UL,"syscall")!,"Import metadata cannot make an unaligned entry valid");
+    }
     internal static bool Authenticated(Scene scene) => Pair(scene);
     internal static void Run()
     {
         var scene=new Scene();
+        ImportThunks();
         Check(Pair(scene),"Complete TLS linear allocator and synchronized page extension");
         foreach(var body in Scene.Bodies.Where(b=>b.Plain))
             for(int i=0;i<body.Template.Shape.Words.Length;i++)
@@ -74,6 +101,10 @@ internal static class LinearFixture
         object?[] virtualArgs=[ordinary.Image,(ulong)Table,16,0UL];
         Check((bool)Invoke("UnityLinearVirtual",virtualArgs)! && (ulong)virtualArgs[^1]! == (ulong)Scene.Address("UnityLinearAllocate"),
             "Ordinary read-only vtable accepted without RELRO");
+        ordinary.Image.Sections.Insert(0,new("unprotected-vtable",Table,64,SectionFlags.Read|SectionFlags.Write));
+        Check(!(bool)Invoke("UnityLinearVirtual",virtualArgs)!,"Writable vtable requires complete RELRO coverage");
+        foreach(ulong invalidTable in new[]{0UL,(ulong)Table+1,ulong.MaxValue-7})
+            Check(!(bool)Invoke("UnityLinearVirtual",scene.Image,invalidTable,16,0UL)!,"Invalid vtable base rejected");
         var writable=new Scene();writable.Image.Sections.Insert(0,new("mutable-vtable",Table,64,SectionFlags.Read|SectionFlags.Write));
         // This remains RELRO and is therefore immutable after loader relocation.
         Check(Pair(writable),"Writable section protected by RELRO is accepted");

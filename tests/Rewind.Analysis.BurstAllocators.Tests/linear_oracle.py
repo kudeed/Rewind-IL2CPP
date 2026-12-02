@@ -13,6 +13,7 @@ bodies = {body["Name"]: body for body in fixture["Bodies"]}
 CONTROL, TABLE, POOL, POOL_SIZE, STACK, STOP = 0x200000, 0x200200, 0x210000, 0x40000, 0x300000, 0x1FFF0
 u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
 u.mem_map(0x1000, 0x20000)
+u.mem_map(0x28000, 0x8000)
 u.mem_map(CONTROL, 0x10000)
 u.mem_map(POOL, POOL_SIZE)
 u.mem_map(STACK, 0x10000)
@@ -160,4 +161,26 @@ check(call("Allocate", CONTROL, POOL_SIZE * 2, 16) == 0, "allocation beyond rese
 check(resize(first, POOL_SIZE * 2, 16, 8) == 0, "failed resize preserves original payload and ownership")
 release(first)
 check(call("TryFree", CONTROL, 0) == 1, "null free preserves native success contract")
+# Independently execute both atomic implementations and the uncontended scoped lock.
+# The fixture relocates each feature-page ADRP to 0x28000; retain its native LDRB offset.
+flags = {0x28000 + ((body["Words"][2] >> 10) & 4095)
+         for name, body in bodies.items() if name.startswith("UnityLinearAtomic")}
+for enabled in (0, 1):
+    for flag in flags:
+        u.mem_write(flag, bytes([enabled]))
+    for name, width in (("AtomicCas64", 8), ("AtomicWaitCas32", 4), ("AtomicSignalCas32", 4)):
+        word(CONTROL + 32, 31)
+        check(call(name, 31, 73, CONTROL + 32) == 31, "CAS returns the original matching value")
+        check(int.from_bytes(u.mem_read(CONTROL + 32, width), "little") == 73, "matching CAS publishes desired value")
+        check(call(name, 31, 99, CONTROL + 32) == 73, "failed CAS returns the observed value")
+        check(int.from_bytes(u.mem_read(CONTROL + 32, width), "little") == 73, "failed CAS preserves the cell")
+    for name, width in (("AtomicAdd64", 8), ("AtomicWait32", 4), ("AtomicSignal32", 4), ("AtomicRelease32", 4)):
+        word(CONTROL + 32, 31)
+        check(call(name, 7, CONTROL + 32) == 31, "atomic add returns original value")
+        check(int.from_bytes(u.mem_read(CONTROL + 32, width), "little") == 38, "atomic add retains exact increment")
+    word(CONTROL, 0)
+    call("Lock", CONTROL + 176, CONTROL)
+    check(int.from_bytes(u.mem_read(CONTROL, 8), "little") == 1, "uncontended lock acquires one holder")
+    call("Unlock", CONTROL + 176)
+    check(int.from_bytes(u.mem_read(CONTROL, 8), "little") == 0, "scoped unlock releases the same lock cell")
 print(f"BURST_LINEAR_CPU_PASS calls={calls} assertions={checks} copies={copies} randomized_operations=320")
