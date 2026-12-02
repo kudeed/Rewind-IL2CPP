@@ -53,12 +53,9 @@ public sealed partial class HirBuilder
             first.Object!.Type!.Key != second.Object!.Type!.Key || first.Type!.Key != second.Type!.Key)
             return null;
 
-        // Decompose has already evaluated this term to distinguish it from the storage base.
-        // Inspect that existing meaning before IntValue: no speculative Eval, Emit or memory read.
-        if (Held(select) || !_sem.TryGetValue(select, out Sem? meaning) ||
-            meaning is not SVal { Expr: { Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } } index } ||
-            !SelectedWindowIndex(select, load, index))
-            return null;
+        // Either native ADD operand can be visited first by Decompose. Prove every
+        // index ingredient pure or captured before evaluating a previously unseen select.
+        if (Held(select) || !SelectedWindowIndex(select, load)) return null;
         HExpr savedIndex = IntValue(select);
         TypeSig byref = _m.Sigs.ByRef(first.Type);
         var pick = new HSelect(new HCompare(HCompareOp.Eq, savedIndex, new HConst(one.Imm, savedIndex.Type))
@@ -157,7 +154,7 @@ public sealed partial class HirBuilder
             SelectedWindowInlinePath(parent, root, depth + 1);
     }
 
-    private bool SelectedWindowIndex(Node select, Node load, HExpr expression)
+    private bool SelectedWindowIndex(Node select, Node load)
     {
         var captures = new HashSet<HVar>();
         var arguments = new HashSet<int>();
@@ -196,7 +193,9 @@ public sealed partial class HirBuilder
             };
             return shape && node.In.All(input => Ir(input, depth + 1));
         }
-        if (!Ir(select, 0)) return false;
+        if (!Ir(select, 0) || Eval(select) is not SVal
+            { Expr: { Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } } expression })
+            return false;
         var usedCaptures = new HashSet<HVar>();
         var usedArguments = new HashSet<int>();
         bool Pure(HExpr value, int depth)
