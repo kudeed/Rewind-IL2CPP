@@ -165,6 +165,8 @@ internal static class Program
         call.Aux = new CallInfo { Target = good.Factory.Address, Slots = [new ArgSlot(ArgSlotKind.IntReg, 0)] }; block.Nodes.Add(call);
         // The builder was made before these nodes: refresh the authoritative consumer table.
         var uses = (Dictionary<Node, List<Node>>)Get(builder, "_uses"); uses[getType] = [projected];
+        var positions = (Dictionary<Node, int>)Get(builder, "_position");
+        for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
         var receiver = new HArg(0) { Type = good.Product.Sig };
         var query = new HCall { Method = good.GetTypeMethod, This = receiver, Type = good.Type.Sig };
         object?[] queryArgs = [getType, query, ReturnKind.Integer, good.Type.Sig, false];
