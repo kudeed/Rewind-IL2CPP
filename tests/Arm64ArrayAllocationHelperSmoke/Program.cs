@@ -51,7 +51,12 @@ internal static class Program
             ArrayAllocationPhiCases.Run();
             return;
         }
-        if (args.Length != 0) throw new ArgumentException("Expected --b14-array-range-only, --b14-array-address-only, --b15-shared-array-producer-only, --v11-array-select-only, --v11-array-phi-only or no arguments");
+        if (args.SequenceEqual(new[] { "--v11-array-materialized-length-only" }))
+        {
+            ArrayAllocationMaterializedLengthCases.Run();
+            return;
+        }
+        if (args.Length != 0) throw new ArgumentException("Expected --b14-array-range-only, --b14-array-address-only, --b15-shared-array-producer-only, --v11-array-select-only, --v11-array-phi-only, --v11-array-materialized-length-only or no arguments");
         using JsonDocument data = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement fixture = data.RootElement;
         var image = new FixtureImage(fixture);

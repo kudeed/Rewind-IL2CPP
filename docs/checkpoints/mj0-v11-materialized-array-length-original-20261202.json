@@ -1,0 +1,581 @@
+{
+  "schema": "mj0-v11-materialized-array-length-original-v1",
+  "state": "source-only; original allocation-range witness bound; original whole method remains pending",
+  "parent_commit": "52728240e95aefd1e2a23afa7bb3eebd48edfc49",
+  "logical_session_id": "s_46f1a5c91931284a7aba1d6a",
+  "mobile_baseline": {
+    "game": "Bus Fever Party",
+    "version": "1.3.6",
+    "version_code": 69,
+    "platform": "Android ARM64",
+    "unity": "2022.3.62f2c1"
+  },
+  "inputs": [
+    {
+      "path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "size": 12193928,
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    },
+    {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "size": 83363552,
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6"
+    }
+  ],
+  "readers": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.py",
+      "size": 22063,
+      "sha256": "da962f0d151175838882f076192ece46f121f198f893c5fe8911b7ffd5039132"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/rewind-stage2-interface/get-model-native-tables-v1.json",
+      "size": 34499,
+      "sha256": "c4d59431bbda494a32fd8479a07e1b4ed9ea7c5f9259f36782c4065e2b9363f7"
+    },
+    {
+      "path": "/data/projects/rewind-v11-arithmetic/tools/native_disasm.py",
+      "size": 3894,
+      "sha256": "6de2726c3bbe51fb20a2de089a6ce9e662aea3bc5161c4237b8379e13dd7de24"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/tools/bounded_cli_metadata_v1_c1.py",
+      "size": 26531,
+      "sha256": "668bf677b6a5d6f63152cae41b984b669ae64022139389b3e4b17933172b0864"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/tools/project_registered_assembly_identity_v11.py",
+      "size": 45989,
+      "sha256": "929d6d870fc2fd072a08a12d38f1a22bbe1a5fe6d53a09bb98b6c36ce25bce91"
+    }
+  ],
+  "original_id": "Assembly-CSharp:0x06001012",
+  "original_method": {
+    "index": 15661,
+    "name": "FormatCategories",
+    "owner": {
+      "index": 2371,
+      "name": "BusJam.Notifications.NotificationsModel",
+      "image": "Assembly-CSharp.dll",
+      "token": "0x200035D",
+      "byval_type_index": 26934,
+      "parent_type_index": 12056,
+      "generic_container": -1,
+      "flags": 1048577,
+      "native_bitfield": 3080,
+      "is_interface": false,
+      "is_value_type": false,
+      "is_import_or_winrt": false,
+      "method_count": 31,
+      "row_offset": 10155116,
+      "row_sha256": "719b0fec3a6a9579a6cc0c7be678bd533ce25d00335cdf7ae5afe9ebde651b37"
+    },
+    "token": "0x6001012",
+    "generic_container": -1,
+    "row_offset": 3491832,
+    "row_sha256": "01310031fa8d0afa3351bd92e36330ae1e649e27f0106aa574aa6ef17bc30a42"
+  },
+  "original_method_fields": {
+    "flags": 145,
+    "impl_flags": 0,
+    "parameter_count": 1,
+    "return_registered_type_index": 30622,
+    "return_kind": "STRING",
+    "raw_row_hex": "5ea50400430900009e77000000000008e9450000ffffffff1210000691000000ffff0100"
+  },
+  "original_parameter": {
+    "index": 17897,
+    "name": "categories",
+    "token": "0x08000A55",
+    "row_offset": 7224604,
+    "row_sha256": "e917a8bc655a9ccd480ed239b0021ba448928b3040db190ca03074f5c181acd0",
+    "type": {
+      "registered_type_index": 16536,
+      "address": "0x4B95268",
+      "data": "0x4E49228",
+      "bits": "0x1D0000",
+      "kind_code": 29,
+      "byref": false,
+      "pinned": false,
+      "num_mods": 0,
+      "kind": "SZARRAY",
+      "element": {
+        "address": "0x4E49228",
+        "data": "0x92E",
+        "bits": "0x80110000",
+        "kind_code": 17,
+        "byref": false,
+        "pinned": false,
+        "num_mods": 0,
+        "kind": "VALUETYPE",
+        "definition": {
+          "index": 2350,
+          "name": "BusJam.Notifications.NotificationCategory",
+          "image": "Assembly-CSharp.dll",
+          "token": "0x200034A",
+          "byval_type_index": 26875,
+          "parent_type_index": 21667,
+          "generic_container": -1,
+          "flags": 257,
+          "native_bitfield": 3091,
+          "is_interface": false,
+          "is_value_type": true,
+          "is_import_or_winrt": false,
+          "method_count": 0,
+          "row_offset": 10153268,
+          "row_sha256": "fd9e94f53d499dcdb2aa1cf211f74c639b0e9696ae976fa611ce441ad7e5cfdc"
+        }
+      }
+    }
+  },
+  "original_method_pointer": {
+    "module_method_count": 9074,
+    "table_slot": "0x4D501B8",
+    "value": "0x20B21B8",
+    "binding": "Original Assembly-CSharp MethodDef RID-1 indexes that image codegen module methodPointers; ELF relocation-resolved pointer."
+  },
+  "native_function": {
+    "start": "0x20B21B8",
+    "end": "0x20B22D8",
+    "bytes": 288,
+    "sha256": "ba0be19d26ccaa01e7c2a95630179e2c65bfff2c2fe0f37b6107be990f021de9",
+    "raw_hex": "fe0f1cf8f85f01a9f65702a9f44f03a9d47601d0881e5439f30300aa88010037205e01f0009842f95dedf997605e01f000d841f95aedf997605e01f000dc41f957edf99728008052881e1439730500b4610e40f9210500b4285e01f0089942f9000140f988edf997680e40f9f40300aa1f050071eb020054f6031faa087d40927782009195820091df4228eb62040054e07a76b8d3f3ff97340400b4881a40b9df0208eba2030054f80315aae10300aa008700f8e00315aa22edf997681a40b9d6060091f50318aadfc228ebebfdff54685e01f008dd41f9e10314aaf44f43a9f65742a9000140f9f85f41a9e2031faafe0744f8de436a14685e01f008d941f9f44f43a9f65742a9f85f41a9000140f9fe0744f8c0035fd6c9edf997c6edf997",
+    "range_source": "frozen original native_function_table in policy record, not emitted RVA",
+    "focused_instructions": [
+      {
+        "address": "0x20B21D0",
+        "bytes": "f30300aa",
+        "mnemonic": "mov",
+        "operands": "x19, x0"
+      },
+      {
+        "address": "0x20B2204",
+        "bytes": "730500b4",
+        "mnemonic": "cbz",
+        "operands": "x19, #0x20b22b0"
+      },
+      {
+        "address": "0x20B2208",
+        "bytes": "610e40f9",
+        "mnemonic": "ldr",
+        "operands": "x1, [x19, #0x18]"
+      },
+      {
+        "address": "0x20B220C",
+        "bytes": "210500b4",
+        "mnemonic": "cbz",
+        "operands": "x1, #0x20b22b0"
+      },
+      {
+        "address": "0x20B2210",
+        "bytes": "285e01f0",
+        "mnemonic": "adrp",
+        "operands": "x8, #0x4c79000"
+      },
+      {
+        "address": "0x20B2214",
+        "bytes": "089942f9",
+        "mnemonic": "ldr",
+        "operands": "x8, [x8, #0x530]"
+      },
+      {
+        "address": "0x20B2218",
+        "bytes": "000140f9",
+        "mnemonic": "ldr",
+        "operands": "x0, [x8]"
+      },
+      {
+        "address": "0x20B221C",
+        "bytes": "88edf997",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d83c"
+      },
+      {
+        "address": "0x20B2220",
+        "bytes": "680e40f9",
+        "mnemonic": "ldr",
+        "operands": "x8, [x19, #0x18]"
+      },
+      {
+        "address": "0x20B2250",
+        "bytes": "340400b4",
+        "mnemonic": "cbz",
+        "operands": "x20, #0x20b22d4"
+      },
+      {
+        "address": "0x20B2254",
+        "bytes": "881a40b9",
+        "mnemonic": "ldr",
+        "operands": "w8, [x20, #0x18]"
+      },
+      {
+        "address": "0x20B2268",
+        "bytes": "008700f8",
+        "mnemonic": "str",
+        "operands": "x0, [x24], #8"
+      },
+      {
+        "address": "0x20B2270",
+        "bytes": "22edf997",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d6f8"
+      },
+      {
+        "address": "0x20B22AC",
+        "bytes": "de436a14",
+        "mnemonic": "b",
+        "operands": "#0x3b43224"
+      },
+      {
+        "address": "0x20B22D0",
+        "bytes": "c9edf997",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d9f4"
+      },
+      {
+        "address": "0x20B22D4",
+        "bytes": "c6edf997",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d9ec"
+      }
+    ]
+  },
+  "original_allocation": {
+    "length_load_pc": "0x20B2208",
+    "length_load": "ldr x1, [x19, #0x18]",
+    "call_pc": "0x20B221C",
+    "helper": "0x1F2D83C",
+    "helper_fixture": {
+      "path": "/data/projects/rewind-v11-arithmetic/tests/Arm64ArrayAllocationHelperSmoke/native-bodies.json",
+      "size": 61309,
+      "sha256": "5d4cd30c1d910bde684a6a30d0f52c8d1c819bfb1f69a5df3ab83919b4b94a8d"
+    },
+    "helper_complete_native_proof": {
+      "address": 32692284,
+      "length": 8,
+      "sha256": "10e9ab7715aeedd6adc9b2b442a7f71854d267cc172648c28e6f970bf82d5db4",
+      "fde": "0x1bbd758",
+      "instructions": [
+        {
+          "address": "0x1f2d83c",
+          "bytes": "e103012a",
+          "mnemonic": "mov",
+          "operands": "w1, w1"
+        },
+        {
+          "address": "0x1f2d840",
+          "bytes": "be1cff17",
+          "mnemonic": "b",
+          "operands": "#0x1ef4b38",
+          "target": "0x1ef4b38",
+          "target_symbols": []
+        }
+      ]
+    },
+    "input_array_source": "static parameter0 categories: x0 -> x19 at0x20B21D0; null branch0x20B2204 precedes the load; nonzero length branch0x20B220C precedes the allocator",
+    "allocated_array_type": {
+      "got": "0x4C79530",
+      "relocated_metadata_usage_slot": "0x4D9CDD8",
+      "encoded_usage": "0x200082AB",
+      "registered_type": {
+        "registered_type_index": 16725,
+        "address": "0x4B91408",
+        "data": "0x4E22AB8",
+        "bits": "0x1D0000",
+        "kind_code": 29,
+        "byref": false,
+        "pinned": false,
+        "num_mods": 0,
+        "kind": "SZARRAY",
+        "element": {
+          "address": "0x4E22AB8",
+          "data": "0x63",
+          "bits": "0xE0000",
+          "kind_code": 14,
+          "byref": false,
+          "pinned": false,
+          "num_mods": 0,
+          "kind": "STRING",
+          "definition": {
+            "index": 99,
+            "name": "System.String",
+            "image": "mscorlib.dll",
+            "token": "0x2000062",
+            "byval_type_index": 30622,
+            "parent_type_index": 27015,
+            "generic_container": -1,
+            "flags": 1057025,
+            "native_bitfield": 3072,
+            "is_interface": false,
+            "is_value_type": false,
+            "is_import_or_winrt": false,
+            "method_count": 198,
+            "row_offset": 9955180,
+            "row_sha256": "4f51e6926f6d7ecea6e3cdbd5362ede8b275b812a09b473997f7ad5e49e04127"
+          }
+        }
+      }
+    }
+  },
+  "policy": {
+    "pin": {
+      "path": "/data/projects/bus-fever/continuation-v11/dependency-graph/static-dfs-v11.policy-tasks.jsonl.gz",
+      "size": 542596,
+      "sha256": "8372a54706f64db3ce829f74089d913be9d0e9b5c2b1da94ebe5f9543313f4de"
+    },
+    "record": {
+      "kind": "task",
+      "original_id": "Assembly-CSharp:0x06001012",
+      "emitted_id": "Assembly-CSharp:0x06001012",
+      "method": "BusJam.Notifications.NotificationsModel::FormatCategories",
+      "current_status": "gaps",
+      "state": "diagnostic-pending",
+      "policy_group": "primary_game_candidate",
+      "reachability": "not-reached-in-partial-graph",
+      "action": "retain_pending_not_reached_by_incomplete_graph",
+      "next_candidate_rank": null,
+      "current_native_range": {
+        "start": "0x20B21B8",
+        "end": "0x20B22D8",
+        "mapped_bytes_sha256": "ba0be19d26ccaa01e7c2a95630179e2c65bfff2c2fe0f37b6107be990f021de9",
+        "source": "native_function_table"
+      },
+      "problems": [
+        "array allocation effective length is not proved within 0..Int32.MaxValue",
+        "runtime helper SzArrayNew not translated",
+        "Klass value used as data (%1207 SlotValue)",
+        "load: address without a typed base",
+        "store: address with several index terms",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (SzArrayNew)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (store8)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "claimed_by_this_generation": false,
+      "recovery_run_by_this_generation": false,
+      "whole_method_verified": false,
+      "target_only_prior_candidate_rank": null,
+      "policy_safe_direct_reached": false
+    }
+  },
+  "emitted_b20_observation": {
+    "census_pin": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/structural/candidate-census.jsonl",
+      "size": 54018269,
+      "sha256": "32cfa1f01d7db345487352118efcf294f790354ab44e98173a43922a956f6ec5"
+    },
+    "census_record": {
+      "record_type": "method",
+      "assembly": "Assembly-CSharp",
+      "emitted_token": "0x06001012",
+      "identity": {
+        "full_name": "System.String BusJam.Notifications.NotificationsModel::FormatCategories(BusJam.Notifications.NotificationCategory[])",
+        "declaring_type": "BusJam.Notifications.NotificationsModel",
+        "method_name": "FormatCategories",
+        "return_type": "System.String",
+        "parameter_types": [
+          "BusJam.Notifications.NotificationCategory[]"
+        ],
+        "parameter_scopes": [
+          "BusJam.Notifications.NotificationCategory[]@Assembly-CSharp.dll"
+        ],
+        "is_static": true,
+        "is_virtual": false,
+        "is_abstract": false,
+        "attributes": 145,
+        "impl_attributes": 0,
+        "generic_parameters": [],
+        "type_generic_parameters": []
+      },
+      "identity_sha256": "d94becb8178d7c9e22d0c37081cb0d7c53b8fdbb1b686bd933c013b15e8ebd73",
+      "has_body": true,
+      "body_sha256": "08ba461f728ddcfe93aa22818b3f1fa7bc07f3ecd0cc3719bd9e7916d950d114",
+      "instruction_count": 117,
+      "active_instructions": 106,
+      "throw_instructions": 1,
+      "return_instructions": 2,
+      "small_unconditional_throw_body": false,
+      "trivial_return_body": false,
+      "markers": [
+        {
+          "kind": "Note",
+          "method": "System.Void __Rewind::Note(System.String)",
+          "index": 1,
+          "message": "11 part(s) of this method were not recovered: array allocation effective length is not proved within 0..Int32.MaxValue; runtime helper SzArrayNew not translated; Klass value used as data (%1207 SlotValue); load: address without a typed base",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Note(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 19,
+          "message": "__klass()",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int64>(System.String)",
+          "index": 24,
+          "message": "__SzArrayNew(__klass(), t3)",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int64>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Opaque",
+          "method": "T __Rewind::Opaque<System.Int32>(System.String)",
+          "index": 69,
+          "message": "__load4((t4 + 24L))",
+          "literal_message": true,
+          "signature": "T __Rewind::Opaque<System.Int32>(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Effect",
+          "method": "System.Void __Rewind::Effect(System.String)",
+          "index": 82,
+          "message": "__store8(t7, t8)",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Effect(System.String)@Assembly-CSharp.dll"
+        },
+        {
+          "kind": "Effect",
+          "method": "System.Void __Rewind::Effect(System.String)",
+          "index": 86,
+          "message": "__WriteBarrier(t7)",
+          "literal_message": true,
+          "signature": "System.Void __Rewind::Effect(System.String)@Assembly-CSharp.dll"
+        }
+      ]
+    },
+    "assembly_pin": {
+      "path": "/data/projects/bus-fever/continuation-v11/current-b20/export/assemblies/Assembly-CSharp.dll",
+      "size": 4235264,
+      "sha256": "2978182ac98093993dab23985f006243f4df5b9b4791741aabf568c685efc5b3"
+    },
+    "methoddef_token": "0x06001012",
+    "raw_cil_code_bytes": 283,
+    "raw_cil_code_sha256": "c62a2780fedf9a81b7803b7395b920cb8070a2f3b29e0beef4a42dd4ab4632ac",
+    "focused_raw_instructions": [
+      {
+        "offset": 21,
+        "opcode": "0x2",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 22,
+        "opcode": "0x8e",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 23,
+        "opcode": "0x69",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 24,
+        "opcode": "0xc",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 25,
+        "opcode": "0x8",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 26,
+        "opcode": "0x6a",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 27,
+        "opcode": "0x21",
+        "operand_bytes": "0000000000000000"
+      },
+      {
+        "offset": 36,
+        "opcode": "0xfe01",
+        "operand_bytes": ""
+      },
+      {
+        "offset": 38,
+        "opcode": "0x3a",
+        "operand_bytes": "d6000000"
+      }
+    ],
+    "interpretation": "IL_0015 ldarg.0; IL_0016 ldlen; IL_0017 conv.i4; IL_0018 stloc.2; IL_0019 ldloc.2; IL_001A conv.i8; compare to0 and branch. This confirms the existing array-length snapshot. Census body_sha256 is its own structural representation, not raw CIL byte hash."
+  },
+  "source_rule": {
+    "production": {
+      "path": "/data/projects/rewind-v11-arithmetic/src/Rewind.Analysis/Recover/HirBuilder.ArrayAllocation.cs",
+      "size": 2502,
+      "sha256": "acbbba1520a5fe92205a016de51f682915ce518afaecfcc25ee90e762444f93d"
+    },
+    "before": "Producer re-resolution only admitted Load I32; a previously materialized Load I64 evaluates to HLocal, so direct HArrayLength fallback no longer sees the witness.",
+    "delta": "Additionally re-resolve only Load I64 on ptr8 when low32 is true; ResolvePlace(original address,8) must still be PArrayLength. Existing Load I32 behavior and final direct-expression fallback remain.",
+    "causal_status": "Bounded source inference supported by actual original metadata/native and existing emitted local; no post-patch Rewind result yet.",
+    "preserved": [
+      "original guards and read order",
+      "existing saved local as allocation operand",
+      "existing helper uint32 conversion",
+      "native effects and exception paths are not removed by this range predicate"
+    ],
+    "not_added": [
+      "no bound from an arbitrary Int32 type",
+      "no bound from unknown memory or untyped field",
+      "no size_t materialized-wide-read widening",
+      "no unchecked length+1 proof",
+      "no additional ptr4 wide header read proof",
+      "no rewrite of arrays, native stores, bounds/null helpers, WriteBarrier or interface calls"
+    ]
+  },
+  "remaining_original_gaps": [
+    "No post-patch whole-method output exists; the frozen policy/census still has all11 original problems.",
+    "Current B20 includes untyped klass/load4/store8 and WriteBarrier markers; this patch does not claim them closed.",
+    "Original candidate is not reached in the saved partial graph; absence from that graph does not prove dead code."
+  ],
+  "deduplication": {
+    "prior_manifest": {
+      "path": "/data/projects/rewind-v11-arithmetic/docs/checkpoints/mj0-v11-stage5-prior-original-exclusions-20261202.json",
+      "size": 11141,
+      "sha256": "15602b646270375e3dc3edb07fcea6e724acab62b2aed0216922d5573e604f47"
+    },
+    "prior_distinct_original_ids": 195,
+    "original_ids": [
+      "Assembly-CSharp:0x06001012"
+    ],
+    "intersection": [],
+    "new_source_bound_original_methods": 1,
+    "new_whole_methods_accepted": 0,
+    "all_unlisted_pre_v11_history_proved_complete": false
+  },
+  "validation": {
+    "source_whitespace_check": "git diff --check exit0 before evidence freeze",
+    "Core_build_run": false,
+    "Rewind_tests_run": false,
+    "matcher_run": false,
+    "export_run": false,
+    "candidate_IL_executed": false,
+    "prepared_cases_executed": false,
+    "whole_method_verified": false,
+    "batch_gate_credit": 0,
+    "required_new_distinct_methods_before_centralized_execution": 300
+  },
+  "prepared_tests": {
+    "source": {
+      "path": "/data/projects/rewind-v11-arithmetic/tests/Arm64ArrayAllocationHelperSmoke/ArrayAllocationMaterializedLengthCases.cs",
+      "size": 7404,
+      "sha256": "8f31197a837f258387056f0b03975b85b598c2e4442ad969c0c88758d92ad1d9"
+    },
+    "cases": [
+      "materialized64 array length + uint32 allocator",
+      "materialized32 array length control",
+      "materialized64 size_t remains gap",
+      "unknown native64 memory remains gap",
+      "unchecked length+1 remains gap"
+    ],
+    "future_oracle": "Only when root unlocks the gate: verify the saved HLocal and uint32 conversion, then emitted IL null/empty branch results, exact allocation length, freshness and zero initialization. The synthetic return-array oracle checks the allocation slice, not complete original FormatCategories(string) behavior.",
+    "not_covered": "No 32-bit mobile fixture or end-to-end original gameplay verification in this source-only change."
+  }
+}

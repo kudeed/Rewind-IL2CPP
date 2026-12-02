@@ -35,8 +35,11 @@ public sealed partial class HirBuilder
         }
         // Re-resolve the original read rather than trusting an Int32-annotated temporary. The read
         // may already have been materialized, but an actual managed array length remains bounded.
-        if (value.Op == Op.Load && value.Type == VT.I32 && value.In.Length == 1 &&
-            ResolvePlace(value.In[0], 4) is PArrayLength) return true;
+        // A native64 max_length may be read with ldr xN and saved before the call. Only the
+        // proved uint32 wrapper gains this wide-read proof; size_t keeps its existing boundary.
+        if (value.Op == Op.Load && value.In.Length == 1 &&
+            (value.Type == VT.I32 || low32 && _ptr == 8 && value.Type == VT.I64) &&
+            ResolvePlace(value.In[0], value.Type.Bytes()) is PArrayLength) return true;
         return Eval(value) is SVal { Expr: HArrayLength };
     }
 }
