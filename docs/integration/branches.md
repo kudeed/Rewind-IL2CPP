@@ -90,6 +90,12 @@ This is a content port onto main, not a merge of the experimental histories. Sou
 - Port the metadata pointer-load/address predicates needed by this path. Reject unknown/acquire/writeback loads and malformed addresses. Length-based null proofs, dynamic array indexing, element-class tests and the unused owner cache remain deferred with their dependent recovery paths.
 - Extend the existing CI sizeof fixture with emitted fixed/generic array-element sizes, both null-comparison polarities, reversed operands, reference elements, missing/wrong guards, bypass paths and invalid class reads. Tests remain unexecuted locally.
 
+## Grounded metadata phi integration candidate
+
+- Adapt PAP's grounded phi-component algorithm to main's MetadataPhiJoin instead of replacing the metadata recovery API. Cyclic phis qualify only when every component reaches a known non-phi source and all sources identify the same class, method or RGCTX context.
+- Preserve main's strict metadata identity rules and bounded projection recursion. Reject dead sources, detached phis, malformed predecessor counts, conflicting sources and ungrounded cycles; traverse phi chains iteratively within the existing work budget.
+- Extend MetadataPhiJoinSmoke with grounded/ungrounded cycles and dead/detached inputs, and add it to CI with warnings as errors. Broader PAP metadata kinds, depth-width handling and projection changes remain outstanding.
+
 ## Outstanding
 
 - Remaining Cars recovery: overlapping native receiver proofs, exception-region and native-memory recovery APIs still need adaptation. The mixed candidate was not committed.
