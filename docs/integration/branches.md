@@ -1,20 +1,20 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `5dd3ca5`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: partial integration. The latest verified code baseline is `fa3f426`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
 ## Latest verified code and remaining scope
 
-Recovery run [46988363653](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46988363653),
-exact commit `5dd3ca5e2f9c9d56ba5dedfc4ecbba839c2ffffe`, completed successfully.
+Recovery run [46990236350](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46990236350),
+exact commit `fa3f4269dcb13fe6cb23528497b99a38d59e2448`, completed successfully.
 The log confirms zero compiler warnings, all configured recovery suites, the runtime
-factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 5,579 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap, 979 debug-allocator and 615 manager-copy assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 34 native manager-copy scenarios with 990 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
+factory test, 31 reference-parking, 19 native-exception-input, 29 native-argument-capture, 21 metadata-slot-cycle, 20 metadata-provenance 31 interface-input, 38 registered-interface-target, 53 native-input, 233 native-unwind-resume, 78 native-managed-exception, 1,376 Burst-request-identity, 262 Burst-symbol, 55 Burst-managed-object, 610 Burst-delegate, 6,575 Burst-allocator, 1,581 linear-allocator, 347 region-tracker 1,499 dynamic-heap, 979 debug-allocator, 615 manager-copy and 1,092 dual/bucket assertions, 816 native TLSF CPU calls with 33,543 checks, 924 native linear/atomic CPU calls with 15,910 checks, 632 native region CPU calls with 9,148 checks, 637 native heap calls with 11,230 checks, 1,022 native debug allocator calls with 19,243 checks, 34 native manager-copy scenarios with 990 checks, 789 native bucket calls with 13,476 checks and 375 deferred queue/thread calls with 6,742 checks, 4,472 ARM64 lane comparisons, 15,264 SIMD cases and the final struct-owner
 CLR checks. Later integration batches below describe the code added since the older
 baseline; this run verifies their configured regressions together.
 
-The refreshed source-tree comparison at `5dd3ca5` enumerated **58 non-main origin heads**
-and **339 distinct branch source paths absent under the same filename in main**.
+The refreshed source-tree comparison at `fa3f426` enumerated **58 non-main origin heads**
+and **337 distinct branch source paths absent under the same filename in main**.
 These figures correct the earlier 57-branch count. They are not a count of missing
 features: some paths contain logic already adapted into other main files, while
 existing but different files can still contain unported changes. The inventory
@@ -28,6 +28,53 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## Dual and bucket allocator contracts
+
+Ported PAP's `UnityDualAllocators` and `UnityDualAllocatorPatterns` in `50c801a`:
+complete dual allocation/resize/release/ownership/size routing, bucket construction,
+allocation, expansion, commit, atomic free-node queues and deferred child release.
+The operation graph binds the actual dynamic-heap children, embedded forwarding
+tracker, root backend, libc copies, raw queue resize and scoped synchronization.
+Caller proofs still establish initialized live objects, valid owned regions and
+constructor call provenance; this is not complete manager object-domain recovery.
+In particular, the dual constructor's base and embedded-tracker constructor calls
+must be closed by the later construction proof before that domain can be approved.
+
+Main validates all bucket/statistics atomic feature bytes through the existing
+mapped-data proof. The queue seed must be the full aligned immutable pair `(2,0)`
+in one non-executable section; the observed thread identity must be an aligned,
+fully mapped eight-byte value in one non-executable section. Its runtime value is
+not assumed constant. The independent fixture adds 29 fixed templates, 56 graph
+edges and 1,092 dual/bucket assertions. Linear fixture enumeration now selects its
+own corpus explicitly, so unrelated plain-pattern families cannot be mistaken for
+linear allocator dependencies. The combined corpus has 152 templates and 6,575
+aggregate assertions.
+
+`01107be` executes the real bucket constructor, expand/commit/queue bodies and
+allocation/resize/free/contains/size methods. Only base registration and backend
+reserve/commit use explicit caller-domain models. Native initialization obtains the
+private region and installs its actual vtable. The oracle checks exact capacity,
+non-overlap, full old-capacity copying only into a larger allocation, unchanged
+payload on failed migration, queue reuse, allocation accounting and bounded writes.
+Both atomic feature modes and 160 seeded operations run. Recovery
+[46989873708](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46989873708)
+passes all configured checks with zero warnings: 789 bucket CPU calls, 13,476 checks,
+two backend commits and 41 capacity copies.
+
+`fa3f426` additionally executes actual deferred enqueue/grow/drain bodies and native
+thread selection. Private array growth uses the original raw realloc wrapper;
+the already separately tested child heap release is an explicit boundary model
+checking exact child identity and pointer order. The test queues 370 pointers,
+requires three growths and two drains, checks maximum-count retention, lock release
+and untouched payload bytes. This does not substitute for full manager/TLS object
+provenance or a concurrency model. Recovery
+[46990236350](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46990236350)
+passes all configured checks with zero compiler warnings for `fa3f426`, including
+375 deferred queue/thread calls and 6,742 checks. Both Windows and Linux jobs in
+[Release 46990236468](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46990236468)
+pass for the same commit. JobTemp, manager/TLS construction
+and lifetime domains, and full Burst routing remain outstanding.
 
 ## Manager copy and release contracts
 
