@@ -22,6 +22,33 @@ public sealed partial class HirBuilder
         _ => false
     };
 
+    // Substitution is positional. Validate the lexical owner and canonical declaration first so
+    // a foreign !0 cannot acquire this method's class argument merely by sharing its position.
+    private static bool CanonicalInvokerReturnSignature(MethodDef method)
+    {
+        int budget = 256;
+        bool Visit(TypeSig type, int depth)
+        {
+            if (--budget < 0 || depth > 16) return false;
+            return type switch
+            {
+                GenericParamSig p => !p.Parameter.IsMethodParameter && p.Parameter.OwnerMethod == null &&
+                    ReferenceEquals(p.Parameter.OwnerType, method.DeclaringType) &&
+                    p.Parameter.Position >= 0 && p.Parameter.Position < method.DeclaringType.GenericParameters.Length &&
+                    ReferenceEquals(method.DeclaringType.GenericParameters[p.Parameter.Position], p.Parameter),
+                GenericInstSig g => g.Definition != null &&
+                    g.Arguments.Length == g.Definition.GenericParameters.Length &&
+                    g.Arguments.All(argument => Visit(argument, depth + 1)),
+                SzArraySig a => Visit(a.ElementType, depth + 1),
+                ArraySig a => Visit(a.ElementType, depth + 1),
+                PointerSig p => Visit(p.ElementType, depth + 1),
+                ByRefSig r => Visit(r.ElementType, depth + 1),
+                _ => !type.ContainsGenericParameter
+            };
+        }
+        return Visit(method.ReturnType, 0);
+    }
+
     private bool TryReferenceInvokerSignature(SMethod info, out TypeSig declaring, out TypeSig returned)
     {
         declaring = returned = _void;
@@ -29,7 +56,9 @@ public sealed partial class HirBuilder
         if (_m.Image.Arch != CpuArch.Arm64 || _ptr != 8 || _m.Version < MetaVersion.V29_0 ||
             method.IsStatic || method.IsConstructor || method.IsAbstract || method.IsGenericDefinition ||
             method.DeclaringType.IsValueType || method.Parameters.Length != 0 ||
-            info.Inst is { MethodArguments.Length: > 0 }) return false;
+            info.Inst is { MethodArguments.Length: > 0 } ||
+            info.Inst != null && !ReferenceEquals(info.Inst.Method, method) ||
+            !CanonicalInvokerReturnSignature(method)) return false;
         TypeSig[] ca = info.Inst?.ClassArguments ?? [];
         if (ca.Length != method.DeclaringType.GenericParameters.Length) return false;
         declaring = ca.Length == 0 ? method.DeclaringType.Sig : _m.Sigs.GenericInst(method.DeclaringType, ca);
@@ -77,7 +106,10 @@ public sealed partial class HirBuilder
             info.Slots.Count != call.In.Length || info.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
             info.Slots[0].Kind != ArgSlotKind.Target || Eval(call.In[0]) is not SMethodCode code ||
             code.Method.IsStatic || code.Method.DeclaringType.IsValueType || code.Method.Parameters.Length != 0 ||
-            code.Method.IsGenericDefinition || code.Inst is { MethodArguments.Length: > 0 }) return false;
+            code.Method.IsGenericDefinition || code.Inst is { MethodArguments.Length: > 0 } ||
+            code.Inst != null && !ReferenceEquals(code.Inst.Method, code.Method) ||
+            (code.Inst?.ClassArguments.Length ?? 0) != code.Method.DeclaringType.GenericParameters.Length ||
+            !CanonicalInvokerReturnSignature(code.Method)) return false;
         MethodAbi abi = _p.Abi.For(code.Method, code.Inst?.ClassArguments ?? [], []);
         if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
             abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7) ||

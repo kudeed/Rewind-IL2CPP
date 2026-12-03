@@ -4,6 +4,7 @@ int checks = 0;
 void Check(bool pass, string detail) { checks++; if (!pass) throw new Exception(detail); }
 string[] positives = ["plain", "open-reference", "zero-init", "phi-return", "proven-snapshot", "promoted-snapshot", "neighbor-snapshot"];
 string[] negatives = ["wrong-native-call", "wrong-code-field", "wrong-invoker-field", "wrong-method", "wrong-instantiation",
+    "foreign-return-owner", "noncanonical-return-parameter", "wrong-inst-method",
     "wrong-receiver", "nonempty-table", "bare-generic-return", "value-return", "positive-cell", "dynamic-cell",
     "unproven-snapshot", "rewritten-snapshot", "snapshot-extra-user", "native-read-before", "native-read-twice",
     "overlapping-write", "nonzero-initialize", "escaped-address", "intervening-effect", "used-register-result",

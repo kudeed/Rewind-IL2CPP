@@ -53,6 +53,9 @@ internal sealed class InvokerFixture
         TypeSig voidType = model.Sigs.Primitive(Il2CppTypeEnum.Void), intType = model.Sigs.Primitive(Il2CppTypeEnum.I4);
         Pop = new MethodDef { Index = 1, Name = "Pop", DeclaringType = stack, Flags = 6, Address = 0x1800,
             ReturnType = model.Sigs.GenericParam(stack.GenericParameters[0]) };
+        if (mode == "foreign-return-owner") Pop.ReturnType = t;
+        if (mode == "noncanonical-return-parameter") Pop.ReturnType = model.Sigs.GenericParam(new GenericParam
+            { Index = 20, Position = 0, Name = "Foreign", OwnerType = stack });
         var wrong = new MethodDef { Index = 2, Name = "Wrong", DeclaringType = stack, Flags = 6, Address = 0x1804, ReturnType = Pop.ReturnType };
         var neighbour = new MethodDef { Index = 3, Name = "Neighbour", DeclaringType = stack, Flags = 6, Address = 0x1808, ReturnType = intType };
         MethodDef Marker(int index, string name, ulong address) => new() { Index = index, Name = name, Address = address,
@@ -69,7 +72,8 @@ internal sealed class InvokerFixture
         var usages = (ConcurrentDictionary<ulong, MetadataUsage?>)typeof(Il2CppModel).GetField("_usageCache", Private)!.GetValue(model)!;
         void MethodSlot(ulong at, MethodDef method, TypeSig argument)
         {
-            var inst = new MethodInst { Method = method, ClassArguments = [argument] };
+            var inst = new MethodInst { Method = mode == "wrong-inst-method" && ReferenceEquals(method, Pop) ? wrong : method,
+                ClassArguments = [argument] };
             usages[at] = new MetadataUsage(UsageKind.MethodRef, method.Index) { Method = method, MethodInst = inst };
         }
         MethodSlot(0x3000, Pop, ReturnType);
