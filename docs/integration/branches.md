@@ -18,7 +18,22 @@ All 58 origin heads were compared by source path. The only intentionally absent 
 
 New branch tests target .NET 10. The complete existing CI suite remains enabled with warnings treated as errors. Integration is not complete until compile and behavioral regressions are resolved; new standalone/external-image fixtures require their stated inputs.
 
-## Latest verified code and remaining scope
+## Reconciled rules and validation coverage
+
+- Preserve exact registered metadata and physical ABI identity. A helper name, expected destination type or coincidentally matching layout cannot supply missing provenance.
+- Capture values at their original native read/call. Parts, pointers and managed references must remain idempotent across rebuilding and keep later mutations observable.
+- Prove the complete byte range, instruction width, ownership and exception boundary before replacing native memory operations. Whole pointer fields keep their pointee identity; partial accesses retain their exact width.
+- Alias validation only removes initialization paths it independently proves. General cleanup assumptions must not enter that proof.
+- Preserve main's AST source transforms. Historical text transforms remain fixture-only; unsupported recovered bodies produce explicit diagnostics.
+- Compile every test project with warnings as errors. Run both the existing recovery suite and the explicit standalone manifest; aggregate failures instead of stopping after the first suite.
+
+The CI matrix compiles 256 test projects in four shards. `tests/integrated-fixtures.json` selects 30 additional standalone suites; fixtures requiring original game binaries are compilation checks only. Synthetic emission tests bind the executing CLR's real core-library identities. Changed private reflection signatures are selected by their actual parameter counts.
+
+Bulk integration includes PAP/Cars source families and test references, full-sharing and native-call contracts, memory/frame recovery, ARM64 vector handling, output receiver companions and source diagnostics. Integration fixes restore missing dispatcher connections and preserve stronger main behavior where old fixtures assumed narrower support. The bool/float aggregate fixtures now execute exact-bit positive cases rather than declaring supported storage unsupported.
+
+Release run [47003420828](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/47003420828) successfully built and published Windows/Linux for `aca7f72`. This is packaging evidence only: recovery validation for subsequent fixes remains in progress. The final exact commit and CI receipts must be recorded before declaring completion.
+
+## Historical checkpoint before bulk reconciliation
 
 Recovery run [46992551647](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46992551647),
 exact commit `2ccbf0c160b61be0ab4807cd4e2e86f3cca525cf`, completed successfully.
@@ -38,10 +53,7 @@ it cannot certify completion by itself. Test, packaging and documentation change
 remain within the original integration scope and are not counted by this source-only
 inventory.
 
-The largest outstanding source families remain PAP's generic/runtime and native
-exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
-pipeline changes. Existing main fixes and validated cross-file adaptations must be
-preserved when reconciling them. No branch has been directly merged.
+At this historical checkpoint PAP and Cars were still outstanding. The bulk reconciliation above supersedes that source-transfer status. Behavioral validation remains the completion gate.
 
 ## JobTemp allocator operations and warning-domain closure
 
