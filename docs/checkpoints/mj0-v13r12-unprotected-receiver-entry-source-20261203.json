@@ -1,0 +1,168 @@
+{
+  "kind": "ROOT_UNPROTECTED_RECEIVER_ENTRY_SOURCE",
+  "created_utc": "2026-12-03T09:47:03.831890+00:00",
+  "source_base": "836ab50872f448bba9c25185dc97ffc16130d7ab",
+  "native_api_prerequisite": "c245b995abdfb6482ba5c6c5df41da4a8cdb84c3",
+  "native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "scope": "Only functions previously rejected by positive-filter typed CallSite.Catches; cleanup-only and catch-all-only behavior is unchanged. Receiver x0 only, no metadata-argument relaxation.",
+  "proof": [
+    "Canonical ARM64 zPLR personality/FDE/range/read-only raw LSDA",
+    "Independent bounded canonical ULEB call-site parsing, full cached-row equality and ordering",
+    "First call-site starts at native entry, has positive aligned extent and zero landing pad/action",
+    "Incoming-live walk cannot leave that first unprotected interval",
+    "CFI permits only SP offsets and x19..x30 save/restore; no volatile register recovery or expressions",
+    "Original calls, HIR exception regions, native return policy and exception effects remain"
+  ],
+  "peer_review": {
+    "reviewer": "rewind_stack_barrier",
+    "production": "no blocking issue; scope clarified for typed catches"
+  },
+  "source_candidates": [
+    {
+      "original_callee": {
+        "token": "0x060003CD",
+        "method": "ModuleCollections.Guide.BaseCarRuleGuide::GetPassengerList",
+        "start": "21BFA24",
+        "end": "21C013C",
+        "caller": "06000416",
+        "return_abi": {
+          "Known": true,
+          "returned": "Integer",
+          "indirect": false,
+          "fp": false
+        },
+        "observed_program_proof": {
+          "start": "21BFA24",
+          "end": "21C013C",
+          "strict": false,
+          "complete": false,
+          "through_calls": false
+        }
+      },
+      "native_range_sha256": "54d79513e29126d946dd1e8eec2b850262ad6bfcd4f694ec75cd54c89265b890",
+      "lsda_sha256": "5a566f3d6e44c93a7aa563afeaa5ab55719649b1eba035b19c0f6b6498c21ba5",
+      "cfi_sha256": "bc8c9f34963a8011660ef0ddc8e8d9956e65e9e51f62b6ef916a547751b936aa",
+      "first_interval": {
+        "start": "21BFA24",
+        "end": "21BFD60",
+        "landing_pad": "0",
+        "Action": 0,
+        "Filter": 0,
+        "CatchAll": false,
+        "Catches": false
+      }
+    },
+    {
+      "original_callee": {
+        "token": "0x06001B97",
+        "method": "BusJam.Game.Scripts.Props.PropJumbleReal::CollectRunwayPassengerColorCounts",
+        "start": "21A7E1C",
+        "end": "21A8208",
+        "caller": "06001B79",
+        "return_abi": {
+          "Known": true,
+          "returned": "Integer",
+          "indirect": false,
+          "fp": false
+        },
+        "observed_program_proof": {
+          "start": "21A7E1C",
+          "end": "21A8208",
+          "strict": false,
+          "complete": false,
+          "through_calls": false
+        }
+      },
+      "native_range_sha256": "ae63aafb3a2f0c7db681d68aecb63fc8793290938db1ce9d8ad95aeac27a78b5",
+      "lsda_sha256": "16634d9b9ac1dd49fccb57043d4311bab81649888be6855e4a4d5dce185e937e",
+      "cfi_sha256": "dd9c9d247c800ad0e61bb0d909b8f380bb0451f6d7370c43e8955cbc8689883c",
+      "first_interval": {
+        "start": "21A7E1C",
+        "end": "21A7FBC",
+        "landing_pad": "0",
+        "Action": 0,
+        "Filter": 0,
+        "CatchAll": false,
+        "Catches": false
+      }
+    },
+    {
+      "original_callee": {
+        "token": "0x06001FC1",
+        "method": "BusJam.Common.UserGroup.UserSourceGroupModel::FindGridInfo",
+        "start": "220FB0C",
+        "end": "220FEEC",
+        "caller": "06001FBC",
+        "return_abi": {
+          "Known": true,
+          "returned": "Integer",
+          "indirect": false,
+          "fp": false
+        },
+        "observed_program_proof": {
+          "start": "220FB0C",
+          "end": "220FEEC",
+          "strict": false,
+          "complete": false,
+          "through_calls": false
+        }
+      },
+      "native_range_sha256": "046007d41de91d78ac588be8e1dd159cc0ab1a57c92d055ed6e9ddc3e999f76c",
+      "lsda_sha256": "2c9b0f6639beb09e689e7f5ece28f3825328d770e3ca6c99ec14d3145a693de9",
+      "cfi_sha256": "1031c20cf02a1d8c6b516e13830d3535adc90b5bb3c98968940d412ec14062cb",
+      "first_interval": {
+        "start": "220FB0C",
+        "end": "220FCC4",
+        "landing_pad": "0",
+        "Action": 0,
+        "Filter": 0,
+        "CatchAll": false,
+        "Catches": false
+      }
+    },
+    {
+      "original_callee": {
+        "token": "0x06000443",
+        "method": "ModuleCollections.Guide.Guide_ClickItemCompleteLevel::GetVehicleFromConfig",
+        "start": "21CBA34",
+        "end": "21CBBF4",
+        "caller": "0600044F",
+        "return_abi": {
+          "Known": true,
+          "returned": "Integer",
+          "indirect": false,
+          "fp": false
+        },
+        "observed_program_proof": {
+          "start": "21CBA34",
+          "end": "21CBBF4",
+          "strict": false,
+          "complete": false,
+          "through_calls": false
+        }
+      },
+      "native_range_sha256": "f23b1c357b2fe155708477fc18fa419b8b3624736453851744c6177ea93aff7d",
+      "lsda_sha256": "ecb66e72d923e8ac5b223b9a6208942cdb8d313f8623cbe132f6803448290536",
+      "cfi_sha256": "c37a8a7ee62c16d589855c95eea560edf290e81b80f3c21ea81482455427b5cb",
+      "first_interval": {
+        "start": "21CBA34",
+        "end": "21CBB2C",
+        "landing_pad": "0",
+        "Action": 0,
+        "Filter": 0,
+        "CatchAll": false,
+        "Catches": false
+      }
+    }
+  ],
+  "other_native_targets_preserved": 4,
+  "fixtures_declared": {
+    "positive": 4,
+    "native_negative": 8,
+    "stale_metadata_negative": 34,
+    "other_policy": 4,
+    "execution": "NOT_YET_RUN"
+  },
+  "semantic_original_accepted": 0,
+  "actual_hir_delta": "PENDING_CENTRAL_AUDIT"
+}

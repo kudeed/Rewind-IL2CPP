@@ -210,16 +210,21 @@ public static class Arm64ReceiverProof
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
-        // Do not try to reason about exceptional entries for this narrow proof.
+        // A receiver may be discarded before the first explicitly unprotected
+        // interval ends. No incoming-live instruction can enter a catch/cleanup
+        // range. Keep the separate metadata-argument policy unchanged.
+        ulong incomingLimit = end;
         if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
-            table.CallSites.Any(c => c.Catches)) return false;
+            table.CallSites.Any(c => c.Catches) &&
+            (register != 0 || allowUnusedArgumentReturn ||
+             !Arm64UnprotectedReceiverEntry.TryGetLimit(elf, start, end, out incomingLimit))) return false;
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
         pending.Push(start);
         while (pending.Count != 0)
         {
             ulong pc = pending.Pop();
-            if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            if (pc < start || pc >= incomingLimit || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
