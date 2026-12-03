@@ -34,7 +34,8 @@ internal static class ArrayGetterReceiverCases
                 c.Fixture.IrSnapshot() == native,
                 "the original search, miss effect and pointer/descriptor native operations remain");
             Program.Check(built.Builder.TypedInterfaceIntegerSnapshots.Count == 1 && Binding(built.Builder).Unchanged(),
-                "snapshot contract rechecks the captured source and identity getter");
+                "snapshot contract rechecks the captured source and identity getter; integer=" +
+                built.Builder.TypedInterfaceIntegerSnapshots.Count + "; " + string.Join("; ", built.Body.Problems));
         }
 
         void Rejected(string name, Action<Case> change)
@@ -177,6 +178,21 @@ internal static class ArrayGetterReceiverCases
             // materialized before the original array field read and retained search.
             f.Dispatch.In[5] = owner;
         }
+        // Snapshot witnesses require the original physical x0-x8 prefix, unlike the base
+        // Fixture's deliberately sparse call. Keep each existing integer register's value
+        // (including the nested owner's x6 capture), and supply the untouched FP lane shape.
+        var original = (CallInfo)f.Dispatch.Aux!;
+        var inputs = original.Slots.Select((slot, i) => (slot, value: f.Dispatch.In[i]))
+            .ToDictionary(x => x.slot, x => x.value);
+        Node unusedInteger = f.Insert(f.Dispatch, Op.Undef, VT.I64);
+        Node[] integerCaptures = Enumerable.Range(0, 9).Select(i =>
+            inputs.GetValueOrDefault(new ArgSlot(ArgSlotKind.IntReg, i)) ?? unusedInteger).ToArray();
+        Node[] floating = Enumerable.Range(0, 16).Select(_ => f.Insert(f.Dispatch, Op.Undef, VT.I32)).ToArray();
+        f.Dispatch.In = [inputs[new ArgSlot(ArgSlotKind.Target, 0)], .. integerCaptures, .. floating];
+        f.Dispatch.Aux = new CallInfo { Indirect = true,
+            Slots = [new(ArgSlotKind.Target, 0),
+                .. Enumerable.Range(0, 9).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)),
+                .. Enumerable.Range(0, 16).Select(i => new ArgSlot(ArgSlotKind.FloatReg, i / 2 * 4 + i % 2))] };
         return new(f, image, field, getter, property);
     }
 
