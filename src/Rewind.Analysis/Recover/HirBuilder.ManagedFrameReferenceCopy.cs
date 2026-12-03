@@ -34,8 +34,8 @@ public sealed partial class HirBuilder
         var second = RecordManagedFrameReferenceStore(previous[1], secondAssignment);
         if (first is not { FrameLocalReferenceStore: { SourceLane: null } firstReference, AllocatedSource: null } ||
             second is not { FrameLocalReferenceStore: { SourceLane: null } secondReference, AllocatedSource: null } ||
-            FrameCopySnapshot(secondValue) is not { } secondSnapshot ||
-            FrameCopySnapshot(tailValue) is not { } tailSnapshot ||
+            FrameCopySnapshot(secondValue, secondLoad) is not { } secondSnapshot ||
+            FrameCopySnapshot(tailValue, tailLoad, partsShort: true) is not { } tailSnapshot ||
             FrameCopySemantic(firstLoad, firstField, 8) is not { } firstBinding ||
             FrameCopySemantic(secondLoad, secondValue, 8) is not { } secondBinding ||
             FrameCopySemantic(tailLoad, tailValue, 2, tailBits) is not { } tailBinding) return null;
@@ -51,7 +51,7 @@ public sealed partial class HirBuilder
                 b is { AllocatedSource: null, FrameLocalReferenceStore: { SourceLane: null } two } &&
                 ReferenceEquals(one.Variable, firstReference.Variable) && ReferenceEquals(two.Variable, secondReference.Variable) &&
                 one.Offset == firstReference.Offset && two.Offset == secondReference.Offset &&
-                SnapshotCurrent(secondSnapshot) && SnapshotCurrent(tailSnapshot);
+                SnapshotCurrent(secondSnapshot, secondLoad) && SnapshotCurrent(tailSnapshot, tailLoad, partsShort: true);
         }
         var state = new ManagedFrameSingleReferenceCopyBarrierProof.FrameState(
             _frameTypes, _frameVars, _rawCells, FrameConflicts, ScalarSlotConflicts);
@@ -63,18 +63,22 @@ public sealed partial class HirBuilder
             { FrameReferenceCopyStore = proof };
     }
 
-    private ManagedRetainedReferenceStoreBarrierProof.FrameCopySnapshot? FrameCopySnapshot(HLocal local)
+    private ManagedRetainedReferenceStoreBarrierProof.FrameCopySnapshot? FrameCopySnapshot(HLocal local, Node load, bool partsShort = false)
     {
-        if (local.Variable.AddressTaken || !_fieldTemps.TryGetValue(local.Variable, out HField? field)) return null;
+        if (local.Variable.AddressTaken) return null;
         HAssign[] definitions = _h.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
             .Where(a => a.Target is HLocal target && ReferenceEquals(target.Variable, local.Variable)).ToArray();
-        return definitions.Length == 1 && ReferenceEquals(definitions[0].Value, field)
-            ? new(local, field, definitions[0]) : null;
+        if (_fieldTemps.TryGetValue(local.Variable, out HField? field))
+            return definitions.Length == 1 && ReferenceEquals(definitions[0].Value, field)
+                ? new(local, field, definitions[0]) : null;
+        return partsShort && _sem.TryGetValue(load, out Sem? value) && value is SParts parts
+            ? ManagedRetainedReferenceStoreBarrierProof.CaptureFrameCopyPartsSnapshot(parts, local, load, definitions, _m.Sigs)
+            : null;
     }
 
-    private bool SnapshotCurrent(ManagedRetainedReferenceStoreBarrierProof.FrameCopySnapshot snapshot)
+    private bool SnapshotCurrent(ManagedRetainedReferenceStoreBarrierProof.FrameCopySnapshot snapshot, Node load, bool partsShort = false)
     {
-        var current = FrameCopySnapshot(snapshot.Local);
+        var current = FrameCopySnapshot(snapshot.Local, load, partsShort);
         return current != null && ReferenceEquals(current.Field, snapshot.Field) &&
             ReferenceEquals(current.Definition, snapshot.Definition);
     }

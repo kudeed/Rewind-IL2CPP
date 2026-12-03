@@ -10,14 +10,36 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
     internal sealed record FrameCopySnapshot(HLocal Local, HField Field, HAssign Definition);
     internal sealed record FrameCopyWitness(FrameLocalWitness First, FrameLocalWitness Second,
         Node TailStore, HAssign TailAssignment, HLocal TailTarget, HConv TailValue, HConv TailBits,
-        HLocal Source, TypeSig SourceType, int SourceOffset, int TargetOffset,
+        HLocal Source, TypeSig SourceType, int SourceOffset, int TargetOffset, int SecondOffset, int TailOffset,
         HField[] Fields, FrameCopySnapshot[] Snapshots, HBlock Current, int Scope,
         FrameCopyState Frame, Func<bool> Bound, Func<bool> MetadataUnchanged,
         FrameZeroNative[] Native, KeyValuePair<int, TypeSig>[] Types,
         KeyValuePair<(int Offset, string TypeKey), HVar>[] Variables, TypeSig[] VariableTypes,
         KeyValuePair<int, int>[] RawCells);
 
+
+    // Parts materialization preserves its original HField assignment, but unlike SVal
+    // materialization it does not register _fieldTemps. Bind only that exact short lane.
+    internal static FrameCopySnapshot? CaptureFrameCopyPartsSnapshot(SParts parts, HLocal local,
+        Node load, HAssign[] definitions, SigFactory sigs)
+    {
+        TypeSig shortType = sigs.Primitive(Il2CppTypeEnum.I2);
+        if (local.Variable.AddressTaken || !ReferenceEquals(local.Type, shortType) ||
+            !ReferenceEquals(local.Variable.Type, shortType) ||
+            load is not { Op: Op.Load, Type: VT.I64, Dead: false, Aux: null, In.Length: 1, Addr: > 0 } ||
+            parts.Size != 8 || parts.Parts.Count != 1 ||
+            parts.Parts[0] is not { Offset: 0, Size: 2 } part || !ReferenceEquals(part.Value, local) ||
+            definitions.Length != 1 ||
+            definitions[0] is not { Target: HLocal target, Value: HField { Object: HLocal } field } definition ||
+            !ReferenceEquals(target.Variable, local.Variable) || !ReferenceEquals(target.Type, shortType) ||
+            !ReferenceEquals(field.Type, shortType) || !ReferenceEquals(field.Field.Type, shortType) ||
+            field.Field.IsStatic || definition.Address != load.Addr) return null;
+        return new(local, field, definition);
+    }
+
     // One complete 24-byte frame value, with exactly two GC words and a short tail.
+    // Each destination is an independently owned 8-byte logical cell: StackSplitting
+    // can move the three lifetimes separately. Native PC/word order stays exact.
     // All loads and all three assignments remain. Only the later mark-only call can go.
     internal static FrameCopyWitness? RecordFrameCopy(FrameLocalWitness first, FrameLocalWitness second,
         Node tailStore, HAssign tailAssignment, HLocal source, int sourceOffset,
@@ -28,7 +50,8 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             tailAssignment.Target is not HLocal target ||
             tailAssignment.Value is not HConv { Kind: HConvKind.U8, Operand: HConv { Kind: HConvKind.U2 } bits } value ||
             tailStore.In.Length != 2 || first.Store.In.Length != 2 || second.Store.In.Length != 2 ||
-            second.Offset != (long)first.Offset + 8 || frame.Types.Count > 96 || frame.Variables.Count > 96)
+            !At(tailStore.In[0], first.Stack, out long tailOffset) || tailOffset < int.MinValue || tailOffset > -8 ||
+            frame.Types.Count > 96 || frame.Variables.Count > 96)
             return null;
         TypeSig[] roots = [sourceType, .. frame.Types.Values, .. frame.Variables.Values.Select(v => v.Type)];
         Func<bool>? metadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(first.Layouts, roots);
@@ -36,7 +59,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
         if (metadata == null || extents == null ||
             FrameCopyNodes([first.Store, second.Store, tailStore], first.Stack) is not { } nodes) return null;
         var proof = new FrameCopyWitness(first, second, tailStore, tailAssignment, target, value, bits,
-            source, sourceType, sourceOffset, first.Offset, fields.ToArray(), snapshots.ToArray(), current,
+            source, sourceType, sourceOffset, first.Offset, second.Offset, (int)tailOffset, fields.ToArray(), snapshots.ToArray(), current,
             current.Scope, frame, bound, () => metadata() && extents(),
             nodes.Select(n => new FrameZeroNative(n, n.Op, n.Type, n.Imm, n.In.ToArray(), n.Block, n.Addr)).ToArray(),
             frame.Types.ToArray(), frame.Variables.ToArray(), frame.Variables.Values.Select(v => v.Type).ToArray(),
@@ -106,8 +129,13 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             !ReferenceEquals(p.TailValue.Operand, p.TailBits) ||
             p.TailBits.Kind != HConvKind.U2 || !ReferenceEquals(p.TailBits.Type, u2) ||
             !ReferenceEquals(p.TailBits.Operand, p.Snapshots[1].Local) ||
-            p.SourceOffset > -24 || p.TargetOffset > -24 || (p.SourceOffset & 7) != 0 || (p.TargetOffset & 7) != 0 ||
-            Overlap(p.SourceOffset, 24, p.TargetOffset, 24)) return false;
+            p.SourceOffset > -24 || p.TargetOffset > -8 || p.SecondOffset > -8 || p.TailOffset > -8 ||
+            (p.SourceOffset & 7) != 0 || (p.TargetOffset & 7) != 0 || (p.SecondOffset & 7) != 0 || (p.TailOffset & 7) != 0 ||
+            p.First.Offset != p.TargetOffset || p.Second.Offset != p.SecondOffset) return false;
+        int[] destinations = [p.TargetOffset, p.SecondOffset, p.TailOffset];
+        if (destinations.Any(at => Overlap(p.SourceOffset, 24, at, 8)) ||
+            Overlap(destinations[0], 8, destinations[1], 8) || Overlap(destinations[0], 8, destinations[2], 8) ||
+            Overlap(destinations[1], 8, destinations[2], 8)) return false;
 
         FieldSlot[] slots = layout.Fields.OrderBy(f => f.Offset).ToArray();
         for (int i = 0; i < 3; i++)
@@ -128,8 +156,8 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             !ReferenceEquals(p.First.Type, slots[0].Type) || !ReferenceEquals(p.Second.Type, slots[1].Type) ||
             !FrameCopyOwner(p, p.SourceOffset, p.SourceType, p.Source.Variable, 24, tail: false) ||
             !FrameCopyOwner(p, p.TargetOffset, p.First.Type, p.First.Variable, 8, tail: false) ||
-            !FrameCopyOwner(p, p.TargetOffset + 8, p.Second.Type, p.Second.Variable, 8, tail: false) ||
-            !FrameCopyOwner(p, p.TargetOffset + 16, i8, p.TailTarget.Variable, 8, tail: true)) return false;
+            !FrameCopyOwner(p, p.SecondOffset, p.Second.Type, p.Second.Variable, 8, tail: false) ||
+            !FrameCopyOwner(p, p.TailOffset, i8, p.TailTarget.Variable, 8, tail: true)) return false;
 
         Node[] stores = [p.First.Store, p.Second.Store, p.TailStore];
         var loads = new Node[3];
@@ -140,7 +168,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
                 !ReferenceEquals(store.Block, native) || store.Addr == 0 ||
                 store.In[1] is not { Op: Op.Load, Type: VT.I64, Dead: false, Aux: null, In.Length: 1 } load ||
                 !ReferenceEquals(load.Block, native) || load.Addr == 0 ||
-                !At(store.In[0], p.First.Stack, out long destination) || destination != (long)p.TargetOffset + i * 8 ||
+                !At(store.In[0], p.First.Stack, out long destination) || destination != destinations[i] ||
                 !At(load.In[0], p.First.Stack, out long source) || source != (long)p.SourceOffset + i * 8) return false;
             loads[i] = load;
         }

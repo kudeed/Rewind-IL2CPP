@@ -34,7 +34,11 @@ internal static partial class FrameReferenceCopyCases
         Accept("explicit typed numeric tail", f => f.Types[-96] = f.Long);
         Accept("existing full eight-byte raw numeric tail", f => f.RawCells[-96] = 8);
         Accept("unused tail mark in void method", f => f.Mark.Op = Op.TailCall);
+        Accept("independently split destination cells", f => f.MoveTargets(-512, -768, -1024));
 
+        Before("split second reference overlaps source", f => f.MoveTargets(-512, -56, -1024));
+        Before("split tail overlaps source", f => f.MoveTargets(-512, -768, -48));
+        Before("split tail overlaps first destination", f => f.MoveTargets(-512, -768, -512));
         Before("missing first store", f => f.Block.Nodes.Remove(f.Stores[0]));
         Before("missing scalar store", f => f.Block.Nodes.Remove(f.Stores[2]));
         Before("source word truncated", f => f.Loads[2].Type = VT.I32);
@@ -107,6 +111,45 @@ internal static partial class FrameReferenceCopyCases
         After("new call before marker", f => f.BeforeMark(new Node { Op = Op.Call, Type = VT.None, Aux = new CallInfo { Target = 0x8888 } }));
         After("new read before marker", f => f.BeforeMark(new Node { Op = Op.Load, Type = VT.I64, In = [f.At(-112)] }));
 
+
+        var partsFixture = new Fixture();
+        var snapshot = partsFixture.Snapshots[1];
+        var parts = new SParts([new Part(0, 2, snapshot.Local)], 8);
+        HAssign[] definitions = [snapshot.Definition];
+        Proof.FrameCopySnapshot? CaptureParts() => Proof.CaptureFrameCopyPartsSnapshot(parts, snapshot.Local,
+            partsFixture.Loads[2], definitions, partsFixture.Data.Model.Sigs);
+        var originalPart = parts.Parts[0];
+        var sourceSnapshot = CaptureParts();
+        Check(sourceSnapshot != null && ReferenceEquals(sourceSnapshot.Field, snapshot.Field) &&
+            ReferenceEquals(sourceSnapshot.Definition, snapshot.Definition), "original-PC Parts short snapshot without fieldTemps");
+        positive++;
+        void PartsReject(string name, Action change, Action restore)
+        {
+            change();
+            try { Check(CaptureParts() == null, name); negative++; }
+            finally { restore(); }
+        }
+        PartsReject("Parts whole width changed", () => parts.Size = 16, () => parts.Size = 8);
+        PartsReject("Parts short width changed", () => parts.Parts[0] = originalPart with { Size = 4 }, () => parts.Parts[0] = originalPart);
+        PartsReject("Parts lane shifted", () => parts.Parts[0] = originalPart with { Offset = 2 }, () => parts.Parts[0] = originalPart);
+        PartsReject("Parts expression identity changed", () => parts.Parts[0] = originalPart with {
+            Value = new HLocal(snapshot.Local.Variable) { Type = snapshot.Local.Type } }, () => parts.Parts[0] = originalPart);
+        PartsReject("Parts has another lane", () => parts.Parts.Add(originalPart with { Offset = 4 }), () => parts.Parts.RemoveAt(1));
+        PartsReject("Parts came from a narrow load", () => partsFixture.Loads[2].Type = VT.I32, () => partsFixture.Loads[2].Type = VT.I64);
+        PartsReject("Parts came from another native PC", () => partsFixture.Loads[2].Addr += 4, () => partsFixture.Loads[2].Addr -= 4);
+        PartsReject("Parts definition is a fabricated constant", () => snapshot.Definition.Value = new HConst((short)7, partsFixture.Short),
+            () => snapshot.Definition.Value = snapshot.Field);
+        PartsReject("Parts definition has another annotation", () => snapshot.Field.Type = partsFixture.UShort,
+            () => snapshot.Field.Type = partsFixture.Short);
+        PartsReject("Parts definition is not unique", () => definitions = [snapshot.Definition, snapshot.Definition],
+            () => definitions = [snapshot.Definition]);
+        PartsReject("Parts snapshot address is exposed", () => snapshot.Local.Variable.AddressTaken = true,
+            () => snapshot.Local.Variable.AddressTaken = false);
+        PartsReject("Parts load carries unknown native auxiliary state", () => partsFixture.Loads[2].Aux = new object(),
+            () => partsFixture.Loads[2].Aux = null);
+        PartsReject("Parts raw field is no longer canonical short", () => snapshot.Field.Field.Type = partsFixture.UShort,
+            () => snapshot.Field.Field.Type = partsFixture.Short);
+
         (int graphs, int runtime) = RunGraphs(Check);
         Console.WriteLine($"FRAME_REFERENCE_COPY_SMOKE_PASS positive={positive} negative={negative} hir_graphs={graphs} generated_il_runtime_cases={runtime} checks={checks}");
     }
@@ -134,6 +177,7 @@ internal static partial class FrameReferenceCopyCases
         internal readonly HashSet<int> Conflicts = [], ScalarConflicts = [];
         internal readonly HashSet<Node> Used = [];
         internal bool Bound = true, ManagedVoid = true;
+        internal int FirstOffset = -112, SecondOffset = -104, TailOffset = -96;
         internal Proof.FrameCopyWitness? Witness;
         internal Fixture()
         {
@@ -172,12 +216,26 @@ internal static partial class FrameReferenceCopyCases
         internal void Record()
         {
             var first = Proof.RecordFrameLocal(Stores[0], Assignments[0], Assignments[0].Value,
-                Stack, -112, Targets[0].Variable, Function, Layouts, Data.Model.Sigs, Function.Blocks, null);
+                Stack, FirstOffset, Targets[0].Variable, Function, Layouts, Data.Model.Sigs, Function.Blocks, null);
             var second = Proof.RecordFrameLocal(Stores[1], Assignments[1], Assignments[1].Value,
-                Stack, -104, Targets[1].Variable, Function, Layouts, Data.Model.Sigs, Function.Blocks, null);
+                Stack, SecondOffset, Targets[1].Variable, Function, Layouts, Data.Model.Sigs, Function.Blocks, null);
             Witness = first == null || second == null ? null : Proof.RecordFrameCopy(first, second, Stores[2], Assignments[2],
                 Source, -64, Fields, Snapshots, Hir, new FrameState(Types, Variables, RawCells, Conflicts, ScalarConflicts),
                 Data.Model, () => Bound);
+        }
+        internal void MoveTargets(int first, int second, int tail)
+        {
+            int[] old = [FirstOffset, SecondOffset, TailOffset];
+            for (int i = 0; i < 3; i++) { Types.Remove(old[i]); Variables.Remove((old[i], Targets[i].Variable.Type.Key)); }
+            FirstOffset = first; SecondOffset = second; TailOffset = tail;
+            int[] offsets = [first, second, tail];
+            Types[first] = Object; Types[second] = Object;
+            for (int i = 0; i < 3; i++)
+            {
+                Variables[(offsets[i], Targets[i].Variable.Type.Key)] = Targets[i].Variable;
+                Stores[i].In[0] = At(offsets[i]);
+            }
+            Mark.In[0] = Stores[0].In[0];
         }
         internal bool Match() => Witness != null && Proof.CanElide(Witness, Mark, Mark.In[0], Hir, ManagedVoid, Used.Contains);
         internal void BeforeStore(Node node) { node.Block = Block; Block.Nodes.Insert(Block.Nodes.IndexOf(Stores[0]), node); }

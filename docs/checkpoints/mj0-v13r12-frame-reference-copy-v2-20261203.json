@@ -1,0 +1,34 @@
+{
+  "stage": "C12 evidence-backed followup; source-only central validation pending",
+  "base_commit": "9a01df9e3419bd87fb0e3c3515641303878a8095",
+  "evidence": "checkpoint-v13r12/central-primary-audit-v11/frame-reference-003D4-pair/frame-reference-entry-v3.json",
+  "observed_source_snapshot": {
+    "result_native_load_and_definition_pc": "0x21C0940",
+    "token_native_load_and_definition_pc": "0x21C0944",
+    "token_semantic": "SParts size8, exactly Part(0,2,HLocal canonical I2)",
+    "token_fieldTemps_entry": false
+  },
+  "changes": [
+    "Only the exact missing-fieldTemps short Parts snapshot may bind its unique retained original-PC HAssign/HField; original semantic/list/part identities remain frozen",
+    "Three destination cells are separately owned logical 8-byte objects after StackSplitting; each exact offset comes from its own original Store/reference witness",
+    "All destination cells are pairwise disjoint and disjoint from the complete 24-byte source; original three native loads/stores/PC order/HIR order are unchanged",
+    "Mark address is still exactly the first GC cell; unresolved frame conflicts, aliases, incomplete layout, stale metadata or a used mark return reject"
+  ],
+  "source_test_counts": {
+    "positive": 6,
+    "negative": 85,
+    "hir_graphs": 6,
+    "whole_clr_runtime": 12,
+    "executed_by_agent": false
+  },
+  "review_receipt": "checkpoint-v13r12/agent-typed/review-c-frame-reference-copy-v2/receipt.json",
+  "review_receipt_sha256": "20e7501af6d777b66405f2d58e67d103b4fe9da7b25ea87adb94db50ea1a7149",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.FrameCopy.cs": "a32b4bea26b3d4885f21f32ccec3e915735bdff8b04061cdeb97fc38fec581a6",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceCopy.cs": "e8cc957783b8bd8e2acaef80b55d6d0e4fd04b62a16145da9af2f1b5b7c24578",
+    "src/Rewind.Analysis/Recover/ManagedFrameSingleReferenceCopyBarrierProof.cs": "f6d0216a91403c58f6d9592d7aa9d9db040b5edf0a7500e350093be209831563",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "7e0d46d55cb8f793d167c4a338518f9f2916d3927cfb325792ce13e4bd66319e",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs": "c1cc66e420b07edd0676bd4fb8c8a10105f0569da4e9b440bc6bb6e23dc70af0"
+  },
+  "actual_recovery_credit": 0
+}

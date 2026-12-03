@@ -21,14 +21,15 @@ internal static partial class FrameReferenceCopyCases
         int graphs = 0, runtime = 0;
         foreach (var test in new[]
         {
-            (Name: "complete original frame copy", Proved: true, Effect: false, WrongOwner: false, Unsigned: false, Elide: true),
-            (Name: "helper without mark-only proof", Proved: false, Effect: false, WrongOwner: false, Unsigned: false, Elide: false),
-            (Name: "unknown call after copy", Proved: true, Effect: true, WrongOwner: false, Unsigned: false, Elide: false),
-            (Name: "competing numeric second owner", Proved: true, Effect: false, WrongOwner: true, Unsigned: false, Elide: false),
-            (Name: "unsigned source tail", Proved: true, Effect: false, WrongOwner: false, Unsigned: true, Elide: false)
+            (Name: "complete original frame copy", Proved: true, Effect: false, WrongOwner: false, Unsigned: false, Split: false, Elide: true),
+            (Name: "independent split destination cells", Proved: true, Effect: false, WrongOwner: false, Unsigned: false, Split: true, Elide: true),
+            (Name: "helper without mark-only proof", Proved: false, Effect: false, WrongOwner: false, Unsigned: false, Split: false, Elide: false),
+            (Name: "unknown call after copy", Proved: true, Effect: true, WrongOwner: false, Unsigned: false, Split: false, Elide: false),
+            (Name: "competing numeric second owner", Proved: true, Effect: false, WrongOwner: true, Unsigned: false, Split: false, Elide: false),
+            (Name: "unsigned source tail", Proved: true, Effect: false, WrongOwner: false, Unsigned: true, Split: false, Elide: false)
         })
         {
-            var fixture = new CopyGraph(test.Proved, test.Effect, test.WrongOwner, test.Unsigned);
+            var fixture = new CopyGraph(test.Proved, test.Effect, test.WrongOwner, test.Unsigned, test.Split);
             HMethod body = fixture.Build();
             string text = HirPrinter.Canonical(body);
             Console.WriteLine("C12_GRAPH " + test.Name + "\n" + text);
@@ -50,7 +51,7 @@ internal static partial class FrameReferenceCopyCases
         internal readonly Function Function = new() { Regs = RegisterModel.Arm64, Address = 0x1000, End = 0x1100 };
         private readonly ProgramAnalysis _program;
         private readonly Dictionary<int, TypeSig> _hints;
-        internal CopyGraph(bool proved, bool effect, bool wrongOwner, bool unsigned)
+        internal CopyGraph(bool proved, bool effect, bool wrongOwner, bool unsigned, bool split)
         {
             var sigs = Data.Model.Sigs;
             TypeSig obj = sigs.Primitive(Il2CppTypeEnum.Object), i2 = sigs.Primitive(Il2CppTypeEnum.I2);
@@ -86,10 +87,11 @@ internal static partial class FrameReferenceCopyCases
                 Add(Op.Store, VT.None, i == 2 ? 0x100CUL : 0x1008UL, Address(stack, -64 + i * 8, 0x1008), incoming[i]);
             Node[] source = Enumerable.Range(0, 3).Select(i => Add(Op.Load, VT.I64,
                 i == 2 ? 0x1024UL : 0x1020UL, Address(stack, -64 + i * 8, 0x1020))).ToArray();
+            int[] offsets = split ? [-512, -768, -1024] : [-112, -104, -96];
             var destinations = new Node[3];
             for (int i = 0; i < 3; i++)
                 destinations[i] = Add(Op.Store, VT.None, i == 2 ? 0x102CUL : 0x1028UL,
-                    Address(stack, -112 + i * 8, 0x1028), source[i]);
+                    Address(stack, offsets[i], 0x1028), source[i]);
             if (effect)
             {
                 Node unknown = Add(Op.Call, VT.None, 0x1030);
@@ -97,9 +99,9 @@ internal static partial class FrameReferenceCopyCases
             }
             Node mark = Add(Op.Call, VT.None, 0x1034, destinations[0].In[0]);
             mark.Aux = new CallInfo { Target = HirFixture.Barrier, Slots = [new(ArgSlotKind.IntReg, 0)] };
-            Node a = Add(Op.Load, VT.I64, 0x1038, Address(stack, -112, 0x1038));
-            Node b = Add(Op.Load, VT.I64, 0x1038, Address(stack, -104, 0x1038));
-            Node token = Add(Op.Load, VT.I16, 0x103C, Address(stack, -96, 0x103C));
+            Node a = Add(Op.Load, VT.I64, 0x1038, Address(stack, offsets[0], 0x1038));
+            Node b = Add(Op.Load, VT.I64, 0x1038, Address(stack, offsets[1], 0x1038));
+            Node token = Add(Op.Load, VT.I16, 0x103C, Address(stack, offsets[2], 0x103C));
             Node tokenArg = Add(Op.SExt, VT.I32, 0x1040, token);
             Node originalToken = Add(Op.Trunc, VT.I16, 0x1040, source[2]);
             Node originalTokenArg = Add(Op.SExt, VT.I32, 0x1040, originalToken);
@@ -108,8 +110,8 @@ internal static partial class FrameReferenceCopyCases
                 Slots = Enumerable.Range(0, 6).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)).ToList() };
             Node result = Add(Op.Proj, VT.I64, 0x1044, observe); result.Imm = CallResult.IntReturn;
             Add(Op.Return, VT.None, 0x1048, result);
-            _hints = new() { [-64] = Data.TaskType, [-112] = obj,
-                [-104] = wrongOwner ? sigs.Primitive(Il2CppTypeEnum.I8) : obj };
+            _hints = new() { [-64] = Data.TaskType, [offsets[0]] = obj,
+                [offsets[1]] = wrongOwner ? sigs.Primitive(Il2CppTypeEnum.I8) : obj };
         }
         internal HMethod Build()
         {
