@@ -70,7 +70,7 @@ public sealed class DecompileResult
 }
 
 /// <summary>Runs the whole pipeline: recover method bodies, rebuild the assemblies with them, write C# source.</summary>
-public static class Decompiler
+public static partial class Decompiler
 {
     public static DecompileResult Run(Il2CppModel model, ProgramAnalysis? program, DecompileOptions options)
     {

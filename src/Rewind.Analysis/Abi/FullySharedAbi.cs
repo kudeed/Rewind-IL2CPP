@@ -216,9 +216,10 @@ internal static class FullySharedAbi
     private static bool VariableSize(Il2CppModel model, TypeSig type, int depth, HashSet<string> active)
     {
         if (IsPlaceholder(type)) return true;
-        if (depth > 32 || type is PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig ||
-            type.Definition is not { IsValueType: true, IsEnum: false } definition ||
-            !active.Add(type.Key)) return false;
+        if (type is PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig ||
+            type.Definition is not { IsValueType: true, IsEnum: false } definition) return false;
+        if (depth > 32 || !active.Add(type.Key))
+            throw new InvalidDataException($"Recursive or excessive inline storage in fully shared ABI: {type.Key}");
         try
         {
             TypeSig[] arguments = type is GenericInstSig generic ? generic.Arguments : [];

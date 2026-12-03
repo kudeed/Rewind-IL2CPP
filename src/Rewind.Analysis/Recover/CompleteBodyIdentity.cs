@@ -100,7 +100,7 @@ internal static class CompleteBodyIdentity
                 }
                 case HCall call when call.Method is { IsStatic: false, IsVirtual: false } target &&
                     !target.DeclaringType.IsValueType && !call.Virtual && call.Constrained == null &&
-                    !call.ReceiverUnused && call.NativeCopyTarget == null && call.Alternatives.Count == 0 &&
+                    !call.ReceiverUnused && !call.ReceiverIndependent && !call.ElidedNativeReceiver && !call.NativeIndirectCdecl && call.NativeArgumentMap == null && call.NativeCopyTarget == null && call.Alternatives.Count == 0 &&
                     call.DeclaringType == null && call.MethodArguments.Length == 0 &&
                     checkedCalls?.Contains(target) == true:
                 {
@@ -347,6 +347,10 @@ internal static class CompleteBodyIdentity
                     { _valid = false; break; }
                     _anchor = true; Method(call.Method); Type(call.DeclaringType); Types(call.MethodArguments);
                     Number(call.Virtual ? 1 : 0); Type(call.Constrained); Method(call.ReceiverIndependentTarget); Method(call.NativeCopyTarget);
+                    Number(call.NativeIndirectCdecl ? 1 : 0); Number(call.ReceiverIndependent ? 1 : 0);
+                    Number(call.ElidedNativeReceiver ? 1 : 0);
+                    Number(call.NativeArgumentMap?.Length ?? -1);
+                    if (call.NativeArgumentMap != null) foreach (int index in call.NativeArgumentMap) Number(index);
                     Child(call.This); Expressions(call.Arguments, depth); break;
                 case HIndirectCall call:
                     if (call.Operands.Length != call.ParameterTypes.Length + 1) { _valid = false; break; }

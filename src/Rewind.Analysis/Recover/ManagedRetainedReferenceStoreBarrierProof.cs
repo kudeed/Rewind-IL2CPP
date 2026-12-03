@@ -217,6 +217,8 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
                     links.Add(new(e, type, null, field.Field, field.DeclaringType, null, 0, null, "", null, false, null, null));
                     return true;
                 case HCall call when allowCall && depth == 0 && call.Method != null &&
+                    !call.NativeIndirectCdecl && !call.ReceiverIndependent && !call.ElidedNativeReceiver &&
+                    call.NativeArgumentMap == null && call.NativeCopyTarget == null &&
                     call.Alternatives.Count == 0 && ReferenceType(type):
                 {
                     TypeSig owner = call.DeclaringType ?? call.Method.DeclaringType.Sig;
