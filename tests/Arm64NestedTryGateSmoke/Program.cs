@@ -7,7 +7,7 @@ using Rewind.Binary;
 
 // Exercise the real region planner on decoded synthetic A64 control flow and explicit LSDA
 // records. No recovery note, method name, or hand-built replacement gate is an oracle here.
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     private static void Check(bool value, string label)
@@ -18,6 +18,7 @@ internal static class Program
 
     private static void Main()
     {
+        DiscardedPredecessors();
         Shared(2, false);
         Shared(2, true);
         Shared(3, true);

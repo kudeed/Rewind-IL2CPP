@@ -302,6 +302,8 @@ public sealed partial class A64Lifter
         foreach (Block b in _fn.Blocks)
             if (!live.Contains(b)) dropped.Add(b);
         var parentBlocks = _fn.Blocks.Where(b => !dropped.Contains(b)).ToList();
+        var deadPredecessors = UnreachableExceptionPredecessors(_fn.Entry,
+            primary.Select(index => blockAt[pads[index]]), dropped);
 
         // The handlers: from each landing pad up to where it ends the catch.
         var handlerOf = new Dictionary<Block, int>();
@@ -448,6 +450,16 @@ public sealed partial class A64Lifter
                 foreach (Block p in b.Preds)
                 {
                     if (body.Contains(p)) continue;
+                    // LiftCore removes these same unreachable predecessors after
+                    // gate insertion. They cannot be another way into this try.
+                    if (deadPredecessors.Contains(p))
+                    {
+                        ObserveExceptionPlan("discarded-unreachable-predecessor-ignored", () => new {
+                            region = t, entry = $"0x{entry.Start:X}", block = $"0x{b.Start:X}",
+                            predecessor = $"0x{p.Start:X}", reachable_from_retained_entry_or_pad = false
+                        });
+                        continue;
+                    }
                     if (!ReferenceEquals(b, entry) && NestedHandler(p)) continue;
                     if (!ReferenceEquals(b, entry))
                     {
