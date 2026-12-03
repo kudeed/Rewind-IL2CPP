@@ -284,6 +284,13 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         changed |= UseKnownZeros();
         changed |= FoldKnownBranches();
         changed |= RemoveUnreachable();
+        // Guard removal, phi simplification and later frame promotion can expose an immutable
+        // image address after Run's initial pass. Cleanup uses this same fixed point.
+        if (FoldLateReadonlyScalarLoads())
+        {
+            ApplyReplacements();
+            changed = true;
+        }
         DeadCode.Run(_fn);
         changed |= MergeFloatBranches();
         changed |= MergeReturnBlocks();

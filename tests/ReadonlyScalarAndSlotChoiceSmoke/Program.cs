@@ -150,6 +150,7 @@ Integration(0x3F000000, 0x3F800000);
 Integration(0x80000000, 0x7FC12345, direct: true);
 Integration(0x3F000000, 0x3F800000, signed: true);
 Integration(0x3F000000, 0x3F800000, mutable: true);
+var late = LateReadonlyCases.Run(); positive += late.Positive; negative += late.Negative;
 Console.WriteLine($"READONLY_SCALAR_SLOT_CHOICE_SMOKE_PASS positive={positive} negative={negative}");
 
 sealed class ScalarImage : NativeImage
