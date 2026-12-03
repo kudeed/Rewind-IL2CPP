@@ -8,7 +8,8 @@ using Rewind.Runtime;
 
 internal static class DeclaredInterfaceRuntime
 {
-    internal static int Verify(Fixture f, HMethod original, bool wholeBody = false)
+    internal static int Verify(Fixture f, HMethod original, bool wholeBody = false,
+        MethodDef? catchMethod = null, bool producerInsideTry = false)
     {
         HMethod fragment;
         if (wholeBody)
@@ -70,6 +71,14 @@ internal static class DeclaredInterfaceRuntime
         methods.Add(f.Stage, fixtureAssembly.MainModule.GetType("RuntimeFixtures.Probe").Methods.Single(m => m.Name == "Stage"));
         fields.Add(f.PairFields[0], pair.Fields.Single(x => x.Name == "First"));
         fields.Add(f.PairFields[1], pair.Fields.Single(x => x.Name == "Second"));
+        if (catchMethod != null)
+        {
+            Program.Check(wholeBody && original.TryRegions.Count == 1,
+                "protected runtime oracle uses the complete recovered method and its real catch region");
+            types.Add(f.Model.FindType("System.Exception")!, core.MainModule.GetType("System.Exception"));
+            methods.Add(catchMethod, fixtureAssembly.MainModule.GetType("DeclaredRuntimeFixtures.ProtectedProbe")
+                .Methods.Single(m => m.Name == "Caught"));
+        }
         AddMarkerLibrary(f, core, types, methods);
 
         string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, fragment);
@@ -82,6 +91,20 @@ internal static class DeclaredInterfaceRuntime
             i.Operand is MethodReference m && m.DeclaringType.Name == "__Rewind"),
             "emitted managed fragment contains no marker method");
 
+        if (catchMethod != null)
+        {
+            ExceptionHandler clause = method.Body.ExceptionHandlers.Single();
+            int begin = method.Body.Instructions.IndexOf(clause.TryStart);
+            int end = method.Body.Instructions.IndexOf(clause.TryEnd);
+            int dispatch = method.Body.Instructions.ToList().FindIndex(i => i.OpCode.Code == Code.Callvirt);
+            int stage = method.Body.Instructions.ToList().FindIndex(i =>
+                i.Operand is MethodReference m && m.Name == "Stage");
+            Program.Check(clause.HandlerType == ExceptionHandlerType.Catch &&
+                clause.CatchType.FullName == "System.Exception" && begin <= dispatch && dispatch < end &&
+                (producerInsideTry ? begin <= stage && stage < end : stage < begin),
+                "actual emitted IL catch covers dispatch and preserves the producer's original exception boundary");
+        }
+
         using var stream = new MemoryStream(); generated.Write(stream);
         MethodInfo probe = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Generated.DeclaredHost", true)!.GetMethod("Probe")!;
         var payload = new RuntimeFixtures.Payload { Value = 7 };
@@ -91,37 +114,57 @@ internal static class DeclaredInterfaceRuntime
             (new DeclaredRuntimeFixtures.OtherReceiver(), 39L * 100000 + 41, "Other:16")
         })
         {
-            RuntimeFixtures.Probe.Reset();
+            RuntimeFixtures.Probe.Reset(); DeclaredRuntimeFixtures.ProtectedProbe.Seen = null;
             long actual = (long)probe.Invoke(null, [receiver, 5L, payload])!;
-            Program.Check(actual == expected && ReferenceEquals(RuntimeFixtures.Probe.Receiver, receiver) &&
+            Program.Check(actual == expected && DeclaredRuntimeFixtures.ProtectedProbe.Seen == null &&
+                ReferenceEquals(RuntimeFixtures.Probe.Receiver, receiver) &&
                 ReferenceEquals(RuntimeFixtures.Probe.Payload, payload) &&
                 RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5", marker }),
                 "runtime implementation is selected by the original interface receiver, with both distinct returned fields");
         }
 
+        void CheckFailure(object? receiver, Exception? expected, Type exceptionType,
+            string[] priorEvents, bool caught, string message)
+        {
+            DeclaredRuntimeFixtures.ProtectedProbe.Seen = null;
+            if (caught)
+            {
+                long actual = (long)probe.Invoke(null, [receiver, 5L, payload])!;
+                Exception? observed = DeclaredRuntimeFixtures.ProtectedProbe.Seen;
+                Program.Check(actual == DeclaredRuntimeFixtures.ProtectedProbe.Result && observed != null &&
+                    (expected != null ? ReferenceEquals(observed, expected) : exceptionType.IsInstanceOfType(observed)) &&
+                    RuntimeFixtures.Probe.Events.SequenceEqual(priorEvents.Append("Catch:" + exceptionType.Name)), message);
+            }
+            else
+            {
+                Exception observed = Failure(probe, receiver, payload);
+                Program.Check((expected != null ? ReferenceEquals(observed, expected) : exceptionType.IsInstanceOfType(observed)) &&
+                    DeclaredRuntimeFixtures.ProtectedProbe.Seen == null &&
+                    RuntimeFixtures.Probe.Events.SequenceEqual(priorEvents), message);
+            }
+        }
+
         var other = new DeclaredRuntimeFixtures.OtherReceiver();
         var before = new InvalidOperationException("producer failure");
         RuntimeFixtures.Probe.Reset(); RuntimeFixtures.Probe.StageFailure = before;
-        Program.Check(ReferenceEquals(Failure(probe, other, payload), before) &&
-            RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5" }),
-            "original producer exception prevents dispatch without being replaced");
+        CheckFailure(other, before, typeof(InvalidOperationException), ["Stage:5"],
+            catchMethod != null && producerInsideTry,
+            "original producer exception prevents dispatch and enters only its original catch scope");
         var during = new InvalidOperationException("interface failure");
         RuntimeFixtures.Probe.Reset(); RuntimeFixtures.Probe.InvokeFailure = during;
-        Program.Check(ReferenceEquals(Failure(probe, other, payload), during) &&
-            RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5", "Other:16" }),
-            "real dynamically selected implementation runs once and preserves its exception");
+        CheckFailure(other, during, typeof(InvalidOperationException), ["Stage:5", "Other:16"], catchMethod != null,
+            "real dynamically selected implementation runs once; the original exception reaches the original handler");
         RuntimeFixtures.Probe.Reset();
         if (wholeBody)
         {
-            Program.Check(Failure(probe, null!, payload) is NullReferenceException &&
-                RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5" }),
-                "null interface receiver preserves producer evaluation and throws at dispatch");
+            CheckFailure(null, null, typeof(NullReferenceException), ["Stage:5"], catchMethod != null,
+                "null interface receiver preserves producer evaluation and its original catch boundary");
             RuntimeFixtures.Probe.Reset();
         }
         return wholeBody ? 5 : 4;
     }
 
-    private static Exception Failure(MethodInfo probe, object receiver, object payload)
+    private static Exception Failure(MethodInfo probe, object? receiver, object payload)
     {
         try { probe.Invoke(null, [receiver, 5L, payload]); }
         catch (TargetInvocationException e) when (e.InnerException != null) { return e.InnerException; }
@@ -149,6 +192,18 @@ internal static class DeclaredInterfaceRuntime
 
 namespace DeclaredRuntimeFixtures
 {
+    public static class ProtectedProbe
+    {
+        public const long Result = -73;
+        public static Exception? Seen;
+        public static long Caught(Exception exception)
+        {
+            Seen = exception;
+            RuntimeFixtures.Probe.Events.Add("Catch:" + exception.GetType().Name);
+            return Result;
+        }
+    }
+
     public sealed class OtherReceiver : RuntimeFixtures.ITypedReceiver
     {
         public RuntimeFixtures.Pair Invoke(long number, RuntimeFixtures.Payload payload)

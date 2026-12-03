@@ -104,6 +104,8 @@ internal static class WholeInterfaceSearchCases
             Program.Check(Fold(f, builder) == 0 && before == f.IrSnapshot(), name + ": reject stale evidence");
             negative++;
         }
+        var protectedCases = ProtectedInterfaceSearchCases.Run();
+        positive += protectedCases.Positive; runtime += protectedCases.Runtime;
         Console.WriteLine($"WHOLE_INTERFACE_SEARCH_COLLAPSE_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
     }

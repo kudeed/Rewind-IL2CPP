@@ -88,7 +88,8 @@ internal sealed class TypedInterfaceSearchCollapse
         if (region.Contains(s.Start) || region.Contains(join) ||
             region.Any(b => !function.Blocks.Contains(b) || b.Scope != join.Scope ||
                 b.Preds.Any(p => !region.Contains(p) && !ReferenceEquals(p, s.Start)) ||
-                b.Succs.Any(p => !region.Contains(p) && !ReferenceEquals(p, join))))
+                b.Succs.Any(p => !region.Contains(p) && !ReferenceEquals(p, join))) ||
+            !PreservesExceptionEntries(function, region, join.Scope))
             return null;
         var cfg = new Cfg(function);
         int first = s.Start.Nodes.IndexOf(s.Klass), stop = join.Nodes.IndexOf(_call);
@@ -181,6 +182,30 @@ internal sealed class TypedInterfaceSearchCollapse
         // A replaced join phi may not hide a native result through a passthrough chain.
         if (replacements.Values.Any(removed.Contains)) return null;
         return new(this, join, region, removedStart, replacements, inputs.ToArray(), slots.ToArray());
+    }
+
+    private static bool PreservesExceptionEntries(Function function, HashSet<Block> removed, int scope)
+    {
+        // IR exception regions store only Index/Outer/Funclet. Their actual entry and handler
+        // are the TryEntry gate's successors; HIR rebuilds its block references from those
+        // surviving edges. Never erase a gate or either entry, even in an inconsistent CFG
+        // whose predecessor lists did not expose that exceptional entry to the shape proof.
+        var gates = function.TryGates().ToArray();
+        if (gates.Any(g => removed.Contains(g.Gate) || g.Gate.Succs.Any(removed.Contains))) return false;
+        var seen = new HashSet<int>();
+        while (scope >= 0)
+        {
+            int index = scope >> 1;
+            if (index >= function.TryRegions.Count || !seen.Add(index)) return false;
+            TryRegionInfo region = function.TryRegions[index];
+            var owners = gates.Where(g => g.Region == index).ToArray();
+            if (region.Index != index || region.Funclet == 0 || owners.Length != 1 ||
+                owners[0].Gate.Scope != region.Outer ||
+                owners[0].Gate.Succs[0].Scope != 2 * index + 1 ||
+                owners[0].Gate.Succs[1].Scope != 2 * index) return false;
+            scope = region.Outer;
+        }
+        return scope == -1;
     }
 
     private static void Apply(Function function, Plan plan)
