@@ -13,14 +13,14 @@ internal static partial class WiderGetterTypeCases
 {
     private static (int Cases, int Emitted, int Runtime) MaterializedStaticConstructorCases()
     {
-        string[] modes = ["single", "two-parameters", "missing-annotation", "aliased-node",
+        string[] modes = ["single", "two-parameters", "missing-annotation", "aliased-node", "try-finally", "finally-extra-read",
             "address-taken", "extra-read", "extra-definition", "different-local", "annotation-conflict",
             "declaration-conflict", "nonadjacent", "cross-block", "wrapped-argument", "narrow-parameter",
             "unrelated-parameter", "foreign-parameter", "mutable-field", "nonpublic-getter", "hidden-cache-receiver"];
         int emitted = 0, runtime = 0;
         foreach (string mode in modes)
         {
-            bool positive = mode is "single" or "two-parameters" or "missing-annotation" or "aliased-node";
+            bool positive = mode is "single" or "two-parameters" or "missing-annotation" or "aliased-node" or "try-finally";
             var f = new Fixture("exact-return");
             TypeSig text = f.Model.Sigs.Primitive(Il2CppTypeEnum.String);
             TypeSig i4 = f.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
@@ -87,6 +87,22 @@ internal static partial class WiderGetterTypeCases
             }
             consumerBlock.Statements.Add(new HEval(Marker(f.After)) { Address = 0x310C });
             consumerBlock.Statements.Add(new HReturn(new HLocal(result) { Type = declared }) { Address = 0x3110 });
+            MethodDef? cleanup = null;
+            if (mode is "try-finally" or "finally-extra-read")
+            {
+                block.Scope = 0;
+                var handler = new HBlock { Id = 1, Scope = 1 };
+                var exit = new HBlock { Id = 2 };
+                var returned = block.Statements[^1]; block.Statements.RemoveAt(block.Statements.Count - 1);
+                block.Statements.Add(new HJump(exit)); exit.Statements.Add(returned);
+                cleanup = new MethodDef { Index = 62, Name = "Finally", DeclaringType = f.Host,
+                    Flags = MethodDef.Static | 6, ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.Void), Parameters = [] };
+                handler.Statements.Add(new HEval(Marker(cleanup)));
+                if (mode == "finally-extra-read") handler.Statements.Add(new HEval(new HLocal(value) { Type = f.Concrete.Sig }));
+                handler.Statements.Add(new HEndFinally());
+                body.Blocks.Add(handler); body.Blocks.Add(exit);
+                body.TryRegions[0] = new HTryRegion { Index = 0, Outer = -1, Entry = block, HandlerEntry = handler, Finally = true };
+            }
             int statementCount = body.Blocks.Sum(b => b.Statements.Count);
             AccessorFolding.Run(body, f.Analysis);
             Check(body.Blocks.Sum(b => b.Statements.Count) == statementCount && read.Address == 0x3104,
@@ -99,7 +115,7 @@ internal static partial class WiderGetterTypeCases
                 Check(ReferenceEquals(value.Type, f.Owner.Sig) && ReferenceEquals(target.Type, value.Type) &&
                     ReferenceEquals(use.Type, value.Type), mode + ": sole temporary and both annotations use the declared public return");
                 Check(ReferenceEquals(creation.Arguments[two ? 1 : 0], use), mode + ": exact local identity and argument order retained");
-                runtime += EmitMaterializedGetter(f, body, sink, ctor, two); emitted++;
+                runtime += EmitMaterializedGetter(f, body, sink, ctor, two, cleanup); emitted++;
             }
             else
             {
@@ -112,7 +128,7 @@ internal static partial class WiderGetterTypeCases
         return (modes.Length, emitted, runtime);
     }
 
-    private static int EmitMaterializedGetter(Fixture f, HMethod body, TypeDef sink, MethodDef ctor, bool two)
+    private static int EmitMaterializedGetter(Fixture f, HMethod body, TypeDef sink, MethodDef ctor, bool two, MethodDef? cleanup = null)
     {
         string name = "MaterializedGetter_" + Guid.NewGuid().ToString("N");
         using var assembly = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name, new Version(1, 0)), name, ModuleKind.Dll);
@@ -135,6 +151,7 @@ internal static partial class WiderGetterTypeCases
         methods[f.Caller] = probe;
         methods[f.Before] = effects.Methods.Single(m => m.Name == "Before");
         methods[f.After] = effects.Methods.Single(m => m.Name == "After");
+        if (cleanup != null) methods[cleanup] = effects.Methods.Single(m => m.Name == "Finally");
         methods[ctor] = runtimeSink.Methods.Single(m => m.IsConstructor && m.Parameters.Count == (two ? 2 : 1));
         var fields = (Dictionary<FieldDef, FieldDefinition>)typeof(AssemblyEmitter).GetField("_fields", Program.Private)!.GetValue(emitter)!;
         fields[f.Field] = owner.Fields.Single(v => v.Name == "Value");
@@ -143,7 +160,7 @@ internal static partial class WiderGetterTypeCases
         var instructions = probe.Body.Instructions.ToArray();
         string[] order = instructions.Where(i => i.OpCode.Code is Code.Call or Code.Callvirt or Code.Newobj)
             .Select(i => ((MethodReference)i.Operand).Name).ToArray();
-        Check(order.SequenceEqual(new[] { "Before", "Get", ".ctor", "After" }),
+        Check(order.SequenceEqual(cleanup == null ? new[] { "Before", "Get", ".ctor", "After" } : new[] { "Before", "Get", ".ctor", "After", "Finally" }),
             "emitted calls preserve the original read/constructor/effect order exactly once");
         Check(probe.Body.Variables.All(v => v.VariableType.FullName != concrete.FullName) &&
             !instructions.Any(i => i.OpCode.Code is Code.Castclass or Code.Ldsfld or Code.Ldfld),
@@ -156,7 +173,7 @@ internal static partial class WiderGetterTypeCases
             object? result = null; Exception? failure = null;
             try { result = method.Invoke(null, null); }
             catch (TargetInvocationException e) { failure = e.InnerException; }
-            Check(MaterializedGetterRuntime.Trace == (i == 2 ? 12 : 123),
+            Check(MaterializedGetterRuntime.Trace == (cleanup == null ? (i == 2 ? 12 : 123) : (i == 2 ? 124 : 1234)),
                 "whole emitted body preserves observable order including constructor throw");
             Check(ReferenceEquals(MaterializedGetterRuntime.Seen, MaterializedGetterOwner.Get()),
                 "constructor receives the original identical object through its public interface");
@@ -192,4 +209,5 @@ public static class MaterializedGetterRuntime
     public static bool Throw;
     public static void Before() => Trace = Trace * 10 + 1;
     public static void After() => Trace = Trace * 10 + 3;
+    public static void Finally() => Trace = Trace * 10 + 4;
 }

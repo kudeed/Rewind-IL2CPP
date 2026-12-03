@@ -116,7 +116,7 @@ internal static class ContextualStaticGetter
         foreach (HBlock other in method.Blocks)
         foreach (HStmt statement in other.Statements)
         {
-            if (statement is not (HAssign or HEval or HReturn or HThrow or HBranch or HSwitch or HJump))
+            if (statement is not (HAssign or HEval or HReturn or HThrow or HBranch or HSwitch or HJump or HEndFinally))
                 return false;
             FinallyFolding.Visit(statement, e =>
             {
