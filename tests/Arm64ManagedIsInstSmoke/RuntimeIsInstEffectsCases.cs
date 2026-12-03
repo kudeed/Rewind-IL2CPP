@@ -176,8 +176,17 @@ internal static class RuntimeIsInstEffectsCases
                 HVar capture = flow.NewLocal(target.Sig, "query");
                 HLocal Local() => new(capture) { Type = target.Sig };
                 var entry = new HBlock { Id = 0 };
-                var yes = new HBlock { Id = 1, Statements = [new HReturn(
-                    new HBinary(HBinaryOp.Add, value, Field(bias)) { Type = number })] };
+                // Pass requires its foreign-member anchor to be in a statement
+                // already consumed by FlowMatch.Walk. Return expressions are only
+                // compared later by Finish, so a return-only anchor never reaches
+                // argument-order validation (even for the intended pure control).
+                HVar capturedBias = flow.NewLocal(number, "bias");
+                HLocal Bias() => new(capturedBias) { Type = number };
+                var yes = new HBlock { Id = 1, Statements =
+                [
+                    new HAssign(Bias(), Field(bias)),
+                    new HReturn(new HBinary(HBinaryOp.Add, value, Bias()) { Type = number }),
+                ] };
                 var no = new HBlock { Id = 2, Statements = [new HReturn(new HConst(0, number))] };
                 entry.Statements.Add(new HAssign(Local(), new HTypeExpr(
                     effectful ? HTypeOp.RuntimeIsInst : HTypeOp.IsInst, target.Sig,
@@ -209,7 +218,8 @@ internal static class RuntimeIsInstEffectsCases
                     if (e is HTypeExpr { Op: HTypeOp.RuntimeIsInst }) queries++;
                 });
             Check(effectful ? folded == 0 && queries == 1 : folded == 1,
-                "the full Pass retains a mutable field read after the runtime query; its pure twin remains foldable");
+                "the full Pass retains a mutable field read after the runtime query; its pure twin remains foldable; " +
+                $"effectful={effectful}, folded={folded}, runtimeQueries={queries}");
         }
     }
 
