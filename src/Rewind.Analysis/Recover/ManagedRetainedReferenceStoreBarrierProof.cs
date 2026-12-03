@@ -181,14 +181,22 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         if (p.RootLoad is not { } load) return p.NativeRoot.Op != Op.Load;
         // This is the same already evaluated reference field receiver, not a load
         // to reinterpret as an address. Its native read remains before the store.
-        if (p.Root is not HField || !ReferenceType(p.Root.Type) || p.RootOffset != 0 ||
+        bool arrayReceiver = p.Root is HElement element && ArrayReceiver(element);
+        if (p.Root is not HField && !arrayReceiver || !ReferenceType(p.Root.Type) || p.RootOffset != 0 ||
             p.NativeRoot is not { Op: Op.Load, In.Length: 1, Aux: null } ||
             !ReferenceEquals(p.NativeRoot.Block, load.Block) || !ReferenceEquals(load.Block, block) ||
             p.NativeRoot.Addr == 0 || p.NativeRoot.Addr != load.Pc || !ReferenceEquals(p.NativeRoot.In, load.Inputs) ||
             !ReferenceEquals(p.NativeRoot.In[0], load.Address) ||
             load.Address is not { Type: VT.I64, Dead: false }) return false;
         int loaded = block.Nodes.IndexOf(p.NativeRoot), stored = block.Nodes.IndexOf(p.Store);
-        return loaded >= 0 && stored > loaded;
+        if (loaded < 0 || stored <= loaded) return false;
+        // The retained array/index expression must still read the same receiver as the
+        // native SSA load. A store, read or call between them keeps the barrier open;
+        // do not permit an array element to be re-read after a possible mutation.
+        if (arrayReceiver)
+            for (int i = loaded + 1; i < stored; i++)
+                if (!block.Nodes[i].Dead && block.Nodes[i].IsEffect) return false;
+        return true;
     }
 
     private static bool SourceProducer(Witness p, Block block) =>
@@ -286,6 +294,17 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
                     constant.Value is string && type is PrimitiveSig { Element: Il2CppTypeEnum.String }:
                     links.Add(new(e, type, null, null, null, null, 0, null, "", null, false, null, constant.Value));
                     return true;
+                case HElement element when !allowCall && depth == 0 && ArrayReceiver(element):
+                    links.Add(new(e, type, element.Array, null, null, null, 0, null, "",
+                        [element.Index], false, null, null));
+                    if (!Add(element.Array, depth + 1)) return false;
+                    if (element.Index is HConst { Value: int number } constantIndex)
+                    {
+                        links.Add(new(constantIndex, constantIndex.Type!, null, null, null, null,
+                            0, null, "", null, false, null, number));
+                        return true;
+                    }
+                    return Add(element.Index, depth + 1);
                 case HField field when Field(field, layouts, sigs, out _):
                     links.Add(new(e, type, field.Object, field.Field, field.DeclaringType, null, 0, null, "", null, false, null, null));
                     return Add(field.Object!, depth + 1);
@@ -351,8 +370,31 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             (HLocal a, HLocal b) => ReferenceEquals(a.Variable, b.Variable) &&
                 Same(a.Type, a.Variable.Type) && Same(b.Type, b.Variable.Type),
             (HConst { Value: null }, HConst { Value: null }) => ReferenceType(first.Type) && Same(first.Type, second.Type),
+            (HElement a, HElement b) => ArrayReceiver(a) && ArrayReceiver(b) && Same(a.Type, b.Type) &&
+                SameExpression(a.Array, b.Array) && SameArrayIndex(a.Index, b.Index),
             _ => false,
         });
+    private static bool SameArrayIndex(HExpr first, HExpr second) =>
+        SameExpression(first, second) || first is HConst { Value: int a } &&
+        second is HConst { Value: int b } && a == b && Same(first.Type, second.Type);
+
+    // Only already retained, single-dimensional reference-element reads. Neither
+    // evaluating an array-producing call nor a computed/narrow index belongs here.
+    private static bool ArrayReceiver(HElement element)
+    {
+        TypeSig? ArrayType(HExpr value) => value switch
+        {
+            HArg argument => argument.Type,
+            HLocal local when Same(local.Type, local.Variable.Type) => local.Variable.Type,
+            _ => null,
+        };
+        if (ArrayType(element.Array) is not SzArraySig array || !Closed(array.ElementType) ||
+            !ReferenceType(array.ElementType) || !Same(element.Type, array.ElementType) ||
+            element.Index.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I4 }) return false;
+        return element.Index is HArg or HConst { Value: int } ||
+            element.Index is HLocal local && Same(local.Type, local.Variable.Type);
+    }
+
     private static bool Closed(TypeSig type, int depth = 0) => depth < 12 && (type switch
     {
         PrimitiveSig p => p.Element is not (Il2CppTypeEnum.Void or Il2CppTypeEnum.TypedByRef),

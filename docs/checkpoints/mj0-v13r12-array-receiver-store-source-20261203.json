@@ -1,0 +1,40 @@
+{
+  "schema": "mj0-v13r12-retained-array-receiver-source-v1",
+  "created_at": "2026-12-03T06:11:54.305378+00:00",
+  "session_id": "s_bc05c809bbf191932ec2e382",
+  "parent": "78631975501d710050257bcb76c184b2353599da",
+  "observed_original": "Assembly-CSharp:0x060004EF",
+  "method": "PerformanceKit.TextProxy.TextRenderProxyLayer.UpdateWrapperReference",
+  "baseline_binary_head": "5dce55571689320ca250e35b964da81cdc4f13b9",
+  "evidence": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/060004EF.ir.json",
+      "sha256": "93eb97bc8f15e652e748970c086458518464711bf5c04e4911c14b9079ada51a",
+      "size": 11326
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/060004EF.hir.txt",
+      "sha256": "1f42ec1d6b80fd9a59999fb31449141e3fc8b04f34ad62ac395a3f840d0785e7",
+      "size": 532
+    }
+  ],
+  "observed_native": {
+    "load_pc": "0x2255B44",
+    "store_pc": "0x2255B4C",
+    "mark_pc": "0x2255B54",
+    "reference_field_offset": 40,
+    "same_normalized_block": true,
+    "no_intervening_effect_between_load_store": true
+  },
+  "source_rule": "Retain existing exact loaded-receiver proof for stable SzArray reference element reads; preserve original typed store, reject changed array/index/native load identity, any intervening effect, or live physical helper projections.",
+  "prepared_test_entry": "--v13-array-receiver-store-only",
+  "build_executed": false,
+  "tests_executed": false,
+  "whole_method_acceptance": 0,
+  "limits": [
+    "No new source or array read is created",
+    "Array and Int32 index must already be stable argument/local or exact Int32 constant",
+    "No source-value array reads, multidimensional arrays, computed indexes, or intervening native effect admitted",
+    "No candidate count claimed before centralized run"
+  ]
+}
