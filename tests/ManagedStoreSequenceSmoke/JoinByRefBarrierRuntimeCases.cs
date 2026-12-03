@@ -80,8 +80,24 @@ internal static class JoinByRefBarrierRuntimeCases
             "the original producer call stays exactly once");
         check(run.Body.Instructions.Count(i => i.Operand is MethodReference m && m.Name == observe.Name) == 1,
             "the original consumer call stays exactly once");
-        check(run.Body.Instructions.Any(i => i.OpCode.Code == Code.Stind_Ref),
-            "the original complete managed byref reference store is retained");
+        // BodyEmitter's existing HDeref path emits stobj Ref(d.Type), including
+        // references. Require both original stores and their exact object metadata.
+        check(run.Parameters[3].ParameterType is ByReferenceType parameter &&
+            ReferenceEquals(parameter.ElementType, module.TypeSystem.Object),
+            "the emitted destination parameter remains ref object");
+        TypeReference expectedObject = ((ByReferenceType)run.Parameters[3].ParameterType).ElementType;
+        bool ExactObject(TypeReference type) => type is not TypeSpecification &&
+            type.FullName == expectedObject.FullName && !type.IsValueType && !type.HasGenericParameters &&
+            type.DeclaringType == null && type.MetadataType is MetadataType.Object or MetadataType.Class &&
+            (ReferenceEquals(type.Scope, expectedObject.Scope) ||
+             type.Scope is AssemblyNameReference imported &&
+             (expectedObject.Scope is AssemblyNameReference expected && imported.FullName == expected.FullName ||
+              imported.FullName == core.Name.FullName));
+        Instruction[] stores = run.Body.Instructions.Where(i => i.OpCode.Code == Code.Stobj).ToArray();
+        Console.WriteLine("JOIN_BYREF_IL_STORES " + string.Join(" | ", stores.Select(i =>
+            i.Operand is TypeReference type ? $"{type.FullName}/{type.MetadataType}/{type.Scope}" : "invalid operand")));
+        check(stores.Length == 2 && stores.All(i => i.Operand is TypeReference type && ExactObject(type)),
+            "both original typed stobj object writes match the ref object parameter");
         check(run.Body.Instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any)),
             "join barrier recovery does not invent boxing");
         using var bytes = new MemoryStream(); assembly.Write(bytes); bytes.Position = 0;
