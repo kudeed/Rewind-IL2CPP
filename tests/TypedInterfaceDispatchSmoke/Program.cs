@@ -14,6 +14,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args is ["--whole-interface-search-only"]) { WholeInterfaceSearchCases.Run(); return; }
+        if (args is ["--whole-tail-interface-search-only"]) { WholeTailInterfaceSearchCases.Run(); return; }
         if (args is ["--unused-stack-snapshots-only"]) { UnusedStackSnapshotCases.Run(); return; }
         if (args is ["--narrow-arguments-only"]) { NarrowIntegerArgumentCases.Run(); return; }
         if (args is ["--constant-arguments-only"]) { ConstantIntegerArgumentCases.Run(); return; }
@@ -41,6 +42,7 @@ internal static class Program
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
         TailInterfaceCases.Run();
+        WholeTailInterfaceSearchCases.Run();
         OutStringInterfaceCases.Run();
         OutClassInterfaceCases.Run();
         ConstantIntegerArgumentCases.Run();

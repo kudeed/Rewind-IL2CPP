@@ -186,12 +186,30 @@ internal sealed class TypedInterfaceSearchCollapse
                 n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return null;
         }
 
-        // Join values other than the dispatch entry must already agree exactly. There is no
-        // invented Undef/default alternative and no guessing from only one incoming edge.
+        // A terminal tail retains the unknown-call physical register capture even after the
+        // exact managed ABI was bound. Its extra register Phis can disagree across the lookup
+        // paths without being observable: only the dropped capture slots may use them. Scan
+        // every live IR node, not only this join, and do not follow casts or other consumers.
+        // This is dead-use removal, never a guessed incoming value or an invented default.
+        HashSet<Node>? nonTailInputs = _call.Op == Op.TailCall
+            ? function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes))
+                .Where(n => !n.Dead && !ReferenceEquals(n, _call)).SelectMany(n => n.In).ToHashSet()
+            : null;
+        bool DiscardedTailSnapshot(Node phi) =>
+            nonTailInputs != null && join.Scope == -1 && join.Succs.Count == 0 &&
+            ReferenceEquals(join.Terminator, _call) &&
+            phi is { Op: Op.Phi, Aux: null, Type: VT.I32 or VT.I64, In.Length: 2 } &&
+            ReferenceEquals(phi.Block, join) && phi.In.All(n => n.Type == phi.Type) &&
+            _call.In.Contains(phi) && !inputs.Contains(phi) && !nonTailInputs.Contains(phi);
+
+        // Other join values must already agree exactly. Ordinary calls and values with any
+        // remaining consumer retain the original stricter proof.
         var replacements = new Dictionary<Node, Node>();
+        var discardedTailPhis = new HashSet<Node>();
         foreach (Node phi in join.Phis.Where(p => !p.Dead))
         {
             if (ReferenceEquals(phi, s.Entry)) continue;
+            if (DiscardedTailSnapshot(phi)) { discardedTailPhis.Add(phi); continue; }
             if (phi.In.Length != 2 || !ReferenceEquals(phi.In[0], phi.In[1]) ||
                 ReferenceEquals(phi, phi.In[0]) || !AvailableBeforeSearch(phi.In[0])) return null;
             replacements.Add(phi, phi.In[0]);
@@ -201,6 +219,7 @@ internal sealed class TypedInterfaceSearchCollapse
             n.Op is not (Op.Const or Op.Param or Op.SlotValue or Op.Undef)).ToHashSet();
         var removed = region.SelectMany(b => b.Phis.Concat(b.Nodes)).ToHashSet();
         removed.UnionWith(removedStart);
+        removed.UnionWith(discardedTailPhis);
         // The interface metadata identity must remain available independently of the search.
         if (removed.Contains(s.Interface) || removed.Contains(s.Receiver) ||
             s.Interface.Block is { } owner && region.Contains(owner)) return null;
@@ -214,7 +233,7 @@ internal sealed class TypedInterfaceSearchCollapse
             foreach (Node n in b.Phis.Concat(b.Nodes).Where(n => !n.Dead))
             {
                 if (removedStart.Contains(n) || ReferenceEquals(n, s.Start.Terminator) ||
-                    ReferenceEquals(n, s.Entry) || replacements.ContainsKey(n)) continue;
+                    ReferenceEquals(n, s.Entry) || replacements.ContainsKey(n) || discardedTailPhis.Contains(n)) continue;
                 Node[] uses = ReferenceEquals(n, _call) ? inputs.ToArray() : n.In;
                 foreach (Node value in uses)
                 {
