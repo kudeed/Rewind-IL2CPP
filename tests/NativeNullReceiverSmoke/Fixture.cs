@@ -20,6 +20,9 @@ internal sealed class Fixture
     internal readonly MethodDef Caller,Target,Leaf,Before,After,Observe;
     internal readonly HirBuilder CallerBuilder;
     internal readonly Node TargetCall,Zero;
+    internal const ulong IndexThrowAddress=0x1500;
+    internal readonly TypeDef? IndexException;
+    internal readonly MethodDef? IndexConstructor;
     internal readonly string Kind;
     internal readonly bool Tail;
     private readonly Dictionary<MethodDef,Function> functions=[];
@@ -47,7 +50,18 @@ internal sealed class Fixture
         Observe=Method(6,"Observe",0x1420,ProbeOwner,true,i4,true);
         Host.Methods=[Caller];TargetOwner.Methods=[Target,Leaf];ProbeOwner.Methods=[Before,After,Observe];
         foreach(var m in new[]{Caller,Target,Leaf,Before,After,Observe})Model.MethodsByAddress[m.Address]=[m];
-        Analysis=new ProgramAnalysis(Model,new RuntimeHelpers());
+        var helpers=new RuntimeHelpers();
+        if(kind=="index")
+        {
+            var core=new AssemblyModel{Name="System.Private.CoreLib",ImageName="System.Private.CoreLib.dll"};
+            IndexException=new TypeDef{Index=4,Name="IndexOutOfRangeException",Namespace="System",Assembly=core,Flags=1};
+            IndexException.Sig=Model.Sigs.TypeDef(IndexException);
+            IndexConstructor=new MethodDef{Index=7,Name=".ctor",DeclaringType=IndexException,Flags=6,ReturnType=v};
+            IndexException.Methods=[IndexConstructor];
+            ((Dictionary<string,TypeDef>)typeof(Il2CppModel).GetField("_typesByName",Private)!.GetValue(Model)!).Add("System.IndexOutOfRangeException",IndexException);
+            helpers.Add(IndexThrowAddress,new HelperInfo(HelperKind.ThrowIndexOutOfRange,0,true,false,"exact index throw"));
+        }
+        Analysis=new ProgramAnalysis(Model,helpers);
         Function Make(MethodDef method,ulong end,out Block block)
         {
             block=new Block{Id=0,Start=method.Address,End=end};
@@ -75,7 +89,12 @@ internal sealed class Fixture
             Add(caller,cb,Op.Return,VT.None,0x1020,value==null?[]:[value]);
         }
         var target=Make(Target,Image.TargetEnd,out var tb);
-        if(kind=="void")Add(target,tb,Op.Return,VT.None,0x1200);
+        if(kind=="index")
+        {
+            Node indexThrow=Add(target,tb,Op.Call,VT.None,0x1200);
+            indexThrow.Aux=new CallInfo{Target=IndexThrowAddress,NoReturn=true,Slots=[]};
+        }
+        else if(kind=="void")Add(target,tb,Op.Return,VT.None,0x1200);
         else
         {
             Node call=kind=="chain"?Call(target,tb,Leaf,0x1200,false,target.Params[0],target.Params[1],Z(target)):Call(target,tb,Observe,0x1204,false,target.Params[1],Z(target));
@@ -103,7 +122,8 @@ internal sealed class CodeImage:NativeImage
         Sections.Add(new ImageSection(".text",MemoryBase,(ulong)Memory.Length,SectionFlags.Read|SectionFlags.Execute));
         Write(0x1000,0x2a0003f3);Transfer(0x1004,0x1400);Write(0x1008,0x2a1303e1);Write(0x100c,0xaa1f03e0);
         Transfer(0x1010,0x1200,tail);Write(0x1014,0x2a0003f3);Transfer(0x1018,0x1410);Write(0x101c,0x2a1303e0);Write(0x1020,0xd65f03c0);
-        if(kind=="void"){Write(0x1200,0xd65f03c0);TargetEnd=0x1204;}
+        if(kind=="index"){Transfer(0x1200,Fixture.IndexThrowAddress);Write(0x1204,0xd4200000);TargetEnd=0x1208;}
+        else if(kind=="void"){Write(0x1200,0xd65f03c0);TargetEnd=0x1204;}
         else if(kind=="chain"){Transfer(0x1200,0x1300);Write(0x1204,0xd65f03c0);TargetEnd=0x1208;}
         else{Write(0x1200,0x2a0103e0);Transfer(0x1204,0x1420);Write(0x1208,0xd65f03c0);TargetEnd=0x120c;}
         Write(0x1300,0x2a0103e0);Transfer(0x1304,0x1420);Write(0x1308,0xd65f03c0);

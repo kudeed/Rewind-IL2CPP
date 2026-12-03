@@ -44,7 +44,11 @@ public sealed partial class HirBuilder
         if (!abi.Known) return false;
         bool indirect = abi is { Return: ReturnKind.Buffer, ReturnBuffer: { Position: 8 } };
         bool floating = abi.Return is ReturnKind.Float or ReturnKind.Double or ReturnKind.FloatAggregate;
-        Func<ulong, bool> argless = target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference;
+        // Native bounds-check exits can throw before overwriting an unused receiver.
+        // The added permission requires the exact argumentless, nonreturning helper contract.
+        Func<ulong, bool> argless = target => _p.Helpers.KindAt(target) == HelperKind.ThrowNullReference ||
+            _p.Helpers.At(target) is { Kind: HelperKind.ThrowIndexOutOfRange, IntArgs: 0,
+                FloatArgs: 0, NoReturn: true, ReturnsValue: false };
         if (Arm64ReceiverProof.IsUnused(_p.Context, range.Start, range.End,
                 allowFloatingPointReturn: floating, arglessThrow: argless,
                 allowVoidReturn: method.ReturnType.IsVoid, allowIndirectStructReturn: indirect))

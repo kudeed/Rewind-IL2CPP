@@ -42,6 +42,13 @@ internal static class WholeRuntime
         types.Add(f.Host,host);types.Add(f.TargetOwner,independent);types.Add(f.ProbeOwner,probe);
         methods.Add(f.Caller,run);methods.Add(f.Target,invoke);methods.Add(f.Leaf,calculate);
         foreach(var m in new[]{f.Before,f.After,f.Observe})methods.Add(m,probe.Methods.Single(x=>x.Name==m.Name));
+        using var core=AssemblyDefinition.ReadAssembly(typeof(IndexOutOfRangeException).Assembly.Location);
+        if(f.IndexException is { } indexException && f.IndexConstructor is { } indexConstructor)
+        {
+            TypeDefinition actual=core.MainModule.GetType("System.IndexOutOfRangeException");
+            types.Add(indexException,actual);
+            methods.Add(indexConstructor,actual.Methods.Single(m=>m.Name==".ctor"&&!m.HasParameters));
+        }
         foreach(var (method,body) in new[]{(f.Leaf,leaf),(f.Target,target),(f.Caller,caller)})
             Program.Check(new BodyEmitter(emitter,f.Model).Emit(method,body)==null,"production emitter accepts complete "+method.Name);
         Instruction call=run.Body.Instructions.Single(i=>i.Operand is MethodReference m && m.Name=="Invoke");
@@ -66,6 +73,23 @@ internal static class WholeRuntime
             return 1;
         }
         int count=0;
+        if(f.Kind=="index")
+        {
+            foreach(int input in new[]{-9,0,5,int.MaxValue})
+            {
+                NativeNullReceiverRuntime.Probe.Reset();
+                Program.Check(Failure(input) is IndexOutOfRangeException && events.SequenceEqual(new[]{"before"}),
+                    "original argumentless index exception occurs through null receiver without later effects");count++;
+            }
+            var prior=new InvalidOperationException("original before index");
+            NativeNullReceiverRuntime.Probe.Reset();NativeNullReceiverRuntime.Probe.BeforeFailure=prior;
+            Program.Check(ReferenceEquals(Failure(5),prior)&&events.SequenceEqual(new[]{"before"}),
+                "original producer failure still precedes index throw");count++;
+            NativeNullReceiverRuntime.Probe.Reset();NativeNullReceiverRuntime.Probe.AfterFailure=new InvalidOperationException("unreachable after index");
+            Program.Check(Failure(5) is IndexOutOfRangeException&&events.SequenceEqual(new[]{"before"}),
+                "index throw does not execute the later original effect");count++;
+            NativeNullReceiverRuntime.Probe.Reset();return count;
+        }
         foreach(int input in new[]{-9,0,5,int.MaxValue})
         {
             NativeNullReceiverRuntime.Probe.Reset();object? actual=entry.Invoke(instance,[input]);
