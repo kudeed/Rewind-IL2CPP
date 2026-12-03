@@ -1,0 +1,132 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Recover;
+using Rewind.Metadata;
+using Rewind.Model;
+using Rewind.Output;
+using Rewind.Runtime;
+using ModelType = Rewind.Model.TypeDef;
+using MethodAttributes = Mono.Cecil.MethodAttributes;
+using TypeAttributes = Mono.Cecil.TypeAttributes;
+using FieldAttributes = Mono.Cecil.FieldAttributes;
+
+internal static partial class ClassConstrainedIsInstCases
+{
+    private static void EmitAndRun()
+    {
+        foreach (var variant in new[] { (Repeated: false, Unused: false), (true, false), (false, true) })
+        {
+            var f = new Fixture();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            string name = "ClassConstraint_" + Guid.NewGuid().ToString("N");
+            using var assembly = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name, new Version(1, 0)), name, ModuleKind.Dll);
+            var module = assembly.MainModule;
+            var host = new TypeDefinition("Fixture", "Host", TypeAttributes.Public, module.TypeSystem.Object);
+            var baseType = new TypeDefinition("Fixture", "Base", TypeAttributes.Public, module.TypeSystem.Object);
+            var derived = new TypeDefinition("Fixture", "Derived", TypeAttributes.Public, baseType);
+            module.Types.Add(host); module.Types.Add(baseType); module.Types.Add(derived);
+            MethodDefinition Constructor(TypeDefinition type, MethodReference parent)
+            {
+                var ctor = new MethodDefinition(".ctor", MethodAttributes.Public | MethodAttributes.SpecialName |
+                    MethodAttributes.RTSpecialName | MethodAttributes.HideBySig, module.TypeSystem.Void);
+                type.Methods.Add(ctor); var il = ctor.Body.GetILProcessor();
+                il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, parent); il.Emit(OpCodes.Ret); return ctor;
+            }
+            var baseCtor = Constructor(baseType, module.ImportReference(typeof(object).GetConstructor(Type.EmptyTypes)!));
+            Constructor(derived, baseCtor);
+            FieldDefinition Field(string fieldName, TypeReference type)
+            { var field = new FieldDefinition(fieldName, FieldAttributes.Public | FieldAttributes.Static, type); host.Fields.Add(field); return field; }
+            var trace = Field("Trace", module.TypeSystem.Int32); var calls = Field("Calls", module.TypeSystem.Int32);
+            var failure = Field("Failure", module.ImportReference(typeof(Exception)));
+            var produce = new MethodDefinition("Produce", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.Object);
+            produce.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object)); host.Methods.Add(produce);
+            var il = produce.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldsfld, calls); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stsfld, calls);
+            il.Emit(OpCodes.Ldsfld, trace); il.Emit(OpCodes.Ldc_I4_S, (sbyte)10); il.Emit(OpCodes.Mul); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stsfld, trace);
+            Instruction success = Instruction.Create(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldsfld, failure); il.Emit(OpCodes.Brfalse, success); il.Emit(OpCodes.Ldsfld, failure); il.Emit(OpCodes.Throw);
+            il.Append(success); il.Emit(OpCodes.Ret);
+            var mark = new MethodDefinition("Mark", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.Void); host.Methods.Add(mark);
+            il = mark.Body.GetILProcessor(); il.Emit(OpCodes.Ldsfld, trace); il.Emit(OpCodes.Ldc_I4_S, (sbyte)10); il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Ldc_I4_2); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stsfld, trace); il.Emit(OpCodes.Ret);
+            var emitted = new MethodDefinition("Test", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.Object);
+            emitted.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object)); host.Methods.Add(emitted);
+            var generic = new GenericParameter("T", emitted); emitted.GenericParameters.Add(generic);
+            generic.Constraints.Add(new GenericParameterConstraint(baseType)); emitted.ReturnType = generic;
+            var producer = new MethodDef { Index = 1, Token = 0x06000002, Name = "Produce", DeclaringType = f.Host,
+                Flags = Rewind.Model.MethodDef.Static | 6, ReturnType = f.Object.Sig,
+                Parameters = [new ParamDef { Position = 0, Name = "value", Type = f.Object.Sig }] };
+            var marker = new MethodDef { Index = 2, Token = 0x06000003, Name = "Mark", DeclaringType = f.Host,
+                Flags = Rewind.Model.MethodDef.Static | 6, ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.Void) };
+            f.Host.Methods = [f.Caller, producer, marker]; f.Model.Methods = [f.Caller, producer, marker];
+            f.Model.Metadata.Types[3].MethodCount = 3;
+            f.Model.Metadata.Methods = [f.Model.Metadata.Methods[0],
+                new MethodDefRow { DeclaringType = 3, Token = producer.Token, Flags = producer.Flags, GenericContainerIndex = -1 },
+                new MethodDefRow { DeclaringType = 3, Token = marker.Token, Flags = marker.Flags, GenericContainerIndex = -1 }];
+            var emitter = new AssemblyEmitter(f.Model);
+            var types = (Dictionary<ModelType, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", flags)!.GetValue(emitter)!;
+            using var core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
+            types.Add(f.Object, core.MainModule.GetType("System.Object")); types.Add(f.Base, baseType); types.Add(f.Derived, derived); types.Add(f.Host, host);
+            var methods = (Dictionary<MethodDef, MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods", flags)!.GetValue(emitter)!;
+            methods.Add(f.Caller, emitted); methods.Add(producer, produce); methods.Add(marker, mark);
+            var parameters = (Dictionary<Rewind.Model.GenericParam, GenericParameter>)typeof(AssemblyEmitter).GetField("_genericParams", flags)!.GetValue(emitter)!;
+            parameters.Add(f.Parameter, generic);
+            var block = new HBlock { Id = 0 }; var body = new HMethod { Method = f.Caller, Blocks = [block] };
+            var originalProducer = new HCall { Method = producer, Arguments = [f.Argument()], Type = f.Object.Sig };
+            HTypeExpr test = f.Create(originalProducer) ?? throw new InvalidOperationException("bound producer rejected");
+            HLocal result = ManagedClassIsInstProof.Capture(body, block, test, 0x100);
+            block.Statements.Add(new HEval(new HCall { Method = marker, Type = marker.ReturnType }) { Address = 0x104 });
+            if (variant.Repeated)
+                result = ManagedClassIsInstProof.Capture(body, block,
+                    f.Create(result) ?? throw new InvalidOperationException("bound second result rejected"), 0x108);
+            block.Statements.Add(new HReturn(variant.Unused ? new HConst(null, f.Target) : result) { Address = 0x10C });
+            HirCleanup.Run(body);
+            string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
+            Check(error == null, "whole class-constrained body emits: " + error);
+            Check(emitted.Body.Instructions.Count(i => i.OpCode.Code == Code.Isinst) == (variant.Repeated ? 2 : 1),
+                "every original effectful test remains, including unused results");
+            Check(emitted.Body.Instructions.Where(i => i.OpCode.Code == Code.Isinst).All(i => ReferenceEquals(i.Operand, generic)),
+                "original lexical T operand is emitted");
+            Check(emitted.Body.Instructions.All(i => i.OpCode.Code is not (Code.Box or Code.Unbox_Any or Code.Castclass)),
+                "reference-only test does not invent a boxing or cast operation");
+            Check(emitted.Body.Instructions.Count(i => i.Operand is MethodReference m && m.Name == "Produce") == 1,
+                "source producer remains exactly once");
+            using var stream = new MemoryStream(); assembly.Write(stream); stream.Position = 0;
+            var context = new AssemblyLoadContext(name, isCollectible: true);
+            try
+            {
+                var loaded = context.LoadFromStream(stream); Type runtimeHost = loaded.GetType("Fixture.Host", true)!;
+                Type runtimeBase = loaded.GetType("Fixture.Base", true)!, runtimeDerived = loaded.GetType("Fixture.Derived", true)!;
+                object baseValue = Activator.CreateInstance(runtimeBase)!, derivedValue = Activator.CreateInstance(runtimeDerived)!;
+                foreach (Type target in new[] { runtimeBase, runtimeDerived })
+                {
+                    MethodInfo run = runtimeHost.GetMethod("Test")!.MakeGenericMethod(target);
+                    foreach (object? value in new object?[] { baseValue, derivedValue, new object(), 17, "text", null })
+                    {
+                        runtimeHost.GetField("Calls")!.SetValue(null, 0); runtimeHost.GetField("Trace")!.SetValue(null, 0);
+                        runtimeHost.GetField("Failure")!.SetValue(null, null);
+                        object? returned = run.Invoke(null, [value]);
+                        object? expected = !variant.Unused && target.IsInstanceOfType(value) ? value : null;
+                        Check(ReferenceEquals(returned, expected), "reference identity/null obeys the original target constraint");
+                        Check((int)runtimeHost.GetField("Calls")!.GetValue(null)! == 1 &&
+                            (int)runtimeHost.GetField("Trace")!.GetValue(null)! == 12, "producer and original following effect retain order");
+                        _runtime++;
+                    }
+                    var sentinel = new InvalidOperationException("original producer");
+                    runtimeHost.GetField("Calls")!.SetValue(null, 0); runtimeHost.GetField("Trace")!.SetValue(null, 0);
+                    runtimeHost.GetField("Failure")!.SetValue(null, sentinel);
+                    bool threw = false;
+                    try { run.Invoke(null, [derivedValue]); }
+                    catch (TargetInvocationException ex) when (ReferenceEquals(ex.InnerException, sentinel)) { threw = true; }
+                    Check(threw && (int)runtimeHost.GetField("Calls")!.GetValue(null)! == 1 &&
+                        (int)runtimeHost.GetField("Trace")!.GetValue(null)! == 1, "same producer exception precedes later effect");
+                    _runtime++;
+                }
+            }
+            finally { context.Unload(); }
+        }
+    }
+}

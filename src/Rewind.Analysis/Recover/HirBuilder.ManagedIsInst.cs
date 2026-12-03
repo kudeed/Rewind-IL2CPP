@@ -7,7 +7,7 @@ using Rewind.Runtime;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>Caller proofs for the non-COM path and the separately certified, effectful runtime interface path.</summary>
-internal static class ManagedClassIsInstProof
+internal static partial class ManagedClassIsInstProof
 {
     private const uint Import = 0x1000, WindowsRuntime = 0x4000;
 
@@ -271,7 +271,8 @@ public sealed partial class HirBuilder
             : ManagedClassIsInstProof.Create(target, operand, _method, objectRoot, _m.Sigs, _m);
         if (test == null && fullRuntimeContract)
             test = ManagedClassIsInstProof.CreateRuntimeInterface(target, operand, _method, objectRoot, _m.Sigs)
-                ?? ManagedClassIsInstProof.CreateRuntimeReferenceParameter(target, operand, _method, objectRoot, _m.Sigs);
+                ?? ManagedClassIsInstProof.CreateRuntimeReferenceParameter(target, operand, _method, objectRoot, _m.Sigs)
+                ?? ManagedClassIsInstProof.CreateRuntimeClassConstrainedParameter(target, operand, _method, objectRoot, _m);
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);

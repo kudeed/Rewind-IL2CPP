@@ -1,3 +1,8 @@
+if (args.SequenceEqual(new[] { "--class-constrained-isinst-only" }))
+{
+    ClassConstrainedIsInstCases.Run();
+    return;
+}
 if (args.SequenceEqual(new[] { "--b13-array-klass-only" }))
 {
     ExactArrayKlassCases.Run();
