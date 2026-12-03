@@ -28,7 +28,7 @@ internal sealed partial class UnusedMethodInfoInput
         bool PotentialThrow(ulong at) => program.Helpers.At(at) is
             { IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false,
                 Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange };
-        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
+        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
                 program.RangeOf, register, returnMask, PotentialThrow))
             return Refuse("native-chain-precheck-rejected");
 
@@ -56,7 +56,7 @@ internal sealed partial class UnusedMethodInfoInput
             entries.Add(at, (range, code, unwind));
             return range;
         }
-        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
+        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
                 CaptureRange, register, returnMask, captureThrow))
             return Refuse("native-frozen-closure-rejected");
         var captured = entries.ToArray();
@@ -68,7 +68,7 @@ internal sealed partial class UnusedMethodInfoInput
             captured.All(e => entries.TryGetValue(e.Key, out var current) &&
                 current.Range == e.Value.Range && ReferenceEquals(current.Code, e.Value.Code) &&
                 ReferenceEquals(current.Unwind, e.Value.Unwind) && e.Value.Code() && e.Value.Unwind()) &&
-            Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
+            Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
                 FrozenRange, register, returnMask, frozenThrow);
     }
 
