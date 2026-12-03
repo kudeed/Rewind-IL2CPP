@@ -17,6 +17,8 @@ internal static class Program
         Accept("TBZ low-bit metadata flag", new GuardFixture(bitTest: true));
         Accept("TBNZ low-bit metadata flag", new GuardFixture(bitTest: true, nonzero: true));
         Accept("multiple exact metadata initializers", new GuardFixture(additionalInitCalls: 2));
+        Accept("metadata call and flag store in two cold blocks", new GuardFixture(coldChainBlocks: 2));
+        Accept("three-block metadata cold chain inside EH", new GuardFixture(coldChainBlocks: 3, protectedRegion: true));
         Accept("metadata-only guard within one actual protected region",
             new GuardFixture(protectedRegion: true));
         Accept("protected region with several metadata slots",
@@ -43,6 +45,13 @@ internal static class Program
         Reject("payload bit is not an initialization flag", new GuardFixture(bitTest: true, bitMask: 2));
         Reject("mixed helper in multi-call cold path", new GuardFixture(additionalInitCalls: 1, wrongExtraHelper: true));
         Reject("unresolved metadata slot in multi-call cold path", new GuardFixture(additionalInitCalls: 1, invalidExtraSlot: true));
+        Reject("unbounded metadata cold chain", new GuardFixture(coldChainBlocks: 9));
+        Reject("metadata cold chain changes EH scope", new GuardFixture(coldChainBlocks: 2, chainWrongScope: true));
+        Reject("metadata cold chain has a side entry", new GuardFixture(coldChainBlocks: 3, chainExtraPred: true));
+        Reject("metadata cold chain cycles", new GuardFixture(coldChainBlocks: 2, chainLoop: true));
+        Reject("metadata cold chain branches", new GuardFixture(coldChainBlocks: 2, chainBranch: true));
+        Reject("metadata cold value escapes into warm effect", new GuardFixture(coldChainBlocks: 2, chainEscape: true));
+        Reject("helper after final flag store", new GuardFixture(coldChainBlocks: 2, extraCall: true));
         Console.WriteLine($"LATE_METADATA_GUARD_EH_SMOKE_PASS positive={positive} negative={negative}");
     }
 
@@ -128,6 +137,7 @@ internal static class Program
         internal readonly Block Guard = new() { Id = 0, Start = 0x1000, End = 0x1010 };
         internal readonly Block Cold = new() { Id = 1, Start = 0x1010, End = 0x1020 };
         internal readonly Block Warm = new() { Id = 2, Start = 0x1020, End = 0x1030 };
+        private readonly List<Block> _coldChain = [];
 
         internal GuardFixture(bool withEh = false, int guardScope = -1, int coldScope = -1,
             int warmScope = -1, bool extraStore = false, bool extraCall = false,
@@ -135,7 +145,9 @@ internal static class Program
             bool wrongStore = false, bool extraPred = false, bool bitTest = false,
             bool nonzero = false, int bitMask = 1, int additionalInitCalls = 0,
             bool wrongExtraHelper = false, bool invalidExtraSlot = false,
-            bool protectedRegion = false, bool escapingResult = false, int protectedWarmScope = 0)
+            bool protectedRegion = false, bool escapingResult = false, int protectedWarmScope = 0,
+            int coldChainBlocks = 1, bool chainWrongScope = false, bool chainExtraPred = false,
+            bool chainLoop = false, bool chainBranch = false, bool chainEscape = false)
         {
             var source = new Fixture(false, Use.FirstOnly);
             Analysis = source.Analysis;
@@ -156,10 +168,17 @@ internal static class Program
                         Analysis.Defaults.Slots[Slot + (ulong)(8 * i)] = source.Host;
             Analysis.Helpers.Add(Helper, new HelperInfo(HelperKind.MetadataInit, 1, false, false, "fixture metadata init"));
 
+            if (coldChainBlocks is < 1 or > 16) throw new ArgumentOutOfRangeException(nameof(coldChainBlocks));
+            _coldChain.Add(Cold);
+            for (int i = 1; i < coldChainBlocks; i++)
+                _coldChain.Add(new Block { Id = i + 1, Start = (ulong)(0x1040 + 0x10 * i),
+                    End = (ulong)(0x1050 + 0x10 * i), Scope = coldScope });
+            Block storeBlock = _coldChain[^1];
             Guard.Scope = guardScope;
-            Cold.Scope = coldScope;
+            foreach (Block block in _coldChain) block.Scope = coldScope;
             Warm.Scope = warmScope;
-            Function.Blocks = [Guard, Cold, Warm];
+            Warm.Id = coldChainBlocks + 1;
+            Function.Blocks = [Guard, .. _coldChain, Warm];
             if (withEh) Function.TryRegions.Add(new TryRegionInfo { Index = 0, Funclet = 0x1080 });
 
             Node Add(Block b, Op op, VT type, params Node[] inputs)
@@ -200,16 +219,27 @@ internal static class Program
                 extra.Aux = new CallInfo { Target = wrongExtraHelper && i == additionalInitCalls
                     ? Helper + 1 : Helper, Slots = [new(ArgSlotKind.IntReg, 0)] };
             }
-            Node one = Add(Cold, Op.Trunc, VT.I8, C(Cold, 1, VT.I32));
-            Node store = Add(Cold, Op.Store, VT.None, Address(Cold), one);
+            Node one = Add(storeBlock, Op.Trunc, VT.I8, C(storeBlock, 1, VT.I32));
+            Node store = Add(storeBlock, Op.Store, VT.None, Address(storeBlock), one);
             store.Addr = (ulong)(0x1008 + 4 * additionalInitCalls);
-            if (extraStore) Add(Cold, Op.Store, VT.None, Address(Cold), C(Cold, 0, VT.I8));
+            if (extraStore) Add(storeBlock, Op.Store, VT.None, Address(storeBlock), C(storeBlock, 0, VT.I8));
             if (extraCall)
             {
-                Node second = Add(Cold, Op.Call, VT.None, slot);
+                Node secondSlot = C(storeBlock, (long)Slot);
+                Node second = Add(storeBlock, Op.Call, VT.None, secondSlot);
                 second.Aux = new CallInfo { Target = Helper, Slots = [new(ArgSlotKind.IntReg, 0)] };
             }
-            Add(Cold, Op.Jump, VT.None);
+            if (chainEscape)
+            {
+                Node escaped = C(Cold, 42);
+                Add(Warm, Op.Call, VT.None, escaped).Aux = new CallInfo { Target = 0x9901 };
+            }
+            if (chainBranch)
+                Add(storeBlock, Op.Branch, VT.None, C(storeBlock, 1, VT.I1));
+            else
+                Add(storeBlock, Op.Jump, VT.None);
+            for (int i = 0; i < _coldChain.Count - 1; i++)
+                Add(_coldChain[i], Op.Jump, VT.None);
             if (escapingResult)
             {
                 Node result = new() { Op = Op.Proj, Type = VT.I64, Block = Cold,
@@ -220,11 +250,23 @@ internal static class Program
             Add(Warm, Op.Return, VT.None);
             Guard.Succs.AddRange(nonzero ? [Warm, Cold] : [Cold, Warm]);
             Cold.Preds.Add(Guard);
-            Cold.Succs.Add(Warm);
-            Warm.Preds.AddRange([Guard, Cold]);
+            for (int i = 0; i < _coldChain.Count - 1; i++)
+            {
+                _coldChain[i].Succs.Add(_coldChain[i + 1]);
+                _coldChain[i + 1].Preds.Add(_coldChain[i]);
+            }
+            Block lastCold = _coldChain[^1];
+            if (chainLoop && _coldChain.Count > 1)
+                lastCold.Succs.Add(_coldChain[^2]);
+            else
+                lastCold.Succs.Add(Warm);
+            Warm.Preds.Add(Guard);
+            if (!chainLoop || _coldChain.Count == 1) Warm.Preds.Add(lastCold);
+            if (chainWrongScope) storeBlock.Scope = coldScope + 1;
+            if (chainBranch) lastCold.Succs.Add(Warm);
             if (protectedRegion)
             {
-                Guard.Scope=0;Cold.Scope=0;Warm.Scope=protectedWarmScope;
+                Guard.Scope=0;foreach(Block block in _coldChain)block.Scope=0;Warm.Scope=protectedWarmScope;
                 Function.TryRegions.Add(new TryRegionInfo{Index=0,Outer=-1,Funclet=0x1080});
                 Block gate=new(){Start=0x0ff0,End=0x1000,Scope=-1};
                 Block handler=new(){Start=0x1080,End=0x1090,Scope=1};
@@ -242,13 +284,15 @@ internal static class Program
                 Add(exit,Op.Return,VT.None);
                 Function.Blocks.Insert(0,gate);Function.Blocks.AddRange([handler,exit]);
                 for(int i=0;i<Function.Blocks.Count;i++)Function.Blocks[i].Id=i;
+                if(chainWrongScope)storeBlock.Scope=1;
             }
-            if (extraPred)
+            if (extraPred || chainExtraPred)
             {
-                Block other = new() { Id = 3, Start = 0x1030, End = 0x1040 };
+                Block other = new() { Id = Function.Blocks.Count, Start = 0x10b0, End = 0x10c0 };
                 Function.Blocks.Add(other);
-                other.Succs.Add(Cold);
-                Cold.Preds.Add(other);
+                Block target = chainExtraPred && _coldChain.Count > 1 ? _coldChain[1] : Cold;
+                other.Succs.Add(target);
+                target.Preds.Add(other);
             }
         }
     }

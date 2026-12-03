@@ -152,11 +152,33 @@ public sealed partial class Normalizer
                image.SectionAt(address) is not{IsWritable:true,IsExecutable:false})continue;
             var warm=guard.Succs[initializedTrue?0:1];
             var cold=guard.Succs[initializedTrue?1:0];
-            if(cold==warm||cold==_fn.Entry||cold.Preds.Count!=1||cold.Preds[0]!=guard||
-               cold.Phis.Any(n=>!n.Dead)||cold.Succs.Count!=1||cold.Succs[0]!=warm||
-               cold.Terminator?.Op!=Op.Jump||!MetadataGuardScope(_fn,guard,cold,warm))continue;
-            var stores=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Store).ToArray();
-            var calls=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Call).ToArray();
+            if(cold==warm||!MetadataGuardScope(_fn,guard,cold,warm))continue;
+
+            // Native metadata initialization is sometimes split into a short
+            // linear cold chain: helper call(s), then a separate byte-store
+            // block, then the warm join. Follow only single-predecessor,
+            // single-successor Jump blocks in the same EH scope. No branch,
+            // side entry, loop, handler crossing, or unbounded chain.
+            var coldChain=new List<Block>();
+            Block current=cold,previous=guard;
+            while(!ReferenceEquals(current,warm))
+            {
+                if(coldChain.Count>=8||ReferenceEquals(current,_fn.Entry)||
+                   current.Scope!=guard.Scope||current.Preds.Count!=1||
+                   !ReferenceEquals(current.Preds[0],previous)||current.Phis.Any(n=>!n.Dead)||
+                   current.Succs.Count!=1||current.Terminator?.Op!=Op.Jump||
+                   coldChain.Contains(current)) { coldChain.Clear();break; }
+                coldChain.Add(current);
+                previous=current;
+                current=current.Succs[0];
+            }
+            if(coldChain.Count==0||!ReferenceEquals(current,warm)||
+               warm.Preds.Count(p=>ReferenceEquals(p,guard))!=1||
+               warm.Preds.Count(p=>ReferenceEquals(p,previous))!=1||
+               warm.Phis.Any(p=>!p.Dead&&p.In.Length!=warm.Preds.Count))continue;
+            var coldNodes=coldChain.SelectMany(b=>b.Nodes).Where(n=>!n.Dead).ToList();
+            var stores=coldNodes.Where(n=>n.Op==Op.Store).ToArray();
+            var calls=coldNodes.Where(n=>n.Op==Op.Call).ToArray();
             if(stores.Length!=1||calls.Length==0||!FlagStore(stores[0],address))continue;
             var store=stores[0];
             // This pass covers only cases missed by the earlier constant-byte
@@ -179,7 +201,7 @@ public sealed partial class Normalizer
                 info.Slots[0] is { Kind:ArgSlotKind.IntReg,Index:0 }&&
                 program.Helpers.At(info.Target) is { Kind:HelperKind.MetadataInit,IntArgs:1,
                     NoReturn:false,ReturnsValue:false }&&Slot(IntArg(call,0))&&
-                cold.Nodes.IndexOf(call)<cold.Nodes.IndexOf(store);
+                coldNodes.IndexOf(call)<coldNodes.IndexOf(store);
             if(calls.Any(call=>!Initializer(call)))continue;
             // Extra IR loads at any metadata call address are the lifter's
             // speculative ABI argument reads, not native instructions. Any other
@@ -187,29 +209,26 @@ public sealed partial class Normalizer
             bool SafeRead(Node n)=>calls.Any(call=>n.Addr==call.Addr)||
                 n.Type==VT.I64&&FlagConstant(n.In[0],out ulong got)&&
                 MetadataGotLoad.TryResolve(image,got,IsMetadataSlot,out _);
-            if(cold.Nodes.Any(n=>!n.Dead&&n.Op==Op.Load&&!SafeRead(n)))continue;
-            if(guard.Scope>=0)
+            if(coldNodes.Any(n=>n.Op==Op.Load&&!SafeRead(n)))continue;
+            // The only values allowed to leave the cold chain are edge-specific
+            // inputs of phis in its immediate warm join. RemoveEdge will drop
+            // precisely that input when the cold predecessor disappears.
+            var coldValues=new HashSet<Node>(coldNodes);
+            int coldInput=warm.Preds.IndexOf(previous);
+            bool escapes=false;
+            foreach(Block block in _fn.Blocks)
             {
-                if(warm.Preds.Count(p=>ReferenceEquals(p,cold))!=1||
-                   warm.Preds.Count(p=>ReferenceEquals(p,guard))!=1||
-                   warm.Phis.Any(p=>!p.Dead&&p.In.Length!=warm.Preds.Count))continue;
-                var coldValues=new HashSet<Node>(cold.Nodes.Where(n=>!n.Dead));
-                int coldInput=warm.Preds.IndexOf(cold);
-                bool escapes=false;
-                foreach(Block block in _fn.Blocks)
+                if(coldChain.Contains(block))continue;
+                foreach(Node node in block.Phis.Concat(block.Nodes))
                 {
-                    if(ReferenceEquals(block,cold))continue;
-                    foreach(Node node in block.Phis.Concat(block.Nodes))
-                    {
-                        if(node.Dead)continue;
-                        for(int i=0;i<node.In.Length;i++)
-                            if(coldValues.Contains(node.In[i])&&
-                               !(ReferenceEquals(block,warm)&&node.Op==Op.Phi&&i==coldInput))
-                                escapes=true;
-                    }
+                    if(node.Dead)continue;
+                    for(int i=0;i<node.In.Length;i++)
+                        if(coldValues.Contains(node.In[i])&&
+                           !(ReferenceEquals(block,warm)&&node.Op==Op.Phi&&i==coldInput))
+                            escapes=true;
                 }
-                if(escapes)continue;
             }
+            if(escapes)continue;
             if(!image.IsMapped(flag.Addr,4)||!image.IsMapped(store.Addr,4)||
                (image.U32(flag.Addr)&0xffc00000u)!=0x39400000u||
                (image.U32(store.Addr)&0xffc00000u)!=0x39000000u)continue;
