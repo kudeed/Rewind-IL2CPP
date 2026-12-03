@@ -1,0 +1,394 @@
+{
+  "schema": 1,
+  "status": "source_prepared_not_built_or_run_by_agent_C",
+  "source_baseline": "b7d4f0ae2ce3d9df7cf983622a77abd1e8ae7f4d",
+  "evidence_production_head": "da9040186f0b95e5149d550baba2d4384dc395e4",
+  "evidence_runner_source_head": "7295e74722fa9a17c0c0a64f49bf93d15ccd6dbb",
+  "representative": "Assembly-CSharp:0x06000031",
+  "representative_ir": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000031.ir.txt",
+  "representative_ir_sha256": "821207a3cfddab19445fddf185f9b49def680af1ed0ebbe6201819553b49a432",
+  "native_sequence": {
+    "producer": "0x207CC94",
+    "producer_target": "0x4564838",
+    "low_projection": 0,
+    "high_projection": 5,
+    "stores": "two complete I64 stores at 0x207CCBC to entrySP-0x50 and entrySP-0x48",
+    "mark": "0x207CCC8 to entrySP-0x50"
+  },
+  "candidate_shape_only": {
+    "methods": 35,
+    "markers": 38,
+    "actual_new_hits": null,
+    "candidates": [
+      {
+        "token": "06000031",
+        "method": "GroupExperimentController/<WaitInitAsync>d__0::MoveNext",
+        "mark": "0x207CCC8",
+        "retained_write": "0x207CCBC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTaskExtensions::TimeoutWithoutException",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000031.barriers.json"
+      },
+      {
+        "token": "0600033C",
+        "method": "ModuleCollections.Guide.GuideController/<OnHomePanelReadyToGuide>d__3::MoveNext",
+        "mark": "0x20A81C8",
+        "retained_write": "0x20A81BC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "ModuleCollections.Guide.GuideModel::OnHomePanelReadyToGuide",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600033C.barriers.json"
+      },
+      {
+        "token": "06000590",
+        "method": "BusJam.BusJamGameState/<DebugTryApplyPropAsync>d__76::MoveNext",
+        "mark": "0x225B424",
+        "retained_write": "0x225B418",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Game.Scripts.Props.Prop::ApplyAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000590.barriers.json"
+      },
+      {
+        "token": "06000594",
+        "method": "BusJam.BusJamGameState/<TryApplyPropAsync>d__77::MoveNext",
+        "mark": "0x225BE50",
+        "retained_write": "0x225BE44",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Game.Scripts.Props.Prop::ApplyAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000594.barriers.json"
+      },
+      {
+        "token": "06000A32",
+        "method": "BusJam.TravelTreasure.TravelTreasurePresenter/<PurchaseAsync>d__22::MoveNext",
+        "mark": "0x22A1B94",
+        "retained_write": "0x22A1B88",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Shop.Scripts.ShopModel::PurchaseAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000A32.barriers.json"
+      },
+      {
+        "token": "06000B3E",
+        "method": "BusJam.TaskBar.Scripts.View.TaskBarHomeEntrance/<AutoPopupAsync>d__15::MoveNext",
+        "mark": "0x22B20A0",
+        "retained_write": "0x22B2094",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "ModuleCollections.Guide.GuideModel::OnHomePanelReadyToGuide",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000B3E.barriers.json"
+      },
+      {
+        "token": "06000C4B",
+        "method": "BusJam.Shop.Scripts.ShopController/<OnPurchaseComplete>d__6::MoveNext",
+        "mark": "0x22C2FD8",
+        "retained_write": "0x22C2FCC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Shop.Scripts.ShopModel::RestoreAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000C4B.barriers.json"
+      },
+      {
+        "token": "06000CF5",
+        "method": "BusJam.Shop.Scripts.View.Items.ShopItem/<PurchaseAsync>d__18::MoveNext",
+        "mark": "0x22D294C",
+        "retained_write": "0x22D2940",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Shop.Scripts.ShopModel::PurchaseAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000CF5.barriers.json"
+      },
+      {
+        "token": "06000D45",
+        "method": "BusJam.Shop.Scripts.View.Entrance.ShopAutoPopupPresenter`1/<PurchaseAsync>d__7::MoveNext",
+        "mark": "0x369C74C",
+        "retained_write": "0x369C740",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Shop.Scripts.ShopModel::PurchaseAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000D45.barriers.json"
+      },
+      {
+        "token": "06000FF2",
+        "method": "BusJam.Notifications.NotificationsController/<HandleOnlineTrigger>d__21::MoveNext",
+        "mark": "0x20ADEE8",
+        "retained_write": "0x20ADEDC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Notifications.NotificationsController::ShowPermissionPromptIfAvailableAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000FF2.barriers.json"
+      },
+      {
+        "token": "06000FF6",
+        "method": "BusJam.Notifications.NotificationsController/<ShowPermissionPromptIfAvailableAsync>d__23::MoveNext",
+        "mark": "0x20AEDCC",
+        "retained_write": "0x20AEDC0",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Notifications.NotificationsController::ShowPermissionPromptAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06000FF6.barriers.json"
+      },
+      {
+        "token": "0600102B",
+        "method": "BusJam.Notifications.NotificationsPresenter/<RequestPermissionAsync>d__6::MoveNext",
+        "mark": "0x20B3B00",
+        "retained_write": "0x20B3AF4",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Notifications.NotificationsController::RequestSystemAuthorizationAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600102B.barriers.json"
+      },
+      {
+        "token": "060010D8",
+        "method": "BusJam.MainLoop.States.MainLoopStateLoading/<OnEnter>d__0::MoveNext",
+        "mark": "0x20C0FA8",
+        "retained_write": "0x20C0F9C",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SolitarySpark.AmberSdkAdapter.SdkUtils`1::WaitForSdkInitComplete",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060010D8.barriers.json"
+      },
+      {
+        "token": "0600113C",
+        "method": "BusJam.Life.MoreLivesPresenter/<AdBuyAsync>d__11::MoveNext",
+        "mark": "0x20C534C",
+        "retained_write": "0x20C5340",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayReward",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600113C.barriers.json"
+      },
+      {
+        "token": "06001283",
+        "method": "BusJam.FeverPass.FeverPassPopupPresenter`1/<ConfirmAsync>d__19::MoveNext",
+        "mark": "0x313E590",
+        "retained_write": "0x313E584",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.FeverPass.FeverPassPopupPresenter`1::ApplyAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001283.barriers.json"
+      },
+      {
+        "token": "060012AC",
+        "method": "BusJam.FeverPass.FeverPassPurchasePresenter/<ApplyAsync>d__4::MoveNext",
+        "mark": "0x20E7B2C",
+        "retained_write": "0x20E7B20",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Shop.Scripts.ShopModel::PurchaseAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060012AC.barriers.json"
+      },
+      {
+        "token": "060012DA",
+        "method": "BusJam.FeverPass.FeverPassRewardBubble/<ClearDismissClickAsync>d__24::MoveNext",
+        "mark": "0x20EC35C",
+        "retained_write": "0x20EC350",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060012DA.barriers.json"
+      },
+      {
+        "token": "060012DA",
+        "method": "BusJam.FeverPass.FeverPassRewardBubble/<ClearDismissClickAsync>d__24::MoveNext",
+        "mark": "0x20EC4D4",
+        "retained_write": "0x20EC4C8",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060012DA.barriers.json"
+      },
+      {
+        "token": "0600151C",
+        "method": "BusJam.UI.ItemPurchasePresenter/<AdBuyAsync>d__9::MoveNext",
+        "mark": "0x2114908",
+        "retained_write": "0x21148FC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayReward",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600151C.barriers.json"
+      },
+      {
+        "token": "06001535",
+        "method": "BusJam.UI.PausePresenter/<GoHomeAsync>d__17::MoveNext",
+        "mark": "0x2117EC0",
+        "retained_write": "0x2117EB4",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayInsert",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001535.barriers.json"
+      },
+      {
+        "token": "0600154D",
+        "method": "BusJam.UI.PurchaseParkingSpacePresenter/<AdBuyAsync>d__6::MoveNext",
+        "mark": "0x2119A68",
+        "retained_write": "0x2119A5C",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayReward",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600154D.barriers.json"
+      },
+      {
+        "token": "06001596",
+        "method": "BusJam.UI.RevivePresenter/<AdBuyAsync>d__19::MoveNext",
+        "mark": "0x211D904",
+        "retained_write": "0x211D8F8",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayReward",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001596.barriers.json"
+      },
+      {
+        "token": "0600173D",
+        "method": "BusJam.GamePlay.StateCutscene/<EnterGameAsync>d__4::MoveNext",
+        "mark": "0x213E7C0",
+        "retained_write": "0x213E7B4",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600173D.barriers.json"
+      },
+      {
+        "token": "06001760",
+        "method": "BusJam.GamePlay.StateLoading/<LoadingAsync>d__13::MoveNext",
+        "mark": "0x21441F4",
+        "retained_write": "0x21441E8",
+        "type": "Cysharp.Threading.Tasks.UniTask<float>",
+        "source_method": "BusJam.GamePlay.StateLoading::YieldIfFrameBudgetExceededAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001760.barriers.json"
+      },
+      {
+        "token": "06001760",
+        "method": "BusJam.GamePlay.StateLoading/<LoadingAsync>d__13::MoveNext",
+        "mark": "0x2144E60",
+        "retained_write": "0x2144E54",
+        "type": "Cysharp.Threading.Tasks.UniTask<float>",
+        "source_method": "BusJam.GamePlay.StateLoading::YieldIfFrameBudgetExceededAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001760.barriers.json"
+      },
+      {
+        "token": "0600193B",
+        "method": "BusJam.Game.RewardCollectController/<CheckCloseShopPanelAsync>d__2::MoveNext",
+        "mark": "0x2172B5C",
+        "retained_write": "0x2172B50",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Home.Navigation.BottomNavigationBar::TryReturnHomeForRewardAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/0600193B.barriers.json"
+      },
+      {
+        "token": "06001AF2",
+        "method": "BusJam.Game.VehicleContainerGateQueue/<ShiftVehiclesAsync>d__63::MoveNext",
+        "mark": "0x219C2C4",
+        "retained_write": "0x219C2B8",
+        "type": "Cysharp.Threading.Tasks.UniTask",
+        "source_method": "BusJam.Game.VehicleContainerGateQueue::RestoreGateQueueVisualStatesAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001AF2.barriers.json"
+      },
+      {
+        "token": "06001BCD",
+        "method": "BusJam.Game.Scripts.Props.Prop/<ApplyAsync>d__17::MoveNext",
+        "mark": "0x21B2568",
+        "retained_write": "0x21B255C",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "BusJam.Game.Scripts.Props.Prop::OnApplyAsync",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001BCD.barriers.json"
+      },
+      {
+        "token": "06001BDC",
+        "method": "BusJam.Game.Scripts.Props.PropBoardingUtils/<CreatePassengersAsync>d__5::MoveNext",
+        "mark": "0x21B3A30",
+        "retained_write": "0x21B3A24",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001BDC.barriers.json"
+      },
+      {
+        "token": "06001BDE",
+        "method": "BusJam.Game.Scripts.Props.PropBoardingUtils/<MoveFromConveyorAsync>d__3::MoveNext",
+        "mark": "0x21B42B8",
+        "retained_write": "0x21B42AC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001BDE.barriers.json"
+      },
+      {
+        "token": "06001BE4",
+        "method": "BusJam.Game.Scripts.Props.PropBoardingUtils/<MoveVipToVehicleAsync>d__1::MoveNext",
+        "mark": "0x21B62C0",
+        "retained_write": "0x21B62B4",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001BE4.barriers.json"
+      },
+      {
+        "token": "06001BE6",
+        "method": "BusJam.Game.Scripts.Props.PropBoardingUtils/<ReplenishQueue>d__8::MoveNext",
+        "mark": "0x21B6C34",
+        "retained_write": "0x21B6C28",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001BE6.barriers.json"
+      },
+      {
+        "token": "06001D40",
+        "method": "BusJam.DailyMission.DailyMissionPresenter/<WatchAdAsync>d__23::MoveNext",
+        "mark": "0x21EE8B0",
+        "retained_write": "0x21EE8A4",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "SdkAdapter.ADController::PlayReward",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001D40.barriers.json"
+      },
+      {
+        "token": "06001D71",
+        "method": "BusJam.DailyMission.DailyMissionRewardBubbleEffect/<ClearDismissClickAsync>d__21::MoveNext",
+        "mark": "0x21F1DC8",
+        "retained_write": "0x21F1DBC",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001D71.barriers.json"
+      },
+      {
+        "token": "06001D71",
+        "method": "BusJam.DailyMission.DailyMissionRewardBubbleEffect/<ClearDismissClickAsync>d__21::MoveNext",
+        "mark": "0x21F1F40",
+        "retained_write": "0x21F1F34",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06001D71.barriers.json"
+      },
+      {
+        "token": "06002071",
+        "method": "BusJam.Common.Effect.FeedbackNode.AnimationPlayerNode/<OnPlay>d__2::MoveNext",
+        "mark": "0x2215754",
+        "retained_write": "0x2215748",
+        "type": "Cysharp.Threading.Tasks.UniTask<bool>",
+        "source_method": "Cysharp.Threading.Tasks.UniTask::SuppressCancellationThrow",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/06002071.barriers.json"
+      },
+      {
+        "token": "060022C2",
+        "method": "BusJam.Home.SettingPresenter/<PrivacyPolicyAsync>d__24::MoveNext",
+        "mark": "0x2247AC4",
+        "retained_write": "0x2247AB8",
+        "type": "Cysharp.Threading.Tasks.UniTask<SolitarySpark.AmberSdkAdapter.PrivacyStatus>",
+        "source_method": "SdkAdapter.PolicyController::OpenPrivacyPolicy",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060022C2.barriers.json"
+      },
+      {
+        "token": "060022C4",
+        "method": "BusJam.Home.SettingPresenter/<ServiceTermsAsync>d__22::MoveNext",
+        "mark": "0x2247E60",
+        "retained_write": "0x2247E54",
+        "type": "Cysharp.Threading.Tasks.UniTask<SolitarySpark.AmberSdkAdapter.PrivacyStatus>",
+        "source_method": "SdkAdapter.PolicyController::OpenTermsOfService",
+        "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v2/060022C4.barriers.json"
+      }
+    ]
+  },
+  "rule": "exact retained closed 16-byte StructInRegisterPair snapshot; both original I64 projections and stores; typed frame leaf writes or already retained whole assignment; sole offset-0 eight-byte reference leaf; original HCall/assignments/stores/order unchanged; exact mark only",
+  "guards": [
+    "direct unambiguous ordinary non-generic source method with fresh exact AAPCS64 ABI",
+    "closed generic or nested value layout with raw metadata epoch and instantiated field paths",
+    "unique source snapshot, no address escape or overwrite",
+    "existing unambiguous frame owner only; no frame vote or type invention",
+    "all typed leaves covered once by their exact source field in correct native lane",
+    "all native effects from producer through copy are the two recorded stores; no effects from last store to mark",
+    "mark and source unexpected physical return lanes must be unused",
+    "existing nongeneric b18 paired-return rule untouched"
+  ],
+  "unsupported": [
+    "raw frame locals declared long",
+    "extra reference leaves or scalar mark",
+    "return buffers, tails at producer, partial/truncated/missing lanes, stores not complete I64",
+    "generic or forwarded/ambiguous native producer methods, fully-shared ABIs",
+    "computed/cast/scalar-reinterpreted source leaves",
+    "overlapping/conflicting frame slots, explicit/unknown layouts or byref-like values",
+    "cross-block copies and alias effects"
+  ],
+  "prepared_tests": {
+    "positive": 4,
+    "negative": 45,
+    "real_hir_builder_graphs": 4,
+    "selector": "--v13-register-aggregate-copy-only",
+    "executed": false
+  }
+}
