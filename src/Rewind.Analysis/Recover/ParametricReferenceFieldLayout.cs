@@ -130,6 +130,11 @@ internal static class ParametricReferenceFieldLayout
         size = 0;
         if (depth >= 16) return false;
         if (Reference(type)) { size = 8; return true; }
+        // NativeArray<T> and similar closed inline storage may contain an opaque void*.
+        // It only occupies measured bytes in the whole-owner layout: never a selected
+        // reference/scalar write or GC slot. No pointed-to type or generic size is inferred.
+        if (type is PointerSig { ElementType: PrimitiveSig { Element: Il2CppTypeEnum.Void } } &&
+            layouts.SizeOf(type) is { Known: true, Size: 8 }) { size = 8; return true; }
         if (type is PrimitiveSig p && Signature(type))
         {
             size = p.SizeOf(8);

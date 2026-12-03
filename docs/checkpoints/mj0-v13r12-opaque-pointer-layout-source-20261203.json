@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "state": "source_prepared_not_built_or_tested",
+  "original_id": "Assembly-CSharp:0x06000182",
+  "native_evidence": "checkpoint-v13r12/agent-barrier/enum-sibling-pointer-layout-evidence-v1.json",
+  "change": "Size may recognize a PointerSig with exactly Primitive Void target only when LayoutCalculator actually reports Known Size=8. It contributes occupied bytes to the independent full owner/base layout, never a selected write or GC slot.",
+  "unchanged": [
+    "Signature generic-argument acceptance",
+    "Reference classification",
+    "Scalar and ScalarSize",
+    "TryField selected target rules",
+    "whole-layout measured size / bounds / overlap / depth checks"
+  ],
+  "prepared_tests": {
+    "positive": 3,
+    "negative": 9,
+    "selector": "--v13-opaque-pointer-layout-only",
+    "coverage": [
+      "closed NativeBuffer<int> pointer+length+allocator layout",
+      "inherited owner and exact enum sibling chain",
+      "8-byte enum sibling",
+      "typed and generic target pointers rejected",
+      "explicit union and overlap rejected",
+      "cached slot width 4 versus measured width 8 rejected",
+      "pointer slot cannot mark GC",
+      "pointer cannot be selected as scalar or reference",
+      "actual fake-image PointerSize=4 measured and layout rejected"
+    ]
+  },
+  "acceptance": "Original 00182 still has two problems in last central audit; only subsequent central recovery can establish hit.",
+  "files": {
+    "src/Rewind.Analysis/Recover/ParametricReferenceFieldLayout.cs": "2a88b25e6b6576d21fdcc4fd9749966d59e37a42d8f2ad596537c57ea2797351",
+    "tests/ManagedStoreSequenceSmoke/OpaquePointerLayoutCases.cs": "2604e4a5475af9fbc5e3035a549998ad469bdcc7e802a49f584073d8b84a9958",
+    "tests/ManagedStoreSequenceSmoke/Program.cs": "f338184de0a7d497bc3c2605128aab1ecfb0135cbb4305ee7be4d9ac764dfae2"
+  }
+}
