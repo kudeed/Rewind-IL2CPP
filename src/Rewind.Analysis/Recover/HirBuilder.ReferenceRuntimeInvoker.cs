@@ -70,8 +70,8 @@ public sealed partial class HirBuilder
     private SMethod? ReferenceInvokerField(Node load, int offset)
     {
         if (load is not { Op: Op.Load, Type: VT.I64, Dead: false, In.Length: 1, Aux: null }) return null;
-        AddressParts address = Decompose(load.In[0]);
-        return address.Index == null && address.Offset == offset && address.BaseSem is SMethod method ? method : null;
+        return ReferenceInvokerOffset(load.In[0], out Node basis, out long found) && found == offset
+            ? ReferenceInvokerMethod(basis) : null;
     }
 
     // Unknown calls capture four hypothetical stack arguments. These nodes are not native loads;
@@ -104,7 +104,7 @@ public sealed partial class HirBuilder
         if (call is not { Dead: false, Op: Op.Call, In.Length: > 0,
                 Aux: CallInfo { Indirect: true, NoReturn: false, Intrinsic: null } info } ||
             info.Slots.Count != call.In.Length || info.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
-            info.Slots[0].Kind != ArgSlotKind.Target || Eval(call.In[0]) is not SMethodCode code ||
+            info.Slots[0].Kind != ArgSlotKind.Target || ReferenceInvokerField(call.In[0], 0) is not { } code ||
             code.Method.IsStatic || code.Method.DeclaringType.IsValueType || code.Method.Parameters.Length != 0 ||
             code.Method.IsGenericDefinition || code.Inst is { MethodArguments.Length: > 0 } ||
             code.Inst != null && !ReferenceEquals(code.Inst.Method, code.Method) ||
@@ -115,7 +115,7 @@ public sealed partial class HirBuilder
             abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7) ||
             abi.Params.SingleOrDefault(p => p.Role == ParamRole.MethodInfo) is not { } descriptor ||
             info.Slots.Count(s => s == new ArgSlot(ArgSlotKind.IntReg, descriptor.Position)) != 1 ||
-            IntAt(call, descriptor.Position) is not { } record || Eval(record) is not SMethod method ||
+            IntAt(call, descriptor.Position) is not { } record || ReferenceInvokerMethod(record) is not { } method ||
             !SameRuntimeMethod(method, code.Method, code.Inst)) return false;
         return _m.Image.IsMapped(call.Addr, 4) && _m.Image.SectionAt(call.Addr) is { IsExecutable: true } &&
             A64Decoder.Decode(_m.Image.U32(call.Addr), call.Addr).Op == A64Op.Blr;
@@ -127,8 +127,9 @@ public sealed partial class HirBuilder
         if (snapshots == null) return null;
         foreach (Node other in _fn.Blocks.SelectMany(b => b.Nodes))
         {
-            if (ReferenceEquals(other, call) || !ManagedRegisterOnlyInvokerNeighbour(other)) continue;
-            if (ReferenceInvokerSnapshots(other, (CallInfo)other.Aux!) is { } unused)
+            if (ReferenceEquals(other, call) || other.Aux is not CallInfo { SpeculativeStackInputs.Count: > 0 } otherInfo ||
+                !ManagedRegisterOnlyInvokerNeighbour(other)) continue;
+            if (ReferenceInvokerSnapshots(other, otherInfo) is { } unused)
                 snapshots.UnionWith(unused);
         }
         return snapshots;
@@ -239,15 +240,16 @@ public sealed partial class HirBuilder
                 Enumerable.Range(0, 5).Any(index => info.Slots.Count(s => s == new ArgSlot(ArgSlotKind.IntReg, index)) != 1) ||
                 !_m.Image.IsMapped(call.Addr, 4) || _m.Image.SectionAt(call.Addr) is not { IsExecutable: true } ||
                 A64Decoder.Decode(_m.Image.U32(call.Addr), call.Addr).Op != A64Op.Blr ||
+                IntAt(call, 3) is not { Type: VT.I64, Op: Op.Const, Dead: false, In.Length: 0, Aux: null, Imm: 0 } ||
+                IntAt(call, 4) is not { } result || !ReferenceInvokerPrivateCell(result) ||
                 ReferenceInvokerField(call.In[0], 16) is not { } invoker ||
                 IntAt(call, 0) is not { } codeNode || ReferenceInvokerField(codeNode, 0) is not { } code ||
-                IntAt(call, 1) is not { } infoNode || Eval(infoNode) is not SMethod method ||
+                IntAt(call, 1) is not { } infoNode || ReferenceInvokerMethod(infoNode) is not { } method ||
                 !SameRuntimeMethod(invoker, code.Method, code.Inst) || !SameRuntimeMethod(invoker, method.Method, method.Inst) ||
                 !TryReferenceInvokerSignature(method, out TypeSig declaring, out TypeSig returned) ||
-                IntAt(call, 2) is not { } receiver || Peek(receiver) is not SVal { Type: { } receiverType } ||
+                IntAt(call, 2) is not { } receiver || ReferenceInvokerReceiverType(receiver) is not { } receiverType ||
                 !DefiniteInvokerReference(receiverType) || !IsAssignable(receiverType, declaring) ||
-                IntAt(call, 3) is not { } table || table.Type != VT.I64 || !table.IsConstValue(0) ||
-                IntAt(call, 4) is not { } result || Projections(call).Values.Any(IsUsed) ||
+                Projections(call).Values.Any(IsUsed) ||
                 ReferenceInvokerUnobservedSnapshots(call, info) is not { } snapshots ||
                 !ReferenceInvokerCellProof(call, result, returned, snapshots, out int cell)) continue;
             if (_frameTypes.Any(pair => pair.Key != cell && pair.Key < cell + 8 &&
@@ -261,6 +263,7 @@ public sealed partial class HirBuilder
             if (known.Key != returned.Key || FramePlace(cell, 8) is not PLocation { Location: HLocal destination } location ||
                 location.Type.Key != returned.Key) continue;
             _runtimeInvokers[call] = new RuntimeInvokerPlan(method, receiver, [], declaring, returned, destination, FullyShared: false);
+            _referenceInvokerLoads[call.In[0]] = method;
             foreach (Node snapshot in snapshots) _materialize.Remove(snapshot);
         }
     }

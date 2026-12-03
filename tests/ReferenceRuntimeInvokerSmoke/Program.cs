@@ -2,7 +2,7 @@ using Rewind.Analysis.Hir;
 
 int checks = 0;
 void Check(bool pass, string detail) { checks++; if (!pass) throw new Exception(detail); }
-string[] positives = ["plain", "open-reference", "zero-init", "phi-return", "proven-snapshot", "promoted-snapshot", "neighbor-snapshot"];
+string[] positives = ["plain", "open-reference", "zero-init", "phi-return", "proven-snapshot", "promoted-snapshot", "neighbor-snapshot", "static-context-receiver"];
 string[] negatives = ["wrong-native-call", "wrong-code-field", "wrong-invoker-field", "wrong-method", "wrong-instantiation",
     "foreign-return-owner", "noncanonical-return-parameter", "wrong-inst-method",
     "wrong-receiver", "nonempty-table", "bare-generic-return", "value-return", "positive-cell", "dynamic-cell",
@@ -25,7 +25,7 @@ foreach (string mode in positives.Concat(negatives))
         _ => null
     }).OfType<HCall>().ToArray();
     HCall recovered = calls.Single(c => ReferenceEquals(c.Method, fixture.Pop));
-    Check(recovered.This is HArg { Index: 0 } && !recovered.Virtual && recovered.Arguments.Length == 0 &&
+    Check((mode == "static-context-receiver" ? recovered.This is HLocal : recovered.This is HArg { Index: 0 }) && !recovered.Virtual && recovered.Arguments.Length == 0 &&
         recovered.Type?.Key == fixture.ReturnType.Key && recovered.DeclaringType?.Key == fixture.ReceiverType.Key,
         mode + ": method, receiver, declaring instantiation, direct call and reference return must all match");
     Check(calls.Where(c => c.Method.Name != "Neighbour").Select(c => c.Method.Name)
@@ -35,4 +35,17 @@ foreach (string mode in positives.Concat(negatives))
         mode + ": call writes the exact reference local instead of a raw integer");
     Check(fixture.Settled && fixture.BuildRounds <= 4, mode + ": precise reference frame type must settle");
 }
+foreach (string mode in new[] { "nonempty-table", "wrong-receiver", "rejected-absolute-chain" })
+    new InvokerFixture(mode).VerifyRejectedPrepassIsolation(Check);
+string? previousSwitch = Environment.GetEnvironmentVariable("REWIND_NO_REFERENCE_RUNTIME_INVOKERS");
+try
+{
+    Environment.SetEnvironmentVariable("REWIND_NO_REFERENCE_RUNTIME_INVOKERS", null);
+    HMethod enabled = new InvokerFixture("nonempty-table").Build();
+    Environment.SetEnvironmentVariable("REWIND_NO_REFERENCE_RUNTIME_INVOKERS", "1");
+    HMethod disabled = new InvokerFixture("nonempty-table").Build();
+    Check(HirPrinter.Print(enabled) == HirPrinter.Print(disabled) && enabled.Problems.SequenceEqual(disabled.Problems) &&
+        enabled.Notes.SequenceEqual(disabled.Notes), "unmatched ordinary MethodInfo+16 path is identical with planner on or off");
+}
+finally { Environment.SetEnvironmentVariable("REWIND_NO_REFERENCE_RUNTIME_INVOKERS", previousSwitch); }
 Console.WriteLine($"REFERENCE_RUNTIME_INVOKER_PASS checks={checks} positive={positives.Length} negative={negatives.Length}");

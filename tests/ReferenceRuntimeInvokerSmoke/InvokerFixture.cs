@@ -47,7 +47,7 @@ internal sealed class InvokerFixture
         TypeDef markers = Type(4, "Markers"), incompatible = Type(5, "Other"), valueType = Type(6, "Value", value: true);
         TypeSig t = model.Sigs.GenericParam(owner.GenericParameters[0]);
         own = [owner.GenericParameters[0]];
-        TypeSig reference = model.Sigs.GenericInst(list, [mode == "open-reference" ? t : model.Sigs.Primitive(Il2CppTypeEnum.String)]);
+        TypeSig reference = model.Sigs.GenericInst(list, [mode is "open-reference" or "static-context-receiver" ? t : model.Sigs.Primitive(Il2CppTypeEnum.String)]);
         ReturnType = mode == "bare-generic-return" ? t : mode == "value-return" ? model.Sigs.Primitive(Il2CppTypeEnum.I8) : reference;
         ReceiverType = model.Sigs.GenericInst(stack, [ReturnType]);
         TypeSig voidType = model.Sigs.Primitive(Il2CppTypeEnum.Void), intType = model.Sigs.Primitive(Il2CppTypeEnum.I4);
@@ -80,6 +80,19 @@ internal sealed class InvokerFixture
         MethodSlot(0x3008, mode == "wrong-method" ? wrong : Pop,
             mode == "wrong-instantiation" ? model.Sigs.Primitive(Il2CppTypeEnum.Object) : ReturnType);
         MethodSlot(0x3010, neighbour, ReturnType);
+        if (mode == "static-context-receiver")
+        {
+            var pool = new FieldDef { Index = 0, Name = "Pool", DeclaringType = owner, Type = ReceiverType,
+                Attrs = FieldDef.Static | 6, Offset = 0 };
+            owner.Fields = [pool]; model.Fields = [pool];
+            usages[0x3020] = new MetadataUsage(UsageKind.TypeInfo, owner.Index) { Type = model.Sigs.GenericInst(owner, [t]) };
+            var ranges = new Dictionary<(string, uint), RgctxItem[]>
+            {
+                [(owner.Assembly.ImageName, owner.Token)] = [new RgctxItem(RgctxKind.Method, null,
+                    new MethodInst { Method = Pop, ClassArguments = [ReturnType] })]
+            };
+            typeof(Il2CppModel).GetField("_rgctx", Private)!.SetValue(model, ranges);
+        }
         analysis = new ProgramAnalysis(model, new RuntimeHelpers());
         var entry = new Block { Id = 0, Start = 0x1000, End = phi ? 0x1040UL : 0x1140UL };
         var main = phi ? new Block { Id = 1, Start = 0x1040, End = 0x1140 } : entry;
@@ -105,6 +118,8 @@ internal sealed class InvokerFixture
             call.Aux = new CallInfo { Target = method.Address, Slots = [new(ArgSlotKind.IntReg, 0)] };
         }
         void Edge(Block from, Block to) { from.Succs.Add(to); to.Preds.Add(from); }
+        if (mode == "static-context-receiver")
+            receiver = ReadField(main, ReadField(main, Slot(0x3020), analysis.Klass.StaticFields, 0x10C0), 0, 0x10C4);
         long cell = mode == "positive-cell" ? 8 : -40;
         Node result = mode == "dynamic-cell" ? Put(main, Op.Add, VT.I64, 0x10D0, sp, condition) : Address(main, cell, 0x10D0);
         if (mode is "zero-init" or "nonzero-initialize") Put(main, Op.Store, VT.None, 0x10D4, result, Constant(mode == "zero-init" ? 0 : 7));
@@ -117,8 +132,16 @@ internal sealed class InvokerFixture
         }
         Direct(main, before, 0x10E0);
         Node record = Slot(0x3000), infoRecord = Slot(mode is "wrong-method" or "wrong-instantiation" ? 0x3008 : 0x3000);
-        Node code = ReadField(main, record, mode == "wrong-code-field" ? 8 : 0, 0x10E8);
-        Node invoker = ReadField(main, infoRecord, mode == "wrong-invoker-field" ? 24 : 16, 0x10F0);
+        if (mode == "static-context-receiver")
+        {
+            Node ownClass = ReadField(main, Param(3), 32, 0x10E4);
+            Node context = ReadField(main, ownClass, analysis.Klass.RgctxData, 0x10E8);
+            record = infoRecord = ReadField(main, context, 0, 0x10EC);
+        }
+        Node code = ReadField(main, record, mode == "wrong-code-field" ? 8 : 0, mode == "static-context-receiver" ? 0x10F0UL : 0x10E8UL);
+        Node invokerBase = mode == "rejected-absolute-chain" ? ReadField(main, Constant(0xDEAD0010), 0, 0x10EC) : infoRecord;
+        Node invoker = ReadField(main, invokerBase, mode == "wrong-invoker-field" ? 24 : 16,
+            mode == "static-context-receiver" ? 0x10F4UL : 0x10F0UL);
         var inputs = new List<Node> { invoker, code, infoRecord, receiver, Constant(mode == "nonempty-table" ? 1 : 0), result };
         var slots = new List<ArgSlot> { new(ArgSlotKind.Target, 0) };
         slots.AddRange(Enumerable.Range(0, 5).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)));
@@ -184,6 +207,37 @@ internal sealed class InvokerFixture
         else Put(readBlock, Op.Return, VT.None, 0x1130, read);
     }
 
+    internal void VerifyRejectedPrepassIsolation(Action<bool, string> check)
+    {
+        var ownField = typeof(HirBuilder).GetField("OwnParameters", BindingFlags.Static | BindingFlags.NonPublic)!;
+        object? previous = ownField.GetValue(null);
+        var oldReferences = analysis.Layouts.ReferenceParameters;
+        ownField.SetValue(null, own); analysis.Layouts.ReferenceParameters = own;
+        try
+        {
+            var lifted = new LiftedMethod { Method = caller, Function = function, Normalization = new NormalizeResult(),
+                Abi = analysis.Abi.For(caller, [], []) };
+            var builder = new HirBuilder(analysis, lifted);
+            typeof(HirBuilder).GetMethod("BindParameters", Private)!.Invoke(builder, null);
+            typeof(HirBuilder).GetField("_cfg", Private)!.SetValue(builder, new Cfg(function));
+            var positions = (Dictionary<Node, int>)typeof(HirBuilder).GetField("_position", Private)!.GetValue(builder)!;
+            foreach (Block block in function.Blocks)
+                for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
+            var meanings = (System.Collections.IDictionary)typeof(HirBuilder).GetField("_sem", Private)!.GetValue(builder)!;
+            var before = meanings.Cast<System.Collections.DictionaryEntry>().ToDictionary(p => p.Key, p => p.Value);
+            var body = (HMethod)typeof(HirBuilder).GetField("_h", Private)!.GetValue(builder)!;
+            int locals = body.Locals.Count, problems = body.Problems.Count, notes = body.Notes.Count;
+            typeof(HirBuilder).GetMethod("PlanReferenceRuntimeInvokers", Private)!.Invoke(builder, null);
+            check(meanings.Count == before.Count && before.All(p => meanings.Contains(p.Key) && ReferenceEquals(meanings[p.Key], p.Value)),
+                mode + ": rejected prepass cannot evaluate or replace a future semantic value");
+            check(body.Locals.Count == locals && body.Problems.Count == problems && body.Notes.Count == notes && !builder.FrameTypesRefined,
+                mode + ": rejected prepass cannot create HIR, diagnostics or a frame-type request");
+            var approved = (System.Collections.IDictionary)typeof(HirBuilder).GetField("_referenceInvokerLoads", Private)!.GetValue(builder)!;
+            check(approved.Count == 0, mode + ": rejected prepass cannot authorize any MethodInfo+16 load");
+        }
+        finally { ownField.SetValue(null, previous); analysis.Layouts.ReferenceParameters = oldReferences; }
+    }
+
     internal HMethod Build()
     {
         var field = typeof(HirBuilder).GetField("OwnParameters", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -192,8 +246,9 @@ internal sealed class InvokerFixture
         field.SetValue(null, own); analysis.Layouts.ReferenceParameters = own;
         try
         {
+            TypeSig[] classes = mode == "static-context-receiver" ? [model.Sigs.GenericParam(caller.DeclaringType.GenericParameters[0])] : [];
             var lifted = new LiftedMethod { Method = caller, Function = function, Normalization = new NormalizeResult(),
-                Abi = analysis.Abi.For(caller, [], []) };
+                ClassArguments = classes, Abi = analysis.Abi.For(caller, classes, []) };
             IReadOnlyDictionary<int, TypeSig>? frames = mode == "conflicting-frame-type"
                 ? new Dictionary<int, TypeSig> { [-40] = model.Sigs.Primitive(Il2CppTypeEnum.I8) } : null;
             var builder = new HirBuilder(analysis, lifted, knownFrameTypes: frames);

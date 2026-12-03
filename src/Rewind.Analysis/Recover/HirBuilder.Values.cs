@@ -96,7 +96,9 @@ public sealed partial class HirBuilder
                 return new SInterfaceEntry(n.In[0], iface, (int)n.In[2].UImm);
             }
             case Op.Proj: return SJunk.Instance; // set when the call is processed
-            case Op.Load: return LoadSem(n);
+            case Op.Load:
+                return _referenceInvokerLoads.TryGetValue(n, out SMethod? referenceInvoker)
+                    ? new SMethodInvoker(referenceInvoker) : LoadSem(n);
             case Op.Add: return AddSem(n);
             case Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.DivS or Op.DivU or Op.RemS or Op.RemU
                 or Op.Shl or Op.ShrU or Op.ShrS:
@@ -1832,8 +1834,7 @@ public sealed partial class HirBuilder
                 int klassAt = (twoPointers ? 4 : 3) * _ptr;
                 TypeSig[] classArguments = method.Inst?.ClassArguments ?? [];
                 if (size == _ptr && (a.Offset == 0 || (twoPointers && a.Offset == _ptr))) return new PMethodCode(method);
-                if (size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr &&
-                    (_abi.UsesFullySharedRuntime || TryReferenceInvokerSignature(method, out _, out _)))
+                if (_abi.UsesFullySharedRuntime && size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr)
                     return new PMethodInvoker(method);
                 if (a.Offset == klassAt)
                     return new PKlassOf(classArguments.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classArguments) : method.Method.DeclaringType.Sig);
