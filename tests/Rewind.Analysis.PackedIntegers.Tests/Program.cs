@@ -184,6 +184,7 @@ internal static partial class Program
             var emitted = emitter[type];
             emitted.BaseType = emitted.Module.ImportReference(type.IsEnum ? typeof(Enum) : type.IsValueType ? typeof(ValueType) : typeof(object));
         }
+        using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
         string? issue = new BodyEmitter(emitter, f.Model).Emit(f.Method, hir);
         Check(issue == null, "BodyEmitter accepts integer aggregate operations: " + issue);
         extra?.Invoke(emitter);

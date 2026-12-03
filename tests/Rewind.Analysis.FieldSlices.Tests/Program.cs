@@ -120,6 +120,7 @@ internal static class Program
                 var e = emitter[t];
                 if (t.BaseType == null) e.BaseType = e.Module.ImportReference(t.IsEnum ? typeof(Enum) : t.IsValueType ? typeof(ValueType) : typeof(object));
             }
+            using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             string? issue = new BodyEmitter(emitter, Model).Emit(Method, hir);
             Check(issue == null, "BodyEmitter accepts recovered field read: " + issue);
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);

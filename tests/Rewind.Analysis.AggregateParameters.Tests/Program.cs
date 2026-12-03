@@ -115,6 +115,7 @@ internal static class Program
             foreach (TypeDef type in Model.Types) Stage("DefineMembers", type);
             foreach (TypeDef type in Model.Types) Stage("DefineOverrides", type);
             Stage("DefineAttributes");
+        using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             string? issue = new BodyEmitter(emitter, Model).Emit(Run, hir);
             Check(issue == null, "Emitted CLR accepts the actual recovered parameter fields: " + issue);
             foreach (var instruction in emitter[Run].Body.Instructions) Console.WriteLine(instruction);

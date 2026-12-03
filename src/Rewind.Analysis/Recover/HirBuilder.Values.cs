@@ -2527,6 +2527,10 @@ public sealed partial class HirBuilder
                 return elementSize;
             case SObjKlass arrayClass when RuntimeArrayElementSize(n, a, arrayClass) is { } observedElementSize:
                 return observedElementSize;
+            case SObjKlass arrayClass when ExactArrayElementClass(n, a, arrayClass) is { } exactElement:
+                return exactElement;
+            case SObjKlass arrayClass when RuntimeArrayElementClass(n, a, arrayClass) is { } runtimeElement:
+                return runtimeElement;
             case SKlass k when RuntimeFieldTableLoad(n, a, k.Type) is { } field:
                 return field;
             case SKlass k when a.Index == null && a.Offset == _p.Klass.TypeHierarchyDepth:
@@ -2779,6 +2783,7 @@ public sealed partial class HirBuilder
         if (CrossingBitFragments(n) is { } fragments) return fragments;
         if (CrossingFrameWordRead(n) is { } crossingWord) return crossingWord;
         Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolveMemoryPlace(n.In[0], n.Type.Bytes(), n));
+        if (PartialScalarFieldRead(n, place) is { } partialField) return partialField;
         if (place is PUnknown && SelectedNumericWordLoad(n) is { } selectedWord) return selectedWord;
         switch (place)
         {

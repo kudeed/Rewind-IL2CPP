@@ -4,7 +4,12 @@
   "tests/Rewind.Analysis.Arm64VectorDelta.Tests/Rewind.Analysis.Arm64VectorDelta.Tests.csproj": [],
   "tests/Rewind.Analysis.BoundedIndexPhis.Tests/Rewind.Analysis.BoundedIndexPhis.Tests.csproj": [],
   "tests/Rewind.Analysis.ClassMerges.Tests/Rewind.Analysis.ClassMerges.Tests.csproj": [],
-  "tests/Rewind.Analysis.DynamicBoxEffects.Tests/Rewind.Analysis.DynamicBoxEffects.Tests.csproj": [],
+  "tests/Rewind.Analysis.DynamicBoxEffects.Tests/Rewind.Analysis.DynamicBoxEffects.Tests.csproj": [
+    "--group",
+    "dynamic-box-frame-effects",
+    "--report",
+    "{temp}/report.json"
+  ],
   "tests/Rewind.Analysis.ExactArrayElementTypes.Tests/Rewind.Analysis.ExactArrayElementTypes.Tests.csproj": [],
   "tests/Rewind.Analysis.FieldSlices.Tests/Rewind.Analysis.FieldSlices.Tests.csproj": [],
   "tests/Rewind.Analysis.FrameReceivers.Tests/Rewind.Analysis.FrameReceivers.Tests.csproj": [],
@@ -13,7 +18,10 @@
   "tests/Rewind.Analysis.OutlinedCleanup.Tests/Rewind.Analysis.OutlinedCleanup.Tests.csproj": [],
   "tests/Rewind.Analysis.PackedIntegers.Tests/Rewind.Analysis.PackedIntegers.Tests.csproj": [],
   "tests/Rewind.Analysis.PhiAvailability.Tests/Rewind.Analysis.PhiAvailability.Tests.csproj": [],
-  "tests/Rewind.Analysis.PointerParts.Tests/Rewind.Analysis.PointerParts.Tests.csproj": [],
+  "tests/Rewind.Analysis.PointerParts.Tests/Rewind.Analysis.PointerParts.Tests.csproj": [
+    "--group",
+    "pointer-scalar-fields,pointer-word-ranges,pointer-address-width,pointer-single-access,pointer-layout-reject,pointer-base-delta"
+  ],
   "tests/Rewind.Analysis.PointerWrappers.Tests/Rewind.Analysis.PointerWrappers.Tests.csproj": [],
   "tests/Rewind.Analysis.PrivateFrameProofs.Tests/Rewind.Analysis.PrivateFrameProofs.Tests.csproj": [],
   "tests/Rewind.Analysis.RuntimeArrayTypeTests.Tests/Rewind.Analysis.RuntimeArrayTypeTests.Tests.csproj": [],

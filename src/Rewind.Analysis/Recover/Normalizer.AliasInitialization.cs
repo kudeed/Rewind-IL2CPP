@@ -120,7 +120,10 @@ public sealed partial class Normalizer
         }
         foreach (Block block in fn.Blocks) block.Nodes.RemoveAll(n => n.Dead);
         DeadCode.Run(fn);
-        Cleanup(fn);
+        // Alias proof must not assume class initialization as general cleanup does.
+        FoldKnownBranches();
+        RemoveUnreachable();
+        DeadCode.Run(fn);
         return result;
     }
 

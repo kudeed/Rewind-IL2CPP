@@ -130,6 +130,7 @@ internal static class Program
         Check(recovered.Problems.Count == 0, $"{arch}/{bits}/{reverse}/{signed}/{byRef} full recovery: " + string.Join("; ", recovered.Problems));
         var emitter = new AssemblyEmitter(model); emitter.Build();
         emitter[owner].BaseType = emitter[owner].Module.ImportReference(typeof(object));
+        using var coreLibrary = EmissionCoreLibrary.Attach(model, emitter);
         string? issue = new BodyEmitter(emitter, model).Emit(method, recovered);
         Check(issue == null, "Real BodyEmitter accepts recovered bit operations: " + issue);
         Mono.Cecil.MethodDefinition emitted = emitter[method];

@@ -53,4 +53,25 @@ public sealed partial class Normalizer
         }
         return found;
     }
+    internal static long? InductionTableBound(Function fn, Block use, Node index)
+    {
+        if (fn.TryRegions.Count != 0 || index is not { Op: Op.Phi, Type: VT.I64, In.Length: 2, Block: {} head } ||
+            !head.Phis.Contains(index) || head.Preds.Count != 2) return null;
+        var cfg = new Cfg(fn);
+        if (!cfg.Dominates(head, use)) return null;
+        for (int back = 0; back < 2; back++)
+        {
+            Block tail = head.Preds[back]; Node next = index.In[back];
+            if (!index.In[1-back].IsConstValue(0) || tail == head || !cfg.Dominates(head, tail) ||
+                next is not { Op: Op.Add, Type: VT.I64, In.Length: 2 } || next.Block != tail ||
+                !(next.In[0] == index && next.In[1].IsConstValue(1) || next.In[1] == index && next.In[0].IsConstValue(1)) ||
+                tail.Succs.Count != 2 || tail.Succs[0] != head || tail.Succs[1] == head ||
+                tail.Terminator is not { Op: Op.Branch, In.Length: 1 } branch ||
+                branch.In[0] is not { Op: Op.CmpNe, In.Length: 2 } cmp) continue;
+            Node? end = cmp.In[0] == next && cmp.In[1].IsConst ? cmp.In[1] : cmp.In[1] == next && cmp.In[0].IsConst ? cmp.In[0] : null;
+            if (end is { Type: VT.I64 } && end.Imm is > 0 and <= MaxTableEntries) return end.Imm - 1;
+        }
+        return null;
+    }
+
 }

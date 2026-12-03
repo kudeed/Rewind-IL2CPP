@@ -30,7 +30,7 @@ public sealed partial class Normalizer
                 if (!TableRead(load.In[0], size, out ulong table, out Node index)) continue;
                 // The value compared with the bound: the index itself or what was widened into it.
                 Node compared = index.Op is Op.ZExt or Op.SExt ? index.In[0] : index;
-                long? limit = Bound(b, index, compared);
+                long? limit = Bound(b, index, compared) ?? InductionTableBound(_fn, b, compared);
                 if (completeBounds && (limit == null || limit >= MaxTableEntries))
                     limit = DominatingTableBound(b, index, compared, cfg ??= new Cfg(_fn));
                 if (limit is not long last || last < 0 || last >= MaxTableEntries ||

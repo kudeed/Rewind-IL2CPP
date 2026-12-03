@@ -78,7 +78,7 @@ internal static class Program
     {
         object definitions = Definitions.GetMethod("Of", All)!.Invoke(null, [fixture.Method])!;
         // Fixtures have no constructors. A null pipeline proves the copy path needs no native body lookup.
-        return (bool)Folding.GetMethod("TryRun", All)!.Invoke(null, [fixture.Method, fixture.Block, at, definitions, null])!;
+        return (bool)Folding.GetMethod("TryRun", All)!.Invoke(null, [fixture.Method, fixture.Block, at, definitions, null, null])!;
     }
 
     private static List<HExpr> ReadFields(Fixture fixture)

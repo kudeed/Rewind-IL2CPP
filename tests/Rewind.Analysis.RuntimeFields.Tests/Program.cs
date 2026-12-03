@@ -37,6 +37,8 @@ internal static class Program
     private sealed class Image : NativeImage
     {
         public override ImageFormat Format => ImageFormat.Elf;
+        public void Instruction(ulong address, uint word) =>
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan((int)(address - MemoryBase), 4), word);
         public Image()
         {
             Arch = CpuArch.Arm64; PointerSize = 8; MemoryBase = 0x1000; Memory = new byte[0x1000];
@@ -145,7 +147,10 @@ internal static class Program
         }
         public Node Add(Op op, VT type, params Node[] inputs)
         {
-            Node node = Function.NewNode(op, type, Block, inputs); Block.Nodes.Add(node); return node;
+            Node node = Function.NewNode(op, type, Block, inputs);
+            node.Addr = Function.Address + (ulong)Block.Nodes.Count * 4;
+            if (op == Op.Load && type == VT.I64) Fixture.Image.Instruction(node.Addr, 0xF9400000);
+            Block.Nodes.Add(node); return node;
         }
         public void Seed(Node node, object meaning) => Semantics[node] = meaning;
         public object? Evaluate(Node node) => Invoke(Builder, "Eval", node);
@@ -185,6 +190,7 @@ internal static class Program
             f.Owner.Methods = [f.Read]; f.Model.Methods = [f.Read];
             var emitter = new AssemblyEmitter(f.Model); emitter.Build();
             emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(typeof(object));
+            using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, read.Hir) == null, "Getter emits");
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             var assembly = System.Reflection.Assembly.Load(stream.ToArray());
@@ -218,7 +224,9 @@ internal static class Program
             Check(write.Output.Statements.Count(s => s is HAssign) == 1, "The complete buffer writes the field once");
             var emitter = new AssemblyEmitter(f.Model); emitter.Build();
             emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(typeof(object));
+            using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, read.Hir) == null, "Buffer fixture getter emits");
+            using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Write, write.Hir) == null, "Buffer fixture setter emits");
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Box", true)!;
@@ -356,6 +364,7 @@ internal static class Program
             f.Owner.Methods = [f.Read]; f.Model.Methods = [f.Read];
             var emitter = new AssemblyEmitter(f.Model); emitter.Build();
             emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(valueOwner ? typeof(ValueType) : typeof(object));
+            using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, s.Hir) == null, "A proved class/struct receiver emits");
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Box", true)!;

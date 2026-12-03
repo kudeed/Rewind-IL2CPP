@@ -44,7 +44,7 @@ void Case(int index, string variant, bool expected)
     if (variant != "no-analysis")
         Check(Arm64ReceiverProof.IsUnused(model.Image, range.Start, range.End,
             arglessThrow: target => Arm64ReceiverProof.IsArgumentlessThrow(helpers, target),
-            nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(analysis.Abi.For(method, [], []))) == expected,
+            allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(analysis.Abi.For(method, [], []))) == expected,
             "Original complete native proof disagrees with exact helper contract: " + index + "/" + variant);
     // A deliberately synthetic body exercises emitter plumbing only. It is never
     // exported as recovered game logic or used as a native body certificate.

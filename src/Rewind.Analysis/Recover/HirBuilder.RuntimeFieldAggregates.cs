@@ -67,10 +67,16 @@ public sealed partial class HirBuilder
             _materialize.Contains(low) || _materialize.Contains(high) ||
             _lookedAt.ContainsKey(low) || _lookedAt.ContainsKey(high) ||
             _capturedValues.ContainsKey(low) || _capturedValues.ContainsKey(high) ||
-            !_sem.TryGetValue(low, out Sem? lowMeaning) || lowMeaning is not SParts { Size: 8 } lower ||
-            !_sem.TryGetValue(high, out Sem? highMeaning) || highMeaning is not SParts { Size: 8 } upper ||
+            !_sem.TryGetValue(low, out Sem? lowMeaning) || Word(lowMeaning) is not { } lower ||
+            !_sem.TryGetValue(high, out Sem? highMeaning) || Word(highMeaning) is not { } upper ||
             lower.Parts.Count == 0 || upper.Parts.Count == 0)
             return false;
+        static SParts? Word(Sem meaning) => meaning switch
+        {
+            SParts { Size: 8 } parts => parts,
+            SVal { Expr: HField { Type: PointerSig } field } => new SParts([new Part(0, 8, field)], 8),
+            _ => null
+        };
         HExpr root = lower.Parts[0].Value;
         int depth = 0;
         while (root is HField { Object: { } owner })

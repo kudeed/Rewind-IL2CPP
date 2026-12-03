@@ -196,6 +196,7 @@ internal static partial class Program
         foreach (TypeDef type in f.Model.Types) Stage("DefineMembers", type);
         foreach (TypeDef type in f.Model.Types) Stage("DefineOverrides", type);
         Stage("DefineAttributes");
+        using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
         string? issue = new BodyEmitter(emitter, f.Model).Emit(f.Run, hir);
         Check(issue == null, "BodyEmitter accepts the recovered pointer expressions: " + issue);
         foreach (var instruction in emitter[f.Run].Body.Instructions) Console.WriteLine(instruction);

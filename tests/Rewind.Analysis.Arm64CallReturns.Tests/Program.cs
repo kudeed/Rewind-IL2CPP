@@ -237,6 +237,7 @@ internal static class Program
         var module = emitter[owner].Module;
         emitter[owner].BaseType = module.ImportReference(typeof(object));
         emitter[aggregate].BaseType = module.ImportReference(typeof(ValueType));
+        using var coreLibrary = EmissionCoreLibrary.Attach(model, emitter);
         string? issue = new BodyEmitter(emitter, model).Emit(caller, recovered);
         Check(issue == null, "Actual BodyEmitter accepts the recovered late-bound HFA caller: " + issue);
         Check(emitter[caller].Body.Instructions.Count(i => i.OpCode.Code is Code.Call or Code.Callvirt) == 1,

@@ -17,4 +17,5 @@
 
 
   </ItemGroup>
+  <ItemGroup><Compile Include="../Fixtures/EmissionCoreLibrary.cs" Link="EmissionCoreLibrary.cs" /></ItemGroup>
 </Project>

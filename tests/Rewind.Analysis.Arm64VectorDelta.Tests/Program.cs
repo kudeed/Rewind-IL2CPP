@@ -73,8 +73,9 @@ internal static partial class Program
         {
             string[] c = row.Split('\t'); uint word = Convert.ToUInt32(c[0][2..], 16);
             A64Instruction i = A64Decoder.Decode(word, 0x1000);
-            Check(i.Op == A64Op.VecOp && (VecKind)i.Imm == Enum.Parse<VecKind>(c[1]), c[0] + " family agrees with independent Capstone disassembly");
-            Check(i.ElemSize == int.Parse(c[2]) && i.Amount == int.Parse(c[3]), c[0] + " arrangement/shift amount");
+            bool floor = c[1] == "FRintM";
+            Check(i.Op == A64Op.VecOp && (VecKind)i.Imm == (floor ? VecKind.FRint : Enum.Parse<VecKind>(c[1])), c[0] + " family agrees with independent Capstone disassembly");
+            Check(i.ElemSize == int.Parse(c[2]) && i.Amount == (floor ? (int)A64Rounding.MinusInfinity : int.Parse(c[3])), c[0] + " arrangement/shift amount");
             Check(i.Rd == int.Parse(c[4]) && i.Rn == int.Parse(c[5]) && (int.Parse(c[6]) < 0 || i.Rm == int.Parse(c[6])), c[0] + " actual source/destination registers");
             var f = new Fixture(); f.Execute(word);
             Check(f.Function.Problems.Count == 0 && f.Lifter.UnsupportedCounts.Count == 0, c[0] + " actual word reaches supported lifter");

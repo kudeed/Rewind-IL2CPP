@@ -197,7 +197,7 @@ internal static class Program
         {
             var casts = (Dictionary<Node, List<TypeSig>>)typeof(HirBuilder).GetField("_castTypes", All)!.GetValue(Builder)!;
             casts[Object] = [type ?? Child.Sig];
-            Invoke(Builder, "AddCastPlace", Object, at, check, null);
+            Invoke(Builder, "AddCastPlace", Object, at, check, null, type ?? Child.Sig);
         }
     }
 

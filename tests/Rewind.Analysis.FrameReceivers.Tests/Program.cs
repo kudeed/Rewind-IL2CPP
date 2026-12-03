@@ -185,6 +185,7 @@ internal static class Program
             var emitter = new AssemblyEmitter(f.Model); emitter.Build();
             foreach (TypeDef type in f.Model.Types)
                 emitter[type].BaseType = emitter[type].Module.ImportReference(type.IsValueType ? typeof(ValueType) : typeof(object));
+        using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             string? issue = new BodyEmitter(emitter, f.Model).Emit(f.Run, hir);
             Check(issue == null, "BodyEmitter accepts the recovered receiver types: " + issue);
             Check(emitter[f.Run].Body.Instructions.Count(i => (i.OpCode.Code is Code.Call or Code.Newobj) &&

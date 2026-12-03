@@ -431,6 +431,7 @@ internal static class Program
         probe.Parameters.Add(new Cecil.ParameterDefinition("which", Cecil.ParameterAttributes.None, module.TypeSystem.Int32));
         probe.Parameters.Add(new Cecil.ParameterDefinition("receiver", Cecil.ParameterAttributes.None, module.TypeSystem.Object));
         host.Methods.Add(probe); methods[caller] = probe;
+        using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
         string? issue = new BodyEmitter(emitter, f.Model).Emit(caller, f.Hir);
         Check(issue == null, "production BodyEmitter accepts merged result HIR with finally: " + issue);
         Check(probe.Body.ExceptionHandlers.Count == 1 &&
