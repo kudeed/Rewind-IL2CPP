@@ -94,7 +94,7 @@ internal sealed partial class UnusedMethodInfoInput
             for (int i = 0; i < code.Length; i++)
             {
                 ulong pc = at + (ulong)i * 4; code[i] = A64Decoder.Decode(_image.U32(pc), pc);
-                if (code[i].IsInvalid || code[i].Op == A64Op.Unknown) return [];
+                if (code[i].IsInvalid || code[i].Op is A64Op.Unknown or A64Op.Vector) return [];
             }
             ulong nextStart = _program.Context.NextFunctionStart(at);
             Func<bool> currentCode = () => bytes() && !_program.Context.IsManaged(at) &&

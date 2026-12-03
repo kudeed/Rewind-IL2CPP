@@ -11,9 +11,15 @@ using Rewind.Runtime;
 
 internal static class UnaryRuntimeMethodInfoCases
 {
+    private const uint UnclassifiedVector = 0xFFFFFFFF, UnknownInstruction = 0x1AC04000, InvalidInstruction = 0x02000000;
+
     internal static void Run()
     {
         int first = Program.Checks, positive = 0, negative = 0, runtime = 0;
+        Program.Check(A64Decoder.Decode(UnclassifiedVector, 0x2200).Op == A64Op.Vector &&
+            A64Decoder.Decode(UnknownInstruction, 0x2200).Op == A64Op.Unknown &&
+            A64Decoder.Decode(InvalidInstruction, 0x2200).IsInvalid,
+            "rejection fixtures distinguish generic vector, unknown scalar and invalid decode categories");
         foreach (var (pair, alias, cpp) in new[] { (false,false,false), (false,true,true), (true,false,true), (true,true,true) })
         {
             var c = new Case(pair, alias, cpp); Fixture f = c.F;
@@ -105,7 +111,9 @@ internal static class UnaryRuntimeMethodInfoCases
             UnaryRuntimeElfFixture.B(UnaryRuntimeElfFixture.Alias, UnaryRuntimeElfFixture.Implementation + 4)));
         yield return ("direct implementation is outside B-only alias contract", c => c.Native.Word(UnaryRuntimeElfFixture.Consumer + 16,
             UnaryRuntimeElfFixture.Bl(UnaryRuntimeElfFixture.Consumer + 16, UnaryRuntimeElfFixture.Implementation)));
-        yield return ("unknown word in complete API body", c => c.Native.Word(UnaryRuntimeElfFixture.Implementation, 0xFFFFFFFF));
+        yield return ("unclassified vector word in complete API body", c => c.Native.Word(UnaryRuntimeElfFixture.Implementation, UnclassifiedVector));
+        yield return ("unknown scalar word in complete API body", c => c.Native.Word(UnaryRuntimeElfFixture.Implementation, UnknownInstruction));
+        yield return ("invalid word in complete API body", c => c.Native.Word(UnaryRuntimeElfFixture.Implementation, InvalidInstruction));
         yield return ("writable API code alias", c => c.Native.Image.Sections.Add(new ImageSection("writable-code",
             UnaryRuntimeElfFixture.Implementation, 8, SectionFlags.Read | SectionFlags.Write)));
         yield return ("writable symbol-table alias", c => c.Native.Image.Sections.Add(new ImageSection("writable-symbol",
