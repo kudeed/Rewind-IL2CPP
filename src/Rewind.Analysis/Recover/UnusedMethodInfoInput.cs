@@ -35,23 +35,38 @@ internal sealed partial class UnusedMethodInfoInput
 
     internal static UnusedMethodInfoInput? Capture(ProgramAnalysis program, Function function,
         HMethod body, Node call, MethodDef method, MethodAbi abi, HStmt statement, HCall invocation,
-        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch)
+        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch, Action<string>? diagnostic = null)
     {
+        bool Gate(bool accepted, string reason)
+        {
+            if (!accepted) diagnostic?.Invoke(reason);
+            return accepted;
+        }
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
             program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.PointerSize != 8 ||
             call is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0, Block: { } block } ||
             call.Aux is not CallInfo { Target: > 0, Indirect: false, Intrinsic: null, NoReturn: false,
                 SpeculativeStackInputs: null } info || !function.Blocks.Contains(block) ||
-            !block.Nodes.Contains(call) || !stillSelected() || !ExactSignature(program.Model, method, abi) ||
-            !ExactInputs(call, abi, out int input) || !PureCapturedPhi(function, call.In[input]) ||
-            !ReturnLanes(function, call, abi)) return null;
+            !block.Nodes.Contains(call))
+        {
+            diagnostic?.Invoke("mir-shape-rejected");
+            return null;
+        }
+        if (!Gate(stillSelected(), "selection-rejected") ||
+            !Gate(ExactSignature(program.Model, method, abi), "signature-rejected") ||
+            !Gate(ExactInputs(call, abi, out int input), "input-slots-rejected") ||
+            !Gate(PureCapturedPhi(function, call.In[input]), "captured-phi-rejected") ||
+            !Gate(ReturnLanes(function, call, abi), "return-lanes-rejected")) return null;
 
         var checks = new List<Func<bool>>();
-        if (!CaptureMetadata(program.Model, method, abi, checks) ||
-            !CaptureInvocation(program.Model, body, call, method, statement, invocation, checks)) return null;
+        if (!Gate(CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
+            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks),
+                "emitted-invocation-rejected")) return null;
         ulong address = call.Addr, target = info.Target;
-        if (target != method.Address || program.Helpers.At(target) != null || !UniqueDefinition(program.Model, target, method) ||
-            !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false)) return null;
+        if (!Gate(target == method.Address && program.Helpers.At(target) == null &&
+                UniqueDefinition(program.Model, target, method), "unique-direct-target-rejected") ||
+            !Gate(Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false),
+                "exact-native-bl-rejected")) return null;
         byte register = checked((byte)abi.Params.Single(p => p.Role == ParamRole.MethodInfo).Position);
         uint returned = abi.Return == ReturnKind.Integer ? 1u : 0u;
         var throws = new Dictionary<ulong, (HelperInfo Info, Func<bool> Code)>();
@@ -64,7 +79,7 @@ internal sealed partial class UnusedMethodInfoInput
             return true;
         }
         if (CaptureNativeArgumentCode(program, target, register, returned, KnownThrow,
-                at => throws.ContainsKey(at)) is not { } native) return null;
+                at => throws.ContainsKey(at), diagnostic) is not { } native) return null;
         uint instruction = program.Model.Image.U32(address);
         Node[] inputArray = call.In;
         List<ArgSlot> slotList = info.Slots;
@@ -87,7 +102,7 @@ internal sealed partial class UnusedMethodInfoInput
             // actual overwrite path; known throws retain their independent contracts.
             return true;
         }
-        return Bound() ? new(function, call, info, input, Bound, epoch) : null;
+        return Gate(Bound(), "bound-recheck-rejected") ? new(function, call, info, input, Bound, epoch) : null;
     }
 
     internal static int Trim(Function function, IEnumerable<UnusedMethodInfoInput> candidates)

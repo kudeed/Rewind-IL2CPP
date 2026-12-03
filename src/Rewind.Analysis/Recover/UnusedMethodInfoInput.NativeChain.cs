@@ -8,10 +8,12 @@ namespace Rewind.Analysis.Recover;
 internal sealed partial class UnusedMethodInfoInput
 {
     private static Func<bool>? CaptureNativeArgumentCode(ProgramAnalysis program, ulong start,
-        byte register, uint returnMask, Func<ulong, bool> captureThrow, Func<ulong, bool> frozenThrow)
+        byte register, uint returnMask, Func<ulong, bool> captureThrow, Func<ulong, bool> frozenThrow,
+        Action<string>? diagnostic = null)
     {
+        Func<bool>? Refuse(string reason) { diagnostic?.Invoke(reason); return null; }
         if (CaptureCode(program, start) is not { } rootCode || program.RangeOf(start) is not { } root)
-            return null;
+            return Refuse("native-root-code-or-range-rejected");
         // Preserve the old single-function contract, including its existing
         // accepted shapes. Only a failed entry proof tries the explicit call chain.
         if (Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
@@ -27,26 +29,36 @@ internal sealed partial class UnusedMethodInfoInput
             { IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false,
                 Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange };
         if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
-                program.RangeOf, register, returnMask, PotentialThrow)) return null;
+                program.RangeOf, register, returnMask, PotentialThrow))
+            return Refuse("native-chain-precheck-rejected");
 
         NativeUnwindHeader? header = null;
         if (program.Model.Image is ElfImage elf)
         {
             header = NativeUnwindHeader.Capture(elf);
-            if (header == null) return null;
+            if (header == null) return Refuse("native-raw-header-rejected");
         }
         var entries = new Dictionary<ulong, (FunctionRange Range, Func<bool> Code, Func<bool> Unwind)>();
         FunctionRange? CaptureRange(ulong at)
         {
             if (entries.TryGetValue(at, out var previous)) return previous.Range;
             if (entries.Count >= 32 || CaptureCode(program, at) is not { } code ||
-                program.RangeOf(at) is not { } range ||
-                CaptureNonLsdaFunctionUnwind(program.Model.Image, range, header) is not { } unwind) return null;
+                program.RangeOf(at) is not { } range)
+            {
+                diagnostic?.Invoke($"native-closure-code-or-range-rejected:0x{at:X}");
+                return null;
+            }
+            if (CaptureNonLsdaFunctionUnwind(program.Model.Image, range, header) is not { } unwind)
+            {
+                diagnostic?.Invoke($"native-closure-unwind-rejected:0x{at:X}");
+                return null;
+            }
             entries.Add(at, (range, code, unwind));
             return range;
         }
         if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
-                CaptureRange, register, returnMask, captureThrow)) return null;
+                CaptureRange, register, returnMask, captureThrow))
+            return Refuse("native-frozen-closure-rejected");
         var captured = entries.ToArray();
         FunctionRange? FrozenRange(ulong at) =>
             entries.TryGetValue(at, out var entry) ? entry.Range : null;
