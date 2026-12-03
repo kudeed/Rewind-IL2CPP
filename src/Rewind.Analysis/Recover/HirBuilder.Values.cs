@@ -384,6 +384,8 @@ public sealed partial class HirBuilder
                 ? new HConv(HConvKind.U8, flag) { Type = _ulong }
                 : new HConv(HConvKind.U4, flag) { Type = _uint });
 
+        if (ScalarArgumentFieldMask(n) is { } scalarFieldMask) return new SVal(scalarFieldMask);
+
         bool isShift = n.Op is Op.Shl or Op.ShrU or Op.ShrS;
         HExpr left = IntValue(n.In[0]), right = isShift ? ShiftCount(n.In[1], n.Type.Bits()) : IntValue(n.In[1]);
         // A shift takes its width from the value shifted: a 64-bit shift of what the program holds as a 32-bit
@@ -470,6 +472,7 @@ public sealed partial class HirBuilder
     private HExpr StructAsNumber(HExpr e, TypeSig type)
     {
         if (NoStructNumbers) return e;
+        if (ScalarArgumentFieldNumber(e, type) is { } scalarField) return scalarField;
         if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 &&
             e is HLocal local && _h.Locals.Count(v => ReferenceEquals(v, local.Variable)) == 1 &&
             TwoInt32RegisterPacking.Pack(e, type, _p.Layouts.Of, _m.Sigs, _p.Accessors.GetterOf) is { } packed)
