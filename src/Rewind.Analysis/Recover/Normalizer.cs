@@ -48,6 +48,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
 
         _slotValues.Clear();
         _lazyTargets.Clear();
+        if (FoldLateReadonlyScalarLoads()) ApplyReplacements();
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
@@ -411,7 +412,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (address.IsConst) va = address.UImm;
                 else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va))
                 {
-                    if (!n.Dead && IsSlotChoice(address, 0, [])) chosen.Add(n);
+                    if (!n.Dead && IsSlotChoice(address)) chosen.Add(n);
                     continue;
                 }
                 if (!IsMetadataSlot(va)) continue;

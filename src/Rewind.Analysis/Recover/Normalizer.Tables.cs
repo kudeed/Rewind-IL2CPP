@@ -112,6 +112,9 @@ public sealed partial class Normalizer
     /// </summary>
     private static long? Bound(Block b, Node index, Node compared)
     {
+        // A Boolean produced by cset already proves the entire unsigned
+        // domain [0,1], without a control-flow bounds check.
+        if (ReadonlyScalarLoad.IsZeroOneIndex(index)) return 1;
         Block child = b;
         for (int depth = 0; depth < 4 && child.Preds.Count == 1; depth++)
         {
@@ -152,45 +155,52 @@ public sealed partial class Normalizer
     /// <summary>The entries of a table that holds the same values for the life of the program.</summary>
     private bool ReadTable(ulong table, int size, long[] entries)
     {
+        if (entries.Length == 0 || size is not (1 or 2 or 4 or 8) ||
+            table > ulong.MaxValue - ((ulong)entries.Length * (uint)size - 1)) return false;
         NativeImage image = program.Model.Image;
+        ImageSection? section = image.SectionAt(table);
+        ulong last = table + (ulong)entries.Length * (uint)size - 1;
+        if (section == null || !section.Contains(last)) return false;
         for (int e = 0; e < entries.Length; e++)
-        {
-            ulong va = table + (ulong)(e * size);
-            ImageSection? section = image.SectionAt(va);
-            if (section == null || section.IsExecutable || !image.IsMapped(va, size)) return false;
-            if (section.IsWritable && !(size == 8 && image.IsReadOnlyAfterLoad(va))) return false;
-            entries[e] = size switch
-            {
-                1 => image.U8(va),
-                2 => image.U16(va),
-                4 => image.U32(va),
-                _ => (long)image.U64(va),
-            };
-        }
+            if (!ReadonlyScalarLoad.TryRead(image, table + (ulong)(e * size), size, out entries[e]))
+                return false;
         return true;
+    }
+
+    /// <summary>The lifter folds immutable scalar reads whose addresses are
+    /// already constant. SSA can expose the same address later; preserve the
+    /// exact integer bits, including floating-point NaNs and negative zero.</summary>
+    private bool FoldLateReadonlyScalarLoads()
+    {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_LATE_READONLY_SCALARS") != null)
+            return false;
+        bool changed = false;
+        foreach (Block block in _fn.Blocks)
+        {
+            foreach (Node load in block.Nodes)
+            {
+                if (load.Dead || load.Op != Op.Load || !load.Type.IsInt() ||
+                    load.In.Length != 1 || load.Aux != null ||
+                    !ReadonlyScalarLoad.TryAddress(load.In[0], Resolve, out ulong address) ||
+                    !ReadonlyScalarLoad.TryRead(program.Model.Image, address, load.Type.Bytes(), out long bits))
+                    continue;
+                _replace[load] = _b.Const(load.Type, bits);
+                load.Dead = true;
+                changed = true;
+            }
+            block.Nodes.RemoveAll(node => node.Dead);
+        }
+        return changed;
     }
 
     // ---- reads through a choice of slots ---------------------------------------------------------------
 
     /// <summary>
-    /// Whether <paramref name="n"/> is a choice among metadata slot addresses: a slot's address, or a select or
+    /// Whether <paramref name="node"/> is a choice among metadata slot addresses: a slot's address, or a select or
     /// phi of such choices (perhaps widened).
     /// </summary>
-    private bool IsSlotChoice(Node n, int depth, HashSet<Node> open)
-    {
-        while (n.Op is Op.ZExt or Op.SExt && n.In.Length == 1) n = n.In[0];
-        if (n.IsConst) return IsMetadataSlot(n.UImm);
-        if (depth > 8 || !open.Add(n)) return false;
-        bool result = n.Op switch
-        {
-            Op.Select when n.Block != null => IsSlotChoice(Resolve(n.In[1]), depth + 1, open) && IsSlotChoice(Resolve(n.In[2]), depth + 1, open),
-            Op.Phi when n.Block is { } block && n.In.Length == block.Preds.Count && n.In.Length is >= 2 and <= 8 =>
-                n.In.All(i => IsSlotChoice(Resolve(i), depth + 1, open)),
-            _ => false,
-        };
-        open.Remove(n);
-        return result;
-    }
+    private bool IsSlotChoice(Node node) =>
+        MetadataSlotChoice.IsProven(node, Resolve, IsMetadataSlot);
 
     /// <summary>The same choice over the slots' contents (call only when <see cref="IsSlotChoice"/> holds).</summary>
     private Node SlotRead(Node n, Dictionary<Node, Node> made)
@@ -226,7 +236,7 @@ public sealed partial class Normalizer
     /// </summary>
     private Node? SlotChoice(Node slot)
     {
-        if (slot.IsConst || !IsSlotChoice(slot, 0, [])) return null;
+        if (slot.IsConst || !IsSlotChoice(slot)) return null;
         return SlotRead(slot, []);
     }
 
