@@ -1825,7 +1825,8 @@ public sealed partial class HirBuilder
                 int klassAt = (twoPointers ? 4 : 3) * _ptr;
                 TypeSig[] classArguments = method.Inst?.ClassArguments ?? [];
                 if (size == _ptr && (a.Offset == 0 || (twoPointers && a.Offset == _ptr))) return new PMethodCode(method);
-                if (_abi.UsesFullySharedRuntime && size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr)
+                if (size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr &&
+                    (_abi.UsesFullySharedRuntime || TryReferenceInvokerSignature(method, out _, out _)))
                     return new PMethodInvoker(method);
                 if (a.Offset == klassAt)
                     return new PKlassOf(classArguments.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classArguments) : method.Method.DeclaringType.Sig);

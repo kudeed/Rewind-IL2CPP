@@ -8,7 +8,7 @@ namespace Rewind.Analysis.Recover;
 public sealed partial class HirBuilder
 {
     private sealed record RuntimeInvokerPlan(SMethod Method, Node Receiver, HExpr[] Arguments,
-        TypeSig DeclaringType, TypeSig ReturnType, HExpr? ReturnLocation);
+        TypeSig DeclaringType, TypeSig ReturnType, HExpr? ReturnLocation, bool FullyShared = true);
     private sealed record RuntimeMarshalProof(Node Phi, Node Read, Block Guard, SRuntimeBuffer Buffer);
 
     private readonly Dictionary<Node, RuntimeInvokerPlan> _runtimeInvokers = [];
@@ -72,6 +72,7 @@ public sealed partial class HirBuilder
 
     private void PlanRuntimeInvokers()
     {
+        PlanReferenceRuntimeInvokers();
         if (!_abi.UsesFullySharedRuntime) return;
         foreach (Block block in _cfg.ReversePostOrder)
             foreach (Node call in block.Nodes)
@@ -169,7 +170,7 @@ public sealed partial class HirBuilder
         };
         if (plan.ReturnLocation != null) Emit(new HAssign(plan.ReturnLocation, invoke), call.Addr);
         else Emit(new HEval(invoke), call.Addr);
-        _h.Notes.Add($"fully shared invoker recovered at 0x{call.Addr:X}: {plan.Method.Method.Name}");
+        _h.Notes.Add($"{(plan.FullyShared ? "fully shared" : "reference return")} invoker recovered at 0x{call.Addr:X}: {plan.Method.Method.Name}");
         return true;
     }
 }
