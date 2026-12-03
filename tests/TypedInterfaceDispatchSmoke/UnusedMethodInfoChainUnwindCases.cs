@@ -15,8 +15,10 @@ internal static class UnusedMethodInfoChainUnwindCases
         int first = Program.Checks, positive = 0, negative = 0;
         ElfImage initial = Create();
         FunctionRange initialRange = Range(initial);
-        Program.Check(initialRange.Start == Start && initialRange.End == Start + 8 && initialRange.UnwindInfo == Fde,
-            "real ELF parser provides the exact non-LSDA native range");
+        Program.Check(initialRange.Start == Start && initialRange.End == Start + 8 && initialRange.UnwindInfo == 0 &&
+            initial.TryGetLsdaFreeUnwindRange(Start, out FunctionRange verified) &&
+            verified.Start == initialRange.Start && verified.End == initialRange.End && verified.UnwindInfo == Fde,
+            "real ELF range and positive no-LSDA validator have distinct, exactly bound metadata roles");
         Func<bool>? initialEpoch = Epoch(initial, initialRange);
         Program.Check(initialEpoch != null && initialEpoch(), "real zR FDE/CIE profile is captured"); positive++;
 
@@ -36,8 +38,8 @@ internal static class UnusedMethodInfoChainUnwindCases
             negative++;
         }
         ElfImage unbound = Create();
-        Program.Check(Epoch(unbound, Range(unbound) with { UnwindInfo = 0 }) == null,
-            "an absent FDE address cannot prove the new ELF path"); negative++;
+        Program.Check(Epoch(unbound, Range(unbound) with { UnwindInfo = Fde + 4 }) == null,
+            "an explicitly wrong FDE address cannot replace the validated metadata"); negative++;
         Program.Check(Epoch(unbound, Range(unbound) with { End = Start + 4 }) == null,
             "raw FDE extent must match the exact captured native range"); negative++;
         Console.WriteLine($"UNUSED_METHODINFO_CHAIN_UNWIND_SMOKE positive={positive} negative={negative} " +

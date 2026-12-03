@@ -46,12 +46,18 @@ internal sealed partial class UnusedMethodInfoInput
 
     private static Func<bool>? CaptureNonLsdaFunctionUnwind(NativeImage image, FunctionRange range)
     {
-        if (image is not ElfImage) return () => true;
+        if (image is not ElfImage elf) return () => true;
         // The newly admitted chain is deliberately limited to the standard zR
         // non-LSDA profile. Do not borrow the receiver-only C++ unwind extension.
         // Bind raw FDE/CIE bytes as well as the cached FunctionRange: a stale
         // cached exception table cannot hide a changed augmentation or boundary.
-        ulong fde = range.UnwindInfo;
+        // Ordinary ELF FunctionTable rows intentionally carry UnwindInfo=0.
+        // Resolve the FDE through the positive zR/no-LSDA validator instead of
+        // interpreting that cached range field as a raw metadata address.
+        if (range.Chained || !elf.TryGetLsdaFreeUnwindRange(range.Start, out FunctionRange unwind) ||
+            unwind.Start != range.Start || unwind.End != range.End || unwind.Chained ||
+            range.UnwindInfo != 0 && range.UnwindInfo != unwind.UnwindInfo) return null;
+        ulong fde = unwind.UnwindInfo;
         if (fde == 0 || fde > (ulong)long.MaxValue - 8 || !image.TrySpan(fde, 17, out var header)) return null;
         uint length = BinaryPrimitives.ReadUInt32LittleEndian(header);
         uint displacement = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
@@ -71,7 +77,8 @@ internal sealed partial class UnusedMethodInfoInput
         byte[] fdeBytes = actualFde.ToArray();
         ImageSection[] sections = image.Sections.ToArray();
         if (!ReadOnly(cie, (ulong)cieProfile.Length) || !ReadOnly(fde, (ulong)fdeBytes.Length)) return null;
-        return () => image.Sections.Count == sections.Length &&
+        return () => elf.TryGetLsdaFreeUnwindRange(range.Start, out FunctionRange currentUnwind) &&
+            currentUnwind == unwind && image.Sections.Count == sections.Length &&
             image.Sections.Zip(sections).All(p => ReferenceEquals(p.First, p.Second)) &&
             ReadOnly(cie, (ulong)cieProfile.Length) && ReadOnly(fde, (ulong)fdeBytes.Length) &&
             image.TrySpan(cie, cieProfile.Length, out var currentCie) && currentCie.SequenceEqual(cieProfile) &&
