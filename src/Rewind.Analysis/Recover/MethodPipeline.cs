@@ -1066,6 +1066,8 @@ public sealed class MethodPipeline
             ParkedAddresses.Canonicalize(fn);
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
+            // Fresh per round: the witness must not outlive any native/IR/ABI change.
+            var cleanupContexts = CleanupContextFrameExtent.Capture(_program, lifted);
             int MarkOnlyRead(Node call, int input) =>
                 !NoHelperExtents && call.Aux is CallInfo info
                     ? MarkOnlyBarrierStackRead.Of(call, input, _program.Helpers.At(info.Target), fn.Regs)
@@ -1075,6 +1077,8 @@ public sealed class MethodPipeline
                 // A proved mark-only barrier observes a slot address, not every object above it.
                 // Keep it with the preceding reference write without joining unrelated lifetimes.
                 if (MarkOnlyRead(call, input) is > 0 and var markRead) return markRead;
+                if (cleanupContexts.TryGetValue(call, out var context) && context.Of(call, input) is > 0 and var contextExtent)
+                    return contextExtent; // retain RW and every captured-pointee escape
                 int extent = EscapeExtent(call, input, fn, boxes, current);
                 if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } ||
                     current.ChosenCalls.ContainsKey(call)) return extent;
