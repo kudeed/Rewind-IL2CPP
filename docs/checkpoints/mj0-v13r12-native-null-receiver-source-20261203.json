@@ -1,0 +1,18 @@
+{
+  "schema": "mj0-v13r12-native-null-receiver-source",
+  "stage": "source-only pending central build and original audit",
+  "created_utc": "2026-12-03T08:44:32.531747+00:00",
+  "native_inputs": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-followup-diagnostic-v1",
+  "cohort": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-followup-diagnostic-harness-v1/cohort.json",
+  "native_proven_call_rows": 17,
+  "distinct_original_callers": 15,
+  "unique_original_callees": 16,
+  "validation_pool_only": true,
+  "rules": [
+    "exact nonvirtual closed target and unique native definition",
+    "original literal I64 zero retains null and direct call permission",
+    "existing HArg(-1) receivers require their own exact unused native target proof to preserve transitive original behavior",
+    "all existing original guards, arguments, native calls and effects retained"
+  ],
+  "whole_original_methods_semantically_verified": 0
+}

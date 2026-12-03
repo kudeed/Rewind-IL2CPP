@@ -1833,6 +1833,16 @@ public sealed partial class HirBuilder
                             _h.Notes.Add($"receiver-independent proven same-type stale x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
                             break;
                         }
+                        else if (node is { Op: Op.Const, Type: VT.I64, Aux: null, In.Length: 0, Dead: false } &&
+                                 ReferenceEquals(Input(call, ArgSlotKind.IntReg, 0), node) &&
+                                 CanBindExactUnusedReceiver(call, method, classArgs, methodArgs, isVirtual,
+                                     alternatives, receiverOverride, shift))
+                        {
+                            thisExpr = new HConst(null, p.Type);
+                            receiverIndependentTarget = method;
+                            _h.Notes.Add($"receiver-independent exact native null x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
+                            break;
+                        }
                         else Problem(UnkeptReceiver);
                         thisExpr = new HConst(null, p.Type);
                     }
@@ -2107,7 +2117,10 @@ public sealed partial class HirBuilder
             DeclaringType = declaring,
             MethodArguments = methodArgs,
             This = thisExpr,
-            ReceiverIndependentTarget = receiverIndependentTarget,
+            ReceiverIndependentTarget = receiverIndependentTarget ??
+                (thisExpr is HArg { Index: -1 } && !virtualCall &&
+                 CanBindExactUnusedReceiver(call, method, classArgs, methodArgs, isVirtual,
+                     alternatives, receiverOverride, shift) ? method : null),
             Arguments = args,
             Virtual = virtualCall,
             Type = abi.ReturnType,
