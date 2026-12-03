@@ -238,6 +238,11 @@ internal static class RuntimeConstrainedCallCases
                 Method = F.Caller, Function = Function, Abi = analysis.Abi.For(F.Caller, [], []),
                 Normalization = new NormalizeResult(),
             });
+            // This fixture invokes one emitter without Build(). Mirror its position setup from the current
+            // graph on every attempt, including projections and other nodes inserted by negative cases.
+            var positions = (Dictionary<Node, int>)typeof(HirBuilder).GetField("_position", Private)!.GetValue(_builder)!;
+            foreach (Block nativeBlock in Function.Blocks)
+                for (int i = 0; i < nativeBlock.Nodes.Count; i++) positions[nativeBlock.Nodes[i]] = i;
             typeof(HirBuilder).GetMethod("BindParameters", Private)!.Invoke(_builder, []);
             var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", Private)!.GetValue(_builder)!;
             semantics[_klassNode] = new SKlass(Klass);
