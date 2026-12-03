@@ -35,8 +35,14 @@ public sealed partial class HirBuilder
         if (_frameVars.Any(p => p.Key.Offset == offset && p.Key.TypeKey != type.Key) ||
             _rawCells.Any(p => p.Key < offset + 8 && offset < (long)p.Key + p.Value)) return null;
 
+        ManagedAggregateReferenceLaneProof.Witness? sourceLane = null;
         if (!RetainedReferenceStoreSource(store, assignment, out HExpr? binding,
-            out ManagedAllocatedReferenceSourceProof.Witness? allocated)) return null;
+            out ManagedAllocatedReferenceSourceProof.Witness? allocated))
+        {
+            sourceLane = ManagedAggregateReferenceLane(store, assignment);
+            if (sourceLane == null) return null;
+            binding = sourceLane.Value;
+        }
         MethodAbi? callAbi = null;
         if (assignment.Value is HCall invocation)
         {
@@ -46,7 +52,7 @@ public sealed partial class HirBuilder
             callAbi = chosen.Abi;
         }
         var proof = ManagedRetainedReferenceStoreBarrierProof.RecordFrameLocal(store, assignment,
-            binding!, stack, offset, variable, _fn, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi);
+            binding!, stack, offset, variable, _fn, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi, sourceLane);
         return proof == null ? null : new ManagedStoreBarrierProof.Witness(
             store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
         {

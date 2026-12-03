@@ -36,7 +36,10 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
     internal sealed record FrameLocalWitness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
         HLocal Target, HExpr Value, HExpr ValueBinding, Node Stack, int Offset, TypeSig Type,
         HVar Variable, Function Function, LayoutCalculator Layouts, SigFactory Sigs,
-        IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, ExpressionLink[] ValueShape);
+        IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, ExpressionLink[] ValueShape)
+    {
+        internal ManagedAggregateReferenceLaneProof.Witness? SourceLane { get; init; }
+    }
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
@@ -65,7 +68,8 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
 
     internal static FrameLocalWitness? RecordFrameLocal(Node store, HAssign assignment,
         HExpr valueBinding, Node stack, int offset, HVar variable, Function function,
-        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi)
+        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi,
+        ManagedAggregateReferenceLaneProof.Witness? sourceLane = null)
     {
         if (store.In.Length != 2 || assignment.Target is not HLocal target ||
             !ReferenceType(target.Type) || !Same(target.Type, target.Variable.Type) ||
@@ -77,7 +81,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             return null;
         var proof = new FrameLocalWitness(store, store.In[0], store.In[1], assignment, target,
             assignment.Value, valueBinding, stack, offset, target.Variable.Type, variable,
-            function, layouts, sigs, blocks, sourceCallAbi, valueShape);
+            function, layouts, sigs, blocks, sourceCallAbi, valueShape) { SourceLane = sourceLane };
         return ValidateFrameLocal(proof, out _) ? proof : null;
     }
 
@@ -122,7 +126,11 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             p.Layouts.SizeOf(p.Type) is not { Known: true, Size: 8 } ||
             !SameExpression(p.Value, p.ValueBinding) ||
             !(p.Value is HConst { Value: null } && ReferenceType(p.Value.Type) || Same(p.Value.Type, p.Type)) ||
-            !SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, native) ||
+            !(p.SourceLane is { } lane
+                ? p.SourceCallAbi == null && ReferenceEquals(lane.Store, p.Store) &&
+                  ReferenceEquals(lane.Projection, p.StoredValue) && ReferenceEquals(lane.Value, p.Value) &&
+                  ManagedAggregateReferenceLaneProof.Valid(lane, p.Assignment)
+                : SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, native)) ||
             !Shape(p.Value, p.Layouts, p.Sigs, allowCall: true, out ExpressionLink[] valueShape) ||
             !SameShape(p.ValueShape, valueShape) ||
             !At(p.Address, p.Stack, out long storedAt) || storedAt != p.Offset) return false;

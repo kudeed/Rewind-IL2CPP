@@ -2758,7 +2758,7 @@ public sealed partial class HirBuilder
     private void VoteFrameType(int offset, Node value)
     {
         if (value.IsConst && value.Imm == 0) return; // null fits any reference type
-        TypeSig? type = Eval(value) switch
+        TypeSig? type = FrameVoteSource(value) switch
         {
             SVal { Expr: not HConst } v => v.Expr.Type,
             SNewObject o => o.Type,

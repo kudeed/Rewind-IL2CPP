@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "phase": "C11-source-prepared-awaiting-central-validation",
+  "created_utc": "2026-12-03T11:22:32.415517+00:00",
+  "logical_session_id": "s_bc05c809bbf191932ec2e382",
+  "baseline_commit": "8f0d7fc913197dbf18e96c7eafa5358acf1e11d7",
+  "selector": "--v13-aggregate-reference-lane-only",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedAggregateReferenceLaneProof.cs": "b7d126e2e128153da3f0844d3cbec0d6a06b4c8039f79eb467dc03dee626421a",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedAggregateReferenceLane.cs": "51524a1a4028c7bacd6ecd57957480c0260faa9f81d55526c4530ee6162e36b4",
+    "src/Rewind.Analysis/Recover/HirBuilder.Values.cs": "7d38b14d16b6b3a8a96070537faaef72698d2a97751f12e99cbcf47862a941f9",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedRetainedReferenceStore.cs": "b7b21db59124977f227aca67d27c90bfef0732ff104578423b39bb3b78b6e63e",
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.cs": "141b9be2cc5f314888895a6cb7025b342b584686119880492c5cc0a9001c71e2",
+    "src/Rewind.Analysis/Recover/ManagedSingleRegisterAggregateStoreBarrierProof.cs": "2bcf8a01a13916b8592db5e8696a21f8b6295023680b79b8cbd2dab49d221695",
+    "tests/ManagedStoreSequenceSmoke/AggregateReferenceLaneCases.cs": "d5d9fc00951a887c9adf3ce900453c039499546b910fd1a5aa62a2f1062ed31e",
+    "tests/ManagedStoreSequenceSmoke/Program.cs": "aef7faa01ccc829f17000da5e35bc03dfe1ae6f86a6371a751f1a6bc949b7013"
+  },
+  "source_evidence": [
+    "central-primary-audit-v9/060003D4.ir.txt",
+    "central-primary-audit-v9/frame-reference-003D4-pair/frame-reference-entry-v2.json",
+    "central-primary-audit-v9/frame-reference-003D4-source/frame-reference-entry-v2.json",
+    "agent-barrier/raw-reference-frame-candidates-v1.json"
+  ],
+  "confirmed_diagnostic_facts": {
+    "pair_store_pc": "0x21C0948",
+    "source_store_pc": "0x21C0BEC",
+    "source_marker_pc": "0x21C0BF8",
+    "rebuilt_frame_conflicts": [
+      -168
+    ],
+    "rebuilt_scalar_slot_conflicts": [
+      -168
+    ],
+    "rebuilt_raw_cells": [],
+    "rebuilt_source_native_semantic": "SParts",
+    "existing_typed_cell": {
+      "offset": -176,
+      "type": "IUniTaskSource<Vehicle>"
+    }
+  },
+  "change": "Reuse the existing complete reference-word normalization only after a retained direct aggregate HCall / ABI / field / native source proof. Feed the ordinary frame voting mechanism; preserve all existing frame conflicts, Shape, assignment and mark-order checks. A separate source witness admits this same exact field expression to an already typed frame local.",
+  "allowed": [
+    "ARM64 Android pointer8",
+    "ordinary closed16B direct aggregate return with one full reference field at offset0 and scalar-only remainder",
+    "original live I64 Proj0 and original call/source/store order",
+    "same SParts object/list/unique leaf and exact original HField/HLocal expression",
+    "raw signatures, layouts, method, native nodes and chosen call ABI revalidated",
+    "only already retained source and store expressions; no recomputation"
+  ],
+  "unsupported": [
+    "generic or nested returned carriers",
+    "pointer/byref/incomplete/mixed semantic words",
+    "indirect/shared/unknown call return ABI",
+    "mixed-width raw cells and unresolved mixed lifetime votes",
+    "nonzero scalar sibling between reference store and mark",
+    "003D4 mixed24/16B lifetime until actual existing StackSplitting proves separation"
+  ],
+  "candidate_count_only": {
+    "methods": 47,
+    "sites": 98,
+    "warning": "shape cohort is not proven applicability or actual hits"
+  },
+  "validation": {
+    "agent_build": false,
+    "agent_test": false,
+    "agent_model_load": false,
+    "static_diff_check": "pass",
+    "central_compile": null,
+    "central_tests": null,
+    "original_method_hits": null
+  },
+  "stack_trace_hook": {
+    "api": "Rewind.Analysis.Passes.StackSplitting.Trace",
+    "detail_api": "Rewind.Analysis.Passes.StackSplitting.Detail",
+    "environment_detail_only": "REWIND_SPLIT_DETAIL",
+    "scope": "save/assign Trace and Detail immediately before Recover token 0x060003D4; restore both in finally; one existing shared model; save output with CreateNew"
+  }
+}

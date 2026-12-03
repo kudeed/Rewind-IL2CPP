@@ -253,7 +253,7 @@ internal static class ManagedSingleRegisterAggregateStoreBarrierProof
     // LayoutCalculator and the calling-convention cache retain signature objects.
     // Freeze their raw graph as well as field layouts; an in-place generic argument
     // or array/byref element edit must not reuse this witness through a cached key.
-    private static Func<bool>? CaptureMetadata(LayoutCalculator layouts, MethodDef caller,
+    internal static Func<bool>? CaptureMetadata(LayoutCalculator layouts, MethodDef caller,
         MethodDef source, TypeSig owner, TypeSig result)
     {
         var roots = new List<TypeSig>();
@@ -286,7 +286,7 @@ internal static class ManagedSingleRegisterAggregateStoreBarrierProof
         return layout == null ? null : () => layout() && checks.All(check => check());
     }
 
-    private static Func<bool> MethodUnchanged(MethodDef method)
+    internal static Func<bool> MethodUnchanged(MethodDef method)
     {
         var flags = method.Flags; TypeDef owner = method.DeclaringType;
         TypeSig result = method.ReturnType; ulong address = method.Address;
