@@ -235,10 +235,10 @@ internal static class SingleRegisterAggregateStoreCases
                 input = Data.Model.Sigs.GenericInst(box, [Data.Object]);
             }
 
-            Caller = new MethodDef { Index = 1, Name = "Run", DeclaringType = Data.State, Flags = 6,
+            Caller = new MethodDef { Index = 0, Name = "Run", DeclaringType = Data.State, Flags = 6,
                 ReturnType = voidCaller ? Data.Model.Sigs.Primitive(Il2CppTypeEnum.Void) : type,
                 Parameters = [new ParamDef { Position = 0, Name = "input", Type = input }] };
-            SourceMethod = new MethodDef { Index = 2, Name = instance ? "get_Token" : "Produce", DeclaringType = Data.Host,
+            SourceMethod = new MethodDef { Index = 1, Name = instance ? "get_Token" : "Produce", DeclaringType = Data.Host,
                 Flags = (ushort)(6 | (instance ? 0 : MethodDef.Static)), ReturnType = type, Address = 0x2000,
                 Parameters = instance ? [] : [new ParamDef { Position = 0, Name = "input", Type = genericArgument ? input : Data.Object }] };
             Data.State.Methods = [Caller]; Data.Host.Methods = [SourceMethod]; Data.Model.Methods = [Caller, SourceMethod];
@@ -283,16 +283,16 @@ internal static class SingleRegisterAggregateStoreCases
         internal GraphFixture(bool proved = true, bool wrongSlot = false, bool extraUse = false, bool ambiguous = false, bool instance = false)
         {
             Instance = instance;
-            Caller = new MethodDef { Index = 1, Name = "Run", DeclaringType = Data.State, Flags = 6, ReturnType = Data.Token.Sig,
+            Caller = new MethodDef { Index = 0, Name = "Run", DeclaringType = Data.State, Flags = 6, ReturnType = Data.Token.Sig,
                 Parameters = [new ParamDef { Position = 0, Name = "input", Type = instance ? Data.Host.Sig : Data.Object }] };
-            SourceMethod = new MethodDef { Index = 2, Name = instance ? "get_Token" : "Produce", DeclaringType = Data.Host,
+            SourceMethod = new MethodDef { Index = 1, Name = instance ? "get_Token" : "Produce", DeclaringType = Data.Host,
                 Flags = (ushort)(6 | (instance ? 0 : MethodDef.Static)), Address = 0x2000, ReturnType = Data.Token.Sig,
                 Parameters = instance ? [] : [new ParamDef { Position = 0, Name = "input", Type = Data.Object }] };
             Data.State.Methods = [Caller]; Data.Host.Methods = [SourceMethod]; Data.Model.Methods = [Caller, SourceMethod];
             Data.Model.MethodsByAddress.Add(SourceMethod.Address, [SourceMethod]);
             if (ambiguous)
             {
-                var alternative = new MethodDef { Index = 3, Name = "Alternative", DeclaringType = Data.Host,
+                var alternative = new MethodDef { Index = 2, Name = "Alternative", DeclaringType = Data.Host,
                     Flags = SourceMethod.Flags, Address = SourceMethod.Address, ReturnType = Data.Token.Sig,
                     Parameters = SourceMethod.Parameters.ToArray() };
                 Data.Model.MethodsByAddress[SourceMethod.Address].Add(alternative);
