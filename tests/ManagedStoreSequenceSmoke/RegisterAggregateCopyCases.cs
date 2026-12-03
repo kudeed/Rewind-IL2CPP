@@ -70,6 +70,11 @@ internal static class RegisterAggregateCopyCases
         Reject("metadata packing changed", f => f.Data.Task.PackingSize = 1);
         Reject("metadata size changed", f => f.Data.Task.Sizes = new RawTypeSizes(48, 32, 0, 0));
         Reject("generic argument changed", f => ((GenericInstSig)f.Data.TaskType).Arguments[0] = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4));
+        Reject("raw generic argument changed to foreign same-position VAR", f =>
+            ((GenericInstSig)f.Data.Awaiter.Fields[0].Type).Arguments[0] =
+                f.Data.Model.Sigs.GenericParam(f.Data.Task.GenericParameters[0]));
+        Reject("raw generic parameter owner changed in place", f =>
+            f.Data.Awaiter.GenericParameters[0].OwnerType = f.Data.Task);
         Reject("intervening alias store", f => f.InsertBeforeHigh(new Node { Op = Op.Store, Type = VT.None, In = [f.At(Fixture.Frame), f.Constant(0)] }));
         Reject("intervening native load", f => f.InsertBeforeHigh(new Node { Op = Op.Load, Type = VT.I64, In = [f.At(Fixture.Frame)] }));
         Reject("intervening unknown call", f => f.InsertBeforeHigh(new Node { Op = Op.Call, Type = VT.None, Aux = new CallInfo { Target = 0x9990 } }));
@@ -84,6 +89,10 @@ internal static class RegisterAggregateCopyCases
         Reject("nonvoid tail mark", f => { f.Mark.Op = Op.TailCall; f.ManagedVoid = false; });
         Reject("live physical marker return in another block", f => f.AddLiveProjection(f.Mark, 7));
         Reject("unexpected physical source return lane", f => f.AddLiveProjection(f.Producer, 7));
+        var foreign = new Fixture();
+        ((GenericInstSig)foreign.Data.Awaiter.Fields[0].Type).Arguments[0] =
+            foreign.Data.Model.Sigs.GenericParam(foreign.Data.Task.GenericParameters[0]);
+        Check(foreign.Record() == null, "foreign same-position raw VAR is rejected even before capture"); negative++;
         var extra = new Fixture(extraReference: true);
         Check(extra.Record() == null, "a second managed reference leaf remains unsupported even in a complete 16-byte copy"); negative++;
 

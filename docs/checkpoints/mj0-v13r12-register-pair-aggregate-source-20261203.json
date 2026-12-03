@@ -386,9 +386,15 @@
   ],
   "prepared_tests": {
     "positive": 4,
-    "negative": 45,
+    "negative": 48,
     "real_hir_builder_graphs": 4,
     "selector": "--v13-register-aggregate-copy-only",
     "executed": false
+  },
+  "peer_review_followup": {
+    "finding": "raw GenericInstSig.Arguments graph may mutate in place while cached instantiated layout remains equal",
+    "fix": "bounded raw-signature snapshot with field-owner VAR binding, generic argument arrays and generic parameter metadata; foreign same-position VAR rejected before and after capture",
+    "new_negative_cases": 3,
+    "build_or_run": false
   }
 }

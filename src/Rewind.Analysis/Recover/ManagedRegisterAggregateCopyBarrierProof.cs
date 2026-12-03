@@ -320,6 +320,38 @@ internal static class ManagedRegisterAggregateCopyBarrierProof
     {
         var checks = new List<Func<bool>>();
         var seen = new HashSet<TypeSig>(); var definitions = new HashSet<TypeDef>();
+        var rawSeen = new HashSet<(TypeSig Type, TypeDef Owner)>();
+        bool RawSignature(TypeSig signature, TypeDef owner, int depth)
+        {
+            if (depth >= 16 || rawSeen.Count >= 128 || checks.Count >= 1024) return false;
+            if (!rawSeen.Add((signature, owner))) return true;
+            if (signature is GenericParamSig variable)
+            {
+                GenericParam parameter = variable.Parameter;
+                if (parameter.IsMethodParameter || parameter.OwnerMethod != null ||
+                    !ReferenceEquals(parameter.OwnerType, owner) || parameter.Position < 0 ||
+                    parameter.Position >= owner.GenericParameters.Length ||
+                    !ReferenceEquals(owner.GenericParameters[parameter.Position], parameter)) return false;
+                int index = parameter.Index, position = parameter.Position; var flags = parameter.Flags;
+                checks.Add(() => parameter.Index == index && parameter.Position == position && parameter.Flags == flags &&
+                    !parameter.IsMethodParameter && parameter.OwnerMethod == null && ReferenceEquals(parameter.OwnerType, owner) &&
+                    position < owner.GenericParameters.Length && ReferenceEquals(owner.GenericParameters[position], parameter));
+                return true;
+            }
+            if (signature is GenericInstSig generic)
+            {
+                TypeSig[] arguments = generic.Arguments.ToArray();
+                checks.Add(() => generic.Arguments.SequenceEqual(arguments));
+                foreach (TypeSig argument in arguments)
+                    if (!RawSignature(argument, owner, depth + 1)) return false;
+            }
+            else if (signature.ElementType is { } element)
+            {
+                checks.Add(() => ReferenceEquals(signature.ElementType, element));
+                if (!RawSignature(element, owner, depth + 1)) return false;
+            }
+            return true;
+        }
         bool Visit(TypeSig type, int depth)
         {
             if (depth >= 16 || seen.Count >= 128 || checks.Count >= 1024 || type.ContainsGenericParameter) return false;
@@ -357,6 +389,9 @@ internal static class ManagedRegisterAggregateCopyBarrierProof
                 int offset = field.Offset; var attrs = field.Attrs; TypeSig raw = field.Type; TypeDef owner = field.DeclaringType;
                 checks.Add(() => field.Offset == offset && field.Attrs == attrs &&
                     ReferenceEquals(field.Type, raw) && ReferenceEquals(field.DeclaringType, owner));
+                // Substitution is positional; a foreign raw VAR at the same position
+                // must neither authorize a field nor survive through a cached layout.
+                if (!RawSignature(raw, owner, depth + 1)) return false;
             }
             // The instantiated layout closes generic field signatures. Freeze the
             // intermediate nested definitions as well as the root and return type.
