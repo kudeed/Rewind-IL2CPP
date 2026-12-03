@@ -91,13 +91,15 @@ internal static class OutClassInterfaceCases
         }
 
         Case stale = Create();
-        ClosedInterfaceDispatchContract witness = Binding(stale.Fixture)!;
-        Program.Check(witness != null && witness.Unchanged(), "original closed out-class contract is stable");
+        ClosedInterfaceDispatchContract witness = Binding(stale.Fixture) ??
+            throw new InvalidOperationException("out-class fixture must bind its original declaration before mutation");
+        Program.Check(witness.Unchanged(), "original closed out-class contract is stable");
         stale.Fixture.Payload.IsValueType = true;
         Program.Check(!witness.Unchanged(), "class-to-value-type mutation invalidates the original contract");
 
         Case changedOut = Create();
-        witness = Binding(changedOut.Fixture)!;
+        witness = Binding(changedOut.Fixture) ??
+            throw new InvalidOperationException("out-class flag fixture must bind before its Out flags change");
         changedOut.Fixture.Invoke.Parameters[1].Attrs = ParamDef.Out | ParamDef.Optional;
         Program.Check(!witness.Unchanged(), "changing exact original Out flags invalidates the class extension");
 

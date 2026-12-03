@@ -90,8 +90,9 @@ internal static class OutStringInterfaceCases
             Program.Check(Binding(f) == null, name + ": declared metadata contract rejects");
         }
         Fixture changed = Create().Fixture;
-        ClosedInterfaceDispatchContract bound = Binding(changed)!;
-        Program.Check(bound != null && bound.Unchanged(), "out flag bound with original declaration");
+        ClosedInterfaceDispatchContract bound = Binding(changed) ??
+            throw new InvalidOperationException("out-string fixture must bind its original declaration before mutation");
+        Program.Check(bound.Unchanged(), "out flag bound with original declaration");
         changed.Invoke.Parameters[1].Attrs = 0;
         Program.Check(!bound.Unchanged(), "changing out to ref invalidates the captured contract");
 
