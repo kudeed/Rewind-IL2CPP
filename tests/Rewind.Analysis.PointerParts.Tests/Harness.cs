@@ -67,10 +67,15 @@ internal static partial class Program
             var method = new MethodDef { Name = "Access", DeclaringType = owner, ReturnType = Sigs.Primitive(Il2CppTypeEnum.Void) };
             Method = new HMethod { Method = method }; Method.Blocks.Add(Block);
             Builder = (HirBuilder)RuntimeHelpers.GetUninitializedObject(typeof(HirBuilder)); Collections(Builder);
-            var model = (Il2CppModel)RuntimeHelpers.GetUninitializedObject(typeof(Il2CppModel)); Collections(model); Backing(model, "Sigs", Sigs); Backing(model, "Image", new FixtureImage());
+            var image = new FixtureImage();
+            var metadata = (Rewind.Metadata.MetadataFile)typeof(Rewind.Metadata.MetadataFile).GetConstructor(All, null,
+                [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
+            var binary = (Rewind.Runtime.Il2CppBinary)typeof(Rewind.Runtime.Il2CppBinary).GetConstructor(All, null,
+                [typeof(Rewind.Binary.NativeImage), typeof(int)], null)!.Invoke([image, 3900]);
+            var model = new Il2CppModel(image, metadata, binary); Backing(model, "Sigs", Sigs);
             Layouts = (LayoutCalculator)RuntimeHelpers.GetUninitializedObject(typeof(LayoutCalculator)); Collections(Layouts);
             Set(Layouts, "_model", model); Set(Layouts, "_ptr", 8); Set(Layouts, "_header", 16);
-            var program = (ProgramAnalysis)RuntimeHelpers.GetUninitializedObject(typeof(ProgramAnalysis));
+            var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
             Backing(program, "Model", model); Backing(program, "Layouts", Layouts);
             Set(Builder, "_p", program); Set(Builder, "_m", model); Set(Builder, "_method", method);
             Set(Builder, "_h", Method); Set(Builder, "_cur", Block); Set(Builder, "_fn", Function);

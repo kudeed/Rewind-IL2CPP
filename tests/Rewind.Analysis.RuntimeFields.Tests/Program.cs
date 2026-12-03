@@ -165,9 +165,10 @@ internal static class Program
                 Seed(Input, Sem("SRef", new HArg(0) { Type = Fixture.ValueType }, Fixture.ValueType));
                 Call.In[3] = Constant(width.Size);
             }
-            Invoke(Builder, "EmitHelperCall", Call,
-                new HelperInfo(write ? HelperKind.WriteInstanceFieldData : HelperKind.GetInstanceFieldDataPointer,
-                    write ? 4 : 2, false, !write, write ? RawWriter : "fixture-getter"), false);
+            var helper = new HelperInfo(write ? HelperKind.WriteInstanceFieldData : HelperKind.GetInstanceFieldDataPointer,
+                write ? 4 : 2, false, !write, write ? RawWriter : "fixture-getter");
+            Fixture.Analysis.Helpers.Add(((CallInfo)Call.Aux!).Target, helper);
+            Invoke(Builder, "EmitHelperCall", Call, helper, false);
             if (write) Output.Statements.Add(new HReturn(null));
             else
             {
@@ -176,7 +177,7 @@ internal static class Program
                     "The helper result is the exact second field location");
                 Output.Statements.Add(new HReturn(value));
             }
-            Check(Hir.Problems.Count == 0, "A proved fields-table helper translates without opaque diagnostics");
+            Check(Hir.Problems.Count == 0, "A proved fields-table helper translates without opaque diagnostics: " + string.Join("; ", Hir.Problems));
         }
     }
 

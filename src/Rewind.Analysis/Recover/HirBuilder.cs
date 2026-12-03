@@ -2297,13 +2297,8 @@ public sealed partial class HirBuilder
                 break;
             case SBitFragments fragments when n.Op == Op.Load:
                 _sem[n] = CaptureBitFragments(fragments, n.Addr);
+                _capturedParts.Add(n);
                 break;
-            case SParts parts when n.Op == Op.Load:
-            {
-                var captured = CaptureBitFragments(new SBitFragments(parts.Parts, parts.Size, false), n.Addr);
-                _sem[n] = new SParts(captured.Parts, captured.Size);
-                break;
-            }
             case SPair p when n.Op == Op.Load:
             {
                 // Read both halves now so later stores cannot change what they mean.
@@ -2311,6 +2306,7 @@ public sealed partial class HirBuilder
                 Emit(new HAssign(new HLocal(lo) { Type = lo.Type }, p.Low), n.Addr);
                 Emit(new HAssign(new HLocal(hi) { Type = hi.Type }, p.High), n.Addr);
                 _sem[n] = new SPair(new HLocal(lo) { Type = lo.Type }, new HLocal(hi) { Type = hi.Type });
+                _capturedParts.Add(n);
                 break;
             }
             case SParts parts when n.Op == Op.Load:
