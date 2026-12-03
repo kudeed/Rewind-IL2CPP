@@ -4,6 +4,7 @@ using Rewind.Analysis.Runtime;
 using Rewind.Binary;
 using Rewind.Metadata;
 using Rewind.Model;
+using Rewind.Runtime;
 
 internal sealed class ReadonlyFixture
 {
