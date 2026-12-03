@@ -316,7 +316,7 @@ internal static class ManagedRegisterAggregateCopyBarrierProof
         catch (OverflowException) { return false; }
     }
 
-    private static Func<bool>? CaptureMetadata(LayoutCalculator layouts, params TypeSig[] roots)
+    internal static Func<bool>? CaptureMetadata(LayoutCalculator layouts, params TypeSig[] roots)
     {
         var checks = new List<Func<bool>>();
         var seen = new HashSet<TypeSig>(); var definitions = new HashSet<TypeDef>();

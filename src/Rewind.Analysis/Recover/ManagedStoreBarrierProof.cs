@@ -23,6 +23,7 @@ internal static class ManagedStoreBarrierProof
         internal ManagedIncomingAggregateCopyBarrierProof.Witness? IncomingAggregateCopy { get; init; }
         internal ManagedRegisterAggregateCopyBarrierProof.Witness? RegisterAggregateCopy { get; init; }
         internal ManagedClosedFieldStoreBarrierProof.Witness? ClosedFieldStore { get; init; }
+        internal ManagedSingleRegisterAggregateStoreBarrierProof.Witness? SingleRegisterAggregateStore { get; init; }
         internal ManagedSingleReferenceStoreBarrierProof.Witness? SingleReferenceStore { get; init; }
         internal ManagedRetainedReferenceStoreBarrierProof.Witness? RetainedReferenceStore { get; init; }
         internal ManagedRetainedReferenceStoreBarrierProof.FrameLocalWitness? FrameLocalReferenceStore { get; init; }
@@ -74,6 +75,8 @@ internal static class ManagedStoreBarrierProof
             return ManagedIncomingAggregateCopyBarrierProof.CanElide(incomingAggregateCopy, call, address, current, managedVoid, used);
         if (witness?.ClosedAggregateCopy is { } closedAggregateCopy)
             return ManagedClosedAggregateCopyBarrierProof.CanElide(closedAggregateCopy, call, address, current, managedVoid, used);
+        if (witness?.SingleRegisterAggregateStore is { } singleRegisterAggregateStore)
+            return ManagedSingleRegisterAggregateStoreBarrierProof.CanElide(singleRegisterAggregateStore, call, address, current, managedVoid, used);
         if (witness?.SingleReferenceStore is { } singleReferenceStore)
             return ManagedSingleReferenceStoreBarrierProof.CanElide(singleReferenceStore, call, address, current, managedVoid, used);
         if (witness?.AggregateCopy is { } aggregateCopy)
