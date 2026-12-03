@@ -49,8 +49,9 @@ public sealed partial class HirBuilder
     private bool NarrowIntegerDispatchArgument(Node argument, TypeSig expected)
     {
         if (expected is not PrimitiveSig primitive ||
-            NarrowIntegerDispatchArgumentProof.Origin(argument, primitive.Element) is not { } origin ||
-            !_sem.TryGetValue(origin, out Sem? meaning) ||
+            NarrowIntegerDispatchArgumentProof.Origin(argument, primitive.Element) is not { } origin) return false;
+        if (Int32InductionDispatchArgument(argument, origin, expected)) return true;
+        if (!_sem.TryGetValue(origin, out Sem? meaning) ||
             meaning is not SVal { Expr: HArg or HLocal or HConst } value ||
             DispatchOperandType(value.Expr) is not { } declared ||
             value.Expr.Type == null || !SameDispatchType(declared, expected) ||
