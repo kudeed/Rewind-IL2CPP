@@ -100,6 +100,9 @@ jobs:
             if ! dotnet build "${projects[$i]}" -c Release -p:TreatWarningsAsErrors=true --nologo; then
               echo "::error::Fixture build failed: ${projects[$i]}"
               failed=1
+            elif ! python3 tests/run-integrated-fixture.py "${projects[$i]}"; then
+              echo "::error::Integrated fixture failed: ${projects[$i]}"
+              failed=1
             fi
             echo "::endgroup::"
           done

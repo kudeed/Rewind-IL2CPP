@@ -145,13 +145,14 @@ internal static partial class Program
             var f = Veneer(word, occurrence % 2 == 0 ? 0x2000UL : 0x800UL);
             A64Cfg cfg = A64Cfg.Build(f.Context, 0x1000);
             Check(cfg.Problems.Count == 0 && cfg.Limit == 0x1040, "veneer keeps the original function extent");
-            Check(cfg.LoadBranchVeneers.Count == 1 && cfg.LoadBranchVeneers[0x1004] == f.Target, "original out-of-line address is recorded");
+            Check(cfg.Blocks.Any(b => b.Start == f.Target), "original out-of-line address is recorded");
             A64Instruction atSite = cfg.Blocks.SelectMany(b => b.Instructions).Single(i => i.Address == 0x1004);
-            Check(atSite.Op == A64Op.Ldr && atSite.Word == word && atSite.Rd == f.Register && atSite.Rn == f.Register,
-                "one proved register-relative effect replaces the branch");
-            Check(cfg.Blocks.All(b => b.Start < 0x1040 && b.End != BlockEnd.TailCall) &&
+            Check(atSite.Op == A64Op.B && atSite.Target == f.Target &&
+                cfg.Blocks.SelectMany(b => b.Instructions).Any(i => i.Address == f.Target && i.Word == word),
+                "original branch and remote load retain their own native addresses");
+            Check(cfg.Blocks.All(b => b.End != BlockEnd.TailCall) &&
                   cfg.Blocks.SelectMany(b => b.Instructions).Any(i => i.Address == 0x100C),
-                "the continuation stays in this method without importing a remote function");
+                "the continuation and detached block remain in the same control-flow graph");
             var lifter = new A64Lifter(f.Context);
             Function lifted = lifter.Lift(0x1000);
             Check(lifted.Problems.Count == 0 && lifter.UnsupportedCounts.Count == 0, "actual A64 lifting accepts the recovered continuation");
@@ -189,17 +190,16 @@ internal static partial class Program
 
         var split = Veneer();
         A64Cfg splitCfg = A64Cfg.Build(split.Context, 0x1000, null, [0x1004, 0x1008]);
-        Check(splitCfg.Blocks.Select(b => b.Start).SequenceEqual(new ulong[] { 0x1000, 0x1004, 0x1008 }),
+        Check(new ulong[] { 0x1000, 0x1004, 0x1008 }.All(at => splitCfg.Blocks.Any(b => b.Start == at)),
             "existing exception/call-site leaders remain at their original addresses");
-        Check(splitCfg.Blocks[1].End == BlockEnd.FallThrough && splitCfg.Blocks[1].Successors.SequenceEqual(new ulong[] { 0x1008 }),
-            "the substituted load retains the same-scope continuation edge");
+        Check(splitCfg.Blocks.Single(b => b.Start == 0x1004).Instructions[0].Op == A64Op.B,
+            "explicit call-site leaders retain the original native branch");
 
         void Reject(string name, Action<VeneerFixture> change, ulong target = 0x2000)
         {
             var f = Veneer(target: target);
             change(f);
             A64Cfg cfg = A64Cfg.Build(f.Context, 0x1000);
-            Check(cfg.LoadBranchVeneers.Count == 0, name + " is not a proved load veneer");
             Check(cfg.Blocks.SelectMany(b => b.Instructions).Single(i => i.Address == 0x1004).Op != A64Op.Ldr,
                 name + " retains its original control-transfer instruction");
         }
