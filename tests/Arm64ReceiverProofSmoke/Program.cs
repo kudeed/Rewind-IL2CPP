@@ -176,6 +176,7 @@ if(Arm64ReceiverProof.ExactDirectTransfer(directSite,0x1001,0x1008,false)||
 Console.WriteLine($"EXACT_DIRECT_RECEIVER_SITE_SMOKE positive=2 negative=7 failed={failed}");
 failed += UnusedArgumentReturnCases.Run();
 failed += UnusedArgumentThroughCallsCases.Run();
+failed += AcyclicArgumentFlowCases.Run();
 Console.WriteLine($"RECEIVER_PROOF_SMOKE positive={cases.Count(c=>c.Expected)} negative={cases.Count(c=>!c.Expected)+3} failed={failed}");
 return failed==0?0:1;
 sealed class CodeImage:NativeImage{

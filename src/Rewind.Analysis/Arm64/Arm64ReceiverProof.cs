@@ -211,7 +211,24 @@ public static class Arm64ReceiverProof
     /// </summary>
     public static bool IsUnusedArgumentOutsideReturnThroughCalls(ICodeContext context, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
-        Func<ulong, bool>? arglessThrow = null)
+        Func<ulong, bool>? arglessThrow = null) =>
+        ArgumentThroughCalls(context, start, end, rangeOf, register, integerReturnMask, arglessThrow,
+            allowAcyclicArgumentFlow: false);
+
+    /// <summary>
+    /// The explicit argument-chain policy may follow layout-backward edges only
+    /// when the complete bounded incoming-live graph is acyclic. All return-mask,
+    /// child-overwrite, exact-boundary and exception policies remain unchanged.
+    /// </summary>
+    public static bool IsUnusedArgumentOutsideReturnThroughCallsAcyclic(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
+        Func<ulong, bool>? arglessThrow = null) =>
+        ArgumentThroughCalls(context, start, end, rangeOf, register, integerReturnMask, arglessThrow,
+            allowAcyclicArgumentFlow: true);
+
+    private static bool ArgumentThroughCalls(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
+        Func<ulong, bool>? arglessThrow, bool allowAcyclicArgumentFlow)
     {
         NativeImage image = context.Image;
         if (register > 7 || integerReturnMask is not (0u or 1u or 3u) ||
@@ -253,22 +270,25 @@ public static class Arm64ReceiverProof
             active.Add(target);
             bool killed = IsUnusedCore(image, range.Start, range.End, context, register,
                 arglessThrow: arglessThrow, callKillsIncoming: next => KilledBy(next, depth + 1),
-                allowArgumentCallKill: true);
+                allowArgumentCallKill: true, allowAcyclicArgumentFlow: allowAcyclicArgumentFlow);
             active.Remove(target);
             if (killed) proven.Add((target, depth));
             return killed;
         }
         return IsUnusedCore(image, start, end, context, register, arglessThrow: arglessThrow,
             callKillsIncoming: target => KilledBy(target, 1),
-            allowUnusedArgumentReturn: true, allowArgumentCallKill: true);
+            allowUnusedArgumentReturn: true, allowArgumentCallKill: true,
+            allowAcyclicArgumentFlow: allowAcyclicArgumentFlow);
     }
 
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
         Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false,
-        bool allowUnusedArgumentReturn = false, bool allowArgumentCallKill = false)
+        bool allowUnusedArgumentReturn = false, bool allowArgumentCallKill = false,
+        bool allowAcyclicArgumentFlow = false)
     {
+        if (allowAcyclicArgumentFlow && (!allowArgumentCallKill || context == null)) return false;
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
         // A receiver may be discarded in the first explicitly unprotected interval,
@@ -282,6 +302,15 @@ public static class Arm64ReceiverProof
              !Arm64UnprotectedReceiverEntry.TryGetLimit(elf, start, end, out incomingLimit))) return false;
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
+        // Only the explicit argument-chain opt-in admits layout-backward edges.
+        // Record every incoming-live edge even when its target was already visited;
+        // gray/active cycle detection below distinguishes a join from a real loop.
+        Arm64AcyclicArgumentFlow? flow = allowAcyclicArgumentFlow ? new() : null;
+        void Queue(ulong from, ulong to)
+        {
+            flow?.AddEdge(from, to);
+            pending.Push(to);
+        }
         pending.Push(start);
         while (pending.Count != 0)
         {
@@ -297,6 +326,7 @@ public static class Arm64ReceiverProof
             }
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
+            flow?.AddNode(pc);
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
             bool kill = false;
             switch (i.Op)
@@ -400,22 +430,22 @@ public static class Arm64ReceiverProof
                         i = load;
                         goto case A64Op.Ldr;
                     }
-                    if (i.Target <= pc) return false;
-                    pending.Push(i.Target);
+                    if (!allowAcyclicArgumentFlow && i.Target <= pc) return false;
+                    Queue(pc, i.Target);
                     continue;
                 case A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz:
                     if (i.Rd == register) return false;
                     goto case A64Op.BCond;
                 case A64Op.BCond:
-                    if (i.Target <= pc || i.Target >= end) return false;
-                    pending.Push(i.Target);
+                    if (i.Target < start || i.Target >= end || !allowAcyclicArgumentFlow && i.Target <= pc) return false;
+                    Queue(pc, i.Target);
                     break;
                 // In particular, calls consume x0 and an unknown instruction
                 // can read it. Neither is evidence of independence.
                 default: return false;
             }
-            if (!kill) pending.Push(pc+4);
+            if (!kill) Queue(pc, pc + 4);
         }
-        return true;
+        return flow == null || flow.IsAcyclic(start);
     }
 }
