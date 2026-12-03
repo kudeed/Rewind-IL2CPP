@@ -2683,7 +2683,6 @@ public sealed partial class HirBuilder
             RequestVirtualCallSplit(call, targetNode);
         Sem target = Eval(targetNode);
         if (TryEmitOriginalInvoker(call, target, tail)) return;
-        if (TryEmitBurstDirectCall(call, target, tail)) return;
         if (target is SSelectedVirtualEntry selected && TryEmitSelectedVirtualCall(call, selected, tail)) return;
 
         if (target is SGenericVirtualCode genericVirtual && EmitGenericVirtualCall(call, genericVirtual, tail)) return;

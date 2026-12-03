@@ -1838,7 +1838,9 @@ public sealed partial class HirBuilder
         var a=add.In[0];var b=add.In[1];if(b.IsConst)(a,b)=(b,a);
         if(!a.IsConst||(a.UImm&0xfffffffful)!=0||
            b is not{Op:Op.Shl,Type:VT.I64,In.Length:2}||!b.In[1].IsConstValue(32))return false;
-        var x=StripExtension(b.In[0]);if(x.Type!=VT.I32)return false;
+        var x=b.In[0];
+        while (x.Op is Op.SExt or Op.ZExt && x.In.Length == 1) x=x.In[0];
+        if(x.Type!=VT.I32)return false;
         value=x;delta=unchecked((int)(a.UImm>>32));return true;
     }
 

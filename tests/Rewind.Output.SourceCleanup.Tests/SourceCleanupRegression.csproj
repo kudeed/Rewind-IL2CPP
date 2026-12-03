@@ -7,12 +7,12 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <UseSharedCompilation>false</UseSharedCompilation>
-    <SourceCleanupPath Condition="'$(SourceCleanupPath)' == ''">../../src/Rewind.Output/SourceCleanup.cs</SourceCleanupPath>
+    <SourceCleanupPath Condition="'$(SourceCleanupPath)' == ''">../Fixtures/LegacySourceTransforms/SourceCleanup.cs</SourceCleanupPath>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(SourceCleanupPath)" Link="SourceCleanup.cs" />
     <Compile Include="Program.cs" />
-    <Compile Include="../../src/Rewind.Output/SanitizeIdentifiers.cs" Link="SanitizeIdentifiers.cs" />
+    <Compile Include="../Fixtures/LegacySourceTransforms/SanitizeIdentifiers.cs" Link="SanitizeIdentifiers.cs" />
     <Compile Include="../../src/Rewind.Output/SourceTextProtection.cs" Link="SourceTextProtection.cs" />
     <Reference Include="Microsoft.CodeAnalysis">
       <HintPath>$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath>
