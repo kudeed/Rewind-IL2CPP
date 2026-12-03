@@ -90,7 +90,11 @@ internal static class SingleRegisterAggregateStoreCases
         Reject("source physical result is narrow", f => f.Projection.Type = VT.I32);
         Reject("wrong physical source lane", f => f.Projection.Imm = CallResult.IntReturn2);
         Reject("wrong physical source producer", f => f.Projection.In[0] = new Node { Op = Op.Call, Type = VT.None });
-        Reject("cast source projection", f => f.Projection.Op = Op.Cast);
+        Reject("truncated source projection", f =>
+        {
+            var narrowed = new Node { Op = Op.Trunc, Type = VT.I32, In = [f.Projection] };
+            f.BeforeStore(narrowed); f.Store.In[1] = narrowed;
+        });
         Reject("source projection removed", f => f.Block.Nodes.Remove(f.Projection));
         Reject("duplicate source SSA consumer", f => f.Other.Nodes.Add(new Node { Op = Op.Add, Type = VT.I64, Block = f.Other, In = [f.Projection, f.Constant(0)] }));
         Reject("source SSA consumer hidden in phi", f => f.Other.Phis.Add(new Node { Op = Op.Phi, Type = VT.I64, Block = f.Other, In = [f.Projection] }));
