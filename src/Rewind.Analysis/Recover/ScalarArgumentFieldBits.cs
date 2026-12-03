@@ -49,7 +49,8 @@ internal sealed class ScalarArgumentFieldBits
             // No HSelect, truth comparison, or Boolean normalization replaces this byte's low bit.
             HExpr rawByte = new HConv(HConvKind.U1, Field(_flag, _bool)) { Type = _byte };
             HExpr wide = new HConv(HConvKind.U8, rawByte) { Type = _ulong };
-            HExpr bit = new HBinary(HBinaryOp.And, wide, new HConst(1UL, _ulong)) { Type = _ulong };
+            // Integer HIR literals carry their 64-bit bits as Int64, even for canonical UInt64 types.
+            HExpr bit = new HBinary(HBinaryOp.And, wide, new HConst(1L, _ulong)) { Type = _ulong };
             bits = new HBinary(HBinaryOp.Shl, bit, new HConst(32, _int)) { Type = _ulong };
         }
         else
