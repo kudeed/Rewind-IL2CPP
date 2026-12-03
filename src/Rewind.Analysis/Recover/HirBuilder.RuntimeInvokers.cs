@@ -73,6 +73,7 @@ public sealed partial class HirBuilder
     private void PlanRuntimeInvokers()
     {
         PlanReferenceRuntimeInvokers();
+        PlanBooleanReferenceInvokers();
         if (!_abi.UsesFullySharedRuntime) return;
         foreach (Block block in _cfg.ReversePostOrder)
             foreach (Node call in block.Nodes)
@@ -159,6 +160,7 @@ public sealed partial class HirBuilder
 
     private bool TryEmitRuntimeInvoker(Node call)
     {
+        if (TryEmitBooleanReferenceInvoker(call)) return true;
         if (!_runtimeInvokers.TryGetValue(call, out RuntimeInvokerPlan? plan)) return false;
         var invoke = new HCall
         {
