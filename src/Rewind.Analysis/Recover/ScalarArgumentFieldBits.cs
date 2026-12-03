@@ -77,7 +77,8 @@ internal sealed class ScalarArgumentFieldBits
             !ReferenceEquals(model.Methods[method.Index], method) || method.Address == 0 || function.Address != method.Address ||
             method.DeclaringType.IsValueType || method.GenericParameters.Length != 0 ||
             method.DeclaringType.GenericParameters.Length != 0 || lifted.ClassArguments.Length != 0 || lifted.MethodArguments.Length != 0 ||
-            index < 0 || index >= method.Parameters.Length || !abi.Known || abi.UsesFullySharedRuntime ||
+            index != 0 || method.Parameters.Length != 1 || !FixedReturn(model.Sigs, method.ReturnType) ||
+            !abi.Known || abi.UsesFullySharedRuntime ||
             abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
             argument.Type is not TypeDefSig type || type.Definition is not { } owner ||
             !ReferenceEquals(method.Parameters[index].Type, type) || method.Parameters[index].Position != index ||
@@ -88,6 +89,11 @@ internal sealed class ScalarArgumentFieldBits
             owner.PackingSize != 0 || owner.Sizes.InstanceSize != 24 || owner.Sizes.NativeSize != 8 ||
             !PublicOwner(model, owner, 0) || owner.Fields.Length != 2) return null;
 
+        // A previous aggregate argument could change this argument's register even if its own
+        // eight-byte layout stayed identical. This rule supports exactly one managed parameter;
+        // additionally recompute the complete ABI from current raw metadata, bypassing both caches.
+        MethodAbi currentAbi = new Aapcs64Abi(model, new LayoutCalculator(model)).For(method, [], []);
+        if (!SameAbi(abi, currentAbi)) return null;
         AbiParam[] parameters = abi.Params.Where(p => p.Role == ParamRole.Argument && p.ArgumentIndex == index).ToArray();
         if (parameters is not [{ Pass: PassKind.Integer, Size: 8, Count: 1, IsDouble: false, Position: >= 0 and < 8 } parameter] ||
             !ReferenceEquals(parameter.Type, type) || parameter.Position >= function.Regs.IntArgs.Length ||
@@ -138,15 +144,17 @@ internal sealed class ScalarArgumentFieldBits
             ReferenceEquals(model.Methods, modelMethods) && ReferenceEquals(model.Types, modelTypes) && ReferenceEquals(model.Fields, modelFields) &&
             ReferenceEquals(modelMethods[methodIndex], method) && method.Index == methodIndex && method.Token == methodToken &&
             method.Address == methodAddress && method.Name == methodName && method.Flags == methodFlags && method.ImplFlags == methodImplFlags &&
-            ReferenceEquals(method.DeclaringType, callerOwner) && ReferenceEquals(callerOwner.Methods, callerMethods) &&
+            ReferenceEquals(method.DeclaringType, callerOwner) && !callerOwner.IsValueType &&
+            ReferenceEquals(callerOwner.Methods, callerMethods) &&
             callerMethods.SequenceEqual(callerMethodValues) && ReferenceEquals(method.GenericParameters, methodGenerics) &&
             methodGenerics.Length == 0 && ReferenceEquals(method.ReturnType, methodReturn) &&
-            ReferenceEquals(method.Parameters, methodParameters) && methodParameters.SequenceEqual(methodParameterValues) &&
+            ReferenceEquals(method.Parameters, methodParameters) && methodParameters.Length == 1 &&
+            methodParameters.SequenceEqual(methodParameterValues) &&
             methodParameters.Select(p => p.Type).SequenceEqual(parameterTypes) && methodParameters.Select(p => p.Position).SequenceEqual(parameterPositions) &&
             ReferenceEquals(lifted.Method, method) && ReferenceEquals(lifted.Function, function) && ReferenceEquals(lifted.Abi, abi) &&
             ReferenceEquals(lifted.ClassArguments, classArguments) && classArguments.Length == 0 &&
             ReferenceEquals(lifted.MethodArguments, methodArguments) && methodArguments.Length == 0 &&
-            abi.Known && !abi.UsesFullySharedRuntime && !abi.UsesFullySharedReturnBuffer && abi.ReturnBuffer == null &&
+            abi.Known && !abi.UsesFullySharedRuntime && !abi.UsesFullySharedReturnBuffer && abi.ReturnBuffer == null && SameAbi(abi, currentAbi) &&
             ReferenceEquals(abi.Params, abiParameters) && abiParameters.Count == abiValues.Length &&
             abiParameters.Zip(abiValues).All(p => ReferenceEquals(p.First, p.Second)) &&
             abi.Return == abiReturn && ReferenceEquals(abi.ReturnType, abiReturnType) && abi.ReturnSize == abiReturnSize &&
@@ -171,6 +179,23 @@ internal sealed class ScalarArgumentFieldBits
         if (!Current()) return null;
         return new ScalarArgumentFieldBits(argument, type, low, flag, source, model.Sigs, Current);
     }
+
+    private static bool FixedReturn(SigFactory sigs, TypeSig type) =>
+        type is PrimitiveSig { Element: Il2CppTypeEnum.Void or Il2CppTypeEnum.Boolean or Il2CppTypeEnum.I4 or
+            Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } primitive &&
+        ReferenceEquals(type, sigs.Primitive(primitive.Element));
+
+    private static bool SameAbi(MethodAbi actual, MethodAbi expected) =>
+        actual.Known == expected.Known && actual.Return == expected.Return &&
+        ReferenceEquals(actual.ReturnType, expected.ReturnType) && actual.ReturnSize == expected.ReturnSize &&
+        actual.ReturnCount == expected.ReturnCount && actual.ReturnIsDouble == expected.ReturnIsDouble &&
+        actual.UsesFullySharedRuntime == expected.UsesFullySharedRuntime &&
+        actual.UsesFullySharedReturnBuffer == expected.UsesFullySharedReturnBuffer &&
+        actual.Params.Count == expected.Params.Count && actual.Params.Zip(expected.Params).All(pair =>
+            pair.First.Role == pair.Second.Role && pair.First.ArgumentIndex == pair.Second.ArgumentIndex &&
+            ReferenceEquals(pair.First.Type, pair.Second.Type) && pair.First.Pass == pair.Second.Pass &&
+            pair.First.Position == pair.Second.Position && pair.First.IsDouble == pair.Second.IsDouble &&
+            pair.First.Size == pair.Second.Size && pair.First.Count == pair.Second.Count);
 
     private static bool PublicOwner(Il2CppModel model, TypeDef owner, int depth) => depth < 16 &&
         owner.Index >= 0 && owner.Index < model.Types.Length && ReferenceEquals(model.Types[owner.Index], owner) &&

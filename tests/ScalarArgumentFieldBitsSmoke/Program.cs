@@ -69,6 +69,26 @@ internal static class Program
             var f = new Fixture(); _ = f.Analysis.Layouts.Of(f.Message.Sig); mutate(f);
             Check(f.Capture() == null, name + ": a previous valid layout cannot hide changed raw metadata"); negative++;
         }
+        {
+            var f = new Fixture(); TypeDef prefix = f.PreparePrefix(); f.AddPrefixArgument(prefix);
+            int originalPosition = f.Lifted.Abi.Params.Single(p => p.Role == ParamRole.Argument && p.ArgumentIndex == 1).Position;
+            Check(f.Capture() == null, "an otherwise valid preceding 8B argument is outside the single-parameter proof");
+            f.ExpandPrefix(prefix);
+            MethodAbi current = new Aapcs64Abi(f.Model, new LayoutCalculator(f.Model)).For(f.Caller, [], []);
+            int currentPosition = current.Params.Single(p => p.Role == ParamRole.Argument && p.ArgumentIndex == 1).Position;
+            Check(originalPosition == 2 && currentPosition == 3 && f.Capture() == null,
+                "cached Prefix8-to-16 ABI cannot retain the old x2 Message binding when current native ABI requires x3"); negative += 2;
+        }
+        {
+            var f = new Fixture(); TypeDef prefix = f.PreparePrefix(); object proof = f.Capture()!;
+            Check(proof != null && f.Current(proof), "single argument remains valid while the unrelated Prefix type exists");
+            f.AddPrefixArgument(prefix);
+            Check(!f.Current(proof) && f.LowValue(proof, f.Int) == null,
+                "adding a preceding 8B parameter after capture invalidates the original parameter list and native position");
+            f.ExpandPrefix(prefix);
+            Check(!f.Current(proof) && f.MaskValue(proof, 0x100000000UL, f.ULong) == null,
+                "a subsequent Prefix8-to-16 change cannot revive the stale argument witness"); freshness += 2;
+        }
         foreach (var (name, mutate) in FreshnessCases())
         {
             var f = new Fixture(); object proof = f.Capture()!; Check(proof != null, name + ": starts with a valid witness");
@@ -121,6 +141,19 @@ internal static class Program
         yield return ("wrong ABI extent", f => f.Lifted.Abi.Params[0] = f.Lifted.Abi.Params[0] with { Size = 4 });
         yield return ("stack ABI instead of register", f => f.Lifted.Abi.Params[0] = f.Lifted.Abi.Params[0] with { Position = 8 });
         yield return ("wrong ABI type", f => f.Lifted.Abi.Params[0] = f.Lifted.Abi.Params[0] with { Type = f.Long });
+        yield return ("consistent but wrong cached ABI position", f =>
+        {
+            f.Lifted.Abi.Params[0] = f.Lifted.Abi.Params[0] with { Position = 1 };
+            f.Source.Imm = 1; f.Function.Params.Clear(); f.Function.Params[1] = f.Source;
+        });
+        yield return ("trailing metadata ABI position", f => f.Lifted.Abi.Params[^1] = f.Lifted.Abi.Params[^1] with { Position = 6 });
+        yield return ("return ABI kind", f => f.Lifted.Abi.Return = ReturnKind.StructInRegister);
+        yield return ("return ABI extent", f => f.Lifted.Abi.ReturnSize = 4);
+        yield return ("non-fixed aggregate return", f =>
+        {
+            f.Caller.ReturnType = f.Message.Sig;
+            f.Lifted.Abi = new Aapcs64Abi(f.Model, new LayoutCalculator(f.Model)).For(f.Caller, [], []);
+        });
         yield return ("generic caller", f => f.Caller.GenericParameters = [new GenericParam { OwnerMethod = f.Caller, IsMethodParameter = true }]);
         yield return ("generic owner", f => f.Message.GenericParameters = [new GenericParam { OwnerType = f.Message }]);
         yield return ("hidden type", f => f.Message.Flags &= ~TypeDef.VisibilityMask);

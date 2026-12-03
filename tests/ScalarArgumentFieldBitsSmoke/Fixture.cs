@@ -91,6 +91,33 @@ internal sealed class Fixture
             Abi = Analysis.Abi.For(Caller, [], []), Normalization = new NormalizeResult() };
     }
 
+    internal TypeDef PreparePrefix()
+    {
+        var prefix = new TypeDef { Index = Model.Types.Length, Name = "Prefix", Namespace = "ScalarArgumentFieldRuntime",
+            Assembly = Host.Assembly, Flags = 1 | TypeDef.Sealed | TypeDef.SequentialLayout, IsValueType = true,
+            Sizes = new RawTypeSizes(24, 8, 0, 0) };
+        prefix.Sig = Model.Sigs.TypeDef(prefix);
+        prefix.Fields = [new FieldDef { Index = Model.Fields.Length, Name = "A", DeclaringType = prefix, Type = Int, Offset = 16, Attrs = 6 },
+            new FieldDef { Index = Model.Fields.Length + 1, Name = "B", DeclaringType = prefix, Type = Int, Offset = 20, Attrs = 6 }];
+        Model.Types = [.. Model.Types, prefix]; Model.Fields = [.. Model.Fields, .. prefix.Fields];
+        return prefix;
+    }
+    internal void AddPrefixArgument(TypeDef prefix)
+    {
+        Caller.Flags &= unchecked((ushort)~MethodDef.Static);
+        Caller.Parameters = [new ParamDef { Position = 0, Name = "prefix", Type = prefix.Sig },
+            new ParamDef { Position = 1, Name = "message", Type = Message.Sig }];
+        Argument.Index = 1;
+        Lifted.Abi = new Aapcs64Abi(Model, new LayoutCalculator(Model)).For(Caller, [], []);
+        int position = Lifted.Abi.Params.Single(p => p.Role == ParamRole.Argument && p.ArgumentIndex == 1).Position;
+        Source.Imm = Function.Regs.IntArgs[position]; Function.Params.Clear(); Function.Params[(int)Source.Imm] = Source;
+    }
+    internal void ExpandPrefix(TypeDef prefix)
+    {
+        prefix.Sizes = new RawTypeSizes(32, 16, 0, 0);
+        prefix.Fields[0].Type = Long; prefix.Fields[1].Type = Long; prefix.Fields[1].Offset = 24;
+    }
+
     internal Node Constant(long value)
     { Node node = Function.NewNode(Op.Const, VT.I64, null); node.Imm = value; return node; }
     internal Node Put(Op op, VT type, ulong pc, params Node[] inputs)
