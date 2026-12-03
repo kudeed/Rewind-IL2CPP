@@ -70,7 +70,7 @@ internal static class Runtime
     private static Snapshot Execute(Fixture f, string scenario, Exception failure, MethodInfo? generated)
     {
         Probe.Reset();
-        var from = new Node("from"), to = new Node("to");
+        Node from = new("from"), to = new("to");
         from.Links = new Collection<Node>("first") { Result = scenario.StartsWith("true", StringComparison.Ordinal) ||
             scenario is "null-argument-true" or "second-throws" or "null-second-links" or "first-replaces-second-links" };
         to.Links = new Collection<Node>("second") { Result = scenario.EndsWith("true", StringComparison.Ordinal) };
