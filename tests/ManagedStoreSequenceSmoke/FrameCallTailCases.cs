@@ -117,6 +117,11 @@ internal static partial class FrameCallTailCases
         Before("effect after stores", f => f.BeforeMark(new Node { Op = Op.Call, Type = VT.None, Aux = new CallInfo { Target = 0x7777 } }));
         Before("used marker return in other block", f => f.LiveReturn(false));
         Before("marker result consumed through Phi", f => f.LiveReturn(true));
+        Before("marker projection in Phi collection", f =>
+        {
+            var result = new Node { Op = Op.Proj, Type = VT.I64, Block = f.Other, Imm = CallResult.IntReturn, In = [f.Mark] };
+            f.Other.Phis.Add(result); f.Used.Add(result);
+        });
 
         After("source raw metadata changes", f => f.Data.TokenField.Offset = 26);
         After("source method parameter array changes", f => f.Data.Producer.Parameters = [new ParamDef { Index = 0, Position = 0, Type = f.Long }]);
@@ -265,6 +270,8 @@ internal static partial class FrameCallTailCases
             Invocation.Arguments = [new HTypeExpr(HTypeOp.Default, parameter.Sig, null) { Type = parameter.Sig }];
             Abi = new Aapcs64Abi(Data.Model, Layouts).For(Data.Producer, [], []);
             if (Layouts.SizeOf(parameter.Sig).Size != 8) throw new InvalidOperationException("stale ABI fixture initial width");
+            Record();
+            if (Witness == null || !Match()) throw new InvalidOperationException("stale ABI fixture legal 8B parameter baseline");
             parameter.Sizes = new RawTypeSizes(32, -1, 0, 0);
             if (new LayoutCalculator(Data.Model).SizeOf(parameter.Sig).Size != 16)
                 throw new InvalidOperationException("stale ABI fixture fresh width");
