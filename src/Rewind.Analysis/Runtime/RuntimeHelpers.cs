@@ -355,7 +355,7 @@ public sealed class RuntimeHelpers
         if (core.StartsWith("GetAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArrayGetAt, 2, false, true, name);
         if (core.StartsWith("SetAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArraySetAt, 3, false, false, name);
         if (core.StartsWith("GetAddressAt@", StringComparison.Ordinal)) return new HelperInfo(HelperKind.ArrayGetAddressAt, 2, false, true, name);
-        if (core is "ldexpf" or "scalbnf") return new HelperInfo(HelperKind.ScaleSingleByPowerOfTwo, 1, false, true, name) { FloatArgs = 1 };
+        if (core == "scalbnf") return new HelperInfo(HelperKind.ScaleSingleByPowerOfTwo, 1, false, true, name) { FloatArgs = 1 };
         if (MathFunctions.TryGetValue(core, out var math))
             return new HelperInfo(HelperKind.MathFunction, 0, false, true, name) { FloatArgs = math.Args, IsDouble = math.IsDouble, MathName = math.Managed };
         if (core == "ldexpf") return new HelperInfo(HelperKind.ScaleB, 1, false, true, name) { FloatArgs = 1, MathName = "ScaleB" };

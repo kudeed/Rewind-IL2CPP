@@ -1631,6 +1631,10 @@ public sealed partial class MethodPipeline
         int position = _program.Abi.Regs.IntPositionOfSlot(slot);
         if (position < 0) return false;
         CallTarget target = _program.Resolve(info.Target);
+        if (target.Helper is { Kind: HelperKind.SinCos } sineCosine)
+            return SinCosOutputExtent(call, info, inputIndex, sineCosine, out bool separate) > 0 && separate;
+        if (target.Helper is { Kind: HelperKind.Modf } modf)
+            return ModfOutputExtent(call, info, inputIndex, modf) > 0;
         if (!NoHelperExtents && target.Helper is { } scalar &&
             ScalarMathWriteExtent.Of(scalar, slot, _program.Abi.Regs) > 0) return true;
         if (target.Helper != null || !target.IsManaged) return false;
@@ -2107,6 +2111,7 @@ public sealed partial class MethodPipeline
     {
         asObject = false;
         if (inputIndex < 0 || inputIndex >= call.In.Length) return -1;
+        if (call.Aux is CallInfo captured && captured.Slots.Count != call.In.Length) return -1;
         if (UntakenPhysicalInput(call, inputIndex)) return StackPromotion.NotTaken;
         if (BlockCopies.Access(call, inputIndex, _program.Helpers, out int blockBytes, out _, out _)) return blockBytes;
         if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null) return -1;
@@ -2118,6 +2123,10 @@ public sealed partial class MethodPipeline
         CallTarget target = _program.Resolve(info.Target);
         if (target.Helper != null)
         {
+            if (target.Helper.Kind == HelperKind.SinCos)
+                return SinCosOutputExtent(call, info, inputIndex, target.Helper, out _);
+            if (target.Helper.Kind == HelperKind.Modf)
+                return ModfOutputExtent(call, info, inputIndex, target.Helper);
             // modf and sincos write one scalar at each output pointer. An unknown extent here ties unrelated
             // stack objects together; use the target ABI's separate/shared float argument positions.
             if (!NoHelperExtents && ScalarMathWriteExtent.Of(target.Helper, slot, _program.Abi.Regs) is > 0 and var written)

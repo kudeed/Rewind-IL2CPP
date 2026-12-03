@@ -132,8 +132,8 @@ internal static class Program
                 il.Append(il.Create(OpCodes.Call, target.Module.ImportReference(clr)));
                 il.Append(il.Create(OpCodes.Ret));
             }
+            using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
             foreach (var (method, hir) in Hirs)
-        using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
                 Check(new BodyEmitter(emitter, Model).Emit(method, hir) == null, "Production body emits: " + method.Name);
             using var stream = new MemoryStream(); emitter.Assemblies[Assembly].Write(stream);
             return System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Comparisons", true)!;

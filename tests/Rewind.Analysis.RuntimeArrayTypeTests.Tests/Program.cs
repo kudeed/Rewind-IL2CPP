@@ -277,7 +277,9 @@ internal static class Program
                     imported.Scope is AssemblyNameReference scope && scope.FullName == runtimeCore.FullName,
                     "fixture primitive signatures retain built-in element types and the real runtime core identity");
             }
-            Check(new BodyEmitter(emitter, Model).Emit(Method, Hir) == null, "production BodyEmitter must support the recovered expression");
+            using var coreLibrary = EmissionCoreLibrary.Attach(Model, emitter);
+            string? emissionIssue = new BodyEmitter(emitter, Model).Emit(Method, Hir);
+            Check(emissionIssue == null, "production BodyEmitter must support the recovered expression: " + emissionIssue);
             var instructions = emitter[Method].Body.Instructions;
             string[] calls = instructions.Where(i => i.OpCode.Code is Code.Call or Code.Callvirt)
                 .Select(i => ((MethodReference)i.Operand).DeclaringType.FullName + "::" + ((MethodReference)i.Operand).Name).ToArray();

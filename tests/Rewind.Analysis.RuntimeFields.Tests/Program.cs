@@ -226,7 +226,6 @@ internal static class Program
             emitter[f.Owner].BaseType = emitter[f.Owner].Module.ImportReference(typeof(object));
             using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Read, read.Hir) == null, "Buffer fixture getter emits");
-            using var coreLibrary = EmissionCoreLibrary.Attach(f.Model, emitter);
             Check(new BodyEmitter(emitter, f.Model).Emit(f.Write, write.Hir) == null, "Buffer fixture setter emits");
             using var stream = new MemoryStream(); emitter.Assemblies[f.Assembly].Write(stream);
             Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.Box", true)!;

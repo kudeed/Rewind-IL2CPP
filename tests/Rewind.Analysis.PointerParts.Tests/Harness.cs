@@ -10,6 +10,11 @@ using Rewind.Runtime;
 
 internal static partial class Program
 {
+    private sealed class FixtureImage : Rewind.Binary.NativeImage
+    {
+        public override Rewind.Binary.ImageFormat Format => Rewind.Binary.ImageFormat.Elf;
+        public FixtureImage() { Arch = Rewind.Binary.CpuArch.Arm64; PointerSize = 8; }
+    }
     internal const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private static int assertions;
     internal static void Check(bool condition, string text)
@@ -62,7 +67,7 @@ internal static partial class Program
             var method = new MethodDef { Name = "Access", DeclaringType = owner, ReturnType = Sigs.Primitive(Il2CppTypeEnum.Void) };
             Method = new HMethod { Method = method }; Method.Blocks.Add(Block);
             Builder = (HirBuilder)RuntimeHelpers.GetUninitializedObject(typeof(HirBuilder)); Collections(Builder);
-            var model = (Il2CppModel)RuntimeHelpers.GetUninitializedObject(typeof(Il2CppModel)); Collections(model); Backing(model, "Sigs", Sigs);
+            var model = (Il2CppModel)RuntimeHelpers.GetUninitializedObject(typeof(Il2CppModel)); Collections(model); Backing(model, "Sigs", Sigs); Backing(model, "Image", new FixtureImage());
             Layouts = (LayoutCalculator)RuntimeHelpers.GetUninitializedObject(typeof(LayoutCalculator)); Collections(Layouts);
             Set(Layouts, "_model", model); Set(Layouts, "_ptr", 8); Set(Layouts, "_header", 16);
             var program = (ProgramAnalysis)RuntimeHelpers.GetUninitializedObject(typeof(ProgramAnalysis));

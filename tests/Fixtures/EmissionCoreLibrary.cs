@@ -32,6 +32,7 @@ internal static class EmissionCoreLibrary
                 "System.IntPtr", "System.UIntPtr", "System.TypedReference"
             })
             {
+                if (names.ContainsKey(name)) continue;
                 TypeDefinition definition = library.MainModule.GetType(name)
                     ?? throw new InvalidOperationException("The executing core library lacks " + name);
                 var type = new TypeDef { Index = nextIndex++, Assembly = assembly, Namespace = definition.Namespace,

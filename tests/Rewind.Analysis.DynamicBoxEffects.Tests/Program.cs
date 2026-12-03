@@ -206,6 +206,7 @@ internal static class Program
                 Invoke(Builder, "EmitHelperCall", BoxCall, Fixture.BoxHelper, false);
                 if (Semantics[Result] is { } result && result.GetType().Name == "SVal")
                     BoxExpression = Get(result, "Expr") as HTypeExpr;
+                BoxExpression ??= output.Statements.OfType<HAssign>().Select(s => s.Value).OfType<HTypeExpr>().SingleOrDefault(e => e.Op == HTypeOp.Box);
             }
             Invoke(Builder, "PrepareFixedCarrierCaptureProof", _notRetained);
         }
