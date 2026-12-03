@@ -2,6 +2,7 @@ using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
+using Rewind.Runtime;
 using Proof = Rewind.Analysis.Recover.ManagedRetainedReferenceStoreBarrierProof;
 using FrameState = Rewind.Analysis.Recover.ManagedFrameSingleReferenceCopyBarrierProof.FrameState;
 

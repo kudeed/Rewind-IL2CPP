@@ -1,6 +1,7 @@
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
+using Rewind.Runtime;
 using FrameCopyState = Rewind.Analysis.Recover.ManagedFrameSingleReferenceCopyBarrierProof.FrameState;
 
 namespace Rewind.Analysis.Recover;
@@ -175,7 +176,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
         if (loads[0].Addr != loads[1].Addr || loads[2].Addr != loads[0].Addr + 4 ||
             stores[0].Addr != stores[1].Addr || stores[2].Addr != stores[0].Addr + 4) return false;
         Node[] effects = [.. loads, .. stores];
-        int[] indices = effects.Select(native.Nodes.IndexOf).ToArray();
+        int[] indices = effects.Select(n => native.Nodes.IndexOf(n)).ToArray();
         if (indices.Any(i => i < 0) || !indices.SequenceEqual(indices.OrderBy(i => i)) ||
             indices.Distinct().Count() != 6) return false;
         if (!native.Nodes.Skip(indices[0]).Take(indices[^1] - indices[0] + 1)
