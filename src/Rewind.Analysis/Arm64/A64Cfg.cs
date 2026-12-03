@@ -47,16 +47,18 @@ public sealed class A64Cfg
         var leaders = new HashSet<ulong> { start };
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
         var work = new Stack<ulong>();
-        if (extraRoots != null)
-            foreach (ulong root in extraRoots)
+        ulong[]? capturedRoots = extraRoots?.ToArray();
+        ulong[]? capturedLeaders = extraLeaders?.ToArray();
+        if (capturedRoots != null)
+            foreach (ulong root in capturedRoots)
                 if (root > start && root < limit)
                 {
                     leaders.Add(root);
                     work.Push(root);
                 }
         work.Push(start);
-        if (extraLeaders != null)
-            foreach (ulong leader in extraLeaders)
+        if (capturedLeaders != null)
+            foreach (ulong leader in capturedLeaders)
                 if (leader > start && leader < limit)
                     leaders.Add(leader);
 
@@ -138,7 +140,9 @@ public sealed class A64Cfg
                     }
                     case A64Op.Br:
                     {
-                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit);
+                        List<ulong>? table = TryReadJumpTable(image, instructions, ip, start, limit) ??
+                            Arm64CopiedByteJumpTable.TryRead(context, instructions, ip, start, limit,
+                                capturedRoots, capturedLeaders);
                         if (table == null) ends[ip] = (BlockEnd.IndirectTailCall, []);
                         else
                         {
