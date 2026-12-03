@@ -17,6 +17,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private readonly int _slot;
     private readonly string _signatureStamp;
     private readonly ExactArrayGetterInterfaceWitness? _arrayGetter;
+    private readonly ExactFrameInterfaceReceiverWitness? _frameReceiver;
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -25,23 +26,31 @@ internal sealed class ClosedInterfaceDispatchContract
 
     private ClosedInterfaceDispatchContract(Il2CppModel model, TypeSig searched, TypeSig declared,
         int slot, MethodDef method, TypeSig[] arguments, TypeSig result, TypeSig[] parameters,
-        ExactArrayGetterInterfaceWitness? arrayGetter)
+        ExactArrayGetterInterfaceWitness? arrayGetter, ExactFrameInterfaceReceiverWitness? frameReceiver)
     {
         _model = model; Owner = searched; _declared = declared; _slot = slot; _arrayGetter = arrayGetter;
+        _frameReceiver = frameReceiver;
         Method = method; ClassArguments = [.. arguments]; ReturnType = result; ParameterTypes = parameters;
         _signatureStamp = Stamp(searched) + "|" + Stamp(result) + "|" + string.Join(";", parameters.Select(Stamp));
     }
 
     internal static ClosedInterfaceDispatchContract? Select(Il2CppModel model,
-        TypeSig searched, TypeSig declared, int slot) => SelectCore(model, searched, declared, slot, null);
+        TypeSig searched, TypeSig declared, int slot) => SelectCore(model, searched, declared, slot, null, null);
 
     internal static ClosedInterfaceDispatchContract? SelectForArrayGetter(Il2CppModel model,
         TypeSig searched, ExactArrayGetterInterfaceWitness source, int slot) =>
-        SelectCore(model, searched, source.Interface, slot, source);
+        SelectCore(model, searched, source.Interface, slot, source, null);
+
+    internal static ClosedInterfaceDispatchContract? SelectForFrameReceiver(Il2CppModel model,
+        TypeSig searched, ExactFrameInterfaceReceiverWitness source, int slot) =>
+        SelectCore(model, searched, source.Interface, slot, null, source);
 
     private static ClosedInterfaceDispatchContract? SelectCore(Il2CppModel model,
-        TypeSig searched, TypeSig declared, int slot, ExactArrayGetterInterfaceWitness? arrayGetter)
+        TypeSig searched, TypeSig declared, int slot, ExactArrayGetterInterfaceWitness? arrayGetter,
+        ExactFrameInterfaceReceiverWitness? frameReceiver)
     {
+        if (frameReceiver != null && (arrayGetter != null || !ReferenceEquals(frameReceiver.Interface, declared) ||
+            !frameReceiver.Unchanged())) return null;
         if (arrayGetter != null && (!ReferenceEquals(arrayGetter.Interface, declared) ||
             !arrayGetter.Unchanged() || !arrayGetter.Supports(searched))) return null;
         if (slot is < 0 or >= ushort.MaxValue || !InterfaceTree(model, searched, searched) ||
@@ -62,7 +71,7 @@ internal sealed class ClosedInterfaceDispatchContract
         for (int i = 0; i < parameters.Length; i++)
             if (method.Parameters[i].Position != i ||
                 !InflateParameter(model, owner, searched, method.Parameters[i], out parameters[i])) return null;
-        return new(model, searched, declared, slot, method, arguments, result, parameters, arrayGetter);
+        return new(model, searched, declared, slot, method, arguments, result, parameters, arrayGetter, frameReceiver);
     }
 
     private static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
@@ -100,7 +109,7 @@ internal sealed class ClosedInterfaceDispatchContract
     {
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
-        ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter);
+        ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver);
         return current != null && ReferenceEquals(current.Method, Method) &&
             current._signatureStamp == _signatureStamp &&
             current.ClassArguments.SequenceEqual(ClassArguments) &&

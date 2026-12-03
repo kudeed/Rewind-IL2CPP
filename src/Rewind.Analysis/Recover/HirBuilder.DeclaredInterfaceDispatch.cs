@@ -53,7 +53,8 @@ public sealed partial class HirBuilder
         abi = null!;
         binding = null;
         if (!_building || _peeking != 0 || !ReferenceEquals(_node, call) ||
-            !StableDeclaredInterfaceReceiver(search, out TypeSig declared, out HField? arrayField)) return false;
+            !StableDeclaredInterfaceReceiverWithFrame(search, out TypeSig declared, out HField? arrayField,
+                out ExactFrameInterfaceReceiverWitness? frameSource)) return false;
         ClosedInterfaceDispatchContract? selected;
         if (arrayField is { } capturedArray)
         {
@@ -64,7 +65,8 @@ public sealed partial class HirBuilder
             ExactArrayGetterInterfaceWitness? getterSource = ExactArrayGetterInterfaceWitness.Create(_p, capturedArray, StillCaptured);
             selected = getterSource == null ? null : ClosedInterfaceDispatchContract.SelectForArrayGetter(_m, searched, getterSource, search.Slot);
         }
-        else selected = ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot);
+        else selected = frameSource == null ? ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot)
+            : ClosedInterfaceDispatchContract.SelectForFrameReceiver(_m, searched, frameSource, search.Slot);
         if (selected == null) return false;
         MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
@@ -129,10 +131,15 @@ public sealed partial class HirBuilder
     }
 
     private bool StableDeclaredInterfaceReceiver(RetainedInterfaceSearchProof.Match search,
-        out TypeSig declared, out HField? arrayField)
+        out TypeSig declared, out HField? arrayField) =>
+        StableDeclaredInterfaceReceiverWithFrame(search, out declared, out arrayField, out _);
+
+    private bool StableDeclaredInterfaceReceiverWithFrame(RetainedInterfaceSearchProof.Match search,
+        out TypeSig declared, out HField? arrayField, out ExactFrameInterfaceReceiverWitness? frameSource)
     {
         declared = null!;
         arrayField = null;
+        frameSource = null;
         Node receiver = search.Receiver;
         // Inspect only an existing value. A deferred field/getter must not be evaluated
         // again after the search or its effectful miss helper.
@@ -191,7 +198,7 @@ public sealed partial class HirBuilder
         }
         if (escaped || assignment == null || assignment.Value.Type == null ||
             !SameDispatchType(assignment.Value.Type, type) ||
-            !ExactInterfaceSnapshotSource(receiver, definition, local.Variable, assignment.Value, type)) return false;
+            !ExactInterfaceSnapshotSource(receiver, definition, local.Variable, assignment.Value, type, out frameSource)) return false;
         if (type is SzArraySig)
         {
             if (assignment.Value is not HField field) return false;
@@ -247,16 +254,18 @@ public sealed partial class HirBuilder
     }
 
     private bool ExactInterfaceSnapshotSource(Node receiver, Node definition, HVar variable,
-        HExpr expression, TypeSig type)
+        HExpr expression, TypeSig type, out ExactFrameInterfaceReceiverWitness? frameSource)
     {
+        frameSource = null;
         if (expression is HField field)
         {
             if (receiver.Op != Op.Load || !_fieldTemps.TryGetValue(variable, out HField? captured) ||
                 !ReferenceEquals(captured, field) || field.Field.Index < 0 ||
-                field.Field.Index >= _m.Fields.Length || !ReferenceEquals(_m.Fields[field.Field.Index], field.Field) ||
-                ExactDispatchFieldType(field, 0) is not { } original ||
-                !SameDispatchType(original, type)) return false;
-            return true;
+                field.Field.Index >= _m.Fields.Length || !ReferenceEquals(_m.Fields[field.Field.Index], field.Field))
+                return false;
+            if (ExactDispatchFieldType(field, 0) is { } original && SameDispatchType(original, type)) return true;
+            frameSource = CaptureInterfaceFrameReceiver(receiver, variable, field, type);
+            return frameSource != null;
         }
         if (expression is HElement element)
         {

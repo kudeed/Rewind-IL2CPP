@@ -1,0 +1,351 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
+using Rewind.Analysis.Recover;
+using Rewind.Model;
+using Rewind.Output;
+using Rewind.Runtime;
+
+internal static class FrameReceiverInterfaceCases
+{
+    private sealed record Case(Fixture F, Node Receiver, Node Address, Node? Mutation,
+        TypeSig FrameType, TypeSig InterfaceType, TypeDef Frame, FieldDef? Nested);
+
+    internal static void Run()
+    {
+        int before = Program.Checks, positive = 0, negative = 0, runtime = 0;
+        foreach (var (nested, mutate) in new[] { (false, false), (true, false), (true, true) })
+        {
+            Case c = Create(nested, mutate); var (builder, original) = Build(c);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 &&
+                Program.Expressions(original).OfType<HCall>().Count(x => ReferenceEquals(x.Method, c.F.Invoke)) == 1,
+                "closed frame field receiver supplies an actual typed invocation");
+            Program.Check(Fold(c, builder) == 1 && !c.Receiver.Dead && c.F.Start.Nodes.Contains(c.Receiver) &&
+                (c.Mutation == null || c.F.Start.Nodes.IndexOf(c.Receiver) < c.F.Start.Nodes.IndexOf(c.Mutation)),
+                "collapse retains the original receiver read before any frame mutation");
+            DeadCode.Run(c.F.Function); HMethod body = c.F.Build();
+            Program.Check(body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 &&
+                !Program.Expressions(body).OfType<HOpaque>().Any(),
+                "whole frame receiver rebuild has no native gap: " + string.Join("; ", body.Problems));
+            Program.Check(Program.Expressions(body).OfType<HField>().Count(x => ReferenceEquals(x.Field, c.F.PairFields[0])) == 1,
+                "the original interface field is read once, not reread during dispatch");
+            runtime += Runtime(c, body); positive++;
+        }
+
+        foreach (var (name, mutate) in new (string, Action<Case>)[]
+        {
+            ("different-closed-interface", c => Usage(c.F)[0x6000] = new MetadataUsage(UsageKind.TypeInfo, 2)
+                { Type = c.F.Model.Sigs.GenericInst(c.F.Interface, [c.F.Payload.Sig]) }),
+            ("foreign-owner-variable", c =>
+            {
+                var foreign = new GenericParam { Index = 9900, Position = 0, OwnerType = c.F.Host };
+                c.F.PairFields[0].Type = c.F.Model.Sigs.GenericInst(c.F.Interface, [c.F.Model.Sigs.GenericParam(foreign)]);
+            }),
+            ("ordinary-object-is-not-frame", c => c.Receiver.In[0] = c.F.PayloadNode),
+            ("native-offset-is-not-source-field", c => c.Receiver.In[0] =
+                c.F.Insert(c.Receiver, Op.Add, VT.I64, c.Address, c.F.Constant(c.F.Start, 8))),
+        })
+        {
+            Case c = Create(); mutate(c); var (builder, _) = Build(c); string ir = c.F.IrSnapshot();
+            Program.Check(Fold(c, builder) == 0 && c.F.IrSnapshot() == ir, name + ": no graph mutation"); negative++;
+        }
+
+        foreach (string name in new[] { "field-offset", "sibling-offset", "sibling-type", "sibling-attributes",
+            "field-set", "packing", "layout-size", "generic-owner", "closed-owner-arguments",
+            "snapshot-address-escape", "snapshot-reassignment", "unbound-frame-root", "frame-conflict",
+            "hidden-cache-address", "native-address" })
+        {
+            Case c = Create(nested: true); var (builder, body) = Build(c);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1, name + ": starts with a real source witness");
+            Stale(c, builder, body, name);
+            string ir = c.F.IrSnapshot();
+            Program.Check(Fold(c, builder) == 0 && c.F.IrSnapshot() == ir,
+                name + ": stale frame source cannot authorize search removal"); negative++;
+        }
+
+        foreach (string pass in new[] { "floating", "integer", "stack" })
+        {
+            Case c = Create(); Physical(c); var (builder, _) = Build(c);
+            Program.Check(builder.TypedInterfaceFloatingSnapshots.Count == 1 &&
+                builder.TypedInterfaceIntegerSnapshots.Count == 1 && builder.TypedInterfaceStackSnapshots.Count == 1,
+                pass + ": a successful frame-sourced invocation produces ordinary exact ABI witnesses");
+            Program.Check(Trim(c, builder, pass) > 0, pass + ": unchanged frame source permits pure unused snapshot removal");
+            foreach (string stale in new[] { "snapshot-reassignment", "closed-owner-arguments", "frame-conflict" })
+            {
+                c = Create(); Physical(c); var rebuilt = Build(c); builder = rebuilt.Builder;
+                Program.Check(builder.TypedInterfaceFloatingSnapshots.Count == 1 &&
+                    builder.TypedInterfaceIntegerSnapshots.Count == 1 && builder.TypedInterfaceStackSnapshots.Count == 1,
+                    pass + "/" + stale + ": starts with actual source-bound ABI witnesses");
+                Stale(c, builder, rebuilt.Body, stale); string ir = c.F.IrSnapshot();
+                Program.Check(Trim(c, builder, pass) == 0 && c.F.IrSnapshot() == ir,
+                    pass + "/" + stale + ": source freshness also guards snapshot trimming"); negative++;
+            }
+        }
+        Console.WriteLine($"FRAME_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
+            $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; actual_game_hits_not_claimed");
+    }
+
+    private static GenericParam Parameter(TypeDef owner) => new()
+        { Index = 2000 + owner.Index, Position = 0, Name = "T", OwnerType = owner };
+    private static ConcurrentDictionary<ulong, MetadataUsage?> Usage(Fixture f) =>
+        (ConcurrentDictionary<ulong, MetadataUsage?>)typeof(Il2CppModel).GetField("_usageCache", Fixture.Private)!.GetValue(f.Model)!;
+
+    private static Case Create(bool nested = false, bool mutate = false)
+    {
+        var f = new Fixture(Result.Scalar);
+        f.Interface.GenericParameters = [Parameter(f.Interface)];
+        TypeSig iface = f.Model.Sigs.GenericInst(f.Interface, [f.Long]);
+        Usage(f)[0x6000] = new MetadataUsage(UsageKind.TypeInfo, 2) { Type = iface };
+        f.Caller.Parameters[0].Type = iface;
+        f.Caller.Parameters = [.. f.Caller.Parameters, new ParamDef { Position = 3, Name = "replacement", Type = iface }];
+        Node replacement = f.Function.NewNode(Op.Param, VT.I64, null); replacement.Imm = 3;
+        f.Function.Params[3] = replacement;
+        f.Receiver.Flags &= ~TypeDef.Sealed; f.Receiver.InterfaceOffsets = []; f.Receiver.VTable = [];
+        f.Pair.GenericParameters = [Parameter(f.Pair)];
+        f.PairFields[0].Type = f.Model.Sigs.GenericInst(f.Interface, [f.Model.Sigs.GenericParam(f.Pair.GenericParameters[0])]);
+        TypeDef frame = f.Pair; FieldDef? inner = null;
+        if (nested)
+        {
+            frame = new TypeDef { Index = f.Model.Types.Length, Assembly = f.Host.Assembly, Namespace = "Fixture",
+                Name = "FrameWrapper`1", Flags = 1 | TypeDef.SequentialLayout | TypeDef.Sealed,
+                IsValueType = true, Sizes = new RawTypeSizes(32, 16, 0, 0) };
+            frame.GenericParameters = [Parameter(frame)]; frame.Sig = f.Model.Sigs.TypeDef(frame);
+            inner = new FieldDef { Index = f.Model.Fields.Length, DeclaringType = frame, Name = "Frame",
+                Type = f.Model.Sigs.GenericInst(f.Pair, [f.Model.Sigs.GenericParam(frame.GenericParameters[0])]),
+                Offset = 16, Attrs = 6 };
+            frame.Fields = [inner]; frame.Assembly.Types.Add(frame);
+            f.Model.Types = [.. f.Model.Types, frame]; f.Model.Fields = [.. f.Model.Fields, inner];
+        }
+        TypeSig frameType = f.Model.Sigs.GenericInst(frame, [f.Long]);
+        f.Stage.Parameters = [new ParamDef { Position = 0, Name = "frame", Type = f.Model.Sigs.ByRef(frameType) },
+            new ParamDef { Position = 1, Name = "receiver", Type = iface }];
+        Node stage = f.Argument.In[0];
+        Node sp = f.Function.NewNode(Op.Param, VT.I64, null); sp.Imm = f.Function.Regs.StackPointer;
+        f.Function.Params[f.Function.Regs.StackPointer] = sp;
+        Node offset = f.Insert(stage, Op.Const, VT.I64); offset.Imm = -32;
+        Node address = f.Insert(stage, Op.Add, VT.I64, sp, offset);
+        stage.In = [address, f.ReceiverNode];
+        stage.Aux = new CallInfo { Target = Fixture.StageAddress, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+        Node receiver = f.Insert(f.Klass, Op.Load, VT.I64, address);
+        f.Klass.In[0] = receiver; f.Lookup.In[0] = receiver; f.Dispatch.In[1] = receiver;
+        Node? mutation = null;
+        if (mutate)
+        {
+            mutation = f.Insert(f.Klass, Op.Call, VT.None, address, replacement);
+            mutation.Aux = new CallInfo { Target = Fixture.StageAddress,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+        }
+        return new(f, receiver, address, mutation, frameType, iface, frame, inner);
+    }
+
+    private static (HirBuilder Builder, HMethod Body) Build(Case c)
+    {
+        var builder = new HirBuilder(c.F.Analysis, new LiftedMethod { Method = c.F.Caller, Function = c.F.Function,
+            Abi = c.F.Analysis.Abi.For(c.F.Caller, [], []), Normalization = new NormalizeResult() });
+        return (builder, builder.Build());
+    }
+    private static int Fold(Case c, HirBuilder builder) => TypedInterfaceSearchCollapse.Fold(
+        c.F.Function, builder.TypedInterfaceSearchCollapses, c.F.Analysis.Klass, c.F.Analysis.Helpers.KindAt);
+    private static int Trim(Case c, HirBuilder builder, string pass) => pass switch
+    {
+        "floating" => TypedInterfaceFloatingSnapshot.Trim(c.F.Function, builder.TypedInterfaceFloatingSnapshots),
+        "integer" => TypedInterfaceIntegerSnapshot.Trim(c.F.Function, builder.TypedInterfaceIntegerSnapshots),
+        _ => TypedInterfaceStackSnapshot.Trim(c.F.Function, builder.TypedInterfaceStackSnapshots)
+    };
+
+    private static void Stale(Case c, HirBuilder builder, HMethod body, string name)
+    {
+        var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", Fixture.Private)!.GetValue(builder)!;
+        HLocal snapshot = ((SVal)semantics[c.Receiver]).Expr as HLocal ?? throw new InvalidOperationException("captured receiver missing");
+        HAssign write = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Single(a =>
+            a.Target is HLocal local && ReferenceEquals(local.Variable, snapshot.Variable));
+        switch (name)
+        {
+            case "field-offset": c.F.PairFields[0].Offset += 8; break;
+            case "sibling-offset": c.F.PairFields[1].Offset = 16; break;
+            case "sibling-type": c.F.PairFields[1].Type = c.F.Payload.Sig; break;
+            case "sibling-attributes": c.F.PairFields[1].Attrs ^= 0x10; break;
+            case "field-set": c.F.Pair.Fields = [c.F.PairFields[0]]; break;
+            case "packing": c.Frame.PackingSize = 1; c.Frame.PackingSizeIsDefault = false; break;
+            case "layout-size": c.Frame.Sizes = new RawTypeSizes(40, 24, 0, 0); break;
+            case "generic-owner": c.F.Pair.GenericParameters[0].OwnerType = c.F.Host; break;
+            case "closed-owner-arguments": ((GenericInstSig)c.FrameType).Arguments[0] = c.F.Payload.Sig; break;
+            case "snapshot-address-escape": snapshot.Variable.AddressTaken = true; break;
+            case "snapshot-reassignment":
+                body.Blocks.Single(b => b.Statements.Contains(write)).Statements.Insert(0,
+                    new HAssign(new HLocal(snapshot.Variable) { Type = snapshot.Type }, new HConst(null, snapshot.Type)));
+                break;
+            case "unbound-frame-root":
+                HField leaf = (HField)write.Value;
+                while (leaf.Object is HField inner) leaf = inner;
+                leaf.Object = new HLocal(new HVar { Type = c.FrameType }) { Type = c.FrameType };
+                break;
+            case "frame-conflict": builder.FrameConflicts.Add(-32); break;
+            case "hidden-cache-address":
+                var cache = new HField { Field = c.F.PairFields[0], Type = snapshot.Type,
+                    Object = new HAddressOf(snapshot) { Type = c.F.Model.Sigs.ByRef(snapshot.Type!) } };
+                body.Blocks.Single(b => b.Statements.Contains(write)).Statements.Insert(0,
+                    new HEval(new HCachedDelegate(cache, new HNewObject { Constructor = c.F.Stage,
+                        Type = c.F.Payload.Sig }) { Type = c.F.Payload.Sig }));
+                break;
+            case "native-address": c.Receiver.In[0] = c.F.PayloadNode; break;
+            default: throw new InvalidOperationException(name);
+        }
+    }
+
+    private static void Physical(Case c)
+    {
+        Fixture f = c.F; Node[] old = f.Dispatch.In;
+        Node[] floating = Enumerable.Range(0, 16).Select(_ => f.Insert(f.Dispatch, Op.Undef, VT.I32)).ToArray();
+        f.Dispatch.In = [old[0], old[1], old[2], old[3], old[4], old[5], old[5], old[5], old[5], old[5], .. floating];
+        var slots = new List<ArgSlot> { new(ArgSlotKind.Target, 0) };
+        slots.AddRange(Enumerable.Range(0, 9).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)));
+        slots.AddRange(Enumerable.Range(0, 16).Select(i => new ArgSlot(ArgSlotKind.FloatReg, i / 2 * 4 + i % 2)));
+        f.Dispatch.Aux = new CallInfo { Indirect = true, Slots = slots };
+        Node sp = f.Function.Params[f.Function.Regs.StackPointer];
+        Node offset = f.Insert(f.Dispatch, Op.Const, VT.I64); offset.Imm = 0;
+        Node address = f.Insert(f.Dispatch, Op.Add, VT.I64, sp, offset);
+        Node load = f.Insert(f.Dispatch, Op.Load, VT.I64, address);
+        offset.Addr = address.Addr = load.Addr = f.Dispatch.Addr;
+        f.Dispatch.In = [.. f.Dispatch.In, load]; slots.Add(new(ArgSlotKind.Stack, 0));
+        ((CallInfo)f.Dispatch.Aux).SpeculativeStackInputs = new() { [load] = (0, address) };
+    }
+
+    private static int Runtime(Case c, HMethod body)
+    {
+        Fixture f = c.F;
+        string name = "FrameReceiver_" + Guid.NewGuid().ToString("N");
+        using var generated = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name, new Version(1, 0)), name, ModuleKind.Dll);
+        using var fixtures = AssemblyDefinition.ReadAssembly(typeof(FrameOwnerRuntimeFixtures.IReceiver<>).Assembly.Location);
+        using var core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
+        ModuleDefinition module = generated.MainModule;
+        var host = new TypeDefinition("Generated", "FrameHost", Mono.Cecil.TypeAttributes.Public |
+            Mono.Cecil.TypeAttributes.Abstract | Mono.Cecil.TypeAttributes.Sealed, module.TypeSystem.Object);
+        module.Types.Add(host);
+        var method = new MethodDefinition("Probe", Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static, module.TypeSystem.Int64);
+        method.Parameters.Add(new ParameterDefinition("receiver", Mono.Cecil.ParameterAttributes.None,
+            module.ImportReference(typeof(FrameOwnerRuntimeFixtures.IReceiver<long>))));
+        method.Parameters.Add(new ParameterDefinition("unused", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.Int64));
+        method.Parameters.Add(new ParameterDefinition("payload", Mono.Cecil.ParameterAttributes.None, module.ImportReference(typeof(RuntimeFixtures.Payload))));
+        method.Parameters.Add(new ParameterDefinition("replacement", Mono.Cecil.ParameterAttributes.None,
+            module.ImportReference(typeof(FrameOwnerRuntimeFixtures.IReceiver<long>))));
+        host.Methods.Add(method);
+        var emitter = new AssemblyEmitter(f.Model);
+        var types = (Dictionary<TypeDef, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", Fixture.Private)!.GetValue(emitter)!;
+        var methods = (Dictionary<MethodDef, MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods", Fixture.Private)!.GetValue(emitter)!;
+        var fields = (Dictionary<FieldDef, FieldDefinition>)typeof(AssemblyEmitter).GetField("_fields", Fixture.Private)!.GetValue(emitter)!;
+        TypeDefinition iface = fixtures.MainModule.GetType("FrameOwnerRuntimeFixtures.IReceiver`1");
+        TypeDefinition concrete = fixtures.MainModule.GetType("FrameOwnerRuntimeFixtures.FirstReceiver");
+        TypeDefinition frame = fixtures.MainModule.GetType("FrameOwnerRuntimeFixtures.Frame`1");
+        types.Add(f.Object, core.MainModule.GetType("System.Object")); types.Add(f.Host, host);
+        types.Add(f.Interface, iface); types.Add(f.Receiver, concrete); types.Add(f.Pair, frame);
+        types.Add(f.Payload, fixtures.MainModule.GetType("RuntimeFixtures.Payload"));
+        fields.Add(f.PairFields[0], frame.Fields.Single(x => x.Name == "Source"));
+        fields.Add(f.PairFields[1], frame.Fields.Single(x => x.Name == "Unused"));
+        if (c.Nested != null)
+        {
+            TypeDefinition wrapper = fixtures.MainModule.GetType("FrameOwnerRuntimeFixtures.Wrapper`1");
+            types.Add(c.Frame, wrapper); fields.Add(c.Nested, wrapper.Fields.Single(x => x.Name == "Frame"));
+        }
+        methods.Add(f.Caller, method); methods.Add(f.Invoke, iface.Methods.Single(x => x.Name == "Invoke"));
+        methods.Add(f.Implementation, concrete.Methods.Single(x => x.Name == "Invoke"));
+        methods.Add(f.Stage, fixtures.MainModule.GetType("FrameOwnerRuntimeFixtures.Probe").Methods.Single(x =>
+            x.Name == (c.Nested == null ? "Stage" : "StageWrapped")));
+        DeclaredInterfaceRuntime.AddMarkerLibrary(f, core, types, methods);
+        string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
+        Program.Check(error == null && method.Body.Instructions.Count(i => i.OpCode.Code == Code.Callvirt) == 1 &&
+            method.Body.Instructions.Count(i => i.Operand is FieldReference field && field.Name == "Source") == 1 &&
+            !method.Body.Instructions.Any(i => i.Operand is MethodReference called && called.DeclaringType.Name == "__Rewind"),
+            "actual whole generic frame body emits one captured source load and one callvirt: " + error);
+        using var stream = new MemoryStream(); generated.Write(stream);
+        MethodInfo probe = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Generated.FrameHost", true)!.GetMethod("Probe")!;
+        var payload = new RuntimeFixtures.Payload { Value = 7 };
+        var replacement = new FrameOwnerRuntimeFixtures.SecondReceiver();
+        string[] prefix = c.Mutation == null ? ["Stage"] : ["Stage", "Mutate"];
+        foreach (long number in new[] { -7L, 19L })
+        foreach (var (receiver, multiplier, marker) in new (FrameOwnerRuntimeFixtures.IReceiver<long>, int, string)[]
+        {
+            (new FrameOwnerRuntimeFixtures.FirstReceiver(), 3, "First"),
+            (new FrameOwnerRuntimeFixtures.SecondReceiver(), 5, "Second")
+        })
+        {
+            FrameOwnerRuntimeFixtures.Probe.Reset(number);
+            long actual = (long)probe.Invoke(null, [receiver, 0L, payload, replacement])!;
+            Program.Check(actual == number * multiplier + 7 && ReferenceEquals(FrameOwnerRuntimeFixtures.Probe.Receiver, receiver) &&
+                FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(prefix.Append(marker + ":" + number)),
+                "dynamic call uses the captured original receiver after any alias mutation of its frame");
+        }
+        Exception Failure(object? receiver)
+        {
+            try { probe.Invoke(null, [receiver, 0L, payload, replacement]); }
+            catch (TargetInvocationException exception) when (exception.InnerException != null) { return exception.InnerException; }
+            throw new InvalidOperationException("expected original frame receiver exception");
+        }
+        var first = new FrameOwnerRuntimeFixtures.FirstReceiver();
+        var stageFailure = new InvalidOperationException("stage");
+        FrameOwnerRuntimeFixtures.Probe.Reset(-7); FrameOwnerRuntimeFixtures.Probe.StageFailure = stageFailure;
+        FrameOwnerRuntimeFixtures.Probe.ThrowOnStage = 1;
+        Program.Check(ReferenceEquals(Failure(first), stageFailure) &&
+            FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage" }), "source producer failure precedes the captured read");
+        int count = 7;
+        if (c.Mutation != null)
+        {
+            FrameOwnerRuntimeFixtures.Probe.Reset(-7); FrameOwnerRuntimeFixtures.Probe.StageFailure = stageFailure;
+            FrameOwnerRuntimeFixtures.Probe.ThrowOnStage = 2;
+            Program.Check(ReferenceEquals(Failure(first), stageFailure) &&
+                FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(prefix), "alias call failure remains before dispatch");
+            count++;
+        }
+        var dispatchFailure = new InvalidOperationException("dispatch");
+        FrameOwnerRuntimeFixtures.Probe.Reset(-7); FrameOwnerRuntimeFixtures.Probe.InvokeFailure = dispatchFailure;
+        Program.Check(ReferenceEquals(Failure(first), dispatchFailure) &&
+            FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(prefix.Append("First:-7")), "original dispatch exception is retained");
+        FrameOwnerRuntimeFixtures.Probe.Reset(-7);
+        Program.Check(Failure(null) is NullReferenceException && FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(prefix),
+            "a captured null remains null even after the frame is overwritten with a nonnull receiver");
+        FrameOwnerRuntimeFixtures.Probe.Reset(0);
+        return count;
+    }
+}
+
+namespace FrameOwnerRuntimeFixtures
+{
+    public interface IReceiver<T> { long Invoke(long number, RuntimeFixtures.Payload payload); }
+    public struct Frame<T> { public IReceiver<T>? Source; public long Unused; }
+    public struct Wrapper<T> { public Frame<T> Frame; }
+    public sealed class FirstReceiver : IReceiver<long>
+    {
+        public long Invoke(long number, RuntimeFixtures.Payload payload) => Probe.Invoke(this, number, payload, 3, "First");
+    }
+    public sealed class SecondReceiver : IReceiver<long>
+    {
+        public long Invoke(long number, RuntimeFixtures.Payload payload) => Probe.Invoke(this, number, payload, 5, "Second");
+    }
+    public static class Probe
+    {
+        public static readonly List<string> Events = [];
+        public static long Number;
+        public static int Stages, ThrowOnStage;
+        public static Exception? StageFailure, InvokeFailure;
+        public static object? Receiver;
+        public static void Reset(long number)
+        { Number = number; Stages = ThrowOnStage = 0; StageFailure = InvokeFailure = null; Receiver = null; Events.Clear(); }
+        public static long Stage(ref Frame<long> frame, IReceiver<long>? receiver)
+        {
+            Stages++; Events.Add(Stages == 1 ? "Stage" : "Mutate");
+            if (Stages == ThrowOnStage && StageFailure != null) throw StageFailure;
+            frame.Source = receiver; frame.Unused = 99; return Number;
+        }
+        public static long StageWrapped(ref Wrapper<long> frame, IReceiver<long>? receiver) => Stage(ref frame.Frame, receiver);
+        public static long Invoke(object receiver, long number, RuntimeFixtures.Payload payload, int multiplier, string marker)
+        {
+            Events.Add(marker + ":" + number); Receiver = receiver;
+            if (InvokeFailure != null) throw InvokeFailure;
+            return number * multiplier + payload.Value;
+        }
+    }
+}
