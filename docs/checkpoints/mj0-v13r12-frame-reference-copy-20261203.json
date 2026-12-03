@@ -1,0 +1,61 @@
+{
+  "stage": "C12 complete 24-byte retained frame copy; source-only, central validation pending",
+  "scope": "closed source layout ref@0/ref@8/canonical I2@16; original 3 I64 loads and 3 stores retained; exact mark-only helper may elide",
+  "production_guards": [
+    "two existing FrameLocalWitness reference proofs",
+    "full source and separate target frame ownership with no raw/typed/variable overlaps",
+    "fresh same-policy layout and canonical signature closure, raw metadata epochs",
+    "original SVal/SParts identities, field materialization definitions at exact native load PCs",
+    "original same-block native effects and final three HIR assignments in order",
+    "canonical I2 to U2 to U8 numeric tail; original nonzero value preserved",
+    "mark Type=None and no used projection in any block"
+  ],
+  "shape_candidates": [
+    {
+      "token": "060003D4",
+      "mark_pc": "0x21C0958",
+      "status": "original IR plus layout/source context confirmed; final snapshot PC pending shared v3 diagnostic"
+    },
+    {
+      "token": "06002194",
+      "mark_pc": "0x22287B0",
+      "status": "HIR context shape only"
+    },
+    {
+      "token": "060021A2",
+      "mark_pc": "0x222EDA0",
+      "status": "HIR context shape only"
+    },
+    {
+      "token": "0600178F",
+      "mark_pc": "0x215156C",
+      "status": "source/target reference-type covariance differs; unsupported"
+    }
+  ],
+  "unsupported": [
+    "different source/target reference types",
+    "unresolved frame lifetimes or overlapping owners",
+    "unknown effects or aliases between original loads/stores/mark",
+    "materialized field snapshot from a different native load PC",
+    "extra or unknown reference fields, wider/narrower scalar tails, padding treated as GC",
+    "noncanonical or stale metadata/layout",
+    "used mark return"
+  ],
+  "source_test_counts": {
+    "positive": 4,
+    "negative": 69,
+    "hir_graphs": 5,
+    "whole_clr_runtime": 6,
+    "executed_by_agent": false
+  },
+  "review_receipt": "checkpoint-v13r12/agent-typed/review-c-frame-reference-copy-v1/receipt.json",
+  "production_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.FrameCopy.cs": "6f15db189871f3ee2025e9b4583538d378c100e41859b9180ae656ecfabd73b7",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceCopy.cs": "92e3786846d7cdb237177e45f342404b9b071c41e4eea7b7d32d3220d56b1a7f",
+    "src/Rewind.Analysis/Recover/ManagedFrameSingleReferenceCopyBarrierProof.cs": "f6d0216a91403c58f6d9592d7aa9d9db040b5edf0a7500e350093be209831563",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "7e0d46d55cb8f793d167c4a338518f9f2916d3927cfb325792ce13e4bd66319e",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs": "c1cc66e420b07edd0676bd4fb8c8a10105f0569da4e9b440bc6bb6e23dc70af0"
+  },
+  "test_selector": "--v13-frame-reference-copy-only",
+  "no_actual_recovery_credit": true
+}

@@ -29,6 +29,7 @@ internal static class ManagedStoreBarrierProof
         internal ManagedRetainedReferenceStoreBarrierProof.Witness? RetainedReferenceStore { get; init; }
         internal ManagedRetainedReferenceStoreBarrierProof.FrameLocalWitness? FrameLocalReferenceStore { get; init; }
         internal ManagedRetainedReferenceStoreBarrierProof.FrameZeroWitness? FrameReferenceZeroStore { get; init; }
+        internal ManagedRetainedReferenceStoreBarrierProof.FrameCopyWitness? FrameReferenceCopyStore { get; init; }
         internal ManagedParametricReferenceStoreBarrierProof.Witness? ParametricReferenceStore { get; init; }
         internal ManagedAllocatedReferenceSourceProof.Witness? AllocatedSource { get; init; }
         internal HExpr? ByRefPointer { get; init; }
@@ -62,6 +63,8 @@ internal static class ManagedStoreBarrierProof
             return false;
         if (witness?.ParametricReferenceStore is { } parametricReferenceStore)
             return ManagedParametricReferenceStoreBarrierProof.CanElide(parametricReferenceStore, call, address, current, managedVoid, used);
+        if (witness?.FrameReferenceCopyStore is { } frameReferenceCopyStore)
+            return ManagedRetainedReferenceStoreBarrierProof.CanElide(frameReferenceCopyStore, call, address, current, managedVoid, used);
         if (witness?.FrameReferenceZeroStore is { } frameReferenceZeroStore)
             return ManagedRetainedReferenceStoreBarrierProof.CanElide(frameReferenceZeroStore, call, address, current, managedVoid, used);
         if (witness?.FrameLocalReferenceStore is { } frameLocalReferenceStore)

@@ -164,7 +164,7 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
     // Earlier cells are used only through their extents, but a cached old extent
     // must not conceal overlap already present when this witness is captured.
     // Recompute these bounded roots with the same layout policy and existing model.
-    private static Func<bool>? CaptureExtents(Il2CppModel model, LayoutCalculator layouts, IEnumerable<TypeSig> roots)
+    internal static Func<bool>? CaptureExtents(Il2CppModel model, LayoutCalculator layouts, IEnumerable<TypeSig> roots)
     {
         TypeSig[] types = roots.Distinct().ToArray();
         if (!CanonicalFrameSignatures(model.Sigs, layouts, types)) return null;

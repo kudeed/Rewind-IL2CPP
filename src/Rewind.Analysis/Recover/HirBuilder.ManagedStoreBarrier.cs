@@ -18,6 +18,7 @@ public sealed partial class HirBuilder
             ? RecordManagedRetainedReferenceStore(store, assignment, independentLayoutOnly: true) : null;
         _managedStoreBarrier = retained
             ? ManagedStoreBarrierProof.RecordSequence(store, assignment, _managedStoreBarrier) ??
+              RecordManagedFrameReferenceCopy(store, assignment) ??
               RecordManagedFrameReferenceZeroStore(store, assignment, _managedStoreBarrier) ??
               RecordManagedFrameReferenceStore(store, assignment) ??
               RecordManagedSingleRegisterAggregateStore(store, assignment) ??
