@@ -1247,15 +1247,31 @@ public sealed class BodyEmitter
                         t.Target is (PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } or
                             TypeDefSig { IsValueType: false, Definition.IsGenericDefinition: false } or
                             GenericInstSig { IsValueType: false } or SzArraySig or ArraySig);
-                    bool EmittedReference(TypeSig signature, TypeReference actual) =>
-                        signature is GenericParamSig modelParameter &&
-                        modelParameter.Parameter.IsExplicitReferenceOf(_method) &&
-                        actual is GenericParameter emitted && emitted.HasReferenceTypeConstraint &&
-                        !emitted.HasNotNullableValueTypeConstraint &&
-                        emitted.Position == modelParameter.Parameter.Position &&
-                        (modelParameter.Parameter.IsMethodParameter
-                            ? ReferenceEquals(emitted.Owner, _body.Method)
-                            : ReferenceEquals(emitted.Owner, _body.Method.DeclaringType));
+                    bool EmittedReference(TypeSig signature, TypeReference actual)
+                    {
+                        if (signature is not GenericParamSig modelParameter || actual is not GenericParameter emitted ||
+                            emitted.HasNotNullableValueTypeConstraint || emitted.Position != modelParameter.Parameter.Position ||
+                            !(modelParameter.Parameter.IsMethodParameter
+                                ? ReferenceEquals(emitted.Owner, _body.Method)
+                                : ReferenceEquals(emitted.Owner, _body.Method.DeclaringType))) return false;
+                        if (modelParameter.Parameter.IsExplicitReferenceOf(_method) && emitted.HasReferenceTypeConstraint)
+                            return true;
+                        // Recheck the same raw declaration at emission and bind its exact
+                        // emitted constraint. A matching name or an Object fallback is insufficient.
+                        if (!ClassConstrainedReferenceProof.IsReference(signature, _method, _model) ||
+                            (ushort)emitted.Attributes != modelParameter.Parameter.Flags ||
+                            modelParameter.Parameter.Constraints is not [TypeDefSig constraint] ||
+                            emitted.Constraints.Count != 1 ||
+                            emitted.Constraints[0].ConstraintType is TypeSpecification) return false;
+                        try
+                        {
+                            TypeDefinition expected = _e[constraint.Definition];
+                            return !expected.IsInterface && !expected.IsValueType && !expected.HasGenericParameters &&
+                                ReferenceEquals(emitted.Constraints[0].ConstraintType.Resolve(), expected);
+                        }
+                        catch (AssemblyResolutionException) { return false; }
+                        catch (KeyNotFoundException) { return false; }
+                    }
                     bool genericReference = EmittedReference(t.Target, type);
                     // A proven reference T itself supplies an object-reference
                     // stack value. In particular, preserve a second native

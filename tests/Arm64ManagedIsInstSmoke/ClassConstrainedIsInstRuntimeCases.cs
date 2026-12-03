@@ -84,7 +84,50 @@ internal static partial class ClassConstrainedIsInstCases
                     f.Create(result) ?? throw new InvalidOperationException("bound second result rejected"), 0x108);
             block.Statements.Add(new HReturn(variant.Unused ? new HConst(null, f.Target) : result) { Address = 0x10C });
             HirCleanup.Run(body);
-            string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
+            var writer = new BodyEmitter(emitter, f.Model);
+            if (!variant.Repeated && !variant.Unused)
+            {
+                void RefuseOutput(string why, Action change, Action restore)
+                {
+                    var saved = emitted.Body;
+                    change();
+                    try
+                    {
+                        Check(writer.Emit(f.Caller, body) != null && ReferenceEquals(emitted.Body, saved), why);
+                        _negative++;
+                    }
+                    finally { restore(); }
+                }
+                var originalConstraint = generic.Constraints[0];
+                RefuseOutput("missing emitted class constraint", () => generic.Constraints.Clear(),
+                    () => generic.Constraints.Add(originalConstraint));
+                RefuseOutput("different emitted class constraint", () => originalConstraint.ConstraintType = derived,
+                    () => originalConstraint.ConstraintType = baseType);
+                var sameName = new TypeDefinition(baseType.Namespace, baseType.Name, TypeAttributes.Public, module.TypeSystem.Object);
+                RefuseOutput("same-name emitted constraint is not the mapped original definition",
+                    () => originalConstraint.ConstraintType = sameName, () => originalConstraint.ConstraintType = baseType);
+                RefuseOutput("emitted value-type flag cannot borrow a class proof",
+                    () => generic.Attributes = Mono.Cecil.GenericParameterAttributes.NotNullableValueTypeConstraint,
+                    () => generic.Attributes = 0);
+                RefuseOutput("unexpected emitted reference flag disagrees with this raw declaration",
+                    () => generic.Attributes = Mono.Cecil.GenericParameterAttributes.ReferenceTypeConstraint,
+                    () => generic.Attributes = 0);
+                RefuseOutput("missing generic map cannot become an Object fallback", () => parameters.Remove(f.Parameter),
+                    () => parameters.Add(f.Parameter, generic));
+                var otherMethod = new MethodDefinition("Other", MethodAttributes.Public | MethodAttributes.Static, module.TypeSystem.Object);
+                var otherParameter = new GenericParameter("T", otherMethod); otherMethod.GenericParameters.Add(otherParameter);
+                otherParameter.Constraints.Add(new GenericParameterConstraint(baseType));
+                RefuseOutput("same-position parameter owned by another emitted method",
+                    () => parameters[f.Parameter] = otherParameter, () => parameters[f.Parameter] = generic);
+                RefuseOutput("native class descriptor changes after HIR capture",
+                    () => f.Model.Binary.Types[1].DefinitionIndex = 2, () => f.Model.Binary.Types[1].DefinitionIndex = 1);
+                RefuseOutput("raw generic declaration changes after HIR capture",
+                    () => f.Model.Metadata.GenericParameters[0].Flags = 4, () => f.Model.Metadata.GenericParameters[0].Flags = 0);
+                TypeAttributes attributes = baseType.Attributes;
+                RefuseOutput("mapped emitted class becomes an interface", () => baseType.Attributes |= TypeAttributes.Interface,
+                    () => baseType.Attributes = attributes);
+            }
+            string? error = writer.Emit(f.Caller, body);
             Check(error == null, "whole class-constrained body emits: " + error);
             Check(emitted.Body.Instructions.Count(i => i.OpCode.Code == Code.Isinst) == (variant.Repeated ? 2 : 1),
                 "every original effectful test remains, including unused results");

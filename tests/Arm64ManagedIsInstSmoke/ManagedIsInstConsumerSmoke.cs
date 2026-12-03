@@ -218,6 +218,7 @@ internal static class ManagedIsInstConsumerSmoke
         private readonly BodyEmitter _writer;
         private readonly MethodDef _mark;
         private int _nextType = 1;
+        private int _nextGenericParameterIndex = 21;
 
         internal Fixture()
         {
@@ -348,10 +349,12 @@ internal static class ManagedIsInstConsumerSmoke
         internal void EmitOpenReference(string name, bool repeated = false)
         {
             var model = Caller(name, ObjectType);
-            var p = new GenericParam { Name = "T", Index = 21, Position = 0, IsMethodParameter = true,
+            var p = new GenericParam { Name = "T", Index = _nextGenericParameterIndex++, Position = 0, IsMethodParameter = true,
                 OwnerMethod = model, Flags = GenericParam.ReferenceTypeConstraint, Constraints = [Interface.Sig] };
             model.GenericParameters = [p];
             TypeSig target = Signatures.GenericParam(p);
+            Check(target is GenericParamSig bound && ReferenceEquals(bound.Parameter, p) &&
+                ReferenceEquals(p.OwnerMethod, model), "fixture generic parameter belongs to this exact method");
             model.ReturnType = target;
             var method = NativeMethod(name, Assembly.MainModule.TypeSystem.Object);
             method.Parameters.Add(new ParameterDefinition("input", Mono.Cecil.ParameterAttributes.None, Assembly.MainModule.TypeSystem.Object));
