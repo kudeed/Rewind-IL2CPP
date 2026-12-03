@@ -91,6 +91,9 @@ internal static partial class WiderGetterTypeCases
             if (mode is "try-finally" or "finally-extra-read")
             {
                 block.Scope = 0;
+                var entry = new HBlock { Id = 3 };
+                entry.Statements.Add(new HJump(block));
+                body.Blocks.Insert(0, entry);
                 var handler = new HBlock { Id = 1, Scope = 1 };
                 var exit = new HBlock { Id = 2 };
                 var returned = block.Statements[^1]; block.Statements.RemoveAt(block.Statements.Count - 1);
