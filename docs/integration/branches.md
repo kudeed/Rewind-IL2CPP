@@ -1,6 +1,6 @@
 # Branch integration status
 
-Status: bulk content reconciliation is under validation. The last verified code baseline is `c7b761d`; the current bulk integration has not passed CI yet. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: branch content reconciliation and configured CI validation are complete. Code commit `9e6d69b6ae60f8f4519bde6652bfeaba72d11843` passed all Recovery checks and Windows/Linux release jobs. Documentation commit `7bdf5e5` also passed all Recovery checks. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
 
@@ -16,7 +16,7 @@ The remaining PAP and Cars source families and their test fixtures are now prese
 
 All 58 origin heads were compared by source path. The only intentionally absent historical source filenames are `SourceCleanup.cs` and `SanitizeIdentifiers.cs`: diagnostic-only analysis is implemented as `SourceReviewDiagnostics.cs`, while main's existing AST passes own identifier/source transformations. Filename coverage is not semantic validation. Historical notes and external-game tests are evidence, not claims of successful recovery.
 
-New branch tests target .NET 10. The complete existing CI suite remains enabled with warnings treated as errors. Integration is not complete until compile and behavioral regressions are resolved; new standalone/external-image fixtures require their stated inputs.
+New branch tests target .NET 10. The complete existing CI suite remains enabled with warnings treated as errors. All configured compile and behavioral regressions passed. External-image fixtures still require their stated original inputs and are not counted as executed.
 
 ## Reconciled rules and validation coverage
 
@@ -31,7 +31,15 @@ The CI matrix compiles 256 test projects in four shards. `tests/integrated-fixtu
 
 Bulk integration includes PAP/Cars source families and test references, full-sharing and native-call contracts, memory/frame recovery, ARM64 vector handling, output receiver companions and source diagnostics. Integration fixes restore missing dispatcher connections and preserve stronger main behavior where old fixtures assumed narrower support. The bool/float aggregate fixtures now execute exact-bit positive cases rather than declaring supported storage unsupported.
 
-Release run [47003420828](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/47003420828) successfully built and published Windows/Linux for `aca7f72`. This is packaging evidence only: recovery validation for subsequent fixes remains in progress. The final exact commit and CI receipts must be recorded before declaring completion.
+Final validation receipts:
+
+- Code `9e6d69b`: [Recovery 47004269466](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/47004269466), all five jobs successful. The downloaded complete log contains 257 successful builds (CLI plus 256 fixture projects), zero compiler/package/MSBuild warning lines and zero error annotations.
+- Code `9e6d69b`: [Release 47004269429](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/47004269429), both Windows and Linux jobs successful.
+- Documentation `7bdf5e5`, identical production/test code: [Recovery 47004349055](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/47004349055), all five jobs successful.
+
+The final documentation-only receipt commit skips CI; it changes no production code, test code or workflow. No local .NET installation or execution was used. No branch merge was performed.
+
+Recovery includes 183 allocator templates, 7,852 aggregate allocator assertions, 1,361 JobTemp assertions, independent native allocator CPU oracles, 4,472 ARM64 lane comparisons and 15,264 full-state SIMD cases. These establish the configured synthetic contracts; they do not assert full recovery of unavailable original game images or independently certify every caller-supplied manager domain.
 
 ## Historical checkpoint before bulk reconciliation
 
