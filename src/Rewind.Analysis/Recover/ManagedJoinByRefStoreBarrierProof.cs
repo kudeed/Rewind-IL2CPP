@@ -12,7 +12,7 @@ internal static class ManagedJoinByRefStoreBarrierProof
 {
     internal sealed record Witness(ManagedStoreBarrierProof.Witness Store, HArg Pointer, ByRefSig PointerType,
         TypeSig Element, Node Parameter, ParamDef Definition, int Argument, Function Function,
-        MethodDef Caller, MethodAbi Abi, HBlock Hir, Block Native, int StatementIndex, Func<bool> Current);
+        MethodDef Caller, MethodAbi Abi, HBlock Hir, Block Native, int StatementIndex, Func<bool> Current, Func<bool>? Fallthrough);
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr binding,
         MethodDef caller, MethodAbi abi, Function function, HBlock hir, Il2CppModel model,
@@ -76,7 +76,8 @@ internal static class ManagedJoinByRefStoreBarrierProof
             hir.Statements.Count > index && ReferenceEquals(hir.Statements[index], assignment) &&
             Source(store, value, caller, abi, sourceAbi, function, hir, allocation);
         var result = new Witness(typed, pointer, pointerType, element, parameter!, definition!, argument,
-            function, caller, abi, hir, native, index, current);
+            function, caller, abi, hir, native, index, current,
+            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image));
         return Valid(result) ? result : null;
     }
 
@@ -113,7 +114,9 @@ internal static class ManagedJoinByRefStoreBarrierProof
             if (effects.Length < 2 || !ReferenceEquals(effects[^1], jump) ||
                 !stores.TryGetValue(effects[^2], out Witness? proof) || !Valid(proof) ||
                 !ReferenceEquals(proof.Function, function) || !ReferenceEquals(proof.Native, block) ||
-                proof.Store.Store.Addr >= jump.Addr || !hirBlocks.TryGetValue(block, out HBlock? hir) ||
+                !(proof.Store.Store.Addr < jump.Addr ||
+                    proof.Store.Store.Addr == jump.Addr && proof.Fallthrough?.Invoke() == true) ||
+                !hirBlocks.TryGetValue(block, out HBlock? hir) ||
                 !ReferenceEquals(hir, proof.Hir) || hir.Scope != join.Scope ||
                 hir.Statements.Count != proof.StatementIndex + 2 || !ReferenceEquals(hir.Statements[^2], proof.Store.Assignment) ||
                 hir.Statements[^1] is not HJump target || !ReferenceEquals(target.Target, current) || target.Address != jump.Addr) return false;

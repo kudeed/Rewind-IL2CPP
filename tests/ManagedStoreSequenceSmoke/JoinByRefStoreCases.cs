@@ -165,13 +165,36 @@ internal static class JoinByRefStoreCases
             negative++;
         }
 
+        foreach (uint word in new[] { 0xF9000080u, 0xF8000C80u })
+        {
+            var f = new Fixture(fallthrough: true, word: word);
+            Accept(f, "byref original STR plus same-PC fallthrough Jump");
+            Check(f.Proofs.TryGetValue(f.G.ReferenceStore, out var proof) && proof.Fallthrough?.Invoke() == true,
+                "byref positive actually uses exact native fallthrough witness");
+        }
+        void FallthroughRejected(string name, Action<Fixture> change, bool after)
+        {
+            var f = new Fixture(fallthrough: true);
+            if (after) { f.Capture(); Check(f.Match(), name + " initial witness"); }
+            change(f);
+            if (!after) f.Capture();
+            Check(!f.Match(), name); negative++;
+        }
+        FallthroughRejected("byref physical gap", f => f.G.Join.Start += 4, false);
+        FallthroughRejected("byref branch cannot be fallthrough STR", f => f.NativeWord(0x14000001u), false);
+        FallthroughRejected("byref original raw instruction changes", f => f.NativeWord(0xF9000081u), true);
+        FallthroughRejected("byref original block boundary changes", f => f.G.Reference.End += 4, true);
+        FallthroughRejected("byref intervening read remains unsupported", f => f.BeforeJump(Op.Load), true);
+        FallthroughRejected("byref actual second successor remains unsupported", f => f.G.Reference.Succs.Add(f.G.Entry), true);
+
         var graphs = JoinByRefStoreGraphCases.Run(Check);
         Console.WriteLine($"JOIN_BYREF_STORE_SMOKE_PASS positive={positive} negative={negative} hir_graphs={graphs.Graphs} generated_il_runtime_cases={graphs.Runtime} checks={checks}");
     }
 
     private sealed class Fixture
     {
-        internal readonly JoinByRefStoreGraphCases.Fixture G = new();
+        internal readonly JoinByRefStoreGraphCases.Fixture G;
+        internal readonly byte[]? NativeBytes;
         internal readonly LayoutCalculator Layouts;
         internal MethodAbi Abi;
         internal MethodAbi? SourceAbi;
@@ -188,8 +211,15 @@ internal static class JoinByRefStoreCases
         internal bool Bound = true;
         internal Node Stored => G.ReferenceStore.In[1];
         internal int OutAbiIndex => Abi.Params.FindIndex(p => p.Role == ParamRole.Argument && p.ArgumentIndex == Pointer.Index);
-        internal Fixture(string shape = "local")
+        internal Fixture(string shape = "local", bool fallthrough = false, uint word = 0xF9000080u)
         {
+            ClosedAggregateCopyImage? image = null;
+            if (fallthrough)
+            {
+                NativeBytes = new byte[0x100]; NativeWord(word);
+                image = new ClosedAggregateCopyImage(NativeBytes, 0x1000);
+            }
+            G = new JoinByRefStoreGraphCases.Fixture(image: image, fallthrough: fallthrough);
             Object = G.Element;
             Variable = new HVar { Type = Object, Name = "source", Index = 0, AddressTaken = shape == "taken" };
             HExpr value = new HLocal(Variable) { Type = Object };
@@ -226,6 +256,9 @@ internal static class JoinByRefStoreCases
             Abi = convention.For(G.Caller, [], []);
             if (shape == "call") SourceAbi = convention.For(G.Produce, [], []);
         }
+        internal void NativeWord(uint word) => BitConverter.GetBytes(word).CopyTo(
+            NativeBytes ?? throw new InvalidOperationException("fixture has no native STR backing"), 0x50);
+
         internal TypeDef PrecedingAggregate()
         {
             var type = new TypeDef { Index = G.Model.Types.Length, Name = "Prefix", Namespace = "JoinByRefFixture",

@@ -1,0 +1,61 @@
+{
+  "kind": "C15 exact original STR fallthrough followup",
+  "requires_in_order": [
+    "b0e08eba4db55163357a44559db83f568b979011",
+    "a5a683232ec74f416343952d00e41a66365540ba"
+  ],
+  "sources": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinByRefStoreBarrierProof.cs",
+      "sha256": "fa03187364385f8d8d57900fe700a4642042203376ab2820b80a77a14587c852",
+      "lines": 293
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinByRefStoreCases.cs",
+      "sha256": "525d985d0994a4765a5e620c734a97fe952a4fcf62f4fe6f843ffb3277ed03f9",
+      "lines": 322
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinByRefStoreGraphCases.cs",
+      "sha256": "e37716da4d642554d3f088b05871d97694a72f39e207a9d8abab42d600214941",
+      "lines": 102
+    }
+  ],
+  "selector": "--v13-join-byref-store-only",
+  "prepared_total": {
+    "positive": 12,
+    "negative": 116,
+    "complete_hir_graphs": 10,
+    "whole_clr_cases": 144,
+    "executed": false
+  },
+  "change": "Three production hunks only: capture existing exact native STR fallthrough witness; retain strict Store<Jump path or require that witness on same PC. No ByRef identity/type/ABI/producer/CFG/Phis/effect policy change.",
+  "original_evidence": {
+    "file": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/06000584.ir.txt",
+    "sha256": "c6e34f4d6761ddbd8bff1f10fbb9243cf812014f3337f68dd8963a730db3d454",
+    "token": "06000584",
+    "predecessor_interval": "[0x225AA3C,0x225AAC0)",
+    "store_pc": "0x225AABC",
+    "synthetic_jump_pc": "0x225AABC",
+    "successor_start": "0x225AAC0",
+    "marker_pc": "0x225AAC0",
+    "actual_hit_credit": 0
+  },
+  "additional_fixture_coverage": [
+    "two original ordinary STR modes, original ByRef managed target and full incoming policy",
+    "accepted cases explicitly require actual Fallthrough witness",
+    "physical gap, branch opcode, raw STR word mutation, original block end mutation, intervening read, extra actual successor reject",
+    "two full HirBuilder graphs emitted by original BodyEmitter with direct ref CLR delegate, adding 96 identity/exception/order cases",
+    "two new full negative graphs retain original marker"
+  ],
+  "reused_helper": {
+    "source": "ManagedJoinReferenceStoreFallthrough.cs",
+    "sha256": "4211a9e8f31ada11595eb37c5f1f1028c3735af6685b9c684f0b843c3742880b"
+  },
+  "validation": {
+    "git_diff_check": true,
+    "build": false,
+    "model": false,
+    "root_central_only": true
+  }
+}
