@@ -18,6 +18,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private readonly string _signatureStamp;
     private readonly ExactArrayGetterInterfaceWitness? _arrayGetter;
     private readonly ExactFrameInterfaceReceiverWitness? _frameReceiver;
+    private readonly ExactArrayElementInterfaceReceiverWitness? _arrayElementReceiver;
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -26,29 +27,36 @@ internal sealed class ClosedInterfaceDispatchContract
 
     private ClosedInterfaceDispatchContract(Il2CppModel model, TypeSig searched, TypeSig declared,
         int slot, MethodDef method, TypeSig[] arguments, TypeSig result, TypeSig[] parameters,
-        ExactArrayGetterInterfaceWitness? arrayGetter, ExactFrameInterfaceReceiverWitness? frameReceiver)
+        ExactArrayGetterInterfaceWitness? arrayGetter, ExactFrameInterfaceReceiverWitness? frameReceiver,
+        ExactArrayElementInterfaceReceiverWitness? arrayElementReceiver)
     {
         _model = model; Owner = searched; _declared = declared; _slot = slot; _arrayGetter = arrayGetter;
-        _frameReceiver = frameReceiver;
+        _frameReceiver = frameReceiver; _arrayElementReceiver = arrayElementReceiver;
         Method = method; ClassArguments = [.. arguments]; ReturnType = result; ParameterTypes = parameters;
         _signatureStamp = Stamp(searched) + "|" + Stamp(result) + "|" + string.Join(";", parameters.Select(Stamp));
     }
 
     internal static ClosedInterfaceDispatchContract? Select(Il2CppModel model,
-        TypeSig searched, TypeSig declared, int slot) => SelectCore(model, searched, declared, slot, null, null);
+        TypeSig searched, TypeSig declared, int slot) => SelectCore(model, searched, declared, slot, null, null, null);
 
     internal static ClosedInterfaceDispatchContract? SelectForArrayGetter(Il2CppModel model,
         TypeSig searched, ExactArrayGetterInterfaceWitness source, int slot) =>
-        SelectCore(model, searched, source.Interface, slot, source, null);
+        SelectCore(model, searched, source.Interface, slot, source, null, null);
 
     internal static ClosedInterfaceDispatchContract? SelectForFrameReceiver(Il2CppModel model,
         TypeSig searched, ExactFrameInterfaceReceiverWitness source, int slot) =>
-        SelectCore(model, searched, source.Interface, slot, null, source);
+        SelectCore(model, searched, source.Interface, slot, null, source, null);
+
+    internal static ClosedInterfaceDispatchContract? SelectForArrayElementReceiver(Il2CppModel model,
+        TypeSig searched, ExactArrayElementInterfaceReceiverWitness source, int slot) =>
+        SelectCore(model, searched, source.Interface, slot, null, null, source);
 
     private static ClosedInterfaceDispatchContract? SelectCore(Il2CppModel model,
         TypeSig searched, TypeSig declared, int slot, ExactArrayGetterInterfaceWitness? arrayGetter,
-        ExactFrameInterfaceReceiverWitness? frameReceiver)
+        ExactFrameInterfaceReceiverWitness? frameReceiver, ExactArrayElementInterfaceReceiverWitness? arrayElementReceiver)
     {
+        if (arrayElementReceiver != null && (arrayGetter != null || frameReceiver != null ||
+            !ReferenceEquals(arrayElementReceiver.Interface, declared) || !arrayElementReceiver.Unchanged())) return null;
         if (frameReceiver != null && (arrayGetter != null || !ReferenceEquals(frameReceiver.Interface, declared) ||
             !frameReceiver.Unchanged())) return null;
         if (arrayGetter != null && (!ReferenceEquals(arrayGetter.Interface, declared) ||
@@ -71,7 +79,8 @@ internal sealed class ClosedInterfaceDispatchContract
         for (int i = 0; i < parameters.Length; i++)
             if (method.Parameters[i].Position != i ||
                 !InflateParameter(model, owner, searched, method.Parameters[i], out parameters[i])) return null;
-        return new(model, searched, declared, slot, method, arguments, result, parameters, arrayGetter, frameReceiver);
+        return new(model, searched, declared, slot, method, arguments, result, parameters,
+            arrayGetter, frameReceiver, arrayElementReceiver);
     }
 
     private static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
@@ -109,7 +118,7 @@ internal sealed class ClosedInterfaceDispatchContract
     {
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
-        ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver);
+        ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver, _arrayElementReceiver);
         return current != null && ReferenceEquals(current.Method, Method) &&
             current._signatureStamp == _signatureStamp &&
             current.ClassArguments.SequenceEqual(ClassArguments) &&
