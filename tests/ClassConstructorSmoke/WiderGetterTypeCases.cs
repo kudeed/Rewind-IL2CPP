@@ -17,7 +17,7 @@ using FA = Mono.Cecil.FieldAttributes;
 
 // Synthetic compiler regression fixture. No game metadata/native-model load is performed.
 // The negative cases deliberately remain explicit gaps; they are not semantic recoveries.
-internal static class WiderGetterTypeCases
+internal static partial class WiderGetterTypeCases
 {
     private static int _checks;
     private static void Check(bool condition, string message)
@@ -76,12 +76,14 @@ internal static class WiderGetterTypeCases
         }
         GenericScopes();
         ContextualStaticConstructorCases();
+        var materialized = MaterializedStaticConstructorCases();
+        clr += materialized.Runtime;
         Console.WriteLine(JsonSerializer.Serialize(new
         {
             suite = "wider-getter-type", pass = true, checks = _checks, clr = clr, clr_invocations = clr,
-            hir_cases = 22, emitted_cases = modes.Length,
+            hir_cases = 22 + materialized.Cases, emitted_cases = modes.Length + materialized.Emitted,
             groups = new { private_rejection = 7, legal_field_fallback = 1, exact_return = 1,
-                proven_wider_cast = 1, generic_scope = 4, contextual_static_constructor = 8 }
+                proven_wider_cast = 1, generic_scope = 4, contextual_static_constructor = 8, materialized_constructor = materialized.Cases }
         }));
     }
 

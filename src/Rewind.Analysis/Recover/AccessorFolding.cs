@@ -465,6 +465,7 @@ public static class AccessorFolding
                     i += block.Statements.Skip(i).TakeWhile(x => x is not HEval).Count();
                     continue;
                 }
+                ContextualStaticGetter.FoldMaterialized(method, block, i, program);
                 switch (block.Statements[i])
                 {
                     case HAssign a:

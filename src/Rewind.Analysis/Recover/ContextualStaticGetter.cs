@@ -7,7 +7,8 @@ namespace Rewind.Analysis.Recover;
 /// A direct constructor parameter may consume the public base/interface view of
 /// an exact, already-proved static field getter. The private concrete field
 /// type must not become an emitted cast or temporary. No receiver, byref,
-/// intermediate expression or open generic parameter is widened.
+/// intermediate expression or open generic parameter is widened. A materialized
+/// read can retain this context only through a uniquely used adjacent local.
 /// </summary>
 internal static class ContextualStaticGetter
 {
@@ -79,6 +80,65 @@ internal static class ContextualStaticGetter
         if (!OwnerParameter(parameter, owner)) return null;
         TypeSig expected = program.Model.Sigs.Substitute(parameter, arguments, []);
         return ClosedReference(expected) && PublicClosedType(expected) ? expected : null;
+    }
+
+    /// <summary>Preserve a proved getter's public type across its single-use temporary.
+    /// The call stays at the original read, in the same block and exception scope;
+    /// neither constructor arguments nor any preceding/following effect are moved.</summary>
+    internal static bool FoldMaterialized(HMethod method, HBlock block, int position, ProgramAnalysis program)
+    {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_MATERIALIZED_STATIC_GETTER") != null ||
+            position < 0 || position + 1 >= block.Statements.Count ||
+            block.Statements[position] is not HAssign { Target: HLocal target, Value: HField field } assignment ||
+            target.Variable.AddressTaken || !ReferenceEquals(target.Variable.Type, field.Type) ||
+            target.Type != null && !ReferenceEquals(target.Type, field.Type) ||
+            method.Locals.Count(v => ReferenceEquals(v, target.Variable)) != 1 ||
+            method.TryRegions.Values.Any(r => ReferenceEquals(r.Exception, target.Variable)) ||
+            AccessorFolding.IsAccessible(field.Field, method.Method)) return false;
+        HNewObject? created = block.Statements[position + 1] switch
+        {
+            HAssign { Value: HNewObject n } => n,
+            HEval { Expression: HNewObject n } => n,
+            _ => null,
+        };
+        if (created == null) return false;
+        var matches = created.Arguments.Select((value, index) => (value, index))
+            .Where(p => p.value is HLocal l && ReferenceEquals(l.Variable, target.Variable)).ToArray();
+        if (matches.Length != 1 || matches[0].value is not HLocal use ||
+            use.Type != null && !ReferenceEquals(use.Type, field.Type) ||
+            ConstructorParameter(created, matches[0].index, program) is not { } consumer) return false;
+
+        // Count definitions as well as reads, including address/receiver/opaque operands.
+        // A wider declaration is safe only when these exact two local occurrences are
+        // the whole lifetime; no copy propagation, byref, extra use or branch join.
+        int mentions = 0;
+        bool hiddenCacheReceiver = false;
+        foreach (HBlock other in method.Blocks)
+        foreach (HStmt statement in other.Statements)
+        {
+            if (statement is not (HAssign or HEval or HReturn or HThrow or HBranch or HSwitch or HJump))
+                return false;
+            FinallyFolding.Visit(statement, e =>
+            {
+                if (e is HLocal l && ReferenceEquals(l.Variable, target.Variable)) mentions++;
+                // The common visitor only visits cached delegate Creation, not Cache.
+                // Normal caches are static; reject a hidden instance receiver here.
+                if (e is HCachedDelegate cached && (!cached.Cache.Field.IsStatic || cached.Cache.Object != null))
+                    hiddenCacheReceiver = true;
+            });
+        }
+        if (mentions != 2 || hiddenCacheReceiver || program.Accessors.GetterOf(field.Field) is not { } getter ||
+            ReferenceEquals(getter, method.Method)) return false;
+        var call = new HCall { Method = getter, Type = getter.ReturnType, Arguments = [] };
+        if (!CanUse(field, call, consumer, program)) return false;
+
+        // No statement is inserted or deleted. The public local is the exact same
+        // object, and the sole consumer already accepts the getter's declared result.
+        assignment.Value = call;
+        target.Variable.Type = getter.ReturnType;
+        target.Type = use.Type = getter.ReturnType;
+        method.Notes.Add("restored exact static getter through single-use constructor local: " + getter.FullName);
+        return true;
     }
 
     internal static bool CanUse(HField field, HCall call, TypeSig consumer, ProgramAnalysis program)
