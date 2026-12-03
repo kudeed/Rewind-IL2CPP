@@ -23,7 +23,8 @@ internal static class AggregateReferenceLaneCases
         void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
         void Accept(Fixture f, string label)
         {
-            Proof.Witness? p = f.Record(); Check(p != null, label + ": source proof");
+            Proof.Witness? p = f.Record(); if (p == null) f.Explain();
+            Check(p != null, label + ": source proof");
             Check(Proof.Valid(p!), label + ": captured lane");
             f.Hir.Statements.Add(f.Assignment);
             Check(Proof.Valid(p!, f.Assignment), label + ": original store position");
@@ -240,6 +241,40 @@ internal static class AggregateReferenceLaneCases
         internal Node At(int offset) => new() { Op = Op.Add, Type = VT.I64, Block = Block, In = [Stack, Constant(offset)] };
         internal Proof.Witness? Record() => Proof.Record(Store, Parts, Source, Hir, Function, Abi,
             Layouts, Data.Model.Sigs, () => Bound && ReferenceEquals(Semantic, Parts));
+        internal void Explain()
+        {
+            TypeLayout layout = Layouts.Of(Data.Pair.Sig);
+            Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
+                Layouts, Data.Producer, Data.Producer, Data.Pair.Sig, Data.Pair.Sig);
+            Console.WriteLine("C11_SOURCE_REJECT " + System.Text.Json.JsonSerializer.Serialize(new
+            {
+                metadata_present = metadata != null, metadata_current = metadata?.Invoke(),
+                direct = WholeAggregateCallArgumentProof.DirectMethod(Producer, Data.Producer),
+                return_contract = WholeAggregateCallArgumentProof.ReturnContract(Data.Pair.Sig, Data.Producer, Abi),
+                abi = new { Abi.Known, result = Abi.Return.ToString(), Abi.ReturnSize, Abi.ReturnCount,
+                    result_type = Abi.ReturnType.Key, Abi.UsesFullySharedRuntime, Abi.UsesFullySharedReturnBuffer },
+                type = new { key = Data.Pair.Sig.Key, Data.Pair.IsValueType, Data.Pair.IsEnum,
+                    Data.Pair.IsGenericDefinition, Data.Pair.IsByRefLike, Data.Pair.Flags,
+                    Data.Pair.Sizes.InstanceSize, Data.Pair.Sizes.NativeSize,
+                    same_definition = ReferenceEquals(Data.Pair.Sig.Definition, Data.Pair),
+                    owner_signature = ParametricReferenceFieldLayout.OwnerSignature(Data.Pair.Sig) },
+                layout = new { layout.Known, layout.Size, layout.Align, layout.DataSize,
+                    complete = ParametricReferenceFieldLayout.CompleteLayout(Data.Pair.Sig, Layouts, Data.Model.Sigs),
+                    fields = layout.Fields.Select(f => new { f.Field.Name, f.Offset, f.Size, type = f.Type.Key,
+                        raw = f.Field.Offset, reference = ParametricReferenceFieldLayout.Reference(f.Type),
+                        scalar = ParametricReferenceFieldLayout.Scalar(f.Type) }).ToArray() },
+                scopes = new { hir = Hir.Scope, native = Block.Scope },
+                native = new { call = Block.Nodes.IndexOf(Producer), projection = Block.Nodes.IndexOf(Projection),
+                    store = Block.Nodes.IndexOf(Store), projection_effect = Projection.IsEffect,
+                    source = Projection.Imm, projection_type = Projection.Type.ToString(),
+                    call_inputs = Producer.In.Length, call_slots = ((CallInfo)Producer.Aux!).Slots.Count },
+                hir = new { statements = Hir.Statements.Count, source = Hir.Statements.IndexOf(Source),
+                    Source.Address, receiver = Receiver.Type?.Key, value = Value.Type?.Key,
+                    owner = Value.DeclaringType?.Key, Invocation.Virtual, Invocation.Method.IsStatic,
+                    method_arguments = Invocation.MethodArguments.Length, arguments = Invocation.Arguments.Length,
+                    parameters = Invocation.Method.Parameters.Length, Receiver.Variable.AddressTaken }
+            }));
+        }
         internal ManagedRetainedReferenceStoreBarrierProof.FrameLocalWitness? Frame(Proof.Witness p) =>
             ManagedRetainedReferenceStoreBarrierProof.RecordFrameLocal(Store, Assignment, Value, Stack, -32,
                 FrameVariable, Function, Layouts, Data.Model.Sigs, Function.Blocks, null, p);
