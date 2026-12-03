@@ -202,11 +202,72 @@ public static class Arm64ReceiverProof
             arglessThrow: arglessThrow, allowUnusedArgumentReturn: true);
     }
 
+    /// <summary>
+    /// Explicit argument-only extension across exact native calls. The root may
+    /// return only because its argument register is outside the independently
+    /// proved return mask. Every nested entry must overwrite that same register
+    /// before use or ordinary RET, or reach an exactly identified nonreturning throw.
+    /// This does not change the receiver or single-function argument policies.
+    /// </summary>
+    public static bool IsUnusedArgumentOutsideReturnThroughCalls(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
+        Func<ulong, bool>? arglessThrow = null)
+    {
+        NativeImage image = context.Image;
+        if (register > 7 || integerReturnMask is not (0u or 1u or 3u) ||
+            (integerReturnMask & (1u << register)) != 0 ||
+            image.Arch != CpuArch.Arm64 || image.PointerSize != 8) return false;
+        var ranges = new Dictionary<ulong, FunctionRange>();
+        bool ExactRange(ulong at, out FunctionRange range)
+        {
+            range = default;
+            if (rangeOf(at) is not { } found || found.Start != at || found.Chained ||
+                found.End <= at || found.End - at > 65536 || ((at | found.End) & 3) != 0 ||
+                !context.IsFunctionStart(at) || image.FunctionTable.Count(r => r.Start == at) != 1 ||
+                !image.FunctionTable.Contains(found) ||
+                image.SectionAt(at) is not { IsExecutable: true } section || found.End > section.End ||
+                !image.TrySpan(at, checked((int)(found.End - at)), out _)) return false;
+            ulong next = context.NextFunctionStart(at);
+            if (next != 0 && next < found.End) return false;
+            if (ranges.TryGetValue(at, out FunctionRange before))
+            {
+                if (before != found) return false;
+            }
+            else
+            {
+                if (ranges.Count >= 32) return false;
+                ranges.Add(at, found);
+            }
+            range = found;
+            return true;
+        }
+        if (!ExactRange(start, out FunctionRange root) || root.End != end) return false;
+        var active = new HashSet<ulong> { start };
+        // Include depth in the cache: a subtree accepted near the root must not
+        // bypass the four-call bound when reached again along a deeper path.
+        var proven = new HashSet<(ulong Target, int Depth)>();
+        bool KilledBy(ulong target, int depth)
+        {
+            if (depth > 4 || active.Contains(target) || !ExactRange(target, out FunctionRange range)) return false;
+            if (proven.Contains((target, depth))) return true;
+            active.Add(target);
+            bool killed = IsUnusedCore(image, range.Start, range.End, context, register,
+                arglessThrow: arglessThrow, callKillsIncoming: next => KilledBy(next, depth + 1),
+                allowArgumentCallKill: true);
+            active.Remove(target);
+            if (killed) proven.Add((target, depth));
+            return killed;
+        }
+        return IsUnusedCore(image, start, end, context, register, arglessThrow: arglessThrow,
+            callKillsIncoming: target => KilledBy(target, 1),
+            allowUnusedArgumentReturn: true, allowArgumentCallKill: true);
+    }
+
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
         Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false,
-        bool allowUnusedArgumentReturn = false)
+        bool allowUnusedArgumentReturn = false, bool allowArgumentCallKill = false)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -217,7 +278,7 @@ public static class Arm64ReceiverProof
         ulong incomingLimit = end;
         if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
             table.CallSites.Any(c => c.Catches) &&
-            (register != 0 || allowUnusedArgumentReturn ||
+            (register != 0 || allowUnusedArgumentReturn || allowArgumentCallKill ||
              !Arm64UnprotectedReceiverEntry.TryGetLimit(elf, start, end, out incomingLimit))) return false;
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
@@ -228,7 +289,7 @@ public static class Arm64ReceiverProof
             if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
             if (pc >= incomingLimit)
             {
-                if (register != 0 || allowUnusedArgumentReturn || image is not ElfImage terminalImage ||
+                if (register != 0 || allowUnusedArgumentReturn || allowArgumentCallKill || image is not ElfImage terminalImage ||
                     Environment.GetEnvironmentVariable("REWIND_NO_UNPROTECTED_RECEIVER_TERMINALS") != null ||
                     !Arm64UnprotectedReceiverTerminal.IsIndependentExit(terminalImage, start, end, pc,
                         allowVoidReturn, arglessThrow)) return false;
@@ -315,7 +376,7 @@ public static class Arm64ReceiverProof
                     if(arglessThrow!=null&&arglessThrow(i.Target))continue;
                     // The callback proves an actual overwrite before any use;
                     // merely calling an x0-independent void function is weaker.
-                    if (register == 0 && callKillsIncoming?.Invoke(i.Target) == true) continue;
+                    if ((register == 0 || allowArgumentCallKill) && callKillsIncoming?.Invoke(i.Target) == true) continue;
                     // For a separately proven unary metadata service only, continue
                     // until the incoming argument register is explicitly overwritten.
                     // Do not rely on caller-saved registers being clobbered.
