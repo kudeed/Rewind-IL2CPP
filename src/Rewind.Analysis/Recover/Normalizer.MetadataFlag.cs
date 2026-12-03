@@ -29,6 +29,14 @@ public sealed partial class Normalizer
         var a=cond.In[0];var b=cond.In[1];
         if(a.IsConstValue(0))(a,b)=(b,a);
         if(!b.IsConstValue(0))return false;
+        // TBZ/TBNZ on bit zero is lifted as ((byteLoad zext) & 1) ==/!= 0.
+        // Admit only that exact low-bit test; other bit masks are payload tests.
+        if(a.Op==Op.And&&a.In.Length==2)
+        {
+            if(a.In[0].IsConstValue(1)&&a.In[0].Type==a.Type)a=a.In[1];
+            else if(a.In[1].IsConstValue(1)&&a.In[1].Type==a.Type)a=a.In[0];
+            else return false;
+        }
         if(a.Op==Op.ZExt&&a.In.Length==1)a=a.In[0];
         if(a is not{Op:Op.Load,Type:VT.I8,In.Length:1})return false;
         load=a;initializedTrue=cond.Op==Op.CmpNe;return true;
@@ -65,14 +73,11 @@ public sealed partial class Normalizer
                cold.Terminator?.Op!=Op.Jump||guard.Scope!=-1||cold.Scope!=-1||warm.Scope!=-1)continue;
             var stores=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Store).ToArray();
             var calls=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Call).ToArray();
-            if(stores.Length!=1||calls.Length!=1||!FlagStore(stores[0],address)||
-               cold.Nodes.IndexOf(calls[0])>=cold.Nodes.IndexOf(stores[0])||
-               HelperOf(calls[0])!=HelperKind.MetadataInit)continue;
-            var store=stores[0];var call=calls[0];
+            if(stores.Length!=1||calls.Length==0||!FlagStore(stores[0],address))continue;
+            var store=stores[0];
             // This pass covers only cases missed by the earlier constant-byte
             // pattern; do not perturb existing simple proven outputs.
             if(flag.In[0].IsConst&&store.In[0].IsConst&&store.In[1].IsConst)continue;
-            var arg=IntArg(call,0);
             bool Slot(Node? n)
             {
                 if(n==null)return false;
@@ -81,11 +86,21 @@ public sealed partial class Normalizer
                     FlagConstant(n.In[0],out ulong got)&&
                     MetadataGotLoad.TryResolve(image,got,IsMetadataSlot,out _);
             }
-            if(!Slot(arg))continue;
-            // Extra IR loads at the call address are the lifter's speculative
-            // ABI argument reads, not native instructions. Any other load
-            // must be a proven RELRO metadata pointer read.
-            bool SafeRead(Node n)=>n.Addr==call.Addr||
+            // A cold arm may initialize several metadata slots before setting one
+            // method-initialized byte. Every call must be the exact void one-slot
+            // metadata helper, every argument a resolved metadata slot, and every
+            // call must precede the single private flag store.
+            bool Initializer(Node call)=>call is { Op:Op.Call,Type:VT.None,In.Length:1,
+                    Aux:CallInfo { Indirect:false,NoReturn:false,Intrinsic:null,Slots.Count:1 } info }&&
+                info.Slots[0] is { Kind:ArgSlotKind.IntReg,Index:0 }&&
+                program.Helpers.At(info.Target) is { Kind:HelperKind.MetadataInit,IntArgs:1,
+                    NoReturn:false,ReturnsValue:false }&&Slot(IntArg(call,0))&&
+                cold.Nodes.IndexOf(call)<cold.Nodes.IndexOf(store);
+            if(calls.Any(call=>!Initializer(call)))continue;
+            // Extra IR loads at any metadata call address are the lifter's
+            // speculative ABI argument reads, not native instructions. Any other
+            // load must be a proven RELRO metadata pointer read.
+            bool SafeRead(Node n)=>calls.Any(call=>n.Addr==call.Addr)||
                 n.Type==VT.I64&&FlagConstant(n.In[0],out ulong got)&&
                 MetadataGotLoad.TryResolve(image,got,IsMetadataSlot,out _);
             if(cold.Nodes.Any(n=>!n.Dead&&n.Op==Op.Load&&!SafeRead(n)))continue;
