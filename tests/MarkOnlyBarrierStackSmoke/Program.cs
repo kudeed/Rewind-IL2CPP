@@ -105,6 +105,8 @@ Require(Split(dependent.Function, Exact()) == 0, "A real old-tail dependency was
 negative++;
 Console.WriteLine($"MARK_ONLY_BARRIER_STACK_SMOKE_PASS positive={positive} negative={negative} checks={checks} runtime=0 baseline_moved={oldMoved} precise_moved={moved} calls_preserved={precise.Calls.Length} stores_preserved={precise.Stores.Length}");
 
+ExactMarkedAggregateCopyCases.Run();
+
 static int Split(Function fn, HelperInfo? barrier)
 {
     // Like the production helper registry, only the mark call's exact target has this proof.

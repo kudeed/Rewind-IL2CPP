@@ -377,13 +377,15 @@ public sealed class MethodPipeline
         CheckShape(fn, "parked addresses");
         ParkedAddresses.Canonicalize(fn);
         Dictionary<int, int>? stackArguments = StackArguments(abi, fn.Regs);
-        List<FrameObject> frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), stackArguments);
+        List<FrameObject> frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), stackArguments,
+            retainedAggregateCopies: PreserveMarkedReferenceCopies(fn));
         DeadCode.Run(fn);
         // A promoted slot that held a stack address turns what was read through it into direct stack accesses:
         // with those in view, more can be promoted.
         for (int again = 0; again < 2 && ParkedAddresses.Canonicalize(fn); again++)
         {
-            frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), stackArguments);
+            frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), stackArguments,
+                retainedAggregateCopies: PreserveMarkedReferenceCopies(fn));
             DeadCode.Run(fn);
         }
         _normalizer.Cleanup(fn);
@@ -1064,7 +1066,7 @@ public sealed class MethodPipeline
             Dictionary<int, int> after = InPlaceBoxes(fn);
             ParkedAddresses.Canonicalize(fn);
             lifted.Frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, after, current), StackArguments(lifted.Abi, fn.Regs),
-                (call, input) => TakesLowHalf(current, call, input));
+                (call, input) => TakesLowHalf(current, call, input), PreserveMarkedReferenceCopies(fn));
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
             // A loop variable that was kept in the memory just separated is a merged value only now.
@@ -1510,6 +1512,54 @@ public sealed class MethodPipeline
         if (n.Op == Op.Add && ReferenceEquals(n.In[0], sp0) && n.In[1].IsConst && IrBuilder.SImm(n.In[1]) is > -0x4000000 and < 0x4000000)
             return (int)IrBuilder.SImm(n.In[1]);
         return null;
+    }
+
+    // A by-value indirect argument with the exact original four-string value
+    // layout, not an arbitrary pointer or an unknown/shared call. This gate
+    // only asks stack promotion to keep native effects, never assigns a type.
+    private IReadOnlyList<(int Start, int Size)> PreserveMarkedReferenceCopies(Function fn)
+    {
+        if (NoHelperExtents || _program.Model.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            _program.Model.Image.Os != Rewind.Binary.TargetOs.Android) return [];
+        bool ExactArgument(Node call, int input)
+        {
+            if (call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+                input >= info.Slots.Count) return false;
+            int position = _program.Abi.Regs.IntPositionOfSlot(info.Slots[input]);
+            if (position < 0) return false;
+            var target = _program.Resolve(info.Target);
+            if (!target.IsManaged || target.Helper != null || target.Insts.Any()) return false;
+            MethodDef[] methods = target.Methods.ToArray();
+            if (methods.Length != 1 || methods[0].GenericParameters.Length != 0 ||
+                methods[0].DeclaringType.GenericParameters.Length != 0) return false;
+            MethodAbi abi = _program.Abi.For(methods[0], [], []);
+            if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer) return false;
+            AbiParam[] args = abi.Params.Where(p => p.Position == position).ToArray();
+            if (args.Length != 1 || args[0] is not
+                { Role: ParamRole.Argument, Pass: PassKind.Indirect, Size: 32, Count: 1,
+                  Type: TypeDefSig { Definition: { IsValueType: true, IsEnum: false,
+                    IsByRefLike: false, GenericParameters.Length: 0 } definition } type } ||
+                !ReferenceEquals(type, definition.Sig) ||
+                (definition.Flags & TypeDef.LayoutMask) != TypeDef.SequentialLayout ||
+                definition.PackingSize != 0 || !definition.PackingSizeIsDefault ||
+                !definition.ClassSizeIsDefault || definition.Sizes.InstanceSize != 48 ||
+                definition.Sizes.NativeSize is not (-1 or 32)) return false;
+            TypeLayout layout = _program.Layouts.Of(type);
+            if (!layout.Known || layout.Size != 32 || layout.Align != 8 || layout.DataSize != 32 ||
+                layout.Fields.Length != 4 || definition.Fields.Count(f => !f.IsStatic) != 4) return false;
+            FieldSlot[] fields = layout.Fields.OrderBy(f => f.Offset).ToArray();
+            return Enumerable.Range(0, 4).All(i => fields[i].Offset == i * 8 &&
+                fields[i].Size == 8 && fields[i].Type is PrimitiveSig { Element: Il2CppTypeEnum.String } &&
+                !fields[i].Field.IsStatic && fields[i].Field.Offset == i * 8 + 16 &&
+                ReferenceEquals(fields[i].Field.DeclaringType, definition) &&
+                definition.Fields.Contains(fields[i].Field) &&
+                ReferenceEquals(fields[i].Field.Type, fields[i].Type)) &&
+                fields.Select(f => f.Field).Distinct().Count() == 4;
+        }
+        bool CertifiedMark(Node call, int input) => call.Aux is CallInfo info &&
+            MarkOnlyBarrierStackRead.Of(call, input, _program.Helpers.At(info.Target), fn.Regs) == 8 &&
+            !_program.Resolve(info.Target).IsManaged;
+        return ExactMarkedAggregateCopies.Find(fn, ExactArgument, CertifiedMark);
     }
 
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes)

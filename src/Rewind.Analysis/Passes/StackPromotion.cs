@@ -141,7 +141,8 @@ public static class StackPromotion
     /// <param name="stackArguments">
     /// The arguments the method is handed on the stack: offset from the entry stack pointer -> size in bytes.
     /// </param>
-    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null)
+    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null,
+        IReadOnlyList<(int Start, int Size)>? retainedAggregateCopies = null)
     {
         var frameObjects = new List<FrameObject>();
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return frameObjects;
@@ -360,6 +361,11 @@ public static class StackPromotion
 
         bool IsEscaped(int start, int end)
         {
+            // Retaining an exact aggregate-copy chain is not an address escape:
+            // it only prevents value promotion before managed type inference.
+            if (retainedAggregateCopies != null && retainedAggregateCopies.Any(r =>
+                r.Size > 0 && start < (long)r.Start + r.Size && r.Start < end))
+                return true;
             foreach (var (s, e) in escaped)
                 if (start < e && s < end)
                     return true;
