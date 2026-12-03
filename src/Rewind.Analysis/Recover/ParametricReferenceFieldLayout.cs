@@ -32,7 +32,7 @@ internal static class ParametricReferenceFieldLayout
     // An inherited field keeps its original declaring definition and absolute object offset.
     // Only a finite, ordinary closed-class base chain is admitted; a same-name field is
     // never a substitute and hidden/duplicate names keep this extension conservative.
-    private static TypeSig? FieldOwner(TypeSig owner, FieldDef field)
+    internal static TypeSig? FieldOwner(TypeSig owner, FieldDef field)
     {
         if (ReferenceEquals(owner.Definition, field.DeclaringType)) return owner;
         if (owner is not TypeDefSig { Definition.GenericParameters.Length: 0 }) return null;
@@ -145,6 +145,9 @@ internal static class ParametricReferenceFieldLayout
         size = layouts.Of(type).Size;
         return size > 0;
     }
+
+    internal static bool CompleteLayout(TypeSig type, LayoutCalculator layouts, SigFactory sigs) =>
+        Layout(type, layouts, sigs, new HashSet<TypeSig>(), 0);
 
     private static bool Layout(TypeSig type, LayoutCalculator layouts, SigFactory sigs,
         HashSet<TypeSig> active, int depth)

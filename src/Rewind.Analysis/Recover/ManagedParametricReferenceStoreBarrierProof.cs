@@ -9,9 +9,10 @@ namespace Rewind.Analysis.Recover;
 /// A retained reference store into a class whose full instance/base layout
 /// is independent of its arguments (including an ordinary closed class). The existing managed assignment already
 /// performs the GC write. Only its immediately following proved mark-only helper
-/// is consumed. A bounded chain may cross retained 32/64-bit integer or enum sibling writes to
+/// is consumed. A bounded chain may cross retained exact scalar sibling writes to
 /// the same owner; every intervening native and managed effect must be one of
-/// those exact assignments. No evaluation, class initialization or exception moves.
+/// those exact assignments. Single-precision/HFA leaves additionally require the exact incoming ABI lane.
+/// No evaluation, class initialization or exception moves.
 /// </summary>
 internal static class ManagedParametricReferenceStoreBarrierProof
 {
@@ -25,28 +26,40 @@ internal static class ManagedParametricReferenceStoreBarrierProof
         HField Target, HExpr Value, HExpr ValueBinding, HExpr Root, HExpr RootBinding, Node NativeRoot,
         TypeSig OwnerType, TypeSig FieldType, FieldDef Field, int FieldOffset, HVar? RootVariable,
         int RootArgument, LayoutCalculator Layouts, SigFactory Sigs, IReadOnlyList<Block> Blocks,
-        MethodAbi? SourceCallAbi, ValueShape Source, bool IsReference, Witness? Previous,
-        NativeShape RootNativeShape, NativeShape ValueNativeShape);
+        MethodAbi? SourceCallAbi, ValueShape? Source, bool IsReference, Witness? Previous,
+        NativeShape RootNativeShape, NativeShape ValueNativeShape)
+    {
+        internal ManagedScalarSiblingStoreProof.Witness? ScalarSibling { get; init; }
+    }
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
         LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi,
-        Witness? previous = null)
+        Witness? previous = null, Function? function = null, MethodAbi? callerAbi = null, MethodDef? caller = null)
     {
         if (previous != null && (!ReferenceEquals(previous.NativeRoot, nativeRoot) ||
             !ReferenceEquals(previous.Store.Block, store.Block) || !Same(previous.OwnerType, root.Type))) previous = null;
         if (rootOffset != 0 || root is not (HArg or HLocal) || root.Type == null ||
-            assignment.Target is not HField { Object: { } receiver, Type: { } type } target ||
-            !ReferenceEquals(receiver, root) || !Same(root.Type, target.DeclaringType ?? target.Field.DeclaringType.Sig) ||
-            store.In.Length != 2 ||
-            !ParametricReferenceFieldLayout.TryField(root.Type, target.Field, type, layouts, sigs,
-                out FieldSlot slot, allowScalar: previous != null) ||
-            !Shape(assignment.Value, sigs, out ValueShape? source)) return null;
+            assignment.Target is not HField { Object: { }, Type: { } type } target || store.In.Length != 2) return null;
+        ManagedScalarSiblingStoreProof.Witness? scalar = previous != null && function != null && callerAbi != null && caller != null &&
+            sourceCallAbi == null ? ManagedScalarSiblingStoreProof.Record(store, assignment, valueBinding, root,
+                layouts, sigs, function, callerAbi, caller) : null;
+        ValueShape? source = null;
+        int offset;
+        if (scalar != null) offset = scalar.Offset;
+        else
+        {
+            if (!ReferenceEquals(target.Object, root) || !Same(root.Type, target.DeclaringType ?? target.Field.DeclaringType.Sig) ||
+                !ParametricReferenceFieldLayout.TryField(root.Type, target.Field, type, layouts, sigs,
+                    out FieldSlot slot, allowScalar: previous != null) ||
+                !Shape(assignment.Value, sigs, out source)) return null;
+            offset = slot.Offset;
+        }
         var proof = new Witness(store, store.In[0], store.In[1], assignment, target, assignment.Value,
-            valueBinding, root, rootBinding, nativeRoot, root.Type, type, target.Field, slot.Offset,
+            valueBinding, root, rootBinding, nativeRoot, root.Type, type, target.Field, offset,
             (root as HLocal)?.Variable, (root as HArg)?.Index ?? int.MinValue,
-            layouts, sigs, blocks, sourceCallAbi, source!, ParametricReferenceFieldLayout.Reference(type), previous,
-            Capture(nativeRoot), Capture(store.In[1]));
+            layouts, sigs, blocks, sourceCallAbi, source, ParametricReferenceFieldLayout.Reference(type), previous,
+            Capture(nativeRoot), Capture(store.In[1])) { ScalarSibling = scalar };
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -91,29 +104,40 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             !p.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
             !ReferenceEquals(p.Store.In[0], p.Address) || !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
             p.Address.Type != VT.I64 || p.StoredValue.Type !=
-                (ParametricReferenceFieldLayout.ScalarSize(p.FieldType) == 4 ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
+                ((p.ScalarSibling?.Width ?? ParametricReferenceFieldLayout.ScalarSize(p.FieldType)) == 4 ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
             p.StoredValue.Op == Op.Undef || p.NativeRoot.Dead || p.NativeRoot.Type != VT.I64 ||
             p.NativeRoot.Op is not (Op.Param or Op.Proj or Op.Phi) ||
             !Unchanged(p.NativeRoot, p.RootNativeShape) || !Unchanged(p.StoredValue, p.ValueNativeShape) ||
             !ReferenceEquals(p.Assignment.Target, p.Target) || !ReferenceEquals(p.Assignment.Value, p.Value) ||
-            p.Assignment.Address != p.Store.Addr || !ReferenceEquals(p.Target.Object, p.Root) ||
+            p.Assignment.Address != p.Store.Addr ||
             !ReferenceEquals(p.Target.Field, p.Field) || !Same(p.Target.Type, p.FieldType) ||
-            !Same(p.Target.DeclaringType ?? p.Target.Field.DeclaringType.Sig, p.OwnerType) || !Same(p.Root.Type, p.OwnerType) ||
+            !Same(p.Root.Type, p.OwnerType) ||
             !StableRoot(p.Root) || !StableRoot(p.RootBinding) ||
             !ReferenceEquals((p.Root as HLocal)?.Variable, p.RootVariable) ||
             ((p.Root as HArg)?.Index ?? int.MinValue) != p.RootArgument ||
             !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Root, p.RootBinding) ||
             !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Value, p.ValueBinding) ||
             ParametricReferenceFieldLayout.Reference(p.FieldType) != p.IsReference ||
-            !p.IsReference && (p.Previous == null || !ParametricReferenceFieldLayout.Scalar(p.FieldType)) ||
-            !ParametricReferenceFieldLayout.TryField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs,
-                out FieldSlot slot, allowScalar: !p.IsReference) ||
-            slot.Offset != p.FieldOffset || !At(p.Address, p.NativeRoot, out long stored) || stored != p.FieldOffset ||
-            !Shape(p.Value, p.Sigs, out ValueShape? shape) || !SameShape(p.Source, shape!) ||
-            !(p.Value is HConst { Value: null } ? p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 } :
-                Same(p.Value.Type, p.FieldType)) || !Producer(p, native)) return false;
+            !At(p.Address, p.NativeRoot, out long stored) || stored != p.FieldOffset || !TypedStore(p, native)) return false;
         block = native;
         return true;
+    }
+
+    private static bool TypedStore(Witness p, Block native)
+    {
+        if (p.ScalarSibling is { } scalar)
+            return !p.IsReference && p.Previous != null && p.SourceCallAbi == null && p.FieldOffset == scalar.Offset &&
+                ReferenceEquals(p.Store, scalar.Store) && ReferenceEquals(p.Assignment, scalar.Assignment) &&
+                ReferenceEquals(p.Root, scalar.Root) && ReferenceEquals(p.ValueBinding, scalar.ValueBinding) &&
+                ManagedScalarSiblingStoreProof.Valid(scalar);
+        return ReferenceEquals(p.Target.Object, p.Root) &&
+            Same(p.Target.DeclaringType ?? p.Target.Field.DeclaringType.Sig, p.OwnerType) &&
+            (p.IsReference || p.Previous != null && ParametricReferenceFieldLayout.Scalar(p.FieldType)) &&
+            ParametricReferenceFieldLayout.TryField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs,
+                out FieldSlot slot, allowScalar: !p.IsReference) && slot.Offset == p.FieldOffset &&
+            Shape(p.Value, p.Sigs, out ValueShape? shape) && p.Source != null && SameShape(p.Source, shape!) &&
+            (p.Value is HConst { Value: null } ? p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 } :
+                Same(p.Value.Type, p.FieldType)) && Producer(p, native);
     }
 
     private static bool StableRoot(HExpr root) => root switch

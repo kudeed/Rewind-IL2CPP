@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "state": "source_prepared_not_built_or_tested",
+  "target": "Bus Fever 1.3.6 Android ARM64",
+  "evidence": {
+    "original_id": "Assembly-CSharp:0x06000017",
+    "method": "PathPoints::.ctor",
+    "baseline": "checkpoint-v13r12/baseline-diagnostic-20/run-v1/06000017.ir.json",
+    "last_central": "checkpoint-v13r12/central-primary-audit-v1/observations.json",
+    "last_problem_count": 2,
+    "native_range": [
+      "0x207AC4C",
+      "0x207ACA8"
+    ],
+    "native_range_sha256": "3659d1263c8122b803d5ead4277aadd836825d8df1f6be9e1179bce0151c55bd",
+    "retained_store_fragment": [
+      "0x207AC7C",
+      "0x207AC94"
+    ],
+    "fragment_hex": "b30e02f8b4021fb8aaa63e2da8c21fbce00315aae10313aa",
+    "fragment_sha256": "c4a0f538db8e1bcd3e7e00c9065718b01d1f6312e7d74bd4f406f934e7e46e1a",
+    "native_source_lanes": [
+      {
+        "register": "v0 low word",
+        "parameter_id": 34,
+        "width": 4,
+        "field_offset": 20
+      },
+      {
+        "register": "v1 low word",
+        "parameter_id": 38,
+        "width": 4,
+        "field_offset": 24
+      },
+      {
+        "register": "v2 low word",
+        "parameter_id": 42,
+        "width": 4,
+        "field_offset": 28
+      }
+    ],
+    "order": "reference +32, int +16, float +20, float +24, float +28, original mark of +32"
+  },
+  "proof": [
+    "retained scalar write only; never creates or reorders an assignment",
+    "whole closed owner/base and every inline field path independently checked",
+    "exact own method parameter type and ARM64 ABI register/lane identity",
+    "single-precision Float or FloatAggregate with complete 1..4 contiguous float leaves",
+    "integer/enum sibling source can use exact low-word argument witness; existing integer rule unchanged",
+    "every native/HIR intervening effect is one recorded scalar assignment",
+    "native source graph and typed field/local identities captured and rechecked",
+    "one existing mark-only helper with no used physical projections"
+  ],
+  "unsupported": [
+    "double/HFA double leaves",
+    "computed float or local float sources",
+    "float constants or bit reinterpretation",
+    "stack parameters, indirect aggregate parameters, fully shared ABI",
+    "generic/open HFA or owner, explicit union, unknown/overlapping layout",
+    "reference-valued sibling crossing, unrecorded effects, cross-block stores"
+  ],
+  "prepared_tests": {
+    "positive": 5,
+    "negative": 30,
+    "native_graphs": 2,
+    "selector": "--v13-scalar-sibling-only"
+  },
+  "related_candidate": {
+    "original_id": "Assembly-CSharp:0x06000182",
+    "status": "remaining rejection not yet proven; inherited exact enum fixture is prepared but no real-caller fix claimed"
+  },
+  "files": {
+    "src/Rewind.Analysis/Recover/ManagedScalarSiblingStoreProof.cs": "0f777ea1fc0da45dc0a623d58c2fe957bec9b85f8639e05ceace393d1f5f7432",
+    "src/Rewind.Analysis/Recover/ManagedParametricReferenceStoreBarrierProof.cs": "512ce44b52458463d0c2ff391b372eb24650d0aa2dd70331974e01de2bd493f6",
+    "src/Rewind.Analysis/Recover/ParametricReferenceFieldLayout.cs": "825da343fad3e4114c879963067fcf92a58543607d7ca288d4a72c698a49b6d7",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedRetainedReferenceStore.cs": "c39b26794af351395be30f1ac686a0a33628b647b9e1af4dcbd068c57810f444",
+    "tests/ManagedStoreSequenceSmoke/ScalarSiblingStoreCases.cs": "bf570922e699184676c3bdd4fb48f92fa79b5024d672d25538bb25735b2b7bd8",
+    "tests/ManagedStoreSequenceSmoke/Program.cs": "b6646323a53a4d7d196e70029fa6c0bf24b2eabb78dc612fa2dd72f9f5957594"
+  }
+}
