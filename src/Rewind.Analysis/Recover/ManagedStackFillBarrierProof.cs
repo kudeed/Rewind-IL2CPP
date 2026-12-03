@@ -1,21 +1,29 @@
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
+using Rewind.Analysis.Runtime;
 using Rewind.Model;
 using Rewind.Runtime;
+using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
 /// The complete zeroing of one typed stack value already initializes each managed reference
-/// it contains. Preserve the exact native stores and retained default assignment as evidence;
-/// a mark-only barrier may consume it only at a proved reference leaf of that same local.
+/// it contains. Preserve the exact native stores or memset call and retained default assignment
+/// as evidence; a mark-only barrier may consume it only at a proved reference leaf of that local.
 /// </summary>
 internal static class ManagedStackFillBarrierProof
 {
     internal sealed record NativeStore(Node Store, Node Address, Node Zero);
+    internal sealed record NativeMemset(Node Call, Node Destination, Node Zero, Node Size);
     internal sealed record Witness(Node Stack, int Offset, int Size, HVar Variable, TypeSig Type,
         HAssign Assignment, HLocal Target, HTypeExpr Default, NativeStore[] Stores,
-        LayoutCalculator Layouts, SigFactory Sigs, int PointerSize);
+        LayoutCalculator Layouts, SigFactory Sigs, int PointerSize)
+    {
+        internal NativeMemset? Memset { get; init; }
+        internal Helpers? Helpers { get; init; }
+    }
 
     internal static Witness? Record(IReadOnlyList<Node> stores, HAssign assignment, Node stack,
         int offset, int size, LayoutCalculator layouts, SigFactory sigs, int pointerSize)
@@ -26,6 +34,49 @@ internal static class ManagedStackFillBarrierProof
             assignment, target, zero,
             stores.Select(n => new NativeStore(n, n.In[0], n.In[1])).ToArray(), layouts, sigs, pointerSize);
         return Validate(proof, out _, out _) ? proof : null;
+    }
+
+    // A native memset can initialize the same complete typed stack value as a
+    // run of zero stores. Keep the helper call as immutable evidence and allow
+    // only the following exact mark-only barrier to consume this witness.
+    internal static Witness? RecordMemset(Node call, BlockOp fill, HAssign assignment, Node stack,
+        int offset, int size, LayoutCalculator layouts, SigFactory sigs, int pointerSize, Helpers helpers)
+    {
+        if (assignment.Target is not HLocal target || assignment.Value is not HTypeExpr zero ||
+            fill.IsCopy || fill.Bytes != size || !fill.Operand.IsConstValue(0))
+            return null;
+        var proof = new Witness(stack, offset, size, target.Variable, target.Variable.Type,
+            assignment, target, zero, [], layouts, sigs, pointerSize)
+        {
+            Memset = new NativeMemset(call, fill.Destination, fill.Operand, fill.Size),
+            Helpers = helpers,
+        };
+        return Validate(proof, out _, out _) ? proof : null;
+    }
+
+    private static bool NativeMemsetMatches(Witness proof, out Block? block)
+    {
+        block = null;
+        if (proof.Memset is not { } fill || proof.Helpers is not { } helpers ||
+            fill.Call is not { Op: Op.Call, Type: VT.None, Dead: false, Addr: > 0,
+                Block: { } native, Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info } ||
+            helpers.At(info.Target) is not { Kind: HelperKind.Memset, IntArgs: 3,
+                NoReturn: false, ReturnsValue: true } ||
+            fill.Call.In.Length != 3 || info.Slots.Count != 3 ||
+            info.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) ||
+            info.Slots[1] != new ArgSlot(ArgSlotKind.IntReg, 1) ||
+            info.Slots[2] != new ArgSlot(ArgSlotKind.IntReg, 2) ||
+            BlockCopies.Of(fill.Call, helpers) is not { IsCopy: false } operation ||
+            !ReferenceEquals(operation.Destination, fill.Destination) ||
+            !ReferenceEquals(operation.Operand, fill.Zero) ||
+            !ReferenceEquals(operation.Size, fill.Size) || operation.Bytes != proof.Size ||
+            fill.Zero is not { Op: Op.Const, Dead: false, In.Length: 0 } ||
+            !fill.Zero.IsConstValue(0) ||
+            !ManagedZeroFillBarrierProof.TryAddress(fill.Destination, out Node root, out long at) ||
+            !ReferenceEquals(root, proof.Stack) || at != proof.Offset)
+            return false;
+        block = native;
+        return true;
     }
 
     internal static bool CanElide(Witness proof, Node call, Node? address, HBlock current,
@@ -46,11 +97,17 @@ internal static class ManagedStackFillBarrierProof
             !ManagedZeroFillBarrierProof.TryAddress(address, out Node root, out long offset) ||
             !ReferenceEquals(root, proof.Stack) || !references.Contains(offset)) return false;
         Block native = block!;
+        int after = native.Nodes.IndexOf(call);
         foreach (Node node in native.Nodes)
             if (node.Op == Op.Proj && node.In.Length == 1 && ReferenceEquals(node.In[0], call) && used(node)) return false;
-        int first = native.Nodes.IndexOf(proof.Stores[0].Store), after = native.Nodes.IndexOf(call);
-        if (first < 0 || after <= first || proof.Stores.Any(s => native.Nodes.IndexOf(s.Store) >= after)) return false;
-        var members = proof.Stores.Select(s => s.Store).ToHashSet();
+        int first = proof.Memset is { } memset
+            ? native.Nodes.IndexOf(memset.Call)
+            : proof.Stores.Length != 0 ? native.Nodes.IndexOf(proof.Stores[0].Store) : -1;
+        if (first < 0 || after <= first || proof.Stores.Any(s => native.Nodes.IndexOf(s.Store) >= after))
+            return false;
+        var members = proof.Memset is { } fill
+            ? new HashSet<Node> { fill.Call }
+            : proof.Stores.Select(s => s.Store).ToHashSet();
         for (int i = first; i < after; i++)
             if (!native.Nodes[i].Dead && native.Nodes[i].IsEffect && !members.Contains(native.Nodes[i])) return false;
         return true;
@@ -59,8 +116,11 @@ internal static class ManagedStackFillBarrierProof
     private static bool Validate(Witness proof, out Block? block, out HashSet<long> references)
     {
         block = null; references = [];
+        bool memset = proof.Memset != null;
         if (proof.PointerSize != 8 || proof.Size is <= 8 or > 512 || proof.Offset >= 0 ||
-            (long)proof.Offset + proof.Size > 0 || proof.Stores.Length is < 2 or > 128 ||
+            (long)proof.Offset + proof.Size > 0 ||
+            (memset ? proof.Stores.Length != 0 || proof.Helpers == null :
+                proof.Stores.Length is < 2 or > 128 || proof.Helpers != null) ||
             proof.Stack is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
             !ReferenceEquals(proof.Assignment.Target, proof.Target) ||
             !ReferenceEquals(proof.Assignment.Value, proof.Default) ||
@@ -72,6 +132,9 @@ internal static class ManagedStackFillBarrierProof
             !SameType(proof.Default.Target, proof.Type) || !SameType(proof.Default.Type, proof.Type) ||
             !KnownLayout(proof.Type, proof.Size, proof.Offset, proof, references, 0) ||
             references.Count == 0) return false;
+
+        if (memset)
+            return NativeMemsetMatches(proof, out block);
 
         var intervals = new List<(long Start, long End)>();
         int previous = -1;

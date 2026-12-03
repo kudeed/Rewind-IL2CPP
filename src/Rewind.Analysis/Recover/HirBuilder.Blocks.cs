@@ -192,6 +192,7 @@ public sealed partial class HirBuilder
         if (!op.IsCopy)
         {
             if (!op.Operand.IsConst || op.Operand.UImm != 0) return false;
+            if (TryEmitManagedStackMemset(call, op)) return true;
             return TryEmitFill(op.Destination, size, call.Addr, quiet: false);
         }
 
