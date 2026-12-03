@@ -238,9 +238,37 @@ public static class Arm64ReceiverProof
         ArgumentThroughCalls(context, start, end, rangeOf, register, 0, arglessThrow,
             allowAcyclicArgumentFlow: true, requireRootKill: true);
 
+    /// <summary>
+    /// Argument-only continuation across an independently bound unary runtime API.
+    /// Such a call does not observe an extra GP input, but it does not prove an
+    /// overwrite either: that input remains live along the original continuation.
+    /// The caller owns the complete API identity, native code and freshness proof.
+    /// All ordinary callee, return-mask and exception policies stay unchanged.
+    /// </summary>
+    public static bool IsUnusedArgumentOutsideReturnThroughRuntimeCalls(ICodeContext context,
+        ulong start, ulong end, Func<ulong, FunctionRange?> rangeOf, byte register,
+        uint integerReturnMask, Func<ulong, bool> unaryRuntimeCall, Func<ulong, bool>? arglessThrow = null) =>
+        register is > 0 and <= 7 && unaryRuntimeCall != null &&
+        ArgumentThroughCalls(context, start, end, rangeOf, register, integerReturnMask, arglessThrow,
+            allowAcyclicArgumentFlow: true, unaryRuntimeCall: unaryRuntimeCall);
+
+    /// <summary>
+    /// The corresponding actual-kill policy, including a two-GP return contract.
+    /// A known runtime call never licenses ordinary root/child RET as a kill and
+    /// never drops either returned lane. Every path still needs a real overwrite
+    /// or an independently proved argumentless nonreturning throw.
+    /// </summary>
+    public static bool IsKilledArgumentThroughRuntimeCalls(ICodeContext context, ulong start,
+        ulong end, Func<ulong, FunctionRange?> rangeOf, byte register,
+        Func<ulong, bool> unaryRuntimeCall, Func<ulong, bool>? arglessThrow = null) =>
+        register is > 0 and <= 7 && unaryRuntimeCall != null &&
+        ArgumentThroughCalls(context, start, end, rangeOf, register, 0, arglessThrow,
+            allowAcyclicArgumentFlow: true, requireRootKill: true, unaryRuntimeCall: unaryRuntimeCall);
+
     private static bool ArgumentThroughCalls(ICodeContext context, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
-        Func<ulong, bool>? arglessThrow, bool allowAcyclicArgumentFlow, bool requireRootKill = false)
+        Func<ulong, bool>? arglessThrow, bool allowAcyclicArgumentFlow, bool requireRootKill = false,
+        Func<ulong, bool>? unaryRuntimeCall = null)
     {
         NativeImage image = context.Image;
         if (register > 7 || integerReturnMask is not (0u or 1u or 3u) ||
@@ -282,7 +310,8 @@ public static class Arm64ReceiverProof
             active.Add(target);
             bool killed = IsUnusedCore(image, range.Start, range.End, context, register,
                 arglessThrow: arglessThrow, callKillsIncoming: next => KilledBy(next, depth + 1),
-                allowArgumentCallKill: true, allowAcyclicArgumentFlow: allowAcyclicArgumentFlow);
+                allowArgumentCallKill: true, allowAcyclicArgumentFlow: allowAcyclicArgumentFlow,
+                unaryRuntimeCall: unaryRuntimeCall);
             active.Remove(target);
             if (killed) proven.Add((target, depth));
             return killed;
@@ -290,7 +319,7 @@ public static class Arm64ReceiverProof
         return IsUnusedCore(image, start, end, context, register, arglessThrow: arglessThrow,
             callKillsIncoming: target => KilledBy(target, 1),
             allowUnusedArgumentReturn: !requireRootKill, allowArgumentCallKill: true,
-            allowAcyclicArgumentFlow: allowAcyclicArgumentFlow);
+            allowAcyclicArgumentFlow: allowAcyclicArgumentFlow, unaryRuntimeCall: unaryRuntimeCall);
     }
 
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
@@ -298,9 +327,10 @@ public static class Arm64ReceiverProof
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
         Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false,
         bool allowUnusedArgumentReturn = false, bool allowArgumentCallKill = false,
-        bool allowAcyclicArgumentFlow = false)
+        bool allowAcyclicArgumentFlow = false, Func<ulong, bool>? unaryRuntimeCall = null)
     {
-        if (allowAcyclicArgumentFlow && (!allowArgumentCallKill || context == null)) return false;
+        if (allowAcyclicArgumentFlow && (!allowArgumentCallKill || context == null) ||
+            unaryRuntimeCall != null && (!allowArgumentCallKill || register == 0 || context == null)) return false;
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
         // A receiver may be discarded in the first explicitly unprotected interval,
@@ -416,6 +446,10 @@ public static class Arm64ReceiverProof
                     // An exactly identified argumentless nonreturning throw
                     // consumes no incoming register and ends this path.
                     if(arglessThrow!=null&&arglessThrow(i.Target))continue;
+                    // This separate argument-only contract supplies non-observation,
+                    // never a physical kill. Follow the original pc+4 with the input
+                    // still live, even when the runtime API has a logical void result.
+                    if (unaryRuntimeCall?.Invoke(i.Target) == true) break;
                     // The callback proves an actual overwrite before any use;
                     // merely calling an x0-independent void function is weaker.
                     if ((register == 0 || allowArgumentCallKill) && callKillsIncoming?.Invoke(i.Target) == true) continue;

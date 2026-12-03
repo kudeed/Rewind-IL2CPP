@@ -178,6 +178,7 @@ failed += UnusedArgumentReturnCases.Run();
 failed += UnusedArgumentThroughCallsCases.Run();
 failed += AcyclicArgumentFlowCases.Run();
 failed += RootKilledArgumentThroughCallsCases.Run();
+failed += UnaryRuntimeArgumentCases.Run();
 Console.WriteLine($"RECEIVER_PROOF_SMOKE positive={cases.Count(c=>c.Expected)} negative={cases.Count(c=>!c.Expected)+3} failed={failed}");
 return failed==0?0:1;
 sealed class CodeImage:NativeImage{
