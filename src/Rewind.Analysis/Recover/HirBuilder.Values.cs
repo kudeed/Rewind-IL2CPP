@@ -164,6 +164,7 @@ public sealed partial class HirBuilder
                 if (TypeTestSelect(n) is { } typeTest) return typeTest;
                 if (FlaggedTypeTestSelect(n) is { } flaggedTest) return flaggedTest;
                 if (FrameAddressSelect(n) is { } selectedFrame) return selectedFrame;
+                if (SelectedStaticAddress(n) is { } staticAddress) return staticAddress;
                 HExpr a = Value(n.In[1]), b = Value(n.In[2]);
                 TypeSig? type = a.Type ?? b.Type;
                 if (a is HConst { Value: int or long } && b is not HConst && b.Type != null && !NoLowHalves) type = b.Type;
@@ -397,6 +398,15 @@ public sealed partial class HirBuilder
             NullableFlagValue(optional) is { } flag)
             return new SVal(new HConv(HConvKind.U8, flag) { Type = _ulong });
 
+        // A masked upper word observes the nullable payload, never its padding.
+        // The exact closed GetValueOrDefault body must read that word directly;
+        // get_Value is deliberately excluded because it can throw.
+        if (n.Op == Op.And && n.Type == VT.I64 && n.In[1].IsConstValue(unchecked((long)0xffffffff00000000UL)) &&
+            Eval(n.In[0]) is SVal { Expr: { } nullable } && NullableEnumPayload(nullable) is { } payload)
+            return new SVal(new HBinary(HBinaryOp.Shl,
+                new HConv(HConvKind.U8, new HConv(HConvKind.U4, payload) { Type = _uint }) { Type = _ulong },
+                new HConst(32, _int)) { Type = _ulong });
+
         bool isShift = n.Op is Op.Shl or Op.ShrU or Op.ShrS;
         HExpr left = IntValue(n.In[0]), right = isShift ? ShiftCount(n.In[1], n.Type.Bits()) : IntValue(n.In[1]);
         // A shift takes its width from the value shifted: a 64-bit shift of what the program holds as a 32-bit
@@ -502,6 +512,7 @@ public sealed partial class HirBuilder
         if (NoStructNumbers) return e;
         if (PointerWrapperNumber(e, type) is { } pointer) return pointer;
         if (type is PrimitiveSig && PackedInteger(e, type) is { } packed) return packed;
+        if (PackedStructNumber(e, type) is { } packed) return packedStruct;
         string problem = $"{e.Type!.DisplayName} used as a number";
         Problem(problem);
         return Site(new HOpaque("struct_bits", e) { Type = type }, problem);
@@ -689,6 +700,7 @@ public sealed partial class HirBuilder
     {
         int bits = n.Type.Bits();
         HExpr e = IntValue(n);
+        if (IsFloat(e.Type) && BitsOf(e.Type) == bits) e = FloatBits(e);
         if (bits is not (8 or 16)) return e;
         // A constant, as a number of the kind the other side is compared as: the byte 0xFF is 255 next to an
         // unsigned value and -1 next to a signed one. ("(byte)x != -1" is always true.)
@@ -1197,6 +1209,7 @@ public sealed partial class HirBuilder
     /// <summary>The code pointer kept in a method's runtime record.</summary>
     private sealed record PMethodCode(SMethod Method) : Place;
     private sealed record PMethodInvoker(SMethod Method) : Place;
+    private sealed record POriginalInvoker(SMethod Method) : Place;
     /// <summary>The pointer to a runtime generic context (of a class or a method), and one entry of such a context.</summary>
     private sealed record PRgctx(SRgctx Context) : Place;
     private sealed record PRgctxItem(SRgctx Context, int Index) : Place;
@@ -1338,6 +1351,11 @@ public sealed partial class HirBuilder
                 Term(n, k);
                 continue;
             }
+            if (IsNativeStackAllocation(n))
+            {
+                Term(n, k);
+                continue;
+            }
             if (n.IsConst)
             {
                 offset = unchecked(offset + k * IrBuilder.SImm(n));
@@ -1428,7 +1446,7 @@ public sealed partial class HirBuilder
             // A complete one-pointer struct in a register retains that pointer's pointee type.
             if (s is SVal wrapped && node.Type.IsInt() && node.Type.Bytes() == _ptr &&
                 PointerWrapperValue(wrapped.Expr) is { } pointer) s = new SVal(pointer);
-            if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && IsReferenceWrapper(wrapper))) continue;
+            if (!IsPointerLike(s) && !(s is SVal { Type: { } wrapper } && (IsReferenceWrapper(wrapper) || IsNativePointerWrapper(wrapper)))) continue;
             bool numeric = s is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } };
             if (baseNode != null)
             {
@@ -2092,8 +2110,8 @@ public sealed partial class HirBuilder
     private Place ResolveMemoryPlace(Node address, int size, Node? memoryOperation)
     {
         if (IndexedFramePlace(address, size) is { } indexedFrame) return indexedFrame;
-        AddressParts a = Decompose(address);
-        if (a.Scale < 0) return new PUnknown("address with several index terms");
+        AddressParts a = RebaseTypedFramePhi(RebaseArrayAddressPhi(Decompose(address)));
+        if (a.Scale < 0) return CapturedNativeAddressPlace(address, size) ?? new PUnknown("address with several index terms");
         Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
@@ -2114,7 +2132,10 @@ public sealed partial class HirBuilder
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
         if (place is PUnknown && SelectedReferenceWindow(address, a, size, memoryOperation) is { } window) return window;
-        return place;
+        if (place is PUnknown && FiniteScalarFieldChoice(a, size) is { } finiteField) return finiteField;
+        if (place is PUnknown && CapturedNativeAddressPlace(address, size) is { } captured) return captured;
+        if (place is PUnknown && ManagedInteriorOwnerPlace(a, size) is { } interior) return interior;
+        return place is PUnknown ? IndexedFrameChoicePlace(address, size) ?? place : place;
     }
 
     private static readonly bool NoConstrainedDescriptors = Environment.GetEnvironmentVariable("REWIND_NO_CONSTRAINED_DESCRIPTORS") != null;
@@ -2188,6 +2209,8 @@ public sealed partial class HirBuilder
             case SArrayAddress:
                 return DeferredArrayAddress(a) is { } address ? DeferredArrayPlace(address, size)
                     : new PUnknown("array address has no exact element displacement");
+            case SSelectedVirtualEntry { Loaded: false } selected when a.Index == null && a.Offset == 0:
+                return new PSelectedVirtualEntry(selected);
             case SVal v:
                 return ValuePlace(a, v, size, memoryOperation);
             case SNewObject o:
@@ -2230,6 +2253,7 @@ public sealed partial class HirBuilder
                 if (size == _ptr && (a.Offset == 0 || (twoPointers && a.Offset == _ptr))) return new PMethodCode(method);
                 if (_abi.UsesFullySharedRuntime && size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr)
                     return new PMethodInvoker(method);
+                if (size == _ptr && a.Offset == (twoPointers ? 2 : 1) * _ptr) return new POriginalInvoker(method);
                 if (a.Offset == klassAt)
                     return new PKlassOf(classArguments.Length != 0 ? _m.Sigs.GenericInst(method.Method.DeclaringType, classArguments) : method.Method.DeclaringType.Sig);
                 if (a.Offset == klassAt + 3 * _ptr && method.Inst is { MethodArguments.Length: > 0 } inst)
@@ -2287,6 +2311,13 @@ public sealed partial class HirBuilder
                 if (a.Offset < int.MinValue - (long)f.Offset || a.Offset > int.MaxValue - (long)f.Offset)
                     return new PUnknown("stack address exceeds fixed frame range");
                 long offset = (long)f.Offset + a.Offset;
+                if (FixedStackBufferPointer(a) is { } raw)
+                {
+                    TypeSig type = size is 1 or 2 or 4 or 8 ? TypeForBits(VTExtensions.IntOfBytes(size)) : _byte;
+                    HExpr pointer = new HConv(HConvKind.U, raw) { Type = _m.Sigs.Pointer(type) };
+                    return new PLocation(new HDeref(pointer) { Type = type }, type);
+                }
+                if (!NoFixedBuffers && FixedListFrameElement(a, size) is { } fixedElement) return fixedElement;
                 if (a.Index != null)
                 {
                     if (!NoFixedBuffers && FrameObjectAt((int)offset) is int enclosing && !FrameConflicts.Contains(enclosing) &&
@@ -2351,6 +2382,8 @@ public sealed partial class HirBuilder
             {
                 if (PointerAggregateScalar(e, pointer, a, size) is { } scalar) return scalar;
                 if (PointerStructPart(a, e, pointer, size) is { } part) return part;
+                if (IsStructType(pointer.ElementType))
+                    return NativeStructPointerPlace(a, e, pointer.ElementType, size);
                 // The replicated memory of a networked object: what lies at an offset is the property that
                 // was given those words.
                 if (!NoReplicatedTypes && a.Index == null)
@@ -2404,7 +2437,7 @@ public sealed partial class HirBuilder
                         if (FieldPlace(new HDeref(start) { Type = pointed }, pointed, (int)inside, size) is { } field and not PUnknown) return field;
                     }
                 }
-                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst((int)a.Offset, _int)) { Type = type };
+                if (a.Offset != 0) p = new HBinary(HBinaryOp.Add, p, new HConst(a.Offset, _long)) { Type = type };
                 TypeSig pointee = pointer.ElementType.IsVoid ? TypeForBits(VTExtensions.IntOfBytes(Math.Max(1, Math.Min(8, size < 0 ? 8 : size)))) : pointer.ElementType;
                 // As many bytes as are read or written, whatever the pointer says it points at: eight bytes
                 // through an "int*" are two of its ints, not one.
@@ -2746,7 +2779,12 @@ public sealed partial class HirBuilder
         }
         if (GenericVirtualLoad(n) is { } genericVirtual) return genericVirtual;
         if (ClassDataLoad(n) is { } classData) return classData;
+        if (TypedWordPhiLoad(n) is { } typedWord) return typedWord;
+        if (CompositeOwnerCopyLoad(n) is { } composite) return composite;
+        if (CrossingBitFragments(n) is { } fragments) return fragments;
+        if (CrossingFrameWordRead(n) is { } crossingWord) return crossingWord;
         Place place = UnmanagedMemoryPart(n, SelectedObjectFieldLoad(n) ?? ResolveMemoryPlace(n.In[0], n.Type.Bytes(), n));
+        if (place is PUnknown && SelectedNumericWordLoad(n) is { } selectedWord) return selectedWord;
         switch (place)
         {
             case PLocation { Location: HDeref { Pointer: HSelect { WhenTrue: HAddressOf first, WhenFalse: HAddressOf second } either } } picked:
@@ -2791,6 +2829,8 @@ public sealed partial class HirBuilder
                 return new SMethodCode(code.Method.Method, code.Method.Inst);
             case PMethodInvoker invoker:
                 return new SMethodInvoker(invoker.Method);
+            case POriginalInvoker invoker:
+                return new SOriginalInvoker(invoker.Method);
             case PRgctx table:
                 return table.Context;
             case PRgctxItem entry:
@@ -3265,6 +3305,20 @@ public sealed partial class HirBuilder
     private Sem AddSem(Node n)
     {
         if (IndexedFrameAddress(n, -1) is { } indexedFrame) return new SVal(indexedFrame);
+        // A 32-bit sum on a 64-bit target is numeric, with wraparound before
+        // widening. Decompose deliberately keeps it atomic; evaluating that
+        // atomic term here would recursively evaluate this same Add node.
+        if (_ptr == 8 && n.Type == VT.I32) return BinarySem(n);
+        if (_ptr == 8 && n.Type is VT.I8 or VT.I16)
+        {
+            Sem arithmetic = BinarySem(n);
+            // CLI arithmetic promotes byte/short operands to int. Preserve the
+            // native lane's modular result before any later signed/zero extension.
+            if (arithmetic is SVal value)
+                return new SVal(new HConv(n.Type == VT.I8 ? HConvKind.U1 : HConvKind.U2, value.Expr)
+                    { Type = n.Type == VT.I8 ? _byte : _ushort });
+            return arithmetic;
+        }
         AddressParts a = Decompose(n);
         if (DeferredArrayAddress(a) is { } address) return address;
         if (AddedRuntimeFieldInfo(n, a) is { } field) return field;
@@ -3296,7 +3350,7 @@ public sealed partial class HirBuilder
                     return new SRef(loc.Location, loc.Type);
                 case PUnboxed u when u.Offset == 0:
                     return new SUnboxed(u.Object, u.Type);
-                case PArrayLength or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
+                case POriginalInvoker or PArrayBounds or PArrayLength or PObjKlass or PInternal or PVTable or PStatics or PKlassOf or PMethodCode or PRgctx or PRgctxItem:
                     return SJunk.Instance;
             }
             if (a.BaseSem is SVal { Type: PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } }) return BinarySem(n);

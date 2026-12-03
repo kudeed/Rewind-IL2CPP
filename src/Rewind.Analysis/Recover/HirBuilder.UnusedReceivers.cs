@@ -7,27 +7,6 @@ using Rewind.Model;
 
 namespace Rewind.Analysis.Recover;
 
-/// <summary>The proof is taken from the complete raw lift, never from IR whose arguments were pruned.</summary>
-internal static class UnusedReceiverProof
-{
-
-
-
-
-
-
-    // The raw lifter represents RET as ReturnValues(), without its branch register. Validate those
-    // control dependencies directly before treating any raw return input as ABI-dead. Register moves
-    // into LR otherwise disappear as SSA aliases, and pointer-authenticating hints can have hidden inputs.
-
-
-    // ContainsGenericParameter alone does not reject a bare generic TypeDefSig. Check the complete
-    // signature form, including types nested in arrays or pointers, with a bounded recursive proof.
-
-
-
-}
-
 public sealed partial class HirBuilder
 {
     private readonly Dictionary<(ulong Address, int Register), bool> _unusedNativeReceivers = [];

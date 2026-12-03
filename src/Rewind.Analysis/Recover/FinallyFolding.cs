@@ -908,7 +908,7 @@ internal static class FinallyFolding
                 case HCall x:
                 {
                     var y = (HCall)b;
-                    return ReferenceEquals(x.Method, y.Method) && ReferenceEquals(x.DeclaringType, y.DeclaringType) && x.Virtual == y.Virtual && ReferenceEquals(x.ReceiverIndependentTarget, y.ReceiverIndependentTarget) && ReferenceEquals(x.NativeCopyTarget, y.NativeCopyTarget) &&
+                    return ReferenceEquals(x.Method, y.Method) && ReferenceEquals(x.DeclaringType, y.DeclaringType) && x.Virtual == y.Virtual && ReferenceEquals(x.ReceiverIndependentTarget, y.ReceiverIndependentTarget) && ReferenceEquals(x.NativeCopyTarget, y.NativeCopyTarget) && x.NativeIndirectCdecl == y.NativeIndirectCdecl && x.ReceiverIndependent == y.ReceiverIndependent && x.ElidedNativeReceiver == y.ElidedNativeReceiver && ((x.NativeArgumentMap == null && y.NativeArgumentMap == null) || (x.NativeArgumentMap != null && y.NativeArgumentMap != null && x.NativeArgumentMap.SequenceEqual(y.NativeArgumentMap))) &&
                            ReferenceEquals(x.Constrained, y.Constrained) && Same(x.MethodArguments, y.MethodArguments) &&
                            Expression(x.This, y.This) && All(x.Arguments, y.Arguments);
                 }

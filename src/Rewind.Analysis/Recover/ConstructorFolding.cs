@@ -612,7 +612,7 @@ internal static partial class ConstructorFolding
                 var copy = new HCall
                 {
                     Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments, This = self,
-                    Arguments = arguments, Virtual = call.Virtual, ReceiverIndependentTarget = call.ReceiverIndependentTarget, NativeCopyTarget = call.NativeCopyTarget,
+                    Arguments = arguments, NativeArgumentMap = call.NativeArgumentMap?.ToArray(), NativeIndirectCdecl = call.NativeIndirectCdecl, ReceiverIndependent = call.ReceiverIndependent, ElidedNativeReceiver = call.ElidedNativeReceiver, Virtual = call.Virtual, ReceiverIndependentTarget = call.ReceiverIndependentTarget, NativeCopyTarget = call.NativeCopyTarget,
                     Constrained = call.Constrained, Type = call.Type,
                 };
                 copy.Alternatives.AddRange(call.Alternatives);
@@ -620,7 +620,7 @@ internal static partial class ConstructorFolding
             }
             case HNewObject n:
                 return All(n.Arguments) is { } given
-                    ? new HNewObject { Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = given, Type = n.Type } : null;
+                    ? new HNewObject { NativeArgumentMap = n.NativeArgumentMap?.ToArray(), Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = given, Type = n.Type } : null;
             case HNewArray na:
                 return Copy(na.Length, map) is { } length ? new HNewArray(na.ElementType, length) { Type = na.Type } : null;
             case HTypeExpr t:
@@ -1142,7 +1142,7 @@ internal static partial class ConstructorFolding
                            (ReferenceEquals(call.Method, sc4.Method) ||
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
-                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) && ReferenceEquals(call.NativeCopyTarget, sc4.NativeCopyTarget) &&
+                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) && ReferenceEquals(call.NativeCopyTarget, sc4.NativeCopyTarget) && call.NativeIndirectCdecl == sc4.NativeIndirectCdecl && call.ReceiverIndependent == sc4.ReceiverIndependent && call.ElidedNativeReceiver == sc4.ElidedNativeReceiver && ((call.NativeArgumentMap == null && sc4.NativeArgumentMap == null) || (call.NativeArgumentMap != null && sc4.NativeArgumentMap != null && call.NativeArgumentMap.SequenceEqual(sc4.NativeArgumentMap))) &&
                            SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n:
                     return site is HNewObject sn && ReferenceEquals(n.Constructor, sn.Constructor) && All(n.Arguments, sn.Arguments);

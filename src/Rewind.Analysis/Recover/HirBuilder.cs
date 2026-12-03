@@ -1104,19 +1104,7 @@ public sealed partial class HirBuilder
         // Cast facts can read a type from this method's runtime generic context. Bind the ABI parameters
         // before evaluating them: otherwise those reads memoize an undefined MethodInfo and stay undefined
         // after its parameter is bound, even when later reads of the same context are known.
-        BindParameters();
-
-        // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
-        // neither a cast type nor a place.
-        var reach = new Cfg(_fn);
-        _cfg = reach;
-        foreach (CastFact cast in _l.Normalization.Casts)
-        {
-            if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
-            if (!_castTypes.TryGetValue(cast.Object, out List<TypeSig>? list)) _castTypes[cast.Object] = list = [];
-            if (!list.Contains(type)) list.Add(type);
-            AddCastPlace(cast.Object, cast.At, cast.From, cast.Over, type);
-        }
+        BindParametersAndCasts();
 
         PlanManagedFieldAddressPhis();
         PlanSharedAnyArguments();
