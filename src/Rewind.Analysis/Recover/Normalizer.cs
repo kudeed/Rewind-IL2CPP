@@ -291,6 +291,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             ApplyReplacements();
             changed = true;
         }
+        changed |= FoldStoredStackZeros();
         DeadCode.Run(_fn);
         changed |= MergeFloatBranches();
         changed |= MergeReturnBlocks();
