@@ -1,0 +1,172 @@
+{
+  "kind": "join-reference-primary-observer-source-v1",
+  "created_utc": "2026-12-03T15:58:49.147277+00:00",
+  "session": "s_bc05c809bbf191932ec2e382",
+  "scope": "Only the existing primary Recover operation. No additional Lift/Build/Recover and no Eval/Peek.",
+  "default": "Observer and site selector both null. Observation requires both delegates.",
+  "api": {
+    "observer": "HirBuilder.ManagedJoinReferenceStoreObserver : Action<object>?",
+    "site": "HirBuilder.ManagedJoinReferenceStoreObserveSite : Func<MethodDef, ulong, bool>?"
+  },
+  "install": "Save both original delegates; set observer=rows.Add and site=(method,callPc)=> selected.Contains((method.Token,callPc)); run existing primary Recover once; restore both exact delegate references in finally.",
+  "data": [
+    "first actual capture/Record rejection stage or acceptance",
+    "original method token/function address/exact helper PC",
+    "native store/call and input identities/widths",
+    "first/last effects, actual/cached incoming edges and live phis",
+    "completed HIR tail and jump target identities",
+    "source semantic kind, AST kinds, annotation and local declared types",
+    "actual native this and caller ABI this",
+    "captured store PCs/fields"
+  ],
+  "facts": {
+    "central27_class_fixture": "PASS 10 positive /118 negative /6 complete HIR graphs /48 whole CLR cases /302 checks",
+    "fullv14_actual_candidate_markers": "all 18 candidate markers retained; zero original-method credit",
+    "native_windows": "0059C@225C564 is B mark-only helper after saved-register reloads; 004EB@2254C54 is BL after non-null branch store plus klass read/select; no effect permission is broadened."
+  },
+  "sites": [
+    {
+      "original_id": "Assembly-CSharp:0x060004EB",
+      "token": "060004EB",
+      "method": "PerformanceKit.TextProxy.TextRenderProxyLayer::EnsureProxyRoot",
+      "hir_count": 2,
+      "mark_pc": "0x2254C54"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x0600059C",
+      "token": "0600059C",
+      "method": "BusJam.BusJamPlayerController::OnStart",
+      "hir_count": 2,
+      "mark_pc": "0x225C564"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000A3D",
+      "token": "06000A3D",
+      "method": "BusJam.TravelTreasure.TravelTreasureRewardBubble::Show",
+      "hir_count": 2,
+      "mark_pc": "0x229E2E8"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000AB5",
+      "token": "06000AB5",
+      "method": "BusJam.TaskBar.Scripts.View.RecycleListLayout::Awake",
+      "hir_count": 2,
+      "mark_pc": "0x22A966C"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000CBB",
+      "token": "06000CBB",
+      "method": "BusJam.Shop.Scripts.View.ShopRecycleListLayout::Awake",
+      "hir_count": 2,
+      "mark_pc": "0x22CFCB0"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001492",
+      "token": "06001492",
+      "method": "BusJam.UI.GamePanelRayCaster::Start",
+      "hir_count": 2,
+      "mark_pc": "0x210B318"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060014A0",
+      "token": "060014A0",
+      "method": "BusJam.UI.GamePresenter::AddListeners",
+      "hir_count": 3,
+      "mark_pc": "0x210BBF4"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060014A2",
+      "token": "060014A2",
+      "method": "BusJam.UI.GamePresenter::OnShow",
+      "hir_count": 2,
+      "mark_pc": "0x210C65C"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060014DC",
+      "token": "060014DC",
+      "method": "BusJam.UI.GarageCounterItem::Setup",
+      "hir_count": 2,
+      "mark_pc": "0x211101C"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001705",
+      "token": "06001705",
+      "method": "BusJam.PlayerControllerState.PlayerControllerState::get_GameState",
+      "hir_count": 2,
+      "mark_pc": "0x2138AF8"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001772",
+      "token": "06001772",
+      "method": "BusJam.GamePlay.StateLose::OnBehaviourEnter",
+      "hir_count": 2,
+      "mark_pc": "0x214BF20"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001793",
+      "token": "06001793",
+      "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+      "hir_count": 4,
+      "mark_pc": "0x21525D8"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001793",
+      "token": "06001793",
+      "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+      "hir_count": 4,
+      "mark_pc": "0x2152654"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001793",
+      "token": "06001793",
+      "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+      "hir_count": 4,
+      "mark_pc": "0x21526D8"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001796",
+      "token": "06001796",
+      "method": "BusJam.GamePlay.StatePlay::OnBehaviourExit",
+      "hir_count": 2,
+      "mark_pc": "0x2152960"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060017C7",
+      "token": "060017C7",
+      "method": "BusJam.GamePlay.StateWin::OnBehaviourEnter",
+      "hir_count": 2,
+      "mark_pc": "0x215766C"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001B1B",
+      "token": "06001B1B",
+      "method": "BusJam.Game.Scripts.UI.GamePanel.Items.FireTruckTipsItem::Awake",
+      "hir_count": 2,
+      "mark_pc": "0x219FF88"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001F31",
+      "token": "06001F31",
+      "method": "BusJam.Common.RewardTransaction/Result::TryRecover",
+      "hir_count": 2,
+      "mark_pc": "0x2206250"
+    }
+  ],
+  "new_recovery_permissions": false,
+  "outref_wip_included": false,
+  "compiled_or_run_by_agent": false,
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinReferenceStoreBarrierProof.cs",
+      "sha256": "4a7b9f9a4c1c7292186b94d5b356ec89a916fa981a1a21bda4440a5a5585ef9c"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedJoinReferenceStoreBarrier.cs",
+      "sha256": "c62f0199c39ba2de836a91b1fafdfb5d827f479e1364b8aebf51d98647ecd8c8"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedJoinReferenceStoreDiagnostics.cs",
+      "sha256": "e4dc4f1a2dc5091095aae3d2f83338218070789d4c7a2040194b3fa4b9e46919"
+    }
+  ]
+}

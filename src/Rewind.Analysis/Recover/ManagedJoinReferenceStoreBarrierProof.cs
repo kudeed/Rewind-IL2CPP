@@ -22,43 +22,48 @@ internal static class ManagedJoinReferenceStoreBarrierProof
 
     internal static StoreWitness? Record(Node store, HAssign assignment, HExpr binding,
         Node receiver, MethodDef caller, MethodAbi abi, Function function, HBlock hir,
-        Il2CppModel model, LayoutCalculator layouts, Func<bool> bound)
+        Il2CppModel model, LayoutCalculator layouts, Func<bool> bound, Action<string>? diagnostic = null)
     {
+        StoreWitness? Reject(string gate) { diagnostic?.Invoke(gate); return null; }
         if (model.Image.Arch != CpuArch.Arm64 || model.Image.Os != TargetOs.Android ||
-            model.Image.PointerSize != 8 || !ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
-            store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null,
+            model.Image.PointerSize != 8 || !ReferenceEquals(function.Regs, RegisterModel.Arm64))
+            return Reject("platform-registers");
+        if (store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null,
                 In.Length: 2, Addr: > 0, Block: { } native } ||
             !function.Blocks.Contains(native) || !native.Nodes.Contains(store) ||
-            store.In[1] is not { Type: VT.I64, Dead: false, Op: not Op.Undef } ||
-            assignment.Target is not HField { Object: HArg { Index: -1, Type: TypeDefSig owner } root,
+            store.In[1] is not { Type: VT.I64, Dead: false, Op: not Op.Undef })
+            return Reject("native-store");
+        if (assignment.Target is not HField { Object: HArg { Index: -1, Type: TypeDefSig owner } root,
                 Type: { } fieldType } field ||
             owner.Definition is not { IsValueType: false, IsInterface: false, IsEnum: false,
-                GenericParameters.Length: 0 } ||
-            caller.IsStatic || caller.GenericParameters.Length != 0 ||
+                GenericParameters.Length: 0 }) return Reject("target-owner-shape");
+        if (caller.IsStatic || caller.GenericParameters.Length != 0 ||
             !ReferenceEquals(caller.DeclaringType.Sig, owner) ||
-            !ReferenceEquals(caller.DeclaringType, owner.Definition) ||
-            hir.Scope != native.Scope || hir.Statements.Count == 0 ||
-            !ReferenceEquals(hir.Statements[^1], assignment) || assignment.Address != store.Addr ||
-            !Reference(fieldType) ||
+            !ReferenceEquals(caller.DeclaringType, owner.Definition)) return Reject("caller-owner");
+        if (hir.Scope != native.Scope || hir.Statements.Count == 0 ||
+            !ReferenceEquals(hir.Statements[^1], assignment) || assignment.Address != store.Addr)
+            return Reject("retained-hir");
+        if (!Reference(fieldType) ||
             !ParametricReferenceFieldLayout.TryField(owner, field.Field, fieldType, layouts, model.Sigs, out FieldSlot slot) ||
-            slot.Size != 8 || !At(store.In[0], receiver, out long offset) || offset != slot.Offset ||
-            field.DeclaringType != null && !ReferenceEquals(field.DeclaringType,
-                ParametricReferenceFieldLayout.FieldOwner(owner, field.Field)) ||
-            !CallerThis(caller, abi, function, receiver, owner) ||
-            !Source(assignment.Value, caller, fieldType) ||
-            !SourceMatches(assignment.Value, binding) ||
-            assignment.Value is HConst { Value: null } &&
-                store.In[1] is not { Op: Op.Const, In.Length: 0, Aux: null, UImm: 0 }) return null;
+            slot.Size != 8 || !At(store.In[0], receiver, out long offset) || offset != slot.Offset)
+            return Reject("field-layout-address");
+        if (field.DeclaringType != null && !ReferenceEquals(field.DeclaringType,
+                ParametricReferenceFieldLayout.FieldOwner(owner, field.Field))) return Reject("field-declaring-annotation");
+        if (!CallerThis(caller, abi, function, receiver, owner)) return Reject("this-abi-native-param");
+        if (!Source(assignment.Value, caller, fieldType) || !SourceMatches(assignment.Value, binding))
+            return Reject("source-reference-binding");
+        if (assignment.Value is HConst { Value: null } &&
+            store.In[1] is not { Op: Op.Const, In.Length: 0, Aux: null, UImm: 0 }) return Reject("source-null-word");
 
         var checks = new List<Func<bool>> { bound,
             ManagedSingleRegisterAggregateStoreBarrierProof.MethodUnchanged(caller) };
         if (!CaptureExpression(assignment.Value, caller, checks, 0) ||
-            !CaptureExpression(binding, caller, checks, 0)) return null;
+            !CaptureExpression(binding, caller, checks, 0)) return Reject("source-expression-snapshot");
         Func<bool>? nativeEpoch = NativeEpoch(function, store, receiver);
         Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
             layouts, caller, caller, owner, fieldType);
         Func<bool>? classMetadata = CaptureClassMetadata(owner, layouts, model.Sigs, out TypeSig[] classes);
-        if (classMetadata == null) return null;
+        if (classMetadata == null) return Reject("class-metadata");
         TypeSig[] sourceTypes = ExpressionTypes(assignment.Value).Concat(ExpressionTypes(binding)).Distinct().ToArray();
         Func<bool>? sourceMetadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, sourceTypes);
         // Fresh layout and ABI are necessary at capture, not just a post-capture raw epoch.
@@ -68,9 +73,12 @@ internal static class ManagedJoinReferenceStoreBarrierProof
         Func<bool>? extentEpoch = ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, extents);
         var fresh = new LayoutCalculator(model) { ReuseBaseTailPadding = layouts.ReuseBaseTailPadding };
         MethodAbi freshAbi = new Aapcs64Abi(model, fresh).For(caller, [], []);
-        if (nativeEpoch == null || metadata == null || sourceMetadata == null || extentEpoch == null ||
-            !classes.All(t => SameLayout(layouts.Of(t), fresh.Of(t))) ||
-            !WholeAggregateCallArgumentProof.SameAbi(abi, freshAbi)) return null;
+        if (nativeEpoch == null) return Reject("native-epoch");
+        if (metadata == null) return Reject("caller-metadata");
+        if (sourceMetadata == null) return Reject("source-metadata");
+        if (extentEpoch == null) return Reject("fresh-extents");
+        if (!classes.All(t => SameLayout(layouts.Of(t), fresh.Of(t)))) return Reject("fresh-class-layouts");
+        if (!WholeAggregateCallArgumentProof.SameAbi(abi, freshAbi)) return Reject("fresh-caller-abi");
         var classLayouts = classes.Select(t =>
         {
             TypeLayout layout = layouts.Of(t);
@@ -99,7 +107,9 @@ internal static class ManagedJoinReferenceStoreBarrierProof
         var result = new StoreWitness(store, address, value, receiver, assignment, field, root,
             source, binding, owner, fieldType, savedField, slot.Offset, native, hir, index,
             function, caller, abi, layouts, model.Sigs, current);
-        return Valid(result) ? result : null;
+        if (!Valid(result)) return Reject("record-current");
+        diagnostic?.Invoke("record-accepted");
+        return result;
     }
 
     internal static bool CanElide(Node call, Node? address, HBlock current, Function function,
