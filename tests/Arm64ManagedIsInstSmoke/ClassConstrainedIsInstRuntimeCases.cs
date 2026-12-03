@@ -70,6 +70,8 @@ internal static partial class ClassConstrainedIsInstCases
             var types = (Dictionary<ModelType, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", flags)!.GetValue(emitter)!;
             using var core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
             types.Add(f.Object, core.MainModule.GetType("System.Object")); types.Add(f.Base, baseType); types.Add(f.Derived, derived); types.Add(f.Host, host);
+            types.Add(f.ValueType, core.MainModule.GetType("System.ValueType"));
+            types.Add(f.Enum, core.MainModule.GetType("System.Enum"));
             var methods = (Dictionary<MethodDef, MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods", flags)!.GetValue(emitter)!;
             methods.Add(f.Caller, emitted); methods.Add(producer, produce); methods.Add(marker, mark);
             var parameters = (Dictionary<Rewind.Model.GenericParam, GenericParameter>)typeof(AssemblyEmitter).GetField("_genericParams", flags)!.GetValue(emitter)!;
