@@ -8,11 +8,15 @@ using Rewind.Analysis.Abi;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
+using Rewind.Analysis.Runtime;
+using Rewind.Analysis.X64;
 using Rewind.Binary;
 using Rewind.Model;
 using Rewind.Output;
 using Rewind.Runtime;
+using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 using ModelType = Rewind.Model.TypeDef;
 using Proof = Rewind.Analysis.Recover.ManagedFrameSingleReferenceCopyBarrierProof;
 
