@@ -166,11 +166,13 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
     // Recompute these bounded roots with the same layout policy and existing model.
     private static Func<bool>? CaptureExtents(Il2CppModel model, LayoutCalculator layouts, IEnumerable<TypeSig> roots)
     {
+        TypeSig[] types = roots.Distinct().ToArray();
+        if (!CanonicalFrameSignatures(model.Sigs, layouts, types)) return null;
         bool tailPadding = layouts.ReuseBaseTailPadding;
         var fresh = new LayoutCalculator(model) { ReuseBaseTailPadding = tailPadding };
         var sizes = new List<(TypeSig Type, (int Size, int Align, bool Known) Extent)>();
         var values = new List<(TypeSig Type, TypeLayout Layout)>();
-        foreach (TypeSig type in roots.Distinct())
+        foreach (TypeSig type in types)
         {
             var extent = layouts.SizeOf(type);
             if (!extent.Known || extent.Size <= 0 || extent != fresh.SizeOf(type)) return null;
@@ -184,6 +186,36 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
         return () => layouts.ReuseBaseTailPadding == tailPadding &&
             sizes.All(entry => layouts.SizeOf(entry.Type) == entry.Extent) &&
             values.All(entry => SameLayout(layouts.Of(entry.Type), entry.Layout));
+    }
+
+    // A fresh calculator shares SigFactory. Reject an interned closed signature
+    // whose mutable argument array no longer describes its canonical identity;
+    // otherwise both calculators could substitute through the same stale object.
+    private static bool CanonicalFrameSignatures(SigFactory sigs, LayoutCalculator layouts, IEnumerable<TypeSig> roots)
+    {
+        var seen = new HashSet<TypeSig>(); var active = new HashSet<TypeSig>();
+        bool Visit(TypeSig type, int depth)
+        {
+            if (depth >= 16 || seen.Count >= 128 || active.Contains(type)) return false;
+            if (!seen.Add(type)) return true;
+            active.Add(type);
+            try
+            {
+                if (type is GenericInstSig generic)
+                {
+                    foreach (TypeSig argument in generic.Arguments)
+                        if (!Visit(argument, depth + 1)) return false;
+                    if (!ReferenceEquals(sigs.GenericInst(generic.Definition, generic.Arguments), generic)) return false;
+                }
+                if (type.ElementType is { } element && !Visit(element, depth + 1)) return false;
+                if (type.Definition is { IsValueType: true, IsEnum: false } && type is not PrimitiveSig)
+                    foreach (FieldSlot field in layouts.Of(type).Fields)
+                        if (!Visit(field.Type, depth + 1)) return false;
+                return true;
+            }
+            finally { active.Remove(type); }
+        }
+        return roots.All(type => Visit(type, 0));
     }
 
     private static bool SameLayout(TypeLayout a, TypeLayout b) => a.Known == b.Known && a.Size == b.Size &&

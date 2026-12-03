@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "stage": "source-followup-central-validation-pending",
+  "parent_source_commit": "20d799b61012fcd6c1f0062833253681651a4a7b",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedFrameSingleReferenceCopyBarrierProof.cs": "4f5ff34ab69efc51eb40de0544d6c810f753e9e0ed9184e605e2873751334a9b",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameSingleReferenceCopy.cs": "9cc5e98d4bf30fd5915108d03486289efd04a9a224bec3954926a86dfcab910c",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "647e62bdf83ff8a30be904c4358aff25e75c04dd1ba1d67ed028e4fff26c4265",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedClosedAggregateCopy.cs": "8f6e7fb9d48af7f1d9ca8ef6ed91e8f2dfca41ff972c6f1111086502b03c21e6"
+  },
+  "change": "Bounded child-first canonical GenericInst identity validation over all used roots and their cached value FieldSlot.Type closure before the fresh extent comparison. Existing raw VAR owner binding, size/layout epochs and all native/HIR gates remain mandatory.",
+  "demonstrated_pre_capture_counterexample": "Wrapper<Large> contains Box<T>; intern Box<Large> then mutate its Arguments[0] to Small. Shared SigFactory makes both old and fresh calculators report8 instead of true32, hiding earlier frame[-80,-48) overlap with source[-64,-56). The new canonical identity check refuses the corrupted instance.",
+  "tests_added": [
+    "canonical disjoint Wrapper<Small> capture+CanElide positive",
+    "shared stale Box<Large> intern remains8 in both calculators but Record rejects"
+  ],
+  "planned_counts": {
+    "positive": 5,
+    "negative": 111,
+    "hir_graphs": 9,
+    "whole_clr_runtime": 6
+  },
+  "execution": "Source only; no build/model/probe/test by agent."
+}

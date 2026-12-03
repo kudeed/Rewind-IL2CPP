@@ -181,6 +181,8 @@ internal static class FrameSingleReferenceCopyCases
         prior.Data.Wrapper.Sizes = new RawTypeSizes(48, -1, 0, 0);
         Check(!prior.Match(priorProof!), "cached earlier frame extent cannot grow into source"); _negative++;
 
+        CheckInitialInternedFrameSignature();
+
         byte[] fragment = Convert.FromHexString("a214669460da073728008052680200b9e85740f9e00313aa080c05f8e1031faa41f3f397");
         Check(Convert.ToHexString(SHA256.HashData(fragment)).ToLowerInvariant() ==
             "b3f634ecbf5e7ec9929785dd734f102510e3a913aa733d9ebaff9d8e17c4ba5d", "original 021A6 native window");
@@ -208,6 +210,39 @@ internal static class FrameSingleReferenceCopyCases
             if (proved) EmitAndRun(f.Data, f.Caller, body);
         }
         Console.WriteLine($"FRAME_SINGLE_REFERENCE_COPY_SMOKE_PASS positive={_positive} negative={_negative} hir_graphs={_graphs} generated_il_runtime_cases={_runtime} checks={_checks}");
+    }
+
+    private static void CheckInitialInternedFrameSignature()
+    {
+        var f = new Fixture(); SigFactory sigs = f.Data.Model.Sigs;
+        var large = new ModelType { Index = 90, Name = "Large", IsValueType = true, Assembly = f.Data.State.Assembly,
+            BaseType = f.Data.State.BaseType, Flags = ModelType.SequentialLayout, Sizes = new RawTypeSizes(48, -1, 0, 0) };
+        large.Sig = sigs.TypeDef(large);
+        large.Fields = Enumerable.Range(0, 4).Select(i => new FieldDef { DeclaringType = large,
+            Name = "N" + i, Type = f.Data.Long, Offset = 16 + i * 8, Attrs = 6 }).ToArray();
+        ModelType GenericValue(int index, int variableIndex, string name)
+        {
+            var type = new ModelType { Index = index, Name = name, IsValueType = true, Assembly = f.Data.State.Assembly,
+                BaseType = f.Data.State.BaseType, Flags = ModelType.SequentialLayout };
+            type.GenericParameters = [new GenericParam { Index = variableIndex, Position = 0, Name = "T", OwnerType = type }];
+            type.Sig = sigs.TypeDef(type); return type;
+        }
+        ModelType box = GenericValue(91, 910, "Box`1"), wrapper = GenericValue(92, 920, "FrameWrapper`1");
+        box.Fields = [new FieldDef { DeclaringType = box, Name = "Value", Type = sigs.GenericParam(box.GenericParameters[0]), Offset = 16, Attrs = 6 }];
+        wrapper.Fields = [new FieldDef { DeclaringType = wrapper, Name = "Box",
+            Type = sigs.GenericInst(box, [sigs.GenericParam(wrapper.GenericParameters[0])]), Offset = 16, Attrs = 6 }];
+        f.Data.Model.Types = [.. f.Data.Model.Types, large, box, wrapper];
+        f.Data.Model.Fields = [.. f.Data.Model.Fields, .. large.Fields, .. box.Fields, .. wrapper.Fields];
+        GenericInstSig root = sigs.GenericInst(wrapper, [large.Sig]), interned = sigs.GenericInst(box, [large.Sig]);
+        f.Types[-80] = sigs.GenericInst(wrapper, [f.Data.Token.Sig]);
+        Proof.Witness? valid = f.Record();
+        Check(valid != null && f.Match(valid), "canonical disjoint generic frame extent remains supported"); _positive++;
+        Check(new LayoutCalculator(f.Data.Model).SizeOf(root).Size == 32, "earlier canonical generic frame spans 32 bytes");
+        interned.Arguments[0] = f.Data.Token.Sig; // Key is still Box<Large> in the shared factory.
+        f.Types[-80] = root;
+        Check(f.Layouts.SizeOf(root).Size == 8 && new LayoutCalculator(f.Data.Model).SizeOf(root).Size == 8,
+            "shared stale intern defeats old and fresh extent-only calculations");
+        Check(f.Record() == null, "noncanonical instantiated field cannot conceal earlier-frame overlap"); _negative++;
     }
 
     private static void CheckGraph(string name, HMethod body, bool accepted, SingleReferenceMetadata data)
