@@ -180,9 +180,10 @@ internal static class UnusedMethodInfoInterfaceCases
         internal readonly Node Consumer, FirstPhi, Metadata;
         internal readonly Block Final;
 
-        internal Case(ConsumerKind kind = ConsumerKind.Void, bool voidInterface = false)
+        internal Case(ConsumerKind kind = ConsumerKind.Void, bool voidInterface = false, bool nativeChain = false)
         {
             Kind = kind; VoidInterface = voidInterface; Image = new ConsumerImage(kind);
+            if (nativeChain) Image.UseMetadataCallChain(kind);
             F = new Fixture(voidInterface ? Result.Void : Result.Scalar, image: Image);
             F.Caller.Parameters[0].Type = F.Interface.Sig;
             F.Host.Methods = [F.Caller, F.Stage];
@@ -284,6 +285,24 @@ internal static class UnusedMethodInfoInterfaceCases
             { Word(ConsumerAddress + 4, 0xF9400800); Word(ConsumerAddress + 8, 0xD65F03C0); }
             if (kind == ConsumerKind.StaticInteger)
             { Word(ConsumerAddress, 0xD28000E0); Word(ConsumerAddress + 4, 0xD65F03C0); }
+        }
+        internal void UseMetadataCallChain(ConsumerKind kind)
+        {
+            byte register = kind == ConsumerKind.WithArgument ? (byte)2 : (byte)1;
+            ulong wrapper = UnusedMethodInfoChainCases.WrapperAddress, inner = UnusedMethodInfoChainCases.InnerAddress;
+            FunctionTable.Add(new(wrapper, wrapper + 20, 0));
+            FunctionTable.Add(new(inner, inner + 8, 0));
+            FunctionTable.Sort((a, b) => a.Start.CompareTo(b.Start));
+            Word(wrapper, 0xF81F0FFE);
+            Word(wrapper + 4, BranchLink(wrapper + 4, inner));
+            Word(wrapper + 8, 0xD5033BBF);
+            Word(wrapper + 12, 0xF84107FE);
+            Word(wrapper + 16, 0xD65F03C0);
+            Word(inner, 0x52800020u | register); // full W-register overwrite
+            Word(inner + 4, 0xD65F03C0);
+            Word(ConsumerAddress + 16, BranchLink(ConsumerAddress + 16, wrapper));
+            if (kind == ConsumerKind.Integer)
+                Word(ConsumerAddress + 8, 0xB4000080); // warm return of x0 or cold metadata chain
         }
         internal void Word(ulong address, uint word) => BinaryPrimitives.WriteUInt32LittleEndian(
             Memory.AsSpan(checked((int)(address - MemoryBase)), 4), word);

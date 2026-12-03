@@ -15,7 +15,7 @@ namespace Rewind.Analysis.Recover;
 /// argument. In particular, an earlier call's x1 is not a managed return merely
 /// because this metadata input kept its physical projection live.
 /// </summary>
-internal sealed class UnusedMethodInfoInput
+internal sealed partial class UnusedMethodInfoInput
 {
     private readonly Function _function;
     private readonly Node _call;
@@ -51,8 +51,7 @@ internal sealed class UnusedMethodInfoInput
             !CaptureInvocation(program.Model, body, call, method, statement, invocation, checks)) return null;
         ulong address = call.Addr, target = info.Target;
         if (target != method.Address || program.Helpers.At(target) != null || !UniqueDefinition(program.Model, target, method) ||
-            !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false) ||
-            CaptureCode(program, target) is not { } native) return null;
+            !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false)) return null;
         byte register = checked((byte)abi.Params.Single(p => p.Role == ParamRole.MethodInfo).Position);
         uint returned = abi.Return == ReturnKind.Integer ? 1u : 0u;
         var throws = new Dictionary<ulong, (HelperInfo Info, Func<bool> Code)>();
@@ -64,9 +63,8 @@ internal sealed class UnusedMethodInfoInput
             throws[at] = (helper, code);
             return true;
         }
-        FunctionRange range = program.RangeOf(target)!.Value;
-        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, range.Start, range.End,
-                register, returned, KnownThrow)) return null;
+        if (CaptureNativeArgumentCode(program, target, register, returned, KnownThrow,
+                at => throws.ContainsKey(at)) is not { } native) return null;
         uint instruction = program.Model.Image.U32(address);
         Node[] inputArray = call.In;
         List<ArgSlot> slotList = info.Slots;
@@ -85,10 +83,9 @@ internal sealed class UnusedMethodInfoInput
                 !ExactSignature(program.Model, method, abi) || !ExactInputs(call, abi, out int current) || current != input ||
                 !ReturnLanes(function, call, abi) || !throws.All(t =>
                     ReferenceEquals(program.Helpers.At(t.Key), t.Value.Info) && t.Value.Code())) return false;
-            // The native argument is unobserved on every path. Known throws have
-            // independently frozen zero-argument, nonreturning helper contracts.
-            return Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, range.Start, range.End,
-                register, returned, at => throws.ContainsKey(at));
+            // The native closure already rechecked every traversed function and
+            // actual overwrite path; known throws retain their independent contracts.
+            return true;
         }
         return Bound() ? new(function, call, info, input, Bound, epoch) : null;
     }
