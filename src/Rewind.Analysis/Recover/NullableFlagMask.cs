@@ -48,8 +48,9 @@ internal static class NullableFlagMask
 
     internal static HCall? Read(HExpr value, Func<TypeSig, TypeLayout> layouts,
         SigFactory sigs, Func<MethodDef, IEnumerable<MethodInst>> instances,
-        Func<ulong, int, bool> nativeGetter, Func<int, TypeSig?>? argumentType = null) =>
-        ReadByte(value, layouts, sigs, instances, nativeGetter, argumentType, payloadByte: false);
+        Func<ulong, int, bool> nativeGetter, Func<int, TypeSig?>? argumentType = null,
+        Func<GenericInstSig, MethodDef, bool>? enumFlagGetter = null) =>
+        ReadByte(value, layouts, sigs, instances, nativeGetter, argumentType, payloadByte: false, enumFlagGetter);
 
     internal static HCall? ReadBooleanValue(HExpr value, Func<TypeSig, TypeLayout> layouts,
         SigFactory sigs, Func<MethodDef, IEnumerable<MethodInst>> instances,
@@ -58,7 +59,8 @@ internal static class NullableFlagMask
 
     private static HCall? ReadByte(HExpr value, Func<TypeSig, TypeLayout> layouts,
         SigFactory sigs, Func<MethodDef, IEnumerable<MethodInst>> instances,
-        Func<ulong, int, bool> nativeGetter, Func<int, TypeSig?>? argumentType, bool payloadByte)
+        Func<ulong, int, bool> nativeGetter, Func<int, TypeSig?>? argumentType, bool payloadByte,
+        Func<GenericInstSig, MethodDef, bool>? enumFlagGetter = null)
     {
         if (value.Type is not GenericInstSig type || type.ContainsGenericParameter ||
             type.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false } owner ||
@@ -94,7 +96,11 @@ internal static class NullableFlagMask
             ReferenceEquals(i.Method, getter) && i.MethodArguments.Length == 0 &&
             i.ClassArguments.Length == 1 && i.ClassArguments[0].Key == type.Arguments[0].Key).ToArray();
         int offset = payloadByte ? payloadOffset : 0;
-        if (bodies.Length == 0 || bodies.Any(i => !nativeGetter(i.Address, offset))) return null;
+        if (bodies.Length == 0)
+        {
+            if (payloadByte || enumFlagGetter == null || !enumFlagGetter(type, getter)) return null;
+        }
+        else if (bodies.Any(i => !nativeGetter(i.Address, offset))) return null;
         return new HCall { Method = getter, DeclaringType = type, This = value,
             Arguments = [], Type = sigs.Primitive(Il2CppTypeEnum.Boolean) };
     }

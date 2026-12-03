@@ -60,7 +60,7 @@ internal static class SnapshotBoundaryCases
             Node both = Add(Op.And, VT.I1, hasValue, payload);
             Add(Op.Return, VT.None, both);
             var builder = new HirBuilder(program, new LiftedMethod { Method = caller,
-                Abi = program.Abi.For(caller, [], []), Function = function });
+                Abi = program.Abi.For(caller, [], []), Function = function, Normalization = new NormalizeResult() });
             // Full ordinary Build: binding, materialization decisions, statement
             // scheduling, both real numeric hooks and HIR cleanup all participate.
             HMethod body = builder.Build();

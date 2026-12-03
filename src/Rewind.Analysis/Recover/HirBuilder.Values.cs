@@ -450,7 +450,8 @@ public sealed partial class HirBuilder
         Environment.GetEnvironmentVariable("REWIND_NO_NULLABLE_FLAG_VALUE") != null ||
         _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 || _ptr != 8 ? null :
         NullableFlagMask.Read(value, _p.Layouts.Of, _m.Sigs, _p.InstsOf,
-            (address, offset) => NullableFlagGetterCode(_m.Image, address, offset), ProjectionArgumentType);
+            (address, offset) => NullableFlagGetterCode(_m.Image, address, offset), ProjectionArgumentType,
+            (type, getter) => NullableEnumFlagGetter.Prove(_m, type, getter, _p.Layouts.Of));
 
     internal static bool NullableFlagGetterCode(Rewind.Binary.NativeImage image, ulong address, int offset = 0)
     {

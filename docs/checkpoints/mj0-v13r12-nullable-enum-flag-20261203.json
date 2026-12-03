@@ -1,0 +1,180 @@
+{
+  "schema": "v13r12-root-nullable-enum-flag-source-v1",
+  "baseline": "0e6bdd20f7d68a62596e574d1e6f435ba13b3923",
+  "original_native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "original_metadata_sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec",
+  "originals": [
+    {
+      "token": "0x06000407",
+      "method": "ModuleCollections.Guide.Guide_CarRule_GateQueue::IsGateQueueVehicle",
+      "selected_native_address": "21C6CE0",
+      "selected_native_end": "21C6DC4",
+      "problems_v12": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "hir_sha256": "e70a4dbd80a8c571945feb35b2dd216d6f56657e8744ead3e964e45949f0891e",
+      "saved_gate_sha256": "f3064e581f2819b4f28ca1f6972b663d3e9081fc1186e4b276ad535c491dbd23",
+      "declared_nullable": "System.Nullable<BusJam.VehicleContainerType> [G234<D1982>]",
+      "layout": {
+        "Known": true,
+        "Size": 8,
+        "DataSize": 8,
+        "Align": 4,
+        "fields": [
+          {
+            "Name": "hasValue",
+            "Offset": 0,
+            "Size": 1,
+            "type": "bool [P2]",
+            "raw": "bool [P2]"
+          },
+          {
+            "Name": "value",
+            "Offset": 4,
+            "Size": 4,
+            "type": "BusJam.VehicleContainerType [D1982]",
+            "raw": "T [V140]"
+          }
+        ]
+      },
+      "exact_closed_getter_instances": 0,
+      "shared_getter": [
+        {
+          "address": "2B51C5C",
+          "args": [
+            "System.Int32Enum [D383]"
+          ],
+          "matching": false,
+          "bytes": "39400000 D65F03C0",
+          "proved": true
+        }
+      ]
+    },
+    {
+      "token": "0x06000822",
+      "method": "BusJam.Vehicle::get_Layer",
+      "selected_native_address": "228134C",
+      "selected_native_end": "22813E8",
+      "problems_v12": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "hir_sha256": "d3715d2740f5d32f3eecd538b7802aeabafe4016ad058e64e6ffc734b52c580d",
+      "saved_gate_sha256": "7860bdb2b78a01621e09d12840a3b89537abaf47be54fd4ae3efae230fa187c0",
+      "declared_nullable": "System.Nullable<BusJam.VehicleContainerType> [G234<D1982>]",
+      "layout": {
+        "Known": true,
+        "Size": 8,
+        "DataSize": 8,
+        "Align": 4,
+        "fields": [
+          {
+            "Name": "hasValue",
+            "Offset": 0,
+            "Size": 1,
+            "type": "bool [P2]",
+            "raw": "bool [P2]"
+          },
+          {
+            "Name": "value",
+            "Offset": 4,
+            "Size": 4,
+            "type": "BusJam.VehicleContainerType [D1982]",
+            "raw": "T [V140]"
+          }
+        ]
+      },
+      "exact_closed_getter_instances": 0,
+      "shared_getter": [
+        {
+          "address": "2B51C5C",
+          "args": [
+            "System.Int32Enum [D383]"
+          ],
+          "matching": false,
+          "bytes": "39400000 D65F03C0",
+          "proved": true
+        }
+      ]
+    },
+    {
+      "token": "0x060017A2",
+      "method": "BusJam.GamePlay.StatePlay::CheckNoVehicleCanDriveOut",
+      "selected_native_address": "2154704",
+      "selected_native_end": "2154B48",
+      "problems_v12": [
+        "System.Nullable<BusJam.VehicleContainerType> used as a number",
+        "native operation left in the code (struct_bits)"
+      ],
+      "hir_sha256": "0febfbac26d14eba965054119964ae458c6577562c8e83f5ad751fa53ca58100",
+      "saved_gate_sha256": "7860bdb2b78a01621e09d12840a3b89537abaf47be54fd4ae3efae230fa187c0",
+      "declared_nullable": "System.Nullable<BusJam.VehicleContainerType> [G234<D1982>]",
+      "layout": {
+        "Known": true,
+        "Size": 8,
+        "DataSize": 8,
+        "Align": 4,
+        "fields": [
+          {
+            "Name": "hasValue",
+            "Offset": 0,
+            "Size": 1,
+            "type": "bool [P2]",
+            "raw": "bool [P2]"
+          },
+          {
+            "Name": "value",
+            "Offset": 4,
+            "Size": 4,
+            "type": "BusJam.VehicleContainerType [D1982]",
+            "raw": "T [V140]"
+          }
+        ]
+      },
+      "exact_closed_getter_instances": 0,
+      "shared_getter": [
+        {
+          "address": "2B51C5C",
+          "args": [
+            "System.Int32Enum [D383]"
+          ],
+          "matching": false,
+          "bytes": "39400000 D65F03C0",
+          "proved": true
+        }
+      ]
+    }
+  ],
+  "shared_native_bytes": "00004039c0035fd6",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/HirBuilder.Values.cs": "f314f4b7b5a25980f90b9f64df2e4082854c41a585307d5336f60fff7bf34002",
+    "src/Rewind.Analysis/Recover/NullableFlagMask.cs": "9666ef2e3fb2ca6f8696857e0d6da9f1bf09e1590af0be1a8abc45e10a050d46",
+    "src/Rewind.Analysis/Recover/NullableEnumFlagGetter.cs": "53a2d37950fbb7e0ae74e17da7e3079370c8d1d6ace1319ac648b7b47442b1a6",
+    "tests/NullableFlagMaskSmoke/NullableFlagMaskSmoke.csproj": "e16354062c14454093a962cb32dbe75761458455b498f639eee2a9670686b66e",
+    "tests/NullableFlagMaskSmoke/Program.cs": "251f252119c9aca7be4e42ab61c232d0d6da692131c8706d30e05f7451f7453f",
+    "tests/NullableFlagMaskSmoke/SnapshotBoundaryCases.cs": "b3b888df5aaf3ede53cdee190c0ed3f7c2098bfbd84dfc8bb8c2313a59616306",
+    "tests/NullableFlagMaskSmoke/EnumFlagCases.cs": "545cec6e5987bdc5a6d0afa11a9ff31b61e08f4f6f3f204e806bf5709515fb12",
+    "tests/NullableFlagMaskSmoke/EnumFlagRuntimeCases.cs": "75a46213ff129caf74b654a516cf8502c74c571bc2f522cf2100f788f7054dd2"
+  },
+  "validation": {
+    "job_id": "job_0a863c2b27de",
+    "result": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/root-nullable-enum-validation-v3/result.json",
+    "negative": 56,
+    "full_builders": 8,
+    "whole_clr": 6148,
+    "original_nullable_runtime": 145408,
+    "all_pass": true
+  },
+  "review": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/agent-native/review-root-nullable-enum-flag-v2.json",
+    "sha256": "c0e1057d6decb17203adcd9f05744006aaac3d719313be3eac8b12ceb80b5e51"
+  },
+  "credit": {
+    "candidate_originals": 3,
+    "new_original_verified_hits": 0,
+    "whole_original_semantic_acceptance": 0,
+    "reason": "Await centralized original primary audit; fixture cases are not original credit"
+  },
+  "scope": "Only exact low flag byte, fresh raw metadata plus unique context-free core Int32Enum getter. No whole-value numeric coercion, direct-closed conflict fallback, payload or padding reinterpretation."
+}

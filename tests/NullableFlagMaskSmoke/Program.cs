@@ -63,7 +63,7 @@ foreach (bool enumeration in payload == Il2CppTypeEnum.I4 ? new[] { false, true 
         var block = new Block { Id = 0 };
         var function = new Function { Regs = RegisterModel.Arm64, Blocks = [block] };
         MethodAbi abi = program.Abi.For(method, [], []);
-        var builder = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function });
+        var builder = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function, Normalization = new NormalizeResult() });
         var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
         var source = new Node { Id = 1, Op = Op.Param, Type = VT.I64 };
         semantics[source] = new SVal(f.Value);
@@ -151,7 +151,7 @@ foreach (bool reverse in new[] { false, true })
     var block = new Block { Id = 0 };
     var function = new Function { Regs = RegisterModel.Arm64, Blocks = [block] };
     MethodAbi abi = program.Abi.For(method, [], []);
-    var builder = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function });
+    var builder = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function, Normalization = new NormalizeResult() });
     var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(builder)!;
     // Deliberately save the complete comparison operand as a local, while the
     // earlier source is invalid. A valid rewrite must consume the saved snapshot.
@@ -215,6 +215,7 @@ foreach (bool zero in new[] { false, true })
 }
 
 checks += SnapshotBoundaryCases.Run();
+EnumFlagCases.Run();
 Console.WriteLine($"NULLABLE_FLAG_MASK_PASS checks={checks} runtime_cases={runtimeCases} inherited_cases=0");
 
 public enum ProbeEnum { Zero, Negative = -1 }
