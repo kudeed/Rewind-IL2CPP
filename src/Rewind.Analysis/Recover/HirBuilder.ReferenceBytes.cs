@@ -35,6 +35,8 @@ public sealed partial class HirBuilder
             type is TypeDefSig { Definition.IsGenericDefinition: true })
             return new PUnknown("reference element type is not available");
         if (MergedFrameReferencePlace(parts, pointer, size) is { } mergedField) return mergedField;
+        if (EnclosingReferenceFieldPlace(parts, pointer, type, size, memoryOperation) is { } enclosingField)
+            return enclosingField;
         TypeSig reference = _m.Sigs.ByRef(type);
         HExpr ByteAddress(long offset)
         {
@@ -108,6 +110,167 @@ public sealed partial class HirBuilder
         HExpr view = new HBinary(HBinaryOp.Add, ByteAddress(parts.Offset), new HConst(0L, _nint))
             { Type = _m.Sigs.ByRef(scalar) };
         return new PLocation(new HDeref(view) { Type = scalar, Unaligned = true }, scalar);
+    }
+
+    // A saved address of one instance field still names that same containing object.
+    // A constant native displacement can select another exact whole field; it does not
+    // authorize an untyped byte view of the reference slot or adjacent unknown storage.
+    private Place? EnclosingReferenceFieldPlace(AddressParts parts, HExpr pointer, TypeSig type,
+        int size, Node? operation)
+    {
+        if (parts.Index != null) return null;
+        long displacement = parts.Offset;
+        for (int depth = 0; depth < 16; depth++)
+        {
+            // &*p is the same managed reference, without a memory read.
+            if (pointer is HAddressOf { Target: HDeref { Unaligned: false, Pointer: { Type: ByRefSig byRef } inner } dereference } &&
+                dereference.Type?.Key == byRef.ElementType.Key && byRef.ElementType.Key == type.Key)
+            {
+                pointer = inner;
+                continue;
+            }
+            if (pointer is not HBinary { Op: HBinaryOp.Add or HBinaryOp.Sub,
+                    Left: { Type: ByRefSig leftType } left, Right: HConst constant, Type: ByRefSig resultType } binary ||
+                leftType.ElementType.Key != type.Key || resultType.ElementType.Key != type.Key)
+                break;
+            long amount;
+            if (constant.Value is long wide) amount = wide;
+            else if (constant.Value is int narrow) amount = narrow;
+            else return null;
+            try { displacement = binary.Op == HBinaryOp.Add ? checked(displacement + amount) : checked(displacement - amount); }
+            catch (OverflowException) { return null; }
+            pointer = left;
+        }
+        if (pointer is HLocal merged && parts.Index == null &&
+            MergedInstanceFieldReferencePlace(merged, displacement, type, size, operation) is { } selectedField)
+            return selectedField;
+        if (size is not (1 or 2 or 4 or 8) ||
+            operation is not { Op: Op.Load or Op.Store } access || !PlainMemoryPartOperation(access, size) ||
+            pointer is not HAddressOf { Target: HField { Object: HLocal or HArg } anchor } ||
+            anchor.Field.IsStatic || anchor.Object!.Type is not { } ownerType ||
+            !IsReference(ownerType) || ownerType.ContainsGenericParameter || Open(ownerType) ||
+            anchor.DeclaringType is not { } container || container.ContainsGenericParameter || Open(container) ||
+            container.Definition is not { IsValueType: false, IsInterface: false, IsGenericDefinition: false } ||
+            !IsAssignable(ownerType, container))
+            return null;
+        TypeLayout layout = _p.Layouts.Of(container);
+        if (!layout.Known) return null;
+        FieldSlot[] origins = layout.Fields.Where(slot => ReferenceEquals(slot.Field, anchor.Field)).ToArray();
+        if (origins.Length != 1 || origins[0].Type.Key != type.Key || anchor.Type?.Key != type.Key)
+            return null;
+        long offset;
+        try { offset = checked((long)origins[0].Offset + displacement); }
+        catch (OverflowException) { return null; }
+        if (offset < 0 || offset > int.MaxValue || offset + size > layout.Size) return null;
+        FieldSlot[] targets = layout.Fields.Where(slot => slot.Offset == offset && slot.Size == size).ToArray();
+        if (targets.Length != 1) return null;
+        FieldSlot target = targets[0];
+        if (target.Field.IsStatic || target.Type.ContainsGenericParameter || Open(target.Type) ||
+            !Nameable(target.Type) || target.Type.IsVoid || target.Type is ByRefSig or OpaqueSig ||
+            layout.Fields.Any(slot => !ReferenceEquals(slot.Field, target.Field) &&
+                slot.Offset < offset + size && offset < (long)slot.Offset + slot.Size))
+            return null;
+        return new PLocation(new HField { Object = anchor.Object, Field = target.Field,
+            DeclaringType = container, Type = target.Type }, target.Type);
+    }
+
+    private sealed record FieldAddressOwnerMerge(HVar Owner, TypeSig Type,
+        (HBlock Block, HAssign Original, HAssign Saved)[] Copies);
+    private readonly Dictionary<HVar, FieldAddressOwnerMerge> _fieldAddressOwners = [];
+
+    private static bool SameSavedFieldOwner(HExpr? first, HExpr? second) =>
+        first?.Type?.Key == second?.Type?.Key && (first, second) switch
+        {
+            (HLocal left, HLocal right) => ReferenceEquals(left.Variable, right.Variable),
+            (HArg left, HArg right) => left.Index == right.Index,
+            _ => false
+        };
+
+    private Place? MergedInstanceFieldReferencePlace(HLocal pointer, long displacement, TypeSig element,
+        int size, Node? operation)
+    {
+        if (pointer.Variable.AddressTaken || pointer.Type is not ByRefSig reference ||
+            reference.ElementType.Key != element.Key || pointer.Variable.Type.Key != pointer.Type.Key ||
+            !_phiOfVar.TryGetValue(pointer.Variable, out Node? phi) ||
+            !_phiVar.TryGetValue(phi, out HVar? variable) || !ReferenceEquals(variable, pointer.Variable) ||
+            !ValidManagedFieldPhi(phi, _cfg) || operation?.Block is not { } accessBlock ||
+            !_cfg.Dominates(phi.Block!, accessBlock) ||
+            !_sem.TryGetValue(phi, out Sem? meaning) || meaning is not SVal { Expr: HLocal current } ||
+            !ReferenceEquals(current.Variable, pointer.Variable) || current.Type?.Key != pointer.Type.Key)
+            return null;
+        HField? target = null;
+        var origins = new List<(HBlock Block, HAssign Original, HExpr Owner)>();
+        for (int way = 0; way < phi.In.Length; way++)
+        {
+            Node input = phi.In[way];
+            if (!_sem.TryGetValue(input, out Sem? incoming) ||
+                incoming is not SRef { Location: HField field } from || from.Type.Key != element.Key ||
+                field.Type?.Key != element.Key ||
+                !_hblock.TryGetValue(phi.Block!.Preds[way], out HBlock? block))
+                return null;
+            var address = new HAddressOf(field) { Type = reference };
+            var parts = new AddressParts(input, incoming, displacement, null, 0);
+            if (EnclosingReferenceFieldPlace(parts, address, element, size, operation) is not
+                    PLocation { Location: HField selected } ||
+                selected.Object is not (HLocal or HArg) || selected.DeclaringType is not { } container ||
+                target != null && (!ReferenceEquals(target.Field, selected.Field) ||
+                    target.DeclaringType?.Key != container.Key || target.Type?.Key != selected.Type?.Key))
+                return null;
+            target = selected;
+            HAssign[] copies = block.Statements.OfType<HAssign>().Where(assign =>
+                assign.Target is HLocal local && ReferenceEquals(local.Variable, pointer.Variable)).ToArray();
+            if (copies.Length != 1 || copies[0].Value is not HAddressOf { Target: HField actual } given ||
+                given.Type?.Key != reference.Key || !ReferenceEquals(actual.Field, field.Field) ||
+                actual.Type?.Key != element.Key || actual.DeclaringType?.Key != container.Key ||
+                !SameSavedFieldOwner(actual.Object, selected.Object))
+                return null;
+            origins.Add((block, copies[0], actual.Object!));
+        }
+        if (target?.DeclaringType is not { } ownerType ||
+            origins.Select(pair => pair.Original).Distinct().Count() != phi.In.Length ||
+            _h.Blocks.SelectMany(block => block.Statements).OfType<HAssign>().Count(assign =>
+                assign.Target is HLocal local && ReferenceEquals(local.Variable, pointer.Variable)) != origins.Count)
+            return null;
+        if (_fieldAddressOwners.TryGetValue(pointer.Variable, out FieldAddressOwnerMerge? saved))
+        {
+            if (saved.Type.Key != ownerType.Key || saved.Owner.AddressTaken ||
+                !ReferenceEquals(saved.Owner.Type, saved.Type) || saved.Copies.Length != origins.Count ||
+                _h.Blocks.SelectMany(block => block.Statements).OfType<HAssign>().Count(assign =>
+                    assign.Target is HLocal local && ReferenceEquals(local.Variable, saved.Owner)) != saved.Copies.Length)
+                return null;
+            foreach (var origin in origins)
+            {
+                var matches = saved.Copies.Where(copy => ReferenceEquals(copy.Block, origin.Block) &&
+                    ReferenceEquals(copy.Original, origin.Original)).ToArray();
+                if (matches.Length != 1 || !SameSavedFieldOwner(matches[0].Saved.Value, origin.Owner) ||
+                    matches[0].Saved.Target is not HLocal captured ||
+                    !ReferenceEquals(captured.Variable, saved.Owner) ||
+                    origin.Block.Statements.IndexOf(matches[0].Saved) is not (>= 0) ||
+                    origin.Block.Statements.IndexOf(matches[0].Saved) + 1 !=
+                        origin.Block.Statements.IndexOf(origin.Original))
+                    return null;
+            }
+        }
+        else
+        {
+            // A query must not change HIR. Capture only after every original edge copy exists.
+            if (_peeking != 0) return null;
+            HVar owner = _h.NewLocal(ownerType, "fieldOwner");
+            var copies = new List<(HBlock Block, HAssign Original, HAssign Saved)>();
+            foreach (var origin in origins)
+            {
+                // Snapshot the reference value, never another field address or native byte offset.
+                // This pure copy adds no null check, field read or change to the original branch.
+                var copy = new HAssign(new HLocal(owner) { Type = ownerType }, origin.Owner)
+                    { Address = origin.Original.Address };
+                origin.Block.Statements.Insert(origin.Block.Statements.IndexOf(origin.Original), copy);
+                copies.Add((origin.Block, origin.Original, copy));
+            }
+            saved = new FieldAddressOwnerMerge(owner, ownerType, copies.ToArray());
+            _fieldAddressOwners.Add(pointer.Variable, saved);
+        }
+        return new PLocation(new HField { Object = new HLocal(saved.Owner) { Type = saved.Type },
+            Field = target.Field, DeclaringType = ownerType, Type = target.Type }, target.Type!);
     }
 
     private bool ReferenceExpressionNamesLocal(HExpr expression, HashSet<HVar> active, int depth)

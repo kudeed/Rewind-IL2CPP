@@ -389,8 +389,233 @@ internal static class Program
         cases.Add(name);
     }
 
-    private static void Main()
+    private static void CheckFieldOwnerClr(Fixture f, HVar phi, HField first, HField second, HField selected)
     {
+        f.Method.ReturnType = f.Int32;
+        f.Method.Parameters = new[]
+        {
+            new ParamDef { Index = 0, Position = 0, Name = "first", Type = f.Owner.Sig },
+            new ParamDef { Index = 1, Position = 1, Name = "second", Type = f.Owner.Sig },
+            new ParamDef { Index = 2, Position = 2, Name = "chooseFirst", Type = f.Boolean }
+        };
+        var entry = new HBlock { Id = 20 };
+        var left = new HBlock { Id = 21 };
+        var right = new HBlock { Id = 22 };
+        var end = new HBlock { Id = 23 };
+        entry.Statements.Add(new HBranch(new HArg(2) { Type = f.Boolean }, left, right));
+        void Edge(HBlock block, HBlock original, HField anchor, int argument, int replacement)
+        {
+            HLocal source = (HLocal)anchor.Object!;
+            f.Hir.Locals.Add(source.Variable);
+            block.Statements.Add(new HAssign(source, new HArg(argument) { Type = f.Owner.Sig }));
+            block.Statements.AddRange(original.Statements.OfType<HAssign>().Where(assign =>
+                assign.Target is HLocal local && (ReferenceEquals(local.Variable, phi) ||
+                    local.Variable.Name.StartsWith("fieldOwner", StringComparison.Ordinal))));
+            block.Statements.Add(new HAssign(source, new HArg(replacement) { Type = f.Owner.Sig }));
+            block.Statements.Add(new HJump(end));
+        }
+        Edge(left, f.Output[f.ValueBlock.Id], first, 0, 1);
+        Edge(right, f.Output[f.TypeBlock.Id], second, 1, 0);
+        end.Statements.Add(new HAssign(selected, new HConst(123, f.Int32)));
+        end.Statements.Add(new HReturn(new HConst(123, f.Int32)));
+        f.Hir.Locals.Add(phi);
+        f.Hir.Blocks.Clear();
+        f.Hir.Blocks.AddRange(new[] { entry, left, right, end });
+        var emitter = new AssemblyEmitter(f.Model);
+        emitter.Build();
+        AssemblyName runtime = typeof(object).Assembly.GetName();
+        emitter.Assemblies[f.Core].Name.PublicKeyToken = runtime.GetPublicKeyToken();
+        ModuleDefinition module = emitter.Assemblies[f.Assembly].MainModule;
+        foreach (AssemblyNameReference scope in module.AssemblyReferences.Where(scope => scope.Name == f.Core.Name))
+            scope.PublicKeyToken = runtime.GetPublicKeyToken();
+        using var core = EmissionCoreLibrary.Attach(f.Model, emitter);
+        string? refusal = new BodyEmitter(emitter, f.Model).Emit(f.Method, f.Hir);
+        Check(refusal == null, "captured owner field access must emit: " + refusal);
+        var instructions = emitter[f.Method].Body.Instructions;
+        Check(instructions.Count(i => i.OpCode.Code == Code.Stfld &&
+            i.Operand is FieldReference { Name: "state" }) == 1 &&
+            instructions.All(i => i.OpCode.Code is not (Code.Add or Code.Sub)),
+            "AutoLayout state access uses exact stfld, with no native object byte arithmetic");
+        using var stream = new MemoryStream();
+        emitter.Assemblies[f.Assembly].Write(stream);
+        Type type = System.Reflection.Assembly.Load(stream.ToArray()).GetType("Fixture.ArrayStore", true)!;
+        Check(type.IsAutoLayout, "the executed owner fixture must actually have AutoLayout");
+        MethodInfo method = type.GetMethod("Store")!;
+        FieldInfo state = type.GetField("state", Instance)!;
+        FieldInfo current = type.GetField("current", Instance)!;
+        object New(int value, object marker)
+        {
+            object owner = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+            state.SetValue(owner, value);
+            current.SetValue(owner, marker);
+            return owner;
+        }
+        foreach (bool chooseFirst in new[] { true, false })
+        {
+            object marker = new();
+            object firstOwner = New(10, marker), secondOwner = New(20, marker);
+            method.Invoke(null, new[] { firstOwner, secondOwner, (object)chooseFirst });
+            Check((int)state.GetValue(firstOwner)! == (chooseFirst ? 123 : 10) &&
+                (int)state.GetValue(secondOwner)! == (chooseFirst ? 20 : 123),
+                "each branch writes only its captured original owner after the source local changes");
+            Check(ReferenceEquals(current.GetValue(firstOwner), marker) &&
+                ReferenceEquals(current.GetValue(secondOwner), marker),
+                "neighboring managed reference fields remain unchanged");
+            object live = New(7, marker);
+            method.Invoke(null, chooseFirst ? new object?[] { live, null, true } : new object?[] { null, live, false });
+            Check((int)state.GetValue(live)! == 123, "the unselected null path is never evaluated");
+            bool threw = false;
+            try { method.Invoke(null, chooseFirst ? new object?[] { null, live, true } : new object?[] { live, null, false }); }
+            catch (TargetInvocationException ex) when (ex.InnerException is NullReferenceException) { threw = true; }
+            Check(threw, "a selected null owner retains the original null failure");
+        }
+    }
+
+    private static void EnclosingFieldCases()
+    {
+        object? Place(long offset, int size = 4, bool indexed = false, bool overlap = false,
+            bool wrongOwner = false, bool partialOrigin = false, bool ordinary = true, bool wrapped = false)
+        {
+            var f = new Fixture();
+            var state = new FieldDef { Name = "state", DeclaringType = f.Owner, Type = f.Int32, Offset = 16 };
+            var current = new FieldDef { Name = "current", DeclaringType = f.Owner, Type = f.Object, Offset = 24 };
+            f.Owner.Fields = overlap
+                ? [state, current, new FieldDef { Name = "overlap", DeclaringType = f.Owner, Type = f.Int32, Offset = 16 }]
+                : [state, current];
+            HExpr owner = new HLocal(new HVar { Name = "savedOwner", Type = wrongOwner ? f.TypeType.Sig : f.Owner.Sig })
+                { Type = wrongOwner ? f.TypeType.Sig : f.Owner.Sig };
+            var field = new HField { Object = owner, Field = current, DeclaringType = f.Owner.Sig,
+                Type = partialOrigin ? f.Int32 : f.Object };
+            HExpr pointer = new HAddressOf(field) { Type = f.Model.Sigs.ByRef(f.Object) };
+            if (wrapped)
+            {
+                var bytes = new HBinary(HBinaryOp.Add, pointer, new HConst(offset, f.Model.Sigs.Primitive(Il2CppTypeEnum.I)))
+                    { Type = pointer.Type };
+                pointer = new HAddressOf(new HDeref(bytes) { Type = f.Object }) { Type = pointer.Type };
+                offset = 0;
+            }
+            Type addressParts = typeof(HirBuilder).GetNestedType("AddressParts", BindingFlags.NonPublic)!;
+            object parts = Activator.CreateInstance(addressParts,
+                [null, null, offset, indexed ? f.Constant(1) : null, indexed ? 4L : 0L])!;
+            Node value = f.Constant(3); value.Type = VT.I32;
+            Node operation = f.Node(f.StoreBlock, ordinary ? Op.Store : Op.Call, VT.None, f.Array, value);
+            operation.Addr = 0x1400; f.Image.Instruction(operation.Addr, 0xB9000000);
+            return Invoke(f.Builder, BuilderMethod("EnclosingReferenceFieldPlace", addressParts,
+                typeof(HExpr), typeof(TypeSig), typeof(int), typeof(Node)),
+                parts, pointer, f.Object, size, operation);
+        }
+        object? exact = Place(-8);
+        Check(Place(-8, wrapped: true)?.GetType().Name == "PLocation", "the original &*(field-address plus offset) retains containing-object provenance");
+        Check(Place(-7, wrapped: true) == null, "wrapping cannot authorize a partial field");
+        Check(exact?.GetType().Name == "PLocation", "exact original containing-object field must resolve");
+        HExpr selected = (HExpr)exact!.GetType().GetProperty("Location")!.GetValue(exact)!;
+        Check(selected is HField { Field.Name: "state", Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } },
+            "the selected target is the original whole state field, never a reference byte view");
+        Check(Place(-7) == null, "partial neighboring field must remain unsupported");
+        Check(Place(-8, size: 8) == null, "a widened write may not cross the exact field");
+        Check(Place(-16) == null, "object header is not field storage");
+        Check(Place(64) == null, "outside known object extent must reject");
+        Check(Place(-8, indexed: true) == null, "dynamic index cannot borrow neighboring storage");
+        Check(Place(-8, overlap: true) == null, "overlapping field ambiguity must reject");
+        Check(Place(-8, wrongOwner: true) == null, "unrelated owner cannot supply this layout");
+        Check(Place(-8, partialOrigin: true) == null, "origin field type identity must match");
+        Check(Place(-8, ordinary: false) == null, "non-memory operation cannot prove a native access");
+        object? Merged(string mode = "")
+        {
+            var f = new Fixture();
+            var state = new FieldDef { Name = "state", DeclaringType = f.Owner, Type = f.Int32, Offset = 16 };
+            var currentField = new FieldDef { Name = "current", DeclaringType = f.Owner, Type = f.Object, Offset = 24 };
+            f.Owner.Fields = [state, currentField];
+            TypeSig reference = f.Model.Sigs.ByRef(f.Object);
+            var variable = new HVar { Name = "selectedAddress", Type = reference, AddressTaken = mode == "address-taken" };
+            var pointer = new HLocal(variable) { Type = reference };
+            var phi = f.Function.NewNode(Op.Phi, VT.I64, f.BoundsBlock, f.Array, f.Subject);
+            f.BoundsBlock.Phis.Add(phi);
+            ((IDictionary)Get(f.Builder, "_phiOfVar"))[variable] = phi;
+            ((IDictionary)Get(f.Builder, "_phiVar"))[phi] = variable;
+            ((IDictionary)Get(f.Builder, "_scalarMemoryPhis"))[phi] = f.Object;
+            f.Meanings[phi] = Meaning("SVal", pointer);
+            HField Incoming(string name) => new() { Object = new HLocal(new HVar { Name = name, Type = f.Owner.Sig }) { Type = f.Owner.Sig },
+                Field = currentField, DeclaringType = f.Owner.Sig, Type = f.Object };
+            f.Meanings[f.Array] = Meaning("SRef", Incoming("firstOwner"), f.Object);
+            f.Meanings[f.Subject] = Meaning("SRef", Incoming("secondOwner"), f.Object);
+            foreach (Block pred in f.BoundsBlock.Preds)
+                ((IDictionary)Get(f.Builder, "_hblock"))[pred] = f.Output[pred.Id];
+            var firstField = Incoming("firstOwner");
+            var secondField = Incoming("secondOwner");
+            f.Meanings[f.Array] = Meaning("SRef", firstField, f.Object);
+            f.Meanings[f.Subject] = Meaning("SRef", secondField, f.Object);
+            f.Output[f.ValueBlock.Id].Statements.Add(new HAssign(pointer, new HAddressOf(firstField) { Type = reference }));
+            f.Output[f.TypeBlock.Id].Statements.Add(new HAssign(pointer, new HAddressOf(secondField) { Type = reference }));
+            if (mode == "missing-definition") f.Output[f.TypeBlock.Id].Statements.RemoveAt(f.Output[f.TypeBlock.Id].Statements.Count - 1);
+
+            if (mode == "ordinary") ((IDictionary)Get(f.Builder, "_scalarMemoryPhis")).Remove(phi);
+            if (mode == "missing") f.Meanings.Remove(f.Subject);
+            if (mode == "self") phi.In[1] = phi;
+            if (mode == "unowned") ((IDictionary)Get(f.Builder, "_phiOfVar")).Remove(variable);
+            if (mode == "shape") f.BoundsBlock.Preds.RemoveAt(0);
+            if (mode == "overlap") f.Owner.Fields = [state, currentField,
+                new FieldDef { Name = "overlap", DeclaringType = f.Owner, Type = f.Int32, Offset = 16 }];
+            if (mode == "wrong-branch")
+                f.Meanings[f.Subject] = Meaning("SRef", new HField { Object = new HArg(0) { Type = f.TypeType.Sig },
+                    Field = currentField, DeclaringType = f.Owner.Sig, Type = f.Object }, f.Object);
+            if (mode == "extra-definition") f.Output[0].Statements.Add(new HAssign(pointer, new HAddressOf(firstField) { Type = reference }));
+            if (mode == "query") Set(f.Builder, "_peeking", 1);
+            Node operation = f.Node(f.StoreBlock, Op.Store, VT.None, f.Array, f.Constant(3));
+            operation.In[1].Type = VT.I32; operation.Addr = 0x1400; f.Image.Instruction(operation.Addr, 0xB9000000);
+            object? result = Invoke(f.Builder, BuilderMethod("MergedInstanceFieldReferencePlace",
+                typeof(HLocal), typeof(long), typeof(TypeSig), typeof(int), typeof(Node)),
+                pointer, -8L, f.Object, 4, operation);
+            if (mode.StartsWith("cache-", StringComparison.Ordinal) && result != null)
+            {
+                var capturedCopies = f.Output.SelectMany(block => block.Statements).OfType<HAssign>().Where(assign =>
+                    assign.Target is HLocal local && local.Variable.Name.StartsWith("fieldOwner", StringComparison.Ordinal)).ToArray();
+                HLocal heldOwner = (HLocal)capturedCopies[0].Target;
+                if (mode == "cache-removed")
+                {
+                    f.Output[f.ValueBlock.Id].Statements.Remove(capturedCopies[0]);
+                    f.Output[f.ValueBlock.Id].Statements.RemoveAll(stmt =>
+                        stmt is not HAssign { Target: HLocal targetLocal } ||
+                        !ReferenceEquals(targetLocal.Variable, variable));
+                }
+                if (mode == "cache-extra") f.Output[0].Statements.Add(new HAssign(heldOwner, new HConst(null, f.Owner.Sig)));
+                if (mode == "cache-alias") heldOwner.Variable.AddressTaken = true;
+                if (mode == "cache-value") capturedCopies[0].Value = new HConst(null, f.Owner.Sig);
+                int beforeCopies = f.Output.Sum(block => block.Statements.Count);
+                result = Invoke(f.Builder, BuilderMethod("MergedInstanceFieldReferencePlace",
+                    typeof(HLocal), typeof(long), typeof(TypeSig), typeof(int), typeof(Node)),
+                    pointer, -8L, f.Object, 4, operation);
+                Check(f.Output.Sum(block => block.Statements.Count) == beforeCopies,
+                    "cached validation never inserts more statements, even when the cache was invalidated");
+                if (mode == "cache-repeat") Check(result?.GetType().Name == "PLocation", "unchanged cached owner can be reused exactly once per edge");
+            }
+            if (mode.Length == 0 && result != null)
+            {
+                HExpr location = (HExpr)result.GetType().GetProperty("Location")!.GetValue(result)!;
+                Check(location is HField { Field.Name: "state", Object: HLocal captured } &&
+                    !ReferenceEquals(captured.Variable, variable) && captured.Type?.Key == f.Owner.Sig.Key,
+                    "AutoLayout objects must use a captured owner and the exact target field, never native byref arithmetic");
+                Check(f.Output.SelectMany(block => block.Statements).OfType<HAssign>().Count(assign =>
+                    assign.Target is HLocal local && local.Variable.Name.StartsWith("fieldOwner", StringComparison.Ordinal)) == 2,
+                    "both original edges capture only their original object reference");
+                CheckFieldOwnerClr(f, variable, firstField, secondField, (HField)location);
+
+            }
+            return result;
+        }
+        Check(Merged()?.GetType().Name == "PLocation", "all original incoming field addresses prove the exact displaced field");
+        Check(Merged("cache-repeat")?.GetType().Name == "PLocation", "cached owner reuses exact saved branches");
+        Check(Merged("ordinary")?.GetType().Name == "PLocation", "ordinary owned phi retains exact all-edge field provenance without specialized planner membership");
+        foreach (string rejected in new[] { "query", "cache-removed", "cache-extra", "cache-alias", "cache-value", "extra-definition", "missing-definition", "missing", "self", "address-taken", "unowned", "shape", "overlap", "wrong-branch" })
+            Check(Merged(rejected) == null, "merged field proof rejects " + rejected);
+        Console.WriteLine(JsonSerializer.Serialize(new { group = "enclosing-fields", assertions,
+            scope = "exact containing-object field proof and rejection boundaries; no game/native runtime executed" }));
+    }
+
+    private static void Main(string[] args)
+    {
+        if (args is ["--group", "enclosing-fields"]) { EnclosingFieldCases(); return; }
+        if (args.Length != 0) throw new ArgumentException("Expected no arguments or --group enclosing-fields");
         ShapeAndRuntime();
         var callSubject = new Fixture(callSubject: true);
         HExpr selectedCall = callSubject.TranslateIsInst();
