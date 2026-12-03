@@ -2800,7 +2800,8 @@ public sealed partial class HirBuilder
                     !CanElideStaticReloadBarrier(call, a0, managedVoid) &&
                     !CanElideManagedPairedReturnStoreBarrier(call, a0, managedVoid) &&
                     !CanElideManagedZeroTailStoreBarrier(call, a0, managedVoid) &&
-                    !CanElideManagedJoinReferenceStoreBarrier(call, a0, managedVoid)) break;
+                    !CanElideManagedJoinReferenceStoreBarrier(call, a0, managedVoid) &&
+                    !CanElideManagedJoinByRefStoreBarrier(call, a0, managedVoid)) break;
                 if (tail) Emit(new HReturn(null), call.Addr);
                 return;
             }

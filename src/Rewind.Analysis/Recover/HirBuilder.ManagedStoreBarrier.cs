@@ -26,6 +26,7 @@ public sealed partial class HirBuilder
               RecordManagedSingleReferenceStore(store, assignment) ?? RecordManagedClosedFieldStore(store, assignment) ??
               RecordManagedRetainedReferenceStore(store, assignment) : null;
         RecordManagedJoinReferenceStore(store, assignment, retained);
+        RecordManagedJoinByRefStore(store, assignment, retained);
         _metadataStaticStoreBarrier = RecordMetadataStaticStoreBarrier(store, assignment);
     }
 

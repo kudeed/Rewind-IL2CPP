@@ -1,0 +1,115 @@
+{
+  "kind": "C15 independent complete byref-reference join store proof, source prepared",
+  "base_parent": "473ed72f32ef05ec415e27a9e6122d2c92b93ae6",
+  "selector": "--v13-join-byref-store-only",
+  "sources": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinByRefStoreBarrierProof.cs",
+      "sha256": "dc7e40fb07541309861066f2606c564d20ea196448ec378e64f97bcbf17d3d26",
+      "lines": 290
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedJoinByRefStoreBarrier.cs",
+      "sha256": "0c39efebad0958791deb01b2fb253ebc81ce0f68f2a1f97157be12c9116fb151",
+      "lines": 57
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs",
+      "sha256": "068fb5b9efa0efff7a2b233f9bee4f3936fdb542f5da93ad568c6b8599d5acb9",
+      "lines": 49
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "sha256": "fb9740536d6161e2482e7b6e0bfccdfcfeda9e9645ba597f5109e0aa07be5fae",
+      "lines": 3196
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinByRefStoreCases.cs",
+      "sha256": "90611136e528e2b7748e3122b0f25c970f479e3ea402c5c345b96e4cb99482cf",
+      "lines": 289
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinByRefStoreGraphCases.cs",
+      "sha256": "5ebe09d751979c5c441c6693ed12e8fab356db03e9d8e06cf661c660b5b075a6",
+      "lines": 83
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinByRefBarrierRuntimeCases.cs",
+      "sha256": "576c21da3f2b84890f25f407028ab0487485d2013b2665ed51d1c70e32796f63",
+      "lines": 131
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/Program.cs",
+      "sha256": "1962abaf17e31d016a1f241d424c45e7b469828a703ed3b9953ad2e3aa8bda3d",
+      "lines": 357
+    }
+  ],
+  "prepared_fixtures": {
+    "positive": 10,
+    "negative": 110,
+    "complete_hir_graphs": 6,
+    "whole_clr_cases": 48,
+    "execution": "not built or run by C; root central only"
+  },
+  "candidate_mapping": [
+    {
+      "token": "06000584",
+      "mark_pc": "0x225AAC0",
+      "method": "BusJam.BusJamGameState::TryGetNextPassenger"
+    },
+    {
+      "token": "06000CD0",
+      "mark_pc": "0x22D13D0",
+      "method": "BusJam.Shop.Scripts.View.ShopUtils::GetPriceAndOriginalPrice"
+    },
+    {
+      "token": "0600104E",
+      "mark_pc": "0x20B5D68",
+      "method": "BusJam.Notifications.NotificationsScheduler::IsRuleActive"
+    },
+    {
+      "token": "06001053",
+      "mark_pc": "0x20B6204",
+      "method": "BusJam.Notifications.NotificationsScheduler::TryPickFireTime"
+    },
+    {
+      "token": "06001863",
+      "mark_pc": "0x2160590",
+      "method": "BusJam.Game.GameRewardADLimitModel::GetData"
+    }
+  ],
+  "candidate_status": "five original final-HIR shapes, all light two-problem candidates; actual native entry not yet observed, zero claimed hit credit",
+  "guard_contract": [
+    "independent HDeref of exact original managed byref argument, full 8B GC reference and exact native Param/argument/ABI identity",
+    "fresh full caller/source ABI with canonical signature and layout snapshots; no generic caller or reference element",
+    "exact original retained source expression and producer graph identities; allocation reuses existing witness",
+    "address-taken/local or byref source reads and direct reference-return source calls require original same-block producer and no intervening effect",
+    "exact two actual incoming edges equal cached predecessors; every incoming completed HIR and native Store/Jump",
+    "same byref ParamDef/native Param/element for all incoming; no phi, scope change, join prefix effect, missing store or used marker return",
+    "original stores, reads, producer calls, branches, effects and exceptions remain; only existing proven ManagedStoreBarrierOnly helper may disappear"
+  ],
+  "tests_of_note": [
+    "same managed index with substituted native Param or ABI slot rejected",
+    "ParamDef.Index/Position/raw type/array identity mutation rejected",
+    "address-taken flag changes, original load followed by write, source producer followed by effect rejected",
+    "foreign actual CFG edge and incomplete native/HIR incoming rejected",
+    "live marker Proj in Phis and Nodes rejected",
+    "accepted real 8B preceding value parameter places output in x5; current 16B layout places output in x6; both stale-before-Record and stale-after-Record rejected",
+    "whole recovered body emitted to CLR: typed stind.ref, null/reference/boxed-reference identity, producer/observer once, original exception identity and store ordering; closed instance delegate preserves ref output on throw"
+  ],
+  "unsupported": [
+    "open generic caller/element",
+    "arbitrary byref locals/field/array targets",
+    "nonzero offsets or another byref parameter",
+    "incomplete/more than two incoming paths",
+    "intermediate call/load/store effects",
+    "unknown or shared source-call ABI",
+    "general class/value-this join expansion"
+  ],
+  "validation": {
+    "git_diff_check": true,
+    "build": false,
+    "model": false,
+    "root_owns_execution": true
+  }
+}
