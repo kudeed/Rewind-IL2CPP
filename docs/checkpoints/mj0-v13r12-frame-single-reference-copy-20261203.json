@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "stage": "source-ready-central-validation-pending",
+  "worktree": "/data/projects/rewind-v13r12-barrier",
+  "base_commit": "2a3e02760e888c9c1b9d5e2503eb43e9e33f4577",
+  "selector": "--v13-frame-single-reference-copy-only",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedFrameSingleReferenceCopyBarrierProof.cs": "28b9296fbee3a5fc3053d090988748f5bd47f5fee3f0ade57671c30c54adf26e",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameSingleReferenceCopy.cs": "e84059244f57b8e980f5fd322c47c7b5f88fb580a3305b22c402f23b407be55c",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "647e62bdf83ff8a30be904c4358aff25e75c04dd1ba1d67ed028e4fff26c4265",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedClosedAggregateCopy.cs": "8f6e7fb9d48af7f1d9ca8ef6ed91e8f2dfca41ff972c6f1111086502b03c21e6"
+  },
+  "scope": "ordinary value-type this field receives one complete eight-byte typed-frame aggregate; original load, managed assignment, store and exception positions retained; only exact subsequent mark-only helper may be removed",
+  "source_evidence": {
+    "audit": "checkpoint-v13r12/central-primary-audit-v8",
+    "token": "060021A6",
+    "diagnostic": "frame-aggregate-060021A6/single-aggregate-call-entry-v2.json",
+    "load_pc": "0x22309e4",
+    "store_pc": "0x22309ec",
+    "mark_pc": "0x22309f4",
+    "source_frame_offset": -56,
+    "source_type": "D967 TaskAwaiter",
+    "source_variable": "HVar 20 local230",
+    "native_this": "Param 45 x0",
+    "target_owner": "D3303",
+    "target_field_offset": 80,
+    "raw_field_offset": 96,
+    "native_fragment_sha256": "b3f634ecbf5e7ec9929785dd734f102510e3a913aa733d9ebaff9d8e17c4ba5d"
+  },
+  "proof_boundaries": [
+    "existing RecordWhole complete leaf-layout and native effect ordering remains mandatory",
+    "exact semantic SVal HLocal plus FrameTypes/frameVars identity; no synthesized frame typing",
+    "source eight-byte typed frame extent has no raw/typed overlap or local identity aliases",
+    "caller native Param x0 and original SP; this reload root remains unsupported",
+    "native load/store/address roots frozen; source/owner and prior frame layout raw metadata frozen",
+    "original final whole HAssign; native mark slot exact and no live physical return including phi users"
+  ],
+  "test_source_counts": {
+    "proof_positive": 4,
+    "post_capture_negative": 92,
+    "pre_capture_negative": 10,
+    "source_offset_negative": 4,
+    "earlier_cached_layout_mutation_negative": 1,
+    "actual_hir_graphs": 9,
+    "planned_generated_clr_cases": 6
+  },
+  "candidate_policy": {
+    "TaskAwaiter_public_shapes": [
+      "060021A6",
+      "06002198",
+      "060021A4",
+      "060021A2"
+    ],
+    "shape_candidates_are_not_hits": true,
+    "actual_acceptance_pending": true
+  },
+  "unsupported": [
+    "011DE native this spill/reload and larger sixteen-byte copies",
+    "reference-class owners, arbitrary local/array/nested target roots",
+    "generic/open outer owner or outer source value",
+    "raw cells, uncertain source layout, incomplete/narrow copies",
+    "intervening native effects or changed retained assignment"
+  ],
+  "execution": "No local or remote build/test/model/probe performed by agent; root owns central acceptance."
+}

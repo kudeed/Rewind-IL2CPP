@@ -95,6 +95,7 @@ public sealed partial class HirBuilder
     private void RecordManagedClosedAggregateCopy(Node store, int firstStatement)
     {
         if (RecordManagedRegisterAggregateCopy(store, firstStatement) ||
+            RecordManagedFrameSingleReferenceCopy(store, firstStatement) ||
             RecordManagedClosedFrameSingleCopy(store, firstStatement)) return;
         // This is evidence collection only. EmitStore already decided and retained these assignments.
         // The later mark-only consumer rechecks the complete native and HIR sequence.
