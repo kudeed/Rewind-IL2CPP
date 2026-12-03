@@ -8,6 +8,19 @@ public sealed partial class ElfImage
     /// Unknown or malformed tables never mean "no exceptional effects".
     /// </summary>
     public bool TryGetCanonicalArm64CppUnwind(ulong start, ulong end,
+        out ItaniumExceptionTable? table, out byte[] cfi, out byte[] rawLsda) =>
+        TryGetArm64CppUnwind(start, end, false, out table, out cfi, out rawLsda);
+
+    /// <summary>
+    /// The incoming-receiver entry proof may opt into a shortest ULEB128 type-table
+    /// offset, with a 64 KiB total LSDA bound. All other raw unwind guards are shared
+    /// with the canonical API; the caller must still prove its unprotected prefix.
+    /// </summary>
+    public bool TryGetArm64ReceiverEntryCppUnwind(ulong start, ulong end,
+        out ItaniumExceptionTable? table, out byte[] cfi, out byte[] rawLsda) =>
+        TryGetArm64CppUnwind(start, end, true, out table, out cfi, out rawLsda);
+
+    private bool TryGetArm64CppUnwind(ulong start, ulong end, bool receiverTypeOffset,
         out ItaniumExceptionTable? table, out byte[] cfi, out byte[] rawLsda)
     {
         table = null; cfi = []; rawLsda = [];
@@ -39,11 +52,20 @@ public sealed partial class ElfImage
                 !ReadEncoded(ref q, 0x1C, out ulong lsda) || q != fde + 25 || lsda == 0 ||
                 !TrySpan(q, checked((int)(fdeEnd - q)), out ReadOnlySpan<byte> instructions)) return false;
             // Do not let the permissive diagnostic reader erase an indirect/unknown encoding.
-            // This contract uses omitted LPStart, indirect PC-relative 8-byte type entries, a
-            // canonical one-byte type-table offset, and direct ULEB128 call-site fields.
-            if (!IsMapped(lsda, 4) || U8(lsda) != 0xFF || U8(lsda + 1) != 0x9C ||
-                U8(lsda + 2) is < 9 or > 127 || U8(lsda + 3) != 1) return false;
-            int lsdaLength = 3 + U8(lsda + 2);
+            // Both contracts require omitted LPStart, indirect PC-relative 8-byte type
+            // entries and direct ULEB128 call-site fields. The canonical API retains
+            // its original one-byte type-table offset policy.
+            if (!IsMapped(lsda, 4) || U8(lsda) != 0xFF || U8(lsda + 1) != 0x9C) return false;
+            int lsdaLength;
+            if (receiverTypeOffset)
+            {
+                if (!TryGetReceiverLsdaLength(lsda, out lsdaLength)) return false;
+            }
+            else
+            {
+                if (U8(lsda + 2) is < 9 or > 127 || U8(lsda + 3) != 1) return false;
+                lsdaLength = 3 + U8(lsda + 2);
+            }
             if (SectionAt(lsda) is not { } section || (section.Flags & SectionFlags.Read) == 0 ||
                 (section.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0 ||
                 (ulong)lsdaLength > section.End - lsda ||
@@ -60,5 +82,27 @@ public sealed partial class ElfImage
             table = null; cfi = []; rawLsda = [];
             return false;
         }
+    }
+
+    private bool TryGetReceiverLsdaLength(ulong lsda, out int length)
+    {
+        length = 0;
+        // Five ULEB bytes and the following call-site encoding fit in this prefix.
+        // Even the smallest accepted complete table contains at least twelve bytes.
+        if (!TrySpan(lsda, 8, out ReadOnlySpan<byte> header)) return false;
+        int cursor = 2;
+        uint offset = 0;
+        for (int shift = 0; shift <= 28; shift += 7)
+        {
+            byte part = header[cursor++];
+            if (shift == 28 && (part & 0xF0) != 0) return false;
+            offset |= (uint)(part & 0x7F) << shift;
+            if ((part & 0x80) != 0) continue;
+            if (shift != 0 && part == 0 || offset < 9 ||
+                offset > (uint)(65536 - cursor) || header[cursor] != 1) return false;
+            length = cursor + (int)offset;
+            return true;
+        }
+        return false;
     }
 }

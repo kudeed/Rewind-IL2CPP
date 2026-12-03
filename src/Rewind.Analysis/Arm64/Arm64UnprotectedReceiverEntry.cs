@@ -9,11 +9,16 @@ internal static class Arm64UnprotectedReceiverEntry
     internal static bool TryGetLimit(ElfImage image, ulong start, ulong end, out ulong limit)
     {
         limit = 0;
-        if (!image.TryGetCanonicalArm64CppUnwind(start, end, out var table, out var cfi, out var raw) ||
+        if (!image.TryGetArm64ReceiverEntryCppUnwind(start, end, out var table, out var cfi, out var raw) ||
             table == null || !CfiDoesNotRecoverArgumentRegisters(cfi, end - start) ||
-            raw.Length < 9 || raw[0] != 0xFF || raw[1] != 0x9C || raw[2] + 3 != raw.Length || raw[3] != 1)
+            raw.Length is < 12 or > 65536 || raw[0] != 0xFF || raw[1] != 0x9C)
             return false;
-        int cursor = 4;
+        // Revalidate the exact raw extent and shortest offset independently of the
+        // ELF reader. The call-site encoding follows the complete ULEB, not byte 3.
+        int cursor = 2;
+        if (!Uleb(raw, ref cursor, raw.Length, out uint typeOffset) || typeOffset < 9 ||
+            typeOffset != (uint)(raw.Length - cursor) || cursor >= raw.Length || raw[cursor++] != 1)
+            return false;
         if (!Uleb(raw, ref cursor, raw.Length, out uint length) || length == 0 || length > raw.Length - cursor)
             return false;
         int tableEnd = cursor + (int)length;

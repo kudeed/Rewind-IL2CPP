@@ -11,7 +11,7 @@ internal static class ReceiverElfFixture
         Fde = Frame + 32, Lsda = 0x3200, Got = 0x3300;
     private sealed record Section(string Name, ulong Va, byte[] Data, ulong Flags = 2,
         uint Kind = 1, uint Link = 0, ulong EntrySize = 0);
-    internal static ElfImage Create(uint[]? words = null)
+    internal static ElfImage Create(uint[]? words = null, byte[]? exceptionTable = null, ulong lsdaAddress = Lsda)
     {
         words ??= [0xA9BF7BFD,0x910003FD,0xD2800000,0xA8C17BFD,0xD65F03C0];
         byte[] code = new byte[128];
@@ -25,16 +25,19 @@ internal static class ReceiverElfFixture
         new byte[]{0x1C,0x1B,0x0C,31,0}.CopyTo(frames,27);
         Put32(frames,32,36);Put32(frames,36,36);
         Put32(frames,40,unchecked((uint)(Start-(Fde+8))));Put32(frames,44,(uint)(End-Start));
-        frames[48]=8;Put64(frames,49,unchecked(Lsda-(Fde+17)));
+        frames[48]=8;Put64(frames,49,unchecked(lsdaAddress-(Fde+17)));
         new byte[]{0x44,0x0E,16,0x9E,2,0x9D,4,0x4C,0xDE,0xDD,0x0E,0,0,0,0}.CopyTo(frames,57);
         byte[] header = new byte[20];
         new byte[]{1,0x1B,3,0x3B}.CopyTo(header,0);
         Put32(header,4,unchecked((uint)(Frame-(Header+4))));Put32(header,8,1);
         Put32(header,12,unchecked((uint)(Start-Header)));Put32(header,16,unchecked((uint)(Fde-Header)));
         // Explicit unprotected [0,32), caught [32,36), unprotected [36,128).
-        byte[] lsda = new byte[32];
-        new byte[]{0xFF,0x9C,29,1,12,0,32,0,0,32,4,64,1,36,92,0,0,1,0}.CopyTo(lsda,0);
-        Put64(lsda,24,0x100); // nonzero type-info entry; action 1 is a typed catch
+        byte[] lsda = exceptionTable?.ToArray() ?? new byte[32];
+        if (exceptionTable == null)
+        {
+            new byte[]{0xFF,0x9C,29,1,12,0,32,0,0,32,4,64,1,36,92,0,0,1,0}.CopyTo(lsda,0);
+            Put64(lsda,24,0x100); // nonzero type-info entry; action 1 is a typed catch
+        }
         byte[] names = Encoding.ASCII.GetBytes("\0__gxx_personality_v0\0");
         byte[] symbols = new byte[48];Put32(symbols,24,1);symbols[28]=0x12;
         byte[] rela = new byte[24];Put64(rela,0,Got);Put64(rela,8,(1UL<<32)|1025UL);
@@ -43,7 +46,7 @@ internal static class ReceiverElfFixture
         byte[] dynamic = new byte[tags.Length*16];
         for(int i=0;i<tags.Length;i++){Put64(dynamic,i*16,tags[i].Key);Put64(dynamic,i*16+8,tags[i].Value);}
         Section[] sections = [new(".text",Start,code,6),new(".eh_frame_hdr",Header,header),
-            new(".eh_frame",Frame,frames),new(".gcc_except_table",Lsda,lsda),new(".got",Got,new byte[8],3),
+            new(".eh_frame",Frame,frames),new(".gcc_except_table",lsdaAddress,lsda),new(".got",Got,new byte[8],3),
             new(".dynstr",0x3400,names,2,3),new(".dynsym",0x3500,symbols,2,11,6,24),
             new(".rela.dyn",0x3600,rela,2,4,7,24),new(".dynamic",0x3700,dynamic,3,6,6,16)];
         using var nameStream = new MemoryStream();nameStream.WriteByte(0);
@@ -51,7 +54,7 @@ internal static class ReceiverElfFixture
         foreach(string name in sections.Select(s=>s.Name).Append(".shstrtab")) {
             offsets[name]=(uint)nameStream.Position;nameStream.Write(Encoding.ASCII.GetBytes(name));nameStream.WriteByte(0);
         }
-        byte[] file = new byte[0x5000];
+        byte[] file = new byte[Math.Max(0x5000, checked((int)lsdaAddress + lsda.Length))];
         file[0]=0x7F;file[1]=(byte)'E';file[2]=(byte)'L';file[3]=(byte)'F';file[4]=2;file[5]=1;file[6]=1;
         Put16(file,16,3);Put16(file,18,183);Put32(file,20,1);Put64(file,32,64);Put64(file,40,0x4000);
         Put16(file,52,64);Put16(file,54,56);Put16(file,56,(ushort)(sections.Length+2));
