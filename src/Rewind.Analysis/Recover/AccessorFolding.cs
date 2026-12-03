@@ -455,8 +455,12 @@ public static class AccessorFolding
                     Arguments(n.Constructor, n.DeclaringType, [], n.Arguments);
                     return n;
                 case HNewArray na: na.Length = Read(na.Length); return na;
+                case HMethodPointer p: if (p.VirtualOn != null) p.VirtualOn = Read(p.VirtualOn); return p;
                 case HTypeExpr t: if (t.Operand != null) t.Operand = Read(t.Operand); return t;
                 case HSelect s: s.Condition = Read(s.Condition); s.WhenTrue = Read(s.WhenTrue); s.WhenFalse = Read(s.WhenFalse); return s;
+                case HIndirectCall o:
+                    for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Read(o.Operands[i]);
+                    return o;
                 case HOpaque o:
                     for (int i = 0; i < o.Operands.Length; i++) o.Operands[i] = Read(o.Operands[i]);
                     return o;
@@ -494,9 +498,10 @@ public static class AccessorFolding
                 parts.Add((part, value));
                 end++;
             }
-            // The outer shape is only a candidate: Same can reject a nested receiver, and a static
-            // part is not an instance-field write. Consuming nothing must leave the original statement
-            // untouched; inserting getter/setter calls here would revisit it forever.
+            // Same deliberately rejects owners reached through unsupported expressions (for example
+            // a field under an unmanaged dereference). Even the first assignment may not match. A
+            // rewrite must consume something: otherwise it inserts a getter/setter before the unchanged
+            // assignment, which the outer loop reaches again, allocating locals without making progress.
             if (end == i) return false;
             var fieldsOf = partsType.Definition?.Fields.Where(x => !x.IsStatic).ToList() ?? [];
             bool whole = fieldsOf.Count != 0 && fieldsOf.All(x => parts.Count(p => ReferenceEquals(p.Part.Field, x)) == 1);

@@ -21,4 +21,13 @@ public sealed partial class HirBuilder
         return new HField { Object = null, Field = info.Field, DeclaringType = owner, Type = type };
     }
 
+
+    private HField? RuntimeStaticFieldProjection(Node pointer)
+    {
+        if (pointer.Type != VT.I64 || pointer is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
+            pointer.In[0] is not { Op: Op.Call, Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info } call ||
+            _p.Helpers.At(info.Target) is not { Kind: HelperKind.GetStaticFieldDataPointer, IntArgs: 1, ReturnsValue: true } ||
+            IntAt(call, 0) is not { } descriptor) return null;
+        return RuntimeStaticField(descriptor);
+    }
 }

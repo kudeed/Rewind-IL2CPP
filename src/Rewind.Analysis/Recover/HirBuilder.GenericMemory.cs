@@ -132,4 +132,6 @@ public sealed partial class HirBuilder
         Emit(new HAssign(target, value), address);
         return true;
     }
+
+    private readonly Dictionary<Node, TypeSig> _runtimeSizeTypes = [];
 }

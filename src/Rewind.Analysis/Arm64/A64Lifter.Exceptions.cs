@@ -18,8 +18,8 @@ namespace Rewind.Analysis.Arm64;
 ///
 /// So a landing pad is the handler of a try region, from the pad to the calls of __cxa_end_catch, and the code
 /// after each of those is where the handler continues: what a catch funclet's continuation is on x64. The
-/// region is the code that leads to the calls the pad protects. Try regions inside one another are not taken
-/// apart yet; such a function says so.
+/// region is the code that leads to the calls the pad protects. Regions can nest in protected code or in a
+/// handler; every protected call must retain the nearest handler recorded by the native exception table.
 /// </summary>
 public sealed partial class A64Lifter
 {
@@ -59,15 +59,20 @@ public sealed partial class A64Lifter
     private readonly HashSet<Block> _decided = [];
 
     /// <summary>The code a landing pad leads to: clang gives calls separate pads that only jump to one shared handler.</summary>
-    internal ulong CanonicalPad(ulong pad)
+    internal ulong CanonicalPad(ulong pad, bool requireCurrentFunction = false)
     {
-        for (int hop = 0; hop < 4 && _image.IsMapped(pad, 4); hop++)
+        bool InFunction(ulong at) => (at & 3) == 0 && at >= _fn.Address && at < _fn.End && _fn.End - at >= 4;
+        for (int hop = 0; hop < 4; hop++)
         {
+            // The proof hashes this function only. Do not depend on an external trampoline even when it
+            // eventually jumps back to an internal pad. The ordinary lifter keeps its existing behavior.
+            if (requireCurrentFunction && !InFunction(pad)) return 0;
+            if (!_image.IsMapped(pad, 4)) return requireCurrentFunction ? 0 : pad;
             A64Instruction first = A64Decoder.Decode(_image.U32(pad), pad);
-            if (first.Op != A64Op.B) break;
+            if (first.Op != A64Op.B) return pad;
             pad = first.Target;
         }
-        return pad;
+        return requireCurrentFunction && !InFunction(pad) ? 0 : pad;
     }
 
     /// <summary>
@@ -208,6 +213,12 @@ public sealed partial class A64Lifter
             }
         }
 
+        SettlePreservedPadSelectors(table, pads, padSelector, rawOf, blockAt);
+
+        // Keep the same settled selector edges and runtime-call boundary for later native diagnostics.
+        // Publish only after the complete region plan succeeds; the fallback lift carries no such proof.
+        HashSet<ulong> outsideManagedFlow = CallsOutsideManagedExceptionFlow(table, pads, rawOf, blockAt);
+
         // Pads whose code meets belong to one try region: clang gives calls pads of their own where the registers
         // need different fixing up before the shared handler.
         var reach = pads.Select(p => Reach(blockAt[p])).ToList();
@@ -287,6 +298,16 @@ public sealed partial class A64Lifter
             padLost[t] = [];
             HashSet<Block> main = reach[primary[t]];
             var others = Enumerable.Range(0, pads.Count).Where(i => regionOfPad[i] == t && i != primary[t]).ToList();
+            var regionReach = new HashSet<Block>(main);
+            foreach (int other in others) regionReach.UnionWith(reach[other]);
+            if (others.Count != 0 && others.All(other => EquivalentLandingPads(blockAt[pads[primary[t]]], blockAt[pads[other]],
+                    padSelector[primary[t]], padSelector[other], regionReach, main, reach[other], rawOf, EndsCatch, table)))
+            {
+                foreach (int other in others)
+                    foreach (Block b in reach[other])
+                        if (!main.Contains(b)) dropped.Add(b);
+                continue;
+            }
             var mainOwn = new HashSet<Block>(main);
             foreach (int other in others) mainOwn.ExceptWith(reach[other]);
             // Compare complete prefix values before declaring that an
@@ -361,6 +382,11 @@ public sealed partial class A64Lifter
         }
         foreach (Block b in _fn.Blocks)
             if (!live.Contains(b)) dropped.Add(b);
+        // A secondary pad may be replaced only as an exceptional entry. If ordinary live code still
+        // enters its private prefix, dropping it would remove an executable path, not an unused pad.
+        if (!live.Contains(_fn.Entry) || primary.Any(i => !live.Contains(blockAt[pads[i]])) ||
+            live.Any(b => b.Succs.Any(dropped.Contains)))
+            return Fail("discarded landing-pad code is still entered by live code");
         var parentBlocks = _fn.Blocks.Where(b => !dropped.Contains(b)).ToList();
 
         // The handlers: from each landing pad up to where it ends the catch.
@@ -390,13 +416,13 @@ public sealed partial class A64Lifter
                     else work.Push(s);
             }
         }
-        var handlerCalls = new List<(int Handler, int Region)>();
+        var handlerCalls = new List<(Block Block, int Handler, int Region)>();
         foreach (var (b, t) in handlerOf)
         {
             if (b.Preds.FirstOrDefault(p => !handlerOf.ContainsKey(p) && !dropped.Contains(p)) is { } outsider)
                 return Fail($"a handler is also reached by the function's own code (0x{b.Start:X} from 0x{outsider.Start:X})");
             foreach (A64Instruction ins in rawOf[b].Instructions)
-                if (ins.IsCall && !IsUnwindCall(ins) && RegionOfCall(ins.Address) is int u and >= 0) handlerCalls.Add((t, u));
+                if (ins.IsCall && !IsUnwindCall(ins) && RegionOfCall(ins.Address) is int u and >= 0) handlerCalls.Add((b, t, u));
         }
         for (int t = 0; t < count; t++)
             if (continuations[t].Any(handlerOf.ContainsKey)) return Fail("a catch continues inside a handler");
@@ -545,6 +571,12 @@ public sealed partial class A64Lifter
                 return Fail("native catch protection does not form nested try regions");
         }
 
+        if (!FindHandlerTries(handlerCalls, protectedCalls, handlerOf,
+                primary.Select(i => blockAt[pads[i]]).ToArray(), found)) return false;
+        // Handler scopes must exist before carving out a try inside one. Do not overwrite those nested
+        // protected scopes with the original native handler membership after inserting the gates.
+        foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
+
         // Outermost first: a region's code is carved out of the scope its try statement is in.
         var made = new List<(int Region, Block Entry, HashSet<Block> Body)>();
         int ProtectionDepth(int region)
@@ -564,7 +596,10 @@ public sealed partial class A64Lifter
             foreach (Block b in body)
                 foreach (Block p in b.Preds)
                 {
-                    if (body.Contains(p)) continue;
+                    // The own CFG above already excludes settled-out paths and equivalent secondary
+                    // pads. Their remaining raw predecessor edges are not entries into the projected try;
+                    // LiftCore removes these unreachable blocks before constructing SSA.
+                    if (body.Contains(p) || dropped.Contains(p)) continue;
                     if (!ReferenceEquals(b, entry) && NestedHandler(p)) continue;
                     if (!ReferenceEquals(b, entry))
                         return Fail("try region entered in several places" + (Environment.GetEnvironmentVariable("REWIND_EH_DEBUG") != null ? $" (0x{b.Start:X} from 0x{p.Start:X}, entry 0x{entry.Start:X}, pred is {(handlerOf.ContainsKey(p) ? "a handler block" : continuations[t].Contains(p) ? "a continuation" : ownSet.Contains(p) ? "own code" : "other")})" : ""));
@@ -573,22 +608,40 @@ public sealed partial class A64Lifter
             _fn.TryRegions[t].Outer = outer;
             made.Add((t, entry, body));
         }
+        // A native table can describe cross-context propagation without a lexical nesting. Only emit an
+        // actual scope tree; in particular a handler cannot contain the try statement that owns that handler.
+        for (int t = 0; t < count; t++)
+        {
+            var seen = new HashSet<int>();
+            for (int scope = 2 * t; scope >= 0; scope = _fn.TryRegions[scope >> 1].Outer)
+                if ((uint)(scope >> 1) >= (uint)count || !seen.Add(scope >> 1))
+                    return Fail("exception regions form a cycle");
+        }
         // Every call a region protects is inside it (and not in one nested in it that catches for itself).
         foreach (var (b, regions) in callRegions)
             foreach (int r in regions)
                 if (r >= 0 && b.Scope != 2 * r) return Fail("a protected call outside its try region");
-        bool Encloses(int region, int scope)
+        int NearestProtectedScope(int scope)
         {
             for (int s = scope, guard = 0; s >= 0 && guard < 64; guard++, s = _fn.TryRegions[s >> 1].Outer)
-                if (s == 2 * region) return true;
-            return false;
+                if ((s & 1) == 0) return s;
+            return -1;
         }
-        // A handler's own calls are protected by a region around its try statement, if by any.
-        foreach (var (handler, region) in handlerCalls)
-            if (!Encloses(region, _fn.TryRegions[handler].Outer)) return Fail("try inside a catch clause");
+        // A call in handler code is either in a try carved out of that handler, or protected by a region
+        // outside the handler itself. Do not accept an ancestor try for a call placed inside another try: that
+        // would give it a new, nearer catch which the native table did not select.
+        foreach (var (block, _, region) in handlerCalls)
+        {
+            if (block.Scope == 2 * region) continue;
+            if (block.Scope >= 0 && (block.Scope & 1) != 0 &&
+                NearestProtectedScope(_fn.TryRegions[block.Scope >> 1].Outer) == 2 * region) continue;
+            return Fail("try inside a catch clause could not be reconstructed");
+        }
 
         foreach (var (t, entry, body) in made)
         {
+            if (made.Count(plan => ReferenceEquals(plan.Entry, entry)) == 1)
+                KeepTryEntryPrefix(t, entry, entry.Preds.Where(p => !body.Contains(p)).ToList(), body, padLost[t], rawOf);
             // Callee-saved registers the protected code writes: the unwinder gives the handler their values as
             // they were at the call that raised the exception, which one path into the handler cannot say.
             var prefix = EntryRegisterCopies(entry, body, rawOf);
@@ -635,9 +688,72 @@ public sealed partial class A64Lifter
             _landings[landing] = (t, selector[t], lost.ToList());
             if (restoredConstants[t].Count != 0) _landingConstants.Add(landing, restoredConstants[t]);
         }
-        foreach (var (b, t) in handlerOf) b.Scope = 2 * t + 1;
+        if (_image is ElfImage image)
+            _fn.NativeExceptionFlow = NativeExceptionFlowProof.Create(_fn, image, table, outsideManagedFlow,
+                new[] { _beginCatch, _endCatch, _allocateException });
         _fn.ExceptionInputs = ExceptionInputs(table, rawOf, RegionOfCall);
         return true;
+    }
+
+    /// <summary>
+    /// Calls outside the managed projection of this exact native CFG. This uses the selector edges already
+    /// settled above and the same IsUnwindCall rule as ProtectsProgramCalls. Ordinary calls are never assumed
+    /// not to throw: every reachable one needs an unambiguous LSDA record and either no local pad or a typed
+    /// pad already represented by this plan. A catch-all/cleanup-only entry could carry a different selector,
+    /// so it invalidates the proof rather than being walked with the settled typed-catch edges.
+    /// </summary>
+    private HashSet<ulong> CallsOutsideManagedExceptionFlow(ItaniumExceptionTable table, List<ulong> pads,
+        Dictionary<Block, A64Block> rawOf, Dictionary<ulong, Block> blockAt)
+    {
+        if (_fn.Problems.Count != 0 || _decided.Count == 0 || rawOf.Count == 0 || _fn.End <= _fn.Address ||
+            (_fn.Address & 3) != 0 || (_fn.End & 3) != 0) return [];
+        // Bind every instruction and canonical-pad read to the range the proof snapshots. A substituted
+        // out-of-line veneer instruction is not the original word at its attributed address and fails closed.
+        foreach (A64Instruction ins in rawOf.Values.SelectMany(raw => raw.Instructions))
+            if ((ins.Address & 3) != 0 || ins.Address < _fn.Address || ins.Address >= _fn.End ||
+                _fn.End - ins.Address < 4 || !_image.TrySpan(ins.Address, 4, out _) || _image.U32(ins.Address) != ins.Word) return [];
+        foreach (CallSite site in table.CallSites)
+        {
+            if (site.Start < _fn.Address || site.End > _fn.End || site.End <= site.Start ||
+                (site.Start & 3) != 0 || (site.End & 3) != 0) return [];
+            if (site.Catches && ProtectsProgramCalls(site) && CanonicalPad(site.LandingPad, requireCurrentFunction: true) == 0) return [];
+        }
+        var reachable = new HashSet<Block>();
+        var work = new Stack<Block>();
+        work.Push(_fn.Blocks[0]);
+        foreach (ulong pad in pads)
+        {
+            if (!blockAt.TryGetValue(pad, out Block? block)) return [];
+            work.Push(block);
+        }
+        while (work.Count > 0)
+        {
+            Block block = work.Pop();
+            if (!reachable.Add(block)) continue;
+            if (!rawOf.TryGetValue(block, out A64Block? raw) || raw.End == BlockEnd.IndirectTailCall ||
+                raw.Successors.Any(a => !blockAt.ContainsKey(a))) return [];
+            foreach (Block successor in block.Succs) work.Push(successor);
+            foreach (A64Instruction ins in raw.Instructions)
+            {
+                if (!ins.IsCall) continue;
+                List<CallSite> sites = table.CallSites.Where(s => s.Start < ins.NextAddress && ins.Address < s.End).ToList();
+                if (sites.Count != 1 || sites[0].Start > ins.Address || sites[0].End < ins.NextAddress) return [];
+                CallSite site = sites[0];
+                // Only the same C++ handler scaffolding excluded by the region planner is outside this model.
+                // A site containing another ordinary call is still checked on that call's own instruction.
+                if (IsUnwindCall(ins)) continue;
+                if (site.LandingPad == 0)
+                {
+                    if (site.Action != 0 || site.CatchAll) return [];
+                    continue;
+                }
+                ulong pad = CanonicalPad(site.LandingPad, requireCurrentFunction: true);
+                if (!site.Catches || !pads.Contains(pad) || !blockAt.TryGetValue(pad, out Block? handler)) return [];
+                work.Push(handler);
+            }
+        }
+        return rawOf.Where(pair => !reachable.Contains(pair.Key)).SelectMany(pair => pair.Value.Instructions)
+            .Where(ins => ins.IsCall).Select(ins => ins.Address).ToHashSet();
     }
 
     /// <summary>A branch whose way was settled before lifting: a plain jump to the one successor left.</summary>
@@ -737,4 +853,6 @@ public sealed partial class A64Lifter
         }
         return true;
     }
+
+
 }

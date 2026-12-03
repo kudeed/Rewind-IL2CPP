@@ -577,6 +577,12 @@ internal static class Program
         private HArg? SourceArgument()
         {
             object? meaning = Meanings[Low];
+            if (meaning?.GetType().Name == "SVal")
+            {
+                HExpr value = (HExpr)Get(meaning, "Expr");
+                while (value is HField { Object: { } owner }) value = owner;
+                return value as HArg;
+            }
             if (meaning?.GetType().Name != "SParts") return null;
             var parts = (IList)Get(meaning, "Parts");
             if (parts.Count == 0) return null;

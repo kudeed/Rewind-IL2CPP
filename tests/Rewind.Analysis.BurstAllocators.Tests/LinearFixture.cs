@@ -29,7 +29,7 @@ internal static class LinearFixture
         ("UnityLinearFutexWait",18,"syscall"),("UnityLinearFutexSignal",10,"syscall")];
     internal static void Configure(byte[] b)
     {
-        foreach(var body in Scene.Bodies.Where(b=>b.Plain && !DebugFixture.IsDebug(b)))
+        foreach(var body in Scene.Bodies.Where(b=>typeof(LinearWords).GetField(b.Name,All)!=null))
             foreach(int page in body.Template.Shape.Pages)
             {
                 int pc=body.Address+page*4;
@@ -80,7 +80,7 @@ internal static class LinearFixture
         var scene=new Scene();
         ImportThunks();
         Check(Pair(scene),"Complete TLS linear allocator and synchronized page extension");
-        foreach(var body in Scene.Bodies.Where(b=>b.Plain && !DebugFixture.IsDebug(b)))
+        foreach(var body in Scene.Bodies.Where(b=>typeof(LinearWords).GetField(b.Name,All)!=null))
             for(int i=0;i<body.Template.Shape.Words.Length;i++)
             {
                 int at=body.Address+i*4;
@@ -127,6 +127,6 @@ internal static class LinearFixture
         foreach(int alignment in new[]{1,2,8,16,32,65536})Check(Pair(scene,65536,alignment),"Power-of-two alignment within native bound");
         foreach(int alignment in new[]{int.MinValue,-1,0,3,65537,int.MaxValue})Check(!Pair(scene,1,alignment),"Invalid alignment rejected");
         foreach(int size in new[]{int.MinValue,-1,0,65537,int.MaxValue})Check(!Pair(scene,size),"Invalid request bound rejected");
-        Console.WriteLine($"BURST_LINEAR_ALLOCATORS_PASS assertions={assertions} templates={Scene.Bodies.Count(b=>b.Plain && !DebugFixture.IsDebug(b))} graph_edges={Links.Length}");
+        Console.WriteLine($"BURST_LINEAR_ALLOCATORS_PASS assertions={assertions} templates={Scene.Bodies.Count(b=>typeof(LinearWords).GetField(b.Name,All)!=null)} graph_edges={Links.Length}");
     }
 }

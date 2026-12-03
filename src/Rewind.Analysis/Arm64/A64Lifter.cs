@@ -39,11 +39,23 @@ public sealed partial class A64Lifter : IMachineLifter
 
     public IReadOnlyDictionary<string, int> UnsupportedCounts => _unsupported;
 
-    public A64Lifter(ILiftContext context)
+    private readonly bool _captureAbiState;
+
+    public A64Lifter(ILiftContext context) : this(context, captureAbiState: false) { }
+
+    // An equivalence check observes the preserved machine state before applying any managed signature.
+    // Ordinary recovery retains the original return shape and does not create these extra SSA reads.
+    internal A64Lifter(ILiftContext context, bool captureAbiState)
     {
         _ctx = context;
         _image = context.Image;
+        _captureAbiState = captureAbiState;
     }
+
+    internal static readonly int[] AbiPreservedVariables =
+        [VarSp, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+         VarV + 32, VarV + 33, VarV + 36, VarV + 37, VarV + 40, VarV + 41, VarV + 44, VarV + 45,
+         VarV + 48, VarV + 49, VarV + 52, VarV + 53, VarV + 56, VarV + 57, VarV + 60, VarV + 61];
 
     /// <summary>The flags a conditional compare leaves: the inner comparison's when Cond held, the immediate nzcv otherwise.</summary>
     private sealed record CondFlags(Node Cond, Node Inner, int Nzcv);
@@ -85,10 +97,13 @@ public sealed partial class A64Lifter : IMachineLifter
     private Function? LiftCore(ulong start, ItaniumExceptionTable? table)
     {
         _switchIndexes.Clear();
+        _inlineReturns.Clear();
+        _inlineTailReturns.Clear();
         _gates.Clear();
         _entryRegisterCopies.Clear();
         _outlineCalls.Clear();
         _outlineReturns.Clear();
+        _nativeCallBlock = null;
         _landings.Clear();
         _landingConstants.Clear();
         _landingProofRejections.Clear();
@@ -146,6 +161,7 @@ public sealed partial class A64Lifter : IMachineLifter
                     $"try regions={_fn.TryRegions.Count}; late starts={_lateStarts.Count}; requested starts={_newStarts.Count}");
         }
         if (table == null) ExpandOutline(cfg, rawOf);
+        InlineCalls(rawOf);
 
         // A function whose first instruction is also a jump target needs a separate entry block.
         if (_fn.Blocks[0].Preds.Count != 0)
@@ -639,7 +655,12 @@ public sealed partial class A64Lifter : IMachineLifter
     private Node LoadAt(Node address, VT type)
     {
         if (type == VT.I64 && IsStackGuardAddress(address))
-            return C(VT.I64, StackGuard);
+        {
+            Node guard = C(VT.I64, StackGuard);
+            if (address is { Op: Op.Add, In.Length: 2 } && address.In[0] is { Op: Op.Param, Imm: VarTpidr } && address.In[1].IsConstValue(0x28))
+                guard.Aux = new NativeStackGuard(address.In[0], 0x28);
+            return guard;
+        }
         if (address.IsConst)
         {
             ulong va = (ulong)address.Imm;
@@ -728,7 +749,7 @@ public sealed partial class A64Lifter : IMachineLifter
                     }
     }
 
-    private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget)
+    private Node[] CaptureArguments(CallInfo info, CallShape? shape, Node? indirectTarget, in A64Instruction instruction)
     {
         var inputs = new List<Node>();
         if (indirectTarget != null)
@@ -768,6 +789,7 @@ public sealed partial class A64Lifter : IMachineLifter
             Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4 + 1));
         }
         for (int s = 0; s < SpeculativeStackSlots; s++) Add(new ArgSlot(ArgSlotKind.Stack, s));
+        foreach (int s in WrittenOutgoingStackWords(instruction)) Add(new ArgSlot(ArgSlotKind.Stack, s));
         return inputs.ToArray();
     }
 
@@ -850,7 +872,7 @@ public sealed partial class A64Lifter : IMachineLifter
             info.Indirect = true;
             indirect = X(i.Rn);
         }
-        Node[] inputs = CaptureArguments(info, shape, indirect);
+        Node[] inputs = CaptureArguments(info, shape, indirect, i);
         Node call = _b.Raw(tail ? Op.TailCall : Op.Call, VT.None, inputs);
         call.Aux = info;
         if (!tail) AfterCall(call, shape, returns);
@@ -867,6 +889,7 @@ public sealed partial class A64Lifter : IMachineLifter
 
     private void LiftBlock(Block block, A64Block raw)
     {
+        _nativeCallBlock = (block, raw);
         int count = raw.Instructions.Count;
         for (int k = 0; k < count; k++)
         {
@@ -892,11 +915,15 @@ public sealed partial class A64Lifter : IMachineLifter
         }
     }
 
-    private Node[] ReturnValues() =>
-    [
-        Var(0), Lane(0, 0), Lane(0, 1),
-        Var(1), Lane(1, 0), Lane(1, 1), Lane(2, 0), Lane(2, 1), Lane(3, 0), Lane(3, 1),
-    ];
+    private Node[] ReturnValues()
+    {
+        Node[] values =
+        [
+            Var(0), Lane(0, 0), Lane(0, 1),
+            Var(1), Lane(1, 0), Lane(1, 1), Lane(2, 0), Lane(2, 1), Lane(3, 0), Lane(3, 1),
+        ];
+        return _captureAbiState ? [..values, ..AbiPreservedVariables.Select(Var)] : values;
+    }
 
     private bool LiftTerminator(in A64Instruction ins, A64Block raw, Block block)
     {
@@ -938,16 +965,24 @@ public sealed partial class A64Lifter : IMachineLifter
                 sw.Aux = new List<Block>(block.Succs);
                 return true;
             }
-            case BlockEnd.InlinedCall when _outlineCalls.TryGetValue(block, out ulong continuation):
-                SetVar(30, C(VT.I64, (long)continuation));
+            case BlockEnd.InlinedCall:
+                // BL writes the link register; an inlined tail B must preserve it.
+                if (ins.Op == A64Op.Bl) SetVar(30, C(VT.I64, unchecked((long)ins.NextAddress)));
                 _b.Raw(Op.Jump, VT.None);
                 return true;
-            case BlockEnd.Return when _outlineReturns.Contains(block):
+            case BlockEnd.Return when (_inlineReturns.Contains(block) || _outlineReturns.Contains(block)):
                 _b.Raw(Op.Jump, VT.None);
                 return true;
             case BlockEnd.Return:
                 _b.Raw(Op.Return, VT.None, ReturnValues());
                 return true;
+            case BlockEnd.TailCall when _inlineTailReturns.Contains(block):
+            {
+                bool noReturn = _ctx.IsNoReturn(ins.Target);
+                EmitCall(ins, tail: false, noReturn);
+                _b.Raw(noReturn ? Op.Unreachable : Op.Jump, VT.None);
+                return true;
+            }
             case BlockEnd.TailCall:
             case BlockEnd.IndirectTailCall:
                 EmitCall(ins, tail: true, noReturn: false);
@@ -1140,7 +1175,7 @@ public sealed partial class A64Lifter : IMachineLifter
                         A64Op.Csneg => _b.Neg(b),
                         _ => b,
                     };
-                    r = InfinityConversion(cond, a, other) ?? _b.Select(cond, a, other);
+                    r = _b.Select(cond, a, other);
                 }
                 SetR(i.Rd, i.Is64, r);
                 return;
@@ -1171,8 +1206,11 @@ public sealed partial class A64Lifter : IMachineLifter
                 SetR(i.Rd, i.Is64, v);
                 return;
             }
+            case A64Op.Rbit when (i.Word & 0x7FFFFC00U) == 0x5AC00000U:
+                SetR(i.Rd, i.Is64, _b.ReverseBits(R(i.Rn, i.Is64)));
+                return;
             case A64Op.Rev:
-                SetR(i.Rd, i.Is64, _b.Raw(Op.Bswap, t, R(i.Rn, i.Is64)));
+                SetR(i.Rd, i.Is64, _b.ReverseBytes(R(i.Rn, i.Is64)));
                 return;
             case A64Op.Clz:
                 SetR(i.Rd, i.Is64, _b.Raw(Op.Lzcnt, t, R(i.Rn, i.Is64)));
@@ -1382,7 +1420,14 @@ public sealed partial class A64Lifter : IMachineLifter
             }
             case A64Op.Scvtf or A64Op.Ucvtf:
             {
-                if (i.FpSize == 2) Unknown(i, i.Op + " (half)");
+                if (i.FpSize == 2) { Unknown(i, i.Op + " (half)"); return; }
+                // The existing unsigned HIR view goes through RUn/R8 before R4. Until that view can
+                // guarantee direct uint64-to-F32 rounding, do not claim the new fixed-point form.
+                if (i.Op == A64Op.Ucvtf && i.Is64 && i.FpSize == 4 && i.Imm != 0)
+                {
+                    Unknown(i, "UCVTF fixed uint64 to F32 (direct rounding not proved)");
+                    return;
+                }
                 Node a = R(i.Rn, i.Is64);
                 VT ft = FpType(i.FpSize);
                 Node converted = _b.Raw(i.Op == A64Op.Scvtf ? Op.SIntToF : Op.UIntToF, ft, a);
@@ -1397,7 +1442,7 @@ public sealed partial class A64Lifter : IMachineLifter
             }
             case A64Op.FCvtToInt:
             {
-                if (i.FpSize == 2) Unknown(i, "FCvtToInt (half)");
+                if (i.FpSize == 2) { Unknown(i, "FCvtToInt (half)"); return; }
                 Node a = Fp(i.Rn, i.FpSize);
                 if (i.Amount != 0)
                 {
@@ -1410,7 +1455,7 @@ public sealed partial class A64Lifter : IMachineLifter
                     if (RoundingName((A64Rounding)i.Imm) is not { } rounding) Unknown(i, "FCvtToInt (" + (A64Rounding)i.Imm + ")");
                     else a = Intrinsic("math." + rounding, a.Type, a);
                 }
-                SetR(i.Rd, i.Is64, _b.Raw(i.Signed ? Op.FToSInt : Op.FToUInt, t, a));
+                SetR(i.Rd, i.Is64, SaturatingFloatToInt(a, t, i.Signed));
                 return;
             }
             case A64Op.FRint:
@@ -1540,36 +1585,6 @@ public sealed partial class A64Lifter : IMachineLifter
     }
 
     /// <summary>
-    /// "value == +infinity ? MIN : (int)value": how IL2CPP compiles a conversion from floating point to a signed
-    /// integer for ARM (il2cpp_codegen_cast_double_to_int), so that +infinity gives what it gives on x86. The
-    /// program's own operation is the plain conversion.
-    /// </summary>
-    private Node? InfinityConversion(Node cond, Node whenTrue, Node whenFalse)
-    {
-        // (The same with the condition turned round: "value != +infinity ? (int)value : MIN".)
-        if (cond.Op == Op.Xor && cond.In[1].IsConstValue(1) && cond.In[0].Op == Op.FCmpEq) (cond, whenTrue, whenFalse) = (cond.In[0], whenFalse, whenTrue);
-        if (cond.Op != Op.FCmpEq || whenFalse.Op != Op.FToSInt || !whenTrue.IsConst) return null;
-        Node value = whenFalse.In[0];
-        Node? other = SameValue(cond.In[0], value) ? cond.In[1] : SameValue(cond.In[1], value) ? cond.In[0] : null;
-        if (other is not { IsConst: true }) return null;
-        bool infinity = other.Type == VT.F32 ? (uint)other.Imm == 0x7F800000u : other.Type == VT.F64 && (ulong)other.Imm == 0x7FF0000000000000UL;
-        ulong min = whenFalse.Type == VT.I64 ? 0x8000000000000000UL : 0x80000000UL;
-        return infinity && whenTrue.UImm == min ? whenFalse : null;
-    }
-
-    /// <summary>Two nodes computing the same thing from the same inputs (register reads made twice: the bits of a float, a pair of lanes).</summary>
-    private static bool SameValue(Node a, Node b, int depth = 0)
-    {
-        if (ReferenceEquals(a, b)) return true;
-        if (depth > 4 || a.Op != b.Op || a.Type != b.Type || a.Imm != b.Imm || a.In.Length != b.In.Length) return false;
-        if (a.Op == Op.Const) return a.Imm == b.Imm;
-        if (a.Op is not (Op.BitsToF or Op.FToBits or Op.Concat or Op.Trunc or Op.ZExt or Op.SExt)) return false;
-        for (int k = 0; k < a.In.Length; k++)
-            if (!SameValue(a.In[k], b.In[k], depth + 1)) return false;
-        return true;
-    }
-
-    /// <summary>
     /// "lo | hi &lt;&lt; 32" with lo a 32-bit value: two 32-bit values side by side, which is what the x64 lifter's
     /// Concat stands for (a struct of two ints built in a register).
     /// </summary>
@@ -1670,4 +1685,10 @@ public sealed partial class A64Lifter : IMachineLifter
             }
         }
     }
+
+
+
+
+
+
 }

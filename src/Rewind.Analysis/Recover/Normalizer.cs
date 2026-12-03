@@ -25,6 +25,12 @@ public sealed class NormalizeResult
     /// <summary>(operation, left, right) triples whose overflow is checked.</summary>
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
+    // Direct private-copy calls cannot rely on a future callvirt to recreate an erased null check.
+    internal bool ExplicitNullGuardsKept, NullCheckRemoved;
+    internal Dictionary<Node, TypeSig> CopyInitializations { get; } = [];
+    internal HashSet<MethodInst> ReferenceReinterpretations { get; } = [];
+    internal Dictionary<Node, ulong> DeferredMetadataFlagStores { get; } = [];
+    internal Dictionary<Node, (ulong Site, ulong Target)> CopyInitializationCalls { get; } = [];
 }
 
 /// <summary>
@@ -39,22 +45,51 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private IrBuilder _b = null!;
     private readonly Dictionary<Node, Node> _replace = [];
 
-    public NormalizeResult Run(Function fn) => RunWithContext(fn, null);
+    public NormalizeResult Run(Function fn) => Run(fn, null);
 
-    internal NormalizeResult RunWithContext(Function fn, MethodContext? context)
+    internal NormalizeResult RunWithContext(Function fn, MethodContext? context) => Run(fn, null, context);
+
+    internal NormalizeResult Run(Function fn, Func<Node, int, int>? escapeExtent, MethodContext? method = null)
     {
-        _methodContext = context;
         _fn = fn;
+        _methodContext = method;
         _b = new IrBuilder(fn);
-        _result = new NormalizeResult();
+        _result = new NormalizeResult { ExplicitNullGuardsKept = KeepCopyNullGuards() };
         _replace.Clear();
 
+        _pendingKnownClassInitProof.Clear();
         _slotValues.Clear();
         _lazyTargets.Clear();
+        RememberReferenceReinterpretations();
         RememberInterfaceDispatchTypes();
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
+        RemoveStackProtectionChecks(escapeExtent);
+        _initializationCfg = null;
+        RememberDeferredMetadataFlags();
+        NormalizeSharedMetadataFlags();
+        NormalizeInitializationGuards();
+        NormalizeMergedClassMetadataGuards();
+        NormalizeRgctxInitializationGuards();
+        NormalizeMetadataInitializerInputs();
+        NormalizeMetadataInitializerResults();
         CanonicalizeSlotLoads();
+        ApplyReplacements();
+        bool specializedAddresses = SpecializeLiteralAddressPhis();
+        specializedAddresses |= SpecializeTableAddressLoads();
+        // GOT/metadata addressing may only now be literal. Retry before structural folding erases
+        // the branch that supplies a lookup table's exact unsigned bound.
+        if (ExpandLookupTables(completeBounds: true) || specializedAddresses)
+        {
+            ApplyReplacements();
+            CanonicalizeSlotLoads();
+        }
+        PreserveCopyInitializationBoundaries();
+        FoldKnownRgctxInitialization();
+        ApplyReplacements();
+        // KnownClassForInit needs canonical method/type descriptors, including
+        // MethodInfo::klass. Its original native slow-call proof stays required.
+        FoldKnownClassInitFlags();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();
@@ -63,7 +98,16 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         bool changed = true;
         for (int round = 0; changed && round < 16; round++)
         {
-            changed = CaughtExceptionFacts.Run(_fn);
+            // Structural cleanup can turn a merged class pointer into an already
+            // proven metadata class. Revisit the same constructor-flag proof;
+            // never treat an unresolved class or an arbitrary field as initialized.
+            changed = AssumeClassesInitialized();
+            ApplyReplacements();
+            changed |= CaughtExceptionFacts.Run(_fn);
+            changed |= FoldKnownRgctxInitialization();
+            ApplyReplacements();
+            FoldKnownClassInitFlags();
+            changed |= NormalizeNullTypeGuards();
             changed |= RemoveGuards();
             changed |= RemoveInlineBarriers();
             changed |= Structure();
@@ -281,11 +325,14 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     private bool Structure()
     {
         // Merges of one value (left behind when a lookup collapsed into the value it looked up) are that value.
-        foreach (Block b in _fn.Blocks.ToList()) SimplifyPhis(b);
-        bool changed = CollapsePhiCycles();
+        var phiProof = PhiProof();
+        foreach (Block b in _fn.Blocks.ToList()) SimplifyPhis(b, phiProof);
+        bool changed = CollapsePhiCycles(phiProof);
+        changed |= FoldImmutableImageLoads();
         changed |= RefoldTruncations();
         changed |= RejoinSplitMerges();
         changed |= UseKnownZeros();
+        changed |= FoldGuardedFrameChoices();
         changed |= FoldKnownBranches();
         changed |= RemoveUnreachable();
         DeadCode.Run(_fn);
@@ -310,7 +357,15 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         bool changed = true;
         for (int round = 0; changed && round < 16; round++)
         {
-            changed = CaughtExceptionFacts.Run(_fn);
+            changed = AssumeClassesInitialized();
+            ApplyReplacements();
+            changed |= CaughtExceptionFacts.Run(_fn);
+            changed |= FoldKnownRgctxInitialization();
+            ApplyReplacements();
+            // ABI trimming and dead-phi removal happen after Run. Revisit
+            // retained original class-init guards at that same cleanup stage.
+            FoldKnownClassInitFlags();
+            ApplyReplacements();
             changed |= Structure();
         }
     }
@@ -408,6 +463,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     {
         if (Environment.GetEnvironmentVariable("REWIND_NO_LATE_METADATA_GOT") == null)
             FoldMetadataGotLoads();
+        FoldKnownClassInitFlags();
         // A read through a choice of slots (a select or phi of their addresses) reads the chosen slot's value.
         var chosen = new List<Node>();
         foreach (Block b in _fn.Blocks)
@@ -418,7 +474,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Node address = Resolve(n.In[0]);
                 ulong va;
                 if (address.IsConst) va = address.UImm;
-                else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va) &&
+                else if (!Rewind.Analysis.Recover.MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out va) &&
                     !(OrdinaryMetadataSlotRead(n) && ProvenMetadataSlotAddress(address, out va)))
                 {
                     if (!n.Dead && IsSlotChoice(address, 0, [])) chosen.Add(n);
@@ -489,6 +545,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (program.Helpers.KindAt(info.Target) is not (HelperKind.WriteBarrier or HelperKind.WriteBarrierForClass
                 or HelperKind.WriteBarrierForType or HelperKind.NullCheck or HelperKind.MetadataInit or HelperKind.ClassInit
                 or HelperKind.ArrayElementTypeCheck or HelperKind.MemoryBarrier)) continue;
+            if (program.Helpers.KindAt(info.Target) == HelperKind.NullCheck) _result.NullCheckRemoved = true;
             tail.Op = Op.Return;
             tail.Aux = null;
             tail.In = [];
@@ -517,10 +574,12 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     case HelperKind.WriteBarrier:
                     case HelperKind.WriteBarrierForClass:
                     case HelperKind.WriteBarrierForType:
-                    case HelperKind.NullCheck:
                     case HelperKind.ArrayElementTypeCheck:
                     case HelperKind.CheckStack:
                     case HelperKind.MemoryBarrier:
+                        break;
+                    case HelperKind.NullCheck:
+                        _result.NullCheckRemoved = true;
                         break;
                     case HelperKind.ClassInitSlow:
                     case HelperKind.RgctxInitSlow:
@@ -642,10 +701,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// ("if (!klass->cctor_finished) run it"). Managed code has no such check - the runtime sees to it - and the
     /// call that would run the constructor is already gone, so the check reads as "it has run".
     /// </summary>
-    private void AssumeClassesInitialized()
+    private bool AssumeClassesInitialized()
     {
         int flag = program.Klass.CctorFinished;
-        if (flag <= 0) return;
+        if (flag <= 0) return false;
+        bool changed = false;
         foreach (Block b in _fn.Blocks)
         {
             foreach (Node n in b.Nodes)
@@ -655,27 +715,62 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     continue;
                 // The class: named directly, or read out of a method's record (a generic method's own class) - or
                 // a merge of such, the slot read again after the call that would have run the constructor.
-                if (!NamedClass(Resolve(address.In[0]), 0)) continue;
+                if (!NamedClass(Resolve(address.In[0]), 0))
+                {
+                    TraceInitialization("cctor-finished/unnamed-class", n, b);
+                    continue;
+                }
+                TraceInitialization("cctor-finished/proved", n, b);
                 _replace[n] = _b.Const(VT.I32, 1);
                 n.Dead = true;
+                changed = true;
             }
             b.Nodes.RemoveAll(n => n.Dead);
         }
+        return changed;
     }
 
     private bool NamedClass(Node klass, int depth)
     {
-        if (klass.Op == Op.SlotValue) return true;
-        if (klass.Op == Op.Load && klass.In[0] is { Op: Op.Add } from && from.In[1].IsConst && Resolve(from.In[0]).Op == Op.SlotValue) return true;
-        // (A slot load the canonicalization has turned into the slot's value, not yet replaced in the merge.)
-        if (klass.Op == Op.Load && klass.In[0].IsConst && IsMetadataSlot(klass.In[0].UImm)) return true;
-        if (NoMergedClasses || klass.Op != Op.Phi || depth >= 4 || klass.In.Length == 0) return false;
-        foreach (Node input in klass.In)
+        // A loop may carry the same named class through more than four reload/merge sites. Check the
+        // closed phi graph, rather than its recursion depth. Every leaf must be named, and every phi
+        // must reach a real named leaf: a separate seedless cycle is not justified by another input.
+        var seen = new HashSet<Node>();
+        var named = new HashSet<Node>();
+        var users = new Dictionary<Node, List<Node>>();
+        var work = new Stack<Node>();
+        work.Push(Resolve(klass));
+        while (work.Count != 0)
         {
-            Node value = Resolve(input);
-            if (ReferenceEquals(value, klass)) continue;
-            if (!NamedClass(value, depth + 1)) return false;
+            Node value = Resolve(work.Pop());
+            if (!seen.Add(value)) continue;
+            if (seen.Count + depth > 256) return InitializationReject("named-class/graph-budget", value);
+            bool leaf = value.Op == Op.SlotValue ||
+                value.Op == Op.Load && value.In.Length == 1 && (
+                    value.In[0] is { Op: Op.Add, In.Length: 2 } from && from.In[1].IsConst && Resolve(from.In[0]).Op == Op.SlotValue ||
+                    value.In[0].IsConst && IsMetadataSlot(value.In[0].UImm));
+            if (leaf) { named.Add(value); continue; }
+            if (NoMergedClasses || value.Op != Op.Phi || value.Type != VT.I64 || value.Block is not { } block ||
+                value.In.Length == 0 || value.In.Length != block.Preds.Count)
+                return InitializationReject("named-class/unproved-leaf-or-phi", value);
+            foreach (Node input in value.In)
+            {
+                Node source = Resolve(input);
+                if (source.Type != value.Type) return InitializationReject("named-class/phi-type-mismatch", value);
+                if (!users.TryGetValue(source, out List<Node>? list)) users[source] = list = [];
+                list.Add(value);
+                work.Push(source);
+            }
         }
+        var grounded = new Queue<Node>(named);
+        while (grounded.Count != 0)
+        {
+            Node source = grounded.Dequeue();
+            if (!users.TryGetValue(source, out List<Node>? dependents)) continue;
+            foreach (Node user in dependents)
+                if (named.Add(user)) grounded.Enqueue(user);
+        }
+        if (seen.Any(value => !named.Contains(value))) return InitializationReject("named-class/seedless-phi-component", klass);
         return true;
     }
 
@@ -1101,8 +1196,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// An interface call in tail position is compiled as the search with a jump at each end: one where the
     /// search found the interface (through the entry it found), one where it did not (through the runtime's
     /// lookup, already the InterfaceEntry idiom here). Both are the same call. When both pass the same receiver
-    /// and arguments - compared for as many positions as the interface method has parameters - the search and
-    /// its arm go; the lookup arm is the call.
+    /// and arguments in the method's actual physical ABI, and both code/MethodInfo pairs prove the same
+    /// lookup, the search and its arm go; the lookup arm is the call.
     /// </summary>
     private bool MergeInterfaceTailCalls()
     {
@@ -1112,40 +1207,37 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             if (!_fn.Blocks.Contains(slow) || slow.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } slowInfo } slowCall) continue;
             if (Resolve(slowCall.In[0]) is not { Op: Op.Load } entryLoad || Resolve(entryLoad.In[0]) is not { Op: Op.Idiom } idiom ||
                 (IdiomKind)idiom.Imm != IdiomKind.InterfaceEntry || !ReferenceEquals(idiom.Block, slow)) continue;
-            // How many argument positions the method uses: the receiver, then its parameters.
-            if (Resolve(idiom.In[1]) is not { Op: Op.SlotValue } klass || !idiom.In[2].IsConst) continue;
-            ulong slotAddress = (ulong)klass.Imm;
-            TypeDef? type = program.Defaults.Slots.TryGetValue(slotAddress, out TypeDef? known) ? known
-                : program.Model.ResolveUsageSlot(slotAddress) is { Kind: UsageKind.TypeInfo, Type: { } sig } ? sig.Definition : null;
-            MethodDef? method = type?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == (int)idiom.In[2].UImm);
-            if (method == null) continue;
-            int positions = 1 + method.Parameters.Length;
-
+            TypeSig? interfaceType = idiom.Aux as TypeSig ?? KnownDispatchInterface(idiom.In[1]);
+            if (!TryInterfaceInputContract(idiom.In[0], interfaceType, idiom.In[2], out InterfaceInputContract contract))
+                continue;
+            HashSet<ArgSlot> slots = ProgramAnalysis.SlotsFrom(contract.Abi, _fn.Regs).Slots!.ToHashSet();
             var cfg = new Cfg(_fn);
+            var entries = new Dictionary<Node, bool>();
+            if (!InterfaceCallInputsMatch(slowCall, contract, cfg, entries)) continue;
+            ArgSlot hidden = InterfaceMethodSlot(contract.Abi);
+
             foreach (Block fast in _fn.Blocks)
             {
                 if (ReferenceEquals(fast, slow) || fast.Phis.Count != 0 ||
-                    fast.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } fastInfo } fastCall) continue;
-                if (fastCall.In.Length != slowCall.In.Length || fastInfo.Slots.Count != slowInfo.Slots.Count) continue;
-                // The same call: receiver, arguments, floating point registers and stack arguments.
+                    fast.Terminator is not { Op: Op.TailCall, Aux: CallInfo { Indirect: true } fastInfo } fastCall ||
+                    !InterfaceCallInputsMatch(fastCall, contract, cfg, entries)) continue;
+                // Both native code/MethodInfo pairs were proved to be this exact lookup. Compare
+                // every other occupied physical slot, including HFA lanes, integer pairs, spills,
+                // and x8 return storage. Captured registers outside that ABI are not arguments.
                 bool same = true;
-                for (int i = 0; i < slowCall.In.Length && same; i++)
+                foreach (ArgSlot slot in slots)
                 {
-                    ArgSlot a = slowInfo.Slots[i], b = fastInfo.Slots[i];
-                    if (a != b) { same = false; break; }
-                    // Position 0 is the receiver; each parameter after it travels in the integer or the floating
-                    // point register of its position, by its type. The other register of a position holds leftovers.
-                    bool IsFloating(int position) => position >= 1 && position <= method.Parameters.Length &&
-                        method.Parameters[position - 1].Type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8 };
-                    // (Where integer and floating-point registers are counted apart, every slot is compared.)
-                    bool compared = !_fn.Regs.SharedPositions ? a.Kind != ArgSlotKind.Target : a.Kind switch
-                    {
-                        ArgSlotKind.IntReg => a.Index < positions && !IsFloating(a.Index),
-                        ArgSlotKind.FloatReg => a.Index / 4 < positions && IsFloating(a.Index / 4),
-                        ArgSlotKind.Stack => a.Index + 4 < positions,
-                        _ => false,
-                    };
-                    if (compared && !SameValue(Resolve(slowCall.In[i]), Resolve(fastCall.In[i]))) same = false;
+                    if (slot == hidden) continue;
+                    int left = slowInfo.Slots.IndexOf(slot), right = fastInfo.Slots.IndexOf(slot);
+                    if (!SameValue(Resolve(slowCall.In[left]), Resolve(fastCall.In[right]))) { same = false; break; }
+                }
+                if (!same) continue;
+                foreach (ArgSlot evidence in slowInfo.Slots.Concat(fastInfo.Slots)
+                    .Where(slot => slot.Kind == ArgSlotKind.CheckedReceiver).Distinct())
+                {
+                    int left = slowInfo.Slots.IndexOf(evidence), right = fastInfo.Slots.IndexOf(evidence);
+                    if (left < 0 || right < 0 ||
+                        !SameValue(Resolve(slowCall.In[left]), Resolve(fastCall.In[right]))) { same = false; break; }
                 }
                 if (!same) continue;
                 // Besides the jump, the arm only computes.
@@ -1177,8 +1269,13 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     defined.UnionWith(b.Phis);
                     defined.UnionWith(b.Nodes);
                 }
-                if (slow.Nodes.Any(n => !n.Dead && n.In.Any(input => defined.Contains(Resolve(input))))) continue;
+                if (slow.Nodes.Any(n => !n.Dead && n.In.Where((input, index) =>
+                    !ReferenceEquals(n, idiom) || index != 1).Any(input => defined.Contains(Resolve(input))))) continue;
 
+                // The original TypeInfo identity is retained in Aux; its search scratch register
+                // is no longer an input of the complete managed interface lookup.
+                idiom.Aux = contract.Interface;
+                idiom.In[1] = _fn.NewNode(Op.Const, VT.I64, null);
                 foreach (Block b in region.Append(fast))
                 {
                     foreach (Node n in b.Nodes) n.Dead = true;
@@ -1289,20 +1386,37 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         for (int guard = 0; guard < 64; guard++)
         {
             bool rewritten = false;
-            foreach (Block slow in _fn.Blocks)
+            var lookups = _fn.Blocks.SelectMany(block => block.Nodes.Where(node => !node.Dead &&
+                (HelperOf(node) == HelperKind.InterfaceInvokeDataSlow ||
+                 node is { Op: Op.Idiom, Imm: (long)IdiomKind.InterfaceEntry, In.Length: 3, Aux: TypeSig }))
+                .Select(node => (Block: block, Node: node))).ToArray();
+            foreach (var (slow, call) in lookups)
             {
-                Node? call = null;
-                foreach (Node n in slow.Nodes)
-                    if (!n.Dead && HelperOf(n) == HelperKind.InterfaceInvokeDataSlow) { call = n; break; }
-                if (call == null) continue;
-                Node? obj = IntArg(call, 0), iface = IntArg(call, 1), slot = IntArg(call, 2);
-                Node? result = ResultOf(call);
+                bool alreadyLookup = call.Op == Op.Idiom;
+                Node? obj = alreadyLookup ? call.In[0] : IntArg(call, 0);
+                Node? iface = alreadyLookup ? call.In[1] : IntArg(call, 1);
+                Node? slot = alreadyLookup ? call.In[2] : IntArg(call, 2);
+                Node? result = alreadyLookup ? call : ResultOf(call);
                 if (obj == null || iface == null || slot == null || !slot.IsConst || result == null) continue;
 
-                Node idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
-                idiom.Imm = (long)IdiomKind.InterfaceEntry;
-                idiom.Aux = DispatchInterface(call, iface);
-                idiom.Addr = call.Addr;
+                Node idiom = call;
+                if (!alreadyLookup)
+                {
+                    idiom = _fn.NewNode(Op.Idiom, VT.I64, null, Resolve(obj), Resolve(iface), slot);
+                    idiom.Imm = (long)IdiomKind.InterfaceEntry;
+                    idiom.Aux = DispatchInterface(call, iface);
+                    idiom.Addr = call.Addr;
+                }
+
+                if (PrepareInterfaceSearch(slow, call, result, idiom))
+                {
+                    // New per-edge joins can expose the same complete entry to both the code and
+                    // MethodInfo reads. Drop only captures excluded by that entry's exact ABI.
+                    MergeInterfaceEntryReceivers();
+                    TrimInterfaceCallInputs();
+                    rewritten = changed = true;
+                    break;
+                }
 
                 if (TryCollapseRegion(slow, call, result, idiom))
                 {
@@ -1310,7 +1424,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     break;
                 }
 
-                // No inline search around it: the helper call alone is the lookup.
+                // A previous iteration can have made the helper an entry before a shared bridge
+                // was split. Keep retrying that entry; never convert or duplicate it a second time.
+                if (alreadyLookup) continue;
                 idiom.Block = slow;
                 slow.Nodes.Insert(slow.Nodes.IndexOf(call), idiom);
                 call.Dead = true;
@@ -1327,6 +1443,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             }
             if (!rewritten) break;
         }
+        changed |= MergeInterfaceEntryReceivers();
+        changed |= TrimInterfaceCallInputs();
         if (changed)
             for (int i = 0; i < _fn.Blocks.Count; i++) _fn.Blocks[i].Id = i;
         return changed;
@@ -1392,19 +1510,13 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         var fromRegion = new List<int>();
         for (int i = 0; i < join.Preds.Count; i++)
             (region.Contains(join.Preds[i]) || ReferenceEquals(join.Preds[i], start) ? fromRegion : keep).Add(i);
+        // A lookup cannot lend one branch's ordinary data to another branch. Preserve every
+        // live non-entry value only when the complete set of incoming edges agrees and that
+        // value is available before the search. Partitioned joins make the same rule local.
+        if (keep.Count != 0 || !InterfaceRegionValues(start, join, entry, idiom, defined,
+                fromRegion, out Dictionary<Node, Node> values)) return false;
         foreach (Node phi in join.Phis)
-        {
-            Node? outside = null;
-            foreach (int i in fromRegion)
-            {
-                Node input = Resolve(phi.In[i]);
-                if (!defined.Contains(input) && input.Op != Op.Undef) outside ??= input;
-            }
-            var inputs = new List<Node>();
-            foreach (int i in keep) inputs.Add(phi.In[i]);
-            inputs.Add(ReferenceEquals(phi, entry) ? idiom : outside ?? _fn.NewNode(Op.Undef, phi.Type, null));
-            phi.In = inputs.ToArray();
-        }
+            phi.In = [values[phi]];
         var preds = new List<Block>();
         foreach (int i in keep) preds.Add(join.Preds[i]);
         preds.Add(start);
@@ -1558,10 +1670,13 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Block target = p.Succs[side], other = p.Succs[1 - side];
                 if (ReferenceEquals(target, other) || Function.IsTryEntry(term.In[0])) continue;
                 ThrowKind kind = ClassifyThrowBlock(target, out Node? a, out Node? b);
-                if (kind == ThrowKind.None) continue;
-                // Exception identity alone does not prove that a recovered indexed operation will repeat
-                // this check. Keep its real branch for multidimensional accesses and pointer induction
-                // too; removing it early can also erase the proof needed to recover a typed array cursor.
+                // Stack protection needs its TLS/frame provenance and comparison polarity, proved by the
+                // dedicated pass. An arbitrary branch to __stack_chk_fail is not an implicit IL check.
+                // An array covariance failure can precede a separate bounds failure. This pass has no
+                // exact array/value/index or exception-order proof that a later store recreates that check.
+                // Keep its explicit condition and throw, including after a native protector is removed.
+                if (kind is ThrowKind.None or ThrowKind.StackCheck or ThrowKind.ArrayTypeMismatch ||
+                    kind == ThrowKind.NullReference && (_result.ExplicitNullGuardsKept || HasInstancePredicate(term.In[0]))) continue;
                 if (kind == ThrowKind.IndexOutOfRange) continue;
                 // A block that also throws on the other side is not a guard around normal flow.
                 if (ClassifyThrowBlock(other, out _, out _) != ThrowKind.None) continue;
@@ -1582,6 +1697,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     // original "as T" failure path. Retain its branch and type fact for later uses.
                     if (NullGuardValue(term.In[0], side) == null) continue;
                     if (KeepUnprovedInstanceReceiverGuard(p, other, term.In[0], side)) continue;
+                    _result.NullCheckRemoved = true;
+                    ReceiverRecovery.Capture(p, side, IgnoredReceiverPosition);
                     RestoreGuardedReceiver(p, other, term.In[0], side);
                     if (KeepOrphanStaticNullGuard(p, term.In[0], side)) continue;
                 }
@@ -1756,8 +1873,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         SimplifyPhis(block);
     }
 
-    private void SimplifyPhis(Block block)
+    private void SimplifyPhis(Block block, Lazy<PhiUseProof>? proof = null)
     {
+        proof ??= PhiProof();
         bool any = false;
         foreach (Node phi in block.Phis)
         {
@@ -1770,9 +1888,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 if (same != null) { trivial = false; break; }
                 same = input;
             }
-            if (!trivial || same == null) continue;
-            _replace[phi] = same;
-            phi.Dead = true;
+            if (!trivial || same == null || !CanReplacePhis([phi], same, proof)) continue;
+            ReplacePhi(phi, same, proof);
             any = true;
         }
         if (!any) return;
@@ -1787,9 +1904,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// pointer kept in a register through a loop is. They are all that value. (SimplifyPhis looks at one merge at a
     /// time and does not see through the cycle; a stack address hidden that way escapes the stack analyses.)
     /// </summary>
-    private bool CollapsePhiCycles()
+    private bool CollapsePhiCycles(Lazy<PhiUseProof>? proof = null)
     {
         if (NoPhiCycles) return false;
+        proof ??= PhiProof();
         bool any = false;
         foreach (Block b in _fn.Blocks)
             foreach (Node phi in b.Phis)
@@ -1816,12 +1934,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                             break;
                         }
                     }
-                if (!single || value == null || group.Count < 2) continue;
-                foreach (Node merged in group)
-                {
-                    _replace[merged] = value;
-                    merged.Dead = true;
-                }
+                if (!single || value == null || group.Count < 2 || !CanReplacePhis(group, value, proof)) continue;
+                foreach (Node merged in group) ReplacePhi(merged, value, proof);
                 any = true;
             }
         if (!any) return false;
@@ -1999,6 +2113,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     internal static bool SameValue(Node a, Node b, int depth = 0)
     {
         if (ReferenceEquals(a, b)) return true;
+        if (!ReferenceEquals(a.Aux, b.Aux)) return false; // semantic payloads (for example an IsInstance target) are part of the value
         if (depth > 12 || a.Op != b.Op || a.Type != b.Type || a.In.Length != b.In.Length) return false;
         switch (a.Op)
         {
@@ -2274,4 +2389,21 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         p.Succs.Clear();
         p.Succs.Add(target);
     }
+
+    private bool TryConstantSlotAddress(Node value, int depth, out ulong address)
+    {
+        address = 0;
+        value = Resolve(value);
+        if (depth > 16 || value.Type != VT.I64) return false;
+        if (value.IsConst) { address = value.UImm; return true; }
+        if (value.Op is not (Op.Add or Op.Sub) || value.In.Length != 2 ||
+            !TryConstantSlotAddress(value.In[0], depth + 1, out ulong left) ||
+            !TryConstantSlotAddress(value.In[1], depth + 1, out ulong right)) return false;
+        address = value.Op == Op.Add ? unchecked(left + right) : unchecked(left - right);
+        return true;
+    }
+
+
+
+
 }

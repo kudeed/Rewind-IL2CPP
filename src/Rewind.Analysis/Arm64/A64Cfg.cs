@@ -49,6 +49,7 @@ public sealed partial class A64Cfg
         var instructions = new SortedDictionary<ulong, A64Instruction>();
         var leaders = new HashSet<ulong> { start };
         var flowRoots = new HashSet<ulong> { start };
+        var branchIslands = new HashSet<ulong>();
         var switchLoads = new Dictionary<ulong, ulong>();
         var returningIslands = new Dictionary<ulong, ulong>();
         var ends = new Dictionary<ulong, (BlockEnd End, List<ulong> Successors)>();
@@ -69,13 +70,37 @@ public sealed partial class A64Cfg
 
         bool InFunction(ulong a) => a >= start && a < limit && (a == start || !context.IsFunctionStart(a));
 
+        // Accept only a bounded, straight-line executable island whose final direct
+        // branch demonstrably rejoins this function. Calls, returns, traps and indirect
+        // or conditional transfers keep the existing external-tail-call classification.
+        List<ulong>? ReturningBranchIsland(ulong target)
+        {
+            if ((target & 3) != 0 || context.IsNoReturn(target)) return null;
+            ImageSection? islandSection = image.SectionAt(target);
+            if (islandSection == null || !islandSection.IsExecutable) return null;
+            ulong islandLimit = context.NextFunctionStart(target);
+            if (islandLimit == 0 || islandLimit > islandSection.End) islandLimit = islandSection.End;
+            var addresses = new List<ulong>();
+            for (ulong address = target; addresses.Count < 4 && address + 4 <= islandLimit; address += 4)
+            {
+                if (InFunction(address) || !image.TrySpan(address, 4, out _)) return null;
+                A64Instruction instruction = A64Decoder.Decode(image.U32(address), address);
+                addresses.Add(address);
+                if (instruction.Op == A64Op.B)
+                    return InFunction(instruction.Target) ? addresses : null;
+                if (instruction.Op is not (A64Op.Nop or A64Op.Adr or A64Op.Adrp or
+                    A64Op.Ldr or A64Op.LdrLit or A64Op.Str or A64Op.AddImm or A64Op.SubImm)) return null;
+            }
+            return null;
+        }
+
         while (work.Count > 0)
         {
             ulong ip = work.Pop();
             while (true)
             {
                 if (instructions.ContainsKey(ip)) break;
-                if (ip < start || ip >= limit)
+                if ((ip < start || ip >= limit) && !branchIslands.Contains(ip))
                 {
                     cfg.Problems.Add($"control flow runs outside the function at 0x{ip:X}");
                     break;
@@ -117,7 +142,7 @@ public sealed partial class A64Cfg
                     case A64Op.B:
                     {
                         ulong target = ins.Target;
-                        if (!InFunction(target))
+                        if (!InFunction(target) && !branchIslands.Contains(target))
                         {
                             // Some images move one instruction out of line, then jump back to the exact
                             // continuation. A direct B does not set LR: this is still the caller's control
@@ -135,6 +160,19 @@ public sealed partial class A64Cfg
                                 leaders.Add(load.Address);
                                 leaders.Add(next);
                                 work.Push(next);
+                                goto nextBlock;
+                            }
+                            // Broad islands have no external-PC exception ownership proof.
+                            // Retain the upstream straight-line form only outside exception-sensitive CFGs.
+                            bool exceptionSensitive = extraRoots != null || extraLeaders != null || splitAfter != null ||
+                                image is ElfImage exceptionImage && exceptionImage.ExceptionTableOf(start)?.CallSites.Any() == true;
+                            List<ulong>? island = exceptionSensitive ? null : ReturningBranchIsland(target);
+                            if (island != null)
+                            {
+                                foreach (ulong address in island) branchIslands.Add(address);
+                                ends[ip] = (BlockEnd.Jump, [target]);
+                                leaders.Add(target);
+                                work.Push(target);
                                 goto nextBlock;
                             }
                             ends[ip] = (BlockEnd.TailCall, []);

@@ -25,7 +25,7 @@ internal static class StructFolding
     public static void Run(HMethod method, ProgramAnalysis program, MethodPipeline pipeline)
     {
         if (Disabled) return;
-        bool any = false;
+        bool any = StructSnapshots.Run(method, program.Layouts);
         foreach (HBlock block in method.Blocks)
         {
             // Inner structs first: folding "a.p.x = ..; a.p.y = .." into "a.p = .." is what lets "a" fold next.
@@ -97,6 +97,7 @@ internal static class StructFolding
             case HNewArray na: Walk(na.Length, visit); break;
             case HTypeExpr t: Walk(t.Operand, visit); break;
             case HSelect s: Walk(s.Condition, visit); Walk(s.WhenTrue, visit); Walk(s.WhenFalse, visit); break;
+            case HIndirectCall o: foreach (HExpr a in o.Operands) Walk(a, visit); break;
             case HOpaque o: foreach (HExpr a in o.Operands) Walk(a, visit); break;
             case HMethodPointer p: Walk(p.VirtualOn, visit); break;
         }
@@ -272,6 +273,8 @@ internal static class StructFolding
                 case HCall call: Visit(call.This); foreach (HExpr arg in call.Arguments) Visit(arg); return;
                 case HNewObject n: foreach (HExpr arg in n.Arguments) Visit(arg); return;
                 case HNewArray na: Visit(na.Length); return;
+                case HMethodPointer p: Visit(p.VirtualOn); return;
+                case HIndirectCall o: foreach (HExpr arg in o.Operands) Visit(arg); return;
                 case HOpaque o: foreach (HExpr arg in o.Operands) Visit(arg); return;
             }
         }
@@ -669,7 +672,7 @@ internal static class StructFolding
         bool named = false;
         foreach (HBlock b in method.Blocks)
             foreach (HStmt s in b.Statements)
-                FinallyFolding.Visit(s, e => named |= e is HOpaque || e is HAddressOf { Target: var t } && Mentions(t, variable));
+                FinallyFolding.Visit(s, e => named |= e is HOpaque or HIndirectCall || e is HAddressOf { Target: var t } && Mentions(t, variable));
         return named;
     }
 
@@ -694,7 +697,10 @@ internal static class StructFolding
             HExpr root = place;
             while (root is HField { Object: { } inner } part && !part.Field.IsStatic && IsStruct(inner.Type)) root = inner;
             HVar? inLocal = !NoPartsAcross && root is HLocal { Variable: var variable, Type: not (ByRefSig or PointerSig) } ? variable : null;
-            HVar? own = block.Scope < 0 ? inLocal : null;
+            // Delaying field stores is safe across unrelated work only while no
+            // explicit managed alias can observe this local (native AddressTaken
+            // alone may just be a constructor/return-buffer implementation).
+            HVar? own = block.Scope < 0 && inLocal != null && !AddressNamed(method, inLocal) ? inLocal : null;
 
             // The run: stores into fields of this one place, with nothing between them but values on their way.
             var stores = new List<Store>();
@@ -709,7 +715,10 @@ internal static class StructFolding
                     stores.Add(new Store { Index = j, Statement = a, Field = g.Field, Value = a.Value });
                     continue;
                 }
-                if (s[j] is HAssign { Target: HLocal t } load && usage.IsTemp(t.Variable) && HirBuilder.IsPure(load.Value)) continue;
+                // Pure temporary loads still observe memory. A read of a field already
+                // stored here must see that store before a later whole-copy fold.
+                if (s[j] is HAssign { Target: HLocal t } load && usage.IsTemp(t.Variable) && HirBuilder.IsPure(load.Value) &&
+                    IsBystander(s[j], place, pipeline)) continue;
                 // Something else being filled at the same time (the compiler clears a struct in whatever
                 // order suits it): it can stay where it is as long as it has nothing to do with this place.
                 if (IsBystander(s[j], place, pipeline)) continue;

@@ -17,7 +17,7 @@ namespace Rewind.Output;
 /// Whatever the recovery could not express stays visible: it becomes a call to a marker method whose string
 /// argument describes the missing piece, instead of being dropped or guessed.
 /// </summary>
-public sealed class BodyEmitter
+public sealed partial class BodyEmitter
 {
     private readonly AssemblyEmitter _emitter;
     private readonly Il2CppModel _model;
@@ -33,7 +33,9 @@ public sealed class BodyEmitter
     private sealed class Markers
     {
         public MethodDefinition Opaque = null!, Effect = null!, Note = null!, Reference = null!;
-    }
+
+
+}
 
     public BodyEmitter(AssemblyEmitter emitter, Il2CppModel model)
     {
@@ -553,6 +555,13 @@ public sealed class BodyEmitter
                     return;
                 }
                 case HElement el:
+                    if (el.Array.Type is ArraySig rectangular)
+                    {
+                        RectangularIndices(el, rectangular);
+                        ValueAs(value, el.Type);
+                        _il.Emit(OpCodes.Call, RectangularMember(rectangular, "Set"));
+                        return;
+                    }
                     Value(el.Array);
                     Index(el.Index);
                     ValueAs(value, el.Type);
@@ -571,6 +580,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Stobj, Ref(d.Type));
                     return;
                 case HArg a when a.Index < 0 && a.Type is { IsValueType: true }:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body writes this");
                     // "this = value" in a struct method.
                     _il.Emit(OpCodes.Ldarg_0);
                     ValueAs(value, a.Type);
@@ -586,6 +596,7 @@ public sealed class BodyEmitter
         private static bool IsVoid(HExpr e) => e switch
         {
             HCall c => c.Type == null ? c.Method.ReturnType.IsVoid : c.Type.IsVoid,
+            HIndirectCall c => c.Type?.IsVoid == true,
             _ => false,
         };
 
@@ -652,10 +663,24 @@ public sealed class BodyEmitter
             }
             return false;
         }
+        // ldloc pushes the declared local type even when a merge read has no annotation.
+        private static TypeSig? EmittedType(HExpr e)
+        {
+            if (e is HLocal local) return local.Variable.Type;
+            if (e is not HBinary binary) return e.Type;
+            TypeSig? left = EmittedType(binary.Left), right = EmittedType(binary.Right);
+            if (IsFloat(left) || IsFloat(right)) return e.Type ?? left ?? right;
+            if (left is not PrimitiveSig || right is not PrimitiveSig) return e.Type;
+            bool shift = binary.Op is HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn;
+            TypeSig actual = Bits(left) == 64 || shift ? left : right;
+            // Binary emits at the operands' stack width; an expression annotation does not narrow it.
+            return Bits(e.Type) == Bits(actual) ? e.Type : actual;
+        }
 
         /// <summary>Pushes a value and adapts integer width to what the destination holds.</summary>
         private void ValueAs(HExpr e, TypeSig? target)
         {
+            TypeSig? source = EmittedType(e);
             // "null" given to a T is T's nothing: null only where T is a class.
             if (Own(target) is { } openTarget && e is HConst { Value: null })
             {
@@ -677,14 +702,14 @@ public sealed class BodyEmitter
                 return;
             }
             // The address of a local handed over as an unmanaged pointer: "&local" (ldloca, conv.u).
-            if (target is PointerSig && (e is HAddressOf || e.Type is ByRefSig))
+            if (target is PointerSig && (e is HAddressOf || source is ByRefSig))
             {
                 _il.Emit(OpCodes.Conv_U);
                 return;
             }
             // A T handed on as something else - an object, the class or interface it is declared to be - is
             // boxed, which leaves a reference what it is; something else handed on as a T is taken out likewise.
-            if (Own(e.Type) is { } from)
+            if (Own(source) is { } from)
             {
                 if (target != null && !ReferenceEquals(target, from) && target is not (GenericParamSig or ByRefSig or PointerSig) && !target.IsValueType)
                     _il.Emit(OpCodes.Box, Ref(from));
@@ -692,7 +717,25 @@ public sealed class BodyEmitter
             }
             if (Own(target) is { } to)
             {
-                if (e.Type != null && e.Type is not (ByRefSig or PointerSig) && !e.Type.IsValueType) _il.Emit(OpCodes.Unbox_Any, Ref(to));
+                if (source != null && source is not (ByRefSig or PointerSig) && !source.IsValueType) _il.Emit(OpCodes.Unbox_Any, Ref(to));
+                return;
+            }
+            if (target == null || IsFloat(target) || IsFloat(source)) return;
+            // Native integers/pointers and Int64 occupy the same number of
+            // bits on the original 64-bit target, but different IL stack
+            // categories. A captured pointer may be parked in an I8 local
+            // and later restored; preserve its bits at both typed boundaries.
+            // Managed byrefs and object/value-type conversions are excluded.
+            if (source is PointerSig or PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U } &&
+                target is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 })
+            {
+                _il.Emit(IsUnsigned(source) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+                return;
+            }
+            if (source is PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } &&
+                target is PointerSig or PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U })
+            {
+                _il.Emit(target is PointerSig || IsUnsigned(target) ? OpCodes.Conv_U : OpCodes.Conv_I);
                 return;
             }
             if (target == null || IsFloat(target) || IsFloat(e.Type)) return;
@@ -806,6 +849,73 @@ public sealed class BodyEmitter
             if (Own(e.Type) is { } open) _il.Emit(OpCodes.Box, Ref(open));
         }
 
+        private MethodReference RectangularMember(ArraySig array, string name)
+        {
+            if (array.Rank is < 1 or > 32) throw new CannotEmit("invalid rectangular array rank " + array.Rank);
+            TypeSig result = name switch
+            {
+                "Get" => array.ElementType,
+                "Address" => _model.Sigs.ByRef(array.ElementType),
+                ".ctor" or "Set" => _model.Sigs.Primitive(Il2CppTypeEnum.Void),
+                _ => throw new CannotEmit("unknown rectangular array member " + name),
+            };
+            var member = new MethodReference(name, Ref(result), Ref(array)) { HasThis = true };
+            for (int dimension = 0; dimension < array.Rank; dimension++) member.Parameters.Add(new ParameterDefinition(Ref(_model.Sigs.Primitive(Il2CppTypeEnum.I4))));
+            if (name == "Set") member.Parameters.Add(new ParameterDefinition(Ref(array.ElementType)));
+            return member;
+        }
+
+        // HElement.Index denotes the native row-major linear offset. Convert
+        // physical coordinates to the CLR array's actual lower bounds. Evaluate
+        // the original array and index once, in their original order.
+        private void RectangularIndices(HElement element, ArraySig array)
+        {
+            var arrayLocal = new VariableDefinition(Ref(array));
+            var linearLocal = new VariableDefinition(Ref(_model.Sigs.Primitive(Il2CppTypeEnum.I8)));
+            _body.Variables.Add(arrayLocal); _body.Variables.Add(linearLocal);
+            Value(element.Array); _il.Emit(OpCodes.Stloc, arrayLocal);
+            Value(element.Index); _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Stloc, linearLocal);
+            // Reject invalid physical offsets before dividing by dimension
+            // lengths, including every access to an empty array. Null still
+            // raises at ldlen; an empty dimension must not introduce a new
+            // DivideByZeroException in place of the original bounds failure.
+            MethodDef boundsConstructor = _model.FindType("System.IndexOutOfRangeException")?.Methods.SingleOrDefault(m =>
+                !m.IsStatic && m.Name == ".ctor" && m.Parameters.Length == 0) ??
+                throw new CannotEmit("missing System.IndexOutOfRangeException.ctor()");
+            Instruction inRange = _il.Create(OpCodes.Nop);
+            _il.Emit(OpCodes.Ldloc, linearLocal);
+            _il.Emit(OpCodes.Ldloc, arrayLocal); _il.Emit(OpCodes.Ldlen); _il.Emit(OpCodes.Conv_U8);
+            _il.Emit(OpCodes.Blt_Un, inRange);
+            _il.Emit(OpCodes.Newobj, _e.ImportMethod(_module, boundsConstructor)); _il.Emit(OpCodes.Throw);
+            _il.Append(inRange);
+            MethodDef Accessor(string name) => _model.FindType("System.Array")?.Methods.SingleOrDefault(m => !m.IsStatic &&
+                m.Name == name && m.Parameters is [{ Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } }] &&
+                m.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.I4 }) ?? throw new CannotEmit("missing System.Array." + name + "(Int32)");
+            MethodReference length = _e.ImportMethod(_module, Accessor("GetLength"));
+            MethodReference lower = _e.ImportMethod(_module, Accessor("GetLowerBound"));
+            var coordinates = new VariableDefinition[array.Rank];
+            for (int dimension = array.Rank - 1; dimension >= 0; dimension--)
+            {
+                var size = new VariableDefinition(Ref(_model.Sigs.Primitive(Il2CppTypeEnum.I8)));
+                _body.Variables.Add(size);
+                _il.Emit(OpCodes.Ldloc, arrayLocal); _il.Emit(OpCodes.Ldc_I4, dimension); _il.Emit(OpCodes.Call, length);
+                _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Stloc, size);
+                coordinates[dimension] = new VariableDefinition(Ref(_model.Sigs.Primitive(Il2CppTypeEnum.I4)));
+                _body.Variables.Add(coordinates[dimension]);
+                _il.Emit(OpCodes.Ldloc, linearLocal);
+                if (dimension != 0) { _il.Emit(OpCodes.Ldloc, size); _il.Emit(OpCodes.Rem_Un); }
+                _il.Emit(OpCodes.Conv_I4);
+                _il.Emit(OpCodes.Ldloc, arrayLocal); _il.Emit(OpCodes.Ldc_I4, dimension); _il.Emit(OpCodes.Call, lower);
+                _il.Emit(OpCodes.Add); _il.Emit(OpCodes.Stloc, coordinates[dimension]);
+                if (dimension != 0)
+                {
+                    _il.Emit(OpCodes.Ldloc, linearLocal); _il.Emit(OpCodes.Ldloc, size); _il.Emit(OpCodes.Div_Un); _il.Emit(OpCodes.Stloc, linearLocal);
+                }
+            }
+            _il.Emit(OpCodes.Ldloc, arrayLocal);
+            foreach (var coordinate in coordinates) _il.Emit(OpCodes.Ldloc, coordinate);
+        }
+
         private static bool IsAddressable(HExpr e) => e is HLocal or HArg or HField or HElement or HDeref;
 
         /// <summary>Pushes the address of a location.</summary>
@@ -817,6 +927,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Ldloca, _locals[l.Variable]);
                     return;
                 case HArg a when a.Index < 0:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body takes the address of this");
                     _il.Emit(OpCodes.Ldarg_0); // "this" of a struct method is already its address
                     return;
                 case HArg a:
@@ -836,6 +947,12 @@ public sealed class BodyEmitter
                     return;
                 }
                 case HElement el:
+                    if (el.Array.Type is ArraySig rectangular)
+                    {
+                        RectangularIndices(el, rectangular);
+                        _il.Emit(OpCodes.Call, RectangularMember(rectangular, "Address"));
+                        return;
+                    }
                     Value(el.Array);
                     Index(el.Index);
                     _il.Emit(OpCodes.Ldelema, Ref(el.Type));
@@ -933,6 +1050,7 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.Ldloc, _locals[l.Variable]);
                     return;
                 case HArg a when a.Index < 0:
+                    if (!_body.Method.HasThis) throw new CannotEmit("receiver-elided original body reads this");
                     _il.Emit(OpCodes.Ldarg_0);
                     if (_method.DeclaringType.IsValueType) _il.Emit(OpCodes.Ldobj, Ref(_method.DeclaringType.Sig));
                     return;
@@ -964,6 +1082,12 @@ public sealed class BodyEmitter
                     return;
                 }
                 case HElement el:
+                    if (el.Array.Type is ArraySig rectangular)
+                    {
+                        RectangularIndices(el, rectangular);
+                        _il.Emit(OpCodes.Call, RectangularMember(rectangular, "Get"));
+                        return;
+                    }
                     Value(el.Array);
                     Index(el.Index);
                     // Boolean arrays use the CLI byte storage opcodes. The
@@ -1033,6 +1157,9 @@ public sealed class BodyEmitter
                         HConvKind.OvfU4 => OpCodes.Conv_Ovf_U4, HConvKind.OvfI8 => OpCodes.Conv_Ovf_I8, _ => OpCodes.Conv_Ovf_U8,
                     });
                     return;
+                case HIndirectCall call:
+                    IndirectCall(call);
+                    return;
                 case HCall call:
                     if (Environment.GetEnvironmentVariable("REWIND_NO_PACKED_FLOAT_LANE") == null &&
                         PackedFloatLane.Resolve(call, _model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
@@ -1046,7 +1173,23 @@ public sealed class BodyEmitter
                     return;
                 case HNewObject n:
                 {
-                    MethodReference ctor = _e.ImportMethod(_module, n.Constructor, n.DeclaringType);
+                    if (n.NativeArgumentMap is { } constructorMap)
+                    {
+                        MethodReference mapped = _owner.ConstructorCompanion(n, _module);
+                        for (int i = 0; i < n.Arguments.Length; i++)
+                        {
+                            HExpr argument = n.Arguments[i];
+                            TypeSig parameter = n.Constructor.Parameters[constructorMap[i]].Type;
+                            if (parameter is ByRefSig && argument is not HAddressOf && argument.Type is not ByRefSig && IsAddressable(argument)) Address(argument);
+                            else ValueAs(argument, parameter);
+                        }
+                        _il.Emit(OpCodes.Newobj, mapped);
+                        return;
+                    }
+                    MethodReference ctor = n.DeclaringType is ArraySig allocatedArray && n.Constructor.Index == -1 &&
+                        n.Constructor.Name == ".ctor" && n.Arguments.Length == allocatedArray.Rank
+                        ? RectangularMember(allocatedArray, ".ctor")
+                        : _e.ImportMethod(_module, n.Constructor, n.DeclaringType);
                     Arguments(n.Constructor, n.DeclaringType, n.Arguments);
                     _il.Emit(OpCodes.Newobj, ctor);
                     return;
@@ -1162,14 +1305,62 @@ public sealed class BodyEmitter
                 throw new CannotEmit(error);
         }
 
+        // CLI native int (I) and Int64 (I8) have different evaluation-stack
+        // categories even on a64-bit target. A materialized native address
+        // must not receive the I8 result of a mixed pointer/Int64 addition.
+        // HIR offsets are already byte offsets: never scale them by sizeof(T).
+        private bool TryNativeAddressBinary(HBinary binary)
+        {
+            static bool Native(TypeSig? type) => type is PointerSig or
+                PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U };
+            static bool Integer(TypeSig? type) => type is PrimitiveSig
+            {
+                Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                    Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+                    Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.Char
+            };
+            if (binary.Op is not (HBinaryOp.Add or HBinaryOp.Sub) || !Native(binary.Type)) return false;
+            TypeSig? left = EmittedType(binary.Left), right = EmittedType(binary.Right);
+            bool leftPointer = left is PointerSig, rightPointer = right is PointerSig;
+            // Existing native pointer difference already has I-I -> I stack
+            // form. It is not a pointer-valued address update and stays intact.
+            if (leftPointer && rightPointer && binary.Op == HBinaryOp.Sub &&
+                binary.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U }) return false;
+            // Do not change already-native arithmetic on other target widths.
+            // A fixed Int64 mixed into a native address needs a separate 32-bit proof.
+            if (_model.Image.PointerSize != 8 &&
+                left is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } &&
+                right is not PrimitiveSig { Element: Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 }) return false;
+            if (_model.Image.PointerSize != 8 ||
+                (!Native(left) && !Native(right)) ||
+                (!leftPointer && !Integer(left)) || (!rightPointer && !Integer(right)) ||
+                leftPointer && rightPointer || binary.Op == HBinaryOp.Sub && rightPointer)
+                throw new CannotEmit("unproved native-address binary operands or target width");
+
+            void Operand(HExpr expression, TypeSig? type)
+            {
+                Value(expression);
+                // Signed32-bit offsets sign-extend; unsigned32-bit offsets
+                // zero-extend. Both64-bit forms preserve their original bits.
+                // Native pointer arithmetic wraps as the original unchecked
+                // a64-bit address instruction; no checked conversion is added.
+                _il.Emit(IsUnsigned(type) ? OpCodes.Conv_U : OpCodes.Conv_I);
+            }
+            Operand(binary.Left, left);
+            Operand(binary.Right, right);
+            _il.Emit(binary.Op == HBinaryOp.Add ? OpCodes.Add : OpCodes.Sub);
+            return true;
+        }
+
         private void Binary(HBinary b)
         {
             CheckAggregateNumeric(b.Op.ToString(), b.Left);
             CheckAggregateNumeric(b.Op.ToString(), b.Right);
+            if (TryNativeAddressBinary(b)) return;
             bool shift = b.Op is HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn;
             bool wide = StackBits(b.Left) == 64 || (!shift && StackBits(b.Right) == 64);
             Value(b.Left);
-            if (wide && StackBits(b.Left) == 32 && !IsFloat(b.Left.Type)) _il.Emit(IsUnsigned(b.Left.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+            if (wide && StackBits(b.Left) == 32 && !IsFloat(EmittedType(b.Left))) _il.Emit(IsUnsigned(EmittedType(b.Left)) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
             Value(b.Right);
             if (shift)
             {
@@ -1181,8 +1372,8 @@ public sealed class BodyEmitter
                     _il.Emit(OpCodes.And);
                 }
             }
-            else if (wide && StackBits(b.Right) == 32 && !IsFloat(b.Right.Type))
-                _il.Emit(IsUnsigned(b.Right.Type) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
+            else if (wide && StackBits(b.Right) == 32 && !IsFloat(EmittedType(b.Right)))
+                _il.Emit(IsUnsigned(EmittedType(b.Right)) ? OpCodes.Conv_U8 : OpCodes.Conv_I8);
 
             _il.Emit(b.Op switch
             {
@@ -1248,7 +1439,7 @@ public sealed class BodyEmitter
                 _il.Emit(OpCodes.Ldc_I4_0);
                 _il.Emit(OpCodes.Ceq);
             }
-            bool unsigned = IsUnsigned(c.Left.Type) && (IsUnsigned(c.Right.Type) || c.Right is HConst);
+            bool unsigned = IsUnsigned(EmittedType(c.Left)) && (IsUnsigned(EmittedType(c.Right)) || c.Right is HConst);
             switch (c.Op)
             {
                 case HCompareOp.Eq: _il.Emit(OpCodes.Ceq); break;
@@ -1274,29 +1465,134 @@ public sealed class BodyEmitter
             return instance;
         }
 
-        private void Arguments(MethodDef method, TypeSig? declaringType, HExpr[] arguments)
+        private void Arguments(MethodDef method, TypeSig? declaringType, HExpr[] arguments, int[]? nativeMap = null)
         {
+            if (nativeMap != null && !NativeArgumentMapping.OmitsFirst(nativeMap, arguments.Length, method.Parameters.Length))
+                throw new CannotEmit("invalid native companion original-parameter map");
             for (int i = 0; i < arguments.Length; i++)
             {
                 HExpr? a = arguments[i];
                 if (a == null) throw new CannotEmit("missing call argument");
-                TypeSig parameter = i < method.Parameters.Length ? method.Parameters[i].Type : _model.Sigs.Primitive(Il2CppTypeEnum.Object);
+                int formal = nativeMap == null ? i : nativeMap[i];
+                TypeSig parameter = formal < method.Parameters.Length ? method.Parameters[formal].Type : _model.Sigs.Primitive(Il2CppTypeEnum.Object);
                 if (declaringType is GenericInstSig g) parameter = _model.Sigs.Substitute(parameter, g.Arguments, []);
                 if (parameter is ByRefSig && a is not HAddressOf && a.Type is not ByRefSig && IsAddressable(a)) Address(a);
                 else ValueAs(a, parameter);
             }
         }
 
+        private void IndirectCall(HIndirectCall call)
+        {
+            if (call.Type == null || call.Type.ContainsGenericParameter ||
+                call.Operands.Length != call.ParameterTypes.Length + 1 ||
+                call.ParameterTypes.Any(t => t.IsVoid || t.ContainsGenericParameter) ||
+                call.Operands[^1].Type is not PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U })
+                throw new CannotEmit("unmanaged indirect call lost its closed signature or function pointer");
+            var signature = new CallSite(Ref(call.Type)) { CallingConvention = MethodCallingConvention.C };
+            for (int i = 0; i < call.ParameterTypes.Length; i++)
+            {
+                TypeSig parameter = call.ParameterTypes[i];
+                signature.Parameters.Add(new ParameterDefinition(Ref(parameter)));
+                HExpr argument = call.Operands[i];
+                if (parameter is ByRefSig && argument is not HAddressOf &&
+                    argument.Type is not ByRefSig && IsAddressable(argument)) Address(argument);
+                else ValueAs(argument, parameter);
+            }
+            Value(call.Operands[^1]);
+            _il.Emit(OpCodes.Conv_I);
+            _il.Emit(OpCodes.Calli, signature);
+        }
+
         private void Call(HCall call)
         {
             MethodDef m = call.Method;
+            // This narrow marker carries a native proof, not a general change to instance-call lowering.
+            // Reject it if a later transformation changed the closed class/target/context it proved.
+            if (call.ReceiverUnused && (!ReferenceEquals(call.ReceiverIndependentTarget, m) || m.IsStatic || m.IsVirtual || m.Name == ".ctor" ||
+                m.DeclaringType.IsValueType || m.DeclaringType.IsInterface ||
+                m.GenericParameters.Length != 0 || m.DeclaringType.GenericParameters.Length != 0 ||
+                m.ReturnType.ContainsGenericParameter || m.Parameters.Any(p => p.Type.ContainsGenericParameter) ||
+                call.Virtual || call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                !ReferenceEquals(call.This?.Type, m.DeclaringType.Sig)))
+                throw new CannotEmit("unused native receiver proof no longer matches its direct closed target");
+            if (call.DirectNativeCopy && (!ReferenceEquals(call.NativeCopyTarget, m) || call.ReceiverUnused ||
+                m.Address == 0 || m.IsAbstract || m.IsStatic || m.IsVirtual || m.IsConstructor || m.Name == "Finalize" ||
+                (m.Flags & MethodDef.PInvokeImpl) != 0 || (m.ImplFlags & 0x1027) != 0 ||
+                m.DeclaringType.IsValueType || m.DeclaringType.IsInterface ||
+                m.GenericParameters.Length != 0 || m.DeclaringType.GenericParameters.Length != 0 ||
+                m.ReturnType.ContainsGenericParameter || m.Parameters.Any(p => p.Type.ContainsGenericParameter) ||
+                call.Virtual || call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                call.Alternatives.Count != 0 || !ReferenceEquals(call.This?.Type, m.DeclaringType.Sig)))
+                throw new CannotEmit("native copy proof no longer matches its direct closed target");
+            if (call.NativeArgumentMap is { } nativeMap)
+            {
+                if (!m.IsStatic || !m.ReturnType.IsVoid || m.IsConstructor || m.IsGenericDefinition || m.DeclaringType.IsGenericDefinition ||
+                    call.This != null || call.NativeIndirectCdecl || call.ReceiverIndependent || call.ElidedNativeReceiver || call.Virtual ||
+                    call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                    call.Alternatives.Count != 0 || call.Type?.Key != m.ReturnType.Key ||
+                    !NativeArgumentMapping.OmitsFirst(nativeMap, call.Arguments.Length, m.Parameters.Length) ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid native argument companion call contract");
+                MethodReference companion = _owner.ArgumentCompanion(m, _module);
+                Arguments(m, null, call.Arguments, nativeMap);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
+            if (call.ElidedNativeReceiver)
+            {
+                if (call.This != null || call.NativeIndirectCdecl || call.ReceiverIndependent || call.Virtual ||
+                    call.Constrained != null || call.DeclaringType != null || call.MethodArguments.Length != 0 ||
+                    call.Alternatives.Count != 0 || call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid receiver-elided native call contract");
+                MethodReference companion = _owner.ReceiverCompanion(m, _module);
+                Arguments(m, null, call.Arguments);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
+            if (call.NativeIndirectCdecl)
+            {
+                if (!m.IsStatic || m.IsConstructor || m.IsGenericDefinition || m.DeclaringType.IsGenericDefinition ||
+                    call.This == null || call.Virtual || call.Constrained != null || call.ReceiverIndependent ||
+                    call.DeclaringType != null || call.MethodArguments.Length != 0 || call.Alternatives.Count != 0 ||
+                    call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key)
+                    throw new CannotEmit("invalid original unmanaged Cdecl call signature");
+                var signature = new CallSite(Ref(m.ReturnType)) { CallingConvention = MethodCallingConvention.C, HasThis = false };
+                foreach (var parameter in m.Parameters) signature.Parameters.Add(new ParameterDefinition(Ref(parameter.Type)));
+                Arguments(m, null, call.Arguments);
+                Value(call.This);
+                _il.Emit(OpCodes.Conv_I);
+                _il.Emit(OpCodes.Calli, signature);
+                return;
+            }
+            if(call.ReceiverIndependent&&(call.This is not HArg {Index:-1}||m.IsStatic||m.IsVirtual||
+                m.IsConstructor||m.IsGenericDefinition||m.DeclaringType.IsValueType||m.DeclaringType.IsGenericDefinition||
+                _method.IsStatic||_method.IsConstructor||_method.IsGenericDefinition||
+                !Rewind.Analysis.Recover.HirBuilder.IsNonGenericReceiverOwner(_method.DeclaringType,m.DeclaringType)||
+                !ReferenceEquals(call.This.Type?.Definition,_method.DeclaringType)||
+                call.Virtual||call.Constrained!=null||call.MethodArguments.Length!=0||call.DeclaringType!=null||call.Alternatives.Count!=0))
+                throw new CannotEmit("invalid proven receiver-independent direct call");
+            if (call.ReceiverIndependent && !_body.Method.HasThis)
+            {
+                // The containing native body was itself receiver independent.
+                // Its old HIR receiver denotes that proven unused parameter,
+                // not an object which a static companion can load. Preserve the
+                // same proof recursively by calling the callee's exact body.
+                if (call.Arguments.Length != m.Parameters.Length || call.Type?.Key != m.ReturnType.Key ||
+                    !ReferenceEquals(m.DeclaringType.Assembly, _method.DeclaringType.Assembly))
+                    throw new CannotEmit("invalid nested receiver-independent companion contract");
+                MethodReference companion = _owner.ReceiverCompanion(m, _module, transitiveOriginalReceiverProof: true);
+                Arguments(m, null, call.Arguments);
+                _il.Emit(OpCodes.Call, companion);
+                return;
+            }
             MethodReference target = Instantiate(_e.ImportMethod(_module, m, call.DeclaringType), call.MethodArguments);
             if (call.Constrained != null)
             {
                 // An interface method called on a struct where it is: the struct's address, and its type for the
                 // runtime to find the implementation by.
                 if (call.This == null) throw new CannotEmit("constrained call without a receiver");
-                Address(call.This);
+                Address(call.This!);
                 Arguments(m, call.DeclaringType, call.Arguments);
                 _il.Emit(OpCodes.Constrained, Ref(call.Constrained));
                 _il.Emit(OpCodes.Callvirt, target);
@@ -1327,7 +1623,7 @@ public sealed class BodyEmitter
             // methods, constructors, and "base.Method()".
             bool receiverIndependent = ReferenceEquals(call.ReceiverIndependentTarget, m) &&
                 !m.IsStatic && !m.IsVirtual && !call.Virtual && call.Constrained == null;
-            bool direct = receiverIndependent || m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
+            bool direct = call.ReceiverIndependent || (ReferenceEquals(call.NativeCopyTarget, m) && !call.Virtual && call.Constrained == null) || receiverIndependent || m.IsStatic || structReceiver || m.Name == ".ctor" || (m.IsVirtual && !call.Virtual);
             _il.Emit(direct ? OpCodes.Call : OpCodes.Callvirt, target);
         }
 
@@ -1401,5 +1697,9 @@ public sealed class BodyEmitter
                     return;
             }
         }
-    }
+
+
+
+
+}
 }

@@ -66,7 +66,7 @@ internal static class PipelineCases
                       expressions.OfType<HCall>().Count(c => ReferenceEquals(c.Method, fixture.After)) == 1,
             "guarded pipeline preserves both surrounding effects");
         Program.Check(body.Problems.Any(p => p.StartsWith("unproven instance receiver at ", StringComparison.Ordinal)) != accepted,
-            "only the proved island removes the incompatible receiver diagnostic");
+            $"only the proved island removes the incompatible receiver diagnostic load=0x{load:X8} wrongReturn={wrongReturn} accepted={accepted}; problems={string.Join(" | ", body.Problems)}; this={calls[0].This}");
         if (accepted)
         {
             Program.Check(body.Problems.Count == 0 && calls[0].This is HLocal local &&

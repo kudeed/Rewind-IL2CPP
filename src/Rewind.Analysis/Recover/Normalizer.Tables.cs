@@ -15,20 +15,26 @@ public sealed partial class Normalizer
     /// known, the read becomes that choice (selects comparing x with each index). Its entries are often the
     /// addresses of metadata slots (string literals), which the slot reads then follow.
     /// </summary>
-    private bool ExpandLookupTables()
+    private bool ExpandLookupTables(bool completeBounds = false)
     {
         bool changed = false;
+        Cfg? cfg = null;
         foreach (Block b in _fn.Blocks)
         {
             for (int i = 0; i < b.Nodes.Count; i++)
             {
                 Node load = b.Nodes[i];
-                if (load.Dead || load.Op != Op.Load || !load.Type.IsInt()) continue;
+                if (load.Dead || load.Op != Op.Load || !load.Type.IsInt() ||
+                    (completeBounds && !OrdinaryTableRead(load))) continue;
                 int size = load.Type.Bytes();
                 if (!TableRead(load.In[0], size, out ulong table, out Node index)) continue;
                 // The value compared with the bound: the index itself or what was widened into it.
                 Node compared = index.Op is Op.ZExt or Op.SExt ? index.In[0] : index;
-                if (Bound(b, index, compared) is not long last || last >= MaxTableEntries) continue;
+                long? limit = Bound(b, index, compared) ?? InductionTableBound(_fn, b, compared);
+                if (completeBounds && (limit == null || limit >= MaxTableEntries))
+                    limit = DominatingTableBound(b, index, compared, cfg ??= new Cfg(_fn));
+                if (limit is not long last || last < 0 || last >= MaxTableEntries ||
+                    !NonNegativeTableDomain(index, last)) continue;
                 // String-pointer tables are often longer than the original
                 // linear-choice budget, and a long linear chain cannot later
                 // be canonicalized as a choice among metadata slots.
@@ -93,8 +99,14 @@ public sealed partial class Normalizer
         index = null!;
         if (address.Op != Op.Add || address.Type != VT.I64) return false;
         Node scaled;
-        if (address.In[1].IsConst) (scaled, table) = (address.In[0], address.In[1].UImm);
-        else if (address.In[0].IsConst) (scaled, table) = (address.In[1], address.In[0].UImm);
+        // A read-only table base may be carried unchanged around a loop.
+        // Every external phi leaf must name the same literal address; closed
+        // cycles, mixed bases and arithmetic recurrences prove nothing.
+        Node? ConstantBase(Node value) => UniformPhiDescriptor.Resolve(value,
+            leaf => leaf.IsConst ? leaf : null,
+            (left, right) => left.Type == right.Type && left.UImm == right.UImm);
+        if (ConstantBase(address.In[1]) is { } right) (scaled, table) = (address.In[0], right.UImm);
+        else if (ConstantBase(address.In[0]) is { } left) (scaled, table) = (address.In[1], left.UImm);
         else return false;
         int shift = size switch { 1 => 0, 2 => 1, 4 => 2, 8 => 3, _ => -1 };
         if (shift < 0) return false;
@@ -103,15 +115,20 @@ public sealed partial class Normalizer
         else if (scaled.Op == Op.Mul && scaled.In[1].IsConstValue(size)) index = scaled.In[0];
         else return false;
         // A narrower value widened: its unsigned bound then bounds the index too.
-        return index.Op is Op.ZExt or Op.SExt && index.In[0].Type.IsInt() && index.In[0].Type.Bytes() <= 4;
+        return index.Type.IsInt() && (index.Op is not (Op.ZExt or Op.SExt) || index.In[0].Type.IsInt() && index.In[0].Type.Bytes() <= 4);
     }
 
     /// <summary>
     /// The largest index the code reaching <paramref name="b"/> allows: an unsigned comparison of the index
     /// with a constant, on the edge into a chain of single-predecessor blocks ending here.
     /// </summary>
-    private static long? Bound(Block b, Node index, Node compared)
+    internal static long? Bound(Block b, Node index, Node compared)
     {
+        // Zero extension of an IR predicate admits exactly the two original table entries.
+        // Sign extension would turn true into -1 and must retain the load.
+        if (index.Op == Op.ZExt && compared.Type == VT.I1 && compared.Op is
+            Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU or
+            Op.FCmpEq or Op.FCmpLt or Op.FCmpLe or Op.FCmpUnord) return 1;
         Block child = b;
         for (int depth = 0; depth < 4 && child.Preds.Count == 1; depth++)
         {
@@ -142,6 +159,22 @@ public sealed partial class Normalizer
                         _ => null,
                     };
                     if (bound is long k && k >= 0) return k;
+                    // (x & ~K) == 0 on this edge proves the unsigned domain [0,K].
+                    // Require every high bit and no low bit in the original operand width.
+                    if (c.Op is Op.CmpEq or Op.CmpNe && taken == (c.Op == Op.CmpEq))
+                    {
+                        Node? masked = c.In[1].IsConstValue(0) ? c.In[0] : c.In[0].IsConstValue(0) ? c.In[1] : null;
+                        if (masked is { Op: Op.And, In.Length: 2 } && masked.Type.Bits() is >= 8 and <= 32)
+                        {
+                            Node? mask = masked.In[0].IsConst && Is(masked.In[1]) ? masked.In[0] :
+                                masked.In[1].IsConst && Is(masked.In[0]) ? masked.In[1] : null;
+                            if (mask != null)
+                            {
+                                ulong low = (~mask.UImm) & masked.Type.Mask();
+                                if (low < MaxTableEntries && (low & (low + 1)) == 0) return (long)low;
+                            }
+                        }
+                    }
                 }
             }
             child = p;
@@ -149,16 +182,29 @@ public sealed partial class Normalizer
         return null;
     }
 
+    // An unsigned bound on the source of SExt does not exclude its negative half.
+    // For example, byte <= 200 still permits a sign-extended index of -56.
+    private static bool NonNegativeTableDomain(Node index, long last)
+    {
+        if (index.Op != Op.SExt) return true;
+        if (index.In.Length != 1) return false;
+        int bits = index.In[0].Type.Bits();
+        return bits is > 0 and <= 32 && last >= 0 && last < (1L << (bits - 1));
+    }
+
     /// <summary>The entries of a table that holds the same values for the life of the program.</summary>
     private bool ReadTable(ulong table, int size, long[] entries)
     {
         NativeImage image = program.Model.Image;
+        if (entries.Length == 0 || size is not (1 or 2 or 4 or 8) ||
+            table > ulong.MaxValue - (ulong)(entries.Length * size)) return false;
         for (int e = 0; e < entries.Length; e++)
         {
             ulong va = table + (ulong)(e * size);
             ImageSection? section = image.SectionAt(va);
-            if (section == null || section.IsExecutable || !image.IsMapped(va, size)) return false;
-            if (section.IsWritable && !(size == 8 && image.IsReadOnlyAfterLoad(va))) return false;
+            if (section == null || section.IsExecutable || section.End - va < (ulong)size || !image.IsMapped(va, size)) return false;
+            if (section.IsWritable && !(size == 8 && image.IsReadOnlyAfterLoad(va) &&
+                image.IsReadOnlyAfterLoad(va + (ulong)size - 1))) return false;
             entries[e] = size switch
             {
                 1 => image.U8(va),
@@ -174,22 +220,46 @@ public sealed partial class Normalizer
 
     /// <summary>
     /// Whether <paramref name="n"/> is a choice among metadata slot addresses: a slot's address, or a select or
-    /// phi of such choices (perhaps widened).
+    /// phi of such choices (perhaps widened). A phi may keep its own previous value on a loop backedge,
+    /// provided at least one other input enters with a proved slot choice.
     /// </summary>
     private bool IsSlotChoice(Node n, int depth, HashSet<Node> open)
     {
-        while (n.Op is Op.ZExt or Op.SExt && n.In.Length == 1) n = n.In[0];
-        if (n.IsConst) return IsMetadataSlot(n.UImm);
-        if (depth > 8 || !open.Add(n)) return false;
-        bool result = n.Op switch
+        // A shared error path may join more than eight literal addresses. Bound total
+        // proof work as well as depth, rather than rejecting a valid wide phi outright.
+        int budget = 2048;
+        return Visit(n, depth);
+
+        bool Visit(Node node, int level)
         {
-            Op.Select when n.Block != null => IsSlotChoice(Resolve(n.In[1]), depth + 1, open) && IsSlotChoice(Resolve(n.In[2]), depth + 1, open),
-            Op.Phi when n.Block is { } block && n.In.Length == block.Preds.Count && n.In.Length is >= 2 and <= 8 =>
-                n.In.All(i => IsSlotChoice(Resolve(i), depth + 1, open)),
-            _ => false,
-        };
-        open.Remove(n);
-        return result;
+            if (--budget < 0 || level > 32) return false;
+            while (node.Op is Op.ZExt or Op.SExt && node.In.Length == 1)
+            {
+                if (--budget < 0) return false;
+                node = node.In[0];
+            }
+            if (node.IsConst) return IsMetadataSlot(node.UImm);
+            if (!open.Add(node)) return false;
+            try
+            {
+                if (node.Op == Op.Select && node.Block != null && node.In.Length == 3)
+                    return Visit(Resolve(node.In[1]), level + 1) && Visit(Resolve(node.In[2]), level + 1);
+                if (node.Op != Op.Phi || node.Block is not { } block ||
+                    node.In.Length != block.Preds.Count || node.In.Length is < 2 or > 64) return false;
+                bool anchored = false;
+                foreach (Node incoming in node.In)
+                {
+                    Node input = Resolve(incoming);
+                    if (ReferenceEquals(input, node)) continue;
+                    anchored = true;
+                    if (!Visit(input, level + 1)) return false;
+                }
+                // A self backedge carries the selected address; it cannot supply its type.
+                // Other cycles still fail through the active set before any slot is rewritten.
+                return anchored;
+            }
+            finally { open.Remove(node); }
+        }
     }
 
     /// <summary>The same choice over the slots' contents (call only when <see cref="IsSlotChoice"/> holds).</summary>
@@ -243,5 +313,19 @@ public sealed partial class Normalizer
         _replace.Clear();
         CanonicalizeSlotLoads();
         ApplyReplacements();
+        bool specializedAddresses = SpecializeLiteralAddressPhis();
+        specializedAddresses |= SpecializeTableAddressLoads();
+        // Stack/address simplification can expose a readonly table after the first normalization.
+        // Its original guard must still prove the complete domain; unknown select arms stay unknown.
+        if (ExpandLookupTables(completeBounds: true) || specializedAddresses)
+        {
+            ApplyReplacements();
+            CanonicalizeSlotLoads();
+            ApplyReplacements();
+        }
     }
+
+
+
+
 }

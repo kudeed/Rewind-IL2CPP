@@ -17,7 +17,7 @@ namespace Rewind.Analysis.Passes;
 /// The compiler pastes the stack's operations in place or calls them (push, pop, top), sometimes both in one
 /// function; either form is followed.
 /// </summary>
-public static class ExceptionStacks
+public static partial class ExceptionStacks
 {
     private readonly record struct Count(int Symbol, int Delta);
 
@@ -25,12 +25,16 @@ public static class ExceptionStacks
     {
         public Count Count;
         public Dictionary<(int Symbol, int Index), Node> Entries = [];
+        public Dictionary<int, Count> SavedCounts = [];
 
-        public State Clone() => new() { Count = Count, Entries = new Dictionary<(int, int), Node>(Entries) };
+        public State Clone() => new() { Count = Count, Entries = new Dictionary<(int, int), Node>(Entries),
+            SavedCounts = new Dictionary<int, Count>(SavedCounts) };
 
         public bool Same(State other)
         {
-            if (Count != other.Count || Entries.Count != other.Entries.Count) return false;
+            if (Count != other.Count || Entries.Count != other.Entries.Count || SavedCounts.Count != other.SavedCounts.Count) return false;
+            foreach (var (slot, value) in SavedCounts)
+                if (!other.SavedCounts.TryGetValue(slot, out Count old) || old != value) return false;
             foreach (var (key, value) in Entries)
                 if (!other.Entries.TryGetValue(key, out Node? o) || !ReferenceEquals(o, value))
                     return false;
@@ -43,6 +47,7 @@ public static class ExceptionStacks
     {
         public Node Node = null!;
         public bool IsStore, IsCount;
+        public int? SavedSlot;
         /// <summary>For an entry: the count load its index comes from (null: a fixed index), and what is added to it.</summary>
         public Node? CountLoad;
         public int Bias;
@@ -69,7 +74,8 @@ public static class ExceptionStacks
         return kind is HelperKind.ExceptionStackPush or HelperKind.ExceptionStackPop or HelperKind.ExceptionStackTop ? kind : HelperKind.None;
     }
 
-    public static bool Run(Function fn, RuntimeHelpers helpers)
+    public static bool Run(Function fn, RuntimeHelpers helpers, Func<Node, int, int>? escapeExtent = null,
+        Func<Node, int, bool>? doesNotRetain = null)
     {
         if (fn.TryRegions.Count == 0 || !fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
 
@@ -180,7 +186,7 @@ public static class ExceptionStacks
             if (rejected.Contains(counter)) continue;
             int slots = (counter - storage) / 8;
             if (counter <= storage || (counter - storage) % 8 != 0 || slots > 16) continue;
-            changed |= Resolve(fn, helpers, sp0, counter, storage, slots, Stack, Indexed);
+            changed |= Resolve(fn, helpers, sp0, counter, storage, slots, Stack, Indexed, escapeExtent, doesNotRetain);
         }
         if (changed) DeadCode.Run(fn);
         return changed;
@@ -198,13 +204,18 @@ public static class ExceptionStacks
         return false;
     }
 
-    private static bool Resolve(Function fn, RuntimeHelpers helpers, Node sp0, int counter, int storage, int slots, StackTest stack, IndexedTest indexed)
+    private static bool Resolve(Function fn, RuntimeHelpers helpers, Node sp0, int counter, int storage, int slots, StackTest stack, IndexedTest indexed,
+        Func<Node, int, int>? escapeExtent, Func<Node, int, bool>? doesNotRetain)
     {
         int end = counter + 4;
         var accesses = new Dictionary<Node, Access>();
         Dictionary<Node, List<Node>>? callUses = null;
         var inner = new HashSet<Node>(); // the values in between: indexes, addresses, the count plus one
         List<Node>? indexSums = null;
+        Dictionary<Node, Access> savedCounts = CountSaves(fn, helpers, sp0, counter, storage, slots, stack, indexed,
+            escapeExtent, doesNotRetain, inner);
+        foreach (var (node, access) in savedCounts) accesses[node] = access;
+        bool bounded = savedCounts.Count != 0;
 
         // A read that is only handed to calls as a stack argument: the compiler put the stack where arguments
         // beyond the fourth would go (no call here has any), and a call's possible arguments are read from
@@ -324,6 +335,7 @@ public static class ExceptionStacks
                 accesses.TryGetValue(sum.In[0], out Access? from) && from is { IsCount: true, IsStore: false })
                 inner.Add(sum);
         var uses = DeadCode.Uses(fn);
+        CountConversions(accesses, inner, uses);
         foreach (Node n in inner.Concat(accesses.Values.Where(a => a.IsCount && !a.IsStore).Select(a => a.Node)))
         {
             if (!uses.TryGetValue(n, out List<Node>? users)) continue;
@@ -378,6 +390,9 @@ public static class ExceptionStacks
                     merged = o.Clone();
                     continue;
                 }
+                foreach (int slot in merged.SavedCounts.Keys.ToArray())
+                    if (!o.SavedCounts.TryGetValue(slot, out Count saved) || saved != merged.SavedCounts[slot])
+                        merged.SavedCounts.Remove(slot);
                 if (merged.Count != o.Count)
                 {
                     merged.Count = new Count(blockSymbol[b], 0);
@@ -401,8 +416,21 @@ public static class ExceptionStacks
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead || !accesses.TryGetValue(n, out Access? a)) continue;
+                if (a.SavedSlot is int slot)
+                {
+                    if (a.IsStore)
+                    {
+                        if (CountValue(n.In[1], seen, out Count snapshot)) state.SavedCounts[slot] = snapshot;
+                        else { state.SavedCounts.Remove(slot); if (record) failed = true; }
+                    }
+                    else if (state.SavedCounts.TryGetValue(slot, out Count restored)) seen[n] = restored;
+                    else if (record) failed = true;
+                    continue;
+                }
                 if (a.Call == HelperKind.ExceptionStackPush)
                 {
+                    if (bounded && record && (state.Count.Symbol != 0 || state.Count.Delta < 0 || state.Count.Delta >= slots))
+                        failed = true;
                     foreach (var other in state.Entries.Keys.Where(k => k.Symbol != state.Count.Symbol).ToList()) state.Entries.Remove(other);
                     state.Entries[(state.Count.Symbol, state.Count.Delta)] = a.Pushed!;
                     state.Count = new Count(state.Count.Symbol, state.Count.Delta + 1);
@@ -411,6 +439,8 @@ public static class ExceptionStacks
                 if (a.Call != HelperKind.None)
                 {
                     var top = (state.Count.Symbol, state.Count.Delta - 1);
+                    if (bounded && record && (state.Count.Symbol != 0 || state.Count.Delta <= 0 || state.Count.Delta > slots))
+                        failed = true;
                     if (record && a.Result != null)
                     {
                         if (state.Entries.TryGetValue(top, out Node? value)) forwarded[a.Result] = value;
@@ -431,11 +461,9 @@ public static class ExceptionStacks
                         continue;
                     }
                     Node value = n.In[1];
-                    if (value.IsConst) state.Count = new Count(0, (int)IrBuilder.SImm(value));
-                    else if (value.Op == Op.Add && value.In[1].IsConst && seen.TryGetValue(value.In[0], out Count old))
-                        state.Count = new Count(old.Symbol, old.Delta + (int)IrBuilder.SImm(value.In[1]));
-                    else if (seen.TryGetValue(value, out Count same)) state.Count = same;
-                    else state.Count = new Count(StoreSymbol(n), 0);
+                    state.Count = CountValue(value, seen, out Count savedCount) ? savedCount : new Count(StoreSymbol(n), 0);
+                    if (bounded && record && (state.Count.Symbol != 0 || state.Count.Delta < 0 || state.Count.Delta > slots))
+                        failed = true;
                     continue;
                 }
                 (int Symbol, int Index) key;
@@ -448,6 +476,7 @@ public static class ExceptionStacks
                     else if (record) failed = true;
                     continue;
                 }
+                if (bounded && record && (key.Symbol != 0 || key.Index < 0 || key.Index >= slots)) failed = true;
                 if (a.IsStore)
                 {
                     foreach (var other in state.Entries.Keys.Where(k => k.Symbol != key.Symbol).ToList()) state.Entries.Remove(other);
@@ -501,7 +530,7 @@ public static class ExceptionStacks
         }
         foreach (Access a in accesses.Values)
         {
-            if (a.IsCount && a.IsStore && a.Call == HelperKind.None && a.Node.In[1].Type == VT.I64)
+            if (a.IsCount && a.SavedSlot == null && a.IsStore && a.Call == HelperKind.None && a.Node.In[1].Type == VT.I64)
             {
                 // The count was zeroed together with the four bytes after it: those are still zeroed.
                 Block? home = fn.Blocks.FirstOrDefault(b => b.Nodes.Contains(a.Node));

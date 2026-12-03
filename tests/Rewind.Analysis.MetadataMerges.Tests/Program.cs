@@ -22,7 +22,7 @@ internal static class Program
     private static object Get(object target, string field) => target.GetType().GetField(field, All)!.GetValue(target)!;
     private static void Set(object target, string field, object value) => target.GetType().GetField(field, All)!.SetValue(target, value);
     private static object? Invoke(object target, string name, params object?[] values) =>
-        target.GetType().GetMethod(name, All)!.Invoke(target, values);
+        target.GetType().GetMethods(All).Single(m => m.Name == name && m.GetParameters().Length == values.Length).Invoke(target, values);
     private static object Sem(string name, params object?[] args) =>
         Activator.CreateInstance(typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover." + name)!, All & ~BindingFlags.Static, null, args, null)!;
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));

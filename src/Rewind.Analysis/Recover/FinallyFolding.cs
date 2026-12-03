@@ -166,9 +166,13 @@ internal static class FinallyFolding
                 foreach (HExpr a in n.Arguments) Visit(a, visit);
                 break;
             case HNewArray na: Visit(na.Length, visit); break;
+            case HMethodPointer p: Visit(p.VirtualOn, visit); break;
             case HTypeExpr t: Visit(t.Operand, visit); break;
             case HCachedDelegate cached: Visit(cached.Creation, visit); break;
             case HSelect s: Visit(s.Condition, visit); Visit(s.WhenTrue, visit); Visit(s.WhenFalse, visit); break;
+            case HIndirectCall o:
+                foreach (HExpr a in o.Operands) Visit(a, visit);
+                break;
             case HOpaque o:
                 foreach (HExpr a in o.Operands) Visit(a, visit);
                 break;
@@ -199,8 +203,8 @@ internal static class FinallyFolding
         foreach (HStmt s in block.Statements)
         {
             if (s is not (HAssign or HJump or HBranch or HSwitch)) return false;
-            Visit(s, e => calls |= e is HCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
-                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny });
+            Visit(s, e => calls |= e is HCall or HIndirectCall or HNewObject or HNewArray or HOpaque or HCachedDelegate ||
+                                   e is HTypeExpr { Op: HTypeOp.Allocate or HTypeOp.Box or HTypeOp.CastClass or HTypeOp.UnboxAny } or HMethodPointer { VirtualOn: not null });
         }
         return !calls && block.Statements.Count != 0;
     }
@@ -904,7 +908,7 @@ internal static class FinallyFolding
                 case HCall x:
                 {
                     var y = (HCall)b;
-                    return ReferenceEquals(x.Method, y.Method) && ReferenceEquals(x.DeclaringType, y.DeclaringType) && x.Virtual == y.Virtual && ReferenceEquals(x.ReceiverIndependentTarget, y.ReceiverIndependentTarget) &&
+                    return ReferenceEquals(x.Method, y.Method) && ReferenceEquals(x.DeclaringType, y.DeclaringType) && x.Virtual == y.Virtual && ReferenceEquals(x.ReceiverIndependentTarget, y.ReceiverIndependentTarget) && ReferenceEquals(x.NativeCopyTarget, y.NativeCopyTarget) && x.NativeIndirectCdecl == y.NativeIndirectCdecl && x.ReceiverIndependent == y.ReceiverIndependent && x.ElidedNativeReceiver == y.ElidedNativeReceiver && ((x.NativeArgumentMap == null && y.NativeArgumentMap == null) || (x.NativeArgumentMap != null && y.NativeArgumentMap != null && x.NativeArgumentMap.SequenceEqual(y.NativeArgumentMap))) &&
                            ReferenceEquals(x.Constrained, y.Constrained) && Same(x.MethodArguments, y.MethodArguments) &&
                            Expression(x.This, y.This) && All(x.Arguments, y.Arguments);
                 }

@@ -20,13 +20,8 @@ namespace Rewind.Analysis.Passes;
 /// </summary>
 public static class StackSplitting
 {
-    /// <summary>The return address: no part of any object.</summary>
-    private const int ReturnSlot = 8;
-
     private static readonly bool BelowOnly = Environment.GetEnvironmentVariable("REWIND_NO_CALLER_SLOTS") != null;
     private static readonly bool KeepTopHalves = Environment.GetEnvironmentVariable("REWIND_NO_TOP_HALVES") != null;
-
-    private static bool Owned(int offset) => offset < 0 || (offset >= ReturnSlot && !BelowOnly);
 
     /// <summary>
     /// A stack address goes into a stack slot the compiler also writes 32 bits at a time (an outgoing argument:
@@ -132,6 +127,52 @@ public static class StackSplitting
         return calls;
     }
 
+    /// <summary>A merged address used exclusively for direct, fixed-width reads and writes.</summary>
+    private static List<(Node User, int Extent, bool Reads, bool Writes)>? MergedMemory(Node phi, Function fn,
+        ref Dictionary<Node, List<(Node User, int Input)>>? uses)
+    {
+        uses ??= UsesOf(fn);
+        var graph = uses;
+        var accesses = new List<(Node, int, bool, bool)>();
+        var terminals = new HashSet<Node>();
+        var active = new HashSet<Node>();
+        var finished = new HashSet<Node>();
+        // A second address phi still selects an original address. Follow its
+        // complete use closure, but never infer a footprint from an arithmetic,
+        // call, cycle, escaping value or only some of its consumers.
+        bool Visit(Node value)
+        {
+            if (finished.Contains(value)) return true;
+            if (value.Op != Op.Phi || value.Type != VT.I64 || value.Block == null ||
+                value.In.Length != value.Block.Preds.Count || !active.Add(value) ||
+                active.Count + finished.Count > 64 ||
+                !graph.TryGetValue(value, out var users) || users.Count is < 1 or > 32) return false;
+            foreach (var (by, input) in users)
+            {
+                if (by.Op == Op.Phi)
+                {
+                    if (!Visit(by)) return false;
+                    continue;
+                }
+                if (input != 0 || by.Block == null) return false;
+                if (by.Op == Op.Load && by.In.Length == 1 && by.Type.Bytes() is > 0 and <= 16)
+                {
+                    if (terminals.Add(by)) accesses.Add((by, by.Type.Bytes(), true, false));
+                }
+                else if (by.Op == Op.Store && by.In.Length == 2 && by.In[1].Type.Bytes() is > 0 and <= 16)
+                {
+                    if (terminals.Add(by)) accesses.Add((by, by.In[1].Type.Bytes(), false, true));
+                }
+                else return false;
+                if (accesses.Count > 32) return false;
+            }
+            active.Remove(value);
+            finished.Add(value);
+            return true;
+        }
+        return Visit(phi) && accesses.Count != 0 ? accesses : null;
+    }
+
     /// <summary>When set, told what was decided for each object (for debugging).</summary>
     public static Action<string>? Trace;
     public static bool Detail = Environment.GetEnvironmentVariable("REWIND_SPLIT_DETAIL") != null;
@@ -142,6 +183,9 @@ public static class StackSplitting
         public int Input = input;
         public int Start = start, End = end;
         public bool Uses = uses, Defines = defines;
+        // The pointer is derived at User, but its original memory event is At.
+        // An indexed store is only a weak definition of this bounded range.
+        public bool BoundedDerived;
         public int Id;
         /// <summary>
         /// For a way into a merged address (User: the merged value, Input: the way in): the call the merged
@@ -171,6 +215,10 @@ public static class StackSplitting
         ISet<int>? lenient = null)
     {
         Trace?.Invoke($"function 0x{fn.Address:X}");
+        // Win64 keeps a return address at entry SP; ARM64 keeps it in LR, so its first
+        // stack argument starts at SP itself. Neither the return address nor its bytes are locals.
+        int callerArea = fn.Regs.CallerArea;
+        bool Owned(int offset) => offset < 0 || (offset >= callerArea && !BelowOnly);
         // An address kept in a value (stored, merged) can be used from anywhere, but only to get at the object it
         // points to: as far as that object is known to extend (reach), else everything above it.
         int Reach(int at) => reach?.Invoke(at) is int known and > 0 ? at + known : int.MaxValue;
@@ -193,6 +241,8 @@ public static class StackSplitting
         var all = new List<Access>();
         var untaken = new List<Access>();
         var escaped = new List<(int Start, int End, Node By)>();
+        var boundedEscape = BoundedStackEscapes.Analyze(fn);
+        var boundedMemory = BoundedStackEscapes.AnalyzeMemory(fn);
         Dictionary<Node, List<(Node User, int Input)>>? uses = null;
         foreach (Block b in fn.Blocks)
             foreach (Node n in b.Nodes)
@@ -210,6 +260,9 @@ public static class StackSplitting
                         else all.Add(read);
                     }
                     else if (n.Op == Op.Store && i == 0) all.Add(new Access(n, i, at, at + n.In[1].Type.Bytes(), false, true));
+                    // SP itself is an owned address on ARM64. A canonical offset only derives
+                    // another address: all of that address's uses are checked independently.
+                    else if (n.Op == Op.Add && i == 0 && IsStackAddress(n, out _)) { }
                     else if (n.Op is Op.Call)
                     {
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
@@ -221,6 +274,18 @@ public static class StackSplitting
                     // The top half of an address, cut off where the address went into a stack slot kept as two
                     // 32-bit cells (an outgoing argument), that no call takes afterwards.
                     else if (!KeepTopHalves && TopHalfEndsNowhere(n, i, fn, escapeExtent, lowHalfOnly, ref uses)) { }
+                    else if (fn.TryRegions.Count == 0 && n.Op == Op.Add &&
+                        boundedMemory(n, i) is { } memory && (long)at + memory.Extent <= int.MaxValue)
+                    {
+                        // All consumers are the proven original load/store nodes.
+                        // Preserve their timing and one common base; a variable
+                        // index does not establish a whole-range strong store.
+                        foreach (Node terminal in memory.Terminals)
+                            all.Add(new Access(n, i, at, at + memory.Extent, true, terminal.Op == Op.Store)
+                                { At = terminal, BoundedDerived = true });
+                    }
+                    else if (boundedEscape(n, i) is > 0 and var extent && (long)at + extent <= int.MaxValue)
+                        escaped.Add((at, at + extent, n)); // every original consumer stays in the proved range
                     else escaped.Add((at, Reach(at), n)); // kept in a value, stored, combined: not followed
                 }
             }
@@ -246,15 +311,33 @@ public static class StackSplitting
                     }
                     continue;
                 }
-                foreach (Node input in phi.In)
-                    if (IsStackAddress(input, out int at) && Owned(at)) escaped.Add((at, Reach(at), phi));
+                if (every && MergedMemory(phi, fn, ref uses) is { } memory)
+                {
+                    for (int way = 0; way < phi.In.Length; way++)
+                    {
+                        IsStackAddress(phi.In[way], out int at);
+                        foreach (var (user, extent, reads, writes) in memory)
+                            all.Add(new Access(phi, way, at, at + extent, reads, writes) { At = user });
+                    }
+                    continue;
+                }
+                for (int input = 0; input < phi.In.Length; input++)
+                    if (IsStackAddress(phi.In[input], out int at) && Owned(at))
+                    {
+                        // Keep the selected object escaped, but do not freeze unrelated
+                        // slots beyond an exhaustively proved fixed/bounded footprint.
+                        int? extent = boundedEscape(phi, input);
+                        int end = extent is > 0 && (long)at + extent.Value <= int.MaxValue
+                            ? at + extent.Value : Reach(at);
+                        escaped.Add((at, end, phi));
+                    }
             }
 
         // How far a call given a stack address may reach when its extent is not known: the function's locals end
         // at the return address; above it, as far as anything here touches that memory.
-        int above = ReturnSlot;
+        int above = callerArea;
         foreach (Access a in all)
-            if (a.Start >= ReturnSlot) above = Math.Max(above, a.End != int.MaxValue ? a.End : a.Start + 8);
+            if (a.Start >= callerArea) above = Math.Max(above, a.End != int.MaxValue ? a.End : a.Start + 8);
         int Top(int at) => at < 0 ? 0 : above;
 
         // Moved lifetimes go below everything the function uses (earlier rounds' moves included).
@@ -263,6 +346,103 @@ public static class StackSplitting
         foreach (var e in escaped) lowest = Math.Min(lowest, e.Start);
         int moved = 0, nextBase = Math.Min(-0x40000, (lowest & ~0xFF) - 0x100);
         var done = new HashSet<int>();
+        // An address can only observe another access during an execution in
+        // which both events occur. Keep the global escape barrier everywhere
+        // except wholly separate original CFG branches, with no EH edges.
+        // In particular, one-way reachability, a loop, a common initialization,
+        // or an unknown event block still keeps the original barrier.
+        var reachable = new Dictionary<Block, HashSet<Block>>();
+        HashSet<Block> ReachableFrom(Block from)
+        {
+            if (reachable.TryGetValue(from, out var found)) return found;
+            var seen = new HashSet<Block>();
+            var work = new Stack<Block>(); work.Push(from);
+            while (work.TryPop(out Block? block))
+            {
+                if (!seen.Add(block)) continue;
+                foreach (Block next in block.Succs) work.Push(next);
+            }
+            reachable[from] = seen;
+            return seen;
+        }
+        bool SeparateEscape(Node escape, List<Access> accesses)
+        {
+            if (fn.TryRegions.Count != 0 || escape.Block is not { Scope: -1 } from || accesses.Count == 0) return false;
+            HashSet<Block> afterEscape = ReachableFrom(from);
+            foreach (Access access in accesses)
+            {
+                if (access.Where.Block is not { Scope: -1 } at || afterEscape.Contains(at) ||
+                    ReachableFrom(at).Contains(from)) return false;
+            }
+            return true;
+        }
+        var unobservedParks = new Dictionary<Node, bool>();
+        bool UnobservedAddressPark(Node store)
+        {
+            if (unobservedParks.TryGetValue(store, out bool known)) return known;
+            unobservedParks[store] = false;
+            if (fn.TryRegions.Count != 0 || store.Block is not { Scope: -1 } ||
+                store.Op != Op.Store || store.In.Length != 2 || store.In[1].Type != VT.I64 ||
+                !IsStackAddress(store.In[0], out int parked) || parked >= 0 || (long)parked + 8 > 0 ||
+                !IsStackAddress(store.In[1], out _)) return false;
+            // The saved address cannot reach a consumer if every read is on a
+            // separate path or observes only bytes explicitly overwritten first.
+            // Retain the store, every memory event and all reaching definitions.
+            // Unknown/derived aliases stay barriers unless their entire original
+            // CFG branch is mutually unreachable with this store as well.
+            var eventAtStore = new List<Access> { new(store, 0, parked, parked + 8, false, true) };
+            bool ReplacedBeforeObservedRead(Access read)
+            {
+                // Only the original direct load is narrowed here. Its complete
+                // value-use closure must consume no more than the low word.
+                // Unknown consumers retain the full original read width.
+                if (read.At != null || read.User.Op != Op.Load || read.Input != 0 ||
+                    read.User.Block is not { Scope: -1 } readBlock) return false;
+                int observedEnd = Math.Min(read.End, Top(read.Start));
+                uses ??= UsesOf(fn);
+                if (read.User.Type == VT.I64 && uses.TryGetValue(read.User, out var consumers) && consumers.Count != 0 &&
+                    consumers.All(use => use.User.Op == Op.Call &&
+                        (escapeExtent?.Invoke(use.User, use.Input) == StackPromotion.NotTaken ||
+                         lowHalfOnly?.Invoke(use.User, use.Input) == true)))
+                    observedEnd = Math.Min(observedEnd, read.Start + 4);
+                int live = 0;
+                for (int bit = 0; bit < 8; bit++)
+                    if (parked + bit >= read.Start && parked + bit < observedEnd) live |= 1 << bit;
+                if (live == 0) return true;
+                int readAt = readBlock.Nodes.IndexOf(read.User);
+                if (readAt < 0) return false;
+                int first = 0;
+                if (ReferenceEquals(store.Block, readBlock))
+                {
+                    int parkedAt = readBlock.Nodes.IndexOf(store);
+                    if (parkedAt < 0) return false;
+                    first = parkedAt + 1;
+                }
+                if (first > readAt) return false;
+                // Every path into this basic block executes these original
+                // explicit stores before the load. Only their exact bytes kill
+                // the saved address; calls/weak indexed writes never do.
+                for (int at = first; at < readAt; at++)
+                {
+                    Node overwrite = readBlock.Nodes[at];
+                    if (overwrite.Dead || overwrite.Op != Op.Store || overwrite.In.Length != 2 ||
+                        !IsStackAddress(overwrite.In[0], out int start)) continue;
+                    int width = overwrite.In[1].Type.Bytes();
+                    if (width is <= 0 or > 16) continue;
+                    for (int bit = 0; bit < 8; bit++)
+                        if (parked + bit >= start && (long)parked + bit < (long)start + width) live &= ~(1 << bit);
+                }
+                return live == 0;
+            }
+            foreach (Access read in all.Concat(untaken))
+                if (read.Uses && read.Start < parked + 8 && parked < Math.Min(read.End, Top(read.Start)) &&
+                    !SeparateEscape(read.Where, eventAtStore) && !ReplacedBeforeObservedRead(read)) return false;
+            foreach (var other in escaped)
+                if (!ReferenceEquals(other.By, store) && other.Start < parked + 8 && parked < other.End &&
+                    !SeparateEscape(other.By, eventAtStore)) return false;
+            unobservedParks[store] = true;
+            return true;
+        }
         foreach (int offset in offsets.OrderBy(o => o))
         {
             if (!Owned(offset) || done.Contains(offset)) continue;
@@ -285,9 +465,13 @@ public static class StackSplitting
                 }
             }
             for (int o = start; o < end; o++) done.Add(o);
-            if (escaped.Any(e => e.Start < end && start < e.End))
+            var accesses = pool.Where(a => a.Start < end && start < Math.Min(a.End, Top(a.Start))).ToList();
+            bool BlocksSplit((int Start, int End, Node By) escape) =>
+                escape.Start < end && start < escape.End && !SeparateEscape(escape.By, accesses) &&
+                !UnobservedAddressPark(escape.By);
+            if (escaped.Any(BlocksSplit))
             {
-                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({Function.Describe(escaped.First(e => e.Start < end && start < e.End).By)})");
+                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({Function.Describe(escaped.First(BlocksSplit).By)})");
                 if (Trace != null && Detail)
                     foreach (Access a in all.Where(a => a.End == int.MaxValue && a.Start < end && start < Top(a.Start)).Take(12))
                     {
@@ -296,7 +480,6 @@ public static class StackSplitting
                     }
                 continue;
             }
-            var accesses = pool.Where(a => a.Start < end && start < Math.Min(a.End, Top(a.Start))).ToList();
             if (accesses.Count < 2 || accesses.Count > 400)
             {
                 Trace?.Invoke($"object [{start}, {end}) at {offset}: {accesses.Count} accesses");
@@ -315,9 +498,13 @@ public static class StackSplitting
             }
             int[] edges = bounds.ToArray();
             int pieces = edges.Length - 1;
-            if (pieces > 64)
+            // Keep every real interval while bounding total state by the former
+            // dense maximum: 64 pieces times 400 accesses. Sparse states below
+            // contain only nonempty sets; absence means exactly the old empty set.
+            const int intervalAccessBudget = 64 * 400;
+            if ((long)pieces * accesses.Count > intervalAccessBudget)
             {
-                Trace?.Invoke($"object [{start}, {end}) at {offset}: {pieces} pieces");
+                Trace?.Invoke($"object [{start}, {end}) at {offset}: {pieces} intervals exceed the access-state budget");
                 continue;
             }
             int PieceOf(int at) => Array.BinarySearch(edges, at);
@@ -345,7 +532,7 @@ public static class StackSplitting
             foreach (Access a in accesses)
             {
                 a.Path = null;
-                if (a.At == null) continue;
+                if (a.At == null || a.BoundedDerived) continue;
                 Block join = a.User.Block!;
                 if (!ReferenceEquals(a.At.Block, join) || a.Input >= join.Preds.Count || join.Preds[a.Input].Succs.Count != 1) continue;
                 int callAt = join.Nodes.IndexOf(a.At);
@@ -454,7 +641,7 @@ public static class StackSplitting
             // What the caller left above the return address is read where it is; the other lifetimes move.
             var entered = new HashSet<int>();
             for (int p = 0; p < pieces; p++)
-                if (edges[p] >= 0)
+                if (edges[p] >= callerArea)
                     entered.Add(Find(entryBase + p));
             List<IGrouping<int, Access>> moving = groups.Any(g => entered.Contains(g.Key))
                 ? groups.Where(g => !entered.Contains(g.Key)).ToList()
@@ -471,11 +658,11 @@ public static class StackSplitting
                     if (!redirected.Add((a.User, a.Input))) continue;
                     // The new address stands before what uses it: for a way into a merged address, at the end
                     // of the block that way comes from.
-                    Block block = a.At != null ? a.User.Block!.Preds[a.Input] : a.User.Block!;
+                    Block block = a.At != null && !a.BoundedDerived ? a.User.Block!.Preds[a.Input] : a.User.Block!;
                     Node constant = fn.NewNode(Op.Const, VT.I64, block);
                     constant.Imm = newStart + (a.Start - start);
                     Node address = fn.NewNode(Op.Add, VT.I64, block, sp0, constant);
-                    int at = a.At != null ? Math.Max(0, block.Nodes.Count - 1) : block.Nodes.IndexOf(a.User);
+                    int at = a.At != null && !a.BoundedDerived ? Math.Max(0, block.Nodes.Count - 1) : block.Nodes.IndexOf(a.User);
                     block.Nodes.Insert(at, constant);
                     block.Nodes.Insert(at + 1, address);
                     a.User.In[a.Input] = address;
@@ -485,4 +672,8 @@ public static class StackSplitting
         }
         return moved;
     }
+
+
+
+
 }

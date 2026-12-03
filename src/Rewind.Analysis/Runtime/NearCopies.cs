@@ -27,7 +27,11 @@ namespace Rewind.Analysis.Runtime;
 /// </summary>
 public static class NearCopyFinder
 {
-    private sealed record Print(string Key, int Instructions, int Slots);
+    private sealed record Print(string Key, int Instructions, int Slots, int References, string StrictKey);
+
+    private static bool EnoughAnchors(Print print) => print.Slots >= 2 && print.References >= 3;
+    private static bool StrictNominee(Print print) => print.Slots == 1 && print.References >= 3 &&
+        print.Key.Split(',').Contains("h" + (int)HelperKind.Modf);
 
     public static Dictionary<ulong, List<ulong>> Find(ProgramAnalysis program)
     {
@@ -57,9 +61,12 @@ public static class NearCopyFinder
 
         // The listed methods, by what they refer to.
         var listed = new Dictionary<string, List<(ulong Address, int Instructions)>>();
+        var strictListed = new List<StrictNativeAliases.Candidate>();
         foreach (ulong address in model.MethodsByAddress.Keys.Concat(model.InstsByAddress.Keys).Distinct())
         {
-            if (Fingerprint(program, address) is not { } print) continue;
+            if (Fingerprint(program, address, requireAnchors: false) is not { } print) continue;
+            if (StrictNominee(print)) strictListed.Add(new(address, print.StrictKey, print.Instructions));
+            if (!EnoughAnchors(print)) continue; // The original two-slot/three-reference gate is unchanged.
             if (!listed.TryGetValue(print.Key, out var list)) listed[print.Key] = list = [];
             list.Add((address, print.Instructions));
         }
@@ -74,12 +81,18 @@ public static class NearCopyFinder
         var canonical = new Dictionary<ulong, string?>();
         string? dump = Environment.GetEnvironmentVariable("REWIND_NEAR_COPIES_DUMP");
         var rejected = dump is { Length: > 0 } ? new List<string>() : null;
+        var strictCandidates = new List<StrictNativeAliases.Candidate>();
         foreach (ulong callee in callees)
         {
             string? why = null;
             // (A function that refers to nothing of its own - "return Vector2.zero" - cannot be told apart from
             // every other function doing the same: Vector2.zero and RenderTexture.GetTexelOffset compile alike.)
-            if (Fingerprint(program, callee) is not { } print) why = "few references";
+            Print? print = Fingerprint(program, callee, requireAnchors: false);
+            if (print == null || !EnoughAnchors(print))
+            {
+                why = "few references";
+                if (print != null && StrictNominee(print)) strictCandidates.Add(new(callee, print.StrictKey, print.Instructions));
+            }
             else if (!listed.TryGetValue(print.Key, out var same)) why = "no method refers to the same";
             else if (same.Select(s => s.Address).Distinct().Count() != 1)
             {
@@ -96,6 +109,13 @@ public static class NearCopyFinder
             }
             if (why != null) rejected?.Add($"{callee:X}\t-\t{why}");
         }
+        // Sparse references are only a nomination for an independent complete numeric-body proof.
+        // They never enter the old length/SameArguments or textual Canonical acceptance routes.
+        foreach (var (copy, originals) in StrictNativeAliases.Find(program, strictCandidates, strictListed))
+        {
+            result.TryAdd(copy, originals);
+            rejected?.RemoveAll(line => line.StartsWith(copy.ToString("X") + "\t", StringComparison.Ordinal));
+        }
         // (For checking against a build's symbols: copy and method, one pair a line, then the functions left alone.)
         if (rejected != null)
             File.WriteAllLines(dump!, result.SelectMany(p => p.Value.Select(m => $"{p.Key:X}\t{m:X}")).Concat(rejected));
@@ -106,7 +126,7 @@ public static class NearCopyFinder
     /// The metadata slots and runtime functions a function refers to, sorted (block order and register choice
     /// do not matter), and how many instructions it has; null when that is too little to tell methods apart.
     /// </summary>
-    private static Print? Fingerprint(ProgramAnalysis program, ulong address)
+    private static Print? Fingerprint(ProgramAnalysis program, ulong address, bool requireAnchors = true)
     {
         NativeImage image = program.Model.Image;
         A64Cfg cfg = A64Cfg.Build(program.Context, address);
@@ -154,10 +174,18 @@ public static class NearCopyFinder
                     if (A64Cfg.Writes(ins, r)) pages.Remove(r);
             }
         }
-        if (slots.Count < 2 || references.Count < 3) return null;
+        if (requireAnchors && (slots.Count < 2 || references.Count < 3)) return null;
         references.Sort(StringComparer.Ordinal);
-        return new Print(string.Join(",", references), count, slots.Count);
+        return new Print(string.Join(",", references), count, slots.Count, references.Count,
+            StrictReferenceKey(references));
     }
+
+    // A GOT versus direct metadata address may be materialized a different number of times. Helper calls
+    // are observable effects, so their multiplicity remains part of the additional proof's nomination key.
+    private static string StrictReferenceKey(IEnumerable<string> references) => string.Join(",",
+        references.Where(r => r.StartsWith("h", StringComparison.Ordinal)).Concat(
+            references.Where(r => r.StartsWith("s", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal))
+        .Order(StringComparer.Ordinal));
 
     private const int MostAlike = 8;
 

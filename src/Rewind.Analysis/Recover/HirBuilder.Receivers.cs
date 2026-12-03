@@ -35,4 +35,16 @@ public sealed partial class HirBuilder
         Problem(problem);
         return Site(new HOpaque("unproven_receiver", [witness]) { Type = expected }, problem);
     }
+
+    private Node? CheckedReceiverFor(Node call, int position, TypeSig expected)
+    {
+        if (expected.IsValueType || ReceiverRecovery.CheckedReceiver(call, position) is not { } owner) return null;
+        TypeSig? actual = Peek(owner) switch
+        {
+            SVal value => value.Type,
+            SNewObject made => made.Type,
+            _ => null,
+        };
+        return actual is { IsValueType: false, Definition: not null } && IsAssignable(actual, expected) ? owner : null;
+    }
 }

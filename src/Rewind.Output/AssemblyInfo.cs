@@ -7,3 +7,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("DoubleBitCastSmoke")]
 [assembly: InternalsVisibleTo("ListClearIlSmoke")]
 [assembly: InternalsVisibleTo("VirtualDelegateDupSmoke")]
+
+[assembly: InternalsVisibleTo("EmitterNumericLocalSmoke")]

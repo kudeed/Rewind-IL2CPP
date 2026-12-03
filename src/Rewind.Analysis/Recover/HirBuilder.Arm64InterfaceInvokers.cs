@@ -1,0 +1,48 @@
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
+using Rewind.Model;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    private bool TryEmitArm64InterfaceInvoker(Node call, ulong target, bool tail)
+    {
+        if (NoInvokerShapes || _fn.Regs.SharedPositions ||
+            _p.Arm64InterfaceInvokerAt(target) is not { } invoker ||
+            call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info ||
+            info.Slots.Count != call.In.Length ||
+            IntAt(call, 0) is not { IsConst: true } slot || slot.UImm > ushort.MaxValue ||
+            IntAt(call, 1) is not { } metadata || IntAt(call, 2) is not { } receiver ||
+            EvalKlass(metadata) is not { Definition.IsInterface: true } iface) return false;
+        MethodDef[] methods = iface.Definition!.Methods.Where(method => method.HasSlot &&
+            method.Slot == (int)slot.UImm && !method.IsStatic && method.GenericParameters.Length == 0).Take(2).ToArray();
+        if (methods is not [var method]) return false;
+        TypeSig[] arguments = iface is GenericInstSig generic ? generic.Arguments : [];
+        if (arguments.Length != method.DeclaringType.GenericParameters.Length) return false;
+        MethodAbi abi = _p.Abi.For(method, arguments, []);
+        if (!abi.Known || abi.UsesFullySharedRuntime || abi.Return == ReturnKind.Buffer ||
+            abi.ReturnBuffer != null || abi.This is not { Position: 0 } ||
+            abi.Params.Count(parameter => parameter.Role == ParamRole.MethodInfo) != 1 ||
+            abi.Params.Single(parameter => parameter.Role == ParamRole.MethodInfo).Position != invoker.IntegerArguments + 1)
+            return false;
+        var expected = new HashSet<ArgSlot>();
+        for (int index = 0; index <= invoker.IntegerArguments + 1; index++)
+            expected.Add(new(ArgSlotKind.IntReg, index));
+        for (int index = 0; index < invoker.SingleArguments; index++)
+            expected.Add(new(ArgSlotKind.FloatReg, index * 4));
+        // Whole ABI equality excludes stack parameters, double lanes, x8, and extra GP/HFA words.
+        if (!expected.SetEquals(ProgramAnalysis.SlotsFrom(abi, _fn.Regs).Slots!)) return false;
+        for (int index = 0; index < invoker.IntegerArguments + 3; index++)
+            if (info.Slots.Count(present => present == new ArgSlot(ArgSlotKind.IntReg, index)) != 1) return false;
+        for (int index = 0; index < invoker.SingleArguments; index++)
+            if (info.Slots.Count(present => present == new ArgSlot(ArgSlotKind.FloatReg, index * 4)) != 1) return false;
+
+        // The adapter obtains the target descriptor itself. A value captured in the caller's x6
+        // is not that descriptor and cannot change the exact interface's generic arguments.
+        BuildCall(call, method, arguments, [], isVirtual: true, tail, null, skipFirst: false,
+            receiverOverride: receiver, shift: 2, callerMethodInfo: false);
+        return true;
+    }
+}

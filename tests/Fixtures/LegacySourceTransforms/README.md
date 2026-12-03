@@ -1,0 +1,1 @@
+Historical branch fixtures only. Production source output uses AST transforms and SourceReviewDiagnostics. These files preserve the old regression evidence without enabling textual rewrites in the output pipeline.

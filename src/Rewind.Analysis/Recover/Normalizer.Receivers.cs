@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Arm64;
 using Rewind.Binary;
@@ -154,5 +155,39 @@ public sealed partial class Normalizer
         if(crossesEffect&&!Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image,call.Addr,ci.Target,call.Op==Op.TailCall))return;
         call.In[index]=checkedObject;
         _result.ReceiverNotes.Add($"guarded receiver at 0x{call.Addr:X} to 0x{ci.Target:X} via {owner.ReflectionName}::{field.Name}");
+    }
+
+    private readonly Dictionary<(ulong Address, int Register), bool> _ignoredReceivers = [];
+
+    private int? IgnoredReceiverPosition(Node call)
+    {
+        if (call.Aux is not CallInfo { Indirect: false, Intrinsic: null } info) return null;
+        CallTarget target = program.Resolve(info.Target);
+        if (target.Helper != null || target.Forwarded || target.Insts.Count != 0 || target.Methods is not [var method] ||
+            method.Address != info.Target || method.IsStatic || method.IsVirtual || method.Name == ".ctor" ||
+            method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0 ||
+            method.DeclaringType.IsValueType)
+            return null;
+        MethodAbi abi = program.Abi.For(method, [], []);
+        if (!abi.Known || abi.This is not { Pass: PassKind.Integer, Type: { IsValueType: false }, Position: var position })
+            return null;
+        int slot = _fn.Regs.IntRegisterOf(position);
+        if (slot < 0 || slot >= _fn.Regs.IntArgs.Length) return null;
+        int register = _fn.Regs.IntArgs[slot];
+        var key = (info.Target, register);
+        if (!_ignoredReceivers.TryGetValue(key, out bool ignores))
+        {
+            // A new lifter has its own mutable state; this never recursively runs normalization.
+            try
+            {
+                ignores = ReceiverRecovery.DoesNotReadReceiver(program.NewLifter().Lift(info.Target), register);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
+            {
+                ignores = false;
+            }
+            _ignoredReceivers[key] = ignores;
+        }
+        return ignores ? position : null;
     }
 }

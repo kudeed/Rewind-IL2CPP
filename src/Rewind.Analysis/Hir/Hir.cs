@@ -88,6 +88,9 @@ public sealed class HDeref(HExpr pointer) : HExpr
     /// <summary>The native access requires no alignment beyond one byte.</summary>
     public bool Unaligned;
 
+    /// <summary>A raw byte-displaced scalar view carries no natural-alignment guarantee.</summary>
+
+
     /// <summary>
     /// Whether this reads a value's own memory as another number of the same size ("*(double*)&amp;bits", the
     /// reinterpretation where the class library has no BitConverter call for it); <paramref name="original"/> is
@@ -137,10 +140,38 @@ public sealed class HCall : HExpr
     public TypeSig[] MethodArguments = []; // generic method arguments
     public HExpr? This;
     public HExpr[] Arguments = [];
+    /// <summary>For a proved native-argument companion only: actual argument index to original formal index.
+    /// Null is the original signature. No dummy expression represents an omitted argument.</summary>
+    public int[]? NativeArgumentMap;
     public bool Virtual;
-    // Exact native proof that this target never reads its incoming receiver. The target identity
-    // prevents the permission surviving a later rewrite to a different method.
+    /// <summary>
+    /// An exact direct native target was proved, before any cleanup, never to read or forward its incoming
+    /// instance register. The recovered, closed reference-type receiver is only an ABI placeholder. Emit
+    /// a direct call: checking that replacement for null would add behavior absent from the native call.
+    /// This is independent of Virtual and is never inferred merely because Virtual is false.
+    /// </summary>
     public MethodDef? ReceiverIndependentTarget;
+    public bool ReceiverUnused => ReceiverIndependentTarget != null;
+    /// <summary>
+    /// A complete body proof names this closed, nonvirtual native entry: either its unique original
+    /// registration, or an independently proved private copy. The body and caller retain their null guards. Emit IL call,
+    /// preserving a nullable receiver and the body's original exception order, independently of Virtual.
+    /// </summary>
+    public MethodDef? NativeCopyTarget;
+    public bool DirectNativeCopy => NativeCopyTarget != null;
+    /// <summary>
+    /// An unmanaged Cdecl calli. Method supplies the original static signature only;
+    /// This is the native code pointer, visited/copied like every other operand.
+    /// It is never a managed receiver or a call to Method itself.
+    /// </summary>
+    public bool NativeIndirectCdecl;
+    /// <summary>Exact native proof allows a direct call on incoming this without an added managed null check.</summary>
+    public bool ReceiverIndependent;
+    /// <summary>
+    /// Native incoming this is never read. Invoke a static copy of the independently
+    /// recovered original body, with the original explicit arguments and no dummy receiver.
+    /// </summary>
+    public bool ElidedNativeReceiver;
     /// <summary>
     /// Set for an interface method called on a struct where it is ("constrained."): the struct's type, by which
     /// the implementation is found. Method is then the interface's method and This the struct's location.
@@ -150,8 +181,17 @@ public sealed class HCall : HExpr
     public List<MethodDef> Alternatives = [];
 }
 
+/// <summary>A proved unmanaged Cdecl calli. Operands are the arguments, then the function pointer, in IL evaluation order.</summary>
+public sealed class HIndirectCall : HExpr
+{
+    public TypeSig[] ParameterTypes = [];
+    public HExpr[] Operands = [];
+}
+
 public sealed class HNewObject : HExpr
 {
+    /// <summary>Terminal-only original formal mapping for a proven same-owner constructor overload.</summary>
+    public int[]? NativeArgumentMap;
     public MethodDef Constructor = null!;
     public TypeSig? DeclaringType;
     public HExpr[] Arguments = [];
@@ -188,9 +228,10 @@ public sealed class HMethodPointer : HExpr
     public TypeSig[] MethodArguments = [];
     /// <summary>
     /// Set for "ldvirtftn": the code is what this object's class fills the virtual method's slot with (a
-    /// delegate made from a virtual method). Only ever an argument of the method ("this" included).
+    /// delegate made from a virtual method). The builder supplies a captured argument or local;
+    /// later copies and substitutions must preserve this operand like any other object read.
     /// </summary>
-    public HArg? VirtualOn;
+    public HExpr? VirtualOn;
 }
 
 /// <summary>The runtime handle of a method or field, as "ldtoken" produces it.</summary>
@@ -527,14 +568,25 @@ public static class HirPrinter
             case HConv c: return $"conv.{c.Kind.ToString().ToLowerInvariant()}({Print(c.Operand, m)})";
             case HCall call:
             {
+                if (call.NativeArgumentMap is { } map)
+                    return $"native.arguments.mapped<{call.Method.FullName};{string.Join(",", map)}>({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
+                if (call.ElidedNativeReceiver)
+                    return $"native.receiver.elided<{call.Method.FullName}>({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
+                if (call.NativeIndirectCdecl)
+                    return $"calli.cdecl<{call.Method.FullName}>({Print(call.This!, m)})({string.Join(", ", call.Arguments.Select(a => Print(a, m)))})";
                 string target = call.This != null ? Print(call.This, m) : (call.DeclaringType ?? call.Method.DeclaringType.Sig).ShortName;
                 // A virtual method called as it is in a base class, not as the object's class has it.
                 if (call.This is HArg { Index: -1 } && !call.Virtual && call.Method.IsVirtual && !call.Method.DeclaringType.IsValueType) target = "base";
                 string generic = call.MethodArguments.Length == 0 ? "" : "<" + string.Join(", ", call.MethodArguments.Select(a => a.ShortName)) + ">";
                 string alt = call.Alternatives.Count == 0 ? "" : $" /*or {call.Alternatives.Count} more*/";
-                return $"{target}.{call.Method.Name}{generic}({string.Join(", ", call.Arguments.Select(a => Print(a, m)))}){alt}";
+                string direct = call.DirectNativeCopy ? " /*direct-native-body*/" : call.ReceiverUnused ? " /*direct-unused-this*/" : "";
+                return $"{target}.{call.Method.Name}{generic}({string.Join(", ", call.Arguments.Select(a => Print(a, m)))}){alt}{direct}";
             }
+            case HIndirectCall call:
+                return $"calli.cdecl<{call.Type?.ShortName}({string.Join(", ", call.ParameterTypes.Select(t => t.ShortName))})>({string.Join(", ", call.Operands.Select(a => Print(a, m)))})";
             case HNewObject n:
+                if (n.NativeArgumentMap is { } ctorMap)
+                    return $"native.constructor.mapped<{n.Constructor.FullName};{string.Join(",", ctorMap)}>({string.Join(", ", n.Arguments.Select(a => Print(a, m)))})";
                 return $"new {(n.DeclaringType ?? n.Constructor.DeclaringType.Sig).ShortName}({string.Join(", ", n.Arguments.Select(a => Print(a, m)))})";
             case HNewArray na: return $"new {na.ElementType.ShortName}[{Print(na.Length, m)}]";
             case HTypeExpr t:

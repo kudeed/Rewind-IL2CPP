@@ -47,6 +47,12 @@ internal sealed class SObjKlass(Node obj) : Sem
 }
 
 /// <summary>Pointer to a class's static field block.</summary>
+internal sealed class SArrayBounds(HExpr array, int rank) : Sem
+{
+    public HExpr Array = array;
+    public int Rank = rank;
+}
+
 internal sealed class SStatics(TypeSig type) : Sem
 {
     public TypeSig Type = type;
@@ -101,6 +107,19 @@ internal sealed class SMethod(MethodDef method, MethodInst? inst) : Sem
     public MethodInst? Inst = inst;
 }
 
+/// <summary>A generic method selected from this object's virtual slot, retaining CLR virtual dispatch.</summary>
+internal sealed class SGenericVirtual(SVTable entry, SMethod prototype) : Sem
+{
+    public SVTable Entry = entry;
+    public SMethod Prototype = prototype;
+}
+
+/// <summary>The callable pointer of that exact generic virtual descriptor.</summary>
+internal sealed class SGenericVirtualCode(SGenericVirtual descriptor) : Sem
+{
+    public SGenericVirtual Descriptor = descriptor;
+}
+
 /// <summary>
 /// The code pointer read out of a method's runtime record. Unity 2021 calls from code shared between
 /// instantiations this way ("il2cpp_codegen_get_method_pointer(method)(arguments, method)"): calling it is
@@ -142,7 +161,7 @@ internal sealed class SFrame(int offset) : Sem
     public int Offset = offset;
 }
 
-/// <summary>Low or high 32 bits of a 64-bit quantity that is one managed value (a double, or two packed floats).</summary>
+/// <summary>Low or high 32 bits of one 64-bit managed value; reference halves may only rejoin the same captured whole.</summary>
 internal sealed class SHalf(HExpr whole, bool high, HExpr? part) : Sem
 {
     /// <summary>The 64-bit value this is half of.</summary>
@@ -159,9 +178,10 @@ internal sealed class SPair(HExpr low, HExpr high) : Sem
 }
 
 /// <summary>Pointer to the payload of a boxed value (result of the unbox helper).</summary>
-internal sealed class SUnboxed(Node obj) : Sem
+internal sealed class SUnboxed(Node obj, TypeSig? type = null) : Sem
 {
     public Node Object = obj;
+    public TypeSig? Type = type;
 }
 
 /// <summary>A freshly allocated object whose constructor has not been seen yet.</summary>

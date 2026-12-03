@@ -49,9 +49,10 @@ public sealed partial class HirBuilder
     /// A struct copied from one stack object to another: both are that struct. Known before translation, from
     /// the addresses alone, so the type of a temporary follows the chain of copies it is part of.
     /// </summary>
-    private void SpreadFrameTypes()
+    private void SpreadFrameTypes(bool refine = false)
     {
         List<(int To, int From, int Size)>? copies = null;
+        List<(int To, int From, int Size)>? spans = null;
         // Copies made piece by piece (a struct moved eight bytes at a time): source offset and size of each
         // piece, grouped by how far apart source and destination are.
         Dictionary<int, List<(int From, int Size)>>? pieces = null;
@@ -61,7 +62,10 @@ public sealed partial class HirBuilder
                 if (n.Dead) continue;
                 if (n.Op == Op.Call && BlockCopies.Of(n, _p.Helpers) is { IsCopy: true } op && op.Bytes > 0 &&
                     IsFrameAddress(op.Destination, out int to) && IsFrameAddress(op.Operand, out int from))
+                {
                     (copies ??= []).Add((to, from, op.Bytes));
+                    (spans ??= []).Add((to, from, op.Bytes));
+                }
                 else if (n.Op == Op.Store && n.In[1] is { Op: Op.Load, Dead: false } load && IsFrameAddress(n.In[0], out int target) &&
                          IsFrameAddress(load.In[0], out int source) && target != source)
                 {
@@ -116,6 +120,17 @@ public sealed partial class HirBuilder
             changed = false;
             foreach (var (to, from, size) in copies)
             {
+                // A full typed copy proves the destination owner, even when an earlier
+                // byref call saw only its first field. Retain every matching nested view.
+                if (StructAt(from, size) is { } sourceType && PromoteCopiedFrameOwner(to, from, size, sourceType, refine)) changed = true;
+                if (StructAt(to, size) is { } targetType && PromoteCopiedFrameOwner(from, to, size, targetType, refine)) changed = true;
+                // Late refinement only persists strictly compatible whole owners.
+                // Partial field propagation and the initial untyped-slot inference below
+                // do not establish a whole owner and remain in the original planning pass.
+                if (refine) continue;
+                // A memcpy can cover only a prefix of a larger job struct. Propagate
+                // the complete copied fields, never the uninitialised rest of that owner.
+                if (SpreadCopiedFrameFields(to, from, size) || SpreadCopiedFrameFields(from, to, size)) changed = true;
                 bool knownTo = FrameObjectAt(to) != null, knownFrom = FrameObjectAt(from) != null;
                 if (knownTo == knownFrom) continue;
                 if (StructAt(knownTo ? to : from, size) is not { } type) continue;
@@ -123,6 +138,54 @@ public sealed partial class HirBuilder
                 changed = true;
             }
         }
+        if (spans != null) SpreadFrameBlockLayouts(spans);
+    }
+
+    private bool SpreadCopiedFrameFields(int typed, int temporary, int size)
+    {
+        if (size <= 0 || (long)typed < (long)temporary + size && (long)temporary < (long)typed + size ||
+            FrameObjectAt(typed) is not int ownerStart) return false;
+        TypeSig owner = _frameTypes[ownerStart];
+        if (!IsStructType(owner) || Open(owner)) return false;
+        FieldSlot[]? fields = WholePublicFieldRange(_p.Layouts.Of(owner), typed - ownerStart, size);
+        if (fields == null) return false;
+        var planned = new List<(int Start, TypeSig Type)>();
+        var replaced = new HashSet<int>();
+        foreach (FieldSlot field in fields)
+        {
+            long begin = (long)temporary + field.Offset - (typed - ownerStart);
+            if (begin < int.MinValue || begin + field.Size > int.MaxValue || field.Size <= 0) return false;
+            int at = (int)begin;
+            foreach (var (existingAt, existingType) in _frameTypes)
+            {
+                var existingSize = _p.Layouts.SizeOf(existingType);
+                if (!existingSize.Known || existingSize.Size <= 0) return false;
+                if ((long)existingAt >= begin + field.Size || begin >= (long)existingAt + existingSize.Size) continue;
+                // An existing pointer/int may be an exact member of NativeArray<T>.
+                // Preserve contradictory or crossing views for lifetime splitting.
+                if (existingAt < at || (long)existingAt + existingSize.Size > begin + field.Size ||
+                    !CompatibleCopiedFrameView(field.Type, existingAt - at, existingType, existingSize.Size)) return false;
+                replaced.Add(existingAt);
+            }
+            planned.Add((at, field.Type));
+        }
+        if (planned.All(p => _frameTypes.TryGetValue(p.Start, out TypeSig? held) && held.Key == p.Type.Key)) return false;
+        foreach (int at in replaced) _frameTypes.Remove(at);
+        foreach (var (at, type) in planned) _frameTypes[at] = type;
+        return true;
+    }
+
+    private bool SameFrameFieldView(TypeSig owner, int offset, TypeSig view, int size)
+    {
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (offset == 0 && owner.Key == view.Key && _p.Layouts.SizeOf(owner) is { Known: true, Size: var whole } && whole == size) return true;
+            if (!IsStructType(owner) || Open(owner) || _p.Layouts.FieldAt(owner, offset) is not { } field ||
+                offset < field.Offset || (long)offset + size > (long)field.Offset + field.Size) return false;
+            offset -= field.Offset;
+            owner = field.Type;
+        }
+        return false;
     }
 
     /// <summary>
@@ -136,7 +199,21 @@ public sealed partial class HirBuilder
             if (expected == null) return null;
             LocationOf(address, expected);
         }
-        return ResolvePlace(address, size);
+        if (expected != null && CopiesWhole(expected, size) && TypedNativeBlockPlace(address, expected) is { } native)
+            return native;
+        return WholeBlockPlace(ResolvePlace(address, size), size);
+    }
+
+    // Scalar address recovery can retain a byte-range view even when a block
+    // operation names its complete declared owner. Normalize only that exact
+    // range, so typed assignment handles padding and managed fields correctly.
+    private Place WholeBlockPlace(Place place, int size)
+    {
+        int extent = place switch { PParts p => p.Size, PChunk c => c.Size, _ => -1 };
+        if (extent == size && RunOf(place) is { Offset: 0 } run && CopiesWhole(run.Type, size) &&
+            run.Owner.Type?.Key == run.Type.Key)
+            return new PLocation(run.Owner, run.Type);
+        return place;
     }
 
     /// <summary>The struct a run of bytes lies in, when the place is such a run.</summary>
@@ -158,21 +235,143 @@ public sealed partial class HirBuilder
         TypeLayout layout = _p.Layouts.Of(type);
         if (!layout.Known) return false;
         int previousEnd = int.MinValue;
+        int covered = offset;
         foreach (FieldSlot slot in layout.Fields.OrderBy(s => s.Offset))
         {
             int start = Math.Max(offset, slot.Offset), end = Math.Min(offset + size, slot.Offset + slot.Size);
             if (start >= end) continue;
+            if (start != covered) return false;
             if (slot.Offset < previousEnd) return false; // a union
             previousEnd = slot.Offset + slot.Size;
             var field = new HField { Object = owner, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             if (start == slot.Offset && end == slot.Offset + slot.Size) output.Add(field);
             else if (!IsStructType(slot.Type) || !FieldsIn(field, slot.Type, start - slot.Offset, end - start, output, depth + 1)) return false;
+            covered = end;
         }
-        return output.Count != 0;
+        return covered == (long)offset + size && output.Count != 0;
     }
 
     private HExpr DefaultOf(TypeSig type) =>
         IsReference(type) ? new HConst(null, type) : new HTypeExpr(HTypeOp.Default, type, null) { Type = type };
+
+    private static bool ClosedBlockType(TypeSig type) =>
+        !type.ContainsGenericParameter && type is not ByRefSig &&
+        type is not TypeDefSig { Definition: { IsGenericDefinition: true } };
+
+    /// <summary>
+    /// Named values covering a constant stack range. A compiler may copy a prefix of one job from several
+    /// adjacent locals; resolving only the first local loses the rest of that range. Every byte here must
+    /// belong to a known stack object, including any padding within that object's recorded layout.
+    /// </summary>
+    private bool FrameBlockParts(Node address, int size, out List<Part> parts)
+    {
+        parts = [];
+        if (size <= 0 || StackOffsetOf(address, 0) is not int offset || (long)offset + size > int.MaxValue) return false;
+        int end = offset + size, covered = offset;
+        foreach (var (start, type) in _frameTypes.OrderBy(kv => kv.Key))
+        {
+            var (width, _, known) = _p.Layouts.SizeOf(type);
+            long limit = (long)start + Math.Max(1, width);
+            if (start >= end || limit <= offset) continue;
+            int first = Math.Max(offset, start), last = (int)Math.Min(end, limit);
+            // A gap is untyped storage, and overlapping stack objects are competing interpretations.
+            // Neither can be repaired by assigning the fields of just one interpretation.
+            if (!known || !ClosedBlockType(type) || width <= 0 || first != covered ||
+                !BlockPartsIn(new HLocal(FrameVar(start, type)) { Type = type }, type,
+                    first - start, last - first, first - offset, parts, 0)) return false;
+            covered = last;
+        }
+        return covered == end && parts.Count != 0;
+    }
+
+    /// <summary>Whole values inside a known range, keeping matching nested structs intact.</summary>
+    private bool BlockPartsIn(HExpr owner, TypeSig type, int offset, int size, int relative,
+        List<Part> parts, int depth)
+    {
+        var (width, _, known) = _p.Layouts.SizeOf(type);
+        if (depth > 8 || !known || !ClosedBlockType(type) || size <= 0 || offset < 0 ||
+            (long)offset + size > width) return false;
+        if (offset == 0 && size == width)
+        {
+            parts.Add(new Part(relative, size, owner));
+            return true;
+        }
+        if (!BlockFields(type, out FieldSlot[] fields)) return false;
+        int count = parts.Count;
+        foreach (FieldSlot slot in fields)
+        {
+            int first = Math.Max(offset, slot.Offset), last = Math.Min(offset + size, slot.Offset + slot.Size);
+            if (first >= last) continue;
+            var field = new HField { Object = owner, Field = slot.Field, DeclaringType = type, Type = slot.Type };
+            if (!BlockPartsIn(field, slot.Type, first - slot.Offset, last - first,
+                    relative + first - offset, parts, depth + 1)) return false;
+        }
+        return parts.Count != count;
+    }
+
+    private bool BlockFields(TypeSig type, out FieldSlot[] fields)
+    {
+        fields = [];
+        if (!IsStructType(type) || !ClosedBlockType(type)) return false;
+        TypeLayout layout = _p.Layouts.Of(type);
+        if (!layout.Known) return false;
+        fields = layout.Fields.OrderBy(f => f.Offset).ToArray();
+        int end = 0;
+        foreach (FieldSlot slot in fields)
+        {
+            var (width, _, known) = _p.Layouts.SizeOf(slot.Type);
+            if (!known || !ClosedBlockType(slot.Type) || width != slot.Size || slot.Size <= 0 ||
+                slot.Offset < end || (long)slot.Offset + slot.Size > layout.Size) return false;
+            end = slot.Offset + slot.Size;
+        }
+        return fields.Length != 0;
+    }
+
+    /// <summary>Refine one aggregate only when the other side needs to name its fields separately.</summary>
+    private bool SplitBlockPart(List<Part> parts, int index)
+    {
+        Part part = parts[index];
+        if (part.Value.Type is not { } type || !BlockFields(type, out FieldSlot[] fields)) return false;
+        parts.RemoveAt(index);
+        parts.InsertRange(index, fields.Select(slot => new Part(part.Offset + slot.Offset, slot.Size,
+            new HField { Object = part.Value, Field = slot.Field, DeclaringType = type, Type = slot.Type })));
+        return true;
+    }
+
+    private bool TryEmitFrameCopy(Node to, Node from, int size, ulong address)
+    {
+        bool toFrame = FrameBlockParts(to, size, out List<Part> targets);
+        bool fromFrame = FrameBlockParts(from, size, out List<Part> sources);
+        if (!toFrame && !LocalBlockParts(to, size, out targets) ||
+            !fromFrame && !LocalBlockParts(from, size, out sources)) return false;
+        int at = 0, refinements = 0;
+        while (at < targets.Count && at < sources.Count)
+        {
+            Part target = targets[at], source = sources[at];
+            if (target.Offset == source.Offset && target.Size == source.Size && target.Value.Type!.Key == source.Value.Type!.Key)
+            {
+                at++;
+                continue;
+            }
+            if (++refinements > 1024) return false;
+            bool splitTarget = SplitBlockPart(targets, at), splitSource = SplitBlockPart(sources, at);
+            if (!splitTarget && !splitSource) return false;
+        }
+        // Matching field lists are insufficient if both leave the same padding bytes unassigned.
+        if (at != targets.Count || at != sources.Count || !CompleteBlockParts(targets, size)) return false;
+        var saved = new List<HExpr>(sources.Count);
+        foreach (Part source in sources)
+        {
+            HVar variable = _h.NewLocal(source.Value.Type!, "s");
+            var local = new HLocal(variable) { Type = variable.Type };
+            Emit(new HAssign(local, source.Value), address);
+            saved.Add(local);
+        }
+        // memcpy and memmove share the helper classification. Reading all sources first preserves both
+        // overlap directions; every location here is a field of a stack value, so no new null/bounds access.
+        for (int i = 0; i < targets.Count; i++) Emit(new HAssign(targets[i].Value, saved[i]), address);
+        return true;
+    }
 
     private void NoteFrameMisfit(Node address)
     {
@@ -180,15 +379,17 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>
-    /// Translates a memcpy or memset of constant size into assignments. False (with nothing emitted) when the
+    /// Translates a memcpy or memset of constant or proved runtime type size into assignments. False (with nothing emitted) when the
     /// bytes are not a struct or a run of whole fields, or the two sides of a copy are not the same thing.
     /// </summary>
     private bool TryEmitBlockOp(Node call)
     {
         if (TryEmitRuntimeSizedCopy(call) || TryEmitRuntimeSizedFill(call)) return true;
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
+        if (_dynamicByteClears.Contains(call)) return true;
+        if (TryEmitRuntimeSizedBlock(call, op)) return true;
         if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
-        if (ZeroesStackBuffer(op)) return true; // (stackalloc memory starts zeroed)
+        if (TryEmitNativeBlock(call, op)) return true;
         int size = op.Bytes;
         if (!op.IsCopy)
         {
@@ -205,6 +406,13 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitFill(Node toAddress, int size, ulong address, bool quiet)
     {
+        if (TryEmitTiledFrameZeroFill(toAddress, size, address)) return true;
+        if (TryEmitStackBufferFill(toAddress, size, address)) return true;
+        if (FrameBlockParts(toAddress, size, out List<Part> parts) && CompleteBlockParts(parts, size))
+        {
+            foreach (Part part in parts) Emit(new HAssign(part.Value, DefaultOf(part.Value.Type!)), address);
+            return true;
+        }
         Place? target = BlockPlace(toAddress, size, null);
         if (target == null)
         {
@@ -221,11 +429,16 @@ public sealed partial class HirBuilder
             return true;
         }
         var fields = new List<HExpr>();
-        if (RunOf(target) is { } run && FieldsIn(run.Owner, run.Type, run.Offset, size, fields))
+        if (RunOf(target) is { } run && FieldsIn(run.Owner, run.Type, run.Offset, size, fields) &&
+            BlockStorageCanBeCaptured(run.Owner))
         {
-            foreach (HExpr field in fields) Emit(new HAssign(field, DefaultOf(field.Type!)), address);
+            HExpr owner = CaptureBlockStorage(run.Owner, address);
+            foreach (HExpr field in fields)
+                Emit(new HAssign(HirCopy.Of(field, value => ReferenceEquals(value, run.Owner) ? owner : null),
+                    DefaultOf(field.Type!)), address);
             return true;
         }
+        if (TryEmitUnmanagedByteFill(toAddress, size, address)) return true;
         if (quiet) return false;
         _h.Notes.Add($"fill of {size} bytes does not line up with fields ({Describe(target)})");
         NoteFrameMisfit(toAddress);
@@ -238,11 +451,37 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitCopy(Node toAddress, Node fromAddress, int size, ulong address, bool quiet)
     {
-        Place? to = BlockPlace(toAddress, size, null), from = BlockPlace(fromAddress, size, null);
+        if (TryEmitFrameCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitFixedStorageByteCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitNativeArrayTailToFrame(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitNativeArrayPrefixFields(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitTiledFrameCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitReferenceSnapshotCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitPartialScratchCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitFixedStorageTailCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitLeadingZeroValueCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitLeadingPaddingCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitCompleteLocalFieldCopy(toAddress, fromAddress, size, address)) return true;
+        if (TryEmitPartialFrameCopy(toAddress, fromAddress, size, address)) return true;
+        Place? to = NativeArrayElementBlockPlace(toAddress, size) ?? BlockPlace(toAddress, size, null),
+            from = NativeArrayElementBlockPlace(fromAddress, size) ?? BlockPlace(fromAddress, size, null);
+        if (from is PLocation { Type: var sourceOwner } && CopiesWhole(sourceOwner, size) &&
+            RefineWholeFrameCopy(toAddress, fromAddress, size, sourceOwner))
+            to = BlockPlace(toAddress, size, sourceOwner);
+        if (to is PLocation { Type: var targetOwner } && CopiesWhole(targetOwner, size) &&
+            RefineWholeFrameCopy(fromAddress, toAddress, size, targetOwner))
+            from = BlockPlace(fromAddress, size, targetOwner);
         if (to == null && from is PLocation { Type: var known } && CopiesWhole(known, size)) to = BlockPlace(toAddress, size, known);
         else if (from == null && to is PLocation { Type: var known2 } && CopiesWhole(known2, size)) from = BlockPlace(fromAddress, size, known2);
+        // A raw void pointer resolves as a scalar-sized view, not null. The whole
+        // typed value on its opposite side proves the native block's actual type.
+        if (to is PLocation copyTarget && CopiesWhole(copyTarget.Type, size) && TypedNativeBlockPlace(fromAddress, copyTarget.Type) is { } nativeSource) from = nativeSource;
+        if (from is PLocation copySource && CopiesWhole(copySource.Type, size) && TypedNativeBlockPlace(toAddress, copySource.Type) is { } nativeTarget) to = nativeTarget;
+        if (TryEmitRawFrameBlockCopy(toAddress, fromAddress, to, from, size, address)) return true;
         if (to == null || from == null)
         {
+            if (TryEmitUnmanagedByteCopy(toAddress, fromAddress, size, address)) return true;
+            if (!quiet) RefineCopiedUnmanagedFrame(toAddress, fromAddress, size);
             if (!quiet) _h.Notes.Add($"copy of {size} bytes of stack memory of unknown type ({Describe(to)} from {Describe(from)})");
             return false;
         }
@@ -259,22 +498,27 @@ public sealed partial class HirBuilder
         }
         if (RunOf(to) is { } toRun && RunOf(from) is { } fromRun && toRun.Type.Key == fromRun.Type.Key && toRun.Offset == fromRun.Offset)
         {
-            var targets = new List<HExpr>();
-            var sources = new List<HExpr>();
-            if (FieldsIn(toRun.Owner, toRun.Type, toRun.Offset, size, targets) && FieldsIn(fromRun.Owner, fromRun.Type, fromRun.Offset, size, sources) &&
-                targets.Count == sources.Count)
-            {
-                for (int i = 0; i < targets.Count; i++) Emit(new HAssign(targets[i], sources[i]), address);
-                return true;
-            }
-            if (to is PChunk toChunk && from is PChunk fromChunk && toChunk.Size == fromChunk.Size)
+            if (TryEmitFieldBlockCopy(toRun.Owner, toRun.Type, toRun.Offset,
+                fromRun.Owner, fromRun.Type, fromRun.Offset, size, address)) return true;
+            if (to is PChunk toChunk && from is PChunk fromChunk && toChunk.Size == fromChunk.Size &&
+                !BlockLayoutHasHole(toRun.Type, toRun.Offset, size))
             {
                 CopyChunk(toChunk, new SChunk(SnapshotOf(fromChunk.Owner, fromChunk.OwnerType, address), fromChunk.OwnerType, fromChunk.Offset, fromChunk.Size), address);
                 return true;
             }
         }
+        if (TryEmitUnmanagedByteCopy(toAddress, fromAddress, size, address)) return true;
+        if (to is PLocation complete && TryEmitInitializedFrameCopy(toAddress, fromAddress, complete, size, address)) return true;
         if (quiet) return false;
+        if (RefineCopiedUnmanagedFrame(toAddress, fromAddress, size)) return false;
         _h.Notes.Add($"copy of {size} bytes between different things ({Describe(to)} from {Describe(from)})");
+        if (IsFrameAddress(toAddress, out int copyTo) && IsFrameAddress(fromAddress, out int copyFrom))
+        {
+            string LayoutAt(int start) => string.Join("; ", _frameTypes.Where(p =>
+                (long)p.Key < (long)start + size && (long)start < (long)p.Key + Math.Max(1, _p.Layouts.SizeOf(p.Value).Size))
+                .OrderBy(p => p.Key).Select(p => $"{p.Key}:{p.Value.DisplayName}/{_p.Layouts.SizeOf(p.Value).Size}"));
+            _h.Notes.Add($"rejected frame copy at 0x{address:X}: {size} bytes, destination {copyTo} [{LayoutAt(copyTo)}], source {copyFrom} [{LayoutAt(copyFrom)}]");
+        }
         NoteFrameMisfit(toAddress);
         NoteFrameMisfit(fromAddress);
         return false;
@@ -327,7 +571,7 @@ public sealed partial class HirBuilder
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead || n.Op != Op.Store || n.In[1] is not { Op: Op.Load, Dead: false } load || !ReferenceEquals(load.Block, b)) continue;
-                if (_spillStores.Contains(n) || _caughtStores.Contains(n)) continue;
+                if (_spillStores.Contains(n) || _caughtStores.Contains(n) || _pieceMembers.Contains(n)) continue;
                 if (!_uses.TryGetValue(load, out List<Node>? users) || users.Count != 1 || !_position.ContainsKey(load)) continue;
                 int size = load.Type.Bytes();
                 if (size <= 0) continue;
@@ -352,7 +596,7 @@ public sealed partial class HirBuilder
                         end = Math.Max(end, list[j].From + list[j].Size);
                         j++;
                     }
-                    if (end - start > 16 && j - i >= 2) ConsiderPieces(b, list.GetRange(i, j - i), toBase, fromBase, apart, start, end);
+                    if (end - start >= 16 && j - i >= 2) ConsiderPieces(b, list.GetRange(i, j - i), toBase, fromBase, apart, start, end);
                     i = j;
                 }
             }
@@ -444,7 +688,7 @@ public sealed partial class HirBuilder
             foreach (Node n in b.Nodes)
             {
                 if (n.Dead || n.Op != Op.Store || !n.In[1].IsConst || n.In[1].UImm != 0 || !_position.ContainsKey(n)) continue;
-                if (_spillStores.Contains(n) || _caughtStores.Contains(n) || _pieceMembers.Contains(n)) continue;
+                if (_spillStores.Contains(n) || _caughtStores.Contains(n) || _pieceMembers.Contains(n) || _fixedStackInitializers.Contains(n)) continue;
                 int size = n.In[1].Type.Bytes();
                 if (size <= 0) continue;
                 var (at, offset) = SplitAddress(n.In[0]);

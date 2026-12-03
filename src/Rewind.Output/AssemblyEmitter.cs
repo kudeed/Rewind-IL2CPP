@@ -1,4 +1,5 @@
 // Modified by xob0t (2026): one AssemblyRef per assembly.
+using System.Buffers.Binary;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Model;

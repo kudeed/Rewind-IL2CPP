@@ -515,6 +515,7 @@ internal static partial class ConstructorFolding
                 case HTypeExpr t: Walk(t.Operand); break;
                 case HMethodPointer { VirtualOn: not null }: found = true; break;
                 case HCachedDelegate cd: Walk(cd.Creation); break;
+                case HIndirectCall o: foreach (HExpr a in o.Operands) Walk(a); break;
                 case HOpaque o: foreach (HExpr a in o.Operands) Walk(a); break;
             }
         }

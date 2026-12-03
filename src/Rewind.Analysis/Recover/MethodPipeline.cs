@@ -1,5 +1,6 @@
 // Modified by xob0t (2026): gaps always marked, base constructor calls, inlined constructor folding.
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
@@ -27,6 +28,22 @@ public sealed partial class MethodPipeline
     private readonly ProgramAnalysis _program;
     private readonly IMachineLifter _lifter;
     private readonly Normalizer _normalizer;
+
+    // A block-level try gate can start before the first protected native call.
+    // Absence of a table entry is not evidence: require one exact original
+    // Itanium call-site entry explicitly carrying no landing pad or action.
+    private bool OutsideNativeCatch(Function fn, Node call)
+    {
+        if (_program.Model.Image is not Rewind.Binary.ElfImage image ||
+            image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            call is not { Op: Op.Call, Addr: > 0, Aux: CallInfo { Intrinsic: null, NoReturn: false } } ||
+            !image.IsMapped(call.Addr, 4) ||
+            !Rewind.Analysis.Arm64.A64Decoder.Decode(image.U32(call.Addr), call.Addr).IsCall ||
+            image.ExceptionTableOf(fn.Address) is not { } table)
+            return false;
+        var sites = table.CallSites.Where(site => call.Addr >= site.Start && call.Addr < site.End).ToArray();
+        return sites.Length == 1 && sites[0].LandingPad == 0 && sites[0].Action == 0;
+    }
 
     public MethodPipeline(ProgramAnalysis program) : this(program, forAccessors: false)
     {
@@ -59,7 +76,7 @@ public sealed partial class MethodPipeline
         {
             switch (e)
             {
-                case HCall call: used.Add("call " + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
+                case HCall call: used.Add((call.DirectNativeCopy ? "direct-native-body " : call.ReceiverUnused ? "direct-unused-receiver " : "call ") + call.Method.FullName + "/" + call.Method.Parameters.Length); break;
                 case HNewObject made: used.Add("new " + made.Constructor.DeclaringType.FullName + "/" + made.Constructor.Parameters.Length); break;
                 case HNewArray array: used.Add("array of " + array.ElementType.Key); break;
                 case HField field: used.Add("field " + field.Field.DeclaringType.FullName + "::" + field.Field.Name); break;
@@ -90,41 +107,31 @@ public sealed partial class MethodPipeline
         return string.Join("\n", used);
     }
 
-    /// <summary>
-    /// The check for a function its caller names (it hands it a method's descriptor where that method takes its
-    /// own): the caller says what the function is; what remains to be told is that it is not some other
-    /// function that happens to take a descriptor there. A copy made for one source file is compiled apart
-    /// from the original, so the two need not come out statement for statement alike. Read as the method - both
-    /// completely - they must use the same things (<see cref="Uses"/>), and something at all.
-    /// </summary>
-    private bool VerifyNamed(ulong address, ulong[] originals)
+    /// <summary>Compare complete bodies under the nominated declaration's ABI; mentions alone are not proof.</summary>
+    private bool VerifyNamed(ulong address, MethodDef method, MethodInst? named, ulong[] originals) =>
+        VerifyCompleteCopy(address, method, named, originals);
+
+    private bool VerifyInitializedCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals) =>
+        VerifyCompleteCopy(address, method, named, originals, initializersEstablished: true);
+
+    private bool VerifyNonNullCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
+        VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, receiverObserved: true);
+
+    private bool VerifyDirectCopy(ulong address, MethodDef method, MethodInst? named, ulong[] originals, bool initialized) =>
+        VerifyCompleteCopy(address, method, named, originals, initializersEstablished: initialized, directCall: true);
+
+    private bool VerifyRegisteredDirect(ulong address, MethodDef method, bool initialized)
     {
-        foreach (ulong original in originals)
-        {
-            MethodDef? method = null;
-            TypeSig[] classArgs = [], methodArgs = [];
-            if (_program.Model.MethodsByAddress.TryGetValue(original, out List<MethodDef>? defs))
-                method = defs.FirstOrDefault(m => m.DeclaringType.GenericParameters.Length == 0 && m.GenericParameters.Length == 0);
-            if (method == null && _program.Model.InstsByAddress.TryGetValue(original, out List<MethodInst>? insts) && insts.Count != 0)
-                (method, classArgs, methodArgs) = (insts[0].Method, insts[0].ClassArguments, insts[0].MethodArguments);
-            if (method == null) continue;
-            try
-            {
-                if (!_program.OwnUses.TryGetValue(original, out string? own))
-                {
-                    HMethod recovered = RecoverAt(method, classArgs, methodArgs, original);
-                    _program.OwnUses[original] = own = recovered.Problems.Count == 0 ? Uses(recovered) : null;
-                }
-                if (string.IsNullOrEmpty(own)) return false;
-                HMethod copy = RecoverAt(method, classArgs, methodArgs, address);
-                return copy.Problems.Count == 0 && Uses(copy) == own;
-            }
-            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
-            {
-                return false;
-            }
-        }
-        return false;
+        bool outermost = _completeCopyDepth == 0;
+        var key = (address, method, initialized);
+        // A failure within a visiting dependency is contextual. Only an independent failure may
+        // suppress repeated work, and any newly completed body allows it to be considered again.
+        if (outermost && _registeredDirectFailures.TryGetValue(key, out int generation) &&
+            generation == _completeCopyBodies.Count) return false;
+        bool result = VerifyCompleteCopy(address, method, null, [], initializersEstablished: initialized,
+            directCall: true, registeredDirect: true);
+        if (outermost && !result && !_completeCopyLimited) _registeredDirectFailures[key] = _completeCopyBodies.Count;
+        return result;
     }
 
     /// <summary>For inspection: the listed method at <paramref name="original"/> recovered from its own code and from the code at <paramref name="address"/>.</summary>
@@ -149,18 +156,53 @@ public sealed partial class MethodPipeline
         }
     }
 
+    private HashSet<GenericParam>? OriginalRuntimeSizedParameters(MethodDef method, TypeSig[] classArguments, TypeSig[] methodArguments, ulong address)
+    {
+        TypeSig[] requested = classArguments.Concat(methodArguments).ToArray();
+        if (!requested.Any(t => t is GenericParamSig)) return null;
+        static bool ObjectShared(TypeSig type) => type is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object };
+        static bool RuntimeShared(TypeSig type) => type is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } definition } &&
+            definition.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType";
+        var candidates = _program.InstsOf(method).Where(i => i.Address == address &&
+            i.ClassArguments.Length == classArguments.Length && i.MethodArguments.Length == methodArguments.Length)
+            .Select(i => i.ClassArguments.Concat(i.MethodArguments).ToArray())
+            .Where(args => args.Select((arg, at) => requested[at] is GenericParamSig
+                ? ObjectShared(arg) || RuntimeShared(arg) : arg.Key == requested[at].Key).All(valid => valid)).ToArray();
+        if (candidates.Length == 0)
+            throw new InvalidDataException("Original generic sharing representation is absent for native body " + method.FullName + $" at 0x{address:X}");
+        var reference = candidates.Where(args => args.Select((arg, at) => requested[at] is not GenericParamSig || ObjectShared(arg)).All(valid => valid)).ToArray();
+        if (reference.Length != 0) candidates = reference;
+        var result = new HashSet<GenericParam>();
+        for (int at = 0; at < requested.Length; at++)
+        {
+            if (requested[at] is not GenericParamSig own) continue;
+            bool[] modes = candidates.Select(args => RuntimeShared(args[at])).Distinct().ToArray();
+            if (modes.Length != 1)
+                throw new InvalidDataException("Ambiguous original generic sharing ABI for " + method.FullName + " parameter " + own.Parameter.Name);
+            if (modes[0]) result.Add(own.Parameter);
+        }
+        return result;
+    }
+
     /// <summary>Lifts and builds the method from the code at <paramref name="address"/>.</summary>
     private HMethod RecoverAt(MethodDef method, TypeSig[]? classArgs, TypeSig[]? methodArgs, ulong address, MethodInst? bodyInstantiation = null)
     {
-        // A definition's own type parameters as the arguments: the body its reference-type instantiations share
-        // is being read, and there each of them stands for a reference type.
+        classArgs ??= []; methodArgs ??= [];
+        bodyInstantiation = bodyInstantiation?.BodyInstantiation ?? bodyInstantiation;
         HashSet<GenericParam>? own = null;
-        foreach (TypeSig argument in (classArgs ?? []).Concat(methodArgs ?? []))
+        foreach (TypeSig argument in classArgs.Concat(methodArgs))
             if (argument is GenericParamSig parameter)
                 (own ??= []).Add(parameter.Parameter);
-        // (None of its own: none at all - also where this recovery was started from within such a one.)
-        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts) = (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters);
-        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (own, own);
+        // An open template's parameters are nameable, but only a reference-shared body makes all
+        // of them pointer-sized references. Full sharing keeps its runtime-sized values symbolic.
+        bool fullyShared = FullySharedAbi.IsBodyFor(method, bodyInstantiation);
+        HashSet<GenericParam>? references = fullyShared
+            ? FullySharedAbi.ReferenceParameters(classArgs, methodArgs, bodyInstantiation!) : own;
+        HashSet<GenericParam>? runtimeValues = fullyShared && own != null
+            ? own.Where(p => !references!.Contains(p)).ToHashSet() : null;
+        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts, HashSet<GenericParam>? values) =
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
+        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (own, references, runtimeValues);
         ForgetOpen();
         long started = RecoveryStats.Begin();
         try
@@ -178,7 +220,7 @@ public sealed partial class MethodPipeline
         finally
         {
             RecoveryStats.End(RecoveryStats.Kind.Method, started);
-            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (builder, layouts);
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (builder, layouts, values);
             ForgetOpen();
         }
     }
@@ -229,8 +271,9 @@ public sealed partial class MethodPipeline
         if (method.Address == 0 || method.DeclaringType.GenericParameters.Length != 0 || method.GenericParameters.Length != 0) return null;
         _passesOn[method] = null; // asked again while it is being read: no
         MethodDef? passes = null;
-        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts) = (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters);
-        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (null, null);
+        (HashSet<GenericParam>? builder, HashSet<GenericParam>? layouts, HashSet<GenericParam>? values) =
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters);
+        (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (null, null, null);
         ForgetOpen();
         bool probing = _probing;
         _probing = true;
@@ -251,7 +294,7 @@ public sealed partial class MethodPipeline
             RecoveryStats.End(RecoveryStats.Kind.Passing, started);
             _program.Auxiliary--;
             _probing = probing;
-            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters) = (builder, layouts);
+            (HirBuilder.OwnParameters, _program.Layouts.ReferenceParameters, HirBuilder.RuntimeValueParameters) = (builder, layouts, values);
             ForgetOpen();
         }
         return _passesOn[method] = passes;
@@ -329,6 +372,8 @@ public sealed partial class MethodPipeline
         methodArgs ??= [];
         MethodAbi abi = FullySharedAbi.For(_program, method, classArgs, methodArgs, address != 0 ? address : method.Address, bodyInstantiation);
         Function fn = _lifter.Lift(address != 0 ? address : method.Address);
+        fn.ExceptionInputs?.Bind(fn);
+        ObserveCompleteCopyLift(fn);
         CheckShape(fn, "lifting");
         fn.ExceptionInputs?.Bind(fn);
         // (Only calls raise exceptions - with landing pads as with MSVC's funclets - so what a try statement stores
@@ -340,7 +385,11 @@ public sealed partial class MethodPipeline
             DeadCode.Run(fn);
         MathCalls.Run(fn, _program.Helpers);
         TrimReturns(fn, abi);
-        NormalizeResult normalization = _normalizer.RunWithContext(fn, new Normalizer.MethodContext(method, classArgs, methodArgs, abi, bodyInstantiation));
+        if (_program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64) AlignedStackAddresses.Run(fn);
+        OutlinedCleanups.Run(fn, _program);
+        CheckShape(fn, "outlined cleanups");
+        NormalizeResult normalization = _normalizer.Run(fn, EscapeExtent,
+            new Normalizer.MethodContext(method, classArgs, methodArgs, abi, bodyInstantiation));
         CheckShape(fn, "normalizing");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CONSTANT_DIVISIONS") == null && ConstantDivisions.Run(fn)) DeadCode.Run(fn);
         if (Environment.GetEnvironmentVariable("REWIND_NO_ARG_TRIM") == null && TrimCallArguments(fn))
@@ -350,7 +399,7 @@ public sealed partial class MethodPipeline
         }
         if (_program.Model.Image is Rewind.Binary.ElfImage elf &&
             _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
-            fn.TryRegions.Count == 1 && elf.ExceptionTableOf(fn.Address) is { } table)
+            fn.TryRegions.Count != 0 && elf.ExceptionTableOf(fn.Address) is { } table)
         {
             int moved = NativeTryPrefix.Run(fn, table.CallSites);
             if (moved > 0)
@@ -371,13 +420,17 @@ public sealed partial class MethodPipeline
             CheckShape(fn, "block copies");
         }
         if (Environment.GetEnvironmentVariable("REWIND_NO_LEAVE_TARGETS") == null && LeaveTargets.Run(fn)) _normalizer.Cleanup(fn);
-        if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null && ExceptionStacks.Run(fn, _program.Helpers)) _normalizer.Cleanup(fn);
+        if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null && ExceptionStacks.Run(fn, _program.Helpers, EscapeExtent, DoesNotRetainArgument)) _normalizer.Cleanup(fn);
         CheckShape(fn, "exception stacks");
         Dictionary<int, int> boxes = InPlaceBoxes(fn);
-        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes)))
+        if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null && ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), WritesOnly))
         {
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
+            // Removing an address parking cell can finish the privacy proof for a spilled exception
+            // count. Revisit only this changed graph, before promotion erases explicit counter loads.
+            if (Environment.GetEnvironmentVariable("REWIND_NO_EXCEPTION_STACKS") == null &&
+                ExceptionStacks.Run(fn, _program.Helpers, EscapeExtent, DoesNotRetainArgument)) _normalizer.Cleanup(fn);
         }
         CheckShape(fn, "parked addresses");
         ParkedAddresses.Canonicalize(fn);
@@ -392,11 +445,21 @@ public sealed partial class MethodPipeline
             DeadCode.Run(fn);
         }
         _normalizer.Cleanup(fn);
+        if (_normalizer.CompleteDeferredMetadataFlags(fn, normalization))
+        {
+            DeadCode.Run(fn);
+            _normalizer.Cleanup(fn);
+        }
+        if (_normalizer.CompleteDeferredInterfaceSearches(fn, normalization))
+        {
+            DeadCode.Run(fn);
+            _normalizer.Cleanup(fn);
+        }
         CheckShape(fn, "stack promotion");
         if (LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
         CheckShape(fn, "loop values");
         if (Environment.GetEnvironmentVariable("REWIND_NO_CLASS_SPLIT") == null && ClassMerges.Run(fn, IsClassOrMethodSlot,
-                fn.Regs.SharedPositions ? null : slot => _program.Model.ResolveUsageSlot(slot) != null))
+                fn.Regs.SharedPositions ? null : slot => _program.Model.ResolveUsageSlot(slot) != null, IsClosedValueClassSlot))
         {
             // The copies read their own slots now: those reads are the slots' values.
             _normalizer.CanonicalizeSlots(fn);
@@ -427,6 +490,42 @@ public sealed partial class MethodPipeline
         {
             normalization.ReceiverNotes.Add("resolved stack guard: exact TPIDR_EL0 plus 0x28 read");
             _normalizer.Cleanup(fn);
+        }
+        // Promoted registers and folded constants can expose a stack-only
+        // initialization prefix that was obscured in the first prologue pass.
+        if (!fn.Regs.SharedPositions && Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null && TryPrologues.Run(fn, call => OutsideNativeCatch(fn, call)))
+        {
+            normalization.ReceiverNotes.Add("late try prologue: stack-only prefix before first throwing operation");
+            _normalizer.Cleanup(fn);
+            if (Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
+                ParkedAddresses.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), WritesOnly))
+            {
+                DeadCode.Run(fn);
+                _normalizer.Cleanup(fn);
+            }
+            ParkedAddresses.Canonicalize(fn);
+            frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, boxes), stackArguments);
+            DeadCode.Run(fn);
+            _normalizer.Cleanup(fn);
+            CheckShape(fn, "late try prologue");
+        }
+        if (Environment.GetEnvironmentVariable("REWIND_NO_EQUIVALENT_BRANCHES") == null && Rewind.Analysis.Passes.EquivalentBranches.Run(fn) is > 0 and var equivalentBranches)
+        {
+            normalization.ReceiverNotes.Add($"equivalent equality branch arms collapsed: {equivalentBranches}");
+            _normalizer.Cleanup(fn);
+            CheckShape(fn, "equivalent branch arms");
+        }
+        if (Environment.GetEnvironmentVariable("REWIND_NO_METADATA_UNUSED_RECEIVER") == null &&
+            MetadataReceivers.Run(_program, fn, method, abi, normalization.ReceiverNotes.Add) > 0)
+        {
+            _normalizer.Cleanup(fn);
+            CheckShape(fn, "same-owner unused metadata receivers");
+        }
+        if (Environment.GetEnvironmentVariable("REWIND_NO_CAPTURED_OWNER_RECEIVER") == null &&
+            CapturedOwnerReceivers.Run(_program, fn, method, abi, normalization.ReceiverNotes.Add) > 0)
+        {
+            _normalizer.Cleanup(fn);
+            CheckShape(fn, "captured-owner unused receivers");
         }
         return new LiftedMethod
         {
@@ -490,7 +589,7 @@ public sealed partial class MethodPipeline
         Dictionary<int, int>? result = null;
         foreach (AbiParam p in abi.Params)
         {
-            if (p.Role != ParamRole.Argument || !regs.IsStackPosition(p.Position)) continue;
+            if (!regs.IsStackPosition(p.Position) || p.Role != ParamRole.Argument && !abi.UsesFullySharedRuntime) continue;
             int bytes = p.Pass switch
             {
                 PassKind.Indirect => 8,
@@ -538,7 +637,7 @@ public sealed partial class MethodPipeline
     public HMethod Recover(MethodDef method) => RecoverAt(method, null, null, 0);
 
     /// <summary>Recovers the body compiled for one instantiation of a generic method (or method of a generic type).</summary>
-    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation);
+    public HMethod Recover(MethodInst inst) => RecoverAt(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst);
 
     private GuardedAccessorFolding? _guardedAccessors;
     private InlineFolding? _inlineFolding;
@@ -569,8 +668,8 @@ public sealed partial class MethodPipeline
     {
         if (NoUnkeptFolds) return;
         int marked = result.Problems.Count(p => p == HirBuilder.UnkeptReceiver);
-        // (Problems past the 64th are not kept: then it cannot be told which calls are marked.)
-        if (marked == 0 || result.Problems.Count >= 64) return;
+        // Every problem is retained, so each marked call remains accountable.
+        if (marked == 0) return;
         int folded = 0;
         HExpr? Map(HExpr e)
         {
@@ -594,9 +693,17 @@ public sealed partial class MethodPipeline
     {
         // The method asked for: nothing else is being built around it.
         bool before = _program.OwnTranslation;
-        Func<ulong, ulong[], bool>? verifier = _program.NamedVerifier;
+        Func<ulong, MethodDef, MethodInst?, ulong[], bool>? verifier = _program.NamedVerifier;
+        var initializedVerifier = _program.InitializedNamedVerifier;
+        var nonNullVerifier = _program.NonNullNamedVerifier;
+        var directCopyVerifier = _program.DirectCopyVerifier;
+        var registeredDirectVerifier = _program.RegisteredDirectVerifier;
         _program.OwnTranslation = _program.Building == 1;
         _program.NamedVerifier = VerifyNamed; // asked while this pipeline translates (it is not lifting then): it can do the reading
+        _program.InitializedNamedVerifier = VerifyInitializedCopy;
+        _program.NonNullNamedVerifier = VerifyNonNullCopy;
+        _program.DirectCopyVerifier = VerifyDirectCopy;
+        _program.RegisteredDirectVerifier = VerifyRegisteredDirect;
         HMethod result;
         try
         {
@@ -606,6 +713,10 @@ public sealed partial class MethodPipeline
         {
             _program.OwnTranslation = before;
             _program.NamedVerifier = verifier;
+            _program.InitializedNamedVerifier = initializedVerifier;
+            _program.NonNullNamedVerifier = nonNullVerifier;
+            _program.DirectCopyVerifier = directCopyVerifier;
+            _program.RegisteredDirectVerifier = registeredDirectVerifier;
         }
         FoldUnkeptReceivers(result);
         // A networked property read in the middle of a struct being filled kept the stores apart (its check is a
@@ -630,8 +741,15 @@ public sealed partial class MethodPipeline
         HiddenImplementations.Run(result, _program);
         BaseConstructorCalls.Run(result, this, _program);
         MergedDelegateConstruction.Run(result);
+        TypeTestReceiverCasts.Run(result);
         ConstructorFolding.MarkRawConstructors(result);
         InitializerOrder.Run(result);
+        NoReturnCallInlining.Run(result, lifted.Function, CoreBody);
+        ConstructorArgumentElision.Run(result, CoreBody);
+        // Public accessor/library reconstruction happens in BuildAll, after
+        // BuildCore returns. Its exact aggregate setters must be bound here,
+        // once the final calls exist, before definite-local analysis/emission.
+        HirBuilder.RebuildPackedCallArguments(_program, result);
         UnsetLocals.Run(result);
         // UnsetLocals supplies the default initializer required by the complete-spill proof.
         Arm64NullableParameterCopy.Run(result, _program);
@@ -675,10 +793,12 @@ public sealed partial class MethodPipeline
                 case HBinary b: Visit(b.Left); Visit(b.Right); return;
                 case HCompare c: Visit(c.Left); Visit(c.Right); return;
                 case HConv c: Visit(c.Operand); return;
+                case HIndirectCall call: foreach (HExpr a in call.Operands) Visit(a); return;
                 case HCall call: Visit(call.This); foreach (HExpr a in call.Arguments) Visit(a); return;
                 case HNewObject n: foreach (HExpr a in n.Arguments) Visit(a); return;
                 case HCachedDelegate cached: Visit(cached.Cache); Visit(cached.Creation); return;
                 case HNewArray na: Visit(na.Length); return;
+                case HMethodPointer p: Visit(p.VirtualOn); return;
                 case HTypeExpr t: Visit(t.Operand); return;
                 case HSelect s: Visit(s.Condition); Visit(s.WhenTrue); Visit(s.WhenFalse); return;
             }
@@ -867,17 +987,24 @@ public sealed partial class MethodPipeline
             {
                 // The instantiation's own code - or, for reference types among the type arguments, the code
                 // they share (every class runs what was made for "object").
+                // Preserve symbolic caller arguments with the unique original
+                // reference-sharing constructor body proven for those arguments.
+                if (!NoSharedConstructors &&
+                    ConstructorSharedTemplate.Select(_program.InstsOf(constructor), classArguments) is { } original)
+                    lifted = Lift(constructor, classArguments, [], original.Address);
+
                 for (int form = 0; form < (NoSharedConstructors ? 1 : 2) && lifted == null; form++)
                 {
                     TypeSig[] wanted = form == 0 ? classArguments : classArguments.Select(Shared).ToArray();
                     if (form == 1 && wanted.SequenceEqual(classArguments)) break;
                     foreach (MethodInst inst in _program.InstsOf(constructor))
                     {
-                        if (inst.Address == 0 || inst.MethodArguments.Length != 0 || inst.ClassArguments.Length != wanted.Length) continue;
+                        if (inst.Address == 0 || inst.MethodArguments.Length != 0 || inst.ClassArguments.Length != wanted.Length ||
+                            FullySharedAbi.IsBodyFor(inst.Method, inst.BodyInstantiation ?? inst)) continue;
                         bool same = true;
                         for (int i = 0; i < wanted.Length && same; i++) same = ReferenceEquals(inst.ClassArguments[i], wanted[i]);
                         if (!same) continue;
-                        lifted = Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address);
+                        lifted = Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst);
                         break;
                     }
                 }
@@ -915,14 +1042,16 @@ public sealed partial class MethodPipeline
     /// </summary>
     internal HMethod? CoreBody(MethodInst inst)
     {
-        if (inst.Address == 0) return null;
+        if (inst.Address == 0 || FullySharedAbi.IsBodyFor(inst.Method, inst.BodyInstantiation ?? inst)) return null;
+        // Full-sharing bodies have a separate runtime-layout context. They are recovered as their own
+        // methods, not speculatively inlined under a caller's reference-only layout assumptions.
         bool open = false;
         foreach (TypeSig argument in inst.ClassArguments) open |= argument.ContainsGenericParameter;
         foreach (TypeSig argument in inst.MethodArguments) open |= argument.ContainsGenericParameter;
         IDictionary<(MethodInst Key, int Left), RecoveryCache.Body> kept = open ? _openInstances : Kept.Instances;
         return Ask(kept, inst, RecoveryStats.Kind.Body, () =>
         {
-            HMethod h = BuildCore(Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address));
+            HMethod h = BuildCore(Lift(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.Address, inst.BodyInstantiation ?? inst));
             if (h.Problems.Count != 0) return null;
             if (!inst.Method.IsConstructor && inst.Method.Name != ".cctor") Inline.WholeParameters(h);
             return h;
@@ -941,12 +1070,13 @@ public sealed partial class MethodPipeline
     }
 
     /// <summary>Everything up to, but not including, the rewriting of private field accesses into accessor calls.</summary>
-    private HMethod BuildCore(LiftedMethod lifted)
+    private HMethod BuildCore(LiftedMethod lifted, Action<HirBuilder>? completed = null,
+        Action<HirBuilder, HMethod>? beforeFolding = null)
     {
         _program.Translations++;
         try
         {
-            return BuildCoreOf(lifted);
+            return BuildCoreOf(lifted, completed, beforeFolding);
         }
         finally
         {
@@ -958,7 +1088,8 @@ public sealed partial class MethodPipeline
     private static readonly bool NoAssumedReach = Environment.GetEnvironmentVariable("REWIND_NO_ASSUMED_REACH") != null;
     private static readonly bool NoUntakenInputs = Environment.GetEnvironmentVariable("REWIND_NO_UNTAKEN_INPUTS") != null;
 
-    private HMethod BuildCoreOf(LiftedMethod lifted)
+    private HMethod BuildCoreOf(LiftedMethod lifted, Action<HirBuilder>? completed = null,
+        Action<HirBuilder, HMethod>? beforeFolding = null)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
         // Only a completed typed invocation proves which physical FP captures are not
@@ -1024,10 +1155,86 @@ public sealed partial class MethodPipeline
               (at,size)=>lifted.Normalization.ReceiverNotes.Add($"array cursor at 0x{at:X}, exact element stride {size}"))!=0)
                 (builder,result)=BuildRounds(lifted);
         }
-        // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
-        for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
+        (builder, result) = RefinePrivateFrameProofs(lifted, builder, result);
+        if (builder.PromotePrivateDynamicTail())
         {
-            if (!ClassMerges.SplitAt(lifted.Function, builder.MergedObjects)) break;
+            DeadCode.Run(lifted.Function);
+            _normalizer.Cleanup(lifted.Function);
+            CheckShape(lifted.Function, "private dynamic stack tail");
+            (builder, result) = BuildRounds(lifted);
+        }
+        // HIR resolution can prove the exact ABI of virtual/interface calls whose captured registers
+        // previously kept an outlined cleanup opaque. Revisit the still-explicit frame once, using the
+        // same lifted function and call nodes. Never move a cast fact's recorded check boundary.
+        if (builder.ProvenIndirectCalls.Count != 0 && !builder.PhiTypesRefined && !builder.FrameTypesRefined && !builder.DispatchRefined && !builder.ArrayAddressPhisRefined)
+        {
+            if (OutlinedCleanups.RunWithCallProofs(lifted.Function, _program, builder.ProvenIndirectCalls,
+                    call => !lifted.Normalization.Casts.Any(c => ReferenceEquals(c.At, call.Block))))
+            {
+                Function function = lifted.Function;
+                HirBuilder beforeCleanup = builder;
+                Dictionary<int, int> boxes = InPlaceBoxes(function);
+                ParkedAddresses.Canonicalize(function);
+                lifted.Frame = StackPromotion.Run(function,
+                    (call, input) => EscapeExtent(call, input, function, boxes, beforeCleanup), StackArguments(lifted.Abi, function.Regs));
+                DeadCode.Run(function);
+                CheckShape(function, "outlined cleanup ABI feedback");
+                // No structural Normalizer pass here: its CastFact positions refer to the first normalized
+                // graph. Expansion preserved their blocks, and a fresh builder recomputes CFG/positions.
+                (builder, result) = BuildRounds(lifted);
+            }
+            else
+            {
+                // A newly proved call can expose a different real blocker without changing the graph.
+                // Keep that updated reason in HIR too, without doing another build merely for diagnostics.
+                const string prefix = "outlined cleanup at ";
+                result.Problems.RemoveAll(p => p.StartsWith("lift: " + prefix, StringComparison.Ordinal));
+                foreach (string problem in lifted.Function.Problems.Where(p => p.StartsWith(prefix, StringComparison.Ordinal)))
+                    result.Problems.Add("lift: " + problem);
+            }
+        }
+        // Keep each proved delegate/virtual protocol on its original incoming edge, with all
+        // returned and carried values joining immediately after the duplicated call prefix.
+        for (int round = 0; round < 2 && builder.MergedCallPrefixes.Count != 0; round++)
+        {
+            if (!ClassMerges.SplitCallPrefixes(lifted.Function, builder.MergedCallPrefixes)) break;
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
+        for (int round = 0; round < 2 && (builder.MergedObjects.Count != 0 || builder.MergedFieldReceivers.Count != 0); round++)
+        {
+            bool classMergeChanged = ClassMerges.SplitAt(lifted.Function, builder.MergedObjects);
+            classMergeChanged |= ClassMerges.SplitCheckedReceiverBlocks(lifted.Function, builder.MergedFieldReceivers);
+            if (!classMergeChanged) break;
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // A reference already captured at its original read can be parked in
+        // a private cell later reused for scalar bits. Reuse the full reaching
+        // proof before physical lifetime splitting or address-origin recovery.
+        if (builder.RecoverMaterializedReferenceSpills() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // A private counter slot may hide an already guarded SSA value. Its
+        // complete reaching-store/alias proof runs before address-range proofs.
+        if (builder.RecoverGuardedScalarSpills() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        // A compiler spill can hide the original TPIDR base until typed call
+        // footprints are available. Rebuild only after exact alias proof and the
+        // existing TLS-read fold actually change the original IR.
+        if (builder.FoldProvenStackGuardAliases() != 0)
+        {
+            _normalizer.Cleanup(lifted.Function);
+            (builder, result) = BuildRounds(lifted);
+        }
+        if (builder.RecoverClosedParkedPointerPhis() != 0)
+        {
             _normalizer.Cleanup(lifted.Function);
             (builder, result) = BuildRounds(lifted);
         }
@@ -1040,45 +1247,94 @@ public sealed partial class MethodPipeline
         // object as far as its other uses show it to extend, not everything above it - an unknown call would
         // otherwise make one object of the whole frame, and what keeps the call unknown may be the very slot
         // that needs separating (a delegate kept where a struct was). Checked against the last build (below).
-        var assumed = new List<(Node Call, int Input, int Reach)>();
+        var assumed = new List<(Node Call, ArgSlot Slot, int Reach)>();
         for (int round = 0; round < 3 && builder.FrameConflicts.Count != 0; round++)
         {
             ParkedAddresses.Canonicalize(fn);
+            // Splitting introduces explicit constants/stack aliases. Move the
+            // same proven non-throwing try prefix before resolving parked refs.
+            bool prologuesChanged = Environment.GetEnvironmentVariable("REWIND_NO_TRY_PROLOGUES") == null &&
+                TryPrologues.Run(fn, call => OutsideNativeCatch(fn, call));
             Dictionary<int, int> boxes = InPlaceBoxes(fn);
             HirBuilder current = builder;
             int MarkOnlyRead(Node call, int input) =>
                 !NoHelperExtents && call.Aux is CallInfo info
                     ? MarkOnlyBarrierStackRead.Of(call, input, _program.Helpers.At(info.Target), fn.Regs)
                     : -1;
+            current.PrepareFixedCarrierCaptureProof(KnownNotRetainedArgument);
+            int Reach(int at) => current.TryFixedCarrierBufferExtent(at, out int bufferBytes) ? bufferBytes : current.ReachThrough(at);
             int Extent(Node call, int input)
             {
                 // A proved mark-only barrier observes a slot address, not every object above it.
                 // Keep it with the preceding reference write without joining unrelated lifetimes.
                 if (MarkOnlyRead(call, input) is > 0 and var markRead) return markRead;
                 int extent = EscapeExtent(call, input, fn, boxes, current);
-                if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } ||
+                if (extent > 0 || extent == StackPromotion.NotTaken || NoAssumedReach || call.Aux is not CallInfo { Indirect: true } info ||
                     current.ChosenCalls.ContainsKey(call)) return extent;
+                if (info.Slots.Count != call.In.Length || (uint)input >= (uint)info.Slots.Count) return extent;
+                ArgSlot slot = info.Slots[input];
+                if (slot.Kind is not (ArgSlotKind.IntReg or ArgSlotKind.Stack) || info.Slots.Count(candidate => candidate == slot) != 1)
+                    return extent;
                 if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0) || StackOffset(sp0, call.In[input]) is not int at) return extent;
-                int reach = current.ReachThrough(at);
+                int reach = Reach(at);
                 if (reach <= 0) return extent;
-                assumed.Add((call, input, reach));
+                // Argument trimming can change input-array positions. Keep the physical word whose
+                // memory extent was assumed, not the current index of that word in the capture list.
+                assumed.Add((call, slot, reach));
                 return reach;
             }
-            if (StackSplitting.Run(fn, current.FrameConflicts, Extent,
+            bool parksChanged = Environment.GetEnvironmentVariable("REWIND_NO_PARKED") == null &&
+                ParkedAddresses.Run(fn, Extent, (call, input) => WritesOnly(call, input, current));
+            int split = StackSplitting.Run(fn, current.FrameConflicts, Extent,
                     (call, input) => WritesOnly(call, input, current),
                     (call, input) => MarkOnlyRead(call, input) > 0 || ReadsOnly(call, input),
-                    WritesAndNothingElse, current.ReachThrough,
-                    (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts) <= 0)
-                break;
+                    WritesAndNothingElse, Reach,
+                    (call, input) => TakesLowHalf(current, call, input), current.ScalarSlotConflicts);
+            var runtimeFrameUses = !prologuesChanged && !parksChanged && split <= 0
+                ? current.ProvenRuntimeFrameUses() : new Dictionary<(Node, int), int>();
+            if (!prologuesChanged && !parksChanged && split <= 0 && runtimeFrameUses.Count == 0) break;
             Dictionary<int, int> after = InPlaceBoxes(fn);
             ParkedAddresses.Canonicalize(fn);
             lifted.Frame = StackPromotion.Run(fn, (call, input) => EscapeExtent(call, input, fn, after, current), StackArguments(lifted.Abi, fn.Regs),
-                (call, input) => TakesLowHalf(current, call, input));
+                (call, input) => TakesLowHalf(current, call, input),
+                (user, input) => runtimeFrameUses.TryGetValue((user, input), out int extent) ? extent : null);
             DeadCode.Run(fn);
             _normalizer.Cleanup(fn);
             // A loop variable that was kept in the memory just separated is a merged value only now.
             if (!NoLoopValuesAgain && LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
             (builder, result) = BuildRounds(lifted);
+        }
+        // Splitting can expose an exact call ABI or complete a bounded pointer carrier. Retry the
+        // same proof feedback on this graph before asking the stack protector about its escapes.
+        (builder, result) = RefinePrivateFrameProofs(lifted, builder, result);
+        // Runtime-sized local buffers have no fixed SP offset. The final typed builder can prove
+        // particular accesses stay below the fixed frame; retry only the native stack protector with
+        // those bounds, keeping unknown calls and escaping addresses conservative.
+        if (fn.Params.ContainsKey(A64Lifter.VarTpidr))
+        {
+            HirBuilder current = builder;
+            current.PrepareFixedCarrierCaptureProof(KnownNotRetainedArgument);
+            Dictionary<int, int> boxes = InPlaceBoxes(fn);
+            long? DynamicUpper(Node user, int input) =>
+                current.TryDynamicFrameAccess(user, input, out long upper) ? upper : null;
+            Node[]? PrivatePointerStore(Node store, long canaryStart) =>
+                current.TryFixedCarrierStore(store, canaryStart, out Node[] fixedAliases) ? fixedAliases :
+                current.TryPointerContainerStore(store, canaryStart, out Node[] containerAliases) ? containerAliases :
+                current.TryPrivateFramePointerStore(store, canaryStart, KnownNotRetainedArgument, out Node[] loads) ? loads : null;
+            Node[]? PointerCallAliases(Node call, int input) =>
+                current.TryFixedCarrierCall(call, input, out Node[] fixedAliases) ? fixedAliases :
+                current.TryPointerContainerCall(call, input, out Node[] aliases) ? aliases :
+                current.TryBoxSourceCallAliases(call, input, out Node[] boxAliases) ? boxAliases : null;
+            long? ProvenFrameOffset(Node address) =>
+                current.TryProvenFrameOffset(address, out int offset) ? offset : null;
+            if (_normalizer.CompleteStackProtectionChecks(fn, lifted.Normalization,
+                    (call, input) => EscapeExtent(call, input, fn, boxes, current), DynamicUpper, PrivatePointerStore, ProvenFrameOffset, PointerCallAliases))
+            {
+                DeadCode.Run(fn);
+                _normalizer.Cleanup(fn);
+                CheckShape(fn, "dynamic stack protection");
+                (builder, result) = BuildRounds(lifted);
+            }
         }
         // What the merged addresses could not be written as in C#: build without them.
         FieldOwners.Run(result, _program.Model);
@@ -1099,6 +1355,7 @@ public sealed partial class MethodPipeline
         // known, so that nothing says what it takes: the lifetimes were told apart on a footing that does not hold.
         if (assumed.Count != 0 && !AssumedReachHolds(assumed, fn, builder))
             result.Problems.Add("a stack object handed to a call may be larger than it was taken to be");
+        beforeFolding?.Invoke(builder, result);
         FusionWeaving.Run(result);
         FinallyFolding.Run(result, _program);
         WrapperFolding.Retype(result, _program);
@@ -1110,7 +1367,7 @@ public sealed partial class MethodPipeline
         // A constructor that hands a lambda to its base class reads as one run of statements only now, and
         // so does the place it was pasted into.
         if (LambdaCacheFolding.Run(result)) ConstructorFolding.Run(result, _program, this, again: true);
-        DeadStores.Run(result);
+        DeadStores.Run(result, this);
         EnumeratorLoops.Run(result, _program);
         if (LateMoves.Run(result)) StructConstruction.Run(result);
         for (int round = 0; round < 4 && ShiftedTests.Run(result); round++) { }
@@ -1118,6 +1375,17 @@ public sealed partial class MethodPipeline
         DelegateChoiceFolding.Run(result);
         ListAppendFolding.Run(result, _program.Model.Sigs, _program.Model.Image);
         ListClearFolding.Run(result, _program.Model.Sigs);
+        ListValueClearFolding.Run(result, _program.Model.Sigs, new LayoutCalculator(_program.Model));
+        // Folding can introduce an exact closed-struct setter from a native
+        // packed store. Connect its original two word lanes only after those
+        // calls exist, before the final cleanup and frame validation.
+        // A temporary used only by a copy that has since become a typed struct
+        // assignment is no surviving frame view. Validate all remaining views;
+        // never carry a diagnostic about a removed local into the final body.
+        EntryConstantGuards.Run(result);
+        HirCleanup.Run(result);
+        builder.ValidateFinalFrameViews();
+        completed?.Invoke(builder);
         return result;
     }
 
@@ -1137,18 +1405,22 @@ public sealed partial class MethodPipeline
     }
 
     /// <summary>Every call taken to reach a known stack object reaches no more than that, by the method it was found to call.</summary>
-    private bool AssumedReachHolds(List<(Node Call, int Input, int Reach)> assumed, Function fn, HirBuilder built)
+    private bool AssumedReachHolds(List<(Node Call, ArgSlot Slot, int Reach)> assumed, Function fn, HirBuilder built)
     {
         Dictionary<int, int> boxes = InPlaceBoxes(fn);
-        foreach (var (call, input, reach) in assumed)
+        foreach (var (call, slot, reach) in assumed)
         {
             if (call.Dead) continue;
-            if (!Chosen(built, call, input, out _, out _, out AbiParam? taken))
+            if (call.Op != Op.Call || call.Aux is not CallInfo info || info.Slots.Count != call.In.Length ||
+                info.Slots.Count(candidate => candidate == slot) != 1)
             {
-                if (AssumedTrace) Console.Error.WriteLine($"[assumed] not known: {Function.Describe(call)}");
+                if (AssumedTrace) Console.Error.WriteLine($"[assumed] physical input {slot} not preserved: {Function.Describe(call)}");
                 return false;
             }
-            if (taken == null) continue; // the method takes nothing there
+            int input = info.Slots.IndexOf(slot);
+            // A late exact invoker protocol or bounded runtime helper can establish this extent
+            // without pretending to be an ordinary managed ChosenCall. Ask the same proof-bearing
+            // extent query used by splitting; an absent ABI parameter start is not a NotTaken proof.
             int real = EscapeExtent(call, input, fn, boxes, built);
             if (real == StackPromotion.NotTaken) continue;
             if (real <= 0 || real > reach)
@@ -1173,13 +1445,31 @@ public sealed partial class MethodPipeline
             _normalizer.Cleanup(lifted.Function);
         }
         var builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
-        HMethod result = builder.Build();
-        // Types of merged values and of stack objects are discovered while building; when any was, build
-        // again knowing them.
-        for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined || builder.ArrayAddressPhisRefined); round++)
+        HMethod result = builder.Build(deferFrameValidation: true);
+        int inputBudget = lifted.Function.Blocks.Sum(block => block.Nodes
+            .Where(node => node.Op is Op.Call or Op.TailCall).Sum(node => node.In.Length));
+        while (true)
         {
-            builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis) { MergedAddresses = mergedAddresses, KnownArrayAddressPhis = builder.ArrayAddressPhis };
-            result = builder.Build();
+            for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined ||
+                builder.DispatchRefined || builder.ArrayAddressPhisRefined); round++)
+            {
+                builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis)
+                    { MergedAddresses = mergedAddresses, KnownArrayAddressPhis = builder.ArrayAddressPhis };
+                result = builder.Build(deferFrameValidation: true);
+            }
+            int removed = _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64
+                ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs)
+                    + DirectMethodInfoInputs.Trim(_program, lifted.Function)
+                    + builder.TrimProvenInterfaceInputs() + builder.TrimProvenOriginalInvokerInputs() : 0;
+            if (removed == 0) break;
+            if ((inputBudget -= removed) < 0)
+                throw new InvalidDataException("Original call ABI pruning recreated captured inputs");
+            lifted.Normalization.ReceiverNotes.Add($"Exact original call ABI removed {removed} unused captures");
+            DeadCode.Run(lifted.Function);
+            _normalizer.Cleanup(lifted.Function);
+            builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address))
+                { MergedAddresses = mergedAddresses };
+            result = builder.Build(deferFrameValidation: true);
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
@@ -1207,6 +1497,7 @@ public sealed partial class MethodPipeline
             switch (abi.Return)
             {
                 case ReturnKind.Void:
+                case ReturnKind.Buffer when abi.UsesFullySharedReturnBuffer:
                     ret.In = [];
                     break;
                 case ReturnKind.Float:
@@ -1285,9 +1576,10 @@ public sealed partial class MethodPipeline
     /// </summary>
     private int ArgumentBits(Node call, Node value)
     {
-        if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null) return 64;
+        if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null ||
+            info.Slots.Count != call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count) return 64;
         CallTarget target = _program.Resolve(info.Target);
-        if (target.Helper != null || !target.IsManaged) return 64;
+        if (target.Helper != null || !target.IsManaged || target.Forwarded) return 64;
         int bits = 0;
         for (int i = 0; i < call.In.Length && i < info.Slots.Count; i++)
         {
@@ -1300,6 +1592,11 @@ public sealed partial class MethodPipeline
                 if (!abi.Known)
                 {
                     bits = 64;
+                    return;
+                }
+                if (ReferenceEquals(_program.Abi.Regs, RegisterModel.Arm64))
+                {
+                    bits = Math.Max(bits, Arm64ArgumentWordBits(abi, slot));
                     return;
                 }
                 foreach (AbiParam p in abi.Params)
@@ -1327,12 +1624,17 @@ public sealed partial class MethodPipeline
     /// </summary>
     private bool WritesOnly(Node call, int inputIndex)
     {
+        if (inputIndex < 0 || inputIndex >= call.In.Length) return false;
         if (BlockCopies.Access(call, inputIndex, _program.Helpers, out _, out bool blockReads, out _)) return !blockReads;
         if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null || inputIndex >= info.Slots.Count) return false;
         ArgSlot slot = info.Slots[inputIndex];
         int position = _program.Abi.Regs.IntPositionOfSlot(slot);
         if (position < 0) return false;
         CallTarget target = _program.Resolve(info.Target);
+        if (target.Helper is { Kind: HelperKind.SinCos } sineCosine)
+            return SinCosOutputExtent(call, info, inputIndex, sineCosine, out bool separate) > 0 && separate;
+        if (target.Helper is { Kind: HelperKind.Modf } modf)
+            return ModfOutputExtent(call, info, inputIndex, modf) > 0;
         if (!NoHelperExtents && target.Helper is { } scalar &&
             ScalarMathWriteExtent.Of(scalar, slot, _program.Abi.Regs) > 0) return true;
         if (target.Helper != null || !target.IsManaged) return false;
@@ -1351,6 +1653,85 @@ public sealed partial class MethodPipeline
         foreach (MethodDef m in target.Methods) Consider(m, _program.Abi.For(m, [], []));
         foreach (MethodInst inst in target.Insts) Consider(inst.Method, _program.Abi.For(inst));
         return any && all;
+    }
+
+    /// <summary>
+    /// modf[f](x, &whole) writes exactly one scalar without reading the output memory. Win64 shares argument
+    /// positions, so its pointer is r1; AArch64 allocates the floating argument independently, leaving r0.
+    /// Require a complete scalar signature and its matching captured lanes: a default/missing precision,
+    /// stale integer register, duplicate slot or incomplete call cannot grant a bounded memory effect.
+    /// </summary>
+    private int ModfOutputExtent(Node call, CallInfo info, int inputIndex, HelperInfo helper)
+    {
+        if (NoHelperExtents || helper.Kind != HelperKind.Modf || helper.FloatArgs != 1 || helper.IntArgs != 2 ||
+            !helper.ReturnsValue || helper.NoReturn || info.Indirect || info.Intrinsic != null ||
+            call.Op is not (Op.Call or Op.TailCall) || inputIndex < 0 || inputIndex >= call.In.Length ||
+            info.Slots.Count != call.In.Length)
+            return -1;
+        int pointer = _program.Abi.Regs.SharedPositions ? 1 : 0;
+        int lanes = helper.IsDouble ? 2 : 1;
+        if (call.In.Length != lanes + 1 ||
+            info.Slots[inputIndex] != new ArgSlot(ArgSlotKind.IntReg, pointer) || call.In[inputIndex].Type != VT.I64)
+            return -1;
+        int seen = 0;
+        for (int i = 0; i < call.In.Length; i++)
+        {
+            if (i == inputIndex) continue;
+            ArgSlot slot = info.Slots[i];
+            if (slot.Kind != ArgSlotKind.FloatReg || slot.Index < 0 || slot.Index >= lanes || call.In[i].Type != VT.I32)
+                return -1;
+            int bit = 1 << slot.Index;
+            if ((seen & bit) != 0) return -1;
+            seen |= bit;
+        }
+        return seen == (1 << lanes) - 1 ? lanes * 4 : -1;
+    }
+
+    /// <summary>
+    /// sincos[f] writes one scalar through each of its two output pointers. The floating argument consumes a
+    /// position on Win64 but not an integer position on AArch64. Without these bounds, an output below a reused
+    /// stack object appears to read that object's old and new lifetimes together. Only a complete, unambiguous
+    /// output-slot mapping grants the bound; the two pointer values themselves may alias.
+    /// </summary>
+    private int SinCosOutputExtent(Node call, CallInfo info, int inputIndex, HelperInfo helper, out bool separateOutputs)
+    {
+        separateOutputs = false;
+        if (NoHelperExtents || helper.Kind != HelperKind.SinCos || info.Indirect || info.Intrinsic != null ||
+            inputIndex < 0 || inputIndex >= call.In.Length || info.Slots.Count != call.In.Length)
+            return -1;
+        int first = _program.Abi.Regs.SharedPositions ? 1 : 0;
+        ArgSlot requested = info.Slots[inputIndex];
+        if (requested.Kind != ArgSlotKind.IntReg || (requested.Index != first && requested.Index != first + 1)) return -1;
+        int sine = -1, cosine = -1;
+        for (int i = 0; i < info.Slots.Count; i++)
+        {
+            ArgSlot slot = info.Slots[i];
+            if (slot.Kind != ArgSlotKind.IntReg || (slot.Index != first && slot.Index != first + 1)) continue;
+            if (call.In[i].Type != VT.I64) return -1;
+            if (slot.Index == first)
+            {
+                if (sine >= 0) return -1;
+                sine = i;
+            }
+            else
+            {
+                if (cosine >= 0) return -1;
+                cosine = i;
+            }
+        }
+        if (sine < 0 || cosine < 0) return -1;
+        int bytes = helper.IsDouble ? 8 : 4;
+        // StackSplitting handles each call input separately. Treating overlapping outputs as write-only
+        // could separate the two definitions and redirect just one pointer. Keep them conservatively
+        // read/write unless both addresses have one identical SSA base and provably disjoint byte ranges.
+        static (Node Base, long Offset) Address(Node value) =>
+            value is { Op: Op.Add, In: [var root, { IsConst: true } offset] }
+                ? (root, IrBuilder.SImm(offset)) : (value, 0);
+        var a = Address(call.In[sine]);
+        var b = Address(call.In[cosine]);
+        if (ReferenceEquals(a.Base, b.Base) && a.Offset is > -0x4000000 and < 0x4000000 && b.Offset is > -0x4000000 and < 0x4000000)
+            separateOutputs = Math.Abs(a.Offset - b.Offset) >= bytes;
+        return bytes;
     }
 
     /// <summary>True for a fill, or a copy seen from its destination: without that memory being read, the call does nothing.</summary>
@@ -1461,13 +1842,13 @@ public sealed partial class MethodPipeline
                 for (int i = 0; i < call.In.Length; i++)
                 {
                     ArgSlot slot = info.Slots[i];
-                    bool taken = !fn.Regs.SharedPositions ? slot.Kind == ArgSlotKind.Target || exact.Contains(slot) : slot.Kind switch
+                    bool taken = slot.Kind == ArgSlotKind.CheckedReceiver || (!fn.Regs.SharedPositions ? slot.Kind == ArgSlotKind.Target || exact.Contains(slot) : slot.Kind switch
                     {
                         ArgSlotKind.IntReg => integer.Contains(slot.Index),
                         ArgSlotKind.Stack => integer.Contains(slot.Index + 4) || floating.Contains(slot.Index + 4),
                         ArgSlotKind.FloatReg => floating.Contains(slot.Index / 4),
                         _ => true,
-                    };
+                    });
                     if (!taken) continue;
                     inputs.Add(call.In[i]);
                     slots.Add(slot);
@@ -1516,14 +1897,16 @@ public sealed partial class MethodPipeline
         if (abi.Known)
         {
             var taken = new HashSet<int>();
-            foreach (AbiParam p in abi.Params)
-                if (p.Pass is not (PassKind.Float or PassKind.FloatAggregate) && regs.IntRegisterOf(p.Position) is int r and >= 0)
-                {
-                    taken.Add(r);
-                    // (A struct in two registers takes the next one too. Counted as a leftover, the second half
-                    // of a decimal handed on to another call was passed as zero.)
-                    if (p.Pass == PassKind.IntegerPair && !NoPairSecondRegister) taken.Add(r + 1);
-                }
+            if (!regs.SharedPositions && ProgramAnalysis.SlotsFrom(abi, regs).Slots is { } slots)
+            {
+                // A parameter can occupy several physical registers. Its trailing word is just as much
+                // an entry value as the first; clearing it as a leftover silently loses struct fields.
+                foreach (ArgSlot slot in slots)
+                    if (slot.Kind == ArgSlotKind.IntReg) taken.Add(slot.Index);
+            }
+            else
+                foreach (AbiParam p in abi.Params)
+                    if (p.Pass != PassKind.Float && regs.IntRegisterOf(p.Position) is int r and >= 0) taken.Add(r);
             for (int position = 0; position < regs.IntArgs.Length; position++)
                 if (!taken.Contains(position)) Add(regs.IntArgs[position]);
         }
@@ -1533,6 +1916,20 @@ public sealed partial class MethodPipeline
     private bool IsClassOrMethodSlot(ulong slot) =>
         _program.Defaults.Slots.ContainsKey(slot) ||
         _program.Model.ResolveUsageSlot(slot) is { Kind: UsageKind.TypeInfo or UsageKind.MethodDef or UsageKind.MethodRef };
+
+    // The larger class-merge rule is for a finite set of value types, not arbitrary runtime class
+    // pointers. Unknown/open layouts keep the old conservative merge and later recovery diagnostics.
+    private bool IsClosedValueClassSlot(ulong slot)
+    {
+        TypeSig? type = _program.Defaults.Slots.TryGetValue(slot, out TypeDef? def) ? def.Sig
+            : _program.Model.ResolveUsageSlot(slot) is { Kind: UsageKind.TypeInfo, Type: { } usage } ? usage : null;
+        if (type is not { IsValueType: true } || type.ContainsGenericParameter ||
+            type is TypeDefSig { Definition.IsGenericDefinition: true } ||
+            (type is GenericInstSig instantiated && instantiated.Arguments.Length != instantiated.Definition.GenericParameters.Length))
+            return false;
+        var (size, _, known) = _program.Layouts.SizeOf(type);
+        return known && size > 0 && size <= 256;
+    }
 
     private static int? StackOffset(Node sp0, Node n)
     {
@@ -1569,11 +1966,15 @@ public sealed partial class MethodPipeline
         method = chosen.Method;
         abi = chosen.Abi;
         foreach (AbiParam p in abi.Params)
-            if (p.Position + chosen.Shift == position)
+        {
+            int width = p.Pass == PassKind.IntegerPair ? 2 :
+                p.Position >= _program.Abi.Regs.FirstStackPosition && p.Pass == PassKind.FloatAggregate ? (p.Size + 7) / 8 : 1;
+            if (position >= p.Position + chosen.Shift && position < p.Position + chosen.Shift + width)
             {
                 parameter = p;
                 break;
             }
+        }
         return true;
     }
 
@@ -1582,10 +1983,22 @@ public sealed partial class MethodPipeline
     /// <summary>The call takes a value of four bytes or fewer in that input (an int, a float, a small struct): the bottom half of the slot.</summary>
     private bool TakesLowHalf(HirBuilder built, Node call, int inputIndex)
     {
-        if (!Chosen(built, call, inputIndex, out _, out _, out AbiParam? p) || p == null) return false;
+        if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p) || p == null) return false;
         if (p.Role != ParamRole.Argument || p.Pass == PassKind.Indirect || p.Type is null or ByRefSig or PointerSig) return false;
         var (size, _, known) = _program.Layouts.SizeOf(p.Type);
-        return known && size is >= 1 and <= 4 && p.Type.IsValueType;
+        if (!known || !p.Type.IsValueType) return false;
+        if (size is >= 1 and <= 4) return true;
+        // An AAPCS64 HFA spilled to stack is packed in eight-byte slots. For
+        // an odd count of float32 members, its last slot contains one member;
+        // the captured high word is not part of the actual argument.
+        if (!abi.Known || _program.Abi.Regs.SharedPositions || p.Pass != PassKind.FloatAggregate ||
+            p.IsDouble || p.Count is < 1 or > 4 || size != p.Size || size != p.Count * 4 ||
+            p.Position < _program.Abi.Regs.FirstStackPosition ||
+            call.Aux is not CallInfo info || inputIndex >= call.In.Length ||
+            info.Slots[inputIndex].Kind != ArgSlotKind.Stack || call.In[inputIndex].Type != VT.I64 ||
+            !built.ChosenCalls.TryGetValue(call, out var chosen)) return false;
+        int word = Position(info.Slots[inputIndex]) - p.Position - chosen.Shift;
+        return word >= 0 && word < (size + 7) / 8 && size - word * 8 == 4;
     }
 
     private long _delegateCode = -2, _delegateMethod = -2;
@@ -1617,8 +2030,20 @@ public sealed partial class MethodPipeline
         return last;
     }
 
+    private int PointeeSize(TypeSig type, MethodAbi abi)
+    {
+        var layout = _program.Layouts.SizeOf(type);
+        return !layout.Known || abi.UsesFullySharedRuntime && FullySharedAbi.RuntimeSized(_program.Model, type) ? -1 : layout.Size;
+    }
+
     private int EscapeExtent(Node call, int inputIndex, Function fn, Dictionary<int, int> boxes, HirBuilder built)
     {
+        if (built.TryOriginalInvokerAccess(call, inputIndex, out int invokerExtent, out _)) return invokerExtent;
+        if (!NoUntakenInputs && built.NativeReceiverInputIsUnused(call, inputIndex)) return StackPromotion.NotTaken;
+        // The generated invoker consumes its exact pointer vector, not every higher frame
+        // slot. Keep pointee/receiver effects separate; no byref-retention or write-only fact follows.
+        if (built.TryInvokerVectorExtent(call, inputIndex, out int vectorBytes)) return vectorBytes;
+        if (UntakenPhysicalInput(call, inputIndex, built)) return StackPromotion.NotTaken;
         if (!Chosen(built, call, inputIndex, out _, out MethodAbi abi, out AbiParam? p))
         {
             // A call that was not resolved but has the shape of a delegate's invocation takes nothing after
@@ -1631,10 +2056,19 @@ public sealed partial class MethodPipeline
         }
         if (p == null)
         {
+            // AAPCS64 places an indirect result in x8 independently of x0-x7.
+            // Unoccupied register positions below x8 are not arguments merely
+            // because x8 is the numerically last parameter. Account for complete
+            // pairs/stack aggregates in Chosen before accepting a proven gap.
+            if (!NoUntakenInputs && abi.Known && _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64 &&
+                built.ChosenCalls.TryGetValue(call, out var exact) && exact.Shift == 0 &&
+                call.Aux is CallInfo { Indirect: false }) return StackPromotion.NotTaken;
             // Past the last thing the method takes: what the register or the stack slot held before the call
             // (the address handed to an earlier one, say), no argument of this one. The call reaches nothing
             // through it.
-            if (!NoUntakenInputs && built.ChosenCalls.TryGetValue(call, out var chosen) && call.Aux is CallInfo info && inputIndex < info.Slots.Count)
+            // ARM64's physical-slot proof above accounts for tails and the separate x8 result pointer.
+            // An unmatched start position is not enough to discard an ARM64 word, including adapters.
+            if (!NoUntakenInputs && fn.Regs.SharedPositions && built.ChosenCalls.TryGetValue(call, out var chosen) && call.Aux is CallInfo info && inputIndex < info.Slots.Count)
             {
                 ArgSlot slot = info.Slots[inputIndex];
                 int position = _program.Abi.Regs.IntPositionOfSlot(slot);
@@ -1649,11 +2083,7 @@ public sealed partial class MethodPipeline
         // (The helper that calls a method by its slot finds the method itself: its caller hands over none.)
         if (p.Role == ParamRole.MethodInfo && !NoUntakenInputs && built.ChosenCalls.TryGetValue(call, out var through) && through.Shift > 0)
             return StackPromotion.NotTaken;
-        int size = -1;
-        if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
-        else if (p.Pass == PassKind.Indirect) size = p.Size;
-        else if (p.Type is ByRefSig byRef) size = _program.Layouts.SizeOf(byRef.ElementType).Size;
-        else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = _program.Layouts.SizeOf(p.Type).Size;
+        int size = ParameterStorageExtent(p, abi);
         if (size > 0) return size;
         bool asObject = p.Role is ParamRole.This or ParamRole.Argument && p.Pass == PassKind.Integer &&
                         p.Type is { IsValueType: false } and not ByRefSig and not PointerSig && !p.Type.ContainsGenericParameter;
@@ -1665,15 +2095,24 @@ public sealed partial class MethodPipeline
 
     private bool WritesOnly(Node call, int inputIndex, HirBuilder built)
     {
-        if (!Chosen(built, call, inputIndex, out MethodDef method, out _, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
+        if (built.TryOriginalInvokerAccess(call, inputIndex, out _, out bool invokerWritesOnly)) return invokerWritesOnly;
+        // Both the fixed-register protocol and an accepted, non-overlapping managed result
+        // write their complete output on normal return. This does not grant non-retention.
+        // StackSplitting retains the pre-call reaching definitions on exceptional edges.
+        if (built.TryInvokerRegisterResult(call, inputIndex, out _) || built.TryInvokerOutputWrite(call, inputIndex)) return true;
+        if (!Chosen(built, call, inputIndex, out MethodDef method, out MethodAbi abi, out AbiParam? p) || p == null) return WritesOnly(call, inputIndex);
         return p.Role == ParamRole.ReturnBuffer ||
-               (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut);
+               (p.Role == ParamRole.Argument && p.ArgumentIndex >= 0 && p.ArgumentIndex < method.Parameters.Length && method.Parameters[p.ArgumentIndex].IsOut) ||
+               (p.Role == ParamRole.This && ConstructorWritesReceiver(call, inputIndex, method, abi, built));
     }
 
     /// <param name="asObject">Set when every method the call may reach takes an object reference in that position.</param>
     private int EscapeExtent(Node call, int inputIndex, out bool asObject)
     {
         asObject = false;
+        if (inputIndex < 0 || inputIndex >= call.In.Length) return -1;
+        if (call.Aux is CallInfo captured && captured.Slots.Count != call.In.Length) return -1;
+        if (UntakenPhysicalInput(call, inputIndex)) return StackPromotion.NotTaken;
         if (BlockCopies.Access(call, inputIndex, _program.Helpers, out int blockBytes, out _, out _)) return blockBytes;
         if (call.Aux is not CallInfo info || info.Indirect || info.Intrinsic != null) return -1;
         if (inputIndex >= info.Slots.Count) return -1;
@@ -1684,6 +2123,10 @@ public sealed partial class MethodPipeline
         CallTarget target = _program.Resolve(info.Target);
         if (target.Helper != null)
         {
+            if (target.Helper.Kind == HelperKind.SinCos)
+                return SinCosOutputExtent(call, info, inputIndex, target.Helper, out _);
+            if (target.Helper.Kind == HelperKind.Modf)
+                return ModfOutputExtent(call, info, inputIndex, target.Helper);
             // modf and sincos write one scalar at each output pointer. An unknown extent here ties unrelated
             // stack objects together; use the target ABI's separate/shared float argument positions.
             if (!NoHelperExtents && ScalarMathWriteExtent.Of(target.Helper, slot, _program.Abi.Regs) is > 0 and var written)
@@ -1692,16 +2135,16 @@ public sealed partial class MethodPipeline
         }
 
         int extent = -1, objects = 0, others = 0;
+        bool unbounded = false;
         void Consider(MethodAbi abi)
         {
+            if (!abi.Known) { unbounded = true; others++; return; }
+            bool matched = false;
             foreach (AbiParam p in abi.Params)
             {
                 if (p.Position != position) continue;
-                int size = -1;
-                if (p.Role == ParamRole.ReturnBuffer) size = abi.ReturnSize;
-                else if (p.Pass == PassKind.Indirect) size = p.Size;
-                else if (p.Type is ByRefSig byRef) size = _program.Layouts.SizeOf(byRef.ElementType).Size;
-                else if (p.Role == ParamRole.This && p.Type?.Definition is { IsValueType: true }) size = _program.Layouts.SizeOf(p.Type).Size;
+                matched = true;
+                int size = ParameterStorageExtent(p, abi);
                 if (size > 0)
                 {
                     extent = Math.Max(extent, size);
@@ -1709,17 +2152,32 @@ public sealed partial class MethodPipeline
                 }
                 else
                 {
-                    extent = int.MinValue; // some candidate gives no bound
+                    unbounded = true; // A later bounded candidate must not erase this uncertainty.
                     if (p.Role is ParamRole.This or ParamRole.Argument && p.Pass == PassKind.Integer &&
                         p.Type is { IsValueType: false } and not ByRefSig and not PointerSig && !p.Type.ContainsGenericParameter)
                         objects++;
                     else others++;
                 }
             }
+            // An unmapped physical word can belong to a multi-register value. Without proving it unused,
+            // do not borrow another candidate's pointee bound for that position.
+            if (!matched) { unbounded = true; others++; }
         }
         foreach (MethodDef m in target.Methods) Consider(_program.Abi.For(m, [], []));
         foreach (MethodInst inst in target.Insts) Consider(_program.Abi.For(inst));
         asObject = objects > 0 && others == 0;
-        return extent > 0 ? extent : -1;
+        return !unbounded && extent > 0 ? extent : -1;
     }
+
+
+
+
+
+
+
+
+
+
+
+
 }

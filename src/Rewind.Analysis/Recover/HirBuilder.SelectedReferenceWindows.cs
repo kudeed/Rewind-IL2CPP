@@ -308,4 +308,84 @@ public sealed partial class HirBuilder
         });
         return known;
     }
+
+    private bool SelectedWindowIndex(Node select, Node load, HExpr expression)
+    {
+        var captures = new HashSet<HVar>();
+        var arguments = new HashSet<int>();
+        var seen = new HashSet<Node>();
+        bool Ir(Node node, int depth)
+        {
+            if (depth > 64 || node.Dead || node.Aux != null || Held(node) || !node.Type.IsInt()) return false;
+            if (!seen.Add(node)) return true;
+            if (_capturedValues.TryGetValue(node, out var captured))
+            {
+                if (captured.Saved is not HLocal saved || !SelectedWindowCapture(node, saved,
+                    ReferenceEquals(node, select) ? load : select)) return false;
+                captures.Add(saved.Variable);
+                return true; // Saved is a value barrier. Never inspect or recompute its Before here.
+            }
+            if (node.Op == Op.Const) return node.In.Length == 0;
+            if (node.Op == Op.Param)
+            {
+                if (node.Block != null || node.In.Length != 0 ||
+                    !_fn.Params.Values.Any(p => ReferenceEquals(p, node)) ||
+                    !_sem.TryGetValue(node, out Sem? bound) || bound is not SVal { Expr: HArg argument } ||
+                    !SelectedWindowArgument(argument)) return false;
+                arguments.Add(argument.Index);
+                return true;
+            }
+            if (!SelectedWindowPosition(node, out _) ||
+                !ReferenceEquals(node, select) && !ReferenceDefinitionDominates(node, select))
+                return false;
+            bool shape = node.Op switch
+            {
+                Op.Trunc or Op.ZExt or Op.SExt => node.In.Length == 1,
+                Op.And or Op.Or or Op.Xor or
+                    Op.CmpEq or Op.CmpNe or Op.CmpLtS or Op.CmpLeS or Op.CmpLtU or Op.CmpLeU => node.In.Length == 2,
+                Op.Select => node.In.Length == 3 && node.In[0].Type == VT.I1,
+                _ => false, // loads, calls, phis and descriptors need a real Saved barrier
+            };
+            return shape && node.In.All(input => Ir(input, depth + 1));
+        }
+        if (!Ir(select, 0)) return false;
+        var usedCaptures = new HashSet<HVar>();
+        var usedArguments = new HashSet<int>();
+        bool Pure(HExpr value, int depth)
+        {
+            if (depth > 64 || !SelectedWindowInteger(value.Type)) return false;
+            switch (value)
+            {
+                case HConst { Value: bool or int or long or uint or ulong }: return true;
+                case HArg arg:
+                    if (!arguments.Contains(arg.Index) || !SelectedWindowArgument(arg)) return false;
+                    usedArguments.Add(arg.Index); return true;
+                case HLocal local:
+                    if (!captures.Contains(local.Variable)) return false;
+                    usedCaptures.Add(local.Variable); return true;
+                case HUnary { Op: HUnaryOp.LogicalNot } unary: return Pure(unary.Operand, depth + 1);
+                case HBinary binary:
+                    return binary.Op is HBinaryOp.And or HBinaryOp.Or or HBinaryOp.Xor &&
+                        Pure(binary.Left, depth + 1) && Pure(binary.Right, depth + 1);
+                case HCompare compare: return Pure(compare.Left, depth + 1) && Pure(compare.Right, depth + 1);
+                case HConv conv:
+                    return conv.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
+                        HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U &&
+                        Pure(conv.Operand, depth + 1);
+                case HSelect choice:
+                    return Pure(choice.Condition, depth + 1) && Pure(choice.WhenTrue, depth + 1) &&
+                        Pure(choice.WhenFalse, depth + 1);
+                default: return false;
+            }
+        }
+        if (!Pure(expression, 0) || !usedCaptures.SetEquals(captures) || !usedArguments.SetEquals(arguments))
+            return false;
+        if (arguments.Count == 0) return true;
+        if (!SelectedWindowAcyclicPrefix(load.Block!, [], [], 0)) return false;
+        foreach (HBlock block in _h.Blocks)
+            foreach (HStmt statement in block.Statements)
+                if (!SelectedWindowVisit(statement, value => value is not HArg arg || !arguments.Contains(arg.Index)))
+                    return false;
+        return true;
+    }
 }
