@@ -12,6 +12,10 @@ namespace Rewind.Analysis.Arm64;
 /// </summary>
 public static class Arm64ReceiverProof
 {
+    public static bool IsArgumentlessThrow(RuntimeHelpers helpers, ulong target) =>
+        helpers.At(target) is { Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange,
+            IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false };
+
     // The IR call must still be backed by the exact direct ARM64
     // transfer. Never infer receiver independence for indirect calls,
     // thunk aliases, or a synthetic IR node at an unrelated address.

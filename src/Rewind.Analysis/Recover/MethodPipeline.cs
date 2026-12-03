@@ -1445,13 +1445,31 @@ public sealed partial class MethodPipeline
             _normalizer.Cleanup(lifted.Function);
         }
         var builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address)) { MergedAddresses = mergedAddresses };
-        HMethod result = builder.Build();
-        // Types of merged values and of stack objects are discovered while building; when any was, build
-        // again knowing them.
-        for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined || builder.ArrayAddressPhisRefined); round++)
+        HMethod result = builder.Build(deferFrameValidation: true);
+        int inputBudget = lifted.Function.Blocks.Sum(block => block.Nodes
+            .Where(node => node.Op is Op.Call or Op.TailCall).Sum(node => node.In.Length));
+        while (true)
         {
-            builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis) { MergedAddresses = mergedAddresses, KnownArrayAddressPhis = builder.ArrayAddressPhis };
-            result = builder.Build();
+            for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined ||
+                builder.DispatchRefined || builder.ArrayAddressPhisRefined); round++)
+            {
+                builder = new HirBuilder(_program, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis)
+                    { MergedAddresses = mergedAddresses, KnownArrayAddressPhis = builder.ArrayAddressPhis };
+                result = builder.Build(deferFrameValidation: true);
+            }
+            int removed = _program.Model.Image.Arch == Rewind.Binary.CpuArch.Arm64
+                ? OriginalMethodCodeInputs.Trim(lifted.Function, builder.OriginalMethodCodeAbis, builder.OriginalUnusedMethodInfoInputs)
+                    + DirectMethodInfoInputs.Trim(_program, lifted.Function)
+                    + builder.TrimProvenInterfaceInputs() + builder.TrimProvenOriginalInvokerInputs() : 0;
+            if (removed == 0) break;
+            if ((inputBudget -= removed) < 0)
+                throw new InvalidDataException("Original call ABI pruning recreated captured inputs");
+            lifted.Normalization.ReceiverNotes.Add($"Exact original call ABI removed {removed} unused captures");
+            DeadCode.Run(lifted.Function);
+            _normalizer.Cleanup(lifted.Function);
+            builder = new HirBuilder(_program, lifted, null, _program.FrameHints?.Invoke(lifted.Function.Address))
+                { MergedAddresses = mergedAddresses };
+            result = builder.Build(deferFrameValidation: true);
         }
         // Each build may learn types the next one starts from. Still learning after the last one means this
         // result was translated with types that have since changed: it cannot be trusted as it is.
