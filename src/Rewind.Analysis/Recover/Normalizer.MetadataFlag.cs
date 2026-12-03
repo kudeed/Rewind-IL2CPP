@@ -11,13 +11,36 @@ public sealed partial class Normalizer
     // SSA folding. Do not extend this to arbitrary pointer expressions.
     internal static bool FlagConstant(Node n, out ulong value,int depth=0)
     {
+        int budget=256;
+        return FlagConstantCore(n,out value,depth,ref budget);
+    }
+
+    private static bool FlagConstantCore(Node n,out ulong value,int depth,ref int budget)
+    {
         value=0;
-        if(depth>8)return false;
+        if(depth>8||--budget<0)return false;
         if(n.IsConst){value=n.UImm;return true;}
+        // A callee-saved metadata page/address may travel through loop phis.
+        // Accept only a real integer phi with exact incoming width and at least
+        // one non-self incoming constant. Nontrivial cycles and differing
+        // incoming values are deliberately not solved by this bounded evaluator.
+        if(n is { Op:Op.Phi,Dead:false,Block:{ } owner }&&n.Type.IsInt()&&
+           n.In.Length>0&&n.In.Length<=32&&n.In.Length==owner.Preds.Count&&owner.Phis.Contains(n))
+        {
+            bool seen=false;
+            foreach(Node input in n.In)
+            {
+                if(ReferenceEquals(input,n))continue;
+                if(input.Dead||input.Type!=n.Type||!FlagConstantCore(input,out ulong held,depth+1,ref budget)||
+                   seen&&held!=value)return false;
+                value=held;seen=true;
+            }
+            return seen;
+        }
         if(n.Op==Op.Add&&n.Type==VT.I64&&n.In.Length==2&&
-           FlagConstant(n.In[0],out ulong a,depth+1)&&FlagConstant(n.In[1],out ulong b,depth+1))
+           FlagConstantCore(n.In[0],out ulong a,depth+1,ref budget)&&FlagConstantCore(n.In[1],out ulong b,depth+1,ref budget))
         {value=unchecked(a+b);return true;}
-        if(n.Op is Op.Trunc or Op.ZExt&&n.In.Length==1&&FlagConstant(n.In[0],out ulong v,depth+1))
+        if(n.Op is Op.Trunc or Op.ZExt&&n.In.Length==1&&FlagConstantCore(n.In[0],out ulong v,depth+1,ref budget))
         {value=v&n.Type.Mask();return true;}
         return false;
     }
@@ -47,6 +70,37 @@ public sealed partial class Normalizer
           FlagConstant(n.In[0],out ulong va)&&va==address&&
           FlagConstant(n.In[1],out ulong v)&&v==1;
 
+    // A branch entirely within the same protected region can lose its
+    // metadata-only cold arm without crossing, creating, or deleting a try
+    // entry. Require the actual lifted gate and its protected/handler edges
+    // for every enclosing scope. No handler or nested-handler case is admitted.
+    internal static bool MetadataGuardScope(Function fn, Block guard, Block cold, Block warm)
+    {
+        int scope=guard.Scope;
+        if(scope!=cold.Scope||scope!=warm.Scope)return false;
+        if(scope==-1)return true;
+        if(scope<0)return false;
+        var seen=new HashSet<int>();
+        for(int current=scope;current>=0;)
+        {
+            if((current&1)!=0||!seen.Add(current)||seen.Count>16||
+               (current>>1)>=fn.TryRegions.Count)return false;
+            TryRegionInfo region=fn.TryRegions[current>>1];
+            if(region.Index!=(current>>1)||region.Funclet==0||region.Outer < -1)return false;
+            Block[] gates=fn.TryGates().Where(x=>x.Region==region.Index).Select(x=>x.Gate).ToArray();
+            if(gates.Length!=1)return false;
+            Block gate=gates[0];
+            if(gate.Scope!=region.Outer||gate.Succs.Count!=2||
+               ReferenceEquals(gate.Succs[0],gate.Succs[1])||
+               gate.Succs[0].Scope!=current+1||gate.Succs[1].Scope!=current||
+               !gate.Succs[0].Preds.Contains(gate)||!gate.Succs[1].Preds.Contains(gate)||
+               ReferenceEquals(gate,guard)||ReferenceEquals(gate,cold)||ReferenceEquals(gate,warm)||
+               gate.Succs.Contains(cold)||gate.Succs.Contains(warm))return false;
+            current=region.Outer;
+        }
+        return true;
+    }
+
     // Validate the cold arm while its real metadata initializer still exists.
     // The generated code performs only metadata initialization and marks
     // its private byte. Managed metadata resolution owns these operations.
@@ -55,9 +109,8 @@ public sealed partial class Normalizer
         if(Environment.GetEnvironmentVariable("REWIND_NO_PROVEN_LATE_METADATA_FLAGS")!=null||
            program.Model.Image.Arch!=CpuArch.Arm64||
            program.Model.Image.Format!=ImageFormat.Elf)return;
-        // EH elsewhere in the method does not invalidate a guard outside every
-        // protected/handler scope. The guard, cold arm and warm continuation are
-        // each required below to have Scope == -1 and exact single-entry/exit CFG.
+        // Never cross an EH boundary. A protected-code guard additionally needs
+        // the exact original lifted try gate and identical scope on both arms.
         var image=program.Model.Image;
         int sites=0;
         foreach(var guard in _fn.Blocks.ToArray())
@@ -70,7 +123,7 @@ public sealed partial class Normalizer
             var cold=guard.Succs[initializedTrue?1:0];
             if(cold==warm||cold==_fn.Entry||cold.Preds.Count!=1||cold.Preds[0]!=guard||
                cold.Phis.Any(n=>!n.Dead)||cold.Succs.Count!=1||cold.Succs[0]!=warm||
-               cold.Terminator?.Op!=Op.Jump||guard.Scope!=-1||cold.Scope!=-1||warm.Scope!=-1)continue;
+               cold.Terminator?.Op!=Op.Jump||!MetadataGuardScope(_fn,guard,cold,warm))continue;
             var stores=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Store).ToArray();
             var calls=cold.Nodes.Where(n=>!n.Dead&&n.Op==Op.Call).ToArray();
             if(stores.Length!=1||calls.Length==0||!FlagStore(stores[0],address))continue;
@@ -104,6 +157,28 @@ public sealed partial class Normalizer
                 n.Type==VT.I64&&FlagConstant(n.In[0],out ulong got)&&
                 MetadataGotLoad.TryResolve(image,got,IsMetadataSlot,out _);
             if(cold.Nodes.Any(n=>!n.Dead&&n.Op==Op.Load&&!SafeRead(n)))continue;
+            if(guard.Scope>=0)
+            {
+                if(warm.Preds.Count(p=>ReferenceEquals(p,cold))!=1||
+                   warm.Preds.Count(p=>ReferenceEquals(p,guard))!=1||
+                   warm.Phis.Any(p=>!p.Dead&&p.In.Length!=warm.Preds.Count))continue;
+                var coldValues=new HashSet<Node>(cold.Nodes.Where(n=>!n.Dead));
+                int coldInput=warm.Preds.IndexOf(cold);
+                bool escapes=false;
+                foreach(Block block in _fn.Blocks)
+                {
+                    if(ReferenceEquals(block,cold))continue;
+                    foreach(Node node in block.Phis.Concat(block.Nodes))
+                    {
+                        if(node.Dead)continue;
+                        for(int i=0;i<node.In.Length;i++)
+                            if(coldValues.Contains(node.In[i])&&
+                               !(ReferenceEquals(block,warm)&&node.Op==Op.Phi&&i==coldInput))
+                                escapes=true;
+                    }
+                }
+                if(escapes)continue;
+            }
             if(!image.IsMapped(flag.Addr,4)||!image.IsMapped(store.Addr,4)||
                (image.U32(flag.Addr)&0xffc00000u)!=0x39400000u||
                (image.U32(store.Addr)&0xffc00000u)!=0x39000000u)continue;

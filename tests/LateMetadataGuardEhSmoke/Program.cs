@@ -17,6 +17,19 @@ internal static class Program
         Accept("TBZ low-bit metadata flag", new GuardFixture(bitTest: true));
         Accept("TBNZ low-bit metadata flag", new GuardFixture(bitTest: true, nonzero: true));
         Accept("multiple exact metadata initializers", new GuardFixture(additionalInitCalls: 2));
+        Accept("metadata-only guard within one actual protected region",
+            new GuardFixture(protectedRegion: true));
+        Accept("protected region with several metadata slots",
+            new GuardFixture(protectedRegion: true, additionalInitCalls: 2));
+        Reject("same protected scope without a try gate",
+            new GuardFixture(withEh: true, guardScope: 0, coldScope: 0, warmScope: 0));
+        Reject("protected guard exports a non-phi helper result",
+            new GuardFixture(protectedRegion: true, escapingResult: true));
+        Reject("game effect in protected cold arm",
+            new GuardFixture(protectedRegion: true, extraStore: true));
+        Reject("protected guard crosses into handler",
+            new GuardFixture(protectedRegion: true, protectedWarmScope: 1));
+        PhiCases();
         Reject("guard inside protected scope", new GuardFixture(withEh: true, guardScope: 0));
         Reject("cold arm inside protected scope", new GuardFixture(withEh: true, coldScope: 0));
         Reject("warm continuation inside handler scope", new GuardFixture(withEh: true, warmScope: 1));
@@ -53,6 +66,43 @@ internal static class Program
         negative++;
     }
 
+    private static void PhiCases()
+    {
+        Node Const(ulong x,VT type=VT.I64)=>new(){Op=Op.Const,Type=type,Imm=(long)x};
+        Node Phi(params Node[] inputs)
+        {
+            Block block=new();
+            for(int i=0;i<inputs.Length;i++)block.Preds.Add(new Block());
+            Node p=new(){Op=Op.Phi,Type=VT.I64,In=inputs,Block=block};
+            block.Phis.Add(p);return p;
+        }
+        void Expect(string label,Node node,bool expected,ulong wanted=0)
+        {
+            object?[] args=[node,0UL,0];
+            bool ok=(bool)typeof(Normalizer).GetMethod("FlagConstant",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,args)!;
+            ulong value=(ulong)args[1]!;
+            if(ok!=expected||ok&&value!=wanted)throw new InvalidOperationException(label);
+            if(expected)positive++;else negative++;
+        }
+        Expect("equal incoming metadata pages",Phi(Const(0x2000),Const(0x2000)),true,0x2000);
+        Node loop=Phi(Const(0x2000),Const(0x2000));loop.In[1]=loop;
+        Expect("self phi with one exact incoming constant",loop,true,0x2000);
+        Expect("add exact offset to equal phi",new Node{Op=Op.Add,Type=VT.I64,
+            In=[Phi(Const(0x2000),Const(0x2000)),Const(0x38)]},true,0x2038);
+        Expect("different incoming metadata pages",Phi(Const(0x2000),Const(0x3000)),false);
+        Expect("unknown incoming page",Phi(Const(0x2000),new Node{Op=Op.Param,Type=VT.I64}),false);
+        Expect("mixed-width phi",Phi(Const(0x2000),Const(0x2000,VT.I32)),false);
+        Node noAnchor=Phi(Const(0));noAnchor.In[0]=noAnchor;
+        Expect("self phi without anchor",noAnchor,false);
+        Node cycleA=Phi(Const(1)),cycleB=Phi(cycleA);cycleA.In[0]=cycleB;
+        Expect("mutual phi cycle",cycleA,false);
+        Node malformed=Phi(Const(1));malformed.Block!.Preds.Clear();
+        Expect("wrong phi predecessor count",malformed,false);
+        Node expensive=Const(1);
+        for(int i=0;i<7;i++)expensive=Phi(expensive,expensive,expensive,expensive);
+        Expect("bounded evaluation budget",expensive,false);
+    }
+
     private sealed class GuardFixture
     {
         private const ulong Flag = 0x2000, Slot = 0x3000, Helper = 0x9000;
@@ -67,7 +117,8 @@ internal static class Program
             bool resolveSlot = true, bool writable = true, bool wrongLoad = false,
             bool wrongStore = false, bool extraPred = false, bool bitTest = false,
             bool nonzero = false, int bitMask = 1, int additionalInitCalls = 0,
-            bool wrongExtraHelper = false, bool invalidExtraSlot = false)
+            bool wrongExtraHelper = false, bool invalidExtraSlot = false,
+            bool protectedRegion = false, bool escapingResult = false, int protectedWarmScope = 0)
         {
             var source = new Fixture(false, Use.FirstOnly);
             Analysis = source.Analysis;
@@ -142,11 +193,39 @@ internal static class Program
                 second.Aux = new CallInfo { Target = Helper, Slots = [new(ArgSlotKind.IntReg, 0)] };
             }
             Add(Cold, Op.Jump, VT.None);
+            if (escapingResult)
+            {
+                Node result = new() { Op = Op.Proj, Type = VT.I64, Block = Cold,
+                    In = [call], Imm = CallResult.IntReturn };
+                Cold.Nodes.Insert(Cold.Nodes.IndexOf(call)+1,result);
+                Add(Warm, Op.Call, VT.None, result).Aux = new CallInfo { Target = 0x9900 };
+            }
             Add(Warm, Op.Return, VT.None);
             Guard.Succs.AddRange(nonzero ? [Warm, Cold] : [Cold, Warm]);
             Cold.Preds.Add(Guard);
             Cold.Succs.Add(Warm);
             Warm.Preds.AddRange([Guard, Cold]);
+            if (protectedRegion)
+            {
+                Guard.Scope=0;Cold.Scope=0;Warm.Scope=protectedWarmScope;
+                Function.TryRegions.Add(new TryRegionInfo{Index=0,Outer=-1,Funclet=0x1080});
+                Block gate=new(){Start=0x0ff0,End=0x1000,Scope=-1};
+                Block handler=new(){Start=0x1080,End=0x1090,Scope=1};
+                Block exit=new(){Start=0x1090,End=0x10a0,Scope=-1};
+                Node entry=new(){Op=Op.Idiom,Type=VT.I1,Imm=(long)IdiomKind.TryEntry,Aux=0,Block=gate};
+                gate.Nodes.Add(entry);Add(gate,Op.Branch,VT.None,entry);
+                gate.Succs.AddRange([handler,Guard]);handler.Preds.Add(gate);Guard.Preds.Add(gate);
+                // Keep a real effect in both the protected continuation and
+                // handler, so cleanup cannot erase the entire try statement.
+                Warm.Nodes.RemoveAt(Warm.Nodes.Count-1);
+                Add(Warm,Op.Call,VT.None).Aux=new CallInfo{Target=0x9904};
+                Add(Warm,Op.Jump,VT.None);Warm.Succs.Add(exit);exit.Preds.Add(Warm);
+                Add(handler,Op.Call,VT.None).Aux=new CallInfo{Target=0x9908};
+                Add(handler,Op.Jump,VT.None);handler.Succs.Add(exit);exit.Preds.Add(handler);
+                Add(exit,Op.Return,VT.None);
+                Function.Blocks.Insert(0,gate);Function.Blocks.AddRange([handler,exit]);
+                for(int i=0;i<Function.Blocks.Count;i++)Function.Blocks[i].Id=i;
+            }
             if (extraPred)
             {
                 Block other = new() { Id = 3, Start = 0x1030, End = 0x1040 };
