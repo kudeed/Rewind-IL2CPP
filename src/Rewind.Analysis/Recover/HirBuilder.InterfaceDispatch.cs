@@ -95,6 +95,8 @@ public sealed partial class HirBuilder
         int problemsBeforeInvocation = _h.Problems.Count;
         BuildCall(call, method, binding?.ClassArguments ?? [], [], isVirtual: true, tail: tail, alternatives: null,
             skipFirst: false, receiverOverride: search.Receiver);
+        if (_h.Problems.Count == problemsBeforeInvocation)
+            RecordTypedInterfaceSearchCollapse(call, search, interfaceType, method, abi, binding);
         // Tail transfers have no consumer projection and no continuation. The
         // existing snapshot-trim/rebuild protocol is for ordinary calls only.
         if (!tail && _h.Problems.Count == problemsBeforeInvocation)

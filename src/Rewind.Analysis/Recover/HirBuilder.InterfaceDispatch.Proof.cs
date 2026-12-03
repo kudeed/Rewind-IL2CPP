@@ -11,7 +11,8 @@ namespace Rewind.Analysis.Recover;
 internal static class RetainedInterfaceSearchProof
 {
     internal sealed record Match(Node Receiver, Node Interface, int Slot, Node Entry,
-        Node Lookup, Node FunctionPointer, Block Header, Block Start, Block Latch, Block Fast);
+        Node Lookup, Node FunctionPointer, Block Header, Block Start, Block Latch, Block Fast,
+        Block Preheader, Node Klass, Node CountLoad, Node Table, Node Key, Node Offset);
 
     internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind)
     {
@@ -95,7 +96,8 @@ internal static class RetainedInterfaceSearchProof
                 (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch) ||
                 !ReferenceEquals(pointer.Block, join) || join.Nodes.IndexOf(pointer) < 0 ||
                 join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch)) continue;
-            return new Match(receiver, iface, slot, entry, lookup, pointer, header, start, latch, fast);
+            return new Match(receiver, iface, slot, entry, lookup, pointer, header, start, latch, fast,
+                preheader, klass, countLoad, table, key, offset);
         }
         return null;
     }

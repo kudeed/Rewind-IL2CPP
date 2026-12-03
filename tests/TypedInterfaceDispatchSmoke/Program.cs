@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--whole-interface-search-only"]) { WholeInterfaceSearchCases.Run(); return; }
         if (args is ["--unused-stack-snapshots-only"]) { UnusedStackSnapshotCases.Run(); return; }
         if (args is ["--narrow-arguments-only"]) { NarrowIntegerArgumentCases.Run(); return; }
         if (args is ["--constant-arguments-only"]) { ConstantIntegerArgumentCases.Run(); return; }
@@ -29,6 +30,7 @@ internal static class Program
         if (args is ["--out-class-only"]) { OutClassInterfaceCases.Run(); return; }
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
         if (args is ["--runtime-constrained-only"]) { RuntimeConstrainedCallCases.Run(); return; }
+        WholeInterfaceSearchCases.Run();
         ConstrainedRgctxCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();

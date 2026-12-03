@@ -8,7 +8,7 @@ using Rewind.Runtime;
 
 internal static class DeclaredInterfaceRuntime
 {
-    internal static int Verify(Fixture f, HMethod original)
+    internal static int Verify(Fixture f, HMethod original, bool wholeBody = false)
     {
         // This executes only the recovered managed producer/invocation/result fragment.
         // The retained native search still has explicit gaps; it is not a runnable method.
@@ -21,7 +21,9 @@ internal static class DeclaredInterfaceRuntime
         block.Statements.AddRange(start.Statements.Where(s =>
             Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Stage))));
         block.Statements.AddRange(join.Statements.Skip(invocation));
-        var fragment = new HMethod { Method = f.Caller, Locals = original.Locals, Blocks = [block] };
+        var fragment = wholeBody ? original : new HMethod { Method = f.Caller, Locals = original.Locals, Blocks = [block] };
+        if (wholeBody) Program.Check(original.Problems.Count == 0 && original.UnidentifiedNativeCalls.Count == 0,
+            "whole rewritten body, including the actual CFG, has no native gap");
         Program.Check(!Program.Expressions(fragment).OfType<HOpaque>().Any(),
             "no runtime fragment placeholder or fabricated source/token");
 
@@ -99,7 +101,14 @@ internal static class DeclaredInterfaceRuntime
             RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5", "Other:16" }),
             "real dynamically selected implementation runs once and preserves its exception");
         RuntimeFixtures.Probe.Reset();
-        return 4;
+        if (wholeBody)
+        {
+            Program.Check(Failure(probe, null!, payload) is NullReferenceException &&
+                RuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage:5" }),
+                "null interface receiver preserves producer evaluation and throws at dispatch");
+            RuntimeFixtures.Probe.Reset();
+        }
+        return wholeBody ? 5 : 4;
     }
 
     private static Exception Failure(MethodInfo probe, object receiver, object payload)

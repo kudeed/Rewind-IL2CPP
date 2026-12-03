@@ -1,0 +1,212 @@
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
+using Rewind.Model;
+
+namespace Rewind.Analysis.Recover;
+
+/// <summary>
+/// Transfer one complete compiler-generated interface lookup into the already-proved managed
+/// interface invocation. The miss helper is not declared pure: its dynamic lookup, variance,
+/// null/failure and implementation-initialization obligations belong to that same callvirt.
+/// There may be no user effect, independent read, escaping native result or EH boundary between
+/// the lookup and its invocation. A helper by itself is never removed by this rule.
+/// </summary>
+internal sealed class TypedInterfaceSearchCollapse
+{
+    private readonly Function _function;
+    private readonly Node _call;
+    private readonly RetainedInterfaceSearchProof.Match _search;
+    private readonly MethodAbi _abi;
+    private readonly ClosedInterfaceDispatchContract _binding;
+    private readonly Func<bool> _stillSelected;
+    private readonly TypedInterfaceIntegerSnapshot.Epoch _epoch;
+    private readonly AbiParam[] _parameters;
+    private readonly ReturnKind _return;
+    private readonly TypeSig _returnType;
+    private readonly int _returnSize, _returnCount;
+
+    private TypedInterfaceSearchCollapse(Function function, Node call, RetainedInterfaceSearchProof.Match search,
+        MethodAbi abi, ClosedInterfaceDispatchContract binding, Func<bool> stillSelected,
+        TypedInterfaceIntegerSnapshot.Epoch epoch)
+    {
+        _function = function; _call = call; _search = search; _abi = abi; _binding = binding;
+        _stillSelected = stillSelected; _epoch = epoch;
+        _parameters = [.. abi.Params]; _return = abi.Return; _returnType = abi.ReturnType;
+        _returnSize = abi.ReturnSize; _returnCount = abi.ReturnCount;
+    }
+
+    internal static TypedInterfaceSearchCollapse? CaptureSuccessfulInvocation(Function function, Node call,
+        RetainedInterfaceSearchProof.Match search, MethodAbi abi, ClosedInterfaceDispatchContract binding,
+        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch)
+    {
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillSelected() || !binding.Unchanged() ||
+            !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
+            call is not { Dead: false, Op: Op.Call or Op.TailCall, Block: not null } ||
+            binding.Method.Slot != search.Slot ||
+            abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
+            return null;
+        return new(function, call, search, abi, binding, stillSelected, epoch);
+    }
+
+    private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
+        HashSet<Node> RemoveFromStart, Dictionary<Node, Node> PhiReplacements, Node[] Inputs, ArgSlot[] Slots);
+
+    internal static int Fold(Function function, IEnumerable<TypedInterfaceSearchCollapse> captures,
+        KlassLayout layout, Func<ulong, HelperKind> kind, Action<ulong>? note = null)
+    {
+        TypedInterfaceSearchCollapse[] proofs = captures.ToArray();
+        // The builder captured one epoch for its whole IR. Check all before the first mutation.
+        var epochs = proofs.Select(p => p._epoch).Distinct().Where(e => e.Unchanged(function)).ToHashSet();
+        var occupied = new HashSet<Block>();
+        int changed = 0;
+        foreach (TypedInterfaceSearchCollapse proof in proofs)
+        {
+            if (!epochs.Contains(proof._epoch) || proof.MakePlan(function, layout, kind) is not { } plan ||
+                plan.Region.Append(proof._search.Start).Append(plan.Join).Any(occupied.Contains)) continue;
+            occupied.UnionWith(plan.Region); occupied.Add(proof._search.Start); occupied.Add(plan.Join);
+            Apply(function, plan);
+            note?.Invoke(proof._call.Addr);
+            changed++;
+        }
+        return changed;
+    }
+
+    private Plan? MakePlan(Function function, KlassLayout layout, Func<ulong, HelperKind> kind)
+    {
+        if (!ReferenceEquals(function, _function) || !_stillSelected() || !_binding.Unchanged() ||
+            !_abi.Params.SequenceEqual(_parameters) || _abi.Return != _return ||
+            !ReferenceEquals(_abi.ReturnType, _returnType) || _abi.ReturnSize != _returnSize ||
+            _abi.ReturnCount != _returnCount ||
+            RetainedInterfaceSearchProof.Find(_call, layout, kind) is not { } current || current != _search ||
+            _call.Block is not { } join || _call.Aux is not CallInfo info ||
+            info.Slots.Count != _call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count)
+            return null;
+        var s = _search;
+        var region = new HashSet<Block> { s.Header, s.Latch, s.Fast, s.Lookup.Block! };
+        if (!ReferenceEquals(s.Preheader, s.Start)) region.Add(s.Preheader);
+        if (region.Contains(s.Start) || region.Contains(join) ||
+            region.Any(b => !function.Blocks.Contains(b) || b.Scope != join.Scope ||
+                b.Preds.Any(p => !region.Contains(p) && !ReferenceEquals(p, s.Start)) ||
+                b.Succs.Any(p => !region.Contains(p) && !ReferenceEquals(p, join))))
+            return null;
+        var cfg = new Cfg(function);
+        int first = s.Start.Nodes.IndexOf(s.Klass), stop = join.Nodes.IndexOf(_call);
+        if (first < 0 || stop < 0 || !cfg.Dominates(s.Start, join)) return null;
+
+        bool AvailableBeforeSearch(Node n)
+        {
+            if (n.Dead) return false;
+            if (n.Op is Op.Const or Op.Param or Op.Undef) return true;
+            if (n.Block is not { } block || region.Contains(block) || ReferenceEquals(block, join)) return false;
+            if (ReferenceEquals(block, s.Start))
+                return block.Phis.Contains(n) || block.Nodes.IndexOf(n) is var at && at >= 0 && at < first;
+            return function.Blocks.Contains(block) && cfg.Dominates(block, s.Start);
+        }
+
+        // Every actual argument was evaluated before the lookup. The hidden descriptor and
+        // code pointer are its only outputs consumed by the invocation. Unknown-call capture
+        // inputs have already passed the builder's no-deferred-producer proof; keeping only
+        // exact ABI slots must never discard an argument or reevaluate its original producer.
+        var required = _parameters.Select(p => new ArgSlot(ArgSlotKind.IntReg, p.Position)).ToHashSet();
+        var inputs = new List<Node>(); var slots = new List<ArgSlot>();
+        for (int i = 0; i < _call.In.Length; i++)
+            if (info.Slots[i].Kind == ArgSlotKind.Target || required.Contains(info.Slots[i]))
+            { inputs.Add(_call.In[i]); slots.Add(info.Slots[i]); }
+        if (slots.Count != required.Count + 1 || required.Any(slot => !slots.Contains(slot)) ||
+            slots[0].Kind != ArgSlotKind.Target) return null;
+        AbiParam[] descriptors = _parameters.Where(p => p.Role == ParamRole.MethodInfo).ToArray();
+        if (descriptors.Length != 1) return null;
+        Node? descriptor = RetainedInterfaceSearchProof.Argument(_call, descriptors[0].Position);
+        if (descriptor == null || !RetainedInterfaceSearchProof.MethodInfo(descriptor, s.Entry) ||
+            !ReferenceEquals(descriptor.Block, join)) return null;
+        foreach (AbiParam p in _parameters)
+            if (p.Role != ParamRole.MethodInfo &&
+                (RetainedInterfaceSearchProof.Argument(_call, p.Position) is not { } value ||
+                 !AvailableBeforeSearch(value))) return null;
+
+        // Only the independently matched class/count/table/key/offset loads are compiler
+        // metadata reads. An extra load may fault or be user data even when its result is unused.
+        var reads = new HashSet<Node> { s.Klass, s.CountLoad, s.Table, s.Key, s.Offset,
+            s.FunctionPointer, descriptor };
+        IEnumerable<Node> inspected = region.SelectMany(b => b.Nodes).Concat(s.Start.Nodes.Skip(first))
+            .Concat(join.Nodes.Take(stop));
+        foreach (Node n in inspected.Where(n => !n.Dead))
+        {
+            if (n.Op == Op.Load && !reads.Contains(n)) return null;
+            if (n.Op is Op.Store or Op.TailCall or Op.Return or Op.Switch or Op.Unreachable ||
+                n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return null;
+        }
+
+        // Join values other than the dispatch entry must already agree exactly. There is no
+        // invented Undef/default alternative and no guessing from only one incoming edge.
+        var replacements = new Dictionary<Node, Node>();
+        foreach (Node phi in join.Phis.Where(p => !p.Dead))
+        {
+            if (ReferenceEquals(phi, s.Entry)) continue;
+            if (phi.In.Length != 2 || !ReferenceEquals(phi.In[0], phi.In[1]) ||
+                ReferenceEquals(phi, phi.In[0]) || !AvailableBeforeSearch(phi.In[0])) return null;
+            replacements.Add(phi, phi.In[0]);
+        }
+        var removedStart = s.Start.Nodes.Skip(first).Where(n => !n.Dead &&
+            !ReferenceEquals(n, s.Start.Terminator) && !ReferenceEquals(n, s.Interface) &&
+            n.Op is not (Op.Const or Op.Param or Op.SlotValue or Op.Undef)).ToHashSet();
+        var removed = region.SelectMany(b => b.Phis.Concat(b.Nodes)).ToHashSet();
+        removed.UnionWith(removedStart);
+        // The interface metadata identity must remain available independently of the search.
+        if (removed.Contains(s.Interface) || removed.Contains(s.Receiver) ||
+            s.Interface.Block is { } owner && region.Contains(owner)) return null;
+
+        Node descriptorAddress = descriptor.In[0];
+        var entryUsers = new HashSet<Node> { s.FunctionPointer, descriptorAddress };
+        var descriptorAddressUsers = new HashSet<Node> { descriptor };
+        foreach (Block b in function.Blocks)
+        {
+            if (region.Contains(b)) continue;
+            foreach (Node n in b.Phis.Concat(b.Nodes).Where(n => !n.Dead))
+            {
+                if (removedStart.Contains(n) || ReferenceEquals(n, s.Start.Terminator) ||
+                    ReferenceEquals(n, s.Entry) || replacements.ContainsKey(n)) continue;
+                Node[] uses = ReferenceEquals(n, _call) ? inputs.ToArray() : n.In;
+                foreach (Node value in uses)
+                {
+                    if (removed.Contains(value)) return null;
+                    if (ReferenceEquals(value, s.Entry) && !entryUsers.Contains(n)) return null;
+                    if (ReferenceEquals(value, descriptorAddress) && !descriptorAddressUsers.Contains(n)) return null;
+                    if ((ReferenceEquals(value, s.FunctionPointer) || ReferenceEquals(value, descriptor)) &&
+                        !ReferenceEquals(n, _call)) return null;
+                }
+            }
+        }
+        // A replaced join phi may not hide a native result through a passthrough chain.
+        if (replacements.Values.Any(removed.Contains)) return null;
+        return new(this, join, region, removedStart, replacements, inputs.ToArray(), slots.ToArray());
+    }
+
+    private static void Apply(Function function, Plan plan)
+    {
+        var p = plan.Proof; var s = p._search; Block join = plan.Join;
+        Node slot = function.NewNode(Op.Const, VT.I64, join); slot.Imm = s.Slot; slot.Addr = p._call.Addr;
+        Node entry = function.NewNode(Op.Idiom, VT.I64, join, s.Receiver, s.Interface, slot);
+        entry.Imm = (long)IdiomKind.InterfaceEntry; entry.Addr = p._call.Addr;
+        var replacements = new Dictionary<Node, Node>(plan.PhiReplacements) { [s.Entry] = entry };
+        p._call.In = plan.Inputs;
+        p._call.Aux = new CallInfo { Target = 0, Indirect = true, NoReturn = false,
+            Slots = plan.Slots.ToList() };
+        foreach (Block b in function.Blocks)
+            if (!plan.Region.Contains(b))
+                foreach (Node n in b.Phis.Concat(b.Nodes))
+                    for (int i = 0; i < n.In.Length; i++)
+                        if (replacements.TryGetValue(n.In[i], out Node? replacement)) n.In[i] = replacement;
+        foreach (Node phi in join.Phis) phi.Dead = true;
+        join.Phis.Clear();
+        join.Nodes.Insert(0, slot); join.Nodes.Insert(1, entry);
+        foreach (Node n in plan.RemoveFromStart) n.Dead = true;
+        s.Start.Nodes.RemoveAll(plan.RemoveFromStart.Contains);
+        Node terminator = s.Start.Terminator!;
+        terminator.Op = Op.Jump; terminator.In = []; terminator.Aux = null; terminator.Imm = 0;
+        s.Start.Succs.Clear(); s.Start.Succs.Add(join);
+        join.Preds.Clear(); join.Preds.Add(s.Start);
+        function.Blocks.RemoveAll(plan.Region.Contains);
+    }
+}

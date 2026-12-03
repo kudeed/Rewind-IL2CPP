@@ -995,6 +995,19 @@ public sealed class MethodPipeline
                 lifted.Normalization.ReceiverNotes.Add($"typed interface integer snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
+        // A fully typed caller may transfer the whole compiler-generated lookup into its
+        // managed callvirt. Rebuild, rather than edit problem lists, so all remaining native
+        // observations are recomputed from the transformed IR.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_SEARCH_COLLAPSE") == null)
+            for (int round = 0; round < 8; round++)
+            {
+                int folded = TypedInterfaceSearchCollapse.Fold(lifted.Function,
+                    builder.TypedInterfaceSearchCollapses, _program.Klass, _program.Helpers.KindAt,
+                    at => lifted.Normalization.ReceiverNotes.Add($"proven interface search collapsed at 0x{at:X}"));
+                if (folded == 0) break;
+                DeadCode.Run(lifted.Function);
+                (builder, result) = BuildRounds(lifted);
+            }
         // Use the already typed call choices to prove array cursor recovery.
         // Rebuild from SSA only after a complete bounded shape was recognized.
         if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&
