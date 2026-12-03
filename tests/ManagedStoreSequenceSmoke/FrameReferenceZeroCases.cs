@@ -106,11 +106,24 @@ internal static class FrameReferenceZeroCases
 
         foreach (bool raw in new[] { false, true })
         {
-            var f = new GraphFixture(raw: raw); HMethod body = f.Build(); graphs++;
+            var f = new GraphFixture(raw: raw); HirBuilder builder = f.Builder();
+            HMethod body = builder.Build(); graphs++;
             Check(body.Problems.Count == 0, "real HirBuilder entry consumes exact pair with " +
                 (raw ? "raw numeric cell" : "typed numeric owner") + ": " + string.Join("; ", body.Problems));
             Check(!HirPrinter.Canonical(body).Contains("WriteBarrier", StringComparison.Ordinal),
                 "proved graph retains typed frame write without opaque mark");
+            if (raw)
+            {
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var variables = (Dictionary<(int Offset, string TypeKey), HVar>)typeof(HirBuilder)
+                    .GetField("_frameVars", flags)!.GetValue(builder)!;
+                HVar scalar = variables[(-56, "P10")];
+                var exact = typeof(HirBuilder).GetMethod("ExactFrameZeroCell", flags)!;
+                Check((bool)exact.Invoke(builder, [-56, scalar, true])!, "original raw scalar owner remains exact");
+                variables.Add((-56, "P8"), scalar);
+                Check(!(bool)exact.Invoke(builder, [-56, scalar, true])!,
+                    "one HVar under another scalar type key is an overlapping owner"); negative++;
+            }
         }
         foreach (string rejection in new[] { "unproved", "neighbor", "nonzero", "different-pc", "overlap", "narrow" })
         {
@@ -232,8 +245,9 @@ internal static class FrameReferenceZeroCases
             if (!raw) _frames[-56] = number;
             if (rejection == "overlap") _frames[-60] = number;
         }
-        internal HMethod Build() => new HirBuilder(_program, new LiftedMethod { Method = _caller,
+        internal HirBuilder Builder() => new(_program, new LiftedMethod { Method = _caller,
             Abi = _program.Abi.For(_caller, [], []), Function = _function, Normalization = new NormalizeResult() },
-            knownFrameTypes: _frames).Build();
+            knownFrameTypes: _frames);
+        internal HMethod Build() => Builder().Build();
     }
 }

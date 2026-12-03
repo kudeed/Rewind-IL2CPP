@@ -50,14 +50,21 @@
   "test_selector": "--v13-frame-reference-zero-only",
   "test_source_cases": {
     "proof_positive": 4,
-    "proof_negative": 63,
+    "proof_negative": 64,
     "real_HirBuilder_graphs": 8,
     "graph_accept": 2,
     "graph_reject": 6
   },
-  "validation_state": "Source and fixtures committed for root central build/test/original audit. No child execution. Root peer review pending; six shape candidates are not six accepted methods.",
+  "validation_state": "Root static review completed with this alias-key tightening. Source-only followup; central execution pending.",
   "source_hashes": {
     "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.FrameZero.cs": "11bf0167e8d028888eda1e8a1834c24c24c77e917d3178709ddf6069937edbce",
-    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceZero.cs": "a2d8a3813d8989793003e567ea4b937544c3ef16b947a52a74385b63e7bc8d59"
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceZero.cs": "81ab554632ee246bf2ad7808fb187a125509fbdc2aca055ebc7618656b168e26"
+  },
+  "peer_review_followup": {
+    "base_commit": "109b3bc7d8b01e877bf6eda9c606319cece2d783",
+    "finding": "same HVar under a different frame type key must not skip overlap validation",
+    "change": "only exact (offset,type.Key) and same HVar may be the scalar owner",
+    "test": "real raw-cell HirBuilder graph then insert (-56,P8) alias for original (-56,P10) HVar; ExactFrameZeroCell must reject",
+    "reviewer": "root"
   }
 }

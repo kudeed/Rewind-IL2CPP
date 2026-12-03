@@ -54,7 +54,7 @@ public sealed partial class HirBuilder
                 cell.Key < end && offset < (long)cell.Key + cell.Value) return false;
         foreach (var entry in _frameVars)
         {
-            if (entry.Key.Offset == offset && ReferenceEquals(entry.Value, variable)) continue;
+            if (entry.Key == (offset, type.Key) && ReferenceEquals(entry.Value, variable)) continue;
             if (entry.Key.Offset >= end) continue;
             var size = _p.Layouts.SizeOf(entry.Value.Type);
             if (!size.Known || (long)entry.Key.Offset + Math.Max(1, size.Size) > offset) return false;
