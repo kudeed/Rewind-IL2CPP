@@ -222,7 +222,12 @@ internal static class UnusedMethodInfoInterfaceCases
             if (returns)
             {
                 Node result = F.Add(Final, Op.Proj, VT.I64, Consumer); result.Imm = CallResult.IntReturn; result.Addr = Consumer.Addr;
-                returned.In = [F.Add(Final, Op.Add, VT.I64, returned.In[0], result)];
+                // Two real native data uses require one captured consumer result
+                // at its original PC. A one-use call may legally be deferred into
+                // the return expression and is outside this proof's HCall witness.
+                Node incremented = F.Add(Final, Op.Add, VT.I64, result, F.Constant(Final, 3));
+                Node combined = F.Add(Final, Op.Add, VT.I64, result, incremented);
+                returned.In = [F.Add(Final, Op.Add, VT.I64, returned.In[0], combined)];
             }
             returned.Block = Final; returned.Addr = Final.End - 4; Final.Nodes.Add(returned);
             F.Function.End = Final.End;

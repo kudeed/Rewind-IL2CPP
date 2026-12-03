@@ -69,7 +69,7 @@ internal static class UnusedMethodInfoInterfaceRuntime
                 MethodInfoRuntimeFixtures.Probe.Reset(); payload.Count = 0;
                 long result = (long)probe.Invoke(null, [receivers[implementation], number, payload])!;
                 long expected = c.VoidInterface ? 23 : number + 11 + (implementation == 0 ? payload.Value : -payload.Value);
-                if (c.Kind == UnusedMethodInfoInterfaceCases.ConsumerKind.Integer) expected += payload.Value;
+                if (c.Kind == UnusedMethodInfoInterfaceCases.ConsumerKind.Integer) expected += 2 * payload.Value + 3;
                 Program.Check(result == expected && payload.Count == 1 &&
                     ReferenceEquals(MethodInfoRuntimeFixtures.Probe.Receiver, receivers[implementation]) &&
                     ReferenceEquals(MethodInfoRuntimeFixtures.Probe.Payload, payload) &&
