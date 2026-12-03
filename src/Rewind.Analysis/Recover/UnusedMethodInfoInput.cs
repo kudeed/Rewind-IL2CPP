@@ -1,0 +1,384 @@
+using Rewind.Analysis.Abi;
+using Rewind.Analysis.Arm64;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
+using Rewind.Binary;
+using Rewind.Model;
+using Rewind.Runtime;
+
+namespace Rewind.Analysis.Recover;
+
+/// <summary>
+/// A direct, already emitted closed call may retain a native MethodInfo input which
+/// its exact body never reads. Remove only that edge, never the call or an ABI
+/// argument. In particular, an earlier call's x1 is not a managed return merely
+/// because this metadata input kept its physical projection live.
+/// </summary>
+internal sealed class UnusedMethodInfoInput
+{
+    private readonly Function _function;
+    private readonly Node _call;
+    private readonly CallInfo _info;
+    private readonly Node[] _inputs;
+    private readonly ArgSlot[] _slots;
+    private readonly int _input;
+    private readonly Func<bool> _bound;
+    private readonly TypedInterfaceIntegerSnapshot.Epoch _epoch;
+
+    private UnusedMethodInfoInput(Function function, Node call, CallInfo info, int input,
+        Func<bool> bound, TypedInterfaceIntegerSnapshot.Epoch epoch)
+    {
+        _function = function; _call = call; _info = info; _input = input;
+        _inputs = [.. call.In]; _slots = [.. info.Slots]; _bound = bound; _epoch = epoch;
+    }
+
+    internal static UnusedMethodInfoInput? Capture(ProgramAnalysis program, Function function,
+        HMethod body, Node call, MethodDef method, MethodAbi abi, HStmt statement, HCall invocation,
+        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch)
+    {
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
+            program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.PointerSize != 8 ||
+            call is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0, Block: { } block } ||
+            call.Aux is not CallInfo { Target: > 0, Indirect: false, Intrinsic: null, NoReturn: false,
+                SpeculativeStackInputs: null } info || !function.Blocks.Contains(block) ||
+            !block.Nodes.Contains(call) || !stillSelected() || !ExactSignature(program.Model, method, abi) ||
+            !ExactInputs(call, abi, out int input) || !PureCapturedPhi(function, call.In[input]) ||
+            !ReturnLanes(function, call, abi)) return null;
+
+        var checks = new List<Func<bool>>();
+        if (!CaptureMetadata(program.Model, method, abi, checks) ||
+            !CaptureInvocation(program.Model, body, call, method, statement, invocation, checks)) return null;
+        ulong address = call.Addr, target = info.Target;
+        if (target != method.Address || program.Helpers.At(target) != null || !UniqueDefinition(program.Model, target, method) ||
+            !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false) ||
+            CaptureCode(program, target) is not { } native) return null;
+        byte register = checked((byte)abi.Params.Single(p => p.Role == ParamRole.MethodInfo).Position);
+        uint returned = abi.Return == ReturnKind.Integer ? 1u : 0u;
+        var throws = new Dictionary<ulong, (HelperInfo Info, Func<bool> Code)>();
+        bool KnownThrow(ulong at)
+        {
+            if (program.Helpers.At(at) is not { IntArgs: 0, FloatArgs: 0, NoReturn: true,
+                    ReturnsValue: false, Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange } helper ||
+                CaptureCode(program, at) is not { } code) return false;
+            throws[at] = (helper, code);
+            return true;
+        }
+        FunctionRange range = program.RangeOf(target)!.Value;
+        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, range.Start, range.End,
+                register, returned, KnownThrow)) return null;
+        uint instruction = program.Model.Image.U32(address);
+        Node[] inputArray = call.In;
+        List<ArgSlot> slotList = info.Slots;
+        Node[] values = [.. inputArray]; ArgSlot[] slots = [.. slotList];
+        bool Bound()
+        {
+            if (!stillSelected() || !checks.All(check => check()) || !native() ||
+                !ReferenceEquals(call.Block, block) || call.Addr != address ||
+                !ReferenceEquals(call.Aux, info) || !ReferenceEquals(call.In, inputArray) ||
+                !call.In.SequenceEqual(values) || !ReferenceEquals(info.Slots, slotList) ||
+                !info.Slots.SequenceEqual(slots) || info.Target != target || info.Indirect ||
+                info.Intrinsic != null || info.NoReturn || info.SpeculativeStackInputs != null ||
+                program.Helpers.At(target) != null || !UniqueDefinition(program.Model, target, method) ||
+                !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false) ||
+                program.Model.Image.U32(address) != instruction ||
+                !ExactSignature(program.Model, method, abi) || !ExactInputs(call, abi, out int current) || current != input ||
+                !ReturnLanes(function, call, abi) || !throws.All(t =>
+                    ReferenceEquals(program.Helpers.At(t.Key), t.Value.Info) && t.Value.Code())) return false;
+            // The native argument is unobserved on every path. Known throws have
+            // independently frozen zero-argument, nonreturning helper contracts.
+            return Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, range.Start, range.End,
+                register, returned, at => throws.ContainsKey(at));
+        }
+        return Bound() ? new(function, call, info, input, Bound, epoch) : null;
+    }
+
+    internal static int Trim(Function function, IEnumerable<UnusedMethodInfoInput> candidates)
+    {
+        UnusedMethodInfoInput[] proofs = candidates.ToArray();
+        var epochs = proofs.Select(p => p._epoch).Distinct().Where(e => e.Unchanged(function)).ToHashSet();
+        int removed = 0;
+        foreach (UnusedMethodInfoInput proof in proofs)
+        {
+            if (!ReferenceEquals(function, proof._function) || !epochs.Contains(proof._epoch) ||
+                !proof._bound() || !PureCapturedPhi(function, proof._inputs[proof._input])) continue;
+            proof._call.In = proof._inputs.Where((_, i) => i != proof._input).ToArray();
+            proof._call.Aux = new CallInfo
+            {
+                Target = proof._info.Target, Indirect = false, NoReturn = false,
+                Slots = proof._slots.Where((_, i) => i != proof._input).ToList(),
+            };
+            removed++;
+        }
+        return removed;
+    }
+
+    private static bool UniqueDefinition(Il2CppModel model, ulong target, MethodDef method) =>
+        target == method.Address && model.MethodsByAddress.TryGetValue(target, out var methods) &&
+        methods.Count == 1 && ReferenceEquals(methods[0], method) &&
+        (!model.InstsByAddress.TryGetValue(target, out var instances) || instances.Count == 0);
+
+    private static Func<bool>? CaptureCode(ProgramAnalysis program, ulong start)
+    {
+        NativeImage image = program.Model.Image;
+        if (program.RangeOf(start) is not { } range || range.Start != start || range.Chained ||
+            range.End <= start || range.End - start > 65536 ||
+            image.FunctionTable.Count(r => r.Start == start) != 1 ||
+            !image.FunctionTable.Contains(range) || !program.Context.IsFunctionStart(start) ||
+            image.SectionAt(start) is not { IsExecutable: true } section || range.End > section.End ||
+            !image.TrySpan(start, checked((int)(range.End - start)), out var bytes)) return null;
+        byte[] snapshot = bytes.ToArray();
+        return () => ReferenceEquals(program.Model.Image, image) && program.RangeOf(start) == range &&
+            image.FunctionTable.Count(r => r.Start == start) == 1 && image.FunctionTable.Contains(range) &&
+            program.Context.IsFunctionStart(start) && ReferenceEquals(image.SectionAt(start), section) &&
+            section.IsExecutable && range.End <= section.End && image.TrySpan(start, snapshot.Length, out var current) &&
+            current.SequenceEqual(snapshot);
+    }
+
+    private static bool ExactInputs(Node call, MethodAbi abi, out int metadataInput)
+    {
+        metadataInput = -1;
+        if (call.Aux is not CallInfo info || call.In.Length != abi.Params.Count || info.Slots.Count != call.In.Length) return false;
+        for (int i = 0; i < abi.Params.Count; i++)
+        {
+            AbiParam parameter = abi.Params[i];
+            if (info.Slots[i] != new ArgSlot(ArgSlotKind.IntReg, parameter.Position) ||
+                call.In[i].Dead || call.In[i].Type != VT.I64) return false;
+            if (parameter.Role == ParamRole.MethodInfo)
+            {
+                if (metadataInput != -1) return false;
+                metadataInput = i;
+            }
+        }
+        return metadataInput >= 0;
+    }
+
+    private static bool ExactSignature(Il2CppModel model, MethodDef method, MethodAbi abi)
+    {
+        if (method.DeclaringType is not { } owner) return false;
+        if (method.Index < 0 || method.Index >= model.Methods.Length || !ReferenceEquals(model.Methods[method.Index], method) ||
+            !BoundType(model, owner) || owner.IsInterface || owner.IsValueType || owner.IsGenericDefinition ||
+            !owner.Methods.Contains(method) || method.IsConstructor || method.IsVirtual || method.IsAbstract ||
+            method.IsGenericDefinition || method.AdjustorThunk != 0 || method.Address == 0 || method.ImplFlags != 0 ||
+            (method.Flags & MethodDef.PInvokeImpl) != 0 || method.HasSlot ||
+            !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
+            abi.Return is not (ReturnKind.Void or ReturnKind.Integer) || abi.ReturnCount != 1 || abi.ReturnIsDouble ||
+            !ReferenceEquals(abi.ReturnType, method.ReturnType) ||
+            ScalarSize(model, method.ReturnType, true) is not int returned ||
+            returned != abi.ReturnSize || (abi.Return == ReturnKind.Void) != (returned == 0)) return false;
+        int firstArgument = method.IsStatic ? 0 : 1;
+        if (abi.Params.Count != firstArgument + method.Parameters.Length + 1 || abi.Params.Count > 8) return false;
+        for (int i = 0; i < abi.Params.Count; i++)
+        {
+            AbiParam p = abi.Params[i];
+            if (p.Position != i || p.Pass != PassKind.Integer || p.Count != 1 || p.IsDouble) return false;
+            if (i == abi.Params.Count - 1)
+            {
+                if (p.Role != ParamRole.MethodInfo || p.ArgumentIndex != -1 || p.Type != null || p.Size != 8) return false;
+            }
+            else if (i < firstArgument)
+            {
+                if (p.Role != ParamRole.This || p.ArgumentIndex != -1 || p.Size != 8 || !ReferenceEquals(p.Type, owner.Sig)) return false;
+            }
+            else
+            {
+                ParamDef parameter = method.Parameters[i - firstArgument];
+                if (parameter.Position != i - firstArgument || p.Role != ParamRole.Argument ||
+                    p.ArgumentIndex != parameter.Position || !ReferenceEquals(p.Type, parameter.Type) ||
+                    ScalarSize(model, parameter.Type, false) is not int size || size != p.Size) return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool BoundType(Il2CppModel model, TypeDef type) => type.Index >= 0 &&
+        type.Index < model.Types.Length && ReferenceEquals(model.Types[type.Index], type) && !type.IsByRefLike;
+
+    private static int? ScalarSize(Il2CppModel model, TypeSig type, bool allowVoid)
+    {
+        if (type is PrimitiveSig p && ReferenceEquals(model.Sigs.Primitive(p.Element), p))
+            return p.Element switch
+            {
+                Il2CppTypeEnum.Void when allowVoid => 0,
+                Il2CppTypeEnum.Boolean or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 => 1,
+                Il2CppTypeEnum.Char or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 => 2,
+                Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 => 4,
+                Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or
+                    Il2CppTypeEnum.Object or Il2CppTypeEnum.String => 8,
+                _ => null,
+            };
+        return type is TypeDefSig d && BoundType(model, d.Definition) && !d.Definition.IsGenericDefinition &&
+            !d.Definition.IsValueType && ReferenceEquals(d.Definition.Sig, d) ? 8 : null;
+    }
+
+    private static bool CaptureMetadata(Il2CppModel model, MethodDef method, MethodAbi abi, List<Func<bool>> checks)
+    {
+        int index = method.Index; TypeDef owner = method.DeclaringType;
+        string name = method.Name; ushort flags = method.Flags, impl = method.ImplFlags, slot = method.Slot;
+        uint token = method.Token, returnToken = method.ReturnParameterToken;
+        ulong address = method.Address, adjustor = method.AdjustorThunk;
+        ParamDef[] parameterArray = method.Parameters; ParamDef[] parameters = [.. parameterArray];
+        GenericParam[] generics = method.GenericParameters;
+        var abiParams = abi.Params; AbiParam[] abiValues = [.. abiParams];
+        TypeSig returned = method.ReturnType; ReturnKind kind = abi.Return;
+        int size = abi.ReturnSize, count = abi.ReturnCount; bool isDouble = abi.ReturnIsDouble;
+        checks.Add(() => method.Index == index && index < model.Methods.Length && ReferenceEquals(model.Methods[index], method) &&
+            ReferenceEquals(method.DeclaringType, owner) && method.Name == name && method.Flags == flags &&
+            method.ImplFlags == impl && method.Slot == slot && method.Token == token && method.ReturnParameterToken == returnToken &&
+            method.Address == address && method.AdjustorThunk == adjustor && ReferenceEquals(method.ReturnType, returned) &&
+            ReferenceEquals(method.Parameters, parameterArray) && method.Parameters.SequenceEqual(parameters) &&
+            ReferenceEquals(method.GenericParameters, generics) && generics.Length == 0 &&
+            ReferenceEquals(abi.Params, abiParams) && abi.Params.SequenceEqual(abiValues) &&
+            ReferenceEquals(abi.ReturnType, returned) && abi.Return == kind && abi.ReturnSize == size &&
+            abi.ReturnCount == count && abi.ReturnIsDouble == isDouble);
+        foreach (ParamDef p in parameters)
+        {
+            int position = p.Position, parameterIndex = p.Index; TypeSig type = p.Type;
+            ushort attrs = p.Attrs; uint parameterToken = p.Token;
+            checks.Add(() => p.Position == position && p.Index == parameterIndex && p.Attrs == attrs &&
+                p.Token == parameterToken && ReferenceEquals(p.Type, type));
+        }
+        return CaptureType(owner.Sig) && CaptureType(returned) && parameters.All(p => CaptureType(p.Type));
+        bool CaptureType(TypeSig type)
+        {
+            if (ScalarSize(model, type, true) == null) return false;
+            string key = type.Key;
+            checks.Add(() => type.Key == key && ScalarSize(model, type, true) != null);
+            if (type is not TypeDefSig t) return true;
+            TypeDef definition = t.Definition; int typeIndex = definition.Index; uint typeFlags = definition.Flags;
+            TypeSig? parent = definition.BaseType; GenericParam[] ownerParameters = definition.GenericParameters;
+            MethodDef[] methods = definition.Methods; MethodDef[] methodValues = [.. methods];
+            bool value = definition.IsValueType; TypeSig signature = definition.Sig;
+            checks.Add(() => definition.Index == typeIndex && BoundType(model, definition) && definition.Flags == typeFlags &&
+                definition.IsValueType == value && ReferenceEquals(definition.Sig, signature) &&
+                ReferenceEquals(definition.BaseType, parent) && ReferenceEquals(definition.GenericParameters, ownerParameters) &&
+                ownerParameters.Length == 0 && ReferenceEquals(definition.Methods, methods) && definition.Methods.SequenceEqual(methodValues));
+            return true;
+        }
+    }
+
+    private static bool CaptureInvocation(Il2CppModel model, HMethod body, Node call, MethodDef method,
+        HStmt statement, HCall invocation, List<Func<bool>> checks)
+    {
+        HCall? At(HStmt s) => s switch { HEval e => e.Expression as HCall, HAssign a => a.Value as HCall, _ => null };
+        HBlock[] blocks = body.Blocks.ToArray();
+        if (statement.Address != call.Addr || !ReferenceEquals(At(statement), invocation) ||
+            blocks.SelectMany(b => b.Statements).Count(s => ReferenceEquals(s, statement)) != 1 ||
+            !ReferenceEquals(invocation.Method, method) || invocation.Virtual || invocation.Constrained != null ||
+            invocation.ReceiverIndependentTarget != null || invocation.Alternatives.Count != 0 ||
+            invocation.MethodArguments.Length != 0 || !ReferenceEquals(invocation.Type, method.ReturnType) ||
+            invocation.DeclaringType != null && !ReferenceEquals(invocation.DeclaringType, method.DeclaringType.Sig) ||
+            (invocation.This == null) != method.IsStatic || invocation.Arguments.Length != method.Parameters.Length) return false;
+        var statements = blocks.Select(b => (Block: b, b.Id, b.Scope, Statements: b.Statements.ToArray())).ToArray();
+        HExpr? receiver = invocation.This; HExpr[] arguments = invocation.Arguments; HExpr[] values = [.. arguments];
+        TypeSig? owner = invocation.DeclaringType; TypeSig[] methodArguments = invocation.MethodArguments;
+        List<MethodDef> alternatives = invocation.Alternatives;
+        checks.Add(() => body.Blocks.SequenceEqual(blocks) && statements.All(b => b.Block.Id == b.Id &&
+            b.Block.Scope == b.Scope && b.Block.Statements.SequenceEqual(b.Statements)) &&
+            statement.Address == call.Addr && ReferenceEquals(At(statement), invocation) &&
+            ReferenceEquals(invocation.Method, method) && !invocation.Virtual && invocation.Constrained == null &&
+            invocation.ReceiverIndependentTarget == null && ReferenceEquals(invocation.Type, method.ReturnType) &&
+            ReferenceEquals(invocation.DeclaringType, owner) && ReferenceEquals(invocation.MethodArguments, methodArguments) &&
+            methodArguments.Length == 0 && ReferenceEquals(invocation.Alternatives, alternatives) && alternatives.Count == 0 &&
+            ReferenceEquals(invocation.This, receiver) && ReferenceEquals(invocation.Arguments, arguments) && arguments.SequenceEqual(values));
+        if (receiver != null && !Expression(receiver, method.DeclaringType.Sig, 0)) return false;
+        return arguments.Select((argument, i) => Expression(argument, method.Parameters[i].Type, 0)).All(x => x);
+        bool Expression(HExpr expression, TypeSig expected, int depth)
+        {
+            TypeSig? type = expression.Type ?? (expression as HLocal)?.Variable.Type;
+            if (depth > 8 || type == null || type.Key != expected.Key || ScalarSize(model, type, false) == null) return false;
+            TypeSig? declared = expression.Type;
+            checks.Add(() => ReferenceEquals(expression.Type, declared));
+            switch (expression)
+            {
+                case HLocal local when body.Locals.Contains(local.Variable):
+                    HVar variable = local.Variable; TypeSig variableType = variable.Type; bool taken = variable.AddressTaken;
+                    checks.Add(() => ReferenceEquals(local.Variable, variable) && body.Locals.Contains(variable) &&
+                        ReferenceEquals(variable.Type, variableType) && variable.AddressTaken == taken);
+                    return true;
+                case HArg argument:
+                    int index = argument.Index;
+                    if (index < -1 || index == -1 && body.Method.IsStatic || index >= body.Method.Parameters.Length) return false;
+                    TypeSig actual = index == -1 ? body.Method.DeclaringType.Sig : body.Method.Parameters[index].Type;
+                    if (actual.Key != type.Key) return false;
+                    MethodDef caller = body.Method;
+                    checks.Add(() => ReferenceEquals(body.Method, caller) && argument.Index == index &&
+                        (index == -1 ? !caller.IsStatic && ReferenceEquals(caller.DeclaringType.Sig, actual) :
+                            index < caller.Parameters.Length && ReferenceEquals(caller.Parameters[index].Type, actual)));
+                    return true;
+                case HConst constant:
+                    object? value = constant.Value;
+                    checks.Add(() => Equals(constant.Value, value));
+                    return value == null || value is bool or char or sbyte or byte or short or ushort or int or uint or long or ulong or string;
+                case HConv conversion when conversion.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
+                    HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U:
+                    HExpr operand = conversion.Operand; HConvKind kind = conversion.Kind;
+                    checks.Add(() => ReferenceEquals(conversion.Operand, operand) && conversion.Kind == kind);
+                    TypeSig? operandType = operand.Type ?? (operand as HLocal)?.Variable.Type;
+                    return operandType != null && Expression(operand, operandType, depth + 1);
+                default: return false;
+            }
+        }
+    }
+
+    private static bool PureCapturedPhi(Function function, Node root)
+    {
+        var seen = new HashSet<Node>(); var pending = new Stack<Node>(); pending.Push(root);
+        bool secondary = false;
+        while (pending.Count != 0)
+        {
+            Node n = pending.Pop(); if (!seen.Add(n)) continue;
+            if (seen.Count > 512 || n.Dead || n.Type != VT.I64 || n.Aux != null) return false;
+            if (n.Op == Op.Param)
+            {
+                if (n.In.Length != 0 || n.Imm < 0 || n.Imm > int.MaxValue ||
+                    !function.Params.TryGetValue((int)n.Imm, out Node? parameter) || !ReferenceEquals(parameter, n)) return false;
+                continue;
+            }
+            if (n.Op is Op.Const or Op.Undef)
+            {
+                if (n.In.Length != 0 || n.Block != null &&
+                    (!function.Blocks.Contains(n.Block) || !n.Block.Nodes.Contains(n))) return false;
+                continue;
+            }
+            if (n.Block is not { } block || !function.Blocks.Contains(block)) return false;
+            if (n.Op == Op.Phi)
+            {
+                if (!block.Phis.Contains(n) || n.In.Length == 0 || n.In.Length != block.Preds.Count ||
+                    block.Preds.Distinct().Count() != block.Preds.Count || n.In.Any(v => v.Type != VT.I64)) return false;
+                foreach (Node value in n.In) pending.Push(value);
+                continue;
+            }
+            if (n.Op != Op.Proj || n.In.Length != 1 || n.Imm is not (CallResult.IntReturn or CallResult.IntReturn2) ||
+                !block.Nodes.Contains(n) || n.In[0] is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0,
+                    Aux: CallInfo { NoReturn: false } } producer || !ReferenceEquals(producer.Block, block) ||
+                producer.Addr != n.Addr || block.Nodes.IndexOf(producer) < 0 ||
+                block.Nodes.IndexOf(producer) >= block.Nodes.IndexOf(n) ||
+                block.Nodes.Skip(block.Nodes.IndexOf(producer) + 1).TakeWhile(x => !ReferenceEquals(x, n))
+                    .Any(x => x.Op != Op.Proj || x.In.Length != 1 || !ReferenceEquals(x.In[0], producer))) return false;
+            // Calls are native effect roots of ordinary DCE. Only their pure
+            // projection/Phi uses may disappear; the producer itself stays put.
+            secondary |= n.Imm == CallResult.IntReturn2;
+        }
+        return secondary;
+    }
+
+    private static bool ReturnLanes(Function function, Node call, MethodAbi abi)
+    {
+        Node[] live = function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)).Where(n => !n.Dead).ToArray();
+        var users = live.Where(n => n.In.Any(i => ReferenceEquals(i, call))).ToArray();
+        var captured = new HashSet<Node>();
+        List<Node> nodes = call.Block!.Nodes; int at = nodes.IndexOf(call);
+        for (int i = at + 1; i < nodes.Count && nodes[i].Op == Op.Proj && nodes[i].In.Length == 1 &&
+            ReferenceEquals(nodes[i].In[0], call); i++) captured.Add(nodes[i]);
+        var lanes = new HashSet<long>();
+        foreach (Node user in users)
+        {
+            if (user.Op != Op.Proj || user.In.Length != 1 || !captured.Contains(user)) return false;
+            if (!live.Any(n => n.In.Any(i => ReferenceEquals(i, user)))) continue;
+            if (abi.Return != ReturnKind.Integer || user.Imm != CallResult.IntReturn || user.Type != VT.I64 ||
+                !lanes.Add(user.Imm)) return false;
+        }
+        return true;
+    }
+}

@@ -955,6 +955,19 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        // An already emitted direct closed call can independently prove that its
+        // native MethodInfo register is never observed. Remove only a pure
+        // secondary-return/Phi capture edge, then rebuild under the unchanged
+        // interface return-lane gates. Calls, real arguments and effects stay put.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_UNUSED_METHODINFO_INPUTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = UnusedMethodInfoInput.Trim(lifted.Function, builder.PlanUnusedMethodInfoInputs());
+                if (trimmed == 0) break;
+                DeadCode.Run(lifted.Function);
+                lifted.Normalization.ReceiverNotes.Add($"proven unused direct MethodInfo inputs: removed {trimmed}, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
         // Only a completed typed invocation proves which physical FP captures are not
         // arguments. Remove pure snapshots, then rebuild so strict return-lane checks
         // see the reduced use graph. An unanchored cycle remains an explicit gap.
