@@ -31,8 +31,10 @@ internal static class UnusedMethodInfoInterfaceCases
             var proofs = builder.PlanUnusedMethodInfoInputs();
             Node[] original = c.Consumer.In.ToArray(); ArgSlot[] slots = ((CallInfo)c.Consumer.Aux!).Slots.ToArray();
             Node producer = c.F.Argument.In[0]; ulong pc = c.Consumer.Addr;
-            Program.Check(proofs.Count == 1 && UnusedMethodInfoInput.Trim(c.F.Function, proofs) == 1,
-                "complete direct native/metadata/emitted-call contract removes exactly one metadata edge");
+            int trimmed = proofs.Count == 1 ? UnusedMethodInfoInput.Trim(c.F.Function, proofs) : 0;
+            Program.Check(proofs.Count == 1 && trimmed == 1,
+                "complete direct native/metadata/emitted-call contract removes exactly one metadata edge; " +
+                (proofs.Count == 1 && trimmed == 1 ? "" : UnusedMethodInfoInterfaceDiagnostic.Describe(c, builder, before, proofs.Count, trimmed)));
             Program.Check(c.Consumer.In.SequenceEqual(original[..^1]) &&
                 ((CallInfo)c.Consumer.Aux!).Slots.SequenceEqual(slots[..^1]) && c.Consumer.Addr == pc &&
                 c.Consumer.Op == Op.Call && !c.Consumer.Dead && !producer.Dead && !c.F.Dispatch.Dead,
