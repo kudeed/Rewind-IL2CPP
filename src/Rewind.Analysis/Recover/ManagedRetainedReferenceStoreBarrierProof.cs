@@ -298,6 +298,14 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
                     links.Add(new(e, type, element.Array, null, null, null, 0, null, "",
                         [element.Index], false, null, null));
                     if (!Add(element.Array, depth + 1)) return false;
+                    // BindPhis can know the local's I4 storage before its expression view
+                    // receives an annotation. Snapshot that declared index identity only.
+                    if (element.Index is HLocal localIndex && LocalArrayIndex(localIndex))
+                    {
+                        links.Add(new(localIndex, localIndex.Variable.Type, null, null, null, localIndex.Variable,
+                            0, null, "", null, false, null, null));
+                        return true;
+                    }
                     if (element.Index is HConst { Value: int number } constantIndex)
                     {
                         links.Add(new(constantIndex, constantIndex.Type!, null, null, null, null,
@@ -375,8 +383,13 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             _ => false,
         });
     private static bool SameArrayIndex(HExpr first, HExpr second) =>
-        SameExpression(first, second) || first is HConst { Value: int a } &&
-        second is HConst { Value: int b } && a == b && Same(first.Type, second.Type);
+        SameExpression(first, second) || first is HLocal aLocal && second is HLocal bLocal &&
+        ReferenceEquals(aLocal.Variable, bLocal.Variable) && LocalArrayIndex(aLocal) && LocalArrayIndex(bLocal) ||
+        first is HConst { Value: int a } && second is HConst { Value: int b } && a == b && Same(first.Type, second.Type);
+
+    private static bool LocalArrayIndex(HLocal local) => !local.Variable.AddressTaken &&
+        local.Variable.Type is PrimitiveSig { Element: Il2CppTypeEnum.I4 } &&
+        (local.Type == null || Same(local.Type, local.Variable.Type));
 
     // Only already retained, single-dimensional reference-element reads. Neither
     // evaluating an array-producing call nor a computed/narrow index belongs here.
@@ -389,10 +402,14 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             _ => null,
         };
         if (ArrayType(element.Array) is not SzArraySig array || !Closed(array.ElementType) ||
-            !ReferenceType(array.ElementType) || !Same(element.Type, array.ElementType) ||
-            element.Index.Type is not PrimitiveSig { Element: Il2CppTypeEnum.I4 }) return false;
-        return element.Index is HArg or HConst { Value: int } ||
-            element.Index is HLocal local && Same(local.Type, local.Variable.Type);
+            !ReferenceType(array.ElementType) || !Same(element.Type, array.ElementType)) return false;
+        return element.Index switch
+        {
+            HArg { Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } } => true,
+            HConst { Value: int, Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } } => true,
+            HLocal local => LocalArrayIndex(local),
+            _ => false,
+        };
     }
 
     private static bool Closed(TypeSig type, int depth = 0) => depth < 12 && (type switch

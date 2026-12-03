@@ -23,6 +23,8 @@ internal static class ArrayReceiverStoreCases
         Accept(new(arrayArgument: true), "stable array argument and index local");
         Accept(new(constantIndex: true), "exact Int32 constant index");
         Accept(new(clonedBinding: true), "same stable identities through copied HElement expression");
+        Accept(new(unannotatedIndex: true), "unannotated phi index with an exact Int32 local declaration");
+        Accept(new(clonedBinding: true, unannotatedIndex: true), "unannotated index through identical local binding");
         var tail = new Fixture(); tail.Inner.Old.Call.Op = Op.TailCall;
         Accept(tail, "void tail after exact loaded receiver store");
         void Reject(string label, Action<Fixture> change, bool recapture = false)
@@ -56,6 +58,16 @@ internal static class ArrayReceiverStoreCases
         Reject("different GC slot", f => f.Inner.Old.Call.In[0] = f.Inner.Old.At(f.Inner.Old.NativeRoot, 24));
         Reject("missing typed assignment", f => f.Inner.Old.Hir.Statements.Clear());
         Reject("nonvoid tail", f => { f.Inner.Old.Call.Op = Op.TailCall; f.Inner.Old.ManagedVoid = false; });
+        var unannotated = new Fixture(unannotatedIndex: true);
+        ((HLocal)unannotated.Element.Index).Variable.Type = unannotated.Inner.Old.Long;
+        Check(!unannotated.Inner.Match(), "unannotated local declaration cannot become long"); negative++;
+        var conflicting = new Fixture(unannotatedIndex: true);
+        conflicting.Element.Index.Type = conflicting.Inner.Old.Long;
+        Check(!conflicting.Inner.Match(), "phi index annotation cannot conflict with its declaration"); negative++;
+        var different = new Fixture(unannotatedIndex: true);
+        different.Element.Index = new HLocal(new HVar { Type = different.Int });
+        Check(!different.Inner.Match(), "unannotated index local identity cannot change"); negative++;
+        Reject("address-taken index is outside the stable local proof", f => ((HLocal)f.Element.Index).Variable.AddressTaken = true);
         var constant = new Fixture(constantIndex: true);
         ((HConst)constant.Element.Index).Value = 2;
         Check(!constant.Inner.Match(), "constant index bits cannot mutate after capture"); negative++;
@@ -67,7 +79,7 @@ internal static class ArrayReceiverStoreCases
         internal readonly RetainedReferenceStoreFixture Inner = new("nested");
         internal readonly TypeSig Int, ArrayType;
         internal readonly HElement Element;
-        internal Fixture(bool arrayArgument = false, bool constantIndex = false, bool clonedBinding = false)
+        internal Fixture(bool arrayArgument = false, bool constantIndex = false, bool clonedBinding = false, bool unannotatedIndex = false)
         {
             var sigs = Inner.Old.Data.Model.Sigs;
             Int = sigs.Primitive(Il2CppTypeEnum.I4);
@@ -76,14 +88,14 @@ internal static class ArrayReceiverStoreCases
             HExpr array = arrayArgument ? new HArg(0) { Type = ArrayType } :
                 new HLocal(new HVar { Type = ArrayType }) { Type = ArrayType };
             HExpr index = constantIndex ? new HConst(1, Int) :
-                new HLocal(new HVar { Type = Int }) { Type = Int };
+                new HLocal(new HVar { Type = Int }) { Type = unannotatedIndex ? null : Int };
             Element = new HElement { Array = array, Index = index, Type = receiver };
             Inner.Root = Inner.RootBinding = Element;
             if (clonedBinding)
             {
                 Inner.RootBinding = new HElement {
                     Array = array is HLocal local ? new HLocal(local.Variable) { Type = ArrayType } : new HArg(0) { Type = ArrayType },
-                    Index = index is HLocal i ? new HLocal(i.Variable) { Type = Int } : new HConst(1, Int),
+                    Index = index is HLocal i ? new HLocal(i.Variable) { Type = unannotatedIndex ? null : Int } : new HConst(1, Int),
                     Type = receiver };
             }
             ((HField)Inner.Old.Assignment.Target).Object = Element;

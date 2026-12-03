@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "state": "source_prepared_central_validation_pending",
+  "target": "Bus Fever 1.3.6 Android ARM64",
+  "cause": {
+    "reproduced_by": "f71f02a --v13-array-receiver-entry-only",
+    "central_log": "checkpoint-v13r12/central-validation-round5/test-array-receiver-entry.log",
+    "observed": "argument entry passed; phi/local entry failed with witness missing, HElement receiver and HArg source",
+    "source": "HirBuilder.BindPhis uses type ?? TypeForBits(phi.Type) for the HVar but uses nullable type for HLocal.Type; the array proof had required index expression annotation I4 instead of considering exact I4 declared local storage"
+  },
+  "scope": [
+    "only HElement receiver index HLocal",
+    "local declaration must be exactly Primitive I4",
+    "annotation may be null or the same I4",
+    "local must not be address-taken",
+    "capture and preserve exact HVar identity",
+    "retain original native load/store/order/width/call-return constraints"
+  ],
+  "unchanged_scope": [
+    "no generic StableType or global Shape loosening",
+    "no array-producing calls or arithmetic/long/unknown indices",
+    "no changes to emitted field assignments"
+  ],
+  "prepared_tests": {
+    "array_proof_positive": 7,
+    "array_proof_negative": 24,
+    "builder_entry_graphs": 4
+  },
+  "actual_original_method": {
+    "id": "Assembly-CSharp:0x060004EF",
+    "last_central_problems": 2,
+    "accepted": false,
+    "pending": "central raw-builder diagnostic and subsequent production recovery"
+  },
+  "files": {
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.cs": "3b66794485c1ba567d6910b2daecaa837a38cae1dae14676ea4fe6039ba4834d",
+    "tests/ManagedStoreSequenceSmoke/ArrayReceiverStoreCases.cs": "d2e702fe029ad17abaa4b0c0d10f79c2f56e9c26b4a850a8dfa85bc7da7d60f2"
+  }
+}
