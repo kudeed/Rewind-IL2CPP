@@ -34,6 +34,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
     private readonly TypeSig _returnType;
     private readonly int _returnSize;
     private readonly CopiedWord[] _copiedWords;
+    private readonly RetainedInt32StoreUse[] _retainedInt32;
 
     private sealed record CopiedWord(Node Load, Node Store, Block Block, ulong LoadAddress,
         ulong StoreAddress, Node[] LoadInputs, Node LoadSource, Node[] StoreInputs, Node StoreDestination)
@@ -62,6 +63,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         _method = method; _abi = abi; _binding = binding; _parameters = [.. abi.Params];
         _return = abi.Return; _returnType = abi.ReturnType; _returnSize = abi.ReturnSize;
         _copiedWords = CaptureCopiedWords(function);
+        _retainedInt32 = RetainedInt32StoreUse.Capture(function, call);
     }
 
     /// <summary>
@@ -164,9 +166,10 @@ internal sealed class TypedInterfaceFloatingSnapshot
             if (!proof.Unchanged(function)) continue;
             HashSet<Node> retainedWordLoads = proof._copiedWords.Where(p => p.Unchanged(function))
                 .Select(p => p.Load).ToHashSet();
+            HashSet<Node> retainedInt32 = RetainedInt32StoreUse.Retained(function, proof._call, proof._retainedInt32);
             var cut = new HashSet<int>();
             for (int i = 10; i < 26; i++)
-                if (PureCaptureGraph(function, proof._inputs[i], retainedWordLoads)) cut.Add(i);
+                if (PureCaptureGraph(function, proof._inputs[i], retainedWordLoads, retainedInt32)) cut.Add(i);
             if (cut.Count == 0) continue;
             // Keep every non-FP argument, pointer/descriptor read and stack provenance
             // entry unchanged. A fresh CallInfo prevents reuse of this consumed witness.
@@ -233,7 +236,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
             block.Nodes.IndexOf(shift) > wordAt && block.Nodes.IndexOf(shift) < halfAt;
     }
 
-    private static bool PureCaptureGraph(Function function, Node root, HashSet<Node> retainedWordLoads)
+    private static bool PureCaptureGraph(Function function, Node root, HashSet<Node> retainedWordLoads, HashSet<Node> retainedInt32)
     {
         var seen = new HashSet<Node>();
         var pending = new Stack<Node>();
@@ -262,6 +265,9 @@ internal sealed class TypedInterfaceFloatingSnapshot
             // store, a DCE root. Only these two bit slices may lose their extra use;
             // the load, memory read/fault, address and original store stay in place.
             if (RetainedWordHalf(node, retainedWordLoads)) continue;
+            // This exact I32 source and its dependency graph remain rooted in an
+            // unchanged original Store. No generic floating arithmetic is made pure.
+            if (retainedInt32.Contains(node)) continue;
             if (node.Op == Op.Phi)
             {
                 if (!block.Phis.Contains(node) || node.In.Length == 0 || node.In.Length != block.Preds.Count)

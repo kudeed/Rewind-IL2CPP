@@ -5,7 +5,7 @@ using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     private static void Check(bool value, string message)
@@ -222,6 +222,8 @@ internal static class Program
         Check(soleProof != null && TypedInterfaceFloatingSnapshot.Trim(sole.Context.Function, [soleProof]) == 14 &&
             sole.Context.Call.In.Contains(sole.Low) && sole.Context.Call.In.Contains(sole.High),
             "a load observed only by the FP snapshot cannot be discarded"); negative++;
+
+        RunRetainedInt32StoreUses(ref positive, ref negative);
 
         Console.WriteLine($"TYPED_INTERFACE_FLOATING_SNAPSHOT_SMOKE_PASS positive={positive} negative={negative} checks={_checks} runtime=0; strict_return_lanes_unchanged; calls_stores_reads_preserved; actual_game_hits_not_claimed");
     }
