@@ -24,11 +24,21 @@ internal sealed partial class UnusedMethodInfoInput
 
         // Pair results retain both GP lanes. Their metadata register is removable
         // only through actual root overwrite; no outside-return RET permission.
-        bool Prove(Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool> knownThrow) => requireRootKill
-            ? Arm64ReceiverProof.IsKilledArgumentThroughCalls(program.Context, root.Start, root.End,
-                rangeOf, register, knownThrow)
-            : Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
-                rangeOf, register, returnMask, knownThrow);
+        bool Prove(Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool> knownThrow,
+            Func<ulong, bool>? unaryRuntimeCall = null)
+        {
+            if (register != 0 && unaryRuntimeCall != null)
+                return requireRootKill
+                    ? Arm64ReceiverProof.IsKilledArgumentThroughRuntimeCalls(program.Context, root.Start, root.End,
+                        rangeOf, register, unaryRuntimeCall, knownThrow)
+                    : Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughRuntimeCalls(program.Context, root.Start, root.End,
+                        rangeOf, register, returnMask, unaryRuntimeCall, knownThrow);
+            return requireRootKill
+                ? Arm64ReceiverProof.IsKilledArgumentThroughCalls(program.Context, root.Start, root.End,
+                    rangeOf, register, knownThrow)
+                : Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
+                    rangeOf, register, returnMask, knownThrow);
+        }
 
         // This reject-only pass reads existing native ranges and helper contracts.
         // Do not scan the full ELF index for a body which already uses the argument.
@@ -36,7 +46,7 @@ internal sealed partial class UnusedMethodInfoInput
         bool PotentialThrow(ulong at) => program.Helpers.At(at) is
             { IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false,
                 Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange };
-        if (!Prove(program.RangeOf, PotentialThrow))
+        if (!Prove(program.RangeOf, PotentialThrow, at => PotentialUnaryRuntimeCall(program, at)))
             return Refuse("native-chain-precheck-rejected");
 
         NativeUnwindHeader? header = null;
@@ -63,18 +73,27 @@ internal sealed partial class UnusedMethodInfoInput
             entries.Add(at, (range, code, unwind));
             return range;
         }
-        if (!Prove(CaptureRange, captureThrow))
+        NativeClassInitApi? unaryApi = null;
+        bool CaptureUnaryRuntimeCall(ulong at)
+        {
+            if (header == null || !PotentialUnaryRuntimeCall(program, at)) return false;
+            unaryApi ??= NativeClassInitApi.Capture(program, header);
+            return unaryApi?.CaptureCall(at) == true;
+        }
+        if (!Prove(CaptureRange, captureThrow, CaptureUnaryRuntimeCall))
             return Refuse("native-frozen-closure-rejected");
+        Func<bool> runtimeEpoch = unaryApi?.Seal() ?? (() => true);
+        bool FrozenUnaryRuntimeCall(ulong at) => unaryApi?.Allows(at) == true;
         var captured = entries.ToArray();
         FunctionRange? FrozenRange(ulong at) =>
             entries.TryGetValue(at, out var entry) ? entry.Range : null;
         // No new target may be captured while validating. A changed child range,
         // body, FDE or CIE invalidates the proof before any input is removed.
-        return () => (header == null || header.Unchanged()) && entries.Count == captured.Length &&
+        return () => (header == null || header.Unchanged()) && runtimeEpoch() && entries.Count == captured.Length &&
             captured.All(e => entries.TryGetValue(e.Key, out var current) &&
                 current.Range == e.Value.Range && ReferenceEquals(current.Code, e.Value.Code) &&
                 ReferenceEquals(current.Unwind, e.Value.Unwind) && e.Value.Code() && e.Value.Unwind()) &&
-            Prove(FrozenRange, frozenThrow);
+            Prove(FrozenRange, frozenThrow, FrozenUnaryRuntimeCall);
     }
 
     private static Func<bool>? CaptureNonLsdaFunctionUnwind(NativeImage image, FunctionRange range,

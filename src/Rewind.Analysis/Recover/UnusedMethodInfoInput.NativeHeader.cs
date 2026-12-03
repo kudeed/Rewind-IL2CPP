@@ -35,8 +35,12 @@ internal sealed partial class UnusedMethodInfoInput
                 image.Sections.ToArray(), SHA256.HashData(bytes));
         }
 
-        internal bool Maps(ElfImage expectedImage, ulong start, ulong fde)
+        internal bool Maps(ElfImage expectedImage, ulong start, ulong fde) =>
+            TryFde(expectedImage, start, out ulong mapped) && mapped == fde;
+
+        internal bool TryFde(ElfImage expectedImage, ulong start, out ulong fde)
         {
+            fde = 0;
             if (!ReferenceEquals(expectedImage, image) || start > (ulong)long.MaxValue ||
                 !image.TrySpan(address, length, out var bytes)) return false;
             int lo = 0, hi = count;
@@ -50,7 +54,9 @@ internal sealed partial class UnusedMethodInfoInput
             int at = 12 + lo * 8;
             long mappedStart = (long)address + BinaryPrimitives.ReadInt32LittleEndian(bytes[at..]);
             long mappedFde = (long)address + BinaryPrimitives.ReadInt32LittleEndian(bytes[(at + 4)..]);
-            return mappedStart == (long)start && mappedFde > 0 && (ulong)mappedFde == fde;
+            if (mappedStart != (long)start || mappedFde <= 0) return false;
+            fde = (ulong)mappedFde;
+            return true;
         }
 
         internal bool Unchanged() => image.Sections.Count == sections.Length &&
