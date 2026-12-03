@@ -137,7 +137,15 @@ internal static class Program
             Fixture.Branch(Fixture.End - 8, Fixture.Jump - 20)));
         yield return ("a second indirect jump has unknown entry targets", f => f.Image.Word(Fixture.End - 8, 0xD61F0180));
         yield return ("non-LR return is another unknown transfer", f => f.Image.Word(Fixture.End - 8, 0xD65F0100));
-        yield return ("unknown code outside the currently decoded prefix", f => f.Image.Word(Fixture.End - 8, 0xFFFFFFFF));
+        yield return ("invalid code outside the currently decoded prefix", f =>
+        {
+            const uint reserved = 0x02000000; // top-level group 0001 remains Invalid in the production decoder
+            Check(A64Decoder.Decode(reserved, Fixture.End - 8).Op == A64Op.Invalid,
+                "the full-function refusal uses a decoder-verified invalid word");
+            Check(!f.Decoded().ContainsKey(Fixture.End - 8),
+                "the invalid word lies outside the already decoded switch prefix");
+            f.Image.Word(Fixture.End - 8, reserved);
+        });
         yield return ("another function begins at a case target", f => f.Image.FunctionTable.Add(new(Fixture.Basis + 12, Fixture.Basis + 20, 0)));
         yield return ("ambiguous exact function range", f => f.Image.FunctionTable.Add(new(Fixture.Start, Fixture.End, 0)));
         yield return ("chained range has another entry owner", f => f.Image.FunctionTable[0] = new(Fixture.Start, Fixture.End, 0, true));
