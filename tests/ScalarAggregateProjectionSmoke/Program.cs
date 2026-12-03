@@ -20,6 +20,11 @@ if (args is ["--v12-aggregate-tail-only"])
     BuilderHooks.RunV12AggregateTail();
     return;
 }
+if (args is ["--v13-aggregate-pointer-only"])
+{
+    BuilderHooks.RunV13AggregatePointer();
+    return;
+}
 if (args is ["--v12-aggregate-reference-only"])
 {
     BuilderHooks.RunV12AggregateReference();

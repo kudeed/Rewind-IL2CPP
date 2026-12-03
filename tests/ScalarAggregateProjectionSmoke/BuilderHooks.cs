@@ -105,6 +105,13 @@ internal static class BuilderHooks
         AggregateTailWordCases.Run(model, program);
     }
 
+    internal static void RunV13AggregatePointer()
+    {
+        Il2CppModel model = EmptyModel();
+        var program = new ProgramAnalysis(model, new Rewind.Analysis.Runtime.RuntimeHelpers());
+        AggregatePointerWordHooks.Run(model, program);
+    }
+
     internal static void RunV12AggregateReference()
     {
         Il2CppModel model = EmptyModel();
