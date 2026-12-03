@@ -19,13 +19,19 @@ internal sealed partial class UnusedMethodInfoInput
                 Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
                     register, returnMask, frozenThrow);
 
+        NativeUnwindHeader? header = null;
+        if (program.Model.Image is ElfImage elf)
+        {
+            header = NativeUnwindHeader.Capture(elf);
+            if (header == null) return null;
+        }
         var entries = new Dictionary<ulong, (FunctionRange Range, Func<bool> Code, Func<bool> Unwind)>();
         FunctionRange? CaptureRange(ulong at)
         {
             if (entries.TryGetValue(at, out var previous)) return previous.Range;
             if (entries.Count >= 32 || CaptureCode(program, at) is not { } code ||
                 program.RangeOf(at) is not { } range ||
-                CaptureNonLsdaFunctionUnwind(program.Model.Image, range) is not { } unwind) return null;
+                CaptureNonLsdaFunctionUnwind(program.Model.Image, range, header) is not { } unwind) return null;
             entries.Add(at, (range, code, unwind));
             return range;
         }
@@ -36,7 +42,7 @@ internal sealed partial class UnusedMethodInfoInput
             entries.TryGetValue(at, out var entry) ? entry.Range : null;
         // No new target may be captured while validating. A changed child range,
         // body, FDE or CIE invalidates the proof before any input is removed.
-        return () => entries.Count == captured.Length &&
+        return () => (header == null || header.Unchanged()) && entries.Count == captured.Length &&
             captured.All(e => entries.TryGetValue(e.Key, out var current) &&
                 current.Range == e.Value.Range && ReferenceEquals(current.Code, e.Value.Code) &&
                 ReferenceEquals(current.Unwind, e.Value.Unwind) && e.Value.Code() && e.Value.Unwind()) &&
@@ -44,7 +50,8 @@ internal sealed partial class UnusedMethodInfoInput
                 FrozenRange, register, returnMask, frozenThrow);
     }
 
-    private static Func<bool>? CaptureNonLsdaFunctionUnwind(NativeImage image, FunctionRange range)
+    private static Func<bool>? CaptureNonLsdaFunctionUnwind(NativeImage image, FunctionRange range,
+        NativeUnwindHeader? sharedHeader = null)
     {
         if (image is not ElfImage elf) return () => true;
         // The newly admitted chain is deliberately limited to the standard zR
@@ -58,6 +65,8 @@ internal sealed partial class UnusedMethodInfoInput
             unwind.Start != range.Start || unwind.End != range.End || unwind.Chained ||
             range.UnwindInfo != 0 && range.UnwindInfo != unwind.UnwindInfo) return null;
         ulong fde = unwind.UnwindInfo;
+        NativeUnwindHeader? headerBinding = sharedHeader ?? NativeUnwindHeader.Capture(elf);
+        if (headerBinding == null || !headerBinding.Maps(elf, range.Start, fde)) return null;
         if (fde == 0 || fde > (ulong)long.MaxValue - 8 || !image.TrySpan(fde, 17, out var header)) return null;
         uint length = BinaryPrimitives.ReadUInt32LittleEndian(header);
         uint displacement = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
@@ -76,29 +85,15 @@ internal sealed partial class UnusedMethodInfoInput
             BinaryPrimitives.ReadUInt32LittleEndian(header[12..]) != range.End - range.Start) return null;
         byte[] fdeBytes = actualFde.ToArray();
         ImageSection[] sections = image.Sections.ToArray();
-        if (!ReadOnly(cie, (ulong)cieProfile.Length) || !ReadOnly(fde, (ulong)fdeBytes.Length)) return null;
-        return () => elf.TryGetLsdaFreeUnwindRange(range.Start, out FunctionRange currentUnwind) &&
+        if (!NativeMetadataReadOnly(image, cie, (ulong)cieProfile.Length) ||
+            !NativeMetadataReadOnly(image, fde, (ulong)fdeBytes.Length)) return null;
+        return () => (sharedHeader != null || headerBinding.Unchanged()) &&
+            elf.TryGetLsdaFreeUnwindRange(range.Start, out FunctionRange currentUnwind) &&
             currentUnwind == unwind && image.Sections.Count == sections.Length &&
             image.Sections.Zip(sections).All(p => ReferenceEquals(p.First, p.Second)) &&
-            ReadOnly(cie, (ulong)cieProfile.Length) && ReadOnly(fde, (ulong)fdeBytes.Length) &&
+            NativeMetadataReadOnly(image, cie, (ulong)cieProfile.Length) &&
+            NativeMetadataReadOnly(image, fde, (ulong)fdeBytes.Length) &&
             image.TrySpan(cie, cieProfile.Length, out var currentCie) && currentCie.SequenceEqual(cieProfile) &&
             image.TrySpan(fde, fdeBytes.Length, out var currentFde) && currentFde.SequenceEqual(fdeBytes);
-
-        bool ReadOnly(ulong at, ulong size)
-        {
-            if (size == 0 || at > ulong.MaxValue - size) return false;
-            bool covered = false;
-            foreach (ImageSection section in image.Sections)
-            {
-                if (section.Size == 0) continue;
-                if (section.Va > ulong.MaxValue - section.Size) return false;
-                if (section.Va >= at + size || section.End <= at) continue;
-                if ((section.Flags & SectionFlags.Read) == 0 ||
-                    (section.Flags & (SectionFlags.Write | SectionFlags.Execute | SectionFlags.ZeroFill)) != 0)
-                    return false;
-                covered |= section.Va <= at && section.End >= at + size;
-            }
-            return covered;
-        }
     }
 }

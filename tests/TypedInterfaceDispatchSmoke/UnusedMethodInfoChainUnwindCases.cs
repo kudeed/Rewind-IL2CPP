@@ -25,6 +25,7 @@ internal static class UnusedMethodInfoChainUnwindCases
         foreach (var (name, mutate) in Mutations())
         {
             ElfImage image = Create(); FunctionRange range = Range(image);
+            Program.Check(image.TryGetLsdaFreeUnwindRange(Start, out _), name + ": prewarms the FDE index");
             mutate(image);
             Program.Check(Epoch(image, range) == null, name + ": stale cache cannot authorize an initial capture");
             negative++;
@@ -37,6 +38,11 @@ internal static class UnusedMethodInfoChainUnwindCases
             Program.Check(!epoch!(), name + ": post-capture raw mutation invalidates the epoch");
             negative++;
         }
+        ElfImage duplicate = Create(duplicateIndex: true);
+        Program.Check(duplicate.TryGetLsdaFreeUnwindRange(Start, out _) &&
+            duplicate.FunctionTable.Count(r => r.Start == Start) == 1 &&
+            Epoch(duplicate, Range(duplicate)) == null,
+            "raw duplicate start/FDE rows cannot hide behind deduplicated parser caches"); negative++;
         ElfImage unbound = Create();
         Program.Check(Epoch(unbound, Range(unbound) with { UnwindInfo = Fde + 4 }) == null,
             "an explicitly wrong FDE address cannot replace the validated metadata"); negative++;
@@ -48,6 +54,12 @@ internal static class UnusedMethodInfoChainUnwindCases
 
     private static IEnumerable<(string, Action<ElfImage>)> Mutations()
     {
+        yield return ("raw FDE index remapped after cache warmup", i =>
+            Word(i, Header + 16, unchecked((uint)(Fde + 4 - Header))));
+        yield return ("raw start index remapped after cache warmup", i =>
+            Word(i, Header + 12, unchecked((uint)(Start + 4 - Header))));
+        yield return ("raw index count changed", i => Word(i, Header + 8, 0));
+        yield return ("raw index encoding changed", i => Byte(i, Header + 3, 0x1B));
         yield return ("CIE augmentation", i => Byte(i, Frame + 10, (byte)'P'));
         yield return ("CIE encoding", i => Byte(i, Frame + 16, 0x1C));
         yield return ("FDE augmentation length", i => Byte(i, Fde + 16, 1));
@@ -64,19 +76,24 @@ internal static class UnusedMethodInfoChainUnwindCases
 
     private static FunctionRange Range(ElfImage image) => image.FunctionTable.Single(r => r.Start == Start);
     private static Func<bool>? Epoch(ElfImage image, FunctionRange range) =>
-        (Func<bool>?)Capture.Invoke(null, [image, range]);
+        (Func<bool>?)Capture.Invoke(null, [image, range, null]);
 
-    private static ElfImage Create()
+    private static ElfImage Create(bool duplicateIndex = false)
     {
-        byte[] file = new byte[0x4000], code = new byte[8], header = new byte[20], frames = new byte[48];
+        byte[] file = new byte[0x4000], code = new byte[8], header = new byte[duplicateIndex ? 28 : 20], frames = new byte[48];
         Put32(code, 0, 0x52800021); Put32(code, 4, 0xD65F03C0);
         new byte[] { 0x14,0,0,0,0,0,0,0,1,0x7A,0x52,0,1,0x7C,30,1,0x1B,0x0C,31,0,0,0,0,0 }
             .CopyTo(frames, 0);
         Put32(frames, 24, 20); Put32(frames, 28, 28);
         Put32(frames, 32, unchecked((uint)(Start - (Fde + 8)))); Put32(frames, 36, 8);
         new byte[] { 1, 0x1B, 3, 0x3B }.CopyTo(header, 0);
-        Put32(header, 4, unchecked((uint)(Frame - (Header + 4)))); Put32(header, 8, 1);
+        Put32(header, 4, unchecked((uint)(Frame - (Header + 4)))); Put32(header, 8, duplicateIndex ? 2u : 1u);
         Put32(header, 12, unchecked((uint)(Start - Header))); Put32(header, 16, unchecked((uint)(Fde - Header)));
+        if (duplicateIndex)
+        {
+            Put32(header, 20, unchecked((uint)(Start - Header)));
+            Put32(header, 24, unchecked((uint)(Fde - Header)));
+        }
         var sections = new (string Name, ulong Va, byte[] Data, ulong Flags)[]
         {
             (".text", Start, code, 6), (".eh_frame_hdr", Header, header, 2), (".eh_frame", Frame, frames, 2),
