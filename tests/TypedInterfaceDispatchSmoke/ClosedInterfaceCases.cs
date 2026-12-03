@@ -99,7 +99,9 @@ internal static class ClosedInterfaceCases
             var c = Physical();
             Program.Check(c.Builder.TypedInterfaceFloatingSnapshots.Count == 1 &&
                 c.Builder.TypedInterfaceIntegerSnapshots.Count == 1 && c.Builder.TypedInterfaceStackSnapshots.Count == 1,
-                pass + ": witnesses originate from an actual successful closed invocation");
+                pass + ": witnesses originate from an actual successful closed invocation; " +
+                $"floating={c.Builder.TypedInterfaceFloatingSnapshots.Count}, integer={c.Builder.TypedInterfaceIntegerSnapshots.Count}, " +
+                $"stack={c.Builder.TypedInterfaceStackSnapshots.Count}; " + string.Join("; ", c.Body.Problems));
             int removed = Trim(c, pass);
             Program.Check(removed > 0, pass + ": matching closed ABI can prune only synthetic unused captures");
             Program.Check(Program.Expressions(c.Body).OfType<HCall>().Count(x => ReferenceEquals(x.Method, c.Fixture.Invoke)) == 1 &&
@@ -263,12 +265,13 @@ internal static class ClosedInterfaceCases
         f.Dispatch.Aux = new CallInfo { Indirect = true, Slots = slots };
         int register = f.Function.Regs.StackPointer;
         Node sp = f.Function.NewNode(Op.Param, VT.I64, null); sp.Imm = register; f.Function.Params[register] = sp;
-        Node offset = f.Insert(f.Dispatch, Op.Const, VT.I64); offset.Imm = 8;
+        // OriginalSnapshot requires the A64 capture's consecutive stack prefix to begin at slot zero.
+        Node offset = f.Insert(f.Dispatch, Op.Const, VT.I64); offset.Imm = 0;
         Node address = f.Insert(f.Dispatch, Op.Add, VT.I64, sp, offset);
         Node load = f.Insert(f.Dispatch, Op.Load, VT.I64, address);
         offset.Addr = address.Addr = load.Addr = f.Dispatch.Addr;
-        f.Dispatch.In = [.. f.Dispatch.In, load]; slots.Add(new(ArgSlotKind.Stack, 1));
-        ((CallInfo)f.Dispatch.Aux).SpeculativeStackInputs = new() { [load] = (1, address) };
+        f.Dispatch.In = [.. f.Dispatch.In, load]; slots.Add(new(ArgSlotKind.Stack, 0));
+        ((CallInfo)f.Dispatch.Aux).SpeculativeStackInputs = new() { [load] = (0, address) };
         var builder = new HirBuilder(f.Analysis, new LiftedMethod
             { Method = f.Caller, Function = f.Function, Abi = f.Analysis.Abi.For(f.Caller, [], []), Normalization = new NormalizeResult() });
         return new(f, builder, builder.Build());
