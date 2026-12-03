@@ -17,7 +17,7 @@ public sealed partial class BodyEmitter
         MethodDef method = creation.Constructor;
         if (creation.NativeArgumentMap is not { } map || map.Length != creation.Arguments.Length ||
             !ConstructorArgumentElision.OmitsOne(map, method.Parameters.Length, out int omitted) ||
-            !_recoveredReceiverBodies.TryGetValue(method, out HMethod? body) ||
+            OriginalRecoveredBody(method) is not { } body ||
             !ConstructorArgumentElision.Unused(body, method, omitted))
             throw new CannotEmit("constructor companion requires an exact clean original body and unused-formal mapping: " + method.FullName);
         var key = (method, omitted);

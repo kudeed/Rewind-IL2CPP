@@ -61,10 +61,17 @@ public sealed partial class HirBuilder
 
     private void EmitForwardedCopy(TypedForwardCopy copy)
     {
-        if (!_frameTypes.TryGetValue(copy.Proof.Source, out var source) || source.Key != copy.Type.Key ||
-            !_frameTypes.TryGetValue(copy.Proof.Target, out var target) || target.Key != copy.Type.Key)
-            throw new InvalidOperationException("Proven forwarded struct copy lost its exact frame types");
-        Emit(new HAssign(new HLocal(FrameVar(copy.Proof.Target, copy.Type)) { Type = copy.Type },
-            new HLocal(FrameVar(copy.Proof.Source, copy.Type)) { Type = copy.Type }), copy.Proof.Complete.Addr);
+        // Later planning can promote an original slot into a field of one enclosing frame owner.
+        // Resolve the same certified byte ranges through that owner; a separate FrameVar would alias badly.
+        Place sourcePlace = FramePlace(copy.Proof.Source, copy.Proof.Size);
+        Place targetPlace = FramePlace(copy.Proof.Target, copy.Proof.Size);
+        if (sourcePlace is not PLocation source || targetPlace is not PLocation target ||
+            source.Type.Key != copy.Type.Key || target.Type.Key != copy.Type.Key ||
+            source.Location.Type?.Key != copy.Type.Key || target.Location.Type?.Key != copy.Type.Key ||
+            _p.Layouts.SizeOf(copy.Type) is not { Known: true } layout || layout.Size != copy.Proof.Size)
+            throw new InvalidOperationException($"Proven forwarded struct copy lost its exact frame types: method={_method.FullName}; " +
+                $"native=0x{copy.Proof.Complete.Addr:X}; source={copy.Proof.Source}; target={copy.Proof.Target}; expected={copy.Type.DisplayName}; " +
+                $"frame=[{string.Join(", ", _frameTypes.OrderBy(pair => pair.Key).Select(pair => pair.Key + ":" + pair.Value.DisplayName))}]");
+        Emit(new HAssign(target.Location, source.Location), copy.Proof.Complete.Addr);
     }
 }

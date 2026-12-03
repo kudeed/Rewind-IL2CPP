@@ -2565,7 +2565,9 @@ public sealed partial class HirBuilder
     {
         static bool Boxed(TypeSig t) => t.IsValueType && t is not SzArraySig and not ArraySig && !t.IsVoid;
         if (TestedType(obj) is { } tested && Boxed(tested)) return tested;
-        if (ProvenClass(obj, _block) is { } proven && Boxed(proven)) return proven;
+        // Phi declaration can query a storage shape before an executing block exists.
+        // Dominating class facts are meaningful only at a concrete program location.
+        if (_block is { } at && ProvenClass(obj, at) is { } proven && Boxed(proven)) return proven;
         // (The class check of a cast counts where it holds, like any other use of it: one on another way - "if (o
         // is int) ... if (o is float) ... (Weekday)o" with the value read once for all three - made the int and
         // the float an unboxed Weekday, which throws for the float.)

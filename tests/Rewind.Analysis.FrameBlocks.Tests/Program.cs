@@ -7,6 +7,7 @@ using Rewind.Analysis;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
+using Rewind.Analysis.Passes;
 using Rewind.Model;
 using Rewind.Runtime;
 
@@ -21,6 +22,7 @@ internal static class Program
         ["frame-span-copy"] = SpanCopies, ["frame-move-overlap"] = Overlap,
         ["frame-prefix-layout"] = PrefixLayouts, ["frame-zero-spans"] = ZeroSpans,
         ["frame-padding"] = Padding, ["frame-reject"] = Reject,
+        ["forwarded-owner-lifetime"] = ForwardedOwnerLifetime, ["boxed-planning-context"] = BoxedPlanningContext,
     };
 
     private static int Main(string[] args)
@@ -205,6 +207,69 @@ internal static class Program
             Run(); Check(Memory.SequenceEqual(expected), label + ": all written and untouched bytes agree with independent memory operation");
         }
         public void IgnorePadding(byte[] expected, int offset, int size) => Memory.AsSpan(Bias + offset, size).CopyTo(expected.AsSpan(Bias + offset, size));
+    }
+
+    private static void ForwardedOwnerLifetime()
+    {
+        foreach (int promoted in new[] { 0, 1, 2, 3 })
+        foreach (bool wrongField in new[] { false, true })
+        {
+            if (wrongField && promoted == 0) continue;
+            var f = new Fixture();
+            TypeSig payload = f.Ints("Payload", 16), different = f.Ints("DifferentPayload", 16);
+            const int from = -128, to = -64;
+            f.At(from, payload); f.At(to, payload);
+            for (int offset = 0; offset < 16; offset += 8)
+                f.Ir.Store(f.Address(to + offset), f.Ir.Load(f.Address(from + offset), VT.I64));
+            Block block = f.Function.Blocks[0];
+            var fields = f.Layouts.Of(payload).Fields.Select(field => (field.Offset, field.Size)).ToArray();
+            FrameCopyPlan proof = FrameCopyProof.TryProve(f.Function, block, block.Nodes, to, 16, fields, out string reason)
+                ?? throw new InvalidOperationException("Real segmented-copy certificate missing: " + reason);
+            Check(proof.Source == from && proof.Target == to && proof.Stores.Count == 2,
+                "The original independent byte certificate fixes both ranges before owner promotion");
+            TypeSig envelope = f.Struct("Envelope", 32, (0, f.Long), (8, f.Long),
+                (16, wrongField ? different : payload));
+            if ((promoted & 1) != 0) { f.FrameTypes.Remove(from); f.At(from - 16, envelope); }
+            if ((promoted & 2) != 0) { f.FrameTypes.Remove(to); f.At(to - 16, envelope); }
+            Type record = typeof(HirBuilder).GetNestedType("TypedForwardCopy", BindingFlags.NonPublic)
+                ?? throw new MissingMemberException("HirBuilder.TypedForwardCopy");
+            object captured = Activator.CreateInstance(record, All, null, [proof, payload], null)!;
+            if (wrongField)
+            {
+                bool rejected = false;
+                try { Call(f.Builder, "EmitForwardedCopy", captured); }
+                catch (InvalidOperationException error) when (error.Message.Contains("lost its exact frame types", StringComparison.Ordinal))
+                { rejected = true; }
+                Check(rejected && f.Block.Statements.Count == 0,
+                    "An equal-size field of a different managed type cannot satisfy an earlier byte certificate");
+                continue;
+            }
+            Call(f.Builder, "EmitForwardedCopy", captured);
+            var machine = new Machine(f);
+            machine.Expect(machine.ExpectedCopy(to, from, 16), "Original certified copy after owner promotion " + promoted);
+            var vars = (Dictionary<(int Offset, string Key), HVar>)typeof(HirBuilder).GetField("_frameVars", All)!.GetValue(f.Builder)!;
+            Check(((promoted & 1) == 0 || !vars.ContainsKey((from, payload.Key))) &&
+                  ((promoted & 2) == 0 || !vars.ContainsKey((to, payload.Key))),
+                "A promoted field must keep its enclosing owner instead of creating an independent alias local");
+        }
+    }
+
+    private static void BoxedPlanningContext()
+    {
+        var f = new Fixture();
+        Set(f.Builder, "_cfg", new Cfg(f.Function));
+        Node obj = f.Function.NewNode(Op.Param, VT.I64, null);
+        Check(Call(f.Builder, "BoxedType", obj) == null,
+            "Storage planning without an executing block has no dominating boxed-class fact");
+        var facts = (Dictionary<Block, List<(Node Object, TypeSig Type)>>)typeof(HirBuilder)
+            .GetField("_typeFacts", All)!.GetValue(f.Builder)!;
+        facts[f.Function.Blocks[0]] = [(obj, f.Int)];
+        Set(f.Builder, "_block", f.Function.Blocks[0]);
+        Check(ReferenceEquals(Call(f.Builder, "BoxedType", obj), f.Int),
+            "A concrete execution block retains its actual dominating boxed-type fact");
+        Set(f.Builder, "_block", null);
+        Check(Call(f.Builder, "BoxedType", obj) == null,
+            "Leaving that execution site cannot leak its fact back into shape planning");
     }
 
     private static void SpanCopies()

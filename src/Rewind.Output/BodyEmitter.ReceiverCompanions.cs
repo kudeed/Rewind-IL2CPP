@@ -13,6 +13,16 @@ public sealed partial class BodyEmitter
     private readonly Dictionary<MethodDef, MethodDefinition> _receiverCompanions = [];
     private readonly Dictionary<TypeDefinition, TypeDefinition> _receiverCompanionTypes = [];
     private CallingConvention? _receiverCompanionAbi;
+    private Func<MethodDef, HMethod?>? _recoverOriginalBody;
+
+    /// <summary>Resolve an original body on demand without retaining the full recovery batch.</summary>
+    public void RegisterRecoveredBodyProvider(Func<MethodDef, HMethod?> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (_recoverOriginalBody != null) throw new InvalidDataException("Original body provider registered twice");
+        _recoverOriginalBody = provider;
+    }
+
 
     /// <summary>Register the batch's recovered original bodies before emission; this performs no recovery.</summary>
     public void RegisterRecoveredBody(MethodDef method, HMethod body)
@@ -23,13 +33,23 @@ public sealed partial class BodyEmitter
         _recoveredReceiverBodies[method] = body;
     }
 
+    private HMethod? OriginalRecoveredBody(MethodDef method)
+    {
+        if (!_recoveredReceiverBodies.TryGetValue(method, out HMethod? body))
+            body = _recoverOriginalBody?.Invoke(method);
+        if (body != null && !ReferenceEquals(body.Method, method))
+            throw new InvalidDataException("Original body provider returned a different method: " + method.FullName);
+        return body;
+    }
+
     private MethodReference ReceiverCompanion(MethodDef method, ModuleDefinition from, bool transitiveOriginalReceiverProof = false)
     {
         if (_receiverCompanions.TryGetValue(method, out MethodDefinition? known)) return from.ImportReference(known);
         if (method.IsStatic || method.IsConstructor || method.IsVirtual || method.IsAbstract || method.IsGenericDefinition ||
-            method.DeclaringType.IsGenericDefinition || _model.Image is not ElfImage image || image.Arch != CpuArch.Arm64 ||
-            !_recoveredReceiverBodies.TryGetValue(method, out HMethod? body) || body.Problems.Count != 0 ||
-            !ReferenceEquals(body.Method, method))
+            method.DeclaringType.IsGenericDefinition || _model.Image is not ElfImage image || image.Arch != CpuArch.Arm64)
+            throw new CannotEmit("receiver-elided call requires an original ARM64 nonvirtual instance body: " + method.FullName);
+        HMethod? body = OriginalRecoveredBody(method);
+        if (body == null || body.Problems.Count != 0 || !ReferenceEquals(body.Method, method))
             throw new CannotEmit("receiver-elided call requires the clean independently recovered original nonvirtual body: " + method.FullName);
         var ranges = image.FunctionTable.Where(r => r.Start == method.Address).ToArray();
         _receiverCompanionAbi ??= CallingConvention.Of(_model, new LayoutCalculator(_model));

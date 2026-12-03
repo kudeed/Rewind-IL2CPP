@@ -32,7 +32,7 @@ public sealed partial class BodyEmitter
             method.IsGenericDefinition || method.DeclaringType.IsGenericDefinition ||
             method.Parameters.Length == 0 || method.Parameters[0].Type is not ByRefSig ||
             _model.Image is not ElfImage image || image.Arch != CpuArch.Arm64 ||
-            !_recoveredReceiverBodies.TryGetValue(method, out var body) || body.Problems.Count != 0 ||
+            OriginalRecoveredBody(method) is not { } body || body.Problems.Count != 0 ||
             !ReferenceEquals(body.Method, method))
             throw new CannotEmit("argument-elided call requires the clean original static nongeneric void body with first byref formal: " + method.FullName);
         if (_originalArgumentAnalysis is not { } analysis)

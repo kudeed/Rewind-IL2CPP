@@ -133,11 +133,26 @@ public static partial class Decompiler
                 }
             }
             options.Log($"work plan: {work.Count} method bodies recorded in {workPlanPath}");
+            bodies.RegisterOriginalArgumentAnalysis(program);
+            var originalWork = work.Where(item => item.Shared == null).Select(item => item.Method).ToHashSet();
+            var companionPipeline = new Lazy<MethodPipeline>(() => new MethodPipeline(program.Fork()));
+            bodies.RegisterRecoveredBodyProvider(method =>
+            {
+                if (!originalWork.Contains(method)) return null;
+                try { return companionPipeline.Value.Recover(method); }
+                catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+                {
+                    options.Log($"original companion recovery failed: metadata={method.Index}; method={method.FullName}; address=0x{method.Address:X}; {error}");
+                    throw;
+                }
+            });
+
             if (Environment.GetEnvironmentVariable("REWIND_DIAGNOSTIC_WORK_PLAN_ONLY") == "1")
                 throw new IOException("Diagnostic work plan completed; method recovery intentionally not started. This is not a recovered game export.");
             if (Environment.GetEnvironmentVariable("REWIND_DIAGNOSTIC_PROBE_WORK") is { } probeWork)
             {
                 int active = -1;
+                int diagnosticFailures = 0;
                 try
                 {
                     var pipeline = new MethodPipeline(program);
@@ -147,32 +162,46 @@ public static partial class Decompiler
                         if (index < 0 || index >= work.Count) throw new ArgumentOutOfRangeException(nameof(probeWork), index, "Diagnostic work index is outside the complete work plan.");
                         active = index;
                         var item = work[index];
-                        options.Log($"diagnostic start: work={index}; method={item.Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
-                        HMethod recovered = item.Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(item.Method);
-                        options.Log($"diagnostic recovered: work={index}; problems={recovered.Problems.Count}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
-                        string? refusal = bodies.Emit(item.Method, recovered);
-                        diagnostics.WriteLine(JsonSerializer.Serialize(new {
-                            workIndex = index, assembly = item.Method.DeclaringType.Assembly.Name,
-                            method = item.Method.FullName, recovered.Notes, recovered.Problems, refusal,
-                            instructions = emitter[item.Method].Body?.Instructions.Select(instruction => new {
-                                instruction.Offset, opcode = instruction.OpCode.ToString(),
-                                operand = instruction.Operand?.ToString(),
-                                scope = instruction.Operand switch {
-                                    Mono.Cecil.MethodReference method => method.DeclaringType.Scope?.ToString(),
-                                    Mono.Cecil.FieldReference field => field.DeclaringType.Scope?.ToString(),
-                                    Mono.Cecil.TypeReference type => type.Scope?.ToString(),
-                                    _ => null
-                                }
-                            }).ToArray()
-                        }));
-                        options.Log($"diagnostic emitted: work={index}; refusal={refusal ?? "none"}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                        try
+                        {
+                            options.Log($"diagnostic start: work={index}; method={item.Method.FullName}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                            HMethod recovered = item.Shared is { } open ? pipeline.Recover(open) : pipeline.Recover(item.Method);
+                            options.Log($"diagnostic recovered: work={index}; problems={recovered.Problems.Count}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                            string? refusal = bodies.Emit(item.Method, recovered);
+                            diagnostics.WriteLine(JsonSerializer.Serialize(new {
+                                workIndex = index, assembly = item.Method.DeclaringType.Assembly.Name,
+                                method = item.Method.FullName, recovered.Notes, recovered.Problems, refusal,
+                                instructions = emitter[item.Method].Body?.Instructions.Select(instruction => new {
+                                    instruction.Offset, opcode = instruction.OpCode.ToString(),
+                                    operand = instruction.Operand?.ToString(),
+                                    scope = instruction.Operand switch {
+                                        Mono.Cecil.MethodReference method => method.DeclaringType.Scope?.ToString(),
+                                        Mono.Cecil.FieldReference field => field.DeclaringType.Scope?.ToString(),
+                                        Mono.Cecil.TypeReference type => type.Scope?.ToString(),
+                                        _ => null
+                                    }
+                                }).ToArray()
+                            }));
+                            options.Log($"diagnostic emitted: work={index}; refusal={refusal ?? "none"}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
+                        }
+                        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+                        {
+                            diagnosticFailures++;
+                            options.Log($"diagnostic failure: work={index}; {error}");
+                            diagnostics.WriteLine(JsonSerializer.Serialize(new {
+                                workIndex = index, metadataIndex = item.Method.Index,
+                                assembly = item.Method.DeclaringType.Assembly.Name,
+                                method = item.Method.FullName, failure = error.ToString()
+                            }));
+                        }
                     }
                 }
                 catch (Exception error)
                 {
+                    options.Log($"diagnostic failure: work={active}; {error}");
                     throw new IOException($"Diagnostic method work={active} failed; this is not a recovered game export.", error);
                 }
-                throw new IOException("Diagnostic methods completed; full game export intentionally not performed.");
+                throw new IOException($"Diagnostic methods completed with {diagnosticFailures} failures; full game export intentionally not performed.");
             }
             // Recovered on several threads; written into the assemblies, counted and reported here, one after
             // the other in the order of the methods, so that the output does not depend on the threads.

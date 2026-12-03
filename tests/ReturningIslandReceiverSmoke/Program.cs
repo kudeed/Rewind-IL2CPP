@@ -13,6 +13,13 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--group", "original-body-provider"])
+        {
+            ProviderCases.Run();
+            Console.WriteLine(JsonSerializer.Serialize(new { group = "original-body-provider", checks = _checks,
+                actual_game_executed = false, native_arm64_executed = false }));
+            return;
+        }
         if (args.Length != 0) throw new ArgumentException("This executable runs only the new returning-island receiver cases.");
         ProofCases.Run();
         PipelineCases.Run();
