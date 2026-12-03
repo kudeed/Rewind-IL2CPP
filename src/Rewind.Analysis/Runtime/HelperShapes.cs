@@ -45,6 +45,10 @@ public static partial class HelperShapes
                 }
                 if (atomics > 0) found.Add($"{atomics} outlined compare-exchange wrappers");
             }
+            if (!NoArm64Exceptions && Arm64ExceptionFactories.Identify(context, context.FunctionStarts, model.Types,
+                    helpers, context.IsManaged, address => model.Image is ElfImage elf &&
+                        elf.ExceptionTableOf(address)?.HasLandingPads == true) is > 0 and var factories)
+                found.Add($"{factories} exception factories/raisers proved by runtime APIs and metadata");
             if (!NoArm64Exceptions && (AddArm64TypedExceptionStubs(model, context, helpers) + AddArm64ExceptionStubs(model, context, helpers)) is > 0 and var exceptions)
                 found.Add($"{exceptions} exception throwers");
             if (!NoArm64Exceptions && Arm64ArrayMismatchFactoryShape.Add(model.Image, context.IsManaged, helpers,
@@ -140,20 +144,26 @@ public static partial class HelperShapes
         foreach (ulong start in context.FunctionStarts)
         {
             if (context.IsManaged(start) || helpers.At(start) != null) continue;
-            if (Arm64ExceptionStub(model, context, start) is not { } info) continue;
+            ulong end = context.NextFunctionStart(start);
+            if (ends.TryGetValue(start, out ulong unwindEnd)) end = end == 0 ? unwindEnd : Math.Min(end, unwindEnd);
+            if (Arm64ExceptionStub(model.Image, helpers, start, end) is not { } info) continue;
             helpers.Add(start, info);
             added++;
         }
         return added;
     }
 
-    private static HelperInfo? Arm64ExceptionStub(Il2CppModel model, ModelCodeContext context, ulong start)
+    private static HelperInfo? Arm64ExceptionStub(NativeImage image, RuntimeHelpers helpers, ulong start, ulong end)
     {
-        ReadOnlySpan<byte> bytes = Arm64Function(model, context, start);
-        if (bytes.Length < 20) return null;
-        ulong page = 0, text = 0;
-        bool call = false, tail = false;
-        for (int i = 0; i < 8 && (i + 1) * 4 <= bytes.Length; i++)
+        if ((start & 3) != 0 || end <= start || image.SectionAt(start) is not { IsExecutable: true } section) return null;
+        ulong limit = Math.Min(end, Math.Min(section.End, image.MemoryEnd));
+        if (limit <= start || !image.TrySpan(start, (int)Math.Min(12UL, limit - start), out ReadOnlySpan<byte> bytes) ||
+            bytes.Length < 4) return null;
+
+        int offset = 0;
+        uint first = BitConverter.ToUInt32(bytes);
+        if (first == 0xF81F0FFE) offset = 4; // str x30, [sp, #-16]!
+        else if (first == 0xA9BF7BFD)        // stp x29, x30, [sp, #-16]!
         {
             offset = 4;
             if (bytes.Length >= 8 && BitConverter.ToUInt32(bytes[4..]) == 0x910003FD) offset = 8; // mov x29, sp

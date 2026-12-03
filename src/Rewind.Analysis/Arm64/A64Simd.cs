@@ -104,7 +104,6 @@ public static partial class A64Decoder
                     (false, 0b01101) => VecKind.SMin,
                     (true, 0b01100) => VecKind.UMax,
                     (true, 0b01101) => VecKind.UMin,
-                    (true, 0b01000) => VecKind.Ushl,
                     (false, 0b00011) when size == 3 && !scalar => VecKind.OrNot,
                     (true, 0b00011) when !scalar && size == 1 => VecKind.Bsl,
                     (true, 0b00011) when !scalar && size == 2 => VecKind.Bit,

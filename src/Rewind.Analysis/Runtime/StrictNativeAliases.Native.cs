@@ -49,7 +49,7 @@ internal static partial class StrictNativeAliases
         }
         A64Cfg cfg = A64Cfg.Build(program.Context, address);
         if (cfg.Problems.Count != 0) return Reject("native CFG problems", cfg.Problems.Take(8).ToArray());
-        if (cfg.LoadBranchVeneers.Count != 0) return Reject("load branch veneer outside the proof");
+        if (cfg.Blocks.Any(block => block.Start < address || block.End > cfg.Limit)) return Reject("load branch veneer outside the proof");
         if (cfg.Blocks.Count is < 1 or > MaxBlocks || cfg.Limit <= address || cfg.Limit - address > 16384 ||
             cfg.Blocks.Sum(b => b.Instructions.Count) > MaxInstructions || !image.TrySpan(address, (int)(cfg.Limit - address), out _))
             return Reject("native extent or complexity budget", new { blocks = cfg.Blocks.Count, end = $"0x{cfg.Limit:X}" });

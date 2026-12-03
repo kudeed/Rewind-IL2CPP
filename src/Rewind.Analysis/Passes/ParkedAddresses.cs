@@ -362,9 +362,6 @@ public static class ParkedAddresses
             HashSet<Node?> reaching = In(b);
             foreach (var e in list)
             {
-                if (observers.Contains(e.Node))
-                    foreach (Node? definition in reaching)
-                        if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
                 if (e.IsDef)
                 {
                     // A call may read the incoming bytes before replacing them. A partial store

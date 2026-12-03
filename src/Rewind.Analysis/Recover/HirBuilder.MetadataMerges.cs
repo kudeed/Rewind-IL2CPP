@@ -184,7 +184,7 @@ public sealed partial class HirBuilder
     private Sem? MetadataInput(Node node, HashSet<Node> visiting)
     {
         if (_sem.TryGetValue(node, out Sem? known) && IsMetadata(known)) return known;
-        if (node.Op == Op.Phi) return MergedMetadata(node, visiting);
+        if (node.Op == Op.Phi) return MergedMetadata(node);
         // InitFromCodegenSlow returns its original class after completing class
         // setup. This descriptor identity is independent of the call's effects;
         // the call itself still executes at its original point.

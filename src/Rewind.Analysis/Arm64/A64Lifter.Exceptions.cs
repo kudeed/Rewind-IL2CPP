@@ -641,7 +641,7 @@ public sealed partial class A64Lifter
         foreach (var (t, entry, body) in made)
         {
             if (made.Count(plan => ReferenceEquals(plan.Entry, entry)) == 1)
-                KeepTryEntryPrefix(t, entry, outside, body, padLost[t], rawOf);
+                KeepTryEntryPrefix(t, entry, entry.Preds.Where(p => !body.Contains(p)).ToList(), body, padLost[t], rawOf);
             // Callee-saved registers the protected code writes: the unwinder gives the handler their values as
             // they were at the call that raised the exception, which one path into the handler cannot say.
             var prefix = EntryRegisterCopies(entry, body, rawOf);

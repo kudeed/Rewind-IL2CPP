@@ -549,44 +549,38 @@ public static class StackSplitting
                 .ToDictionary(g => g.Key, g => g.OrderBy(a => a.Path != null ? int.MaxValue : a.Where.Block!.Nodes.IndexOf(a.Where)).ToList());
             var cfg = new Cfg(fn);
             var outSets = new Dictionary<Block, HashSet<int>[]>();
-            var entrySets = new Dictionary<Block, HashSet<int>[]>();
             HashSet<int>[] In(Block b)
             {
-                var sets = new Dictionary<int, HashSet<int>>();
+                var sets = new HashSet<int>[pieces];
+                for (int p = 0; p < pieces; p++) sets[p] = [];
                 if (ReferenceEquals(b, fn.Entry))
-                    for (int p = 0; p < pieces; p++) Cell(sets, p).Add(entryBase + p);
+                    for (int p = 0; p < pieces; p++) sets[p].Add(entryBase + p);
                 foreach (Block pred in b.Preds)
-                    if (outSets.TryGetValue(pred, out Dictionary<int, HashSet<int>>? o)) Merge(sets, o);
+                    if (outSets.TryGetValue(pred, out HashSet<int>[]? o))
+                        for (int p = 0; p < pieces; p++) sets[p].UnionWith(o[p]);
                 if (handlerOf.TryGetValue(b, out int region))
                     foreach (Block inside in fn.Blocks)
                     {
                         if (!fn.IsProtectedBy(inside, region)) continue;
-                        // A write-only call establishes its whole output only on normal return.
-                        // An exception can expose incoming bytes beside any prefix it wrote. Keep
-                        // the block's entering definitions as well as all its writes: a handler
-                        // that observes either version must still tie those lifetimes together.
-                        if (entrySets.TryGetValue(inside, out HashSet<int>[]? entering))
-                            for (int p = 0; p < pieces; p++) sets[p].UnionWith(entering[p]);
                         if (outSets.TryGetValue(inside, out HashSet<int>[]? o))
                             for (int p = 0; p < pieces; p++) sets[p].UnionWith(o[p]);
                         if (!byBlock.TryGetValue(inside, out List<Access>? written)) continue;
                         foreach (Access a in written)
                             if (a.Defines)
-                                for (int p = PieceOf(a.Start); p < PieceOf(a.End); p++) Cell(sets, p).Add(a.Id);
+                                for (int p = PieceOf(a.Start); p < PieceOf(a.End); p++) sets[p].Add(a.Id);
                     }
                 return sets;
             }
-            void Step(Access a, Dictionary<int, HashSet<int>> sets, bool record)
+            void Step(Access a, HashSet<int>[] sets, bool record)
             {
                 int first = PieceOf(a.Start), last = PieceOf(a.End);
                 if (record && a.Uses)
                     for (int p = first; p < last; p++)
-                        if (sets.TryGetValue(p, out HashSet<int>? definitions))
-                            foreach (int d in definitions) Union(a.Id, d);
+                        foreach (int d in sets[p]) Union(a.Id, d);
                 if (a.Defines)
                     for (int p = first; p < last; p++)
                     {
-                        if (a.BoundedDerived || a.At != null && a.Path == null) Cell(sets, p).Add(a.Id); // on one way in only: what was there may still be
+                        if (a.At != null && a.Path == null) sets[p].Add(a.Id); // on one way in only: what was there may still be
                         else sets[p] = [a.Id];
                     }
             }
@@ -597,15 +591,9 @@ public static class StackSplitting
                 foreach (Block b in cfg.ReversePostOrder)
                 {
                     HashSet<int>[] sets = In(b);
-                    if (!entrySets.TryGetValue(b, out HashSet<int>[]? before) ||
-                        !Enumerable.Range(0, pieces).All(p => before[p].SetEquals(sets[p])))
-                    {
-                        entrySets[b] = sets.Select(set => new HashSet<int>(set)).ToArray();
-                        changed = true;
-                    }
                     if (byBlock.TryGetValue(b, out List<Access>? list))
                         foreach (Access a in list) Step(a, sets, record: false);
-                    if (!outSets.TryGetValue(b, out Dictionary<int, HashSet<int>>? old) || !Same(old, sets))
+                    if (!outSets.TryGetValue(b, out HashSet<int>[]? old) || !Enumerable.Range(0, pieces).All(p => old[p].SetEquals(sets[p])))
                     {
                         outSets[b] = sets;
                         changed = true;
@@ -620,7 +608,7 @@ public static class StackSplitting
             foreach (Block b in cfg.ReversePostOrder)
             {
                 if (!byBlock.TryGetValue(b, out List<Access>? list)) continue;
-                Dictionary<int, HashSet<int>> sets = In(b);
+                HashSet<int>[] sets = In(b);
                 foreach (Access a in list) Step(a, sets, record: true);
             }
 

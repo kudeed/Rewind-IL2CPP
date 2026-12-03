@@ -512,7 +512,7 @@ public sealed partial class HirBuilder
         if (NoStructNumbers) return e;
         if (PointerWrapperNumber(e, type) is { } pointer) return pointer;
         if (type is PrimitiveSig && PackedInteger(e, type) is { } packed) return packed;
-        if (PackedStructNumber(e, type) is { } packed) return packedStruct;
+        if (PackedStructNumber(e, type) is { } packedStruct) return packedStruct;
         string problem = $"{e.Type!.DisplayName} used as a number";
         Problem(problem);
         return Site(new HOpaque("struct_bits", e) { Type = type }, problem);
@@ -1400,11 +1400,6 @@ public sealed partial class HirBuilder
                 pending.Push((aligned, k));
                 offset = unchecked(offset + k * bits);
             }
-            else if (n.Op == Op.Mul && n.In[1].IsConst)
-            {
-                pending.Push((aligned, k));
-                offset = unchecked(offset + k * bits);
-            }
             else if (wide && n.Op == Op.Mul && (n.In[0].IsConst || n.In[1].IsConst))
             {
                 int constant = n.In[1].IsConst ? 1 : 0;
@@ -2131,7 +2126,6 @@ public sealed partial class HirBuilder
                 new HAddressOf(whenFalse.Location) { Type = reference }) { Type = reference };
             return new PLocation(new HDeref(pick) { Type = whenTrue.Type }, whenTrue.Type);
         }
-        if (place is PUnknown && SelectedReferenceWindow(address, a, size, memoryOperation) is { } window) return window;
         if (place is PUnknown && FiniteScalarFieldChoice(a, size) is { } finiteField) return finiteField;
         if (place is PUnknown && CapturedNativeAddressPlace(address, size) is { } captured) return captured;
         if (place is PUnknown && ManagedInteriorOwnerPlace(a, size) is { } interior) return interior;
@@ -2350,7 +2344,7 @@ public sealed partial class HirBuilder
         return false;
     }
 
-    private Place ValuePlace(AddressParts a, SVal v, int size, Node? memoryOperation)
+    private Place ValuePlace(AddressParts a, SVal v, int size, Node? memoryOperation = null)
     {
         HExpr e = v.Expr;
         TypeSig? type = e.Type;
@@ -2398,7 +2392,6 @@ public sealed partial class HirBuilder
                         ReplicatedPlace(e, type, kept, (int)a.Offset, size) is { } typed)
                         return typed;
                 }
-                if (PointerStructPart(a, e, pointer, size) is { } part) return part;
                 HExpr p = e;
                 if (a.Index != null)
                 {

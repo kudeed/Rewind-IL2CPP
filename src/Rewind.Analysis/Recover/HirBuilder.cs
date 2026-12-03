@@ -1740,11 +1740,6 @@ public sealed partial class HirBuilder
                 _sem[phi] = representation;
                 continue;
             }
-            if (MergedMetadata(phi, new HashSet<Node>()) is { } metadata)
-            {
-                _sem[phi] = metadata;
-                continue;
-            }
             if (TryDeclareNullableFrameAddress(phi)) continue;
             if (TryDeclareExactCopyAddressPhi(phi)) continue;
             if (TryDeclareMixedTypedAddressPhi(phi)) continue;

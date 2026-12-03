@@ -509,7 +509,7 @@ public sealed partial class MethodPipeline
             _normalizer.Cleanup(fn);
             CheckShape(fn, "late try prologue");
         }
-        if (Environment.GetEnvironmentVariable("REWIND_NO_EQUIVALENT_BRANCHES") == null && EquivalentBranches.Run(fn) is > 0 and var equivalentBranches)
+        if (Environment.GetEnvironmentVariable("REWIND_NO_EQUIVALENT_BRANCHES") == null && Rewind.Analysis.Passes.EquivalentBranches.Run(fn) is > 0 and var equivalentBranches)
         {
             normalization.ReceiverNotes.Add($"equivalent equality branch arms collapsed: {equivalentBranches}");
             _normalizer.Cleanup(fn);

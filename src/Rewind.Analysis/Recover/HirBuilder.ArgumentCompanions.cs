@@ -26,7 +26,7 @@ public sealed partial class HirBuilder
         {
             independent = Arm64ReceiverProof.IsUnused(_m.Image, range.Start, range.End,
                 arglessThrow: target => _p.Helpers.At(target) is { Kind: HelperKind.ThrowNullReference, IntArgs: 0, NoReturn: true },
-                nonGeneralReturn: true);
+                allowVoidReturn: true);
             _argumentCompanionProofs.Add(method, independent);
         }
         return independent;

@@ -144,7 +144,7 @@ public static class StackPromotion
     public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null, Func<Node, int, int?>? provenFrameUseExtent = null)
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return [];
-        return RunAt(fn, sp0, escapeExtent, stackArguments, lowHalfOnly, null);
+        return RunAt(fn, sp0, escapeExtent, stackArguments, lowHalfOnly, null, provenFrameUseExtent);
     }
 
     // A late metadata proof can identify the end of a runtime-sized allocation chain. Negative,
@@ -162,7 +162,7 @@ public static class StackPromotion
 
     private static List<FrameObject> RunAt(Function fn, Node sp0, Func<Node, int, int>? escapeExtent,
         IReadOnlyDictionary<int, int>? stackArguments, Func<Node, int, bool>? lowHalfOnly,
-        IReadOnlyDictionary<Node, int>? privateAddresses)
+        IReadOnlyDictionary<Node, int>? privateAddresses, Func<Node, int, int?>? provenFrameUseExtent = null)
     {
         var frameObjects = new List<FrameObject>();
         if (privateAddresses == null && Environment.GetEnvironmentVariable("REWIND_NO_SMALL_ARGUMENTS") == null)

@@ -39,9 +39,9 @@ public static class Arm64DirectReceiverProof
             if(cache.TryGetValue((at,limit),out bool known))return known;
             if(++entries>32)return false;
             active.Add(at);
-            bool result=Arm64ReceiverProof.IsUnused(image,at,limit,arglessThrow:arglessThrow,independentCall:target=>
+            bool result=Arm64ReceiverProof.IsUnused(image,at,limit,arglessThrow:arglessThrow,callKillsIncoming:target=>
                 resolve(target) is {} callee&&callee.Start==target&&Visit(callee.Start,callee.End,depth+1),
-                nonGeneralReturn: depth == 0 && nonGeneralReturn);
+                allowVoidReturn: depth == 0 && nonGeneralReturn);
             active.Remove(at);cache[(at,limit)]=result;return result;
         }
         return Visit(start,end,0);
