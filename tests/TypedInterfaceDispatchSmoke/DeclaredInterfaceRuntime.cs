@@ -171,7 +171,7 @@ internal static class DeclaredInterfaceRuntime
         throw new InvalidOperationException("Expected original fragment exception");
     }
 
-    private static void AddMarkerLibrary(Fixture f, AssemblyDefinition core,
+    internal static void AddMarkerLibrary(Fixture f, AssemblyDefinition core,
         Dictionary<TypeDef, TypeDefinition> types, Dictionary<MethodDef, MethodDefinition> methods)
     {
         var exception = new TypeDef { Index = 100, Namespace = "System", Name = "NotSupportedException",

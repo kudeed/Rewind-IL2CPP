@@ -23,7 +23,7 @@ public sealed partial class HirBuilder
         _interfaceSearchEpoch ??= TypedInterfaceIntegerSnapshot.Epoch.Capture(_fn);
         if (_interfaceSearchEpoch == null) return;
         if (TypedInterfaceSearchCollapse.CaptureSuccessfulInvocation(_fn, call, search, abi, binding,
-                StillSelected, _interfaceSearchEpoch) is { } proof)
+                StillSelected, _interfaceSearchEpoch, CaptureTypedInterfaceFrameArguments(call, search, abi)) is { } proof)
             TypedInterfaceSearchCollapses.Add(proof);
     }
 }

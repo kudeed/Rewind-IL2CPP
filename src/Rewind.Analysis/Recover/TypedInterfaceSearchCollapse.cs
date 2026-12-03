@@ -25,11 +25,13 @@ internal sealed class TypedInterfaceSearchCollapse
     private readonly ReturnKind _return;
     private readonly TypeSig _returnType;
     private readonly int _returnSize, _returnCount;
+    private readonly TypedInterfaceFrameArgument[] _frameArguments;
 
     private TypedInterfaceSearchCollapse(Function function, Node call, RetainedInterfaceSearchProof.Match search,
         MethodAbi abi, ClosedInterfaceDispatchContract binding, Func<bool> stillSelected,
-        TypedInterfaceIntegerSnapshot.Epoch epoch)
+        TypedInterfaceIntegerSnapshot.Epoch epoch, IEnumerable<TypedInterfaceFrameArgument> frameArguments)
     {
+        _frameArguments = frameArguments.ToArray();
         _function = function; _call = call; _search = search; _abi = abi; _binding = binding;
         _stillSelected = stillSelected; _epoch = epoch;
         _parameters = [.. abi.Params]; _return = abi.Return; _returnType = abi.ReturnType;
@@ -38,7 +40,8 @@ internal sealed class TypedInterfaceSearchCollapse
 
     internal static TypedInterfaceSearchCollapse? CaptureSuccessfulInvocation(Function function, Node call,
         RetainedInterfaceSearchProof.Match search, MethodAbi abi, ClosedInterfaceDispatchContract binding,
-        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch)
+        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch,
+        IEnumerable<TypedInterfaceFrameArgument>? frameArguments = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillSelected() || !binding.Unchanged() ||
             !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
@@ -46,7 +49,7 @@ internal sealed class TypedInterfaceSearchCollapse
             binding.Method.Slot != search.Slot ||
             abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
             return null;
-        return new(function, call, search, abi, binding, stillSelected, epoch);
+        return new(function, call, search, abi, binding, stillSelected, epoch, frameArguments ?? []);
     }
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
@@ -105,8 +108,50 @@ internal sealed class TypedInterfaceSearchCollapse
             return function.Blocks.Contains(block) && cfg.Dominates(block, s.Start);
         }
 
-        // Every actual argument was evaluated before the lookup. The hidden descriptor and
-        // code pointer are its only outputs consumed by the invocation. Unknown-call capture
+        var retainedStart = new HashSet<Node>();
+        var retainedFrameLoads = new HashSet<Node>();
+        var frameArguments = _frameArguments.Where(p => p.Unchanged()).ToDictionary(p => p.Load);
+        bool AvailableArgument(Node node, HashSet<Node> active)
+        {
+            if (AvailableBeforeSearch(node)) return true;
+            if (node.Dead || active.Count >= 32 || !active.Add(node)) return false;
+            try
+            {
+                int at = node.Block?.Nodes.IndexOf(node) ?? -1;
+                bool inStart = ReferenceEquals(node.Block, s.Start) && at >= first &&
+                    at < s.Start.Nodes.Count - 1;
+                bool inJoin = ReferenceEquals(node.Block, join) && at >= 0 && at < stop;
+                if (!inStart && !inJoin) return false;
+                // Native sign/zero extension and truncation cannot throw. Keep these exact
+                // nodes at their original positions, along with the original value they read.
+                if (node is { Op: Op.ZExt or Op.SExt or Op.Trunc, Aux: null, In.Length: 1 } &&
+                    node.Type.IsInt() && node.In[0].Type.IsInt() &&
+                    (node.Op == Op.Trunc ? node.Type.Bytes() < node.In[0].Type.Bytes()
+                        : node.Type.Bytes() > node.In[0].Type.Bytes()) &&
+                    (!ReferenceEquals(node.In[0].Block, node.Block) || node.In[0].Op == Op.Const ||
+                        node.Block!.Nodes.IndexOf(node.In[0]) < at) && AvailableArgument(node.In[0], active))
+                {
+                    if (inStart) retainedStart.Add(node);
+                    return true;
+                }
+                if (!inStart || !frameArguments.TryGetValue(node, out TypedInterfaceFrameArgument? frame)) return false;
+                foreach (Node address in frame.AddressNodes)
+                {
+                    if (AvailableBeforeSearch(address)) continue;
+                    int position = s.Start.Nodes.IndexOf(address);
+                    if (!ReferenceEquals(address.Block, s.Start) || position < first || position >= at) return false;
+                }
+                retainedStart.UnionWith(frame.AddressNodes.Where(n => ReferenceEquals(n.Block, s.Start)));
+                retainedStart.Add(node); retainedFrameLoads.Add(node);
+                return true;
+            }
+            finally { active.Remove(node); }
+        }
+
+        // Actual arguments keep their original evaluation. A bound scalar read from a typed
+        // private frame may sit after the class read: its original load and integer conversions
+        // stay in place, and cannot introduce an exception before managed dispatch. The hidden descriptor and
+        // code pointer are the search's only outputs consumed by the invocation. Unknown-call capture
         // inputs have already passed the builder's no-deferred-producer proof; keeping only
         // exact ABI slots must never discard an argument or reevaluate its original producer.
         var required = _parameters.Select(p => new ArgSlot(ArgSlotKind.IntReg, p.Position)).ToHashSet();
@@ -124,12 +169,14 @@ internal sealed class TypedInterfaceSearchCollapse
         foreach (AbiParam p in _parameters)
             if (p.Role != ParamRole.MethodInfo &&
                 (RetainedInterfaceSearchProof.Argument(_call, p.Position) is not { } value ||
-                 !AvailableBeforeSearch(value))) return null;
+                 !AvailableArgument(value, []))) return null;
 
         // Only the independently matched class/count/table/key/offset loads are compiler
-        // metadata reads. An extra load may fault or be user data even when its result is unused.
+        // metadata reads. Proved private-frame argument reads remain in place. Every other
+        // extra load may fault or be user data even when its result is unused.
         var reads = new HashSet<Node> { s.Klass, s.CountLoad, s.Table, s.Key, s.Offset,
             s.FunctionPointer, descriptor };
+        reads.UnionWith(retainedFrameLoads);
         IEnumerable<Node> inspected = region.SelectMany(b => b.Nodes).Concat(s.Start.Nodes.Skip(first))
             .Concat(join.Nodes.Take(stop));
         foreach (Node n in inspected.Where(n => !n.Dead))
@@ -150,7 +197,7 @@ internal sealed class TypedInterfaceSearchCollapse
             replacements.Add(phi, phi.In[0]);
         }
         var removedStart = s.Start.Nodes.Skip(first).Where(n => !n.Dead &&
-            !ReferenceEquals(n, s.Start.Terminator) && !ReferenceEquals(n, s.Interface) &&
+            !ReferenceEquals(n, s.Start.Terminator) && !ReferenceEquals(n, s.Interface) && !retainedStart.Contains(n) &&
             n.Op is not (Op.Const or Op.Param or Op.SlotValue or Op.Undef)).ToHashSet();
         var removed = region.SelectMany(b => b.Phis.Concat(b.Nodes)).ToHashSet();
         removed.UnionWith(removedStart);
