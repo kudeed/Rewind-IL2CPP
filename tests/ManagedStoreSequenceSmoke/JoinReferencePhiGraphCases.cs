@@ -32,7 +32,7 @@ internal static class JoinReferencePhiGraphCases
                 g.Add(third, Op.Jump, VT.None, 0x10B4);
             }
             if (mutation == "missing-store") g.Null.Nodes.Remove(g.NullStore);
-            HMethod body = fixture.Build(); string text = HirPrinter.Canonical(body);
+            HMethod body = fixture.Build(trace: mutation.Length == 0); string text = HirPrinter.Canonical(body);
             Console.WriteLine("Phi source graph " + (mutation.Length == 0 ? "original" : mutation) + "\n" + text);
             bool marked = text.Contains("WriteBarrier", StringComparison.Ordinal);
             check(marked == (mutation.Length != 0), "source Phi original marker policy " + mutation);
@@ -65,11 +65,13 @@ internal static class JoinReferencePhiGraphCases
         internal readonly Block CastFrom = new() { Id = 6, Start = 0x1060, End = 0x1070 };
         internal readonly Node Phi, Selection, Condition;
         internal TypeSig Type => G.Target.Type;
-        internal HMethod Build()
+        internal HMethod Build(bool trace = false)
         {
             var lifted = new LiftedMethod { Method = G.Caller, Abi = G.Program.Abi.For(G.Caller, [], []),
                 Function = G.Function, Normalization = new NormalizeResult() };
-            var builder = new HirBuilder(G.Program, lifted); HMethod result = builder.Build();
+            var builder = new HirBuilder(G.Program, lifted);
+            using IDisposable? observation = trace ? JoinReferencePhiGraphDiagnostics.Install(() => builder, this) : null;
+            HMethod result = builder.Build();
             // Match MethodPipeline.BuildRounds: only types actually learned by a prior complete build.
             for (int round = 0; round < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined); round++)
             {
