@@ -468,6 +468,13 @@ public sealed partial class HirBuilder
     private HExpr StructAsNumber(HExpr e, TypeSig type)
     {
         if (NoStructNumbers) return e;
+        if (_m.Image.Arch == Rewind.Binary.CpuArch.Arm64 && _ptr == 8 &&
+            e is HLocal local && _h.Locals.Count(v => ReferenceEquals(v, local.Variable)) == 1 &&
+            TwoInt32RegisterPacking.Pack(e, type, _p.Layouts.Of, _m.Sigs, _p.Accessors.GetterOf) is { } packed)
+        {
+            _h.Notes.Add("reconstructed complete two-Int32 register bits: " + e.Type!.DisplayName);
+            return packed;
+        }
         string problem = $"{e.Type!.DisplayName} used as a number";
         Problem(problem);
         return Site(new HOpaque("struct_bits", e) { Type = type }, problem);

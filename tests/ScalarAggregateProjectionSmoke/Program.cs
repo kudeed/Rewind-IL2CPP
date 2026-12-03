@@ -10,6 +10,11 @@ using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
+if (args is ["--v13-two-int32-packing-only"])
+{
+    TwoInt32PackingCases.Run();
+    return;
+}
 if (args is ["--v12-whole-aggregate-argument-only"])
 {
     BuilderHooks.RunV12WholeAggregateCallArgument();
