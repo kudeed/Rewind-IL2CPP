@@ -10,20 +10,30 @@ internal static class DeclaredInterfaceRuntime
 {
     internal static int Verify(Fixture f, HMethod original, bool wholeBody = false)
     {
-        // This executes only the recovered managed producer/invocation/result fragment.
-        // The retained native search still has explicit gaps; it is not a runnable method.
-        HBlock start = original.Blocks.Single(b => b.Id == f.Start.Id);
-        HBlock join = original.Blocks.Single(b => b.Id == f.Join.Id);
-        int invocation = join.Statements.FindIndex(s =>
-            Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Invoke)));
-        Program.Check(invocation >= 0, "dynamic runtime fragment comes from actual production HirBuilder output");
-        var block = new HBlock { Id = 0 };
-        block.Statements.AddRange(start.Statements.Where(s =>
-            Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Stage))));
-        block.Statements.AddRange(join.Statements.Skip(invocation));
-        var fragment = wholeBody ? original : new HMethod { Method = f.Caller, Locals = original.Locals, Blocks = [block] };
-        if (wholeBody) Program.Check(original.Problems.Count == 0 && original.UnidentifiedNativeCalls.Count == 0,
-            "whole rewritten body, including the actual CFG, has no native gap");
+        HMethod fragment;
+        if (wholeBody)
+        {
+            // The production HIR builder may merge the two surviving blocks. Emit its
+            // complete actual CFG; do not impose block IDs from the former native search.
+            Program.Check(original.Problems.Count == 0 && original.UnidentifiedNativeCalls.Count == 0,
+                "whole rewritten body, including the actual CFG, has no native gap");
+            fragment = original;
+        }
+        else
+        {
+            // Older retained-search cases execute only their recovered managed fragment.
+            // Their native search still has explicit gaps and is not a runnable method.
+            HBlock start = original.Blocks.Single(b => b.Id == f.Start.Id);
+            HBlock join = original.Blocks.Single(b => b.Id == f.Join.Id);
+            int invocation = join.Statements.FindIndex(s =>
+                Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Invoke)));
+            Program.Check(invocation >= 0, "dynamic runtime fragment comes from actual production HirBuilder output");
+            var block = new HBlock { Id = 0 };
+            block.Statements.AddRange(start.Statements.Where(s =>
+                Program.Expressions(s).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.Stage))));
+            block.Statements.AddRange(join.Statements.Skip(invocation));
+            fragment = new HMethod { Method = f.Caller, Locals = original.Locals, Blocks = [block] };
+        }
         Program.Check(!Program.Expressions(fragment).OfType<HOpaque>().Any(),
             "no runtime fragment placeholder or fabricated source/token");
 
