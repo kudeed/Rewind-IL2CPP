@@ -20,29 +20,60 @@ public sealed partial class Normalizer
         value=0;
         if(depth>8||--budget<0)return false;
         if(n.IsConst){value=n.UImm;return true;}
-        // A callee-saved metadata page/address may travel through loop phis.
-        // Accept only a real integer phi with exact incoming width and at least
-        // one non-self incoming constant. Nontrivial cycles and differing
-        // incoming values are deliberately not solved by this bounded evaluator.
-        if(n is { Op:Op.Phi,Dead:false,Block:{ } owner }&&n.Type.IsInt()&&
-           n.In.Length>0&&n.In.Length<=32&&n.In.Length==owner.Preds.Count&&owner.Phis.Contains(n))
-        {
-            bool seen=false;
-            foreach(Node input in n.In)
-            {
-                if(ReferenceEquals(input,n))continue;
-                if(input.Dead||input.Type!=n.Type||!FlagConstantCore(input,out ulong held,depth+1,ref budget)||
-                   seen&&held!=value)return false;
-                value=held;seen=true;
-            }
-            return seen;
-        }
+        // Resolve only a finite connected graph of equal-width Phi copies.
+        // The SCC may contain backedges to other Phis, but every reachable
+        // component must reach a concrete anchor; a free, uninitialized
+        // cycle must never inherit some unrelated component's constant.
+        if(n.Op==Op.Phi)return FlagPhiConstant(n,out value,depth,ref budget);
         if(n.Op==Op.Add&&n.Type==VT.I64&&n.In.Length==2&&
            FlagConstantCore(n.In[0],out ulong a,depth+1,ref budget)&&FlagConstantCore(n.In[1],out ulong b,depth+1,ref budget))
         {value=unchecked(a+b);return true;}
         if(n.Op is Op.Trunc or Op.ZExt&&n.In.Length==1&&FlagConstantCore(n.In[0],out ulong v,depth+1,ref budget))
         {value=v&n.Type.Mask();return true;}
         return false;
+    }
+
+    private static bool FlagPhiConstant(Node root,out ulong value,int depth,ref int budget)
+    {
+        value=0;
+        if(!root.Type.IsInt())return false;
+        var members=new HashSet<Node>{root};
+        var work=new Stack<Node>();work.Push(root);
+        var predecessors=new Dictionary<Node,List<Node>>();
+        var anchored=new HashSet<Node>();
+        bool seen=false;
+        while(work.Count!=0)
+        {
+            Node phi=work.Pop();
+            if(--budget<0||phi is not {Op:Op.Phi,Dead:false,Block:{ } owner}||
+               phi.Type!=root.Type||phi.In.Length is 0 or >32||
+               phi.In.Length!=owner.Preds.Count||!owner.Phis.Contains(phi))return false;
+            foreach(Node input in phi.In)
+            {
+                if(--budget<0||input.Dead||input.Type!=root.Type)return false;
+                if(input.Op==Op.Phi)
+                {
+                    if(!predecessors.TryGetValue(input,out var users))predecessors[input]=users=[];
+                    users.Add(phi);
+                    if(members.Add(input))work.Push(input);
+                    continue;
+                }
+                // Ordinary expressions are evaluated separately with the same
+                // depth/work budget. No arithmetic is solved through a cycle.
+                if(!FlagConstantCore(input,out ulong held,depth+1,ref budget)||
+                   seen&&held!=value)return false;
+                value=held;seen=true;anchored.Add(phi);
+            }
+        }
+        if(!seen)return false;
+        // Propagate reachability of a real anchor backwards along copy edges.
+        // This also rejects an unanchored SCC feeding an otherwise anchored Phi.
+        var propagation=new Queue<Node>(anchored);
+        while(propagation.TryDequeue(out Node? current))
+            if(predecessors.TryGetValue(current,out var users))
+                foreach(Node user in users)
+                    if(anchored.Add(user))propagation.Enqueue(user);
+        return anchored.Count==members.Count;
     }
 
     internal static bool FlagCondition(Node cond,out Node load,out bool initializedTrue)

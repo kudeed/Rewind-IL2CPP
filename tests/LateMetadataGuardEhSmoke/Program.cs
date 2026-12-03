@@ -95,11 +95,28 @@ internal static class Program
         Node noAnchor=Phi(Const(0));noAnchor.In[0]=noAnchor;
         Expect("self phi without anchor",noAnchor,false);
         Node cycleA=Phi(Const(1)),cycleB=Phi(cycleA);cycleA.In[0]=cycleB;
-        Expect("mutual phi cycle",cycleA,false);
+        Expect("unanchored mutual phi cycle",cycleA,false);
+        Node left=Phi(Const(0x4f8c000),Const(0)),right=Phi(left);
+        left.In[1]=right;
+        Expect("mutual phi copies with one exact anchor",left,true,0x4f8c000);
+        Expect("other entry of anchored mutual cycle",right,true,0x4f8c000);
+        Node loopA=Phi(Const(0x2000),Const(0)),loopB=Phi(loopA,Const(0x2000));
+        loopA.In[1]=loopB;
+        Expect("multiple identical cycle anchors",loopA,true,0x2000);
+        Node separate=Phi(Const(0x2000),cycleA);
+        Expect("anchored root with separate unanchored cycle",separate,false);
+        Node conflict=Phi(Const(0x2000),Const(0)),different=Phi(conflict,Const(0x3000));
+        conflict.In[1]=different;
+        Expect("conflicting cycle anchors",conflict,false);
+        Node arithmetic=Phi(Const(0x2000),Const(0));
+        arithmetic.In[1]=new Node{Op=Op.Add,Type=VT.I64,In=[arithmetic,Const(1)]};
+        Expect("arithmetic recurrence is not a copy cycle",arithmetic,false);
+        Node diamond=Phi(left,loopA);
+        Expect("different anchored subgraphs",diamond,false);
         Node malformed=Phi(Const(1));malformed.Block!.Preds.Clear();
         Expect("wrong phi predecessor count",malformed,false);
         Node expensive=Const(1);
-        for(int i=0;i<7;i++)expensive=Phi(expensive,expensive,expensive,expensive);
+        for(int i=0;i<150;i++)expensive=Phi(expensive,Const(1));
         Expect("bounded evaluation budget",expensive,false);
     }
 
