@@ -20,6 +20,11 @@ if (args is ["--v12-aggregate-tail-only"])
     BuilderHooks.RunV12AggregateTail();
     return;
 }
+if (args is ["--v13-array-address-phi-only"])
+{
+    BuilderHooks.RunV13ArrayAddressPhi();
+    return;
+}
 if (args is ["--v13-aggregate-pointer-only"])
 {
     BuilderHooks.RunV13AggregatePointer();

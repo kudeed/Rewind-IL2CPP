@@ -1699,6 +1699,11 @@ public sealed partial class HirBuilder
     {
         AddressParts a = Decompose(address);
         if (a.Scale < 0) return new PUnknown("address with several index terms");
+        if (NeedsArrayAddressPhiSplit(a, size))
+        {
+            MergedObjects.Add(a.Base!);
+            return new PUnknown("array address phi requires predecessor split");
+        }
         Place place = ResolveParts(a, size);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
