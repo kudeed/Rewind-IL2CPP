@@ -23,16 +23,22 @@ internal static class ManagedStackFillBarrierProof
     {
         internal NativeMemset? Memset { get; init; }
         internal Helpers? Helpers { get; init; }
+        // Only the lexical method owning every open parameter may authorize
+        // a layout whose physical size is independent of those parameters.
+        internal MethodDef? LexicalCaller { get; init; }
+        internal Function? NativeFunction { get; init; }
     }
 
     internal static Witness? Record(IReadOnlyList<Node> stores, HAssign assignment, Node stack,
-        int offset, int size, LayoutCalculator layouts, SigFactory sigs, int pointerSize)
+        int offset, int size, LayoutCalculator layouts, SigFactory sigs, int pointerSize,
+        MethodDef? lexicalCaller = null, Function? nativeFunction = null)
     {
         if (assignment.Target is not HLocal target || assignment.Value is not HTypeExpr zero ||
             stores.Any(n => n.In.Length != 2)) return null;
         var proof = new Witness(stack, offset, size, target.Variable, target.Variable.Type,
             assignment, target, zero,
-            stores.Select(n => new NativeStore(n, n.In[0], n.In[1])).ToArray(), layouts, sigs, pointerSize);
+            stores.Select(n => new NativeStore(n, n.In[0], n.In[1])).ToArray(), layouts, sigs, pointerSize)
+        { LexicalCaller = lexicalCaller, NativeFunction = nativeFunction };
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -98,7 +104,10 @@ internal static class ManagedStackFillBarrierProof
             !ReferenceEquals(root, proof.Stack) || !references.Contains(offset)) return false;
         Block native = block!;
         int after = native.Nodes.IndexOf(call);
-        foreach (Node node in native.Nodes)
+        IEnumerable<Node> resultNodes = proof.NativeFunction is { } function
+            ? function.Blocks.SelectMany(b => b.Nodes) : native.Nodes;
+        if (proof.LexicalCaller != null && call.Type != VT.None) return false;
+        foreach (Node node in resultNodes)
             if (node.Op == Op.Proj && node.In.Length == 1 && ReferenceEquals(node.In[0], call) && used(node)) return false;
         int first = proof.Memset is { } memset
             ? native.Nodes.IndexOf(memset.Call)
@@ -122,6 +131,10 @@ internal static class ManagedStackFillBarrierProof
             (memset ? proof.Stores.Length != 0 || proof.Helpers == null :
                 proof.Stores.Length is < 2 or > 128 || proof.Helpers != null) ||
             proof.Stack is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
+            proof.LexicalCaller != null &&
+                (proof.NativeFunction is not { } function || !ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
+                 !function.Params.TryGetValue(function.Regs.StackPointer, out Node? stack) ||
+                 !ReferenceEquals(stack, proof.Stack)) ||
             !ReferenceEquals(proof.Assignment.Target, proof.Target) ||
             !ReferenceEquals(proof.Assignment.Value, proof.Default) ||
             !ReferenceEquals(proof.Target.Variable, proof.Variable) || !proof.Variable.AddressTaken ||
@@ -150,7 +163,8 @@ internal static class ManagedStackFillBarrierProof
             int size = item.Zero.Type.Bytes();
             if (offset < proof.Offset || offset > (long)proof.Offset + proof.Size - size) return false;
             block ??= b;
-            if (!ReferenceEquals(block, b)) return false;
+            if (!ReferenceEquals(block, b) ||
+                proof.NativeFunction != null && !proof.NativeFunction.Blocks.Contains(b)) return false;
             int position = b.Nodes.IndexOf(node);
             if (position <= previous) return false;
             previous = position;
@@ -175,11 +189,13 @@ internal static class ManagedStackFillBarrierProof
     private static bool KnownLayout(TypeSig type, int size, long at, Witness proof,
         HashSet<long> references, int depth)
     {
-        if (depth >= 12 || size <= 0 || !ClosedType(type) ||
+        if (depth >= 12 || size <= 0 || !LayoutSignature(type, proof.LexicalCaller) ||
             type is ByRefSig or PointerSig or OpaqueSig or GenericParamSig) return false;
         var actual = proof.Layouts.SizeOf(type);
         if (!actual.Known || actual.Size != size) return false;
-        if (ReferenceType(type))
+        if (ReferenceType(type) ||
+            type.ContainsGenericParameter && proof.LexicalCaller != null &&
+            ParametricReferenceFieldLayout.Reference(type))
         {
             if (size != proof.PointerSize || at % proof.PointerSize != 0) return false;
             references.Add(at); return true;
@@ -190,7 +206,9 @@ internal static class ManagedStackFillBarrierProof
                 Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
                 Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8;
         if (type.Definition is not { IsValueType: true } definition ||
-            (definition.Flags & TypeDef.LayoutMask) == TypeDef.ExplicitLayout) return false;
+            (definition.Flags & TypeDef.LayoutMask) == TypeDef.ExplicitLayout ||
+            type.ContainsGenericParameter && (definition.IsByRefLike ||
+                !definition.ClassSizeIsDefault || !definition.PackingSizeIsDefault)) return false;
         TypeSig[] arguments = type is GenericInstSig generic ? generic.Arguments : [];
         if (definition.GenericParameters.Length != arguments.Length) return false;
         if (definition.IsEnum)
@@ -212,6 +230,38 @@ internal static class ManagedStackFillBarrierProof
             end = slot.Offset + slot.Size;
         }
         return true;
+    }
+
+    // Generic arguments inside a class/array reference do not affect the
+    // physical size of that reference. A generic value field is different:
+    // KnownLayout recursively visits every substituted value field, and rejects
+    // bare T even if the current shared-code context happens to use references.
+    private static bool LayoutSignature(TypeSig type, MethodDef? caller) =>
+        ClosedType(type) || caller != null && type.ContainsGenericParameter &&
+        ParametricReferenceFieldLayout.Signature(type) && LexicalSignature(type, caller, 0);
+
+    private static bool LexicalSignature(TypeSig type, MethodDef caller, int depth)
+    {
+        if (depth >= 12) return false;
+        return type switch
+        {
+            GenericParamSig p => OwnParameter(p.Parameter, caller),
+            GenericInstSig g => g.Arguments.All(a => LexicalSignature(a, caller, depth + 1)),
+            SzArraySig a => LexicalSignature(a.ElementType, caller, depth + 1),
+            ArraySig a => LexicalSignature(a.ElementType, caller, depth + 1),
+            _ => ClosedType(type),
+        };
+    }
+
+    private static bool OwnParameter(GenericParam p, MethodDef caller)
+    {
+        if (p.Position < 0) return false;
+        GenericParam[] parameters = p.IsMethodParameter
+            ? caller.GenericParameters : caller.DeclaringType.GenericParameters;
+        return (p.IsMethodParameter
+                ? ReferenceEquals(p.OwnerMethod, caller) && p.OwnerType == null
+                : ReferenceEquals(p.OwnerType, caller.DeclaringType) && p.OwnerMethod == null) &&
+            p.Position < parameters.Length && ReferenceEquals(parameters[p.Position], p);
     }
 
     private static bool ClosedType(TypeSig type, int depth = 0) => depth < 12 && (type switch

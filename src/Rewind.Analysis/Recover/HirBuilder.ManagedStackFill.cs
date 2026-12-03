@@ -56,14 +56,21 @@ public sealed partial class HirBuilder
         if (fill.Members.Count is < 2 or > 128 || fill.Size is <= 8 or > 512 ||
             !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stack) ||
             !IsFrameAddress(fill.To, out int offset) || FrameConflicts.Contains(offset) ||
-            !_frameTypes.TryGetValue(offset, out TypeSig? type) || type.ContainsGenericParameter ||
+            !_frameTypes.TryGetValue(offset, out TypeSig? type) || Open(type) ||
+            type.ContainsGenericParameter && (_m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+                _m.Image.Os != Rewind.Binary.TargetOs.Android ||
+                FrameConflicts.Any(o => o >= offset && o < (long)offset + fill.Size) ||
+                _frameTypes.Any(p => p.Key != offset && p.Key < (long)offset + fill.Size &&
+                    (!_p.Layouts.SizeOf(p.Value).Known ||
+                     (long)p.Key + Math.Max(1, _p.Layouts.SizeOf(p.Value).Size) > offset))) ||
             FrameObjectAt(offset) != offset ||
             BlockPlace(fill.To, fill.Size, null) is not PLocation { Location: HLocal local } whole ||
             whole.Type.Key != type.Key || !_frameVars.TryGetValue((offset, type.Key), out HVar? variable) ||
             !ReferenceEquals(local.Variable, variable)) return false;
         var assignment = new HAssign(local, DefaultOf(type));
         ManagedStackFillBarrierProof.Witness? proof = ManagedStackFillBarrierProof.Record(
-            fill.Members, assignment, stack, offset, fill.Size, _p.Layouts, _m.Sigs, _ptr);
+            fill.Members, assignment, stack, offset, fill.Size, _p.Layouts, _m.Sigs, _ptr,
+            type.ContainsGenericParameter ? _method : null, type.ContainsGenericParameter ? _fn : null);
         bool managedVoid = _abi.Return == ReturnKind.Void &&
             _method.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Void };
         if (proof == null || !ManagedStackFillBarrierProof.CanConsumeNative(

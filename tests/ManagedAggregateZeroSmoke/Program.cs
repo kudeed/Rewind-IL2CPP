@@ -18,6 +18,7 @@ internal static class Program
     {
         CheckNative();
         StackMemsetProofCases.Run();
+        LexicalStackFillCases.Run();
         void Accept(string label, AggregateFixture fixture)
         {
             HStmt[] hir = fixture.Hir.Statements.ToArray();
