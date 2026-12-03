@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v13-select-string-source-only" })) { SelectStringSourceCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v12-zero-tail-store-only" })) { ZeroTailStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v11-closed-siblings-only" })) { ClosedSiblingStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v11-allocated-reference-only" })) { AllocatedReferenceStoreCases.Run(); return; }

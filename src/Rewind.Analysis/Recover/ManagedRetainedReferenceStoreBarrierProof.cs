@@ -32,6 +32,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
         ExpressionLink[] RootShape, ExpressionLink[] ValueShape, Op NativeRootOperation, ReceiverLoad? RootLoad)
     {
         internal CastSourceRead? CastSource { get; init; }
+        internal SelectStringSourceRead? SelectStringSource { get; init; }
     }
     internal sealed record FrameLocalWitness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
         HLocal Target, HExpr Value, HExpr ValueBinding, Node Stack, int Offset, TypeSig Type,
@@ -44,7 +45,7 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
         LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi,
-        Func<Node, HExpr?>? semanticSource = null)
+        Func<Node, HExpr?>? semanticSource = null, Il2CppModel? model = null)
     {
         if (store.In.Length != 2 || assignment.Target is not HField target ||
             !ReferenceType(target.Type) || !SameExpression(root, rootBinding) ||
@@ -52,17 +53,22 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             !Path(target, root, layouts, sigs, out FieldLink[] fields, out long offset) ||
             !Shape(root, layouts, sigs, allowCall: false, out ExpressionLink[] rootShape)) return null;
         CastSourceRead? castSource = null;
+        SelectStringSourceRead? selectString = null;
         if (!Shape(assignment.Value, layouts, sigs, allowCall: true, out ExpressionLink[] valueShape))
         {
             castSource = CaptureCastSource(store, assignment.Value, layouts, sigs, semanticSource);
-            if (castSource == null) return null;
+            if (castSource == null)
+            {
+                selectString = CaptureSelectStringSource(store, assignment.Value, layouts, sigs, model, semanticSource);
+                if (selectString == null) return null;
+            }
         }
         ReceiverLoad? load = nativeRoot is { Op: Op.Load, In.Length: 1, Block: { } receiverBlock }
             ? new(receiverBlock, nativeRoot.Addr, nativeRoot.In, nativeRoot.In[0]) : null;
         var proof = new Witness(store, store.In[0], store.In[1], assignment, target,
             assignment.Value, valueBinding, root, rootBinding, nativeRoot, rootOffset,
             offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape, nativeRoot.Op, load)
-            { CastSource = castSource };
+            { CastSource = castSource, SelectStringSource = selectString };
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -180,7 +186,9 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
             !SameShape(p.RootShape, rootShape) ||
             !(p.CastSource is { } castSource
                 ? ValidCastSource(castSource, p.Store, p.Value, p.Layouts, p.Sigs)
-                : Shape(p.Value, p.Layouts, p.Sigs, true, out ExpressionLink[] valueShape) &&
+                : p.SelectStringSource is { } selected
+                    ? p.SourceCallAbi == null && ValidSelectStringSource(selected, p.Store, p.Value)
+                    : Shape(p.Value, p.Layouts, p.Sigs, true, out ExpressionLink[] valueShape) &&
                     SameShape(p.ValueShape, valueShape)) ||
             (p.RootOffset + offset) % 8 != 0 ||
             !At(p.Address, p.NativeRoot, out long storedAt) || storedAt != p.RootOffset + offset) return false;
@@ -220,7 +228,9 @@ internal static partial class ManagedRetainedReferenceStoreBarrierProof
     }
 
     private static bool SourceProducer(Witness p, Block block) =>
-        SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, block);
+        p.SelectStringSource is { } selected
+            ? p.SourceCallAbi == null && ValidSelectStringSource(selected, p.Store, p.Value)
+            : SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, block);
 
     private static bool SourceProducer(HExpr value, Node storedValue, MethodAbi? sourceCallAbi,
         Node store, Block block)

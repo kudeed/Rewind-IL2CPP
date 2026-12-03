@@ -131,7 +131,7 @@ public sealed partial class HirBuilder
             binding = assignment.Value;
         var proof = independentLayoutOnly ? null : ManagedRetainedReferenceStoreBarrierProof.Record(store, assignment, binding,
             root, rootBinding, nativeRoot, rootOffset, _p.Layouts, _m.Sigs, _fn.Blocks, callAbi,
-            node => _sem.TryGetValue(node, out Sem? semantic) && semantic is SVal value ? value.Expr : null);
+            node => _sem.TryGetValue(node, out Sem? semantic) && semantic is SVal value ? value.Expr : null, _m);
         if (proof != null)
             return new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
                 { RetainedReferenceStore = proof, AllocatedSource = allocated };
