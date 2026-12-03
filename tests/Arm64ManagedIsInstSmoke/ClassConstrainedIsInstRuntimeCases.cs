@@ -17,7 +17,7 @@ internal static partial class ClassConstrainedIsInstCases
 {
     private static void EmitAndRun()
     {
-        foreach (var variant in new[] { (Repeated: false, Unused: false), (true, false), (false, true) })
+        foreach (var variant in new (bool Repeated, bool Unused)[] { (false, false), (true, false), (false, true) })
         {
             var f = new Fixture();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
