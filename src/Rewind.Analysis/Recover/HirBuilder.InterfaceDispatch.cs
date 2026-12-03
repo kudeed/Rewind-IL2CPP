@@ -183,8 +183,8 @@ public sealed partial class HirBuilder
             {
                 HAssign[] writes = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
                     .Where(a => a.Target is HLocal target && ReferenceEquals(target.Variable, variable)).ToArray();
-                if (writes.Length != 1 || writes[0].Target.Type == null ||
-                    !SameDispatchType(writes[0].Target.Type, variable.Type)) return null;
+                if (writes.Length != 1 || writes[0].Target.Type is not { } targetType ||
+                    !SameDispatchType(targetType, variable.Type)) return null;
                 HAssign write = writes[0];
                 bool escaped = false;
                 foreach (HStmt statement in _hblock.Values.SelectMany(b => b.Statements))
@@ -274,6 +274,24 @@ public sealed partial class HirBuilder
         if (abi.Return != ReturnKind.Void &&
             (abi.ReturnType is ByRefSig or PointerSig || IsStructType(abi.ReturnType))) return false;
         return !_uses.TryGetValue(call, out List<Node>? users) || users.All(n => n.Dead);
+    }
+
+    private bool DispatchReturnLanes(Node call, ReturnKind kind)
+    {
+        // Narrow caller-specific helper contracts only prove void or one integer
+        // return lane. Floating-point and aggregate callers must supply their full
+        // MethodAbi to the overload below, which validates their physical layout.
+        if (kind is not (ReturnKind.Void or ReturnKind.Integer)) return false;
+        Node[] used = _uses.TryGetValue(call, out List<Node>? users)
+            ? users.Where(n => n.Op == Op.Proj && IsUsed(n)).Distinct().ToArray() : [];
+        if (used.Select(n => n.Imm).Distinct().Count() != used.Length) return false;
+        Dictionary<int, Node> captured = Projections(call);
+        foreach (Node projection in used)
+            if (kind == ReturnKind.Void || projection.Imm != CallResult.IntReturn ||
+                projection.Type != VT.I64 ||
+                !captured.TryGetValue((int)projection.Imm, out Node? bound) ||
+                !ReferenceEquals(bound, projection)) return false;
+        return true;
     }
 
     private bool DispatchReturnLanes(Node call, MethodAbi abi)

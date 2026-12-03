@@ -33,7 +33,7 @@ internal static class AggregateTailWordProof
         }
         if (!members.Contains(word) || !members.Contains(mask) || !members.Contains(low) ||
             !ReferenceEquals(word.Block, mask.Block) || word.Block is not { } owner ||
-            owner.Nodes.IndexOf(mask) is not int at || at < 0 || owner.Nodes.IndexOf(word) <= at ||
+            owner.Nodes.IndexOf(mask) < 0 || owner.Nodes.IndexOf(word) <= owner.Nodes.IndexOf(mask) ||
             !uses.TryGetValue(mask, out var maskUses) || maskUses.Count != 1 ||
             !ReferenceEquals(maskUses[0].User, word)) return null;
 

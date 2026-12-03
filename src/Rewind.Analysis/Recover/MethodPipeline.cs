@@ -6,6 +6,7 @@ using Rewind.Analysis.Passes;
 using Rewind.Analysis.Runtime;
 using Rewind.Analysis.X64;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 

@@ -105,7 +105,7 @@ internal static class NullableFlagMask
     private static bool Payload(TypeSig type)
     {
         if (type is PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.R4 }) return true;
-        return type is TypeDefSig { Definition.IsEnum: true } &&
-            type.Definition.EnumUnderlyingType is PrimitiveSig { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 };
+        return type is TypeDefSig { Definition: { IsEnum: true, EnumUnderlyingType: PrimitiveSig
+            { Element: Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 } } };
     }
 }

@@ -46,7 +46,10 @@ public sealed partial class Normalizer
     {
         if(Environment.GetEnvironmentVariable("REWIND_NO_PROVEN_LATE_METADATA_FLAGS")!=null||
            program.Model.Image.Arch!=CpuArch.Arm64||
-           program.Model.Image.Format!=ImageFormat.Elf||_fn.TryRegions.Count!=0)return;
+           program.Model.Image.Format!=ImageFormat.Elf)return;
+        // EH elsewhere in the method does not invalidate a guard outside every
+        // protected/handler scope. The guard, cold arm and warm continuation are
+        // each required below to have Scope == -1 and exact single-entry/exit CFG.
         var image=program.Model.Image;
         int sites=0;
         foreach(var guard in _fn.Blocks.ToArray())
