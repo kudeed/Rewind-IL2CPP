@@ -1,8 +1,22 @@
 # Branch integration status
 
-Status: partial integration. The latest verified code baseline is `2ccbf0c`; remaining branch content is still outstanding. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
+Status: bulk content reconciliation is under validation. The last verified code baseline is `c7b761d`; the current bulk integration has not passed CI yet. All 58 non-main origin branch heads are included in the refreshed [source inventory](source-inventory.md).
 
 This is a content port onto main, not a merge of the experimental histories. Source-only claims in branch notes are not validation results.
+
+Current user-directed workflow: integrate all remaining branch content first, using static
+checks during integration. Commit/push and run the full CI validation only after the
+complete content integration is ready. Do not resume per-component CI batches.
+The user set a one-hour deadline at 2026-12-02 23:41:38 UTC (deadline:
+2026-12-03 00:41:38 UTC). Report remaining work and validation honestly at the deadline.
+
+## Bulk reconciliation
+
+The remaining PAP and Cars source families and their test fixtures are now present in main's working content. Content conflicts were reconciled without merging branch history. Main retains its registered metadata identities, exception input snapshots, call captures and source AST transforms. Full-sharing arguments, native outlined calls, frame/copy recovery, receiver companions, request/environment/manager domains and source diagnostics are integrated together.
+
+All 58 origin heads were compared by source path. The only intentionally absent historical source filenames are `SourceCleanup.cs` and `SanitizeIdentifiers.cs`: diagnostic-only analysis is implemented as `SourceReviewDiagnostics.cs`, while main's existing AST passes own identifier/source transformations. Filename coverage is not semantic validation. Historical notes and external-game tests are evidence, not claims of successful recovery.
+
+New branch tests target .NET 10. The complete existing CI suite remains enabled with warnings treated as errors. Integration is not complete until compile and behavioral regressions are resolved; new standalone/external-image fixtures require their stated inputs.
 
 ## Latest verified code and remaining scope
 
@@ -28,6 +42,46 @@ The largest outstanding source families remain PAP's generic/runtime and native
 exception recovery, Cars' receiver/frame/copy recovery, and their conflicting common
 pipeline changes. Existing main fixes and validated cross-file adaptations must be
 preserved when reconciling them. No branch has been directly merged.
+
+## JobTemp allocator operations and warning-domain closure
+
+Ported PAP's JobTemp constructor, allocation/resize/free/ownership/size methods,
+arena selection/growth/release, backend wrappers, warning formatter and atomic
+helpers in `4b9376a`. The shared base constructor remains in `UnityAllocatorBase`;
+`UnityStringGrow` is carried with the JobTemp patterns until request formatting is
+integrated, and must not be duplicated there. Thirty independent fixed templates,
+67 bound graph edges, 12 caller-domain edges and 1,361 assertions verify the
+adaptation. Recovery [46994091375](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46994091375)
+and Release [46994091369](https://github.com/kudeed/Rewind-IL2CPP/actions/runs/46994091369)
+passed for that commit. These are operation contracts, not a completed manager
+construction or arbitrary-object provenance proof.
+
+Main checks each atomic feature byte as mapped writable non-executable data. The
+warning format must be the exact immutable string including its terminator in one
+non-executable section. The literal helper reuses main's complete string-range
+checks. All original warning flags, logging, exception behavior and native calls
+remain present.
+
+The upstream warning formatter checked its body and libc calls but left its actual
+allocator, reallocator, destruction and logger identities unbound. Main requires
+an explicit warning-domain callback for those four targets, with a separate
+10,240-byte/alignment-16 bound derived from the native formatting scratch. This is
+independent of the outer request and the existing label-8, 24-byte/alignment-16
+bookkeeping callback. Both domain checks must succeed, and unexpected callback
+exceptions propagate. When porting `UnityManagerSource`/`UnityManagerDomain`, bind
+these actual warning targets and include their larger allocation bound; do not
+supply an unconditional callback or equate a shape match with domain closure.
+
+The native CPU fixture executes the real JobTemp constructor, allocate/resize/free,
+contains/size, arena selection/growth/discard, atomic helpers and scoped mutexes.
+Only the separately checked base constructor and backend reservation/commit/
+discard/owner-query boundaries are modeled. It retains both atomic feature paths,
+multiple simultaneously live regions and 160 seeded operations. The native
+constructor reads a real modeled thread stack guard. Bounded individual requests
+can still return null when fixed arenas are occupied; the oracle explicitly checks
+all live bytes and the old resize header on these failures, without retrying or
+substituting another allocator. The warning/logging execution path, concurrent
+interleavings and complete manager object-domain construction remain separate.
 
 ## Allocator base construction and manager identities
 

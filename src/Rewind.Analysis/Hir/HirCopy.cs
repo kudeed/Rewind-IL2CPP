@@ -33,17 +33,17 @@ internal static class HirCopy
             HCall call => new HCall
             {
                 Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments,
-                This = call.This == null ? null : Sub(call.This), Arguments = All(call.Arguments), Virtual = call.Virtual,
-                Constrained = call.Constrained, Alternatives = [.. call.Alternatives],
-                ReceiverIndependentTarget = call.ReceiverIndependentTarget,
+                This = call.This == null ? null : Sub(call.This), Arguments = All(call.Arguments), Virtual = call.Virtual, NativeArgumentMap = call.NativeArgumentMap?.ToArray(), ReceiverIndependent = call.ReceiverIndependent, ElidedNativeReceiver = call.ElidedNativeReceiver, NativeIndirectCdecl = call.NativeIndirectCdecl,
+                ReceiverIndependentTarget = call.ReceiverIndependentTarget, NativeCopyTarget = call.NativeCopyTarget, Constrained = call.Constrained, Alternatives = [.. call.Alternatives],
             },
-            HNewObject n => new HNewObject { Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = All(n.Arguments) },
+            HIndirectCall call => new HIndirectCall { ParameterTypes = call.ParameterTypes, Operands = All(call.Operands) },
+            HNewObject n => new HNewObject { NativeArgumentMap = n.NativeArgumentMap?.ToArray(), Constructor = n.Constructor, DeclaringType = n.DeclaringType, Arguments = All(n.Arguments) },
             HNewArray na => new HNewArray(na.ElementType, Sub(na.Length)),
             HTypeExpr t => new HTypeExpr(t.Op, t.Target, t.Operand == null ? null : Sub(t.Operand)),
             HMethodPointer p => new HMethodPointer
             {
                 Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments,
-                VirtualOn = p.VirtualOn == null ? null : new HArg(p.VirtualOn.Index) { Type = p.VirtualOn.Type },
+                VirtualOn = p.VirtualOn == null ? null : Sub(p.VirtualOn),
             },
             HMemberToken m => new HMemberToken { Method = m.Method, Field = m.Field, DeclaringType = m.DeclaringType, MethodArguments = m.MethodArguments },
             HCachedDelegate d => new HCachedDelegate((HField)Of(d.Cache), (HNewObject)Of(d.Creation)),

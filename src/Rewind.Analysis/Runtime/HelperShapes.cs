@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Runtime;
 /// Finds runtime support functions whose own few instructions say what they are, where no signature library
 /// recognized them.
 /// </summary>
-public static class HelperShapes
+public static partial class HelperShapes
 {
     private static readonly bool NoWidened = Environment.GetEnvironmentVariable("REWIND_NO_WIDENED_HELPERS") != null;
 
@@ -22,6 +22,8 @@ public static class HelperShapes
         var found = new List<string>();
         if (model.Image.Arch == CpuArch.Arm64)
         {
+            if (Arm64RuntimeFields.Identify(model, context, helpers) is > 0 and var fields)
+                found.Add($"{fields} static field address accessors");
             if (!NoArm64Thunks && AddArm64Thunks(model, context, helpers) is > 0 and var thunks)
                 found.Add($"{thunks} thunks of support functions");
             if (Arm64ExportHelperShapes.Add(model.Image, context.IsManaged, helpers) is > 0 and var exported)
@@ -83,6 +85,7 @@ public static class HelperShapes
     private static int AddArm64Thunks(Il2CppModel model, ModelCodeContext context, RuntimeHelpers helpers)
     {
         int added = 0;
+        KlassLayout klass = KlassLayout.For(model.Version, 8, model.UnityVersion);
         for (int pass = 0; pass < 4; pass++)
         {
             int before = added;
@@ -119,11 +122,20 @@ public static class HelperShapes
     private static readonly bool NoArm64Exceptions = Environment.GetEnvironmentVariable("REWIND_NO_ARM64_EXCEPTIONS") != null;
 
     /// <summary>
-    /// An out-of-line throw: the runtime keeps a function per exception and message ("Arithmetic operation
-    /// resulted in an overflow."), which builds the exception and jumps to the raiser. The message says which.
+    /// A no-return wrapper may have only an LR/frame save before handing control to a known thrower.
+    /// Its callee proves the exception kind. A nearby message is not proof: it can belong to the next
+    /// function, or follow a call that never returns.
     /// </summary>
     private static int AddArm64ExceptionStubs(Il2CppModel model, ModelCodeContext context, RuntimeHelpers helpers)
     {
+        // Unwind extents can end before the next known entry. Build this once, not by scanning the full
+        // unwind table for every support function in a large image.
+        var ends = new Dictionary<ulong, ulong>();
+        foreach (FunctionRange range in model.Image.FunctionTable)
+            if (!range.Chained && range.End > range.Start)
+                ends[range.Start] = ends.TryGetValue(range.Start, out ulong previous)
+                    ? Math.Min(previous, range.End) : range.End;
+
         int added = 0;
         foreach (ulong start in context.FunctionStarts)
         {
@@ -143,22 +155,19 @@ public static class HelperShapes
         bool call = false, tail = false;
         for (int i = 0; i < 8 && (i + 1) * 4 <= bytes.Length; i++)
         {
-            A64Instruction ins = A64Decoder.Decode(BitConverter.ToUInt32(bytes[(i * 4)..]), start + (ulong)(i * 4));
-            if (ins.Op == A64Op.Adrp) page = ins.Target;
-            else if (ins.Op == A64Op.AddImm && ins.Rn == ins.Rd && page != 0) text = page + (ulong)ins.Imm;
-            else if (ins.Op == A64Op.Bl) call = true;
-            else if (ins.Op == A64Op.B && i != 0) { tail = true; break; }
+            offset = 4;
+            if (bytes.Length >= 8 && BitConverter.ToUInt32(bytes[4..]) == 0x910003FD) offset = 8; // mov x29, sp
         }
-        if (!call || !tail || text == 0 || model.Image.TryCString(text, 200) is not { Length: > 10 } message) return null;
-        HelperKind kind;
-        if (message.Contains("overflow", StringComparison.OrdinalIgnoreCase)) kind = HelperKind.GetOverflowException;
-        else if (message.Contains("Object reference not set", StringComparison.Ordinal)) kind = HelperKind.ThrowNullReference;
-        else if (message.Contains("outside the bounds", StringComparison.Ordinal)) kind = HelperKind.ThrowIndexOutOfRange;
-        else if (message.Contains("divide by zero", StringComparison.OrdinalIgnoreCase)) kind = HelperKind.ThrowDivideByZero;
-        else if (message.Contains("cast is not valid", StringComparison.OrdinalIgnoreCase)) kind = HelperKind.ThrowInvalidCast;
-        else return null;
-        // (The overflow helper is otherwise the one that makes the exception; this one raises it.)
-        return new HelperInfo(kind, 0, true, false, "exception thrower (by its code)");
+        if (bytes.Length < offset + 4) return null;
+        A64Instruction transfer = A64Decoder.Decode(BitConverter.ToUInt32(bytes[offset..]), start + (ulong)offset);
+        if (transfer.Op is not (A64Op.B or A64Op.Bl) || transfer.Target >= start && transfer.Target < limit ||
+            helpers.At(transfer.Target) is not { NoReturn: true, ReturnsValue: false, IntArgs: 0, FloatArgs: 0 } info ||
+            info.Kind is not (HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange or
+                HelperKind.ThrowDivideByZero or HelperKind.ThrowInvalidCast or HelperKind.GetOverflowException))
+            return null;
+        // Nothing after this transfer is reachable. In particular, do not inspect a following literal,
+        // call, return or neighboring function to guess what exception the callee throws.
+        return info with { Name = info.Name + " (no-return wrapper)" };
     }
 
     // A function's neighbour must never supply its message, call or return instruction.
@@ -417,4 +426,8 @@ public static class HelperShapes
         }
         return null;
     }
+
+
+
+
 }

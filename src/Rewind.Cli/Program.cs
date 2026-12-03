@@ -41,6 +41,12 @@ internal static class Program
                                  names, names a renaming tool left) as legal ones, the same one for the same name
                                  everywhere, and list them in name-map.tsv; the assemblies keep the original names
           --signatures <path>    decompile: signature file or folder for recognizing runtime functions
+          --burst-image <file>   decompile: original ARM64 ELF Burst AOT dependency (requires --burst-sha256)
+          --burst-sha256 <hash>  decompile: complete SHA-256 of that exact dependency
+          --unity-image <file>   decompile: original ARM64 ELF Unity runtime for native request binding
+          --unity-sha256 <hash>  decompile: complete SHA-256 of that exact runtime
+          --burst-package <APK>  decompile: complete original ARM64 native package (requires both images)
+          --burst-package-sha256 <hash>  complete SHA-256 of that exact package
           --threads <n>          decompile: recover method bodies on this many threads (default: one per processor,
                                  or REWIND_THREADS). The output is the same for any number; 1 keeps the debugging
                                  traces of one method together
@@ -50,13 +56,17 @@ internal static class Program
     private sealed class Options
     {
         public string Command = "";
-        public string? Input, OutDir, Metadata, Binary, Abi, Unity, Signatures, CSharp;
+        public string? Input, OutDir, Metadata, Binary, Abi, Unity, Signatures, CSharp, BurstImage, BurstSha256, UnityImage, UnitySha256, BurstPackage, BurstPackageSha256;
         public bool StateMachines, SanitizeNames, RawClosures, NoSourceFp32;
         public List<string> SourceTypes = [];
         public int Threads;
         public List<string> Assemblies = [];
         public bool Verbose, NoSource;
-    }
+
+
+
+
+}
 
     private static int Main(string[] args)
     {
@@ -142,6 +152,23 @@ internal static class Program
                 case "--abi": o.Abi = Next(); break;
                 case "--unity": o.Unity = Next(); break;
                 case "--signatures": o.Signatures = Next(); break;
+                case "--burst-image" or "--burst-sha256" or "--unity-image" or "--unity-sha256" or "--burst-package" or "--burst-package-sha256":
+                    string? value = Next();
+                    if (string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal) ||
+                        (a switch { "--burst-image" => o.BurstImage != null, "--burst-sha256" => o.BurstSha256 != null,
+                            "--unity-image" => o.UnityImage != null, "--unity-sha256" => o.UnitySha256 != null,
+                            "--burst-package" => o.BurstPackage != null, _ => o.BurstPackageSha256 != null }))
+                    {
+                        Console.Error.WriteLine($"error: {a} requires one value and may be specified only once");
+                        return null;
+                    }
+                    if (a == "--burst-image") o.BurstImage = value;
+                    else if (a == "--burst-sha256") o.BurstSha256 = value;
+                    else if (a == "--unity-image") o.UnityImage = value;
+                    else if (a == "--unity-sha256") o.UnitySha256 = value;
+                    else if (a == "--burst-package") o.BurstPackage = value;
+                    else o.BurstPackageSha256 = value;
+                    break;
                 case "--csharp": o.CSharp = Next(); break;
                 case "--state-machines": o.StateMachines = true; break;
                 case "--sanitize-names": o.SanitizeNames = true; break;
@@ -183,6 +210,21 @@ internal static class Program
         if (o.Input == null)
         {
             Console.Error.WriteLine("error: no input given");
+            return null;
+        }
+        if ((o.BurstImage == null) != (o.BurstSha256 == null) ||
+            (o.UnityImage == null) != (o.UnitySha256 == null) ||
+            (o.BurstPackage == null) != (o.BurstPackageSha256 == null) ||
+            o.BurstPackage != null && (o.BurstImage == null || o.UnityImage == null) ||
+            (o.BurstImage != null || o.UnityImage != null || o.BurstPackage != null) && o.Command != "decompile")
+        {
+            Console.Error.WriteLine("error: pair each native input with its SHA-256 for decompile; the package also requires both native images");
+            return null;
+        }
+        if (new[] { o.BurstSha256, o.UnitySha256, o.BurstPackageSha256 }.Any(hash =>
+                hash != null && (hash.Length != 64 || !hash.All(char.IsAsciiHexDigit))))
+        {
+            Console.Error.WriteLine("error: native dependency hashes require complete SHA-256 values");
             return null;
         }
         return o;
@@ -233,6 +275,8 @@ internal static class Program
     {
         var (_, image, model) = Load(o);
         string outDir = Path.GetFullPath(o.OutDir ?? "rewind-out");
+        if ((o.BurstImage != null || o.UnityImage != null || o.BurstPackage != null) && image is not ElfImage { Arch: CpuArch.Arm64, PointerSize: 8 })
+            throw new NotSupportedException("Native auxiliary inputs require an ARM64 ELF program.");
 
         Rewind.Analysis.ProgramAnalysis? program = null;
         // x64 code is read as Windows code (its calling convention, its exception tables): x64 code built for
@@ -253,6 +297,21 @@ internal static class Program
             else if (!found.ExactVersion)
                 Console.WriteLine("note:     no signature library for exactly this Unity version; the closest one was used.");
             program = new Rewind.Analysis.ProgramAnalysis(model, found.Helpers, found.Context);
+            if (o.BurstImage != null)
+            {
+                var identity = program.BindBurstImage(o.BurstImage, o.BurstSha256!);
+                Console.WriteLine($"burst:    {identity.Path}, {identity.Bytes} bytes, SHA-256 {identity.Sha256}");
+            }
+            if (o.UnityImage != null)
+            {
+                var identity = program.BindUnityImage(o.UnityImage, o.UnitySha256!);
+                Console.WriteLine($"runtime:  {identity.Path}, {identity.Bytes} bytes, SHA-256 {identity.Sha256}");
+            }
+            if (o.BurstPackage != null)
+            {
+                var identity = program.BindBurstPackage(o.BurstPackage, o.BurstPackageSha256!);
+                Console.WriteLine($"package:  {identity.Path}, {identity.Bytes} bytes, SHA-256 {identity.Sha256}");
+            }
         }
         else
         {

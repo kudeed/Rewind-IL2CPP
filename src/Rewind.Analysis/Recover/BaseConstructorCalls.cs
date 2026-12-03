@@ -238,7 +238,11 @@ internal static class BaseConstructorCalls
         MethodPipeline pipeline, ProgramAnalysis program)
     {
         TypeDef owner = method.Method.DeclaringType;
-        bool plain = body.All(s => s is HAssign { Target: HField { Object: HArg { Index: < 0 } }, Value: var v } && HirBuilder.IsPure(v));
+        // A constructor whose only call is an independently proved empty base constructor still
+        // consists of plain stores. That no-op must not prevent matching derived field initializers
+        // scheduled between its base-field stores; every non-empty call retains the contiguous rule.
+        bool plain = body.All(s => s is HAssign { Target: HField { Object: HArg { Index: < 0 } }, Value: var v } && HirBuilder.IsPure(v) ||
+            IsEmptyConstructorCall(s, candidate, pipeline, program, 0));
         for (int start = 0; start < entry.Count; start++)
         {
             Bindings b = new();
@@ -361,7 +365,7 @@ internal static class BaseConstructorCalls
             case HAddressOf ad:
                 return y is HAddressOf ad2 && Same(ad.Target, ad2.Target, b);
             case HDeref d0:
-                return y is HDeref d1 && Same(d0.Pointer, d1.Pointer, b);
+                return y is HDeref d1 && d0.Unaligned == d1.Unaligned && Same(d0.Pointer, d1.Pointer, b);
             case HUnary u:
                 return y is HUnary u2 && u.Op == u2.Op && Same(u.Operand, u2.Operand, b);
             case HBinary bi:
@@ -374,7 +378,7 @@ internal static class BaseConstructorCalls
                 return y is HSelect s2 && Same(s.Condition, s2.Condition, b) && Same(s.WhenTrue, s2.WhenTrue, b) && Same(s.WhenFalse, s2.WhenFalse, b);
             case HCall call:
                 return y is HCall call2 && ReferenceEquals(call.Method, call2.Method) && SameType(call.DeclaringType, call2.DeclaringType) &&
-                       Same(call.This, call2.This, b) && All(call.Arguments, call2.Arguments, b);
+                       NativeArgumentMapping.Same(call, call2) && Same(call.This, call2.This, b) && All(call.Arguments, call2.Arguments, b);
             case HNewObject n:
                 return y is HNewObject n2 && ReferenceEquals(n.Constructor, n2.Constructor) && SameType(n.DeclaringType, n2.DeclaringType) && All(n.Arguments, n2.Arguments, b);
             case HNewArray na:

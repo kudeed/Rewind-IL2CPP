@@ -61,6 +61,8 @@ public sealed class DecompileResult
     /// <summary>Methods of generic types and generic methods: with a body their reference-type instantiations share, and how many of those were recovered completely.</summary>
     public int GenericShared, GenericClean, GenericWithGaps;
     public int Types, TypesWithErrors;
+    /// <summary>Advisory source diagnostics, separate from native recovery and ILSpy rejection counts.</summary>
+    public int SourceTypesWithDiagnostics, SourceDiagnostics;
     public Dictionary<string, int> EmitFailures = [];
     public List<string> AssembliesWritten = [];
     /// <summary>All assembly emission warnings, in emission order; never truncated.</summary>
@@ -231,10 +233,11 @@ public static class Decompiler
                 sanitizer.WriteMap(map);
                 options.Log($"names:    {sanitizer.Written} names that are no C# identifiers written as legal ones in the source; the list is {map}");
             }
-            options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected ({sw.ElapsedMilliseconds} ms)");
+            options.Log($"C# source: {result.Types} types written to {sourceDirectory}, {result.TypesWithErrors} with parts the C# decompiler rejected, {result.SourceTypesWithDiagnostics} with retained source diagnostics ({sw.ElapsedMilliseconds} ms)");
         }
         return result;
     }
+
 
     /// <summary>
     /// The compiled body that a generic definition's instantiations share, as an instantiation over the
@@ -400,7 +403,8 @@ public static class Decompiler
             throw new InvalidDataException("one or more requested top-level source types were not found");
         Directory.CreateDirectory(targetDirectory);
         int errors = 0, iteratorsKept = 0, iteratorMethodsKept = 0, lambdaIteratorsKept = 0, closuresKept = 0, storageNamed = 0, hiddenDeclared = 0, hiddenNamed = 0,
-            refLocalsGiven = 0, initializersMoved = 0, precisionUsed = 0;
+            refLocalsGiven = 0, initializersMoved = 0, precisionUsed = 0, sourceTypes = 0;
+        var sourceDiagnostics = new ConcurrentBag<(string File, SourceDiagnostic Diagnostic)>();
         var work = new ConcurrentQueue<(string File, FullTypeName Name)>(types);
         int workers = Math.Max(1, Math.Min(Environment.ProcessorCount, 1 + types.Count / 64));
         var threads = new List<Thread>();
@@ -496,7 +500,16 @@ public static class Decompiler
                         failed = true;
                         text = DecompileMemberwise(decompiler, item.Name, e, sanitizer, format);
                     }
-                    if (MarkFailedMembers(ref text)) failed = true;
+                    if (MarkFailedMembers(ref text))
+                    {
+                        failed = true;
+                        foreach (string evidence in RejectedMethodEvidence.Write(assemblyPath, targetDirectory, text))
+                            log($"note: C# source rejected a member; original IL evidence: {evidence}");
+                    }
+                    IReadOnlyList<SourceDiagnostic> diagnostics = ReviewSource(text);
+                    if (diagnostics.Count != 0) Interlocked.Increment(ref sourceTypes);
+                    foreach (SourceDiagnostic diagnostic in diagnostics)
+                        sourceDiagnostics.Add((item.File, diagnostic));
                     if (sourceImage.Calls != 0 && text.Contains(SourceFloatBoundaries.HelperName, StringComparison.Ordinal))
                         Interlocked.Exchange(ref precisionUsed, 1);
                     if (failed) Interlocked.Increment(ref errors);
@@ -528,10 +541,13 @@ public static class Decompiler
             log($"note:     {refLocalsGiven} \"ref\" variables that are set on more than one way declared as referring to __Rewind.Unset<T>.Value first: C# has no declaration of one without a place");
         if (storageNamed != 0)
             log($"note:     {storageNamed} uses of an automatic property's storage written as the property (found by its accessor's code: its name does not say which property it belongs to)");
+        File.WriteAllText(Path.Combine(targetDirectory, "source-diagnostics.tsv"), SourceDiagnosticReport(sourceDiagnostics));
         lock (result)
         {
             result.Types += types.Count;
             result.TypesWithErrors += errors;
+            result.SourceTypesWithDiagnostics += sourceTypes;
+            result.SourceDiagnostics += sourceDiagnostics.Count;
         }
     }
 
@@ -561,7 +577,7 @@ public static class Decompiler
             if (trimmed.StartsWith(FailedMember, StringComparison.Ordinal))
             {
                 sb.Append(line[..(line.Length - trimmed.Length)]);
-                sb.Append("__Rewind.Note(\"the C# decompiler could not write this member: its code is in the rebuilt assembly only\");");
+                sb.Append("__Rewind.Effect(\"the C# decompiler could not write this member: its code is in the rebuilt assembly only\");");
                 sb.Append(line.EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
             }
             sb.Append(line);

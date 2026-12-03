@@ -104,14 +104,17 @@ internal static class ConstantTyping
 
     private sealed class Walker(ProgramAnalysis program)
     {
-        private void Arguments(HExpr[] arguments, MethodDef method, TypeSig? declaring, TypeSig[] methodArguments)
+        private void Arguments(HExpr[] arguments, MethodDef method, TypeSig? declaring, TypeSig[] methodArguments, int[]? nativeMap = null)
         {
+            if (nativeMap != null && !NativeArgumentMapping.OmitsFirst(nativeMap, arguments.Length, method.Parameters.Length))
+                throw new InvalidDataException("Invalid native companion argument map during constant typing");
             TypeSig[] classArguments = declaring is GenericInstSig g ? g.Arguments : [];
             for (int i = 0; i < arguments.Length; i++)
             {
                 Walk(arguments[i]);
-                if (i >= method.Parameters.Length) continue;
-                TypeSig parameter = method.Parameters[i].Type;
+                int formal = nativeMap == null ? i : nativeMap[i];
+                if (formal >= method.Parameters.Length) continue;
+                TypeSig parameter = method.Parameters[formal].Type;
                 if (parameter.ContainsGenericParameter)
                 {
                     if (classArguments.Length == 0 && methodArguments.Length == 0) continue;
@@ -129,7 +132,7 @@ internal static class ConstantTyping
                     return;
                 case HCall c:
                     Walk(c.This);
-                    Arguments(c.Arguments, c.Method, c.DeclaringType, c.MethodArguments);
+                    Arguments(c.Arguments, c.Method, c.DeclaringType, c.MethodArguments, c.NativeArgumentMap);
                     return;
                 case HNewObject n:
                     Arguments(n.Arguments, n.Constructor, n.DeclaringType, []);
@@ -174,7 +177,11 @@ internal static class ConstantTyping
                         t.Operand = new HConst(null, program.Model.Sigs.Primitive(Il2CppTypeEnum.Object));
                     return;
                 case HNewArray na: Walk(na.Length); return;
+                case HMethodPointer p: Walk(p.VirtualOn); return;
                 case HCachedDelegate cached: Walk(cached.Creation); return;
+                case HIndirectCall o:
+                    foreach (HExpr operand in o.Operands) Walk(operand);
+                    return;
                 case HOpaque o:
                     foreach (HExpr operand in o.Operands) Walk(operand);
                     return;

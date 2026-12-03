@@ -443,6 +443,9 @@ public static class LoopValues
                 grew = true;
             }
         }
+        // Demands only grow. A bounded iteration that has not converged is not a proof
+        // that the still-missing upper bits are unobserved elsewhere around the loop.
+        if (grew) return false;
         var observed = new Dictionary<Node, int>();
         foreach (Node phi in candidates)
         {

@@ -11,6 +11,21 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    internal Dictionary<Node, ProvenCallAbi> ProvenIndirectCalls { get; } = [];
+
+    private void KeepIndirectAbi(Node call, Node receiver, MethodDef method)
+    {
+        // ChosenCalls also contains heuristic/shared-body candidates. Only an exact virtual/interface
+        // entry of this very receiver is allowed to inform later native-frame effects.
+        if (!ReferenceEquals(_node, call) || _block == null || !ReferenceEquals(call.Block, _block) ||
+            !_cfg.IsReachable(_block) || !_position.TryGetValue(call, out int at) ||
+            (uint)at >= (uint)_block.Nodes.Count || !ReferenceEquals(_block.Nodes[at], call) ||
+            !ReferenceEquals(IntAt(call, 0), receiver) ||
+            !ChosenCalls.TryGetValue(call, out var chosen) || chosen.Shift != 0 ||
+            !ReferenceEquals(chosen.Method, method)) return;
+        if (ProvenCallAbi.Capture(call, method, chosen.Abi) is { } proof) ProvenIndirectCalls[call] = proof;
+    }
+
     // ---- argument access ---------------------------------------------------------------------------------------
 
     private static Node? Input(Node call, ArgSlotKind kind, int index)
@@ -104,15 +119,9 @@ public sealed partial class HirBuilder
 
     private bool IsFrameAddress(Node n, out int offset)
     {
-        offset = 0;
-        if (!_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0)) return false;
-        if (ReferenceEquals(n, sp0)) return true;
-        if (n.Op == Op.Add && ReferenceEquals(n.In[0], sp0) && n.In[1].IsConst)
-        {
-            offset = (int)IrBuilder.SImm(n.In[1]);
-            return true;
-        }
-        return false;
+        int? found = StackOffsetOf(n, 0);
+        offset = found ?? 0;
+        return found != null;
     }
 
     private static readonly bool NoWiderPointees = Environment.GetEnvironmentVariable("REWIND_NO_WIDER_POINTEES") != null;
@@ -245,6 +254,12 @@ public sealed partial class HirBuilder
                         {
                             if (helper.Kind == HelperKind.Box && position == 1 && IntAt(call, 0) is { } k) type = EvalKlass(k);
                             else if (helper.Kind is HelperKind.UnboxAny or HelperKind.UnboxNullable && position == 2 && IntAt(call, 1) is { } k2) type = EvalKlass(k2);
+                            // modf writes one scalar through its integer-register pointer argument. A stack
+                            // slot previously used for a struct must enter the existing lifetime splitter.
+                            else if (helper.Kind == HelperKind.Modf && position == IntArgPosition(0, 1)) type = helper.IsDouble ? _double : _float;
+                            else if (helper.Kind == HelperKind.SinCos &&
+                                (position == IntArgPosition(0, 1) || position == IntArgPosition(1, 1)))
+                                type = helper.IsDouble ? _double : _float;
                         }
                         else
                         {
@@ -277,6 +292,10 @@ public sealed partial class HirBuilder
                                     if (pointees.Count < wanted && Reachable(inst.Method.DeclaringType.Assembly) && PointeeOf(_p.Abi.For(inst), position) is { } t)
                                         Add(t);
                                 if (pointees.Count != 0 && (pointees.Count <= SharedPointeeLimit || !differ)) type = pointees[0];
+                                // An object-shared instantiation is a native code identity,
+                                // not proof that the actual stack local contains object.
+                                if (type is GenericInstSig && NamesObject(type)) type = null;
+                                if (DescriptorPointee(call, target, position) is { } namedPointee) type = namedPointee;
                                 // Methods of several structs share the code: the one whose struct was put there
                                 // is the one that is called.
                                 if (differ && parked != null && parked.TryGetValue(offset, out TypeSig? held) && held != null &&
@@ -293,14 +312,18 @@ public sealed partial class HirBuilder
                     {
                         // (One call takes a struct there, another a different struct: the memory holds one object,
                         // then another - a Vector3 for one call, a Quaternion for the next. Each its own lifetime.)
-                        _frameTypes.TryAdd(offset, type);
+                        if (!_frameTypes.TryAdd(offset, type) && _frameTypes[offset].Key != type.Key &&
+                            !FrameOwnerContains(_frameTypes[offset], type) &&
+                            !PromoteDeclaredFrameOwner(offset, type)) FrameConflicts.Add(offset);
                     }
                     else
                     {
                         foreach (int at in merged)
                         {
                             // (Known as something else already: the memory is used for two things, one after the other.)
-                            if (!_frameTypes.TryAdd(at, type) && _frameTypes[at].Key != type.Key) FrameConflicts.Add(at);
+                            if (!_frameTypes.TryAdd(at, type) && _frameTypes[at].Key != type.Key &&
+                                !FrameOwnerContains(_frameTypes[at], type) &&
+                                !PromoteDeclaredFrameOwner(at, type)) FrameConflicts.Add(at);
                         }
                         if (mixed) continue;
                         Node phi = call.In[i];
@@ -310,7 +333,25 @@ public sealed partial class HirBuilder
             }
         }
         SpreadFrameTypes();
+        InferMergedMemoryPointees();
         DropCoveredFrameTypes();
+    }
+
+    private TypeSig? DescriptorPointee(Node call, CallTarget target, int position)
+    {
+        if (call.Aux is not CallInfo info) return null;
+        foreach (Node candidate in call.In)
+        {
+            if (candidate.Op != Op.SlotValue || Eval(candidate) is not SMethod { Inst: { } instance } named ||
+                instance.ClassArguments.Any(Open) || instance.MethodArguments.Any(Open) ||
+                !target.Methods.Any(m => ReferenceEquals(m, named.Method)) &&
+                !target.Insts.Any(i => ReferenceEquals(i.Method, named.Method))) continue;
+            MethodAbi exact = _p.Abi.For(named.Method, instance.ClassArguments, instance.MethodArguments);
+            if (!exact.Params.Any(p => p.Role == ParamRole.MethodInfo && ReferenceEquals(IntAt(call, p.Position), candidate))) continue;
+            TypeSig? type = PointeeOf(exact, position);
+            if (type != null && !Open(type) && Nameable(type)) return type;
+        }
+        return null;
     }
 
     private static readonly bool NoMergedAddresses = Environment.GetEnvironmentVariable("REWIND_NO_MERGED_ADDRESSES") != null;
@@ -350,6 +391,106 @@ public sealed partial class HirBuilder
             if (IsFrameAddress(input, out int at) && !offsets.Contains(at))
                 offsets.Add(at);
         return offsets.Count != 0 ? offsets : null;
+    }
+
+    // An address phi need not be handed to a call: generated code also merges
+    // pointers to struct locals before copying their fields, or four scalar
+    // destinations before one shared store. Infer only from exact recorded
+    // frame locations, or from uniform direct floating-point memory accesses.
+    private TypeSig? WholeMergedFrameOwner(Node phi, IReadOnlyList<int> offsets)
+    {
+        var owners = offsets.Where(_frameTypes.ContainsKey).Select(at => _frameTypes[at])
+            .Where(IsStructType).DistinctBy(t => t.Key)
+            .Select(t => (Type: t, Layout: _p.Layouts.SizeOf(t)))
+            .Where(x => x.Layout.Known && x.Layout.Size > 0).OrderByDescending(x => x.Layout.Size).ToArray();
+        if (owners.Length == 0 || owners.Length > 1 && owners[0].Layout.Size == owners[1].Layout.Size) return null;
+        var owner = owners[0].Type;
+        int size = owners[0].Layout.Size;
+        // The merged address must be read as the complete original object.
+        // Unknown calls, escaping pointers, stores, partial coverage and cycles
+        // do not establish a new frame owner.
+        if (size > 65536) return null;
+        var covered = new bool[size];
+        var visited = new HashSet<Node>();
+        bool Observe(Node pointer, long displacement)
+        {
+            if (!visited.Add(pointer) || !_uses.TryGetValue(pointer, out var users) || users.Count == 0) return false;
+            foreach (Node user in users.Where(u => !u.Dead))
+            {
+                if (user.Op == Op.Add && user.In.Length == 2)
+                {
+                    Node other = ReferenceEquals(user.In[0], pointer) ? user.In[1] : user.In[0];
+                    if (!other.IsConst || !Observe(user, checked(displacement + IrBuilder.SImm(other)))) return false;
+                }
+                else if (user.Op == Op.Load && user.In.Length == 1 && ReferenceEquals(user.In[0], pointer))
+                {
+                    int width = user.Type.Bytes();
+                    if (displacement < 0 || width <= 0 || displacement > size - width) return false;
+                    for (int i = 0; i < width; i++) covered[(int)displacement + i] = true;
+                }
+                else return false;
+            }
+            return true;
+        }
+        if (!Observe(phi, 0) || covered.Any(b => !b)) return null;
+        // Check every incoming region before mutating any of them.
+        foreach (int start in offsets)
+            foreach (var (at, type) in _frameTypes.Concat(RefinedFrameTypes))
+            {
+                var layout = _p.Layouts.SizeOf(type);
+                if (!layout.Known || layout.Size <= 0) return null;
+                if (at >= (long)start + size || start >= (long)at + layout.Size) continue;
+                if (at < start || (long)at + layout.Size > (long)start + size ||
+                    !(at == start && type.Key == owner.Key ||
+                      CompatibleCopiedFrameView(owner, at - start, type, layout.Size))) return null;
+            }
+        foreach (int start in offsets.Distinct())
+            PromoteCompatibleFrameOwner(start, size, owner, refine: true);
+        return owner;
+    }
+
+    private void InferMergedMemoryPointees()
+    {
+        foreach (Block block in _fn.Blocks)
+            foreach (Node phi in block.Phis)
+            {
+                if (phi.Dead || phi.Type != VT.I64 || phi.In.Length is < 2 or > 32) continue;
+                var offsets = new List<int>();
+                foreach (Node input in phi.In)
+                    if (IsFrameAddress(input, out int at)) offsets.Add(at); else break;
+                if (offsets.Count != phi.In.Length) continue;
+                if (WholeMergedFrameOwner(phi, offsets) is { } whole)
+                { _addressPhis[phi] = whole; continue; }
+                if (_addressPhis.ContainsKey(phi)) continue;
+                TypeSig? proven = null;
+                bool same = true;
+                foreach (int at in offsets)
+                {
+                    if (FrameObjectAt(at) == null || FramePlace(at, -1) is not PLocation location || Open(location.Type)) { same = false; break; }
+                    if (proven != null && proven.Key != location.Type.Key) { same = false; break; }
+                    proven = location.Type;
+                }
+                if (same && proven != null) { _addressPhis[phi] = proven; continue; }
+                if (!_uses.TryGetValue(phi, out List<Node>? uses) || uses.Count == 0) continue;
+                VT scalar = VT.None;
+                bool uniform = true;
+                foreach (Node use in uses)
+                {
+                    if (use.Op is not (Op.Load or Op.Store) || use.In.Length == 0 || !ReferenceEquals(use.In[0], phi)) { uniform = false; break; }
+                    VT actual = use.Op == Op.Load ? use.Type : use.In[1].Type;
+                    if (actual is not (VT.F32 or VT.F64) || scalar != VT.None && scalar != actual) { uniform = false; break; }
+                    scalar = actual;
+                }
+                if (!uniform || scalar == VT.None) continue;
+                TypeSig wanted = scalar == VT.F32 ? _float : _double;
+                int width = scalar.Bytes();
+                // Reject an address that would reinterpret any known struct or
+                // scalar storage. The normal lifetime splitter retains conflicts.
+                if (offsets.Any(at => FrameObjectAt(at) != null &&
+                    (FramePlace(at, width) is not PLocation location || location.Type.Key != wanted.Key))) continue;
+                foreach (int at in offsets) _frameTypes.TryAdd(at, wanted);
+                _addressPhis[phi] = wanted;
+            }
     }
 
     /// <summary>The type a merged stack address points to, when every object it may be the address of is known as that.</summary>
@@ -452,7 +593,8 @@ public sealed partial class HirBuilder
         int wanted = _p.Layouts.SizeOf(expected).Size;
         HExpr current = location;
         TypeSig type = held;
-        for (int depth = 0; depth < 8 && IsStructType(type) && !Open(type); depth++)
+        for (int depth = 0; depth < 8 && IsStructType(type) && !Open(type) &&
+             (!type.ContainsGenericParameter || RuntimeIndependentStorage(type)); depth++)
         {
             // (In a union, the field of the wanted size is the one meant.)
             FieldSlot? first = _p.Layouts.FieldExactly(type, 0, wanted) is { } exact && exact.Type.Key == expected.Key ? exact : _p.Layouts.FieldAt(type, 0);
@@ -469,6 +611,12 @@ public sealed partial class HirBuilder
     {
         // (What the code cannot name says nothing about its stack.)
         if (!Nameable(expected)) expected = null;
+        if (expected != null && !Open(expected) && IsUnmanagedBlockType(expected) &&
+            FixedStackBufferPointer(Decompose(pointer)) is { } nativeStack)
+        {
+            HExpr typed = new HConv(HConvKind.U, nativeStack) { Type = _m.Sigs.Pointer(expected) };
+            return new HDeref(typed) { Type = expected };
+        }
         Sem s = Eval(pointer);
         switch (s)
         {
@@ -482,6 +630,12 @@ public sealed partial class HirBuilder
             case SFrame f when BufferAddress(f.Offset) is { } buffer:
             {
                 // In a stackalloc'd buffer: what the pointer points at.
+                if (expected != null && _indexedStackBuffers.Any(range => f.Offset >= range.Start && f.Offset < range.Start + range.Size) &&
+                    !IsUnmanagedBlockType(expected))
+                {
+                    Problem("native stack buffer cannot hold a managed or open byref argument");
+                    return null;
+                }
                 TypeSig at = expected != null && !Open(expected) ? expected : _byte;
                 HExpr into = ReferenceEquals(at, _byte) ? buffer : new HConv(HConvKind.U, buffer) { Type = _m.Sigs.Pointer(at) };
                 return new HDeref(into) { Type = at };
@@ -515,7 +669,7 @@ public sealed partial class HirBuilder
                 }
                 // (Nothing says what is there: as wide as the code itself reads or writes it, not a guess.)
                 int width = expected == null && !NoWiderPointees && !_frameTypes.ContainsKey(f.Offset) ? DirectAccessSize(f.Offset) : -1;
-                return FramePlace(f.Offset, width) is PLocation loc ? loc.Location : null;
+                return FramePlace(f.Offset, width) is PLocation loc ? FrameArgumentLocation(loc.Location, loc.Type, expected) : null;
             }
             case SStatics statics:
             {
@@ -530,6 +684,8 @@ public sealed partial class HirBuilder
                 return AtStart(new HDeref(v.Expr) { Type = byRef.ElementType }, byRef.ElementType, expected);
             case SVal { Type: PointerSig pointerType } v:
                 return AtStart(new HDeref(v.Expr) { Type = pointerType.ElementType }, pointerType.ElementType, expected);
+            case SVal v when PointerWrapperValue(v.Expr) is { Type: PointerSig wrapped } address:
+                return AtStart(new HDeref(address) { Type = wrapped.ElementType }, wrapped.ElementType, expected);
             default:
                 return null;
         }
@@ -558,6 +714,35 @@ public sealed partial class HirBuilder
         return Site(new HOpaque("struct_from_value", e) { Type = structType }, problem);
     }
 
+    // A native tail call may return more HFA registers than its caller exposes.
+    // Rebuild exactly the caller's register prefix; evaluate the callee only once.
+    private HExpr? TailFloatAggregatePrefix(HExpr value, TypeSig result, ulong address)
+    {
+        if (_fn.Regs.SharedPositions || value.Type == null) return null;
+        TypeLayout source = _p.Layouts.Of(value.Type), target = _p.Layouts.Of(result);
+        if (!source.Known || !target.Known || target.Fields.Length == 0 ||
+            target.Fields.Length >= source.Fields.Length || source.Fields.Length > 4) return null;
+        var given = source.Fields.OrderBy(f => f.Offset).ToArray();
+        var wanted = target.Fields.OrderBy(f => f.Offset).ToArray();
+        TypeSig scalar = given[0].Type;
+        if (!IsFloat(scalar)) return null;
+        int size = given[0].Size;
+        if (source.Size != given.Length * size || target.Size != wanted.Length * size) return null;
+        for (int i = 0; i < given.Length; i++)
+            if (given[i].Offset != i * size || given[i].Size != size || given[i].Type.Key != scalar.Key) return null;
+        for (int i = 0; i < wanted.Length; i++)
+            if (wanted[i].Offset != i * size || wanted[i].Size != size || wanted[i].Type.Key != scalar.Key) return null;
+        HVar input = _h.NewLocal(value.Type, "t"), output = _h.NewLocal(result, "s");
+        input.AddressTaken = true;
+        output.AddressTaken = true;
+        Emit(new HAssign(new HLocal(input) { Type = value.Type }, value), address);
+        for (int i = 0; i < wanted.Length; i++)
+            Emit(new HAssign(
+                new HField { Object = new HLocal(output) { Type = result }, Field = wanted[i].Field, DeclaringType = result, Type = scalar },
+                new HField { Object = new HLocal(input) { Type = value.Type }, Field = given[i].Field, DeclaringType = value.Type, Type = scalar }), address);
+        return new HLocal(output) { Type = result };
+    }
+
     private void FinishCall(Node call, HExpr expr, ReturnKind kind, TypeSig returnType, bool tail)
     {
         expr.Type ??= returnType;
@@ -574,7 +759,9 @@ public sealed partial class HirBuilder
                 // A struct returned where the call's result is something else (a conversion operator pasted in):
                 // the struct made from it.
                 if (_abi.ReturnType is { } returned && IsStructType(returned) && expr.Type is { } given && given.Key != returned.Key)
-                    expr = StructOfValue(expr, returned, call.Addr);
+                    expr = kind == ReturnKind.FloatAggregate && _abi.Return == ReturnKind.FloatAggregate
+                        ? TailFloatAggregatePrefix(expr, returned, call.Addr) ?? StructOfValue(expr, returned, call.Addr)
+                        : StructOfValue(expr, returned, call.Addr);
                 if (IsReference(_abi.ReturnType) && IsStructType(returnType))
                     expr = TailReferenceReturn(call, expr, kind, returnType) ?? expr;
                 Emit(new HReturn(expr), call.Addr);
@@ -588,10 +775,15 @@ public sealed partial class HirBuilder
             return;
         }
         Dictionary<int, Node> projs = Projections(call);
+        if (kind != ReturnKind.Void)
+            foreach (Node projection in projs.Values) ForgetUnboundCallConsumers(projection);
         switch (kind)
         {
             case ReturnKind.Void:
                 Emit(new HEval(expr), call.Addr);
+                if (expr is HCall && ChosenCalls.TryGetValue(call, out var completed) &&
+                    completed.Abi.Known && completed.Abi.Return == ReturnKind.Void && completed.Abi.ReturnType.IsVoid)
+                    _completedVoidCalls.Add(call);
                 break;
             case ReturnKind.Double:
             {
@@ -616,13 +808,12 @@ public sealed partial class HirBuilder
                     Emit(new HEval(expr), call.Addr);
                     break;
                 }
-                // A subsequently proven unused x0 receiver may remove
-                // the projection's sole value use. Materialize the original
-                // effectful producer at its own instruction before that
-                // can happen; never lose the native call itself.
-                if (_materialize.Contains(result) || expr is HOpaque ||
-                    !IsPure(expr) && DerivedCallResultNeedsStorage(result) ||
-                    (IsReceiverScalar(returnType) || Environment.GetEnvironmentVariable("REWIND_NO_TYPED_UNUSED_RECEIVER") == null && IsTypedStaleReceiver(returnType)) && !IsPure(expr) && HasProvenReceiverOnlyUse(result, returnType))
+                // A single native pointer consumer can become several
+                // managed reads (unboxing a struct's fields, for example).
+                // Snapshot effects at the original call even when native SSA
+                // reports only that one pointer consumer. Managed cleanup can
+                // still inline the snapshot if it truly has just one safe use.
+                if (_materialize.Contains(result) || expr is HOpaque || !IsPure(expr))
                 {
                     HVar t = Temp(returnType, result.Type);
                     var assignment = new HAssign(new HLocal(t) { Type = t.Type }, expr);
@@ -649,17 +840,21 @@ public sealed partial class HirBuilder
     /// </summary>
     private CallTarget? NamedCopy(Node call, ulong address)
     {
-        // Only in the method asked for: a check started from within another's would start others in turn. (In
-        // the reading that a check compares, the function being checked calling itself is the method calling
-        // itself.)
-        bool own = _p.OwnTranslation && _p.Translations == 1;
-        if (!own && !_p.CheckingCopies) return null;
+        // Nested questions are allowed only inside the pipeline's bounded complete-body proof.
+        // A descriptor on a visiting call is not a proof of a recursive alias.
+        bool own = _p.OwnTranslation && _p.Translations == 1 && !_p.CheckingCopies;
+        if (!own && !_p.VerifyingCopyDependencies) return null;
         for (int position = 0; position < _fn.Regs.IntArgs.Length; position++)
         {
             if (IntAt(call, position) is not { } handed || Peek(handed) is not SMethod named) continue;
             MethodAbi abi = named.Inst != null ? _p.Abi.For(named.Inst) : _p.Abi.For(named.Method, [], []);
-            if (abi.Params[^1].Position != position) continue;
-            if (!(_p.AssumedCopy(address, named.Method) || (own && _p.IsCopyOf(address, named.Method, named.Inst)))) continue;
+            if (!abi.Known || abi.UsesFullySharedRuntime ||
+                abi.Params.Where(p => p.Role == ParamRole.MethodInfo).ToArray() is not [var metadata] ||
+                metadata.Position != position ||
+                !CopyInitializersEstablished(call, named.Method, out Node[] boundaries) ||
+                !_p.IsCopyOf(address, named.Method, named.Inst, initializersEstablished: boundaries.Length != 0)) continue;
+            if (named.Inst is { } exact) ProvenInstantiatedCopyCalls[call] = (address, exact);
+            else ProvenCopyCalls[call] = (address, named.Method);
             _h.Notes.Add($"call target 0x{address:X} is handed the descriptor of {named.Method.FullName} and has the same recovered code: a private copy of it");
             var target = new CallTarget();
             if (named.Inst != null) target.Insts.Add(named.Inst);
@@ -684,8 +879,20 @@ public sealed partial class HirBuilder
         return FloatAt(call, position, isDouble);
     }
 
+    /// <summary>The address of a metadata slot a value is: a constant, or a slot read the normalizer folded.</summary>
+    private static bool MetadataSlot(Node n, out ulong address)
+    {
+        address = 0;
+        if (n.IsConst) address = (ulong)n.Imm;
+        else if (n.Op == Op.SlotValue) address = (ulong)n.Imm;
+        else return false;
+        return address != 0;
+    }
+
     private void EmitCall(Node call, bool tail)
     {
+        if (EmitCopyInitializationBoundary(call)) return;
+        if (EmitStructuredCleanup(call, tail)) return;
         var info = (CallInfo)call.Aux!;
         if (info.Intrinsic != null)
         {
@@ -698,6 +905,8 @@ public sealed partial class HirBuilder
             return;
         }
         CallTarget target = _p.Resolve(info.Target);
+        if (!target.IsManaged && target.Helper == null && TryEmitNativeFloatLength(call, info.Target, tail)) return;
+        if (!target.IsManaged && target.Helper == null && TryEmitArm64InterfaceInvoker(call, info.Target, tail)) return;
         if (!target.IsManaged && target.Helper == null && InvokerShape(info.Target) is { } invoker)
         {
             EmitHelperCall(call, invoker, tail);
@@ -709,6 +918,7 @@ public sealed partial class HirBuilder
             return;
         }
         if (!target.IsManaged && target.Helper == null && !NoNamedCopies && NamedCopy(call, info.Target) is { } named) target = named;
+        if (!target.IsManaged && target.Helper == null && !NoNamedCopies && NominalBodyCopy(call, info.Target) is { } recovered) target = recovered;
         if (target.IsManaged)
         {
             EmitManagedCall(call, target, tail);
@@ -722,17 +932,15 @@ public sealed partial class HirBuilder
             EmitHelperCall(call, target.Helper, tail);
             return;
         }
-        // An imported function a P/Invoke declaration wraps (AArch64, linked directly): a call of the declaration,
-        // where it is the only declaration of that function (overloads would have to be told apart).
-        // (Each assembly declares its own copy of Interop's imports: declarations that agree in every type are one.)
-        // (In the declaration's own wrapper it is the declaration itself, as on x64: declarations are written without a
-        // body, extern, whatever their wrapper's code says.)
-        if (!NoPInvokeStubs && _p.PInvokeStubs.TryGetValue(info.Target, out List<MethodDef>? declarations) &&
-            (declarations.Contains(_method) || declarations.All(d => SameSignature(d, declarations[0]))))
+        // A function no table lists that is handed a metadata slot: the runtime's metadata initializer. Its
+        // result is the slot's content (the class, method, field or string), and calling it only makes sure
+        // that content exists. (Unity 6 keeps one such initializer per code shape, so the signature library
+        // cannot list them all.)
+        if (!tail && IntAt(call, 0) is { } slot && MetadataSlot(slot, out ulong slotAddress) && _m.ResolveUsageSlot(slotAddress) is { } usage)
         {
-            MethodDef declaration = declarations.Contains(_method) ? _method
-                : declarations.FirstOrDefault(d => ReferenceEquals(d.DeclaringType.Assembly, _method.DeclaringType.Assembly)) ?? declarations[0];
-            if (TryBuildPInvokeCall(call, declaration, tail)) return;
+            _h.Notes.Add($"call to 0x{info.Target:X} with a metadata slot: treated as the runtime's metadata initializer");
+            if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? held) && IsUsed(held)) _sem[held] = UsageSem(usage);
+            return;
         }
         // A metadata slot address or its loaded content does not establish the callee contract.
         // Only identified helpers above may remove metadata initialization; unknown calls keep their effect.
@@ -768,8 +976,7 @@ public sealed partial class HirBuilder
         if (objectNode != null)
         {
             HExpr receiver = Value(objectNode);
-            TypeSig? receiverType = receiver.Type;
-            if (_castTypes.TryGetValue(objectNode, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+            TypeSig? receiverType = VirtualReceiverType(objectNode, receiver.Type);
             if (receiverType != null) receiverType = Declared(receiverType);
             MethodDef? method = FindVirtual(receiverType, invoker.Slot);
             if (method == null) why = $"virtual slot {invoker.Slot} not found on {receiverType?.DisplayName ?? "unknown type"}";
@@ -949,6 +1156,9 @@ public sealed partial class HirBuilder
         if (from == null) return true;
         if (ReferenceEquals(from, to)) return true;
         if (to is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.Object }) return IsReference(from);
+        // ArraySig has no TypeDef of its own, but every managed array inherits the actual corlib
+        // System.Array contract. Keep its original object when calling those inherited methods.
+        if (from is SzArraySig or ArraySig && ManagedArrayBase() is { } arrayBase) return IsAssignable(arrayBase.Sig, to);
         TypeDef? target = to.Definition;
         if (target == null) return false;
         for (TypeSig? t = from; t?.Definition != null;)
@@ -1089,8 +1299,14 @@ public sealed partial class HirBuilder
 
     private int ScoreCore(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, MethodInst? inst)
     {
-        MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
-        int score = 0;
+        MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, inst?.BodyInstantiation ?? inst);
+        bool receiverTold = RefineCandidateReceiver(call, method, classArgs, methodArgs, inst, abi, out MethodAbi refined);
+        if (receiverTold) abi = refined;
+        int score = receiverTold ? 8 : 0;
+        // A typed reference getter and its object-returning override can be the same native body.
+        // The proved generic receiver names the precise result; prefer that usable contract.
+        if (receiverTold && method.ReturnType is GenericParamSig &&
+            IsReference(abi.ReturnType) && !ReferenceEquals(abi.ReturnType, _object)) score += 2;
         foreach (AbiParam p in abi.Params)
         {
             if (p.Role == ParamRole.MethodInfo)
@@ -1106,7 +1322,7 @@ public sealed partial class HirBuilder
                 }
                 // A call to a method of an instantiation always hands it that method's descriptor; a call that
                 // hands none (a null written out) is to a method that is no instantiation and shares the code.
-                else if (inst != null && !NoNullDescriptors && mi.IsConstValue(0)) score -= 60;
+                else if (inst != null && !receiverTold && !NoNullDescriptors && mi.IsConstValue(0)) score -= 60;
                 continue;
             }
             if (p.Pass == PassKind.Float || p.Type == null) continue;
@@ -1162,6 +1378,8 @@ public sealed partial class HirBuilder
                 SFrame f when p.Role == ParamRole.This && StoredStruct(f.Offset) is { } held => held,
                 _ => null,
             };
+            if (p.Role == ParamRole.This && actual != null && IsReference(actual))
+                actual = VirtualReceiverType(node, actual, call);
             if (actual == null) continue;
             TypeSig expected = p.Type is ByRefSig byRef ? byRef.ElementType : p.Type;
             if (p.Role == ParamRole.ReturnBuffer) expected = abi.ReturnType;
@@ -1411,7 +1629,8 @@ public sealed partial class HirBuilder
             }
             Problem($"call to code shared only by methods this assembly cannot reach ({best.DeclaringType.Name}.{best.Name})");
         }
-        BuildCall(call, best, bestInst?.ClassArguments ?? [], bestInst?.MethodArguments ?? [], isVirtual: false, tail, ties, skipFirst: false, listed: bestInst != null);
+        BuildCall(call, best, bestInst?.ClassArguments ?? [], bestInst?.MethodArguments ?? [], isVirtual: false, tail, ties, skipFirst: false,
+            listed: bestInst != null, bodyInstantiation: bestInst?.BodyInstantiation ?? bestInst);
     }
 
     private readonly Dictionary<ulong, bool?> _sumFunctions = [];
@@ -1532,7 +1751,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private HelperInfo? InvokerShape(ulong address)
     {
-        if (address == 0 || NoInvokerShapes) return null;
+        if (address == 0 || NoInvokerShapes || _m.Image.Arch != Rewind.Binary.CpuArch.X64) return null;
         if (InvokerShapes.TryGetValue(address, out HelperInfo? known)) return known;
         HelperInfo? found = null;
         X64Cfg cfg = X64Cfg.Build(_p.Context, address);
@@ -1670,9 +1889,10 @@ public sealed partial class HirBuilder
     /// </summary>
     private void BuildCall(Node call, MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, bool isVirtual, bool tail,
         List<MethodDef>? alternatives, bool skipFirst, Node? receiverOverride = null, int shift = 0, bool listed = false, bool bufferFirst = false,
-        IReadOnlyDictionary<int, long>? fixedArguments = null)
+        IReadOnlyDictionary<int, long>? fixedArguments = null, TypeSig? provedReceiverContract = null, MethodInst? bodyInstantiation = null,
+        bool callerMethodInfo = true, HExpr? nativePointer = null)
     {
-        MethodAbi abi = _p.Abi.For(method, classArgs, methodArgs);
+        MethodAbi abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
         bool classTold = false, methodTold = false;
 
         // One compiled body serves every instantiation that differs only in reference types, so the callee's
@@ -1680,14 +1900,15 @@ public sealed partial class HirBuilder
         // method descriptor the shared code is handed, and the type of the receiver.
         foreach (AbiParam p in abi.Params)
         {
-            if (p.Role != ParamRole.MethodInfo || IntAt(call, Shifted(p, shift)) is not { } descriptor) continue;
+            if (!callerMethodInfo || p.Role != ParamRole.MethodInfo ||
+                IntAt(call, Shifted(p, shift)) is not { } descriptor) continue;
             // The hidden method argument is whatever the register held unless the callee is generic: only looked at.
             if (Peek(descriptor) is SMethod { Inst: { } named } sm && ReferenceEquals(sm.Method, method) &&
                 !named.ClassArguments.Any(Open) && !named.MethodArguments.Any(Open))
             {
                 classArgs = named.ClassArguments;
                 methodArgs = named.MethodArguments;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = methodTold = true;
             }
             // A call through a constraint is handed the record of the method as the constrained type has it:
@@ -1696,7 +1917,7 @@ public sealed partial class HirBuilder
                      DeclaringArguments(on, method.DeclaringType) is { } constrained && !constrained.Any(Open))
             {
                 classArgs = constrained;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = true;
             }
         }
@@ -1709,27 +1930,43 @@ public sealed partial class HirBuilder
                 SVal v => v.Type,
                 SRef r => r.Type,
                 SArrayAddress array when DeferredArrayPlace(array, -1) is PLocation element => element.Type,
+                // Frame types may come from a speculative shared instantiation. They cannot
+                // override an explicit descriptor; the established SVal/SRef priority stays intact.
+                SFrame frame when !classTold && FramePlace(frame.Offset, -1) is PLocation location && !NamesObject(location.Type) => location.Type,
                 _ => null,
             };
-            if (receiverNode != null && receiverType != null && DeclaringArguments(receiverType, method.DeclaringType) == null &&
-                _castTypes.TryGetValue(receiverNode, out List<TypeSig>? receiverCasts) && receiverCasts.Count == 1)
-                receiverType = receiverCasts[0];
+            if (receiverNode != null && receiverType != null && IsReference(receiverType))
+                receiverType = VirtualReceiverType(receiverNode, receiverType, call);
             if (DeclaringArguments(receiverType, method.DeclaringType) is { } exact)
             {
                 classArgs = exact;
-                abi = _p.Abi.For(method, classArgs, methodArgs);
+                abi = _p.Abi.ForBody(method, classArgs, methodArgs, bodyInstantiation);
                 classTold = true;
             }
         }
+        if (listed && !classTold && classArgs.Any(NamesObject) &&
+            ClassIndependentCall(call, method, abi, classArgs, methodArgs, shift, isVirtual, bufferFirst))
+            classTold = true;
         // Neither said it: the code is listed under "object" because every instantiation over classes shares
         // it, and which of them is called here is not known. Written as the one over object it would read as
         // code that can be compiled and does something else (a List<Creature> is no List<object>).
         if (listed && !NoUnknownInstantiations && ((!classTold && classArgs.Any(NamesObject)) || (!methodTold && methodArgs.Any(NamesObject))))
             Problem($"which instantiation of {method.DeclaringType.Name}.{method.Name} is called was not recovered (its code is shared by every instantiation over classes)");
+        if (abi.UsesFullySharedRuntime && (classArgs.Any(FullySharedAbi.IsPlaceholder) || methodArgs.Any(FullySharedAbi.IsPlaceholder)))
+            Problem($"which instantiation of {method.DeclaringType.Name}.{method.Name} is called was not recovered (its body is fully shared)");
         ChosenCalls[call] = (method, abi, shift);
+        ChosenCallGenericArguments[call] = (classArgs.ToArray(), methodArgs.ToArray());
 
         HExpr? thisExpr = null;
         MethodDef? receiverIndependentTarget = null;
+        bool receiverUnused = false;
+        bool restoredUnusedReceiver=false;
+        bool elidedNativeReceiver = nativePointer == null && !isVirtual && alternatives is not { Count: > 0 } &&
+            receiverOverride == null && shift == 0 && classArgs.Length == 0 && methodArgs.Length == 0 &&
+            CanUseReceiverCompanion(call, method);
+        bool elidedFirstNativeArgument = nativePointer == null && !isVirtual && alternatives is not { Count: > 0 } &&
+            receiverOverride == null && shift == 0 && classArgs.Length == 0 && methodArgs.Length == 0 && fixedArguments == null &&
+            CanUseArgumentCompanion(call, method);
         var args = new HExpr[method.Parameters.Length];
         MethodDef? stringConstructor = null;
         HExpr? returnLocation = null;
@@ -1751,7 +1988,15 @@ public sealed partial class HirBuilder
                 }
                 case ParamRole.This:
                 {
-                    Node? node = receiverOverride ?? IntAt(call, position);
+                    if (elidedNativeReceiver) break;
+                    if (receiverOverride == null && shift == 0 && !isVirtual && !skipFirst &&
+                        !bufferFirst && fixedArguments == null && (alternatives == null || alternatives.Count == 0) &&
+                        (RecoverUnusedReceiver(call, method, abi, classArgs, methodArgs, out thisExpr, out receiverUnused) ||
+                         RecoverUnusedStructReceiver(call, method, abi, classArgs, methodArgs, out thisExpr)))
+                        break;
+                    Node? node = receiverOverride ??
+                        (shift == 0 && !isVirtual ? CheckedReceiverFor(call, position, p.Type!) : null) ??
+                        IntAt(call, position);
                     if (node == null) { thisExpr = Missing(p.Type!); break; }
                     if (p.Type!.Definition is { IsValueType: true })
                     {
@@ -1931,10 +2176,29 @@ public sealed partial class HirBuilder
                     else
                     {
                         thisExpr = Value(node);
+                        // A merged dispatch arm proves this same receiver against its own virtual slot on
+                        // every incoming edge. The common receiver local can have a wider static type.
+                        if (provedReceiverContract != null && !IsAssignable(thisExpr.Type, provedReceiverContract))
+                            thisExpr = new HTypeExpr(HTypeOp.CastClass, provedReceiverContract, thisExpr) { Type = provedReceiverContract };
+                        // The incoming native x0 may be an already materialized, unrelated
+                        // reference left by an earlier call. It is not a castable managed
+                        // receiver. Substitute this only when the exact same-owner callee
+                        // independently proves that x0 is overwritten on every entry path.
+                        // Keep the materialized value and all its evaluations in the caller.
+                        if (thisExpr is HLocal local &&
+                            (local.Type ?? local.Variable.Type) is TypeDefSig { Definition: { IsValueType: false } } heldReference &&
+                            !IsAssignable(heldReference, p.Type) &&
+                            CanRestoreUnusedReceiver(call, method, classArgs, methodArgs, isVirtual, alternatives, receiverOverride, shift))
+                        {
+                            thisExpr = new HArg(-1) { Type = _method.DeclaringType.Sig };
+                        restoredUnusedReceiver=true;
+                            _h.Notes.Add($"receiver-independent materialized reference at 0x{call.Addr:X} to 0x{method.Address:X}");
+                        }
                         // A struct wrapping the object (see IsReferenceWrapper): the receiver is the object.
                         if (thisExpr.Type is { } held && IsReferenceWrapper(held)) thisExpr = Coerce(thisExpr, p.Type);
-                        if (Eval(node) is SNewObject) { }
-                        else if (CheckedClassHere(node) is { } checkedAs && !IsAssignable(thisExpr.Type, p.Type))
+                        if (Peek(node) is SNewObject) { }
+                        else if ((CheckedReceiverClassHere(node, p.Type) ?? CheckedClassHere(node)) is { } checkedAs &&
+                                 !IsAssignable(thisExpr.Type, p.Type) && IsAssignable(checkedAs, p.Type))
                             thisExpr = new HTypeExpr(HTypeOp.CastClass, checkedAs, thisExpr) { Type = checkedAs };
                         // A successful type-test edge dominates this call. The native
                         // object register keeps its broad static type, but only an
@@ -1949,6 +2213,9 @@ public sealed partial class HirBuilder
                 }
                 case ParamRole.Argument:
                 {
+                    // No expression is evaluated or invented for the omitted formal.
+                    // The staging array is compacted together with an explicit original-index map.
+                    if (elidedFirstNativeArgument && p.ArgumentIndex == 0) break;
                     TypeSig type = p.Type!;
                     HExpr arg;
                     // A value the code called through writes in itself (the same at every call).
@@ -1971,7 +2238,8 @@ public sealed partial class HirBuilder
                         else if (node == null) arg = Missing(type);
                         else if (p.Pass == PassKind.Indirect)
                         {
-                            arg = LocationOf(node, type) ?? Value(node);
+                            arg = LocationOf(node, type) ??
+                                UnusedIndirectValueArgument(call, method, abi, p, node, shift) ?? Value(node);
                         }
                         else if (type is ByRefSig byRef)
                         {
@@ -1993,7 +2261,7 @@ public sealed partial class HirBuilder
                                 arg = new HConst(null, type);
                                 _h.Notes.Add($"unused native argument x{position} at 0x{call.Addr:X} to 0x{method.Address:X}, metadata pointer discarded");
                             }
-                            if (IsReference(type) && CheckedClassHere(node) is { } checkedAs &&
+                            if (IsReference(type) && (CheckedReceiverClassHere(node, type) ?? CheckedClassHere(node)) is { } checkedAs &&
                                 !IsAssignable(arg.Type, type) && IsAssignable(checkedAs, type))
                                 arg = new HTypeExpr(HTypeOp.CastClass, checkedAs, arg) { Type = checkedAs };
                         }
@@ -2102,12 +2370,19 @@ public sealed partial class HirBuilder
             Method = method,
             DeclaringType = declaring,
             MethodArguments = methodArgs,
-            This = thisExpr,
-            ReceiverIndependentTarget = receiverIndependentTarget,
-            Arguments = args,
+            This = nativePointer ?? thisExpr,
+            NativeIndirectCdecl = nativePointer != null,
+            ElidedNativeReceiver = elidedNativeReceiver,
+            NativeArgumentMap = elidedFirstNativeArgument ? Enumerable.Range(1, method.Parameters.Length - 1).ToArray() : null,
+            ReceiverIndependent = restoredUnusedReceiver && !method.IsVirtual,
+            Arguments = elidedFirstNativeArgument ? args.Skip(1).ToArray() : args,
             Virtual = virtualCall,
+            ReceiverIndependentTarget = receiverIndependentTarget ?? (receiverUnused ? method : null),
+            NativeCopyTarget = DirectCopyTarget(call, method, thisExpr, shift, declaring, methodArgs,
+                virtualCall, receiverUnused, receiverOverride != null, skipFirst, alternatives),
             Type = abi.ReturnType,
         };
+        RecordNativeUnreadReceiver(call, expr.ReceiverIndependent || expr.ElidedNativeReceiver);
         if (alternatives != null) expr.Alternatives.AddRange(alternatives);
         if (method.Name == ".ctor" && _method.Name == ".ctor" && thisExpr is HArg { Index: -1 }) _baseConstructorCalled = true;
 
@@ -2115,8 +2390,8 @@ public sealed partial class HirBuilder
         {
             if (returnLocation != null) Emit(new HAssign(returnLocation, expr), call.Addr);
             else Emit(new HEval(expr), call.Addr);
-            // The function also returns the buffer address.
-            if (Projections(call).TryGetValue(CallResult.IntReturn, out Node? address) && returnLocation != null)
+            // A codegen explicit result parameter belongs to a void native function, not a returned pointer.
+            if (!abi.UsesFullySharedReturnBuffer && Projections(call).TryGetValue(CallResult.IntReturn, out Node? address) && returnLocation != null)
                 _sem[address] = new SRef(returnLocation, abi.ReturnType);
             if (tail)
             {
@@ -2170,8 +2445,7 @@ public sealed partial class HirBuilder
                 method = iface.Definition?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == it.Slot);
             else if (s is SVTable { MethodInfo: false } vt)
             {
-                TypeSig? receiverType = Peek(vt.Object) is SVal { Type: { } t } ? t : null;
-                if (_castTypes.TryGetValue(vt.Object, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+                TypeSig? receiverType = VirtualReceiverType(vt.Object, Peek(vt.Object) is SVal { Type: { } t } ? t : null, phi.In[i]);
                 if (receiverType != null) method = FindVirtual(Declared(receiverType), vt.Slot);
             }
             if (method == null || method.IsStatic || method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0) return null;
@@ -2212,8 +2486,7 @@ public sealed partial class HirBuilder
         foreach (Node leaf in leaves)
         {
             if (Peek(leaf) is not SVTable { MethodInfo: false, Interface: null } vt) return null;
-            TypeSig? receiverType = Peek(vt.Object) is SVal { Type: { } t } ? t : null;
-            if (_castTypes.TryGetValue(vt.Object, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+            TypeSig? receiverType = VirtualReceiverType(vt.Object, Peek(vt.Object) is SVal { Type: { } t } ? t : null, leaf);
             MethodDef? method = receiverType != null ? FindVirtual(Declared(receiverType), vt.Slot) : null;
             if (method == null || method.IsStatic || method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0) return null;
             // (One object throughout: the call's receiver is then the object every way read the class of.)
@@ -2225,10 +2498,67 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>
+    /// A used scalar result of different virtual calls can be merged only when the native code pointer,
+    /// receiver and MethodInfo travel together on every edge. Their common receiver local may be object,
+    /// but the selected arm still has exactly the receiver from which that arm read its virtual slot.
+    /// </summary>
+    private bool MergedResultDispatch(Node call, Node phi, MethodDef[] ways, out Node? result, out TypeSig? returnType)
+    {
+        result = null;
+        returnType = null;
+        if (call.Op != Op.Call || call.Dead || call.Block == null || phi.Op != Op.Phi ||
+            !ReferenceEquals(phi.Block, call.Block) || phi.In.Length != ways.Length ||
+            ways.Length < 2 || ways.Length > 16 || call.Block.Preds.Count != ways.Length ||
+            !_cfg.IsReachable(call.Block) || call.Aux is not CallInfo { Indirect: true, Target: 0, Intrinsic: null, NoReturn: false } info ||
+            info.Slots.Count != call.In.Length || info.Slots.Count == 0 || info.Slots[0].Kind != ArgSlotKind.Target ||
+            info.Slots.Distinct().Count() != info.Slots.Count ||
+            info.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
+            !_uses.TryGetValue(phi, out List<Node>? users) || users.Any(u => !ReferenceEquals(u, call)) ||
+            MergedVirtualTargets(phi) is not { } resolved || !resolved.SequenceEqual(ways)) return false;
+
+        // Converting the pointer Phi into a method number is valid only for this proved call.
+        // Nested/unrelated merges, pointers/byrefs, buffers and multi-register results remain native.
+        Node? Way(Node? value, int edge) => value is { Op: Op.Phi } merge &&
+            ReferenceEquals(merge.Block, phi.Block) && merge.In.Length == ways.Length ? merge.In[edge] : value;
+        MethodAbi? first = null;
+        for (int edge = 0; edge < ways.Length; edge++)
+        {
+            MethodDef method = ways[edge];
+            if (method.DeclaringType.IsValueType || method.GenericParameters.Length != 0 ||
+                method.DeclaringType.GenericParameters.Length != 0 ||
+                Peek(phi.In[edge]) is not SVTable { MethodInfo: false } target) return false;
+            MethodAbi abi = _p.Abi.For(method, [], []);
+            if (!abi.Known || abi.Return != ReturnKind.Integer || abi.ReturnCount != 1 ||
+                abi.ReturnSize is < 1 or > 8 || abi.ReturnBuffer != null || abi.This?.Position != 0 ||
+                !ProvenCallAbi.ClosedSignature(abi.ReturnType) ||
+                !(IsReference(abi.ReturnType) || abi.ReturnType is PrimitiveSig) ||
+                abi.Params.Any(p => p.Type != null && !ProvenCallAbi.ClosedSignature(p.Type)) ||
+                !ReferenceEquals(Way(IntAt(call, 0), edge), target.Object)) return false;
+            AbiParam? descriptor = abi.Params.FirstOrDefault(p => p.Role == ParamRole.MethodInfo);
+            Node? hidden = descriptor == null ? null : Way(IntAt(call, descriptor.Position), edge);
+            if (hidden == null || Peek(hidden) is not SVTable { MethodInfo: true } named ||
+                !ReferenceEquals(named.Object, target.Object) || named.Slot != target.Slot ||
+                named.Interface?.Key != target.Interface?.Key) return false;
+            if (first != null && (abi.ReturnType.Key != first.ReturnType.Key || abi.ReturnSize != first.ReturnSize ||
+                abi.Params.Count != first.Params.Count || abi.Params.Zip(first.Params).Any(pair =>
+                    pair.First.Role != pair.Second.Role || pair.First.Pass != pair.Second.Pass ||
+                    pair.First.Position != pair.Second.Position || pair.First.Count != pair.Second.Count ||
+                    pair.First.Size != pair.Second.Size || pair.First.IsDouble != pair.Second.IsDouble ||
+                    pair.First.Role != ParamRole.This && pair.First.Type?.Key != pair.Second.Type?.Key))) return false;
+            first ??= abi;
+        }
+        var used = Projections(call).Where(p => IsUsed(p.Value)).ToArray();
+        if (used.Length != 1 || used[0].Key != CallResult.IntReturn || !used[0].Value.Type.IsInt()) return false;
+        result = used[0].Value;
+        returnType = first!.ReturnType;
+        return true;
+    }
+
+    /// <summary>
     /// The call of a merged code pointer whose ways in each picked a virtual method: a branch (or a switch) on the
     /// number of the method, each arm calling its method with the call's arguments, all meeting again after it.
     /// </summary>
-    private void EmitDispatch(Node call, HVar which, MethodDef[] methods, bool tail)
+    private void EmitDispatch(Node call, HVar which, MethodDef[] methods, bool tail, Node? result = null, TypeSig? returnType = null)
     {
         // The number is read here: the copies into it stay (see SettlePhis).
         _phiRead.Add(call.In[0]);
@@ -2241,14 +2571,34 @@ public sealed partial class HirBuilder
         }
         HBlock[] arms = methods.Select(_ => NewBlock()).ToArray();
         HBlock? join = tail ? null : NewBlock();
+        HVar? merged = result == null ? null : Temp(returnType!, result.Type);
+        bool forceResult = result != null && _materialize.Add(result);
         var chosen = new HLocal(which) { Type = _int };
         if (arms.Length == 2) Emit(new HBranch(new HCompare(HCompareOp.Eq, chosen, new HConst(0, _int)) { Type = _bool }, arms[0], arms[1]), call.Addr);
         else Emit(new HSwitch(chosen, arms[..^1], arms[^1]), call.Addr);
         for (int j = 0; j < arms.Length; j++)
         {
             _cur = arms[j];
-            BuildCall(call, methods[j], [], [], isVirtual: true, tail, null, skipFirst: false);
+            if (result != null) _sem.Remove(result);
+            BuildCall(call, methods[j], [], [], isVirtual: true, tail, null, skipFirst: false,
+                provedReceiverContract: result == null ? null : methods[j].DeclaringType.Sig);
+            if (result != null)
+            {
+                // FinishCall materializes the selected arm before its join assignment. A throwing arm
+                // never writes the result or reaches the join; no call is folded into both consumers.
+                HExpr returned = Value(result);
+                Emit(new HAssign(new HLocal(merged!) { Type = returnType }, returned), call.Addr);
+            }
             if (join != null) Emit(new HJump(join), call.Addr);
+        }
+        if (forceResult) _materialize.Remove(result!);
+        if (result != null)
+        {
+            _sem[result] = new SVal(new HLocal(merged!) { Type = returnType });
+            // This native instruction represents several methods. Do not let the last emitted arm
+            // masquerade as a single chosen callee in subsequent native-frame/effect proofs.
+            ChosenCalls.Remove(call);
+            ProvenIndirectCalls.Remove(call);
         }
         if (join != null) _cur = join;
     }
@@ -2257,9 +2607,12 @@ public sealed partial class HirBuilder
     /// "ldvirtftn": a virtual slot of an object's class read as a value - what a delegate made from a virtual
     /// method ("new Action(this.OnChanged)") is constructed with.
     /// </summary>
-    private HExpr? VirtualPointer(SVTable entry)
+    private HExpr? VirtualPointer(SVTable entry, Node readAt)
     {
-        if (Value(entry.Object) is not HArg receiver) return null;
+        // A method pointer must keep the object already read from the native SSA value. Do not
+        // turn an uncaptured field/getter into a second read when the delegate is constructed.
+        HExpr receiver = Value(entry.Object);
+        if (receiver is not (HArg or HLocal) || receiver.Type == null || !IsReference(receiver.Type)) return null;
         MethodDef? method;
         TypeSig? declaring = null;
         if (entry.Interface is { } iface)
@@ -2269,8 +2622,7 @@ public sealed partial class HirBuilder
         }
         else
         {
-            TypeSig? receiverType = receiver.Type;
-            if (_castTypes.TryGetValue(entry.Object, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+            TypeSig? receiverType = VirtualReceiverType(entry.Object, receiver.Type, readAt);
             method = FindVirtual(receiverType, entry.Slot);
             if (method != null && receiverType is GenericInstSig g && ReferenceEquals(g.Definition, method.DeclaringType)) declaring = g;
             else if (method != null && method.DeclaringType.GenericParameters.Length != 0) return null; // declared in a generic base: not followed
@@ -2283,6 +2635,9 @@ public sealed partial class HirBuilder
     {
         if (!tail && TryEmitRuntimeInvoker(call)) return;
         if (TryEmitRetainedInterfaceDispatch(call, tail)) return;
+        if (EmitUncheckedDelegateView(call, tail)) return;
+        if (EmitBurstDirectCall(call, tail)) return;
+        if (!tail && EmitMethodInfoInvoker(call)) return;
         Node targetNode = call.In[0];
         // The code of one virtual method or another, by the way in, then called: the compiler merged the calls
         // of "if (dying) HandleDie(); else HandleRevive();" into one.
@@ -2290,8 +2645,17 @@ public sealed partial class HirBuilder
         {
             if (_dispatch.TryGetValue(targetNode, out var known))
             {
-                EmitDispatch(call, known.Which, known.Distinct, tail);
-                return;
+                if (!Projections(call).Values.Any(IsUsed))
+                {
+                    EmitDispatch(call, known.Which, known.Distinct, tail);
+                    return;
+                }
+                if (!tail && MergedResultDispatch(call, targetNode, known.Ways, out Node? result, out TypeSig? returnType))
+                {
+                    EmitDispatch(call, known.Which, known.Distinct, tail, result, returnType);
+                    return;
+                }
+                Problem("merged virtual result lost its receiver or ABI proof");
             }
             if (MergedVirtualTargets(targetNode) is { } ways)
             {
@@ -2300,8 +2664,10 @@ public sealed partial class HirBuilder
                     BuildCall(call, ways[0], [], [], isVirtual: true, tail, null, skipFirst: false);
                     return;
                 }
-                // (The calls return nothing that is used: one result made of several calls' is not built yet.)
-                if (!Projections(call).Values.Any(IsUsed))
+                // Used integer/reference results require correlated receiver/MethodInfo edges and a
+                // single compatible ABI. Other result layouts retain the conservative native fallback.
+                if (ways[0].ReturnType.IsVoid || !Projections(call).Values.Any(IsUsed) ||
+                    !tail && MergedResultDispatch(call, targetNode, ways, out _, out _))
                 {
                     DispatchPhis[targetNode] = ways;
                     DispatchRefined = true;
@@ -2313,7 +2679,14 @@ public sealed partial class HirBuilder
                 return;
             }
         }
+        if (!RequestMixedCallPrefixSplit(call, targetNode) && !RequestLoopCallPrefixSplit(call, targetNode))
+            RequestVirtualCallSplit(call, targetNode);
         Sem target = Eval(targetNode);
+        if (TryEmitOriginalInvoker(call, target, tail)) return;
+        if (TryEmitBurstDirectCall(call, target, tail)) return;
+        if (target is SSelectedVirtualEntry selected && TryEmitSelectedVirtualCall(call, selected, tail)) return;
+
+        if (target is SGenericVirtualCode genericVirtual && EmitGenericVirtualCall(call, genericVirtual, tail)) return;
 
         if (target is SNativeCode native)
         {
@@ -2325,6 +2698,8 @@ public sealed partial class HirBuilder
         {
             // The code pointer of a method's own record, called with the method's arguments and the record itself.
             BuildCall(call, code.Method, code.Inst?.ClassArguments ?? [], code.Inst?.MethodArguments ?? [], isVirtual: false, tail, null, skipFirst: false);
+            if (ChosenCalls.TryGetValue(call, out var originalCodeChoice) && originalCodeChoice.Shift == 0 &&
+                ReferenceEquals(originalCodeChoice.Method, code.Method)) RecordOriginalMethodCodeInputProof(call, code.Method, originalCodeChoice.Abi);
             return;
         }
         if (target is SPInvoke pinvoke)
@@ -2338,6 +2713,7 @@ public sealed partial class HirBuilder
             if (interfaceMethod != null)
             {
                 BuildCall(call, interfaceMethod, iface is GenericInstSig gi ? gi.Arguments : [], [], isVirtual: true, tail, null, skipFirst: false, receiverOverride: it.Object);
+                KeepIndirectAbi(call, it.Object, interfaceMethod);
                 return;
             }
             Problem($"interface slot {it.Slot} not found on {iface.DisplayName}");
@@ -2345,14 +2721,14 @@ public sealed partial class HirBuilder
         else if (target is SVTable { MethodInfo: false } vt)
         {
             HExpr receiver = Value(vt.Object);
-            TypeSig? receiverType = receiver.Type;
-            if (_castTypes.TryGetValue(vt.Object, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+            TypeSig? receiverType = VirtualReceiverType(vt.Object, receiver.Type);
             if (receiverType != null) receiverType = Declared(receiverType);
             MethodDef? method = FindVirtual(receiverType, vt.Slot);
             if (method != null)
             {
                 TypeSig[] classArgs = receiverType is GenericInstSig g && ReferenceEquals(g.Definition, method.DeclaringType) ? g.Arguments : [];
                 BuildCall(call, method, classArgs, [], isVirtual: true, tail, null, skipFirst: false);
+                KeepIndirectAbi(call, vt.Object, method);
                 return;
             }
             Problem($"virtual slot {vt.Slot} not found on {receiverType?.DisplayName ?? "unknown type"}");
@@ -2362,6 +2738,7 @@ public sealed partial class HirBuilder
                  ((target as SVal)!.Expr is HField direct ? direct.Object : _fieldTemps[((HLocal)((SVal)target).Expr).Variable].Object) is { } del)
         {
             // Delegate invocation: invoke_impl(method_code, args..., method). The managed call is Invoke(args).
+            del = TestedDelegateReceiver(call, targetNode, del) ?? del;
             TypeDef? delegateType = del.Type?.Definition;
             MethodDef? invoke = delegateType?.Methods.FirstOrDefault(m => m.Name == "Invoke");
             if (invoke != null && delegateType != null)
@@ -2590,10 +2967,6 @@ public sealed partial class HirBuilder
     private static readonly bool NoPInvokeChoices = Environment.GetEnvironmentVariable("REWIND_NO_PINVOKE_CHOICES") != null;
     private static readonly bool NoPInvokeStubs = Environment.GetEnvironmentVariable("REWIND_NO_PINVOKE_STUBS") != null;
 
-    /// <summary>Whether two methods take and return the same types (by name, across assemblies).</summary>
-    private static bool SameSignature(MethodDef a, MethodDef b) =>
-        a.Parameters.Length == b.Parameters.Length && a.ReturnType.Key == b.ReturnType.Key &&
-        a.Parameters.Zip(b.Parameters).All(p => p.First.Type.Key == p.Second.Type.Key);
     private static readonly bool NoNullReceivers = Environment.GetEnvironmentVariable("REWIND_NO_NULL_RECEIVERS") != null;
     internal const string UnkeptReceiver = "an instance method called on an object the code did not keep";
 
@@ -2758,17 +3131,36 @@ public sealed partial class HirBuilder
             return null;
         }
         FieldDef field = info.Field;
+        if (field.IsStatic || field.IsLiteral) return null;
         TypeSig owner = info.DeclaringType ?? field.DeclaringType.Sig;
         TypeSig fieldType = field.Type;
         if (owner is GenericInstSig generic && ReferenceEquals(generic.Definition, field.DeclaringType))
             fieldType = _m.Sigs.Substitute(fieldType, generic.Arguments, []);
-        HExpr? target = LocationOf(obj, owner);
-        target ??= Value(obj);
+        // Field identity alone does not prove that a dynamic stack address is a struct value. Do not
+        // invent its storage type from the wanted field, or use a numeric address as the HField receiver.
+        HExpr? target;
+        if (owner.IsValueType)
+        {
+            target = LocationOf(obj, null);
+            if (target?.Type is not { } held) return null;
+            target = AtStart(target, held, owner);
+            if (target.Type?.Key != owner.Key) return null;
+        }
+        else
+        {
+            // A class field helper receives the object value, never the address of a reference slot.
+            target = Value(obj);
+            if (!IsReference(target.Type)) return null;
+        }
         return new HField { Object = target, Field = field, DeclaringType = owner, Type = fieldType };
     }
 
     private void EmitHelperCall(Node call, HelperInfo helper, bool tail)
     {
+        if (EmitScaleB(call, helper, tail)) return;
+        if (EmitReferenceTypeQuery(call, helper, tail)) return;
+        if (BindGenericVirtualMethod(call, helper, tail)) return;
+        if (!tail && EmitMethodInfoInvoker(call)) return;
         Dictionary<int, Node> projs = Projections(call);
         projs.TryGetValue(CallResult.IntReturn, out Node? result);
         Node? a0 = IntAt(call, 0), a1 = IntAt(call, 1), a2 = IntAt(call, 2);
@@ -2792,6 +3184,19 @@ public sealed partial class HirBuilder
                     !CanElideStaticReloadBarrier(call, a0, managedVoid) &&
                     !CanElideManagedPairedReturnStoreBarrier(call, a0, managedVoid)) break;
                 if (tail) Emit(new HReturn(null), call.Addr);
+                return;
+            }
+            case HelperKind.ScaleSingleByPowerOfTwo:
+            {
+                Node? exponent = IntAt(call, IntArgPosition(0, 1));
+                if (exponent == null)
+                {
+                    Problem("ldexpf/scalbnf integer exponent argument is absent");
+                    break;
+                }
+                HExpr? value = ScaleSingleByPowerOfTwo(call, exponent);
+                if (value == null) break;
+                FinishCall(call, value, ReturnKind.Float, _float, tail);
                 return;
             }
             case HelperKind.MathFunction:
@@ -2872,13 +3277,39 @@ public sealed partial class HirBuilder
                 if (guardedLength && !tail) _rangeLengthArrayAccepted = true;
                 return;
             }
+            case HelperKind.GenArrayNew:
+            {
+                if (a0 == null || a1 == null || EvalKlass(a0) is not ArraySig array || array.Rank is < 1 or > 32 ||
+                    StackOffsetOf(a1, 0) is not int dimensionsAt || _m.FindType("System.Array") is not { } arrayClass) break;
+                var lengths = new HExpr[array.Rank];
+                bool complete = true;
+                for (int dimension = 0; dimension < array.Rank; dimension++)
+                {
+                    // il2cpp_array_size_t is pointer-sized. The original compiler
+                    // stores every dimension in this fixed stack buffer before allocation.
+                    int offset = checked(dimensionsAt + dimension * _ptr);
+                    Place place = FramePlace(offset, _ptr);
+                    if (place is not PLocation location) { complete = false; break; }
+                    lengths[dimension] = Coerce(location.Location, _int);
+                }
+                if (!complete) break;
+                var ctor = new MethodDef { Index = -1, Name = ".ctor", DeclaringType = arrayClass,
+                    ReturnType = _m.Sigs.Primitive(Il2CppTypeEnum.Void),
+                    Parameters = lengths.Select((_, dimension) => new ParamDef { Position = dimension, Name = "length" + dimension, Type = _int }).ToArray() };
+                FinishCall(call, new HNewObject { Constructor = ctor, DeclaringType = array, Arguments = lengths, Type = array },
+                    ReturnKind.Integer, array, tail);
+                return;
+            }
             case HelperKind.Box:
             {
                 TypeSig? type = a0 != null ? EvalKlass(a0) : null;
                 if (type == null || a1 == null) break;
                 HExpr? location = LocationOf(a1, type);
                 if (location == null) break;
-                FinishCall(call, new HTypeExpr(HTypeOp.Box, type, location) { Type = _object }, ReturnKind.Integer, _object, tail);
+                location = BoxedScalarPayload(location, type);
+                var boxed = new HTypeExpr(HTypeOp.Box, type, location) { Type = _object };
+                FinishCall(call, boxed, ReturnKind.Integer, _object, tail);
+                RememberCompletedBoxSource(call, helper, a0!, a1, type, location, boxed, tail);
                 return;
             }
             case HelperKind.Unbox:
@@ -2936,11 +3367,13 @@ public sealed partial class HirBuilder
             case HelperKind.UnboxChecked:
             {
                 // The class it checks the object against is the type of the value inside.
-                if (a0 == null || a1 == null || EvalKlass(a1) is not { } boxedType) break;
+                if (a0 == null || a1 == null) break;
+                TypeSig? boxedType = EvalKlass(a1) ?? SelfCheckedUnboxType(a0, a1);
+                if (boxedType == null) break;
                 if (!_castTypes.TryGetValue(a0, out List<TypeSig>? known)) _castTypes[a0] = known = [];
                 if (!known.Contains(boxedType)) known.Insert(0, boxedType);
                 AddCastPlace(a0, _block, call, type: boxedType);
-                if (result != null) _sem[result] = new SUnboxed(a0);
+                if (result != null) _sem[result] = new SUnboxed(a0, boxedType);
                 return;
             }
             case HelperKind.SinCos:
@@ -2960,6 +3393,11 @@ public sealed partial class HirBuilder
                 break;
             case HelperKind.IsInst:
             {
+                if (a0 != null && a1 != null && RuntimeArrayInstanceTest(call, a0, a1) is { } dynamicTest)
+                {
+                    FinishCall(call, dynamicTest, ReturnKind.Integer, dynamicTest.Type!, tail);
+                    return;
+                }
                 TypeSig? type = a1 != null ? EvalKlass(a1) : null;
                 if (type == null || a0 == null) break;
                 FinishCall(call, new HTypeExpr(HTypeOp.IsInst, type, Value(a0)) { Type = type }, ReturnKind.Integer, type, tail);
@@ -3040,7 +3478,7 @@ public sealed partial class HirBuilder
                 // returned is the buffer.
                 bool buffer = _abi.Return == ReturnKind.Buffer && _returnBuffer != null;
                 if (tail && _abi.Return != ReturnKind.Void && !buffer) break;
-                if (!TryEmitBlockOp(call)) break;
+                if (!TryEmitNativeBlock(call, helper) && !TryEmitBlockOp(call)) break;
                 if (result != null && a0 != null) _sem[result] = Eval(a0); // both return the destination
                 if (tail) Emit(new HReturn(buffer ? new HLocal(_returnBuffer!) { Type = _returnBuffer!.Type } : null), call.Addr);
                 return;
@@ -3126,6 +3564,19 @@ public sealed partial class HirBuilder
                 return;
             case HelperKind.StoreLastError:
                 return; // part of calling a declaration with SetLastError, which the call itself does
+            case HelperKind.NativeUnwindResume:
+                // LLVM's cleanup continuation resumes the exception already
+                // active in this exact handler. Its native unwind object is not
+                // a managed Exception and must never be cast or thrown as one.
+                if (call.Block is { Scope: >= 0 } cleanup && (cleanup.Scope & 1) != 0 &&
+                    _h.TryRegions.ContainsKey(cleanup.Scope >> 1))
+                {
+                    Emit(new HThrow(null), call.Addr);
+                    return;
+                }
+                Problem("native unwind resume outside a reconstructed exception handler");
+                Emit(new HThrow(new HOpaque("native_unwind_resume_without_handler")), call.Addr);
+                return;
             case HelperKind.Rethrow:
                 // Outside a catch clause (the code after a try/finally's handler) this throws the stored exception again.
                 Emit(new HThrow(a0 != null ? ValueFor(a0, _m.FindType("System.Exception")?.Sig ?? _object) : null) { Again = true }, call.Addr);
@@ -3166,8 +3617,7 @@ public sealed partial class HirBuilder
                 Node? slotNode = buffer ? IntAt(call, 1) : a0, objectNode = buffer ? IntAt(call, 2) : a1;
                 if (slotNode == null || !slotNode.IsConst || objectNode == null) break;
                 HExpr receiver = Value(objectNode);
-                TypeSig? receiverType = receiver.Type;
-                if (_castTypes.TryGetValue(objectNode, out List<TypeSig>? casts) && casts.Count == 1) receiverType = casts[0];
+                TypeSig? receiverType = VirtualReceiverType(objectNode, receiver.Type);
                 MethodDef? method = FindVirtual(receiverType, (int)slotNode.UImm);
                 if (method == null) break;
                 TypeSig[] classArgs = receiverType is GenericInstSig g && ReferenceEquals(g.Definition, method.DeclaringType) ? g.Arguments : [];
@@ -3210,19 +3660,42 @@ public sealed partial class HirBuilder
             }
         }
 
-        Problem($"runtime helper {helper.Kind} not translated");
+        string helperProblem = $"runtime helper {helper.Kind} not translated";
+        Problem(helperProblem);
         var args = new List<HExpr>();
         for (int i = 0; i < Math.Min(4, Math.Max(helper.IntArgs, 0)); i++)
             if (IntAt(call, i) is { } a && Eval(a) is not SJunk)
                 args.Add(Value(a));
-        var opaque = new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long };
+        // Keep the diagnostic attached to the operation it describes. Proven HIR
+        // cleanup can remove a dead helper path after typed frame recovery; the
+        // existing final marker census must retain the error for every live site.
+        var opaque = Site(new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long }, helperProblem);
         if (helper.NoReturn)
         {
             Emit(new HEval(opaque), call.Addr);
-            Emit(new HThrow(new HOpaque("noreturn")), call.Addr);
+            Emit(new HThrow(Site(new HOpaque("noreturn"), helperProblem)), call.Addr);
             return;
         }
         FinishCall(call, opaque, helper.ReturnsValue || helper.ManagedStoreBarrierOnly ? ReturnKind.Integer : ReturnKind.Void, _long, tail);
         if (helper.ManagedStoreBarrierOnly && !tail) PreserveManagedBarrierReturns(call, projs);
+    }
+
+
+
+
+
+
+
+    public static bool IsNonGenericReceiverOwner(TypeDef caller, TypeDef target)
+    {
+        var seen = new HashSet<TypeDef>();
+        for (TypeDef? current = caller; current != null;)
+        {
+            if (!seen.Add(current) || current.IsValueType || current.IsGenericDefinition) return false;
+            if (ReferenceEquals(current, target)) return true;
+            if (current.BaseType is not TypeDefSig parent) return false;
+            current = parent.Definition;
+        }
+        return false;
     }
 }

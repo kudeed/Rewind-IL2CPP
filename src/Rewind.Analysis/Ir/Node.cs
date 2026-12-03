@@ -99,6 +99,8 @@ public enum IdiomKind
     LostRegister,
     /// <summary>PInvokeTarget(cache slot): the native function a P/Invoke declaration imports, resolved on first use and cached in the slot.</summary>
     PInvokeTarget,
+    /// <summary>IsInstance(object): the exact class membership predicate of a preserved native type guard; Aux = target TypeSig.</summary>
+    IsInstance,
 }
 
 public static class CallResult
@@ -140,11 +142,17 @@ public readonly record struct ArgSlot(ArgSlotKind Kind, int Index)
         ArgSlotKind.IntReg => "r" + Index,
         ArgSlotKind.FloatReg => "x" + Index / 4 + "." + Index % 4,
         ArgSlotKind.Stack => "stk" + Index,
+        ArgSlotKind.CheckedReceiver => "checked-this" + Index,
         _ => "target",
     };
 }
 
-public enum ArgSlotKind { Target, IntReg, FloatReg, Stack }
+public enum ArgSlotKind
+{
+    Target, IntReg, FloatReg, Stack,
+    /// <summary>Non-ABI evidence: the adjacent null-checked object for an omitted instance argument (Index is its ABI position).</summary>
+    CheckedReceiver,
+}
 
 public sealed class Node
 {
@@ -259,6 +267,15 @@ public sealed class Function
     public RegisterModel Regs = RegisterModel.Win64;
     public int NextId;
     public List<string> Problems = [];
+
+    /// <summary>
+    /// Native calls proved unreachable under the lifter's managed exception model. The proof is tied to
+    /// this Function and its unchanged native input; it is not copied to another lifted/inline function.
+    /// </summary>
+    public NativeExceptionFlowProof? NativeExceptionFlow { get; internal set; }
+
+    /// <summary>Original local exception inputs, bound before normalization removes throwing helper sites.</summary>
+
 
     /// <summary>Entry values of machine registers, keyed by variable number (see the lifter's register map).</summary>
     public Dictionary<int, Node> Params = [];

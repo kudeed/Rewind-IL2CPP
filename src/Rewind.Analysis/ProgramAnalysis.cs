@@ -32,6 +32,22 @@ public sealed partial class ProgramAnalysis
     public KlassLayout Klass { get; }
 
     private readonly Dictionary<ulong, CallShape?> _shapes = [];
+    private MetadataInitializerAbi? _metadataInitializerAbi;
+
+    private readonly Dictionary<ulong, OutlinedCleanup?> _outlinedCleanups = [];
+
+    /// <summary>A proved native cleanup body; the caller's frame and exception edge are checked by OutlinedCleanups.</summary>
+    public OutlinedCleanup? OutlinedCleanupAt(ulong address)
+    {
+        if (_outlinedCleanups.TryGetValue(address, out OutlinedCleanup? known)) return known;
+        return _outlinedCleanups[address] = OutlinedCleanup.Recognize(this, address);
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, Arm64InterfaceInvoker?> _arm64InterfaceInvokers = new();
+
+    public Arm64InterfaceInvoker? Arm64InterfaceInvokerAt(ulong address) =>
+        address == 0 ? null : _arm64InterfaceInvokers.GetOrAdd(address,
+            at => Arm64InterfaceInvoker.Recognize(this, at));
 
     private static readonly bool NoSlotInvokers = Environment.GetEnvironmentVariable("REWIND_NO_SLOT_INVOKERS") != null;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, SlotInvoker?> _slotInvokers = new();
@@ -134,12 +150,13 @@ public sealed partial class ProgramAnalysis
 
     /// <summary>
     /// Set by the method pipeline: the check for a function that its caller names (it is handed a method's
-    /// descriptor): whether, read as the listed method at the given address, it uses what that method uses.
+    /// descriptor): whether both complete bodies have identical ordered operations and control flow.
     /// </summary>
-    public Func<ulong, ulong[], bool>? NamedVerifier { get; set; }
-
-    /// <summary>What listed methods use (see MethodPipeline.Uses; null: not recovered completely), by address.</summary>
-    public Dictionary<ulong, string?> OwnUses { get; } = [];
+    public Func<ulong, MethodDef, MethodInst?, ulong[], bool>? NamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool>? InitializedNamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? NonNullNamedVerifier { get; set; }
+    internal Func<ulong, MethodDef, MethodInst?, ulong[], bool, bool>? DirectCopyVerifier { get; set; }
+    internal Func<ulong, MethodDef, bool, bool>? RegisteredDirectVerifier { get; set; }
 
     /// <summary>
     /// Whether what is being translated right now is the method a recovery was asked for (and not one recovered
@@ -162,6 +179,11 @@ public sealed partial class ProgramAnalysis
 
     public bool OwnTranslation;
     public int Translations, Building;
+    // Only the exact BuildCore currently comparing a complete body may ask for dependency proofs.
+    // Auxiliary accessor/wrapper recoveries do not inherit that permission.
+    internal int CompleteCopyTranslation { get; set; }
+    internal bool VerifyingCopyDependencies => CompleteCopyTranslation > 0 &&
+        Translations == CompleteCopyTranslation && CheckingCopies;
     /// <summary>How many recoveries for the use of another recovery are under way inside one another (see MethodPipeline.Ask).</summary>
     public int Auxiliary;
 
@@ -182,23 +204,39 @@ public sealed partial class ProgramAnalysis
     }
 
     private readonly Dictionary<(ulong, string), bool> _copiesOf = [];
+    private readonly HashSet<(ulong, string)> _copiesInProgress = [];
+    private readonly Dictionary<(ulong, string), long> _copyFailures = [];
+    private long _copyProofGeneration;
+    internal long CopyProofBudgetVersion { get; set; }
 
     /// <summary>
     /// Whether the unlisted function at <paramref name="address"/> does what a listed method does, as far as
-    /// the recovery of both can tell (<see cref="NamedVerifier"/>). Asked where a caller names the method, and of
-    /// the code that the instantiation it names has: its own where that is listed, otherwise the code it shares
-    /// with every instantiation that differs from it in reference types only. Two functions of very different
+    /// the recovery of both can tell (<see cref="NamedVerifier"/>). A named instantiation must have its own
+    /// exact registration; shared reference-type substitutions do not establish its body or cache identity.
+    /// Two functions of very different
     /// sizes are not copies of each other; that much is told without reading them.
     /// </summary>
-    public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named)
+    public bool IsCopyOf(ulong address, MethodDef method, MethodInst? named) =>
+        IsCopyOf(address, method, named, initializersEstablished: false);
+
+    internal bool IsCopyOf(ulong address, MethodDef method, MethodInst? named, bool initializersEstablished, bool receiverObserved = false, bool directCall = false)
     {
-        if (NamedVerifier == null) return false;
-        TypeSig Shared(TypeSig t) => t switch
+        var verifier = initializersEstablished ? InitializedNamedVerifier : NamedVerifier;
+        if (directCall)
         {
-            GenericParamSig => Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.Object),
-            GenericInstSig { IsValueType: true } g => Model.Sigs.GenericInst(g.Definition!, g.Arguments.Select(Shared).ToArray()),
-            _ => t.IsValueType || t is PointerSig or ByRefSig ? t : Model.Sigs.Primitive(Rewind.Runtime.Il2CppTypeEnum.Object),
-        };
+            var exact = DirectCopyVerifier;
+            if (receiverObserved || named != null || exact == null || !Recover.CompleteBodyIdentity.DirectContract(method)) return false;
+            verifier = (at, declaration, instance, originals) =>
+                exact(at, declaration, instance, originals, initializersEstablished);
+        }
+        else if (receiverObserved)
+        {
+            var contextual = NonNullNamedVerifier;
+            if (contextual == null || method.IsStatic || method.DeclaringType.IsValueType) return false;
+            verifier = (at, declaration, instance, originals) =>
+                contextual(at, declaration, instance, originals, initializersEstablished);
+        }
+        if (verifier == null) return false;
         static string KeyOf(IEnumerable<TypeSig> classArguments, IEnumerable<TypeSig> methodArguments) =>
             string.Join(",", classArguments.Select(a => a.Key)) + "|" + string.Join(",", methodArguments.Select(a => a.Key));
 
@@ -211,45 +249,62 @@ public sealed partial class ProgramAnalysis
         else
         {
             string exact = KeyOf(named.ClassArguments, named.MethodArguments);
-            asked = KeyOf(named.ClassArguments.Select(Shared), named.MethodArguments.Select(Shared));
+            // Closed generic copy proofs and their negative cache are specific to all actual type
+            // arguments. An object-sharing registration is not evidence for a different instantiation.
+            asked = exact;
             IReadOnlyList<MethodInst> insts = InstsOf(method);
             foreach (MethodInst inst in insts)
                 if (KeyOf(inst.ClassArguments, inst.MethodArguments) == exact && !originals.Contains(inst.Address))
                     originals.Add(inst.Address);
-            if (originals.Count == 0)
-                foreach (MethodInst inst in insts)
-                    if (KeyOf(inst.ClassArguments, inst.MethodArguments) == asked && !originals.Contains(inst.Address))
-                        originals.Add(inst.Address);
         }
-        if (_copiesOf.TryGetValue((address, method.Index + ":" + asked), out bool known)) return known;
-        _copiesOf[(address, method.Index + ":" + asked)] = false; // while it is being checked (the check may come back here)
+        if (initializersEstablished) asked += "|class-initialization-established";
+        if (receiverObserved) asked += "|receiver-observed-nonnull";
+        if (directCall) asked += "|direct-copy-original-null-guards";
+        var copyKey = (address, method.Index + ":" + asked);
+        if (_copiesOf.TryGetValue(copyKey, out bool known)) return known;
+        bool nested = _copiesInProgress.Count != 0;
+        if (!nested && _copyFailures.TryGetValue(copyKey, out long failedAt) && failedAt == _copyProofGeneration)
+            return false;
+        if (!_copiesInProgress.Add(copyKey)) return false; // a visiting dependency is not evidence
+        long budgetVersion = CopyProofBudgetVersion;
         bool same = false;
-        ulong size = SizeBound(address);
         NamedChecks++;
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        _assumed.Add((address, method));
+        bool addedAssumption = _assumed.Add((address, method));
         int assumedAt = _assumedAt;
         _assumedAt = Auxiliary;
         try
         {
+        ulong size = SizeBound(address);
         foreach (ulong original in originals)
         {
             ulong listed = SizeBound(original);
             if (size != ulong.MaxValue && listed != ulong.MaxValue && (size > 2 * listed + 32 || listed > 2 * size + 32)) continue;
-            if (!NamedVerifier(address, [original])) continue;
+            if (!verifier(address, method, named, [original])) continue;
             same = true;
             break;
         }
         }
         finally
         {
-            _assumed.Remove((address, method));
+            if (addedAssumption) _assumed.Remove((address, method));
             _assumedAt = assumedAt;
+            _copiesInProgress.Remove(copyKey);
         }
         if (same) NamedCopies++;
         NamedCheckTime += watch.ElapsedMilliseconds;
         if (CopyTrace) Console.Error.WriteLine($"[copy] 0x{address:X} named {method.FullName} ({originals.Count} listed): {(same ? "a copy" : "not one")}, {watch.ElapsedMilliseconds} ms");
-        return _copiesOf[(address, method.Index + ":" + asked)] = same;
+        if (same)
+        {
+            _copiesOf[copyKey] = true;
+            _copyProofGeneration++;
+        }
+        // Nested failures can depend on the current visiting set; budget failures can depend on
+        // work spent on siblings. Neither is a stable negative. Independent failures are reusable
+        // only until another dependency has been proved.
+        else if (!nested && budgetVersion == CopyProofBudgetVersion)
+            _copyFailures[copyKey] = _copyProofGeneration;
+        return same;
     }
 
     private readonly Dictionary<ulong, bool> _inlinable = [];
@@ -263,7 +318,7 @@ public sealed partial class ProgramAnalysis
     /// An upper bound on the size of the function at <paramref name="target"/>: its unwind-table entry, or - for
     /// a leaf function, which has none - the distance to the next known function.
     /// </summary>
-    private ulong SizeBound(ulong target)
+    internal ulong SizeBound(ulong target)
     {
         if (RangeOf(target) is { } range) return range.End - range.Start;
         if (!Context.IsFunctionStart(target)) return ulong.MaxValue;
@@ -279,6 +334,7 @@ public sealed partial class ProgramAnalysis
     /// </summary>
     private bool IsPlainLeaf(ulong target)
     {
+        if (Model.Image.Arch == Rewind.Binary.CpuArch.Arm64) return false;
         if (Model.Image.SectionAt(target) is not { IsExecutable: true } || RangeOf(target) != null) return false;
         // (Its neighbours are of the same kind and nothing lists them: where it ends is told by its code alone.)
         X64Cfg body = X64Cfg.Build(Context, target);
@@ -332,38 +388,6 @@ public sealed partial class ProgramAnalysis
 
     /// <summary>What a P/Invoke declaration imports (library, entry point, ...), when its wrapper could be read.</summary>
     public PInvokeImport? PInvokeOf(MethodDef method) => PInvoke.ByMethod.GetValueOrDefault(method);
-
-    private Dictionary<ulong, List<MethodDef>>? _pinvokeStubs;
-
-    /// <summary>
-    /// AArch64: the P/Invoke declarations a function the image imports (a PLT stub, by its symbol) is called for.
-    /// A declaration whose code calls one imported function and no other is that function's wrapper; IL2CPP links
-    /// such imports directly instead of resolving them at run time, so a call of the stub is a call of the
-    /// declaration (made through it, the way its wrapper marshals the arguments).
-    /// </summary>
-    public IReadOnlyDictionary<ulong, List<MethodDef>> PInvokeStubs => _pinvokeStubs ??= FindPInvokeStubs();
-
-    private Dictionary<ulong, List<MethodDef>> FindPInvokeStubs()
-    {
-        var result = new Dictionary<ulong, List<MethodDef>>();
-        if (Model.Image is not Rewind.Binary.ElfImage { Arch: Rewind.Binary.CpuArch.Arm64 } elf || elf.ImportStubs.Count == 0 ||
-            Environment.GetEnvironmentVariable("REWIND_NO_PINVOKE_STUBS") != null) return result;
-        foreach (MethodDef method in Model.Methods)
-        {
-            if ((method.Flags & MethodDef.PInvokeImpl) == 0 || method.Address == 0 || !method.IsStatic) continue;
-            Arm64.A64Cfg cfg = Arm64.A64Cfg.Build(Context, method.Address);
-            var stubs = new HashSet<ulong>();
-            foreach (Arm64.A64Block block in cfg.Blocks)
-                foreach (Arm64.A64Instruction ins in block.Instructions)
-                    if (ins.Op is Arm64.A64Op.Bl or Arm64.A64Op.B && elf.ImportStubs.ContainsKey(ins.Target) && Helpers.At(ins.Target) == null)
-                        stubs.Add(ins.Target);
-            if (stubs.Count != 1) continue;
-            ulong stub = stubs.First();
-            if (!result.TryGetValue(stub, out List<MethodDef>? list)) result[stub] = list = [];
-            list.Add(method);
-        }
-        return result;
-    }
 
     /// <summary>All P/Invoke declarations whose wrapper could be read.</summary>
     public IEnumerable<PInvokeImport> PInvokeDeclarations => PInvoke.ByMethod.Values;
@@ -499,6 +523,7 @@ public sealed partial class ProgramAnalysis
         Helpers = helpers;
         _pinvoke = new(ScanPInvoke, LazyThreadSafetyMode.ExecutionAndPublication);
         Context = context ?? new ModelCodeContext(model);
+        Helpers.AddArm64MetadataAliases(model.Image, Context.FunctionStarts, Context.IsManaged);
         Context.ShapeProvider = ShapeOf;
         Context.ExceptionProvider = ExceptionInfo;
         Context.InlineProvider = ShouldInline;
@@ -722,6 +747,7 @@ public sealed partial class ProgramAnalysis
     private static CallReturn ReturnFrom(MethodAbi abi) => abi.Return switch
     {
         ReturnKind.Void => CallReturn.Void,
+        ReturnKind.Buffer when abi.UsesFullySharedReturnBuffer => CallReturn.Void,
         ReturnKind.Float => CallReturn.Float,
         ReturnKind.Double => CallReturn.Double,
         ReturnKind.FloatAggregate => abi.ReturnIsDouble ? CallReturn.Double : CallReturn.Float,
@@ -783,7 +809,7 @@ public sealed partial class ProgramAnalysis
     public CallShape? ShapeOf(ulong address)
     {
         if (_shapes.TryGetValue(address, out CallShape? cached)) return cached;
-        CallShape? shape = null;
+        CallShape? shape = null, candidateCapture = null;
         HelperInfo? helper = Helpers.At(address);
         if (helper is { Kind: HelperKind.MathFunction })
         {
@@ -798,6 +824,15 @@ public sealed partial class ProgramAnalysis
                 shape.IsFloat[i] = true;
                 shape.IsDouble[i] = helper.IsDouble;
             }
+        }
+        else if (helper is { Kind: HelperKind.ScaleSingleByPowerOfTwo })
+        {
+            // C float ldexpf(float x, int n): separate FP/GPR arguments on AAPCS64.
+            shape = new CallShape
+            {
+                Count = 2, IsFloat = [true, false, false, false], IsDouble = new bool[4],
+                Returns = CallReturn.Float,
+            };
         }
         else if (helper is { Kind: HelperKind.SinCos })
         {
@@ -836,9 +871,21 @@ public sealed partial class ProgramAnalysis
                 Arm64Clobbers = helper.Arm64Clobbers,
             };
         }
+        else if (OutlinedCleanupAt(address) != null || NativeStructuredCleanup.At(this, address) != null)
+        {
+            // Its only input is the cleanup frame. Keep possible result projections until the caller proof
+            // rejects their use; no unproved call site loses a captured result merely from body recognition.
+            shape = new CallShape
+            {
+                Count = 1, IsFloat = new bool[4], IsDouble = new bool[4], Returns = CallReturn.Unknown,
+                Slots = [new ArgSlot(ArgSlotKind.IntReg, 0)],
+            };
+        }
         else
         {
             bool conflict = false;
+            var candidateSlots = new HashSet<ArgSlot>();
+            int candidateCount = 0;
             void Merge(MethodAbi abi)
             {
                 if (!abi.Known)
@@ -847,6 +894,8 @@ public sealed partial class ProgramAnalysis
                     return;
                 }
                 CallShape s = ShapeFrom(abi);
+                if (s.Slots != null) candidateSlots.UnionWith(s.Slots);
+                candidateCount = Math.Max(candidateCount, s.Count);
                 if (shape == null) shape = s;
                 else if (!SameShape(shape, s)) conflict = true;
                 else
@@ -859,7 +908,11 @@ public sealed partial class ProgramAnalysis
             CallTarget target = Resolve(address);
             foreach (MethodDef m in target.Methods) Merge(Abi.For(m, [], []));
             foreach (MethodInst inst in target.Insts) Merge(Abi.For(inst));
-            if (conflict) shape = null;
+            if (conflict)
+            {
+                shape = null;
+                candidateCapture = AmbiguousArm64Capture(candidateSlots, candidateCount);
+            }
             // The implementation of an internal call takes no trailing MethodInfo.
             else if (shape != null && target.Forwarded && shape.Count > 0)
                 shape = new CallShape
@@ -870,6 +923,10 @@ public sealed partial class ProgramAnalysis
                     Arm64Clobbers = shape.Arm64Clobbers,
                 };
         }
+        // The initializer core can have a proved integer return even where no semantic helper is
+        // installed. Keep its effects and nullable outcomes; only its physical capture changes.
+        if (shape == null && helper == null && !Context.IsManaged(address))
+            shape = (_metadataInitializerAbi ??= new MetadataInitializerAbi(this)).ShapeAt(address);
         // An invoker made for one slot: its own arguments, of the kinds it reads them as. What it returns is
         // the method's, which depends on the object it is called on.
         if (shape == null && helper == null && SlotInvokerAt(address) is { } invoker)
@@ -878,11 +935,37 @@ public sealed partial class ProgramAnalysis
             shape = new CallShape { Count = invoker.Count, IsFloat = new bool[count], IsDouble = new bool[count], Returns = CallReturn.Unknown };
             for (int k = 0; k < 4; k++) shape.IsFloat[k] = shape.IsDouble[k] = invoker.FloatIn[k];
         }
+        shape ??= candidateCapture;
         if (shape != null && shape.Slots == null && !Abi.Regs.SharedPositions) shape = SeparateCounters(shape);
         if (shape != null) shape.FrameMemoryOperation = helper?.Kind == HelperKind.Memcpy ? 1 :
             helper?.Kind == HelperKind.Memset ? 2 : helper?.Kind == HelperKind.WriteBarrier ? 3 : 0;
         _shapes[address] = shape;
         return shape;
+    }
+
+    /// <summary>
+    /// Conflicting signatures do not justify choosing an ABI, but their known stack locations still
+    /// have to survive lifting. The ordinary unknown-target capture stops after four stack words.
+    /// Keep its full register/return capture and add every stack word any known candidate needs.
+    /// </summary>
+    private CallShape? AmbiguousArm64Capture(HashSet<ArgSlot> candidates, int count)
+    {
+        if (!ReferenceEquals(Abi.Regs, RegisterModel.Arm64) ||
+            !candidates.Any(s => s.Kind == ArgSlotKind.Stack && s.Index >= 4)) return null;
+        var slots = new List<ArgSlot>();
+        for (int r = 0; r <= 8; r++) slots.Add(new ArgSlot(ArgSlotKind.IntReg, r));
+        for (int v = 0; v < 8; v++)
+        {
+            slots.Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4));
+            slots.Add(new ArgSlot(ArgSlotKind.FloatReg, v * 4 + 1));
+        }
+        for (int i = 0; i < 4; i++) candidates.Add(new ArgSlot(ArgSlotKind.Stack, i));
+        slots.AddRange(candidates.Where(s => s.Kind == ArgSlotKind.Stack && s.Index >= 0).OrderBy(s => s.Index));
+        return new CallShape
+        {
+            Count = count, Slots = slots, Returns = CallReturn.Unknown,
+            IntResults = 2, FloatResults = 4,
+        };
     }
 
     /// <summary>
@@ -914,4 +997,6 @@ public sealed partial class ProgramAnalysis
             FramePointeeBytes = shape.FramePointeeBytes, MayReturnFrameAddress = shape.MayReturnFrameAddress,
             FrameMemoryOperation = shape.FrameMemoryOperation };
     }
+
+    public Dictionary<ulong, string?> OwnUses { get; } = [];
 }

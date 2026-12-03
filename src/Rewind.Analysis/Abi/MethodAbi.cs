@@ -65,6 +65,40 @@ public sealed class MethodAbi
 public abstract class CallingConvention
 {
     public abstract RegisterModel Regs { get; }
+    /// <summary>Own parameters represented by original IL2CPP fully-shared metadata placeholders, not object-sharing.</summary>
+    public HashSet<GenericParam>? RuntimeSizedParameters;
+    protected bool IsRuntimeSized(TypeSig type, Il2CppModel model)
+    {
+        var active = new HashSet<string>();
+        return Visit(type);
+
+        bool Visit(TypeSig current)
+        {
+            if (current is GenericParamSig parameter)
+                return RuntimeSizedParameters?.Contains(parameter.Parameter) == true;
+            if (current is TypeDefSig { Definition: { Namespace: "Unity.IL2CPP.Metadata" } marker } &&
+                marker.Name is "__Il2CppFullySharedGenericType" or "__Il2CppFullySharedGenericStructType")
+                return true;
+            // Pointees and array elements do not occupy inline container storage.
+            // NativeArray<T>'s pointer/int header therefore retains its fixed ABI.
+            if (current is PrimitiveSig or PointerSig or ByRefSig or SzArraySig or ArraySig ||
+                current.Definition is not { IsValueType: true, IsEnum: false } definition)
+                return false;
+            if (active.Count >= 128 || !active.Add(current.Key))
+                throw new InvalidDataException("Recursive inline value storage in ABI classification: " + current.Key);
+            try
+            {
+                TypeSig[] arguments = current is GenericInstSig instance ? instance.Arguments : [];
+                foreach (var field in definition.Fields)
+                    if (!field.IsStatic && Visit(model.Sigs.Substitute(field.Type, arguments, [])))
+                        return true;
+                return false;
+            }
+            finally { active.Remove(current.Key); }
+        }
+    }
+    protected string SharingKey => RuntimeSizedParameters is { Count: > 0 } parameters
+        ? "|runtime-sized:" + string.Join(",", parameters.Select(p => p.Index).Order()) : "";
 
     /// <summary>
     /// Calling convention of a method, optionally with generic arguments substituted (pass empty arrays for the
@@ -72,10 +106,27 @@ public abstract class CallingConvention
     /// </summary>
     public abstract MethodAbi For(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs);
 
-    /// <summary>The exact official IL2CPP marker types used by fully shared registrations.</summary>
+    /// <summary>The two official IL2CPP types that identify a registered full-sharing body.</summary>
     public static bool IsFullySharedPlaceholder(TypeSig type) => FullySharedAbi.IsPlaceholder(type);
 
-    public MethodAbi For(MethodInst inst) => For(inst.Method, inst.ClassArguments, inst.MethodArguments);
+    protected abstract Il2CppModel Model { get; }
+    private readonly Dictionary<(MethodDef, string), MethodAbi> _fullyShared = [];
+
+    public MethodAbi For(MethodInst inst) =>
+        ForBody(inst.Method, inst.ClassArguments, inst.MethodArguments, inst.BodyInstantiation ?? inst);
+
+    public MethodAbi ForBody(MethodDef method, TypeSig[] classArgs, TypeSig[] methodArgs, MethodInst? body)
+    {
+        body = body?.BodyInstantiation ?? body;
+        if (!FullySharedAbi.IsBodyFor(method, body)) return For(method, classArgs, methodArgs);
+        if (!Model.InstsByAddress.TryGetValue(body!.Address, out var registered) ||
+            !registered.Any(candidate => ReferenceEquals(candidate, body)))
+            throw new InvalidDataException($"Unregistered fully shared body for {method.FullName} at 0x{body.Address:X}");
+        string key = string.Join(",", classArgs.Select(t => t.Key)) + "|" + string.Join(",", methodArgs.Select(t => t.Key)) +
+            "|" + string.Join(",", body!.ClassArguments.Select(t => t.Key)) + "|" + string.Join(",", body.MethodArguments.Select(t => t.Key));
+        if (_fullyShared.TryGetValue((method, key), out MethodAbi? found)) return found;
+        return _fullyShared[(method, key)] = FullySharedAbi.Create(this, Model, method, classArgs, methodArgs, body);
+    }
 
     /// <summary>The convention for code of this image's machine.</summary>
     public static CallingConvention Of(Il2CppModel model, LayoutCalculator layouts) =>
@@ -90,6 +141,7 @@ public abstract class CallingConvention
 public sealed class Win64Abi(Il2CppModel model, LayoutCalculator layouts) : CallingConvention
 {
     public override RegisterModel Regs => RegisterModel.Win64;
+    protected override Il2CppModel Model => model;
 
     private readonly Dictionary<(MethodDef, string), MethodAbi> _cache = [];
 
@@ -128,6 +180,7 @@ public sealed class Win64Abi(Il2CppModel model, LayoutCalculator layouts) : Call
         string key = classArgs.Length == 0 && methodArgs.Length == 0
             ? ""
             : string.Join(",", classArgs.Select(a => a.Key)) + "|" + string.Join(",", methodArgs.Select(a => a.Key));
+        key += SharingKey;
         if (_cache.TryGetValue((method, key), out MethodAbi? cached)) return cached;
 
         var abi = new MethodAbi();
@@ -186,6 +239,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
     private readonly Dictionary<(MethodDef, string), MethodAbi> _cache = [];
 
     public override RegisterModel Regs => RegisterModel.Arm64;
+    protected override Il2CppModel Model => model;
 
     private const int Registers = 8;
     private const int ReturnBufferPosition = 8;
@@ -194,6 +248,7 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
 
     private (Class Class, bool IsDouble, int Size, int Count, bool Known) Classify(TypeSig type)
     {
+        if (IsRuntimeSized(type, model)) return (Class.Indirect, false, 0, 1, true);
         switch (type)
         {
             case PrimitiveSig p:
@@ -252,12 +307,14 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
         string key = classArgs.Length == 0 && methodArgs.Length == 0
             ? ""
             : string.Join(",", classArgs.Select(a => a.Key)) + "|" + string.Join(",", methodArgs.Select(a => a.Key));
+        key += SharingKey;
         if (_cache.TryGetValue((method, key), out MethodAbi? cached)) return cached;
 
         var abi = new MethodAbi();
         TypeSig ret = model.Sigs.Substitute(method.ReturnType, classArgs, methodArgs);
         abi.ReturnType = ret;
         int ngrn = 0, nsrn = 0, nsaa = 0;
+        bool sharedReturn = IsRuntimeSized(ret, model);
 
         if (ret.IsVoid) abi.Return = ReturnKind.Void;
         else
@@ -281,7 +338,8 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
                     break;
                 case Class.Indirect:
                     abi.Return = ReturnKind.Buffer;
-                    abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, ReturnBufferPosition, false, 8));
+                    if (!sharedReturn)
+                        abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, ReturnBufferPosition, false, 8));
                     break;
                 default:
                     abi.Return = isStruct ? ReturnKind.StructInRegister : ReturnKind.Integer;
@@ -349,6 +407,11 @@ public sealed class Aapcs64Abi(Il2CppModel model, LayoutCalculator layouts) : Ca
             }
         }
 
+        // The IL2CPP fully-shared C++ signature returns an unknown-sized T
+        // through an explicit trailing value pointer before MethodInfo. This
+        // is distinct from AAPCS's x8 return pointer for a fixed large struct.
+        if (sharedReturn)
+            abi.Params.Add(new AbiParam(ParamRole.ReturnBuffer, -1, ret, PassKind.Integer, IntegerPosition(1), false, 8));
         abi.Params.Add(new AbiParam(ParamRole.MethodInfo, -1, null, PassKind.Integer, IntegerPosition(1), false, 8));
         _cache[(method, key)] = abi;
         return abi;

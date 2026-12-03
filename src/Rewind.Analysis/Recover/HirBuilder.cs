@@ -59,12 +59,32 @@ public sealed partial class HirBuilder
     {
         if (depth > 8) return null;
         if (_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp0) && ReferenceEquals(n, sp0)) return 0;
+        static int? Offset(int start, long delta) => delta >= int.MinValue - (long)start && delta <= int.MaxValue - (long)start
+            ? (int)(start + delta) : null;
+        // Inlined native paths can retain distinct SSA expressions for the
+        // same entry-SP displacement. Resolve only unanimous, same-width
+        // inputs; a changed stack pointer or a cyclic cursor stays unknown.
+        if (n.Op == Op.Phi && n.Type == VT.I64 && n.In.Length > 0)
+        {
+            int? common = null;
+            foreach (Node input in n.In)
+            {
+                if (input.Type != VT.I64 || ReferenceEquals(input, n) ||
+                    StackOffsetOf(input, depth + 1) is not int offset ||
+                    common is int previous && previous != offset) return null;
+                common = offset;
+            }
+            return common;
+        }
         if (n.Op == Op.Add && n.In.Length == 2)
         {
-            if (n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int a) return a + (int)IrBuilder.SImm(n.In[1]);
-            if (n.In[0].IsConst && StackOffsetOf(n.In[1], depth + 1) is int b) return b + (int)IrBuilder.SImm(n.In[0]);
+            if (n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int a) return Offset(a, IrBuilder.SImm(n.In[1]));
+            if (n.In[0].IsConst && StackOffsetOf(n.In[1], depth + 1) is int b) return Offset(b, IrBuilder.SImm(n.In[0]));
         }
-        if (n.Op == Op.Sub && n.In.Length == 2 && n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int c) return c - (int)IrBuilder.SImm(n.In[1]);
+        if (n.Op == Op.Sub && n.In.Length == 2 && n.In[1].IsConst && StackOffsetOf(n.In[0], depth + 1) is int c &&
+            IrBuilder.SImm(n.In[1]) is var amount && amount != long.MinValue) return Offset(c, -amount);
+        if (DisjointAddressOr(n, out Node aligned, out long bits) && StackOffsetOf(aligned, depth + 1) is int frame)
+            return Offset(frame, bits);
         return null;
     }
 
@@ -96,14 +116,18 @@ public sealed partial class HirBuilder
         }
         accesses.Sort();
         int cellStart = accesses[0].Start, cellEnd = accesses[0].End;
-        bool mixed = false;
         var cluster = new List<(int Start, int End)> { accesses[0] };
         void Close()
         {
             int width = cellEnd - cellStart;
-            if (!mixed || Typed(cellStart, cellEnd)) return;
+            if (Typed(cellStart, cellEnd)) return;
             if (width <= 8)
             {
+                // An eight-byte slot observed only at that width needs no bit
+                // view. Keep its normal reference/struct voting available.
+                // Narrow uniform slots still need their observed extent when
+                // an address-only query would otherwise invent eight bytes.
+                if (width == 8 && cluster.All(a => a.Start == cellStart && a.End == cellEnd)) return;
                 _rawCells[cellStart] = width <= 1 ? 1 : width <= 2 ? 2 : width <= 4 ? 4 : 8;
                 return;
             }
@@ -114,7 +138,11 @@ public sealed partial class HirBuilder
             {
                 int size = end - start, from = start - cellStart;
                 bool fits = size >= 4 ? from % 4 == 0 && size % 4 == 0 : from / 4 == (end - 1 - cellStart) / 4;
-                if (!fits) return;
+                if (!fits)
+                {
+                    PlanNumericByteCells(cellStart, cellEnd);
+                    return;
+                }
             }
             for (int at = cellStart; at < cellEnd; at += 4) _frameTypes[at] = _int;
         }
@@ -122,7 +150,6 @@ public sealed partial class HirBuilder
         {
             if (start < cellEnd)
             {
-                if (start != cellStart || end != cellEnd) mixed = true;
                 cellEnd = Math.Max(cellEnd, end);
                 cluster.Add((start, end));
                 continue;
@@ -130,7 +157,6 @@ public sealed partial class HirBuilder
             Close();
             cellStart = start;
             cellEnd = end;
-            mixed = false;
             cluster = [(start, end)];
         }
         Close();
@@ -224,7 +250,14 @@ public sealed partial class HirBuilder
                 if (s is not HAssign { Target: var target, Value: var value } || !IsStruct(target.Type) || !IsStruct(value.Type) ||
                     target.Type!.Key == value.Type!.Key) continue;
                 Problem($"a {value.Type.ShortName} stored where a {target.Type.ShortName} is");
-                if (target is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at)) FrameConflicts.Add(at);
+                if (target is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at))
+                {
+                    FrameConflicts.Add(at);
+                    // Hidden return buffers and whole struct copies can start a new lifetime too.
+                    // As for typed arguments/register returns, only loads whose every consumer is
+                    // independently proved untaken may stop joining otherwise separate lifetimes.
+                    ScalarSlotConflicts.Add(at);
+                }
             }
         // The same for a call handed one struct where it takes another (a Vector3 where a Quaternion is taken).
         if (!NoArgumentConflicts)
@@ -232,8 +265,33 @@ public sealed partial class HirBuilder
                 foreach (HStmt s in block.Statements)
                     FinallyFolding.Visit(s, e =>
                     {
-                        if (e is not HCall call || call.Method.Parameters.Length != call.Arguments.Length) return;
+                        if (e is not HCall call) return;
                         TypeSig[] classArgs = call.DeclaringType is GenericInstSig g ? g.Arguments : [];
+                        // A value-type receiver is an address too. A slot may first hold a returned struct,
+                        // then be initialized and handed to a different struct's constructor or instance method.
+                        // The receiver is not in Arguments: without this conflict, those lifetimes stay one local.
+                        TypeSig receiverType = call.DeclaringType ?? call.Method.DeclaringType.Sig;
+                        if (!call.Method.IsStatic && call.This is { } receiver && IsStruct(receiverType) &&
+                            ReferenceEquals(receiverType.Definition, call.Method.DeclaringType) &&
+                            !receiverType.ContainsGenericParameter &&
+                            (call.Method.DeclaringType.GenericParameters.Length == 0 ||
+                             classArgs.Length == call.Method.DeclaringType.GenericParameters.Length))
+                        {
+                            HExpr place = receiver is HAddressOf { Target: var t } ? t : receiver;
+                            TypeSig? held = place.Type is ByRefSig byRef ? byRef.ElementType : place.Type;
+                            if (IsStruct(held) && !held!.ContainsGenericParameter &&
+                                (held.Definition!.GenericParameters.Length == 0 || held is GenericInstSig hg &&
+                                 hg.Arguments.Length == hg.Definition.GenericParameters.Length) && held.Key != receiverType.Key)
+                            {
+                                Problem($"a {held.ShortName} used as the receiver of {receiverType.ShortName}");
+                                if (place is HLocal { Variable: var v } && offsetOf.TryGetValue(v, out int at))
+                                {
+                                    FrameConflicts.Add(at);
+                                    if (!NoAddressTargetTypes) ScalarSlotConflicts.Add(at);
+                                }
+                            }
+                        }
+                        if (call.Method.Parameters.Length != call.Arguments.Length) return;
                         for (int i = 0; i < call.Arguments.Length; i++)
                         {
                             TypeSig declared = call.Method.Parameters[i].Type;
@@ -372,8 +430,18 @@ public sealed partial class HirBuilder
     };
 
     /// <summary>What a bool can hold: a bool, or the number 0 or 1.</summary>
-    private static bool IsTruthValue(HExpr e) =>
-        IsBoolType(e.Type) || e is HConst { Value: false or true or 0 or 1 or 0L or 1L or (byte)0 or (byte)1 };
+    internal static bool IsTruthValue(HExpr e)
+    {
+        if (IsBoolType(e.Type) || e is HConst { Value: false or true or 0 or 1 or 0L or 1L or (byte)0 or (byte)1 }) return true;
+        static bool Integral(TypeSig? t) => t is PrimitiveSig { Element: Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+            Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U } or { Definition.IsEnum: true };
+        // Integral conversions preserve the exact range {0, 1}.
+        if (e is HConv conversion && Integral(conversion.Type) && IsTruthValue(conversion.Operand)) return true;
+        // For any integral bit pattern, x & 1 is exactly zero or one. Keep the original
+        // expression and its evaluation; only the stack-slot range proof becomes precise.
+        return e is HBinary { Op: HBinaryOp.And } bits && Integral(bits.Type) &&
+            (bits.Left is HConst { Value: true or 1 or 1L or 1U or 1UL or (sbyte)1 or (byte)1 or (short)1 or (ushort)1 or (char)1 } || bits.Right is HConst { Value: true or 1 or 1L or 1U or 1UL or (sbyte)1 or (byte)1 or (short)1 or (ushort)1 or (char)1 });
+    }
 
     private static readonly bool NoScalarConflicts = Environment.GetEnvironmentVariable("REWIND_NO_SCALAR_CONFLICTS") != null;
     private static readonly bool NoAddressTargetTypes = Environment.GetEnvironmentVariable("REWIND_NO_ADDRESS_TARGET_TYPES") != null;
@@ -383,7 +451,7 @@ public sealed partial class HirBuilder
     private static readonly bool NoStructSlots = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_SLOTS") != null;
     private static readonly bool NoBoolConflicts = Environment.GetEnvironmentVariable("REWIND_NO_BOOL_CONFLICTS") != null;
 
-    private void CheckFrameVariables()
+    private void CheckFrameVariables(bool reportProblems = true)
     {
         foreach (var (offset, votes) in _frameVotes)
             if (votes.Count(v => !ReferenceEquals(v, _long)) > 1) FrameConflicts.Add(offset);
@@ -391,6 +459,9 @@ public sealed partial class HirBuilder
         var spans = new List<(int Start, int End, HVar Variable)>();
         foreach (var ((offset, _), variable) in _frameVars)
         {
+            // Planning can inspect a raw slice that is later replaced by a
+            // whole-field copy. Only surviving locals describe emitted memory.
+            if (!_h.Locals.Contains(variable)) continue;
             int size = Math.Max(1, _p.Layouts.SizeOf(variable.Type).Size);
             spans.Add((offset, offset + size, variable));
         }
@@ -401,21 +472,28 @@ public sealed partial class HirBuilder
             {
                 FrameConflicts.Add(spans[i - 1].Start);
                 FrameConflicts.Add(spans[i].Start);
-                if (reported) continue;
+                if (reported || !reportProblems) continue;
                 reported = true;
                 Problem($"stack memory seen as two different objects ({spans[i - 1].Variable.Type.ShortName} and {spans[i].Variable.Type.ShortName})" +
                         (Environment.GetEnvironmentVariable("REWIND_FRAME_DEBUG") != null ? $" [{spans[i - 1].Variable.Name} @{spans[i - 1].Start} and {spans[i].Variable.Name} @{spans[i].Start}]" : ""));
             }
     }
 
+    // Early builds still register every physical overlap for lifetime splitting.
+    // Pipeline callers validate the surviving views after struct/copy/dead-store folding.
+    internal void ValidateFinalFrameViews() => CheckFrameVariables();
+
     private void RefineFrameTypes()
     {
+        RefineCopiedFrameTypes();
         foreach (var (offset, votes) in _frameVotes)
         {
-            if (votes.Count != 1 || _fakeBoxes.ContainsKey(offset - _header)) continue;
-            TypeSig voted = votes.First();
+            if (_fakeBoxes.ContainsKey(offset - _header)) continue;
+            TypeSig? voted = votes.Count == 1 ? votes.First() : CommonFrameWrapper(offset, votes);
+            if (voted == null) continue;
             if (!Nameable(voted)) continue;
-            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && ReferenceEquals(current, voted)) continue;
+            if (RefinedFrameTypes.TryGetValue(offset, out TypeSig? refined) && FrameOwnerContainsStorageView(refined, voted)) continue;
+            if (_frameTypes.TryGetValue(offset, out TypeSig? current) && FrameOwnerContainsStorageView(current, voted)) continue;
             if (current == null && ReferenceEquals(voted, _long)) continue; // what an untyped slot already is
             RefinedFrameTypes[offset] = voted;
             FrameTypesRefined = true;
@@ -423,14 +501,23 @@ public sealed partial class HirBuilder
         // Stack memory copied out as one struct type, and only one: that struct, in the next build.
         foreach (var (start, votes) in _copyVotes)
         {
-            if (votes.Count != 1 || _frameTypes.ContainsKey(start) || RefinedFrameTypes.ContainsKey(start)) continue;
+            if (votes.Count != 1) continue;
             TypeSig copied = votes.First();
+            // Existing integer spill views must not veto a unique complete copy
+            // owner. Reuse the strict whole-layout compatibility proof.
+            if (PromoteCompatibleFrameOwner(start, _p.Layouts.SizeOf(copied).Size, copied, refine: true)) continue;
+            if (_frameTypes.ContainsKey(start) || RefinedFrameTypes.ContainsKey(start)) continue;
             int end = start + _p.Layouts.SizeOf(copied).Size;
             // (Not where a struct already known covers some of those bytes from elsewhere.)
             if (_frameTypes.Any(kv => kv.Key < end && start < kv.Key + Math.Max(1, _p.Layouts.SizeOf(kv.Value).Size) && IsStructType(kv.Value))) continue;
             RefinedFrameTypes[start] = copied;
             FrameTypesRefined = true;
         }
+        // A shared native call may acquire its exact closed return-buffer type only
+        // while translating its method descriptor. Propagate that newly proven owner
+        // through complete frame copies before the next build; otherwise an earlier
+        // byref to an inner field leaves simultaneous integer spills as separate locals.
+        SpreadFrameTypes(refine: true);
         if (DropInnerTypes(RefinedFrameTypes) && RefinedFrameTypes.Count == 0) FrameTypesRefined = false;
     }
 
@@ -525,7 +612,7 @@ public sealed partial class HirBuilder
     /// where the native code doesn't. REWIND_NO_CAST_DOMINANCE: anywhere, as before.
     /// </summary>
     private TypeSig? CheckedClassHere(Node obj) =>
-        _castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && (NoCastDominance || CastHoldsHere(obj)) ? casts[0] : null;
+        _castTypes.TryGetValue(obj, out List<TypeSig>? casts) && casts.Count == 1 && (NoCastDominance || CastHoldsHere(obj)) ? casts[0] : ProvenReferenceClass(obj, _block);
 
     /// <summary>
     /// As CheckedClassHere, for the value a merge takes on the edge from block from to block to: the check holds at
@@ -668,13 +755,16 @@ public sealed partial class HirBuilder
         return null;
     }
 
-    private TypeSig? TestedType(Node obj)
+    private TypeSig? TestedType(Node obj) => TestedType(obj, _block);
+
+    private TypeSig? TestedType(Node obj, Block? at)
     {
+        if (_cfg == null || at == null || !_cfg.IsReachable(at)) return null;
         int guard = 0;
-        for (Block? b = _block; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
+        for (Block? b = at; b != null && guard++ < 4096; b = _cfg.ImmediateDominator(b))
             if (_typeFacts.TryGetValue(b, out List<(Node Object, TypeSig Type)>? facts))
                 foreach (var (o, t) in facts)
-                    if (ReferenceEquals(o, obj) || SameCaught(o, obj))
+                    if (ReferenceEquals(o, obj) || SameCaught(o, obj) || SameTypeTestObject(o, obj))
                         return t;
         return null;
     }
@@ -697,9 +787,47 @@ public sealed partial class HirBuilder
                _h.TryRegions.Values.Any(r => ReferenceEquals(r.Exception, v));
     }
 
+    /// <summary>
+    /// A class proved at the virtual use, or at an earlier pointer read when one is supplied. An interface
+    /// test does not identify a class-vtable slot. A check at the current call cannot justify a cast at an
+    /// earlier pointer read: only type-test facts dominating that read may refine it.
+    /// </summary>
+    private TypeSig? VirtualReceiverType(Node obj, TypeSig? inferred, Node? readAt = null)
+    {
+        Block? at = readAt != null ? readAt.Block : _block;
+        if (_cfg == null || at == null || !_cfg.IsReachable(at)) return inferred;
+        TypeSig? tested = TestedType(obj, at);
+        if (tested?.Definition is { IsInterface: false }) return Refine(tested);
+        if ((readAt == null || ReferenceEquals(readAt, _node)) && ReferenceEquals(at, _block) &&
+            _node != null && ReferenceEquals(_node.Block, at) && _position.TryGetValue(_node, out int position) &&
+            (uint)position < (uint)at.Nodes.Count && ReferenceEquals(at.Nodes[position], _node))
+            if (CheckedClassHere(obj) is { Definition.IsInterface: false } checkedType) return Refine(checkedType);
+        return inferred;
+
+        TypeSig Refine(TypeSig known)
+        {
+            // A class test may be weaker than an already known concrete class, but definition equality is
+            // insufficient for generics: Base<int> is not Base<string>. Follow fully substituted bases.
+            if (inferred?.Definition is not { IsInterface: false }) return known;
+            int guard = 0;
+            for (TypeSig? current = inferred; current?.Definition is { IsInterface: false } definition && guard++ < 256;)
+            {
+                if (ReferenceEquals(current, known)) return inferred;
+                if (definition.BaseType == null) break;
+                current = _m.Sigs.Substitute(definition.BaseType,
+                    current is GenericInstSig generic ? generic.Arguments : [], []);
+            }
+            return known;
+        }
+    }
+
     /// <summary>When a branch condition is a type test: the object, the type, and which way means "is an instance".</summary>
     private (Node Object, TypeSig Type, bool WhenTrue)? InstanceTestOf(Node condition)
     {
+        if (condition is { Op: Op.Idiom, In.Length: 1, Aux: TypeSig tested } &&
+            condition.Imm == (long)IdiomKind.IsInstance && Value(condition.In[0]).Type is { } actual && IsReference(actual))
+            return (condition.In[0], tested, true);
+        if (AssignableClassTest(condition) is { } assignable) return assignable;
         if (condition.Op is not (Op.CmpEq or Op.CmpNe)) return null;
         bool equal = condition.Op == Op.CmpEq;
         Node x = condition.In[0], y = condition.In[1];
@@ -950,7 +1078,7 @@ public sealed partial class HirBuilder
 
     // ---- driver ------------------------------------------------------------------------------------------------
 
-    public HMethod Build()
+    public HMethod Build(bool deferFrameValidation = false)
     {
         foreach (string p in _fn.Problems) Problem("lift: " + p);
         _h.Notes.AddRange(_l.Normalization.ReceiverNotes);
@@ -977,11 +1105,11 @@ public sealed partial class HirBuilder
         // before evaluating them: otherwise those reads memoize an undefined MethodInfo and stay undefined
         // after its parameter is bound, even when later reads of the same context are known.
         BindParameters();
-        PlanManagedFieldAddressPhis();
 
         // A check in a block the CFG no longer reaches (or no longer has) was on a path that is gone: no fact at all,
         // neither a cast type nor a place.
         var reach = new Cfg(_fn);
+        _cfg = reach;
         foreach (CastFact cast in _l.Normalization.Casts)
         {
             if (!reach.IsReachable(cast.At) || EvalKlass(cast.Klass) is not { } type) continue;
@@ -990,11 +1118,23 @@ public sealed partial class HirBuilder
             AddCastPlace(cast.Object, cast.At, cast.From, cast.Over, type);
         }
 
+        PlanManagedFieldAddressPhis();
+        PlanSharedAnyArguments();
+        PlanDynamicGenericFrames();
         FindFakeBoxes();
+        PlanNativeStackAllocations();
         InferFrameTypes();
         PlanRawCells();
         PlanStackBuffers();
         PlanReferenceCompareExchangeProducers();
+        PlanIndexedFrameBuffers();
+        PlanDynamicByteBuffers();
+        PlanIndexedStackBuffers();
+        PlanExactCopyAddressPhis();
+        PlanCopyScratchBuffers();
+        PlanMixedCopyScratchBuffers();
+        PlanPartialScratchBuffers();
+        SettleExactCopyAddressPhis();
         DecideMaterialization();
 
         var cfg = new Cfg(_fn);
@@ -1002,27 +1142,43 @@ public sealed partial class HirBuilder
         PlanAddressSpills();
         PlanSameAddressPhis();
         PlanCaughtSlots();
+        FindForwardedCopies();
         FindPieceCopies();
         FindPieceFills();
+        PlanTypedFrameAddressPhis();
+        PlanMemoryAddressSplits();
+        PlanPrefixedNativeHeaderCopies();
+        PlanMixedTypedAddressPhis();
+        PlanNullableFrameAddresses();
         foreach (Block b in cfg.ReversePostOrder) DeclarePhis(b);
         PlanRuntimeInvokers();
         PlanRuntimeStackGuards();
+        PlanMethodInfoInvokers();
+        PlanStructuredCleanupFrames();
+        PlanUncheckedDelegateViews();
+        PlanOriginalInvokers();
         _building = true;
         foreach (Block b in cfg.ReversePostOrder) ProcessBlock(b);
         _building = false;
+        CompleteFragmentedFields();
         SettleNewObjects();
         SettlePhis();
+        RefineArrayAddressPhis();
         RefineFloatPhis();
         RefinePhiJoins();
         RefineArrayAddressPhis();
         RefinePhiStructs();
         RefineFrameTypes();
         foreach (PendingCopy copy in _pendingCopies) Problem($"only part of a {copy.Type.ShortName} was copied");
+        ShareIndexedFrameStorage();
         DeclareStackBuffers();
-        CheckFrameVariables();
+        ProjectOverlaidScalarConstructors();
         CheckStructAssignments();
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
         HirCleanup.Run(_h);
+        CheckCopyReceiverObservations();
+        CheckRuntimeValueInitialization();
+        CheckFrameVariables(reportProblems: !deferFrameValidation);
         if (HirCleanup.CheckTryRegions(_h) is { } broken) Problem("exception handling not reconstructed: " + broken);
         return _h;
     }
@@ -1232,7 +1388,7 @@ public sealed partial class HirBuilder
                         HExpr structArg = ((SVal)sem).Expr;
                         if (FieldPlace(structArg, p.Type!, part, size) is PLocation field) _sem[slot] = new SVal(field.Location);
                         else if (size == 8 && part % 8 == 0 && StructLeaves(structArg, p.Type!, part, Math.Min(8, structSize - part)) is { } leaves)
-                            _sem[slot] = new SParts(leaves, 8);
+                            _sem[slot] = StructWord(leaves, 8);
                         else _sem[slot] = SJunk.Instance;
                         continue;
                     }
@@ -1284,6 +1440,14 @@ public sealed partial class HirBuilder
                 _uses.TryGetValue(n, out List<Node>? uses);
                 int useCount = uses?.Count ?? 0;
                 if (useCount == 0) continue;
+                // A wide field-fragment load must retain its original evaluation
+                // point, including the single immediate store case.
+                if (n.Op == Op.Load && n.Type == VT.I64 && uses!.All(u => u.Op == Op.Store &&
+                    u.In.Length == 2 && ReferenceEquals(u.In[1], n)))
+                {
+                    _materialize.Add(n);
+                    continue;
+                }
                 if (useCount > 1)
                 {
                     _materialize.Add(n);
@@ -1342,11 +1506,13 @@ public sealed partial class HirBuilder
     };
 
     /// <summary>
-    /// The type parameters of the generic definition being recovered from the body its reference-type
-    /// instantiations share: there, each stands for a reference type. (Of the recovery under way on this
-    /// thread: each thread recovers its own methods.)
+    /// The own type parameters that remain nameable while recovering an open generic template.
+    /// Reference-only sharing and full sharing use different physical layouts for these parameters.
     /// </summary>
     [ThreadStatic] internal static HashSet<GenericParam>? OwnParameters;
+    /// <summary>Own parameters whose selected full-sharing body does not prove a reference layout.</summary>
+    [ThreadStatic] internal static HashSet<GenericParam>? RuntimeValueParameters;
+    internal static HashSet<GenericParam>? RuntimeSizedParameters { get => RuntimeValueParameters; set => RuntimeValueParameters = value; }
 
     /// <summary>
     /// Whether nothing can be known of a type because it names a type parameter - other than the own ones of the
@@ -1373,7 +1539,8 @@ public sealed partial class HirBuilder
     /// </summary>
     internal static TypeSig Declared(TypeSig type)
     {
-        if (type is not GenericParamSig p || OwnParameters == null || !OwnParameters.Contains(p.Parameter)) return type;
+        if (type is not GenericParamSig p || OwnParameters == null || !OwnParameters.Contains(p.Parameter) ||
+            RuntimeValueParameters?.Contains(p.Parameter) == true) return type;
         foreach (TypeSig constraint in p.Parameter.Constraints)
             if (constraint is not GenericParamSig && constraint.Definition is { IsInterface: false, IsValueType: false })
                 return constraint;
@@ -1383,7 +1550,8 @@ public sealed partial class HirBuilder
     private static bool IsReference(TypeSig? t) => t switch
     {
         null => false,
-        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter),
+        GenericParamSig own => OwnParameters != null && OwnParameters.Contains(own.Parameter) &&
+            RuntimeValueParameters?.Contains(own.Parameter) != true,
         PrimitiveSig p => p.Element is Il2CppTypeEnum.String or Il2CppTypeEnum.Object,
         SzArraySig or ArraySig => true,
         TypeDefSig or GenericInstSig => !t.IsValueType,
@@ -1392,7 +1560,7 @@ public sealed partial class HirBuilder
 
     private static bool IsPointerLike(Sem s) => s switch
     {
-        SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
+        SArrayBounds or SSelectedVirtualEntry { Loaded: false } or SRef or SKlass or SObjKlass or SStatics or SFrame or SUnboxed or SNewObject or SHierarchy or SInterfaceEntry or SNativeCode => true,
         SMethod or SFieldInfo or SRgctx or SRuntimeBuffer or SArrayAddress => true,
         SVal v => IsReference(v.Type) || v.Type is PointerSig or ByRefSig || v.Type is PrimitiveSig { Element: Il2CppTypeEnum.I or Il2CppTypeEnum.U },
         _ => false,
@@ -1426,7 +1594,7 @@ public sealed partial class HirBuilder
 
     internal static bool IsPure(HExpr e) => e switch
     {
-        HConst or HLocal or HArg or HMethodPointer or HMemberToken => true,
+        HConst or HLocal or HArg or HMemberToken or HMethodPointer { VirtualOn: null } => true,
         HField f => f.Object == null || IsPure(f.Object),
         HArrayLength l => IsPure(l.Array),
         HAddressOf a => IsPure(a.Target),
@@ -1441,9 +1609,6 @@ public sealed partial class HirBuilder
         HConv c => c.Kind < HConvKind.OvfI1 && IsPure(c.Operand),
         HSelect s => IsPure(s.Condition) && IsPure(s.WhenTrue) && IsPure(s.WhenFalse),
         HTypeExpr t => t.Op is HTypeOp.IsInst or HTypeOp.Default or HTypeOp.SizeOf or HTypeOp.TypeToken && (t.Operand == null || IsPure(t.Operand)),
-        // A marker that stands for a value it could not express (a reference or a struct computed with as a number,
-        // a struct made from one) does nothing itself: where that value is never used, the marker and its problem
-        // (a site problem) go, as the arithmetic itself would have.
         HOpaque o => o.Text is "undefined" or "frame" or "reference_arithmetic" or "struct_bits" or "struct_from_value" && o.Operands.All(IsPure),
         // The same bits read as another type (BitsOfValue, ValueFromBits): a way of writing a value, not an action.
         HCall { This: null, Method: { Name: "SingleToInt32Bits" or "Int32BitsToSingle" or "DoubleToInt64Bits" or "Int64BitsToDouble", DeclaringType: { Name: "BitConverter", Namespace: "System" } } } c =>
@@ -1482,8 +1647,13 @@ public sealed partial class HirBuilder
                 };
             case SPair p:
                 return CombineParts([new Part(0, 4, p.Low), new Part(4, 4, p.High)], 8);
+            case SBitFragments:
+                Problem("partial-bit value used as a complete integer or escaped");
+                return new HOpaque("unavailable_partial_bits") { Type = TypeForBits(n.Type) };
             case SParts ps:
                 return CombineParts(ps.Parts, ps.Size);
+            case SChunk chunk when ScalarChunkValue(n, chunk) is { } scalarChunk:
+                return scalarChunk;
             case SHalf h when h.Part != null:
                 return h.Part;
             case SHalf h:
@@ -1501,7 +1671,7 @@ public sealed partial class HirBuilder
             case SFrame f when _fakeBoxes.TryGetValue(f.Offset, out TypeSig? boxed):
                 // A value given an object header on the stack so that it can be passed as an object: a box.
                 return new HTypeExpr(HTypeOp.Box, boxed, new HLocal(FrameVar(f.Offset + _header, boxed)) { Type = boxed }) { Type = _object };
-            case SVTable entry when VirtualPointer(entry) is { } virtualPointer:
+            case SVTable entry when VirtualPointer(entry, n) is { } virtualPointer:
                 return virtualPointer;
             case SLostRegister:
                 Problem(LostRegisterUsed);
@@ -1529,6 +1699,8 @@ public sealed partial class HirBuilder
             if (phi.Dead || phi.Type == VT.Flags) continue;
             if (_managedFieldAddressPhis.Contains(phi)) continue;
             if (DeclareArrayAddressPhi(phi)) continue;
+            if (DeclareNativeStackPointerPhi(phi)) continue;
+            PlanIndexedFramePhi(phi);
             // A merged code pointer of virtual methods: the number of the one each way in picks.
             if (!NoMergedDispatch && DispatchPhis.TryGetValue(phi, out MethodDef[]? ways))
             {
@@ -1558,7 +1730,7 @@ public sealed partial class HirBuilder
             }
             // One class's static data whichever way in: the compiler merged the paths after each read the
             // pointer (tail merging), and the field reads after the merge are of that class's statics.
-            if (!NoMergedStatics && MergedStatics(phi) is { } statics)
+            if (!NoMergedStatics && MergedStaticDescriptor(phi) is { } statics)
             {
                 _sem[phi] = statics;
                 continue;
@@ -1571,6 +1743,36 @@ public sealed partial class HirBuilder
                 _phiVar[phi] = merged;
                 _phiOfVar[merged] = phi;
                 _sem[phi] = new SVal(new HLocal(merged) { Type = reference });
+                continue;
+            }
+            // Metadata is not runtime data. A merged RGCTX pointer with identical
+            // descriptors on every edge keeps its exact generic context.
+            if (MergedRuntimeRepresentation(phi) is { } representation)
+            {
+                _sem[phi] = representation;
+                continue;
+            }
+            if (MergedMetadata(phi, new HashSet<Node>()) is { } metadata)
+            {
+                _sem[phi] = metadata;
+                continue;
+            }
+            if (TryDeclareNullableFrameAddress(phi)) continue;
+            if (TryDeclareExactCopyAddressPhi(phi)) continue;
+            if (TryDeclareMixedTypedAddressPhi(phi)) continue;
+            if (TryDeclareArrayAddressPhi(phi)) continue;
+            if (TryDeclareScalarFramePhi(phi)) continue;
+            if (TryDeclareTypedWordPhi(phi)) continue;
+            if (TryDeclareRebasedFramePhi(phi)) continue;
+            if (ScalarMemoryPhiPointee(phi) is { } scalarPointee)
+            {
+                TypeSig reference = _m.Sigs.ByRef(scalarPointee);
+                HVar merged = _h.NewLocal(reference, "m");
+                _phiVar[phi] = merged;
+                _phiOfVar[merged] = phi;
+                _scalarMemoryPhis[phi] = scalarPointee;
+                _sem[phi] = new SVal(new HLocal(merged) { Type = reference });
+                PhiTypes[phi] = reference;
                 continue;
             }
             // The address of one stack object or another, by the way in: a reference variable.
@@ -1630,17 +1832,48 @@ public sealed partial class HirBuilder
     }
 
     /// <summary>Assignments that give a successor's merged values their value along the edge from this block.</summary>
+    // ResolvePlace has already checked every field identity, byte offset and access size.
+    // A nested value-type field at offset zero remains rooted in the same static storage.
+    internal static bool IsStaticFieldPath(HExpr expression)
+    {
+        for (int depth = 0; depth < 16 && expression is HField field; depth++)
+        {
+            if (field.Object == null) return field.Field.IsStatic;
+            if (field.Field.IsStatic || !IsStructType(field.Object.Type)) return false;
+            expression = field.Object;
+        }
+        return false;
+    }
+
     private List<HAssign> PhiCopies(Block from, Block to)
     {
         var copies = new List<HAssign>();
         int index = to.Preds.IndexOf(from);
         if (index < 0) return copies;
+        AppendIndexedFramePhiCopies(from, to, copies);
         foreach (Node phi in to.Phis)
         {
             if (!_phiVar.TryGetValue(phi, out HVar? variable) || index >= phi.In.Length) continue;
             Node input = phi.In[index];
             if (ReferenceEquals(input, phi)) continue;
             if (CopyArrayAddressPhi(phi, input, index, copies)) continue;
+            if (TryNullableFrameAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryExactCopyAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryMixedTypedAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryArrayAddressPhiCopy(phi, index, variable, copies)) continue;
+            if (TryScalarFramePhiCopy(phi, index, variable, copies)) continue;
+            if (TryTypedWordPhiCopy(phi, index, variable, copies)) continue;
+            if (TryRebasedFramePhiCopy(phi, index, variable, copies)) continue;
+            TryBindLateScalarMemoryPhi(phi, variable, copies);
+            if (_scalarMemoryPhis.TryGetValue(phi, out TypeSig? scalar))
+            {
+                int width = _p.Layouts.SizeOf(scalar).Size;
+                if (ResolvePlace(input, width) is not PLocation exact || exact.Type.Key != scalar.Key)
+                    throw new InvalidOperationException($"Proven scalar phi %{phi.Id} changed its incoming field layout");
+                copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type },
+                    new HAddressOf(exact.Location) { Type = variable.Type }));
+                continue;
+            }
             // "a?.b": on the way in where a was just found to be null, the merged value is given a itself -
             // which there is null, whatever a's type. It says nothing about the merged value's type.
             if (ZeroOnEdge(from, to, input))
@@ -1652,8 +1885,8 @@ public sealed partial class HirBuilder
             // statics ("Vector3.zero" inlined to the address of Vector3.zeroVector): the field.
             if (!NoStaticRefs && variable.Type is ByRefSig { ElementType: var staticElement } && Peek(input) is SStatics &&
                 _p.Layouts.SizeOf(staticElement) is { Known: true, Size: > 0 } staticSize &&
-                ResolvePlace(input, staticSize.Size) is PLocation { Location: HField { Object: null } staticField } staticPlace &&
-                staticPlace.Type.Key == staticElement.Key)
+                ResolvePlace(input, staticSize.Size) is PLocation { Location: HField staticField } staticPlace &&
+                staticPlace.Type.Key == staticElement.Key && IsStaticFieldPath(staticField))
             {
                 copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type }, new HAddressOf(staticField) { Type = variable.Type }));
                 continue;
@@ -1708,6 +1941,12 @@ public sealed partial class HirBuilder
                 _peeking--;
             }
             if (value is HLocal l && ReferenceEquals(l.Variable, variable)) continue;
+            // A successful instance test also holds on its outgoing edge when the target has several
+            // predecessors. Preserve that cast on the edge before joining reference types.
+            if (value is HLocal or HArg && IsReference(value.Type) &&
+                TestedClassOnEdge(input, from, to) is { } edgeType &&
+                IsAssignable(edgeType, value.Type!) && !IsAssignable(value.Type!, edgeType))
+                value = new HTypeExpr(HTypeOp.CastClass, edgeType, value) { Type = edgeType };
             // Adopt a more specific type once a typed input shows up.
             if (value.Type != null && IsWeakType(variable.Type) && !IsWeakType(value.Type))
             {
@@ -1851,8 +2090,10 @@ public sealed partial class HirBuilder
             case HCall call: return (call.This != null && Mentions(call.This, v)) || call.Arguments.Any(a => Mentions(a, v));
             case HNewObject n: return n.Arguments.Any(a => Mentions(a, v));
             case HNewArray na: return Mentions(na.Length, v);
+            case HMethodPointer p: return p.VirtualOn != null && Mentions(p.VirtualOn, v);
             case HTypeExpr t: return t.Operand != null && Mentions(t.Operand, v);
             case HSelect s: return Mentions(s.Condition, v) || Mentions(s.WhenTrue, v) || Mentions(s.WhenFalse, v);
+            case HIndirectCall o: return o.Operands.Any(a => Mentions(a, v));
             case HOpaque o: return o.Operands.Any(a => Mentions(a, v));
             default: return false;
         }
@@ -1954,20 +2195,26 @@ public sealed partial class HirBuilder
         if (_runtimeReachable != null && !_runtimeReachable.Contains(b)) return;
         _block = b;
         _cur = _hblock[b];
+        RefineTypeMetadataPhis(b);
         foreach (Node n in b.Nodes)
         {
             if (n.Dead) continue;
             _node = n;
             _nodeClock = ++_clock;
+            if (EmitNativeStackAllocation(n)) continue;
+            if (EmitPrefixedNativeHeaderCopyNode(n)) continue;
             switch (n.Op)
             {
                 case Op.Load when TryEmitMdArrayRead(n):
                     break;
                 case Op.Store:
+                    if (EmitMethodInfoInvokerStore(n)) break;
+                    if (_referenceSnapshotStores.Contains(n)) break;
                     // A piece of a struct copy: the copy stands where its last piece is stored.
                     if (_pieceMembers.Contains(n))
                     {
-                        if (_pieceCopies.TryGetValue(n, out PieceCopy? copy)) EmitPieceCopy(copy);
+                        if (_forwardedCopies.TryGetValue(n, out TypedForwardCopy? forwarded)) EmitForwardedCopy(forwarded);
+                        else if (_pieceCopies.TryGetValue(n, out PieceCopy? copy)) EmitPieceCopy(copy);
                         break;
                     }
                     // A piece of a struct being cleared: the fill stands where its first piece is stored.
@@ -1995,7 +2242,9 @@ public sealed partial class HirBuilder
                 case Op.Proj:
                     break; // given a meaning when its call is processed
                 default:
+                    if (_uncheckedDelegateParts.Contains(n)) break; // private unchecked delegate protocol
                     if (_pieceMembers.Contains(n)) break; // read where the copy it is a piece of stands
+                    if (EmitFixedStackAllocation(n) || EmitDynamicByteBuffer(n)) break;
                     if (NeedsCompleteArraySnapshot(n)) _materialize.Add(n);
                     if (_materialize.Contains(n)) Materialize(n);
                     break;
@@ -2034,6 +2283,11 @@ public sealed partial class HirBuilder
             }
         }
         else s = Compute(n);
+        Materialize(n, s, looked);
+    }
+
+    private void Materialize(Node n, Sem s, bool looked)
+    {
         switch (s)
         {
             case SVal v when v.Expr is not HConst && (n.Op == Op.Load || v.Expr is not (HLocal or HArg)):
@@ -2058,6 +2312,15 @@ public sealed partial class HirBuilder
                 if (!SnapshotReferenceAddress(n, reference, looked, out SRef snapshot)) HoldReferenceSnapshotProblem(n);
                 _sem[n] = snapshot;
                 break;
+            case SBitFragments fragments when n.Op == Op.Load:
+                _sem[n] = CaptureBitFragments(fragments, n.Addr);
+                break;
+            case SParts parts when n.Op == Op.Load:
+            {
+                var captured = CaptureBitFragments(new SBitFragments(parts.Parts, parts.Size, false), n.Addr);
+                _sem[n] = new SParts(captured.Parts, captured.Size);
+                break;
+            }
             case SPair p when n.Op == Op.Load:
             {
                 // Read both halves now so later stores cannot change what they mean.
@@ -2089,6 +2352,9 @@ public sealed partial class HirBuilder
     {
         if (_sem.TryGetValue(n, out Sem? s))
         {
+            // This phi now denotes one immutable metadata component, not its provisional numeric
+            // local. Earlier real reads still keep their copies/problems; this use adds none.
+            if (_refinedTypeMetadataPhis.Contains(n)) return s;
             // A read of a freshly allocated object, for where its constructor call stands (ClaimComesFirst).
             if (_building && s is SNewObject seen && !NoClaimDominance) seen.NoteUse(_block, _nodeClock);
             if (n.Op == Op.Phi)
@@ -2189,9 +2455,11 @@ public sealed partial class HirBuilder
                     Emit(new HJump(Edge(0)), term.Addr);
                     break;
                 }
+                RememberChosenInstanceTypes(b, term.In[0]);
                 if (b.Succs.Count == 2 && InstanceTestOf(term.In[0]) is var (tested, testedType, whenTrue))
                 {
                     Block instanceSide = b.Succs[whenTrue ? 0 : 1];
+                    RememberInstanceEdge(b, instanceSide, tested, testedType);
                     if (instanceSide.Preds.Count == 1 && !ReferenceEquals(instanceSide, b))
                     {
                         if (!_typeFacts.TryGetValue(instanceSide, out List<(Node Object, TypeSig Type)>? facts)) _typeFacts[instanceSide] = facts = [];
@@ -2341,6 +2609,9 @@ public sealed partial class HirBuilder
         // that arrives where a float lives is that float's bit pattern, and the other way round.
         TypeSig? from = e.Type ?? (e as HLocal)?.Variable.Type;
         if (from == null || e is HConst) return e;
+        // A complete wrapper word stored into its own pointer field is that exact typed pointer.
+        if (target is PointerSig && PointerWrapperValue(e) is { Type: { } pointerType } pointer &&
+            pointerType.Key == target.Key) return pointer;
         // A struct that only wraps one object reference, arriving where an object reference is expected: the
         // register holds the reference, so the reference is what is meant.
         for (int depth = 0; depth < 4 && IsReference(target) && IsReferenceWrapper(from) && _p.Layouts.FieldAt(from, 0) is { } wrapped; depth++)
@@ -2376,4 +2647,8 @@ public sealed partial class HirBuilder
         }
         return e;
     }
+
+
+
+
 }

@@ -62,6 +62,32 @@ public sealed class IrBuilder(Function fn)
 
     public static long SImm(Node n) => SignExtend((ulong)n.Imm, n.Type);
 
+    /// <summary>Reverses all bits of a scalar GPR value, using ordinary width-preserving SSA operations.</summary>
+    public Node ReverseBits(Node value) => ReverseGroups(value, 1);
+
+    /// <summary>Reverses the bytes of a scalar GPR value without introducing a runtime helper.</summary>
+    public Node ReverseBytes(Node value) => ReverseGroups(value, 8);
+
+    private Node ReverseGroups(Node value, int firstGroup)
+    {
+        // Only architectural 32/64-bit scalar operands. In particular a 16-bit x86 BSWAP is undefined.
+        if (value.Type is not (VT.I32 or VT.I64))
+            throw new ArgumentException("A scalar reversal requires a 32-bit or 64-bit integer.", nameof(value));
+        int bits = value.Type.Bits();
+        // At each stage exchange adjacent groups, keeping the original SSA operand shared. This makes its
+        // real use count visible to materialization, so a source load/call cannot be evaluated repeatedly.
+        for (int group = firstGroup; group < bits; group *= 2)
+        {
+            ulong mask = ulong.MaxValue / ((1UL << group) + 1);
+            Node keep = Const(value.Type, unchecked((long)mask));
+            Node count = Const(VT.I8, group);
+            Node left = Shift(Op.Shl, And(value, keep), count);
+            Node right = And(Shift(Op.ShrU, value, count), keep);
+            value = Or(left, right);
+        }
+        return value;
+    }
+
     // ---- integer arithmetic ------------------------------------------------------------------------------------
 
     public Node Add(Node a, Node b)

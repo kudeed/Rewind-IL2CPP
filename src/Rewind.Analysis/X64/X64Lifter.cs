@@ -1932,8 +1932,13 @@ public sealed class X64Lifter : IMachineLifter
             }
 
             case Mnemonic.Bswap:
-                WriteReg(ins.Op0Register, _b.Raw(Op.Bswap, RegType(ins.Op0Register), ReadReg(ins.Op0Register)));
+            {
+                Node source = ReadReg(ins.Op0Register);
+                // Preserve the existing explicit gap for undefined narrow encodings.
+                WriteReg(ins.Op0Register, source.Type is VT.I32 or VT.I64
+                    ? _b.ReverseBytes(source) : _b.Raw(Op.Bswap, source.Type, source));
                 return;
+            }
             case Mnemonic.Popcnt or Mnemonic.Lzcnt or Mnemonic.Tzcnt:
             {
                 VT type = RegType(ins.Op0Register);

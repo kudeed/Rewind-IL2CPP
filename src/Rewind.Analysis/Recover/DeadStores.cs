@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -18,6 +19,14 @@ internal static class DeadStores
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_DEAD_STORES") != null;
 
     private static bool IsStruct(TypeSig? t) => t is { IsValueType: true } and not (PrimitiveSig or PointerSig or ByRefSig or OpaqueSig) && t.Definition is { IsEnum: false };
+
+    // Scalar stack slots can have observable earlier lives but dead later writes.
+    // Apply the same per-store CFG/handler/escape proof, not whole-variable use counts.
+    private static bool IsScalar(TypeSig? type) => type is PrimitiveSig { Element:
+        Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+        Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+        Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or
+        Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 };
 
     /// <summary>The variable a store goes into: the target itself, or the struct variable a chain of struct fields starts at.</summary>
     private static HVar? StoreRoot(HExpr target)
@@ -92,9 +101,13 @@ internal static class DeadStores
                 case HCompare c: Walk(c.Left, false); Walk(c.Right, false); return;
                 case HConv c: Walk(c.Operand, false); return;
                 case HNewArray na: Walk(na.Length, false); return;
+                case HMethodPointer p: Walk(p.VirtualOn, false); return;
                 case HTypeExpr t: Walk(t.Operand, false); return;
                 case HCachedDelegate cached: Walk(cached.Creation, false); return;
                 case HSelect sel: Walk(sel.Condition, false); Walk(sel.WhenTrue, false); Walk(sel.WhenFalse, false); return;
+                case HIndirectCall o:
+                    foreach (HExpr a in o.Operands) Walk(a, false);
+                    return;
                 case HOpaque o:
                     foreach (HExpr a in o.Operands) Walk(a, false);
                     return;
@@ -112,13 +125,19 @@ internal static class DeadStores
         return kept;
     }
 
-    public static void Run(HMethod method)
+    public static void Run(HMethod method, MethodPipeline? pipeline = null)
     {
         if (Disabled || method.Blocks.Count == 0 || method.Blocks.Count > 600) return;
+        // A recovered value constructor may disappear only when its original
+        // body stores parameters/constants into this and returns. Its arguments
+        // must independently be pure; arbitrary constructors remain observable.
+        bool Discardable(HExpr value) => HirBuilder.IsPure(value) ||
+            (pipeline != null && value is HNewObject made && IsStruct(made.Type) &&
+             made.Arguments.All(HirBuilder.IsPure) && StructFolding.OnlyStores(made.Constructor, made.Type, pipeline));
         var candidates = new List<HVar>();
         foreach (HBlock b in method.Blocks)
             foreach (HStmt s in b.Statements)
-                if (s is HAssign a && StoreRoot(a.Target) is { } v && IsStruct(v.Type) && HirBuilder.IsPure(a.Value) && !candidates.Contains(v))
+                if (s is HAssign a && StoreRoot(a.Target) is { } v && (IsStruct(v.Type) || IsScalar(v.Type)) && Discardable(a.Value) && !candidates.Contains(v))
                     candidates.Add(v);
         if (candidates.Count == 0 || candidates.Count > 200) return;
 
@@ -198,7 +217,7 @@ internal static class DeadStores
                 for (int k = b.Statements.Count - 1; k >= 0; k--)
                 {
                     HStmt s = b.Statements[k];
-                    if (!live && s is HAssign a && ReferenceEquals(StoreRoot(a.Target), v) && HirBuilder.IsPure(a.Value))
+                    if (!live && s is HAssign a && ReferenceEquals(StoreRoot(a.Target), v) && Discardable(a.Value))
                     {
                         b.Statements.RemoveAt(k);
                         any = true;

@@ -1,4 +1,6 @@
 using Rewind.Analysis.Hir;
+using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -26,8 +28,8 @@ public static class HirCleanup
             case HBinary x: return x.Op == ((HBinary)b).Op && Same(x.Left, ((HBinary)b).Left) && Same(x.Right, ((HBinary)b).Right);
             case HCompare x: return x.Op == ((HCompare)b).Op && Same(x.Left, ((HCompare)b).Left) && Same(x.Right, ((HCompare)b).Right);
             case HConv x: return x.Kind == ((HConv)b).Kind && Same(x.Operand, ((HConv)b).Operand);
-            case HTypeExpr x: return x.Op != HTypeOp.Allocate && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && Same(x.Operand, ((HTypeExpr)b).Operand);
-            case HDeref x: return Same(x.Pointer, ((HDeref)b).Pointer);
+            case HTypeExpr x: return x.Op is not (HTypeOp.Allocate or HTypeOp.StackAlloc) && x.Op == ((HTypeExpr)b).Op && ReferenceEquals(x.Target, ((HTypeExpr)b).Target) && Same(x.Operand, ((HTypeExpr)b).Operand);
+            case HDeref x: return x.Unaligned == ((HDeref)b).Unaligned && Same(x.Pointer, ((HDeref)b).Pointer);
             case HAddressOf x: return Same(x.Target, ((HAddressOf)b).Target);
             default: return false; // calls and allocations are never "the same"
         }
@@ -167,10 +169,36 @@ public static class HirCleanup
         return null;
     }
 
+    private static HExpr? DiscardedReferenceWord(HExpr expression)
+    {
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (expression is HConv { Kind: HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 } conversion)
+            {
+                expression = conversion.Operand;
+                continue;
+            }
+            if (expression is not HOpaque { Text: "reference_arithmetic", Operands: [HBinary
+                { Op: HBinaryOp.ShrUn, Left: var reference, Right: HConst { Value: 32 or 32L } }] }) return null;
+            // Only the full managed reference is kept. Checked conversions, pointer/byref arithmetic,
+            // dynamic shifts and anything still used as a value continue to report their original gap.
+            bool managed = reference.Type switch
+            {
+                PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } => true,
+                SzArraySig or ArraySig => true,
+                TypeDefSig or GenericInstSig => reference.Type.Definition is { IsValueType: false },
+                _ => false
+            };
+            return managed ? reference : null;
+        }
+        return null;
+    }
+
     public static void Run(HMethod method)
     {
         for (int round = 0; round < 6 && Simplify(method); round++) { }
         RemoveUnreachable(method);
+        if (Environment.GetEnvironmentVariable("REWIND_NO_DEAD_SCALAR_CYCLES") == null) HirDeadScalarCycles.Run(method);
         bool changed = true;
         for (int round = 0; changed && round < 8; round++)
         {
@@ -193,8 +221,10 @@ public static class HirCleanup
                     case HCall call: Read(call.This); foreach (HExpr a in call.Arguments) Read(a); return;
                     case HNewObject n: foreach (HExpr a in n.Arguments) Read(a); return;
                     case HNewArray na: Read(na.Length); return;
+                    case HMethodPointer p: Read(p.VirtualOn); return;
                     case HTypeExpr t: Read(t.Operand); return;
                     case HSelect s: Read(s.Condition); Read(s.WhenTrue); Read(s.WhenFalse); return;
+                    case HIndirectCall o: foreach (HExpr a in o.Operands) Read(a); return;
                     case HOpaque o: foreach (HExpr a in o.Operands) Read(a); return;
                 }
             }
@@ -224,6 +254,15 @@ public static class HirCleanup
             {
                 for (int i = block.Statements.Count - 1; i >= 0; i--)
                 {
+                    // Once its scalar result is demonstrably unused, an extracted reference word
+                    // has no observation of the address bits. Keep evaluating the original reference
+                    // at this exact site: a field/array read or its owner may still throw or have effects.
+                    if (block.Statements[i] is HEval discard && DiscardedReferenceWord(discard.Expression) is { } reference)
+                    {
+                        block.Statements[i] = new HEval(reference) { Address = discard.Address };
+                        changed = true;
+                        continue;
+                    }
                     if (block.Statements[i] is not HAssign { Target: HLocal target } assign) continue;
                     if (reads.GetValueOrDefault(target.Variable) != 0) continue;
                     if (HirBuilder.IsPure(assign.Value)) block.Statements.RemoveAt(i);

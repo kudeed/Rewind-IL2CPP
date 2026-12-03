@@ -1,0 +1,40 @@
+namespace Rewind.Analysis.Runtime;
+
+internal static partial class BurstAotBindings
+{
+    private static readonly Pattern Getter = new(
+        [
+            0xA9BE57FEu, 0xA9014FF4u, 0xB0022F34u, 0xF0020535u, 0xAA0003F3u, 0x39776688u, 0xF94542B5u, 0x370002A8u,
+            0xF0020520u, 0xF9454400u, 0x97D7E751u, 0xD0020520u, 0xF947C400u, 0x97D7E74Eu, 0xF0020520u, 0xF9454800u,
+            0x97D7E74Bu, 0xF0020520u, 0xF9454000u, 0x97D7E748u, 0xF0020520u, 0xF9454C00u, 0x97D7E745u, 0xF0020520u,
+            0xF9455000u, 0x97D7E742u, 0x52800028u, 0x39376688u, 0xF94002A8u, 0xF9405D08u, 0xF9400100u, 0xB5000320u,
+            0xF0020528u, 0xF9454D08u, 0xF9400100u, 0x97D7E7DEu, 0xF0020528u, 0xAA1F03E1u, 0xAA0003F4u, 0xF9455108u,
+            0xF9400102u, 0x97FFFFA6u, 0xD0020528u, 0xF947C508u, 0xF9400100u, 0xB940E408u, 0x35000048u, 0x97D7E78Bu,
+            0xF0020528u, 0xAA1403E0u, 0xF9454508u, 0xF9400101u, 0x94177059u, 0xF94002A8u, 0xF9405D08u, 0xF9000100u,
+            0xF9000260u, 0xA9414FF4u, 0xA8C257FEu, 0xD65F03C0u,
+        ], [10, 13, 16, 19, 22, 25, 35, 41, 47, 52], [2, 3, 8, 11, 14, 17, 20, 23, 32, 36, 42, 48], [5, 6, 9, 12, 15, 18, 21, 24, 27, 33, 39, 43, 50]);
+
+    private static readonly Pattern DelegateConstructor = new(
+        [
+            0xF81D0FFEu, 0xA90157F6u, 0xA9024FF4u, 0xF9400448u, 0xAA0203F5u, 0xAA0103F4u, 0xAA0003F3u, 0xF9001402u,
+            0xF9000808u, 0xF8020C01u, 0x97D7E76Du, 0x39414AB6u, 0xAA1503E0u, 0xF9002273u, 0x97D7E7BFu, 0x360000C0u,
+            0x710006DFu, 0x540000C1u, 0xB0FF8C68u, 0x9132A108u, 0x1400000Au, 0x340000F6u, 0xB4000214u, 0xF9400A68u,
+            0xF9401269u, 0xF9000E68u, 0xF9002269u, 0x14000004u, 0xB0FF8C68u, 0x91326108u, 0xF9000E68u, 0xB0FF8C68u,
+            0x91311108u, 0xF9001E68u, 0xA9424FF4u, 0xA94157F6u, 0xF84307FEu, 0xD65F03C0u, 0xB0FEAC61u, 0x9121B821u,
+            0xAA1F03E0u, 0x97D7E814u, 0xAA1F03E1u, 0x97D7E7BCu,
+        ], [10, 14, 41, 43], [18, 28, 31, 38], [19, 29, 32, 39]);
+
+    private static readonly Pattern CompilePointer = new(
+        [
+            0xF81E0FFEu, 0xA9014FF4u, 0xF9401C28u, 0xAA0003F3u, 0xB5000128u, 0xD001D640u, 0xAA0103F4u, 0xF947C400u,
+            0x97C076C6u, 0xF9401E88u, 0xB5000068u, 0xAA1403E0u, 0x97C14506u, 0xD001D648u, 0xF947C508u, 0xF9400100u,
+            0xB940E408u, 0x35000048u, 0x97C0771Bu, 0xAA1303E0u, 0xA9414FF4u, 0x52800021u, 0x2A1F03E2u, 0xAA1F03E3u,
+            0xF84207FEu, 0x14B885C8u,
+        ], [8, 12, 18, 25], [5, 13], [7, 14]);
+
+    private static readonly Pattern RegistrationThunk = new(
+        [
+            0xA9BF7BFDu, 0x910003FDu, 0xA8C17BFDu, 0x14000000u,
+        ], [3], [], []);
+
+}

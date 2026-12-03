@@ -141,14 +141,36 @@ public static class StackPromotion
     /// <param name="stackArguments">
     /// The arguments the method is handed on the stack: offset from the entry stack pointer -> size in bytes.
     /// </param>
-    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null)
+    public static List<FrameObject> Run(Function fn, Func<Node, int, int>? escapeExtent = null, IReadOnlyDictionary<int, int>? stackArguments = null, Func<Node, int, bool>? lowHalfOnly = null, Func<Node, int, int?>? provenFrameUseExtent = null)
+    {
+        if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return [];
+        return RunAt(fn, sp0, escapeExtent, stackArguments, lowHalfOnly, null);
+    }
+
+    // A late metadata proof can identify the end of a runtime-sized allocation chain. Negative,
+    // constant offsets below that boundary are ordinary private spills/outgoing arguments too. The
+    // caller proves their provenance and non-escape; reuse the same byte-cell SSA, not a zeroed buffer.
+    internal static bool RunPrivateTail(Function fn, Node boundary, IReadOnlyDictionary<Node, int> addresses)
+    {
+        Node[] accesses = fn.Blocks.SelectMany(block => block.Nodes).Where(node => !node.Dead &&
+            node.Op is Op.Load or Op.Store && node.In.Length > 0 &&
+            addresses.TryGetValue(node.In[0], out int offset) && offset < 0).ToArray();
+        if (accesses.Length == 0) return false;
+        RunAt(fn, boundary, null, null, null, addresses);
+        return accesses.Any(node => node.Dead);
+    }
+
+    private static List<FrameObject> RunAt(Function fn, Node sp0, Func<Node, int, int>? escapeExtent,
+        IReadOnlyDictionary<int, int>? stackArguments, Func<Node, int, bool>? lowHalfOnly,
+        IReadOnlyDictionary<Node, int>? privateAddresses)
     {
         var frameObjects = new List<FrameObject>();
-        if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return frameObjects;
-        if (Environment.GetEnvironmentVariable("REWIND_NO_SMALL_ARGUMENTS") == null) ForwardSmallArguments(fn, sp0);
+        if (privateAddresses == null && Environment.GetEnvironmentVariable("REWIND_NO_SMALL_ARGUMENTS") == null)
+            ForwardSmallArguments(fn, sp0);
 
         bool IsStackAddress(Node n, out int offset)
         {
+            if (privateAddresses != null) return privateAddresses.TryGetValue(n, out offset);
             if (ReferenceEquals(n, sp0))
             {
                 offset = 0;
@@ -166,6 +188,9 @@ public static class StackPromotion
             offset = 0;
             return false;
         }
+
+        // Build bounded address-use analysis once, sharing native guard proofs.
+        var boundedStackExtent = BoundedStackEscapes.Analyze(fn);
 
         // 1. Collect direct accesses and escapes.
         var accesses = new List<Access>();
@@ -216,17 +241,29 @@ public static class StackPromotion
                 for (int i = 0; i < n.In.Length; i++)
                 {
                     if (!IsStackAddress(n.In[i], out int offset)) continue;
+                    if (privateAddresses != null && i == 0 && n.Op is Op.Load or Op.Store && offset >= 0) continue;
                     if (n.Op == Op.Load && i == 0 && seesException && !argumentLoads.Contains(n)) exceptionLoads.Add((offset, n.Type.Bytes()));
                     if (n.Op == Op.Store && i == 0 && isProtected) protectedStores.Add((offset, n.In[1].Type.Bytes()));
                     if (n.Op == Op.Load && i == 0) accesses.Add(new Access(n, offset, n.Type.Bytes(), false));
                     else if (n.Op == Op.Store && i == 0) accesses.Add(new Access(n, offset, n.In[1].Type.Bytes(), true));
                     else if (n.Op == Op.Add && i == 0 && n.In[1].IsConst) { } // another canonical stack address
+                    else if (privateAddresses != null && n.Op is Op.Add or Op.Sub && privateAddresses.ContainsKey(n)) { }
                     else if (n.Op is Op.Call or Op.TailCall)
                     {
                         // (An input the call does not take - what the slot held before - is no use of the address.)
                         int extent = escapeExtent?.Invoke(n, i) ?? -1;
                         if (extent != NotTaken) escapes.Add((offset, extent));
                     }
+                    else if (provenFrameUseExtent?.Invoke(n, i) is int proven and >= 0)
+                    {
+                        // A typed whole-value temporary below this stack boundary
+                        // may have zero reach above it. Positive extents still
+                        // escape exactly that original range; unknown uses keep
+                        // the conservative unbounded behavior below.
+                        if (proven > 0) escapes.Add((offset, proven));
+                    }
+                    else if (n.Op == Op.Add && boundedStackExtent(n, i) is int bounded)
+                        escapes.Add((offset, bounded));
                     else if (n.Op == Op.Return) { } // returning the frame pointer value itself is meaningless
                     else if (!KeepTopHalves && StackSplitting.TopHalfEndsNowhere(n, i, fn, escapeExtent, lowHalfOnly, ref uses)) { }
                     else escapes.Add((offset, -1));
@@ -380,7 +417,7 @@ public static class StackPromotion
             else regions.Add((a.Offset, a.Offset + a.Size, [a]));
         }
 
-        // 4. Decide per region: one variable, 4-byte cells, or leave in memory.
+        // 4. Decide per region: one variable, independent integer cells, or leave in memory.
         var cellOf = new Dictionary<int, int>();          // frame offset -> variable index
         var cellType = new List<VT>();
         var cellOffset = new List<int>();
@@ -414,11 +451,25 @@ public static class StackPromotion
                 foreach (Access a in items) promoted.Add(a.User);
                 continue;
             }
-            // Mixed 4- and 8-byte accesses on 4-byte boundaries: split into 4-byte cells.
+            // Mixed 4- and 8-byte accesses on 4-byte boundaries: keep the usual 4-byte cells.
             bool splittable = (start & 3) == 0 && ((end - start) & 3) == 0 &&
                               items.All(a => a.Size is 4 or 8 && ((a.Offset - start) & 3) == 0);
-            if (!splittable) continue;
-            for (int o = start; o < end; o += 4) NewCell(o, VT.I32);
+            int cellBytes = 4;
+            if (!splittable)
+            {
+                // A packed copy can spill an 8-byte tail two bytes into another 8-byte piece. These
+                // are one private byte range, not overlapping long locals. Select a common smaller
+                // cell width so each load observes precisely the last writes to its constituent bytes.
+                // Existing escape and exceptional-observation gates above still apply. Caller argument
+                // storage is not subdivided here: its physical entry slots have a separate ABI contract.
+                if (start >= 0 || end > 0 || items.Any(a => a.Size is not (1 or 2 or 4 or 8) ||
+                        !(a.IsStore ? a.User.In[1].Type : a.User.Type).IsInt())) continue;
+                cellBytes = ((end - start) & 1) == 0 &&
+                    items.All(a => (a.Size & 1) == 0 && ((a.Offset - start) & 1) == 0) ? 2 : 1;
+                if ((end - start) / cellBytes > 64) continue;
+            }
+            VT cellKind = VTExtensions.IntOfBytes(cellBytes);
+            for (int o = start; o < end; o += cellBytes) NewCell(o, cellKind);
             foreach (Access a in items) promoted.Add(a.User);
         }
 
@@ -493,8 +544,17 @@ public static class StackPromotion
 
         // 5. SSA renaming of the promoted cells. A cell read before any write holds whatever the caller left
         // there: for offsets above the return address, a stack-passed argument.
+        var privateEntries = new Dictionary<int, Node>();
         Node EntryValue(int cell)
         {
+            // This is not the entry SP namespace: it has no incoming argument at the same numeric
+            // offset. Keep unwritten padding undefined; a later exact ABI consumer may discard it.
+            if (privateAddresses != null)
+            {
+                if (!privateEntries.TryGetValue(cell, out Node? unwritten))
+                    privateEntries[cell] = unwritten = fn.NewNode(Op.Undef, cellType[cell], null);
+                return unwritten;
+            }
             int offset = cellOffset[cell];
             if (!fn.StackParams.TryGetValue(offset, out Node? param))
             {
@@ -529,22 +589,35 @@ public static class StackPromotion
                 if (n.Op == Op.Load)
                 {
                     Node value;
-                    int cell = cellOf[offset];
-                    if (cellType[cell].Bytes() == n.Type.Bytes()) value = ssa.Read(cell, block);
-                    else value = builder.Concat(ssa.Read(cellOf[offset + 4], block), ssa.Read(cell, block)); // 8-byte read of two cells
+                    int cell = cellOf[offset], cellBytes = cellType[cell].Bytes();
+                    if (cellBytes == n.Type.Bytes()) value = ssa.Read(cell, block);
+                    else if (cellBytes == 4) value = builder.Concat(ssa.Read(cellOf[offset + 4], block), ssa.Read(cell, block));
+                    else
+                    {
+                        // Memory is little-endian. Zero-extension before each shift preserves every
+                        // cell's bits; signed source values never fill a neighbouring cell with ones.
+                        value = builder.ZExt(ssa.Read(cell, block), n.Type);
+                        for (int from = cellBytes; from < n.Type.Bytes(); from += cellBytes)
+                        {
+                            Node part = builder.ZExt(ssa.Read(cellOf[offset + from], block), n.Type);
+                            part = builder.Shift(Op.Shl, part, builder.Const(VT.I8, 8 * from));
+                            value = builder.Binary(Op.Or, value, part);
+                        }
+                    }
                     replace[n] = value;
                 }
                 else
                 {
                     Node value = n.In[1];
-                    int cell = cellOf[offset];
-                    if (cellType[cell].Bytes() == value.Type.Bytes()) ssa.Write(cell, block, value);
+                    int cell = cellOf[offset], cellBytes = cellType[cell].Bytes();
+                    if (cellBytes == value.Type.Bytes()) ssa.Write(cell, block, value);
                     else
-                    {
-                        ssa.Write(cell, block, builder.Trunc(value, VT.I32));
-                        ssa.Write(cellOf[offset + 4], block,
-                            builder.Trunc(builder.Shift(Op.ShrU, value, builder.Const(VT.I8, 32)), VT.I32));
-                    }
+                        for (int from = 0; from < value.Type.Bytes(); from += cellBytes)
+                        {
+                            Node part = from == 0 ? value : builder.Shift(Op.ShrU, value, builder.Const(VT.I8, 8 * from));
+                            int target = cellOf[offset + from];
+                            ssa.Write(target, block, builder.Trunc(part, cellType[target]));
+                        }
                 }
                 n.Dead = true;
             }

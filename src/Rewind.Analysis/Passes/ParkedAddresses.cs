@@ -22,7 +22,7 @@ public static class ParkedAddresses
         if (Tracing) Console.WriteLine("  [park] " + text);
     }
 
-    private enum Kind { Park, Other }
+    private enum Kind { Park, Other, Partial }
     private readonly record struct Target(int Offset, Node? EntryReference = null);
 
     /// <summary>
@@ -34,6 +34,31 @@ public static class ParkedAddresses
     {
         if (!fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? sp0)) return false;
         bool any = false;
+        // Inline epilogues can return the same fixed SP through distinct SSA
+        // expressions. Prove every incoming displacement before exposing it to
+        // parking and frame analyses; never choose one arm or infer a cycle.
+        var replace = new Dictionary<Node, Node>();
+        foreach (Block block in fn.Blocks)
+            foreach (Node phi in block.Phis)
+            {
+                if (phi.Dead || FixedStackOffset(phi, sp0, []) is not int offset) continue;
+                Node constant = fn.NewNode(Op.Const, VT.I64, null); constant.Imm = offset;
+                Node address = fn.NewNode(Op.Add, VT.I64, block, sp0, constant);
+                block.Nodes.Insert(0, address);
+                replace.Add(phi, address);
+                phi.Dead = true;
+            }
+        if (replace.Count != 0)
+        {
+            foreach (Block block in fn.Blocks)
+            {
+                block.Phis.RemoveAll(n => n.Dead);
+                foreach (Node node in block.Phis.Concat(block.Nodes))
+                    for (int i = 0; i < node.In.Length; i++)
+                        if (replace.TryGetValue(node.In[i], out Node? address)) node.In[i] = address;
+            }
+            any = true;
+        }
         for (int round = 0; round < 6; round++)
         {
             bool changed = false;
@@ -52,6 +77,34 @@ public static class ParkedAddresses
             any = true;
         }
         return any;
+    }
+
+    private static int? FixedStackOffset(Node node, Node sp, HashSet<Node> visiting)
+    {
+        if (node.Type != VT.I64 || visiting.Count >= 32) return null;
+        if (ReferenceEquals(node, sp)) return 0;
+        if (!visiting.Add(node)) return null;
+        try
+        {
+            if (node.Op is Op.Add or Op.Sub && node.In.Length == 2 && node.In[1].IsConst &&
+                FixedStackOffset(node.In[0], sp, visiting) is int basis)
+            {
+                long delta = IrBuilder.SImm(node.In[1]);
+                if (delta is <= -0x4000000 or >= 0x4000000) return null;
+                long result = basis + (node.Op == Op.Add ? delta : -delta);
+                return result is > -0x4000000 and < 0x4000000 ? (int)result : null;
+            }
+            if (node.Op != Op.Phi || node.In.Length == 0) return null;
+            int? common = null;
+            foreach (Node input in node.In)
+            {
+                int? offset = FixedStackOffset(input, sp, visiting);
+                if (offset == null || common != null && common != offset) return null;
+                common = offset;
+            }
+            return common;
+        }
+        finally { visiting.Remove(node); }
     }
 
     /// <param name="escapeExtent">For a stack address passed as input <c>index</c> of a call: how many bytes the callee may touch, or -1.</param>
@@ -309,6 +362,9 @@ public static class ParkedAddresses
             HashSet<Node?> reaching = In(b);
             foreach (var e in list)
             {
+                if (observers.Contains(e.Node))
+                    foreach (Node? definition in reaching)
+                        if (definition != null && parked.ContainsKey(definition)) observedParks.Add(definition);
                 if (e.IsDef)
                 {
                     // A call may read the incoming bytes before replacing them. A partial store
@@ -386,4 +442,8 @@ public static class ParkedAddresses
         foreach (Node store in removable) store.Dead = true;
         return replace.Count != 0 || removable.Length != 0;
     }
+
+
+
+
 }

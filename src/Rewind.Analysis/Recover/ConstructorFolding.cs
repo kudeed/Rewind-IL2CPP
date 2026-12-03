@@ -37,7 +37,10 @@ internal static partial class ConstructorFolding
                 string note = $"the constructor of {allocation.Target.ShortName} was inlined here; the object is allocated raw and its statements follow";
                 if (TryFold(block, i, target, allocation.Target, program, pipeline) || TryFoldChain(method, block, i, target, allocation.Target, program, pipeline) ||
                     TryFoldScheduledReads(method, block, i, target, allocation.Target, program, pipeline) ||
-                    TryFoldAround(block, i, target, allocation.Target, program, pipeline))
+                    TryFoldAround(block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldWithArgumentSetup(block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldWithScheduledReads(block, i, target, allocation.Target, program, pipeline) ||
+                    TryFoldAlternativeConstructors(method, block, i, target, allocation.Target, program, pipeline))
                 {
                     if (again)
                     {
@@ -58,8 +61,10 @@ internal static partial class ConstructorFolding
 
     private static bool TryFold(HBlock block, int at, HLocal target, TypeSig type, ProgramAnalysis program, MethodPipeline pipeline)
     {
+        if (TryFoldDirectOriginalCall(block, at, target, type)) return true;
         TypeDef? definition = type.Definition;
         if (definition == null || definition.IsValueType) return false;
+        if (TryFoldDirectConstructor(block, at, target, type)) return true;
         TypeSig[] classArguments = type is GenericInstSig g ? g.Arguments : [];
         List<HStmt> site = block.Statements;
         HVar created = target.Variable;
@@ -508,10 +513,11 @@ internal static partial class ConstructorFolding
         {
             var move = (HAssign)s[i];
             HVar to = ((HLocal)move.Target).Variable;
-            // (One move reading what another gives: the order would matter.)
-            if (move.Value is HLocal from && map.ContainsKey(from.Variable)) return null;
             if (map.ContainsKey(to)) return null;
-            map[to] = move.Value;
+            // Model the sequential copies in terms of values from before this run of moves.
+            // Do not recursively substitute later: in t=a; a=b; b=t, t must keep the old a.
+            map[to] = move.Value is HLocal from && map.TryGetValue(from.Variable, out HExpr? earlier)
+                ? earlier : move.Value;
         }
         var copies = new List<HStmt>();
         var sources = new HashSet<HVar>(map.Values.OfType<HLocal>().Select(l => l.Variable));
@@ -606,8 +612,8 @@ internal static partial class ConstructorFolding
                 var copy = new HCall
                 {
                     Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments, This = self,
-                    Arguments = arguments, Virtual = call.Virtual, Constrained = call.Constrained, Type = call.Type,
-                    ReceiverIndependentTarget = call.ReceiverIndependentTarget,
+                    Arguments = arguments, Virtual = call.Virtual, ReceiverIndependentTarget = call.ReceiverIndependentTarget, NativeCopyTarget = call.NativeCopyTarget,
+                    Constrained = call.Constrained, Type = call.Type,
                 };
                 copy.Alternatives.AddRange(call.Alternatives);
                 return copy;
@@ -624,7 +630,11 @@ internal static partial class ConstructorFolding
                 return new HTypeExpr(t.Op, t.Target, inner) { Type = t.Type };
             }
             case HMethodPointer p:
-                return new HMethodPointer { Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments, VirtualOn = p.VirtualOn, Type = p.Type };
+            {
+                HExpr? receiver = null;
+                if (p.VirtualOn != null && (receiver = Copy(p.VirtualOn, map)) == null) return null;
+                return new HMethodPointer { Method = p.Method, DeclaringType = p.DeclaringType, MethodArguments = p.MethodArguments, VirtualOn = receiver, Type = p.Type };
+            }
             case HMemberToken m:
                 return new HMemberToken { Method = m.Method, Field = m.Field, DeclaringType = m.DeclaringType, MethodArguments = m.MethodArguments, Type = m.Type };
             default:
@@ -699,8 +709,10 @@ internal static partial class ConstructorFolding
                 case HCall call: Walk(call.This); foreach (HExpr x in call.Arguments) Walk(x); break;
                 case HNewObject n: foreach (HExpr x in n.Arguments) Walk(x); break;
                 case HNewArray na: Walk(na.Length); break;
+                case HMethodPointer p: Walk(p.VirtualOn); break;
                 case HTypeExpr t: Walk(t.Operand); break;
                 case HCachedDelegate cd: Walk(cd.Creation); break;
+                case HIndirectCall o: foreach (HExpr x in o.Operands) Walk(x); break;
                 case HOpaque o: foreach (HExpr x in o.Operands) Walk(x); break;
             }
         }
@@ -746,8 +758,10 @@ internal static partial class ConstructorFolding
         HCall call => Mentions(call.This, variable) || call.Arguments.Any(a => Mentions(a, variable)),
         HNewObject n => n.Arguments.Any(a => Mentions(a, variable)),
         HNewArray na => Mentions(na.Length, variable),
+        HMethodPointer p => Mentions(p.VirtualOn, variable),
         HTypeExpr t => Mentions(t.Operand, variable),
         HSelect s => Mentions(s.Condition, variable) || Mentions(s.WhenTrue, variable) || Mentions(s.WhenFalse, variable),
+        HIndirectCall o => o.Operands.Any(a => Mentions(a, variable)),
         HOpaque o => o.Operands.Any(a => Mentions(a, variable)),
         HCachedDelegate cd => Mentions(cd.Creation, variable),
         _ => false,
@@ -763,6 +777,7 @@ internal static partial class ConstructorFolding
         HCompare c => ReadsMemory(c.Left) || ReadsMemory(c.Right),
         HConv c => ReadsMemory(c.Operand),
         HTypeExpr t => ReadsMemory(t.Operand),
+        HMethodPointer { VirtualOn: not null } => true,
         HSelect s => ReadsMemory(s.Condition) || ReadsMemory(s.WhenTrue) || ReadsMemory(s.WhenFalse),
         _ => false,
     };
@@ -1127,7 +1142,7 @@ internal static partial class ConstructorFolding
                            (ReferenceEquals(call.Method, sc4.Method) ||
                             (call.Method.Parameters.Length == sc4.Method.Parameters.Length && call.Method.IsStatic == sc4.Method.IsStatic &&
                              (call.Alternatives.Contains(sc4.Method) || sc4.Alternatives.Contains(call.Method)))) &&
-                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) &&
+                           call.Virtual == sc4.Virtual && ReferenceEquals(call.ReceiverIndependentTarget, sc4.ReceiverIndependentTarget) && ReferenceEquals(call.NativeCopyTarget, sc4.NativeCopyTarget) &&
                            SameTypes(call.MethodArguments, sc4.MethodArguments) && Expression(call.This, sc4.This) && All(call.Arguments, sc4.Arguments);
                 case HNewObject n:
                     return site is HNewObject sn && ReferenceEquals(n.Constructor, sn.Constructor) && All(n.Arguments, sn.Arguments);
@@ -1135,7 +1150,7 @@ internal static partial class ConstructorFolding
                     return site is HNewArray sna && ReferenceEquals(na.ElementType, sna.ElementType) && Expression(na.Length, sna.Length);
                 case HMethodPointer p:
                     return site is HMethodPointer sp && ReferenceEquals(p.Method, sp.Method) && SameTypes(p.MethodArguments, sp.MethodArguments) &&
-                           p.VirtualOn?.Index == sp.VirtualOn?.Index;
+                           ReferenceEquals(p.DeclaringType, sp.DeclaringType) && Expression(p.VirtualOn, sp.VirtualOn);
                 case HMemberToken m:
                     return site is HMemberToken sm && ReferenceEquals(m.Method, sm.Method) && ReferenceEquals(m.Field, sm.Field);
                 case HCachedDelegate cached:

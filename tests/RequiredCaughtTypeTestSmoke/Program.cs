@@ -1,0 +1,22 @@
+using System.Reflection;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Recover;
+void Check(bool ok,string text){if(!ok)throw new InvalidDataException(text);}
+var type=typeof(HirBuilder);
+var same=type.GetMethod("SameTypeTestObject",BindingFlags.Static|BindingFlags.NonPublic)!;
+var parse=type.GetMethod("AssignableClassTestCall",BindingFlags.Static|BindingFlags.NonPublic)!;
+bool Same(Node a,Node b)=>(bool)same.Invoke(null,[a,b])!;
+var wrapper=new Node{Op=Op.Idiom,Type=VT.I64,Imm=(long)IdiomKind.CaughtWrapper,Aux=0};
+Node Load(Node n)=>new(){Op=Op.Load,Type=VT.I64,In=[n]};
+Check(Same(Load(wrapper),Load(wrapper)),"Repeated wrapper member reads denote same caught exception");
+Check(!Same(Load(wrapper),Load(new Node{Op=Op.Idiom,Type=VT.I64,Imm=(long)IdiomKind.CaughtWrapper,Aux=0})),"Region number alone does not establish wrapper identity");
+var pointer=new Node{Op=Op.Param,Type=VT.I64};Check(!Same(Load(pointer),Load(pointer)),"Ordinary repeated loads may change");
+Node C(long n)=>new(){Op=Op.Const,Type=VT.I32,Imm=n};
+var call=new Node{Op=Op.Call,Type=VT.None,Aux=new CallInfo()};
+var result=new Node{Op=Op.Proj,Type=VT.I64,Imm=CallResult.IntReturn,In=[call]};
+var trunc=new Node{Op=Op.Trunc,Type=VT.I32,In=[result]};
+var mask=new Node{Op=Op.And,Type=VT.I32,In=[trunc,C(1)]};
+var test=new Node{Op=Op.CmpEq,Type=VT.I1,In=[mask,C(0)]};
+Check(parse.Invoke(null,[test]) is ValueTuple<Node,bool> parsed && parsed.Item1==call && !parsed.Item2,"Zero means failed IsAssignableFrom; exact helper identity still checked by caller");
+mask.In[1]=C(2);Check(parse.Invoke(null,[test])==null,"Other result bit is not boolean success");
+Console.WriteLine("CAUGHT_TYPE_TEST_PASS wrapper-identity branch-polarity wrong-mask mutable-load");
