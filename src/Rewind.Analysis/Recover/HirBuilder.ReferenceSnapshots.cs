@@ -10,6 +10,30 @@ public sealed partial class HirBuilder
     private readonly Dictionary<Node, (HExpr Before, HExpr Saved)> _capturedValues = [];
     private readonly HashSet<Node> _capturedReferences = [];
 
+    // A pointer computation saved at its native definition also needs its original value
+    // ingredients saved. A single-use load would otherwise remain folded into an SRef even
+    // though that address survives later writes/calls. Capture the real producer, not &field
+    // or &array[index], so this introduces no early null/bounds observation.
+    private void PlanMaterializedAddressInputs(HashSet<Node> speculative)
+    {
+        var pending = new Stack<Node>(_materialize.Where(node =>
+            node.Type == VT.I64 && node.Op is Op.Add or Op.Sub));
+        var seen = new HashSet<Node>();
+        while (pending.TryPop(out Node? node))
+        {
+            if (!seen.Add(node) || node.Dead || speculative.Contains(node)) continue;
+            if (node.Op == Op.Load || node.Op == Op.Proj && node.In is [{ Op: Op.Call }])
+            {
+                _materialize.Add(node);
+                continue;
+            }
+            // A phi owns the value arriving on this path; its predecessor producers must
+            // not be evaluated here. A call's arguments do not supply its result identity.
+            if (node.Op is Op.Phi or Op.Param or Op.SlotValue or Op.Call or Op.TailCall) continue;
+            foreach (Node input in node.In) pending.Push(input);
+        }
+    }
+
     /// <summary>
     /// A selected address keeps its ingredients at the native definition. Taking &array[index] or &obj.field
     /// here would add an early bounds/null check, so keep the existing values of array/index/obj instead.
@@ -18,14 +42,20 @@ public sealed partial class HirBuilder
     private bool SnapshotReferenceAddress(Node node, SRef reference, bool looked, out SRef snapshot)
     {
         snapshot = reference;
-        if (node.Dead) return false;
+        bool Reject(string reason)
+        {
+            if (ProblemTrace != null && "reference address inputs were not captured at their native definition".Contains(ProblemTrace, StringComparison.Ordinal))
+                Console.Error.WriteLine($"reference snapshot proof: method={_h.Method.FullName}; node=%{node.Id}; native=0x{node.Addr:X}; op={node.Op}; reason={reason}; location={HirPrinter.Print(reference.Location, _h)}");
+            return false;
+        }
+        if (node.Dead) return Reject("dead native definition");
         HExpr location = reference.Location;
         if (location is HLocal or HArg || _capturedReferences.Contains(node))
         {
             _capturedReferences.Add(node);
             return true;
         }
-        if (location is not (HField or HElement or HDeref) || (looked && Held(node))) return false;
+        if (location is not (HField or HElement or HDeref) || (looked && Held(node))) return Reject("unsupported location or unresolved peek");
 
         var saved = new Dictionary<HExpr, HExpr?>();
         var visited = new HashSet<Node>();
@@ -35,7 +65,7 @@ public sealed partial class HirBuilder
         {
             Node input = pending.Pop();
             if (!visited.Add(input)) continue;
-            if (--budget < 0 || input.Dead) return false;
+            if (--budget < 0 || input.Dead) return Reject($"unproved native ingredient %{input.Id} ({input.Op})");
             if (_capturedValues.TryGetValue(input, out var capture))
             {
                 // A phi owns its current value; following its other paths would use a sibling definition.
@@ -59,9 +89,9 @@ public sealed partial class HirBuilder
         var components = new Dictionary<HExpr, HExpr>();
         bool Component(HExpr expression)
         {
-            if (expression.Type == null) return false;
+            if (expression.Type == null) return Reject("untyped address ingredient");
             HExpr copy = HirCopy.Of(expression, Replacement);
-            if (ambiguous || !AddressIngredient(copy, 0)) return false;
+            if (ambiguous || !AddressIngredient(copy, 0)) return Reject($"uncaptured or ambiguous ingredient {HirPrinter.Print(copy, _h)}");
             components[expression] = copy;
             return true;
         }
@@ -79,7 +109,7 @@ public sealed partial class HirBuilder
                 _ => false,
             };
         }
-        if (!Location(location, 0)) return false;
+        if (!Location(location, 0)) return Reject("location ingredients are not frozen");
         if (components.Count == 0)
         {
             _capturedReferences.Add(node);
@@ -94,9 +124,9 @@ public sealed partial class HirBuilder
         {
             if (ReferenceEquals(user, node) || !ReferenceLocationIn(meaning, location)) continue;
             bool? depends = DependsOnReference(user, node);
-            if (depends == null) return false;
+            if (depends == null) return Reject($"dependency budget for cached user %{user.Id}");
             if (depends == false) continue;
-            if (!ReferenceDefinitionDominates(node, user)) return false;
+            if (!ReferenceDefinitionDominates(node, user)) return Reject($"cached user %{user.Id} not dominated by definition");
             cachedUsers.Add((user, meaning));
         }
 

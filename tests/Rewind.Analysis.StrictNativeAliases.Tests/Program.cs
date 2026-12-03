@@ -491,7 +491,8 @@ internal static partial class Program
         }
         var groups = new Dictionary<string, Action> { ["physical-abi"] = PhysicalAbi, ["complete-graph"] = CompleteGraph,
             ["private-frame"] = PrivateFrame, ["initialization-proof"] = InitializationProof, ["nomination"] = Nomination,
-            ["class-init-void"] = ClassInitVoid, ["unwind-evidence"] = UnwindEvidence };
+            ["class-init-void"] = ClassInitVoid, ["unwind-evidence"] = UnwindEvidence,
+            ["static-entry-forwarding"] = StaticEntryForwarding };
         var rows = new List<object>(); bool failed = false;
         foreach (string id in groupsText.Split(',').Distinct())
         {

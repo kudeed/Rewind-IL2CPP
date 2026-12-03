@@ -169,8 +169,9 @@ public static partial class Decompiler
                             options.Log($"diagnostic recovered: work={index}; problems={recovered.Problems.Count}; managedBytes={GC.GetTotalMemory(false)}; residentBytes={Process.GetCurrentProcess().WorkingSet64}");
                             string? refusal = bodies.Emit(item.Method, recovered);
                             diagnostics.WriteLine(JsonSerializer.Serialize(new {
-                                workIndex = index, assembly = item.Method.DeclaringType.Assembly.Name,
+                                workIndex = index, metadataIndex = item.Method.Index, assembly = item.Method.DeclaringType.Assembly.Name,
                                 method = item.Method.FullName, recovered.Notes, recovered.Problems, refusal,
+                                hir = HirPrinter.Print(recovered),
                                 instructions = emitter[item.Method].Body?.Instructions.Select(instruction => new {
                                     instruction.Offset, opcode = instruction.OpCode.ToString(),
                                     operand = instruction.Operand?.ToString(),

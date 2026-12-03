@@ -27,7 +27,7 @@ internal static class Program
         typeof(HirBuilder).GetMethod(name, Instance, null, parameters, null) ??
         throw new MissingMethodException(typeof(HirBuilder).FullName, name);
     private static readonly MethodInfo MaterializeValue = BuilderMethod("Materialize", typeof(Node),
-        typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.Sem", true)!, typeof(bool));
+        typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.Sem", true)!, typeof(bool), typeof(bool));
     private static readonly MethodInfo ReadClassData = BuilderMethod("ClassDataLoad", typeof(Node));
     private static readonly MethodInfo EmitRuntimeHelper = BuilderMethod("EmitHelperCall",
         typeof(Node), typeof(HelperInfo), typeof(bool));
@@ -82,7 +82,7 @@ internal static class Program
         public readonly HArg ArrayOrigin, SubjectOrigin;
         public readonly HLocal SavedArray, SavedSubject;
 
-        public Fixture()
+        public Fixture(bool callSubject = false)
         {
             var metadata = (MetadataFile)typeof(MetadataFile).GetConstructor(Instance, null,
                 [typeof(byte[]), typeof(int), typeof(int)], null)!.Invoke([new byte[32], 39, 3900]);
@@ -137,7 +137,18 @@ internal static class Program
             Node location = Node(Entry, Op.Param, VT.I64);
             Array = Node(Entry, Op.Load, VT.I64, location);
             ArrayGuard = Node(Entry, Op.Branch, VT.None, Node(Entry, Op.CmpNe, VT.I1, Array, Constant(0)));
-            Subject = Node(ValueBlock, Op.Load, VT.I64, location);
+            Node? subjectProducer = null;
+            MethodDef? factory = null;
+            if (callSubject)
+            {
+                factory = DefineMethod(Owner, "Factory", Object, [], 6 | MethodDef.Static);
+                factory.Address = 0x1900;
+                subjectProducer = Node(ValueBlock, Op.Call, VT.None);
+                subjectProducer.Aux = new CallInfo { Target = factory.Address, Slots = [] };
+                Subject = Node(ValueBlock, Op.Proj, VT.I64, subjectProducer);
+                Subject.Imm = CallResult.IntReturn;
+            }
+            else Subject = Node(ValueBlock, Op.Load, VT.I64, location);
             ValueGuard = Node(ValueBlock, Op.Branch, VT.None, Node(ValueBlock, Op.CmpEq, VT.I1, Subject, Constant(0)));
             ClassRead = Node(TypeBlock, Op.Load, VT.I64, Array);
             Node elementAddress = Node(TypeBlock, Op.Add, VT.I64, ClassRead, Constant(Analysis.Klass.ElementClass));
@@ -165,10 +176,17 @@ internal static class Program
             ((ISet<Node>)Get(Builder, "_materialize")).Add(CastResult);
             ArrayOrigin = new HArg(0) { Type = ArrayType }; SubjectOrigin = new HArg(1) { Type = Object };
             Select(Entry);
-            Invoke(Builder, MaterializeValue, Array, Meaning("SVal", ArrayOrigin), false);
+            Invoke(Builder, MaterializeValue, Array, Meaning("SVal", ArrayOrigin), false, true);
             SavedArray = (HLocal)Output[0].Statements.OfType<HAssign>().Single().Target;
             Select(ValueBlock);
-            Invoke(Builder, MaterializeValue, Subject, Meaning("SVal", SubjectOrigin), false);
+            if (subjectProducer != null)
+            {
+                ((ISet<Node>)Get(Builder, "_materialize")).Add(Subject);
+                Invoke(Builder, BuilderMethod("FinishCall", typeof(Node), typeof(HExpr), typeof(Rewind.Analysis.Abi.ReturnKind), typeof(TypeSig), typeof(bool)),
+                    subjectProducer, new HCall { Method = factory!, Arguments = [], Type = Object },
+                    Rewind.Analysis.Abi.ReturnKind.Integer, Object, false);
+            }
+            else Invoke(Builder, MaterializeValue, Subject, Meaning("SVal", SubjectOrigin), false, true);
             SavedSubject = (HLocal)Output[1].Statements.OfType<HAssign>().Single().Target;
             Select(TypeBlock); Meanings[ClassRead] = Meaning("SObjKlass", Array);
         }
@@ -374,6 +392,29 @@ internal static class Program
     private static void Main()
     {
         ShapeAndRuntime();
+        var callSubject = new Fixture(callSubject: true);
+        HExpr selectedCall = callSubject.TranslateIsInst();
+        Check(selectedCall is HSelect { WhenTrue: HLocal selected } &&
+            ReferenceEquals(selected.Variable, callSubject.SavedSubject.Variable),
+            "runtime type test reuses the exact production FinishCall reference capture");
+        Check(callSubject.Output[1].Statements.OfType<HAssign>().Count(a => a.Value is HCall) == 1,
+            "the original factory executes once before the type test");
+        cases.Add("saved_call_subject_identity");
+        var changedCall = new Fixture(callSubject: true);
+        changedCall.Meanings[changedCall.ElementRead] = changedCall.ElementClass()!;
+        ((HAssign)changedCall.Output[1].Statements[0]).Value = changedCall.SubjectOrigin;
+        Check(Invoke(changedCall.Builder, TestRuntimeArrayInstance, changedCall.CastCall, changedCall.Subject, changedCall.ElementRead) == null,
+            "a call-result capture whose producer expression changed must be rejected");
+        var repeatedCall = new Fixture(callSubject: true);
+        repeatedCall.Meanings[repeatedCall.ElementRead] = repeatedCall.ElementClass()!;
+        repeatedCall.Output[1].Statements.Add(new HAssign(repeatedCall.SavedSubject, repeatedCall.SubjectOrigin));
+        Check(Invoke(repeatedCall.Builder, TestRuntimeArrayInstance, repeatedCall.CastCall, repeatedCall.Subject, repeatedCall.ElementRead) == null,
+            "a call-result capture written again must be rejected");
+        var missingCall = new Fixture(callSubject: true);
+        missingCall.Meanings[missingCall.ElementRead] = missingCall.ElementClass()!;
+        ((IDictionary)Get(missingCall.Builder, "_capturedValues")).Remove(missingCall.Subject);
+        Check(Invoke(missingCall.Builder, TestRuntimeArrayInstance, missingCall.CastCall, missingCall.Subject, missingCall.ElementRead) == null,
+            "a call-result local without exact capture provenance must be rejected");
         RejectDescriptor("no_native_array_null_guard", f => f.ArrayGuard.In = [f.Constant(1)]);
         RejectDescriptor("wrong_header_owner", f => f.ClassRead.In = [f.Subject]);
         RejectDescriptor("nonzero_header_offset", f => f.ClassRead.In =

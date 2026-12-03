@@ -1502,6 +1502,7 @@ public sealed partial class HirBuilder
                 }
             }
         }
+        PlanMaterializedAddressInputs(speculative);
     }
 
     // ---- types -------------------------------------------------------------------------------------------------

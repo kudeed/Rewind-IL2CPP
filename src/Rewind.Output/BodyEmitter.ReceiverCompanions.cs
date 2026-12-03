@@ -57,14 +57,16 @@ public sealed partial class BodyEmitter
             throw new CannotEmit("original receiver function range is not unique and unchained: " + method.FullName);
         // The static copy of a ReceiverIndependent HIR call must use the same
         // bounded direct-callee proof that created that exact original flag.
-        // Ordinary ElidedNativeReceiver calls retain their narrower entry proof.
+        // ElidedNativeReceiver repeats the analysis entry proof, including bounded
+        // child calls whose native entries physically overwrite incoming x0.
         bool receiverUnused = transitiveOriginalReceiverProof
             ? _originalArgumentAnalysis is { } analysis &&
                 Arm64DirectReceiverProof.IsUnused(analysis, ranges[0].Start, ranges[0].End, allowArglessThrow: true)
-            : Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
-                arglessThrow: target => _originalArgumentAnalysis is { } originalAnalysis &&
-                    Arm64ReceiverProof.IsArgumentlessThrow(originalAnalysis.Helpers, target),
-                allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], [])));
+            : _originalArgumentAnalysis is { } originalAnalysis &&
+                Arm64ReceiverProof.IsUnusedThroughCalls(originalAnalysis.Context, ranges[0].Start, ranges[0].End,
+                    originalAnalysis.RangeOf,
+                    arglessThrow: target => Arm64ReceiverProof.IsArgumentlessThrow(originalAnalysis.Helpers, target),
+                    allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(_receiverCompanionAbi.For(method, [], [])));
         if (!receiverUnused)
             throw new CannotEmit("original receiver independence proof failed: " + method.FullName);
         MethodDefinition original = _emitter[method];

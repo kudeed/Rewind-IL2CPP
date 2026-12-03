@@ -22,7 +22,10 @@ public sealed partial class HirBuilder
             !ReferenceEquals(targets[0], method) || _m.InstsByAddress.ContainsKey(method.Address)) return false;
         if (!_receiverCompanionProofs.TryGetValue(method, out bool independent))
         {
-            independent = Arm64ReceiverProof.IsUnused(_m.Image, range.Start, range.End,
+            // Use the same bounded entry proof as direct receiver restoration:
+            // every child must physically overwrite x0 before any read/return.
+            // A static signature or caller-saved convention is not sufficient.
+            independent = Arm64ReceiverProof.IsUnusedThroughCalls(_p.Context, range.Start, range.End, _p.RangeOf,
                 // RuntimeHelpers records both exact helpers as zero-argument,
                 // nonreturning services. Preserve their original exceptional path.
                 arglessThrow: target => Arm64ReceiverProof.IsArgumentlessThrow(_p.Helpers, target),

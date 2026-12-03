@@ -8,7 +8,8 @@ public sealed partial class HirBuilder
 {
     // A static array type does not fix its runtime element class: an object[] can hold a string[].
     // Only this exact native allocation's descriptor fixes the element type. Keep both original
-    // pointer-load identities and the already-observed null check before interpreting the class data.
+    // pointer-load identities before interpreting the class data. A successful exact SzArrayNew
+    // already has newarr semantics: it returns this array or throws, never a null result.
     private SKlass? ExactArrayElementClass(Node node, AddressParts address, SObjKlass klass)
     {
         if (node.Dead || node.Op != Op.Load || !OrdinaryMetadataPointerLoad(node) ||
@@ -24,7 +25,7 @@ public sealed partial class HirBuilder
                 Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false, Target: > 0 } info } allocation ||
             _p.Helpers.KindAt(info.Target) != HelperKind.SzArrayNew ||
             !ReferenceDefinitionDominates(allocation, classRead) ||
-            !ArrayObservedNonNull(array, classRead) || Held(array) ||
+            Held(array) ||
             !_sem.TryGetValue(array, out Sem? meaning) || meaning is not SVal { Type: SzArraySig arrayType } ||
             arrayType.ContainsGenericParameter || IntAt(allocation, 0) is not { } descriptor ||
             IntAt(allocation, 1) == null ||

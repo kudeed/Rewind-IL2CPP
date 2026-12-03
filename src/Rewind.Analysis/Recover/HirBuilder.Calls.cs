@@ -822,7 +822,11 @@ public sealed partial class HirBuilder
                     };
                     if (assignment.PreserveEvaluation) _completedArgumentEvaluations.Add(result);
                     Emit(assignment, call.Addr);
-                    _sem[result] = new SVal(new HLocal(t) { Type = t.Type });
+                    var savedResult = new HLocal(t) { Type = t.Type };
+                    _sem[result] = new SVal(savedResult);
+                    // The exact native call already produced this one saved reference.
+                    // Consumers of runtime metadata must reuse it, never invoke it again.
+                    if (IsReference(returnType)) _capturedValues[result] = (expr, savedResult);
                     RecordReceiverSnapshot(call, result, t, assignment);
                 }
                 else _sem[result] = new SVal(expr); // folded into its single, immediately following consumer
@@ -2031,6 +2035,19 @@ public sealed partial class HirBuilder
                 }
                 case ParamRole.This:
                 {
+                    // IL2CPP's exact String.CreateString entry is the native form of
+                    // the matching managed constructor. Select it before general
+                    // receiver recovery consumes its deliberately null receiver.
+                    if (!NoNullReceivers && nativePointer == null && !isVirtual &&
+                        alternatives is not { Count: > 0 } && receiverOverride == null &&
+                        shift == 0 && !skipFirst && !bufferFirst && fixedArguments == null &&
+                        classArgs.Length == 0 && methodArgs.Length == 0 && abi.Return == ReturnKind.Integer &&
+                        IntAt(call, position) is { } stringReceiver && stringReceiver.IsConstValue(0) &&
+                        StringConstructorOf(method) is { } originalStringConstructor)
+                    {
+                        stringConstructor = originalStringConstructor;
+                        break;
+                    }
                     if (elidedNativeReceiver) break;
                     if (receiverOverride == null && shift == 0 && !isVirtual && !skipFirst &&
                         !bufferFirst && fixedArguments == null && (alternatives == null || alternatives.Count == 0) &&
@@ -3488,7 +3505,7 @@ public sealed partial class HirBuilder
                 // In a catch handler IL2CPP passes an exception on by throwing a copy of its wrapper: the first
                 // argument points at a frame slot that was just given the caught exception.
                 if (a0 != null && IsFrameAddress(a0, out int copyAt) && StoredBefore(call, copyAt) is { } stored &&
-                    Eval(stored) is SVal { Expr: HLocal { Variable: var thrown } } &&
+                    CaughtExceptionOf(stored) is { } thrown &&
                     _h.TryRegions.Values.FirstOrDefault(r => ReferenceEquals(r.Exception, thrown)) is { } caughtIn &&
                     InHandlerOf(call.Block!.Scope, caughtIn.Index))
                 {

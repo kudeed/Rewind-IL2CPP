@@ -120,8 +120,8 @@ internal static class Program
 
     private static object Materialize(HirBuilder builder, Node node, object value)
     {
-        var boundary = typeof(HirBuilder).GetMethod("Materialize", All, null, [typeof(Node), SemType, typeof(bool)], null)!;
-        boundary.Invoke(builder, [node, value, false]);
+        var boundary = typeof(HirBuilder).GetMethod("Materialize", All, null, [typeof(Node), SemType, typeof(bool), typeof(bool)], null)!;
+        boundary.Invoke(builder, [node, value, false, false]);
         var meanings = (IDictionary)typeof(HirBuilder).GetField("_sem", All)!.GetValue(builder)!;
         return meanings[node]!;
     }
@@ -458,8 +458,76 @@ internal static class Program
         }
     }
 
-    private static void Main()
+    private static void AddressIngredientCases()
     {
+        var owner = Define("AddressOwner", false, ("Entries", Signatures.SzArray(Object)));
+        var method = new HMethod { Method = new MethodDef { Name = "Read", DeclaringType = owner } };
+        var output = new HBlock { Id = 0 }; method.Blocks.Add(output);
+        var builder = Materializer(method, output);
+        var native = new Block { Id = 0 };
+        Node root = new() { Op = Op.Param, Type = VT.I64 };
+        Node read = new() { Id = 1, Op = Op.Load, Type = VT.I64, In = [root], Block = native, Addr = 0x1004 };
+        Node constant = new() { Op = Op.Const, Type = VT.I64, Imm = 32 };
+        Node address = new() { Id = 2, Op = Op.Add, Type = VT.I64, In = [read, constant], Block = native, Addr = 0x1008 };
+        Node ignored = new() { Id = 3, Op = Op.Load, Type = VT.I64, In = [root], Block = native, Addr = 0x100C };
+        var selected = (HashSet<Node>)typeof(HirBuilder).GetField("_materialize", All)!.GetValue(builder)!;
+        selected.Add(address);
+        var positions = (IDictionary)typeof(HirBuilder).GetField("_position", All)!.GetValue(builder)!;
+        positions[read] = 0; positions[address] = 1;
+        var before = Field(new HArg(-1) { Type = owner.Sig }, owner.Fields[0]);
+        HExpr index = new HConst(0, Int);
+        var location = new HElement { Array = before, Index = index, Type = Object };
+        Type referenceType = Analysis.GetType("Rewind.Analysis.Recover.SRef", true)!;
+        var meanings = (IDictionary)typeof(HirBuilder).GetField("_sem", All)!.GetValue(builder)!;
+        meanings[address] = Activator.CreateInstance(referenceType, location, Object)!;
+        void Plan(HashSet<Node> speculative) =>
+            typeof(HirBuilder).GetMethod("PlanMaterializedAddressInputs", All)!.Invoke(builder, [speculative]);
+        Plan([]);
+        Check(selected.Contains(read), "The address's real single-use field load must be captured at its native definition");
+        Check(!selected.Contains(ignored), "An unrelated load is not added to the affected producer set");
+        Check(read.Addr == 0x1004 && ReferenceEquals(address.In[0], read), "Planning preserves original native order and identities");
+        object value = Activator.CreateInstance(ValueType, before)!;
+        _ = Materialize(builder, read, value);
+        _ = Materialize(builder, address, meanings[address]!);
+        HAssign[] assignments = output.Statements.OfType<HAssign>().ToArray();
+        Check(assignments.Count(a => ReferenceEquals(a.Value, before)) == 1 &&
+            assignments.First().Address == read.Addr, "The actual field read is emitted once at its original PC");
+        object savedReference = meanings[address]!;
+        HExpr frozen = (HExpr)referenceType.GetField("Location")!.GetValue(savedReference)!;
+        Check(frozen is HElement { Array: HLocal, Index: HConst }, "The saved address retains the array value and no early element address");
+        Check(!output.Statements.OfType<HAssign>().Any(a => a.Value is HAddressOf),
+            "No new bounds/null check is introduced while capturing the ingredients");
+        // Simulate replacing the source field after its native load. The saved reference must
+        // still name the first array, without rereading the now different field value.
+        var original = new object(); var changed = new object();
+        var locals = new Dictionary<HVar, object>();
+        object currentField = original;
+        foreach (HAssign assignment in assignments)
+        {
+            object held = ReferenceEquals(assignment.Value, before) ? currentField :
+                assignment.Value is HLocal local ? locals[local.Variable] : throw new InvalidDataException("Unexpected capture");
+            locals[((HLocal)assignment.Target).Variable] = held;
+            currentField = changed;
+        }
+        Check(frozen is HElement { Array: HLocal savedArray } && ReferenceEquals(locals[savedArray.Variable], original),
+            "A later source-field replacement cannot change the already selected native array");
+        selected.Clear(); selected.Add(address); Plan([read]);
+        Check(!selected.Contains(read), "Speculative input loads are never promoted into real evaluations");
+        Node phi = new() { Op = Op.Phi, Type = VT.I64, In = [ignored] };
+        address.In = [phi, constant]; selected.Clear(); selected.Add(address); Plan([]);
+        Check(!selected.Contains(ignored), "A phi is a barrier rather than permission to evaluate predecessor paths");
+    }
+
+    private static void Main(string[] args)
+    {
+        if (args is ["--group", "address-ingredients"])
+        {
+            AddressIngredientCases();
+            Console.WriteLine(JsonSerializer.Serialize(new { group = "address-ingredients", assertions,
+                scope = "native-producer planning and actual HIR capture; no game or native runtime executed" }));
+            return;
+        }
+        if (args.Length != 0) throw new ArgumentException("Unknown value-snapshot group");
         SnapshotCase("awaiter16", 16, [("source", Object, 0, 8, new object()), ("token", Short, 8, 2, (short)12345)]);
         SnapshotCase("scene_awaiter32", 32, [("source", Object, 0, 8, new object()), ("scene", Int, 8, 4, 817),
             ("release", Bool, 12, 1, true), ("operation", Object, 16, 8, new object()), ("token", Short, 24, 2, (short)23456)]);

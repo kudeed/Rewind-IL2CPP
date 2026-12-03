@@ -60,12 +60,16 @@ public sealed partial class HirBuilder
     }
 
     // Do not recreate a field read at the later helper. Materialize has already saved this exact
-    // ordinary load at its native definition. Phi locals, address-taken locals and aliases to
+    // ordinary load (or an explicitly allowed call result) at its native definition. Phi locals, address-taken locals and aliases to
     // another load are not a stable capture. Both the meaning and capture table must still agree.
-    private HLocal? CapturedRuntimeArrayOperand(Node node, Node use)
+    private HLocal? CapturedRuntimeArrayOperand(Node node, Node use, bool allowCallResult = false)
     {
-        if (node.Dead || node.Op != Op.Load || node.In.Length != 1 || node.Type.Bytes() != _ptr ||
-            !OrdinaryMetadataPointerLoad(node) || Held(node) || !ReferenceDefinitionDominates(node, use) ||
+        bool ordinaryLoad = node.Op == Op.Load && node.In.Length == 1 && OrdinaryMetadataPointerLoad(node);
+        bool savedCallResult = allowCallResult && node is
+            { Op: Op.Proj, Imm: CallResult.IntReturn, In: [{ Op: Op.Call, Dead: false } producer] } &&
+            ReferenceDefinitionDominates(producer, use);
+        if (node.Dead || (!ordinaryLoad && !savedCallResult) || node.Type.Bytes() != _ptr ||
+            Held(node) || !ReferenceDefinitionDominates(node, use) ||
             !_capturedValues.TryGetValue(node, out var capture) ||
             capture.Saved is not HLocal saved || saved.Variable.AddressTaken ||
             _phiOfVar.ContainsKey(saved.Variable) ||
@@ -79,7 +83,7 @@ public sealed partial class HirBuilder
         HAssign[] definitions = _h.Blocks.SelectMany(block => block.Statements).OfType<HAssign>()
             .Where(statement => statement.Target is HLocal local && ReferenceEquals(local.Variable, saved.Variable))
             .ToArray();
-        if (definitions.Length != 1 || definitions[0].Address != node.Addr ||
+        if (definitions.Length != 1 || definitions[0].Address != (savedCallResult ? node.In[0].Addr : node.Addr) ||
             !ReferenceEquals(definitions[0].Value, capture.Before))
             return null;
         return saved;
@@ -95,7 +99,7 @@ public sealed partial class HirBuilder
             !ReferenceEquals(runtime.ElementRead.Block, call.Block) ||
             !ReferenceDefinitionDominates(runtime.ElementRead, call) ||
             CapturedRuntimeArrayOperand(runtime.Array, runtime.ClassRead) is not HLocal array ||
-            CapturedRuntimeArrayOperand(subject, runtime.ClassRead) is not HLocal value ||
+            CapturedRuntimeArrayOperand(subject, runtime.ClassRead, allowCallResult: true) is not HLocal value ||
             RuntimeArrayTypeMethods() is not { } methods ||
             !RuntimeArrayTypeReadWindow(runtime, call))
             return null;

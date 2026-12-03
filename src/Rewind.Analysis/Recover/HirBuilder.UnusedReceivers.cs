@@ -20,6 +20,13 @@ public sealed partial class HirBuilder
         int slot = _fn.Regs.IntRegisterOf(position);
         if (slot < 0 || slot >= _fn.Regs.IntArgs.Length) return false;
         int register = _fn.Regs.IntArgs[slot];
+        return NativeEntryRegisterUnused(method, abi, register);
+    }
+
+    private bool NativeEntryRegisterUnused(MethodDef method, MethodAbi abi, int register)
+    {
+        if (_m.Image is not ElfImage { Arch: CpuArch.Arm64 } || !abi.Known ||
+            register is < 0 or > 7) return false;
         var key = (method.Address, register);
         if (_unusedNativeReceivers.TryGetValue(key, out bool unused)) return unused;
         // A cycle is not evidence of an unused receiver. Bound the direct-call proof chain as well as
@@ -41,7 +48,7 @@ public sealed partial class HirBuilder
         }
         catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
         {
-            unused = false;
+            throw new InvalidDataException($"Native entry proof failed: method={method.FullName}; address=0x{method.Address:X}; register=x{register}", e);
         }
         finally
         {
@@ -57,16 +64,31 @@ public sealed partial class HirBuilder
             info.Slots[input] is not { Kind: ArgSlotKind.IntReg } slot || call.In[input].Type != VT.I64)
             return false;
         CallTarget target = _p.Resolve(info.Target);
-        if (target.Methods.Count != 1 || !UnusedReceiverProof.ClosedTarget(target, target.Methods[0])) return false;
+        if (target.Methods.Count != 1) return false;
         MethodDef method = target.Methods[0];
         if (info.Target != method.Address) return false;
+        if (method.IsStatic)
+        {
+            // A no-argument static call can still capture stale x0 in the raw lift.
+            // Its signature alone proves nothing about the original bytes: require the
+            // same complete native entry/use graph, exact FDE and bounded recursion.
+            if (slot.Index != 0 || info.Slots.Count(s => s.Kind == ArgSlotKind.IntReg && s.Index == 0) != 1 ||
+                target.Helper != null || target.Forwarded || target.Insts.Count != 0 ||
+                method.IsVirtual || method.IsAbstract || method.IsConstructor || method.Name == ".cctor" ||
+                method.GenericParameters.Length != 0 || method.DeclaringType.GenericParameters.Length != 0 ||
+                method.Parameters.Length != 0 || !UnusedReceiverProof.ClosedSignature(method.ReturnType))
+                return false;
+            MethodAbi staticAbi = _p.Abi.For(method, [], []);
+            return NativeEntryRegisterUnused(method, staticAbi, 0);
+        }
+        if (!UnusedReceiverProof.ClosedTarget(target, method)) return false;
         MethodAbi abi = _p.Abi.For(method, [], []);
         if (!abi.Known || abi.This is not { Pass: PassKind.Integer, Size: 8, Count: 1, Position: var position, Type: { } type } ||
             !ReferenceEquals(type, method.DeclaringType.Sig)) return false;
         int register = _fn.Regs.IntRegisterOf(position);
         if (register < 0 || register >= _fn.Regs.IntArgs.Length || slot.Index != _fn.Regs.IntArgs[register] ||
             info.Slots.Count(s => s.Kind == ArgSlotKind.IntReg && s.Index == slot.Index) != 1) return false;
-        // Never exempt another argument, a hidden context, an unknown helper, an indirect target, or
+        // For instance forwarding, never exempt another argument, a hidden context, an unknown helper, an indirect target, or
         // a memory use. The callee's stores, control uses, EH and incomplete lifts retain the same vetoes.
         return NativeReceiverUnused(method, abi);
     }

@@ -184,7 +184,15 @@ internal static class Program
             Meaning("SVal", new HArg(1) { Type = f.Model.Sigs.SzArray(f.Model.Sigs.Primitive(Il2CppTypeEnum.Object)) }));
         Reject("unknown_descriptor", f => f.Meanings.Remove(f.Descriptor));
         Reject("missing_length_argument", f => ((CallInfo)f.Allocation.Aux!).Slots.RemoveAt(1));
-        Reject("no_observed_null_guard", f => f.Guard.In = [f.Constant(1)]);
+        var unguarded = new Fixture();
+        unguarded.Guard.In = [unguarded.Constant(1)];
+        HExpr unguardedTest = unguarded.TranslateIsInst();
+        Check(unguardedTest is HTypeExpr { Op: HTypeOp.IsInst } unguardedInstance &&
+            ReferenceEquals(unguardedInstance.Target, unguarded.Element.Sig) && unguarded.Hir.Problems.Count == 0,
+            "An exact successful newarr allocation establishes its non-null runtime class without a separate guard");
+        Check(unguarded.EntryOutput.Statements.Count == 1 && unguarded.EntryOutput.Statements[0] is HAssign { Value: HNewArray },
+            "The original throwing allocation is retained once at its original point");
+        cases.Add("fresh_allocation_without_redundant_null_guard");
         Reject("unrelated_header_owner", f => f.ClassRead.In = [f.Constant(0x1700)]);
         Reject("nonzero_header_offset", f => f.ClassRead.In =
             [f.Function.NewNode(Op.Add, VT.I64, f.NonNull, f.Array, f.Constant(8))]);

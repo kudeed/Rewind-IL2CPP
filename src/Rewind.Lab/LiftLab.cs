@@ -349,9 +349,11 @@ internal static class LiftLab
         foreach (var (address, info) in program.Helpers.ByAddress) symbols[address] = [info.Kind.ToString()];
         var pipeline = new Rewind.Analysis.Recover.MethodPipeline(program);
         int shown = 0;
+        string[] filters = filter.Split((char)124, StringSplitOptions.RemoveEmptyEntries);
+        if (filters.Length == 0) throw new ArgumentException("At least one method filter is required", nameof(filter));
         foreach (MethodDef method in model.Methods)
         {
-            if (!method.FullName.Contains(filter, StringComparison.Ordinal)) continue;
+            if (!filters.Any(selected => method.FullName.Contains(selected, StringComparison.Ordinal))) continue;
             Rewind.Analysis.Recover.LiftedMethod lifted;
             if (method.Address == 0)
             {

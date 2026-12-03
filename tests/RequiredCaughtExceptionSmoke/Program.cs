@@ -2,6 +2,13 @@ using System.Reflection;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
 
+if (args is ["--group", "captured-rethrow"])
+{
+    CapturedRethrowCases.Run();
+    return;
+}
+if (args.Length != 0) throw new ArgumentException("Unknown caught-exception group");
+
 void Check(bool ok, string message) { if (!ok) throw new InvalidDataException(message); }
 var run = typeof(Normalizer).Assembly.GetType("Rewind.Analysis.Recover.CaughtExceptionFacts", true)!
     .GetMethod("Run", BindingFlags.Static | BindingFlags.NonPublic)!;

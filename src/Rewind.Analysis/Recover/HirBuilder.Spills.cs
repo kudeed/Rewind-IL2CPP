@@ -1,3 +1,4 @@
+using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
 using Rewind.Analysis.X64;
@@ -101,6 +102,34 @@ public sealed partial class HirBuilder
             if (n.Op is Op.Call or Op.TailCall) return null;
         }
         return null;
+    }
+
+    /// <summary>The same caught exception after its exact native read was saved in an SSA temporary.</summary>
+    private HVar? CaughtExceptionOf(Node node)
+    {
+        if (Eval(node) is not SVal value) return null;
+        HExpr expression = value.Expr;
+        if (_capturedValues.TryGetValue(node, out var capture))
+        {
+            // A saved native load has a different HVar from the catch local. Follow only this
+            // exact capture with its one unchanged assignment; never infer identity by type/name.
+            if (expression is not HLocal current || capture.Saved is not HLocal saved ||
+                !ReferenceEquals(current.Variable, saved.Variable) || saved.Variable.AddressTaken ||
+                _phiOfVar.ContainsKey(saved.Variable) ||
+                current.Type == null || !ReferenceEquals(capture.Before.Type, current.Type) ||
+                !ReferenceEquals(saved.Type, current.Type) || !ReferenceEquals(saved.Variable.Type, current.Type))
+                return null;
+            HAssign[] definitions = _h.Blocks.SelectMany(block => block.Statements).OfType<HAssign>()
+                .Where(statement => statement.Target is HLocal local && ReferenceEquals(local.Variable, saved.Variable))
+                .ToArray();
+            if (definitions.Length != 1 || definitions[0].Address != node.Addr ||
+                !ReferenceEquals(definitions[0].Value, capture.Before))
+                return null;
+            expression = capture.Before;
+        }
+        return expression is HLocal caught &&
+            _h.TryRegions.Values.Any(region => ReferenceEquals(region.Exception, caught.Variable))
+            ? caught.Variable : null;
     }
 
     /// <summary>True when code in <paramref name="scope"/> runs inside the handler of try region <paramref name="region"/>.</summary>
