@@ -187,10 +187,26 @@ public static class Arm64ReceiverProof
         IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
             allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingPointReturn);
 
+    /// <summary>
+    /// Proves an incoming argument is never read before a kill or an ordinary return.
+    /// The caller must independently prove its exact ABI position and the complete GP
+    /// return mask. This entry point does not change the receiver proof's default RET
+    /// policy, and never treats a caller-saved register as killed by an arbitrary call.
+    /// </summary>
+    public static bool IsUnusedArgumentOutsideReturn(ICodeContext context, ulong start, ulong end,
+        byte register, uint integerReturnMask, Func<ulong, bool>? arglessThrow = null)
+    {
+        if (register > 7 || integerReturnMask is not (0u or 1u or 3u) ||
+            (integerReturnMask & (1u << register)) != 0) return false;
+        return IsUnusedCore(context.Image, start, end, context, register,
+            arglessThrow: arglessThrow, allowUnusedArgumentReturn: true);
+    }
+
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false)
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingPointReturn = false,
+        bool allowUnusedArgumentReturn = false)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
@@ -275,7 +291,9 @@ public static class Arm64ReceiverProof
                     // provided no path reads it. This policy is root-only when
                     // proving through calls: a child must actually overwrite x0.
                     // Only ordinary RET x30 is a receiver-independent exit.
-                    if (register==0 && (allowVoidReturn || allowIndirectStructReturn || allowFloatingPointReturn) && image.U32(pc)==0xd65f03c0u) continue;
+                    if ((allowUnusedArgumentReturn || register == 0 &&
+                        (allowVoidReturn || allowIndirectStructReturn || allowFloatingPointReturn)) &&
+                        image.U32(pc) == 0xd65f03c0u) continue;
                     return false;
                 case A64Op.Bl:
                     // An exactly identified argumentless nonreturning throw
