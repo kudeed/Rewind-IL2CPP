@@ -10,6 +10,10 @@ public sealed partial class HirBuilder
     public static Action<object>? ManagedJoinReferenceStoreObserver { get; set; }
     /// <summary>Mandatory observation scope: original method and exact mark PC. Default null disables events.</summary>
     public static Func<MethodDef, ulong, bool>? ManagedJoinReferenceStoreObserveSite { get; set; }
+    private static long _managedJoinReferenceStoreObservationFailures;
+    /// <summary>Passive recorder failures; never a recovery failure.</summary>
+    public static long ManagedJoinReferenceStoreObservationFailures =>
+        System.Threading.Interlocked.Read(ref _managedJoinReferenceStoreObservationFailures);
 
     private void ObserveManagedJoinReferenceStore(string gate, Node node, HAssign? assignment)
     {
@@ -98,6 +102,7 @@ public sealed partial class HirBuilder
         catch
         {
             // Diagnostics are observational; a recorder failure is not a recovery result.
+            System.Threading.Interlocked.Increment(ref _managedJoinReferenceStoreObservationFailures);
         }
     }
 }
