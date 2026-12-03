@@ -40,6 +40,7 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--v13-join-reference-store-only" })) { JoinReferenceStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-join-fallthrough-store-only" })) { JoinFallthroughStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-join-byref-store-only" })) { JoinByRefStoreCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v13-join-reference-phi-only" })) { JoinReferencePhiCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-frame-single-reference-copy-only" })) { FrameSingleReferenceCopyCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-single-register-aggregate-store-only" })) { SingleRegisterAggregateStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-frame-reference-zero-only" })) { FrameReferenceZeroCases.Run(); return; }

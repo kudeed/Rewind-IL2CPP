@@ -14,7 +14,7 @@ using TypeAttributes = Mono.Cecil.TypeAttributes;
 /// <summary>Execute the complete recovered diamond, including both observable calls and field writes.</summary>
 internal static class JoinBarrierRuntimeCases
 {
-    internal static int Run(JoinReferenceStoreGraphCases.Fixture fixture, HMethod body, Action<bool, string> check)
+    internal static int Run(JoinReferenceStoreGraphCases.Fixture fixture, HMethod body, Action<bool, string> check, bool selectedString = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         check(!fixture.Caller.IsStatic && fixture.Produce.IsStatic && fixture.Observe.IsStatic,
@@ -26,7 +26,7 @@ internal static class JoinBarrierRuntimeCases
         using var assembly = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name, new Version(1, 0)), name, ModuleKind.Dll);
         ModuleDefinition module = assembly.MainModule;
         var owner = new TypeDefinition("Runtime", "JoinOwner", TypeAttributes.Public, module.TypeSystem.Object); module.Types.Add(owner);
-        var target = new FieldDefinition(fixture.Target.Name, FieldAttributes.Public, module.TypeSystem.Object); owner.Fields.Add(target);
+        var target = new FieldDefinition(fixture.Target.Name, FieldAttributes.Public, selectedString ? module.TypeSystem.String : module.TypeSystem.Object); owner.Fields.Add(target);
         FieldDefinition Field(string fieldName, TypeReference type)
         { var field = new FieldDefinition(fieldName, FieldAttributes.Public | FieldAttributes.Static, type); owner.Fields.Add(field); return field; }
         FieldDefinition trace = Field("Trace", module.TypeSystem.Int32);
@@ -64,7 +64,7 @@ internal static class JoinBarrierRuntimeCases
         using var core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
         foreach (ModelType type in fixture.Model.Types.Where(t => !ReferenceEquals(t, fixture.Owner)))
         {
-            if (type.ReflectionName is "System.Object" or "System.ValueType" or "System.Enum")
+            if (type.ReflectionName is "System.Object" or "System.ValueType" or "System.Enum" or "System.String")
                 types.Add(type, core.MainModule.GetType(type.ReflectionName));
         }
         var fields = (Dictionary<FieldDef, FieldDefinition>)typeof(AssemblyEmitter).GetField("_fields", hidden)!.GetValue(emitter)!;
@@ -95,10 +95,10 @@ internal static class JoinBarrierRuntimeCases
             var observerException = new ArgumentException("join original observer exception");
             loaded.GetField("ProduceFailure")!.SetValue(null, producerException);
             loaded.GetField("ObserveFailure")!.SetValue(null, observerException);
-            object sentinel = new(); object boxed = 73;
+            object sentinel = selectedString ? new string('p', 4) : new object(); object boxed = 73;
             object?[] values = [null, new object(), new string('x', 3), boxed];
             foreach (object? value in values)
-            foreach (object? initial in new object?[] { null, sentinel, value })
+            foreach (object? initial in new object?[] { null, sentinel, selectedString ? value as string : value })
             foreach (bool failProduce in new[] { false, true })
             foreach (bool failObserve in new[] { false, true })
             {
@@ -109,6 +109,7 @@ internal static class JoinBarrierRuntimeCases
                 try { returned = entry.Invoke(instance, [value, failProduce, failObserve]); }
                 catch (TargetInvocationException exception) { caught = exception.InnerException; }
                 object? stored = valueField.GetValue(instance);
+                object? expected = selectedString ? value as string : value;
                 if (failProduce)
                     check(ReferenceEquals(caught, producerException) && ReferenceEquals(stored, initial) &&
                         (int)runtimeTrace.GetValue(null)! == 1 && (int)runtimeProduced.GetValue(null)! == 1 &&
@@ -116,11 +117,11 @@ internal static class JoinBarrierRuntimeCases
                         "producer throw preserves the original field and prevents the store/consumer");
                 else
                 {
-                    check(ReferenceEquals(stored, value) && (int)runtimeTrace.GetValue(null)! == 12 &&
+                    check(ReferenceEquals(stored, expected) && (int)runtimeTrace.GetValue(null)! == 12 &&
                         (int)runtimeProduced.GetValue(null)! == 1 && (int)runtimeObserved.GetValue(null)! == 1,
                         "both branch stores precede exactly one original consumer call");
                     if (failObserve) check(ReferenceEquals(caught, observerException), "consumer exception keeps its identity after the field write");
-                    else check(caught == null && ReferenceEquals(returned, value), "normal return keeps the exact stored reference or null");
+                    else check(caught == null && ReferenceEquals(returned, expected), "normal return keeps the exact stored reference or null");
                 }
                 runtimeCases++;
             }

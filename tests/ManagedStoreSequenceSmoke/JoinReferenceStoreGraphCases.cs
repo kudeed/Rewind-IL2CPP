@@ -78,17 +78,30 @@ internal static class JoinReferenceStoreGraphCases
         internal readonly Block Reference = new() { Id = 3, Start = 0x1050, End = 0x1060 };
         internal readonly Node Receiver, Input, Source, NullStore, ReferenceStore, Mark;
         internal readonly ProgramAnalysis Program;
-        internal Fixture(bool proved = true, NativeImage? image = null)
+        internal Fixture(bool proved = true, NativeImage? image = null, bool stringTarget = false)
         {
             var data = new ClosedAggregateCopyMetadata(false, image); Model = data.Model;
             var sigs = Model.Sigs; TypeSig obj = sigs.Primitive(Il2CppTypeEnum.Object);
             TypeSig boolean = sigs.Primitive(Il2CppTypeEnum.Boolean);
+            TypeSig valueType = obj;
+            if (stringTarget)
+            {
+                TypeDef coreObject = Model.Types.Single(t => t.ReflectionName == "System.Object");
+                var text = new TypeDef { Index = Model.Types.Length, Name = "String", Namespace = "System",
+                    Assembly = coreObject.Assembly, Flags = 0x101, Sizes = new RawTypeSizes(24, -1, 0, 0),
+                    BaseType = coreObject.Sig };
+                text.Sig = sigs.Primitive(Il2CppTypeEnum.String, text); valueType = text.Sig;
+                Model.Types = [.. Model.Types, text];
+                var names = (Dictionary<string, TypeDef>)typeof(Il2CppModel).GetField("_typesByName",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(Model)!;
+                names.Add(text.ReflectionName, text);
+            }
             Owner = new TypeDef { Index = Model.Types.Length, Name = "JoinOwner", Namespace = "JoinBarrierFixture",
                 Assembly = data.State.Assembly, Flags = 1, Sizes = new RawTypeSizes(24, -1, 0, 0),
                 BaseType = Model.Types.Single(t => t.Namespace == "System" && t.Name == "Object").Sig };
             Owner.Sig = sigs.TypeDef(Owner);
             Target = new FieldDef { Index = Model.Fields.Length, Name = "Value", DeclaringType = Owner,
-                Type = obj, Offset = 16, Attrs = 6 };
+                Type = valueType, Offset = 16, Attrs = 6 };
             Owner.Fields = [Target];
             ParamDef[] Parameters(params TypeSig[] types) => types.Select((t, i) =>
                 new ParamDef { Index = i, Position = i, Name = "arg" + i, Type = t }).ToArray();

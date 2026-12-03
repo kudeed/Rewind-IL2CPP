@@ -1604,7 +1604,9 @@ public sealed partial class HirBuilder
                     if (_sem.TryGetValue(phi, out Sem? merged) && merged is SVal { Expr: HLocal mergedLocal }) mergedLocal.Type = joined;
                 }
             }
-            copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type }, Coerce(value, variable.Type)));
+            var retainedCopy = new HAssign(new HLocal(variable) { Type = variable.Type }, Coerce(value, variable.Type));
+            copies.Add(retainedCopy);
+            ObserveManagedJoinPhiCopy(phi, input, from, to, index, variable, retainedCopy, value);
         }
         return Sequentialize(copies);
     }

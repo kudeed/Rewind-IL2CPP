@@ -45,7 +45,7 @@ public sealed partial class HirBuilder
         var proof = ManagedJoinReferenceStoreBarrierProof.Record(store, assignment, binding,
             receiver, _method, _abi, _fn, hir, _m, _p.Layouts,
             () => sourceBound() && _hblock.TryGetValue(native, out HBlock? current) && ReferenceEquals(current, hir),
-            ManagedJoinReferenceStoreObserver == null ? null : Reject);
+            ManagedJoinReferenceStoreObserver == null ? null : Reject, CaptureManagedJoinSourcePhi(store, assignment));
         if (proof != null) _managedJoinStores[store] = proof;
     }
 

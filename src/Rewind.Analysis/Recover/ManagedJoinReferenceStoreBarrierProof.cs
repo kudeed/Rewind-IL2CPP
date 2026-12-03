@@ -12,17 +12,18 @@ namespace Rewind.Analysis.Recover;
 /// Each incoming edge must already retain its original complete managed field store.
 /// Only the known mark-only call is consumed; branch stores, casts and their order remain.
 /// </summary>
-internal static class ManagedJoinReferenceStoreBarrierProof
+internal static partial class ManagedJoinReferenceStoreBarrierProof
 {
     internal sealed record StoreWitness(Node Store, Node Address, Node Value, Node Receiver,
         HAssign Assignment, HField Target, HArg Owner, HExpr Source, HExpr Binding,
         TypeSig OwnerType, TypeSig FieldType, FieldDef Field, int Offset, Block Native,
         HBlock Hir, int StatementIndex, Function Function, MethodDef Caller,
-        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current, Func<bool>? Fallthrough);
+        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current, Func<bool>? Fallthrough, PhiSourceWitness? PhiSource);
 
     internal static StoreWitness? Record(Node store, HAssign assignment, HExpr binding,
         Node receiver, MethodDef caller, MethodAbi abi, Function function, HBlock hir,
-        Il2CppModel model, LayoutCalculator layouts, Func<bool> bound, Action<string>? diagnostic = null)
+        Il2CppModel model, LayoutCalculator layouts, Func<bool> bound, Action<string>? diagnostic = null,
+        PhiSourceWitness? phiSource = null)
     {
         StoreWitness? Reject(string gate) { diagnostic?.Invoke(gate); return null; }
         if (model.Image.Arch != CpuArch.Arm64 || model.Image.Os != TargetOs.Android ||
@@ -107,7 +108,7 @@ internal static class ManagedJoinReferenceStoreBarrierProof
         var result = new StoreWitness(store, address, value, receiver, assignment, field, root,
             source, binding, owner, fieldType, savedField, slot.Offset, native, hir, index,
             function, caller, abi, layouts, model.Sigs, current,
-            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image));
+            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image), phiSource);
         if (!Valid(result)) return Reject("record-current");
         diagnostic?.Invoke("record-accepted");
         return result;
@@ -141,14 +142,13 @@ internal static class ManagedJoinReferenceStoreBarrierProof
         {
             if (ReferenceEquals(predecessor, join) || predecessor.Scope != join.Scope ||
                 predecessor.Succs.Count != 1 || !ReferenceEquals(predecessor.Succs[0], join) ||
-                predecessor.Phis.Any(n => !n.Dead) ||
                 predecessor.Terminator is not { Op: Op.Jump, Type: VT.None, Aux: null, Dead: false,
                     In.Length: 0, Addr: > 0 } jump || !ReferenceEquals(jump.Block, predecessor)) return false;
             Node[] effects = predecessor.Nodes.Where(n => !n.Dead && n.IsEffect).ToArray();
             if (effects.Length < 2 || !ReferenceEquals(effects[^1], jump) ||
                 !stores.TryGetValue(effects[^2], out StoreWitness? proof) ||
                 !ReferenceEquals(proof.Function, function) || !ReferenceEquals(proof.Native, predecessor) ||
-                !Valid(proof) || !(proof.Store.Addr < jump.Addr ||
+                !Valid(proof) || !PermittedSourcePhi(proof) || !(proof.Store.Addr < jump.Addr ||
                     proof.Store.Addr == jump.Addr && proof.Fallthrough?.Invoke() == true) ||
                 !hirBlocks.TryGetValue(predecessor, out HBlock? hir) || !ReferenceEquals(hir, proof.Hir) ||
                 hir.Scope != join.Scope || hir.Statements.Count != proof.StatementIndex + 2 ||
