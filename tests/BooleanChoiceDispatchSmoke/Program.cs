@@ -8,8 +8,14 @@ using Rewind.Runtime;
 internal static class Program
 {
     private static int checks, positive, negative, builders, runtime;
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Contains("--epoch-chain-only"))
+        {
+            var result = ChoiceChainCases.Run();
+            Console.WriteLine($"BooleanChoiceDispatchSmoke EPOCH PASS positive={result.Positive} negative={result.Negative} builds={result.Builders} whole_runtime={result.Runtime} checks={checks}");
+            return;
+        }
         foreach (var (name, reverse, movz, register) in new[] {
             ("w19-zero-orr", false, false, 19), ("reversed-phi-arms", true, false, 19),
             ("w28-callee-saved", false, false, 28), ("movz-zero", false, true, 19) })
@@ -183,6 +189,8 @@ internal static class Program
             Check(!f.Proven(), "outside B changed to NOP cannot add an unrecorded fallthrough into seed");
             negative++;
         }
+        var chain = ChoiceChainCases.Run();
+        positive += chain.Positive; negative += chain.Negative; builders += chain.Builders; runtime += chain.Runtime;
         Console.WriteLine($"BooleanChoiceDispatchSmoke PASS positive={positive} negative={negative} builds={builders} whole_runtime={runtime} checks={checks}");
     }
     internal static void Check(bool condition, string message)

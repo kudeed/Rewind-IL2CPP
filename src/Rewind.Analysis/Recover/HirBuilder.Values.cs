@@ -2420,6 +2420,7 @@ public sealed partial class HirBuilder
     /// <summary>The value of a node as something assignable to a location of the given type.</summary>
     private HExpr ValueFor(Node n, TypeSig target)
     {
+        if (BooleanChoiceDispatchValue(n, target) is { } choice) return choice;
         // Skip widening that only filled a register: the store or call narrows again.
         int bits = BitsOf(target);
         // What takes 32 bits or fewer of a slot made of two halves takes the low half; the high half - what the

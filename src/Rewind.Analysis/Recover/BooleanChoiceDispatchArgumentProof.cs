@@ -255,7 +255,44 @@ internal static class BooleanChoiceDispatchArgumentProof
 
 public sealed partial class HirBuilder
 {
+    private readonly Dictionary<(Node Call, Node Physical), HLocal> _booleanChoiceDispatchLocals = [];
+
     private bool BooleanChoiceDispatchArgument(Node physical, TypeSig expected)
+    {
+        if (_node is not { } call || BooleanChoiceDispatchLocal(physical, expected) is not { } local) return false;
+        Node phi = physical.In[0];
+        if (local.Type == null)
+        {
+            // Rebuild through the existing canonical Int32 refinement protocol.
+            // Do not relabel the variable Boolean or mutate a live expression.
+            if (_knownPhiTypes?.ContainsKey(phi) == true ||
+                PhiTypes.TryGetValue(phi, out TypeSig? pending) && !ReferenceEquals(pending, _int)) return false;
+            PhiTypes[phi] = _int;
+            PhiTypesRefined = true;
+            return false;
+        }
+        _booleanChoiceDispatchLocals[(call, physical)] = local;
+        return true;
+    }
+
+    // Only an argument accepted at this exact invocation may use the HIR local.
+    // Recheck the complete current native/CFG proof and local identity at consumption;
+    // a later argument/call or a changed source cannot borrow an earlier acceptance.
+    private HExpr? BooleanChoiceDispatchValue(Node physical, TypeSig expected)
+    {
+        if (!ReferenceEquals(expected, _bool) || _node == null ||
+            !_booleanChoiceDispatchLocals.TryGetValue((_node, physical), out HLocal? original) ||
+            !ReferenceEquals(original.Type, _int) ||
+            BooleanChoiceDispatchLocal(physical, expected) is not { } current ||
+            !ReferenceEquals(current, original)) return null;
+        // Both native choices are canonical 0/1 and the original local is Int32.
+        // ValueFor's general byte truncation would allocate an unattached scratch
+        // MIR node and invalidate earlier interface epochs through Function.NextId.
+        // Keep all epochs strict and express this already-proved value in HIR only.
+        return Coerce(original, expected);
+    }
+
+    private HLocal? BooleanChoiceDispatchLocal(Node physical, TypeSig expected)
     {
         if (!_building || _peeking != 0 || !ReferenceEquals(expected, _bool) ||
             !ReferenceEquals(_h.Method, _method) || !ReferenceEquals(_l.Method, _method) || !ReferenceEquals(_l.Function, _fn) ||
@@ -269,20 +306,8 @@ public sealed partial class HirBuilder
             !_sem.TryGetValue(phi, out Sem? meaning) || meaning is not SVal { Expr: HLocal local } ||
             !ReferenceEquals(local.Variable, variable) || local.Type != null && !ReferenceEquals(local.Type, _int) ||
             !BooleanChoicePhysicalSnapshot(physical, variable))
-            return false;
-        if (local.Type == null)
-        {
-            // Rebuild through the existing canonical Int32 refinement protocol.
-            // Do not relabel the variable Boolean or mutate a live expression.
-            if (_knownPhiTypes?.ContainsKey(phi) == true ||
-                PhiTypes.TryGetValue(phi, out TypeSig? pending) && !ReferenceEquals(pending, _int)) return false;
-            PhiTypes[phi] = _int;
-            PhiTypesRefined = true;
-            return false;
-        }
-        // ValueFor keeps the original phi local (which can only be 0 or 1).
-        // Both values have the same canonical Boolean stack representation.
-        return true;
+            return null;
+        return local;
     }
 
     private bool BooleanChoicePhysicalSnapshot(Node physical, HVar variable)
