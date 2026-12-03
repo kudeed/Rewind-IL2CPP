@@ -908,6 +908,8 @@ public sealed partial class A64Lifter : IMachineLifter
             case BlockEnd.Return:
                 _b.Raw(Op.Return, VT.None, ReturnValues());
                 return true;
+            case BlockEnd.TailCall when LiftVoidEndCatchTail(ins):
+                return true;
             case BlockEnd.TailCall:
             case BlockEnd.IndirectTailCall:
                 EmitCall(ins, tail: true, noReturn: false);

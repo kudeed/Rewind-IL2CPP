@@ -19,6 +19,7 @@ internal static partial class Program
     private static void Main()
     {
         DiscardedPredecessors();
+        VoidEndCatchTails();
         Shared(2, false);
         Shared(2, true);
         Shared(3, true);
