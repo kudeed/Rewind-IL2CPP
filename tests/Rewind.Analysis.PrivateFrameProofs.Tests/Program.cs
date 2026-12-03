@@ -290,6 +290,9 @@ internal static class Program
             var (function, block, sp) = Graph();
             Node buffer = At(function, block, sp, -160), carrier = At(function, block, sp, -96), slot = At(function, block, sp, -32);
             block.Nodes.Add(function.NewNode(Op.Store, VT.None, block, carrier, buffer));
+            Node published = function.NewNode(Op.Load, VT.I64, block, carrier); block.Nodes.Add(published);
+            Node observe = function.NewNode(Op.Call, VT.None, block, published);
+            observe.Aux = new CallInfo { Target = 0x1810, Slots = [new(ArgSlotKind.IntReg, 0)] }; block.Nodes.Add(observe);
             block.Nodes.Add(function.NewNode(Op.Store, VT.None, block, slot, Constant(function, 11)));
             Node first = function.NewNode(Op.Load, VT.I64, block, slot); block.Nodes.Add(first);
             Node consume = function.NewNode(Op.Call, VT.None, block, first);

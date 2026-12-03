@@ -216,6 +216,8 @@ internal static partial class Program
                 if (enumeration) type = type.Definition!.EnumUnderlyingType!;
                 part = ((PrimitiveSig)type).Element switch
                 {
+                    Il2CppTypeEnum.Boolean => bytes[0] != 0,
+                    Il2CppTypeEnum.R4 => BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes)),
                     Il2CppTypeEnum.I1 => unchecked((sbyte)bytes[0]), Il2CppTypeEnum.U1 => bytes[0],
                     Il2CppTypeEnum.I2 => BinaryPrimitives.ReadInt16LittleEndian(bytes),
                     Il2CppTypeEnum.U2 => BinaryPrimitives.ReadUInt16LittleEndian(bytes),
@@ -331,11 +333,21 @@ internal static partial class Program
                 "Native loaded value survives a later aliasing field store");
             Check((int)loaded.Value.GetField("y")!.GetValue(arguments[0])! == 0, "Native aliasing store remains observable");
         }
+        foreach (string shape in new[] { "bool", "float" })
+        {
+            var supported = new Fixture(shape);
+            var built = supported.Direct();
+            built.Block.Statements.Add(new HReturn(Pack(built.Builder, new HArg(0) { Type = supported.Struct.Sig }, supported.Method.ReturnType)));
+            var emitted = Compile(supported, built.Hir);
+            foreach (ulong bits in new ulong[] { 0, 0x3F80000080000000UL, 0xBF80000000000001UL })
+                Check(Bits(emitted.Run.Invoke(null, [FromBytes(emitted.Value, supported.Struct, Bytes(bits))])!) == bits,
+                    "Boolean storage and floating IEEE bits survive aggregate integer packing: " + shape);
+        }
         foreach (var (shape, target) in new (string, Il2CppTypeEnum)[]
         {
             ("padding", Il2CppTypeEnum.I8),
             ("reference", Il2CppTypeEnum.I8), ("pointer", Il2CppTypeEnum.I8), ("native", Il2CppTypeEnum.I8),
-            ("bool", Il2CppTypeEnum.I8), ("float", Il2CppTypeEnum.I8), ("large", Il2CppTypeEnum.I8),
+            ("large", Il2CppTypeEnum.I8),
             ("unknown", Il2CppTypeEnum.I8), ("small", Il2CppTypeEnum.I8),
             ("pair", Il2CppTypeEnum.R8), ("pair", Il2CppTypeEnum.Boolean)
         })

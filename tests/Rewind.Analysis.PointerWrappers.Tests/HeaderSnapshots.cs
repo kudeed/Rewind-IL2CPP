@@ -114,17 +114,26 @@ internal static partial class Program
             Node n = fn.NewNode(Op.Load, VT.I32, fn.Entry);
             object meaning = Activator.CreateInstance(scalar, All, null, [value], null)!;
             cache[n] = meaning;
+            int before = block.Statements.Count;
             materialize.Invoke(builder, [n]);
-            Check(ReferenceEquals(cache[n], meaning) && block.Statements.Count == 0 && h.Locals.Count == 1,
-                "Already stable constants, arguments, and locals are not read or copied again");
+            if (value is HConst)
+                Check(ReferenceEquals(cache[n], meaning) && block.Statements.Count == before,
+                    "An immutable constant does not require a capture");
+            else
+                Check(!ReferenceEquals(cache[n], meaning) && block.Statements.Count == before + 1 &&
+                    block.Statements.Last() is HAssign assignment && ReferenceEquals(assignment.Value, value),
+                    "A native load captures the current argument or local before subsequent mutation");
+            materialize.Invoke(builder, [n]);
+            Check(block.Statements.Count == before + (value is HConst ? 0 : 1), "Capture remains idempotent");
         }
         Node address = fn.NewNode(Op.Load, VT.I64, fn.Entry);
         var location = new HLocal(local) { Type = i4 };
         object byRef = Activator.CreateInstance(reference, All, null, [location, i4], null)!;
         cache[address] = byRef;
+        int statements = block.Statements.Count, locals = h.Locals.Count;
         materialize.Invoke(builder, [address]);
         Check(ReferenceEquals(cache[address], byRef) && ReferenceEquals(Get(byRef, "Location"), location) &&
-            block.Statements.Count == 0 && h.Locals.Count == 1,
+            block.Statements.Count == statements && h.Locals.Count == locals,
             "A cached reference keeps its storage identity instead of capturing the referenced value");
     }
 }

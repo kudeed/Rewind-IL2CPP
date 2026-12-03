@@ -2110,7 +2110,7 @@ public sealed partial class HirBuilder
     {
         if (IndexedFramePlace(address, size) is { } indexedFrame) return indexedFrame;
         AddressParts a = RebaseTypedFramePhi(RebaseArrayAddressPhi(Decompose(address)));
-        if (a.Scale < 0) return CapturedNativeAddressPlace(address, size) ?? new PUnknown("address with several index terms");
+        if (a.Scale < 0) return CapturedNativeAddressPlace(address, size) ?? new PUnknown($"address with several index terms: {Function.Describe(address)}; base={a.BaseSem?.GetType().Name ?? "none"}; native={_fn.Dump()}");
         if (ReadonlyFieldOffsetPlace(address, a, size, memoryOperation) is { } fieldOffset) return fieldOffset;
         Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
