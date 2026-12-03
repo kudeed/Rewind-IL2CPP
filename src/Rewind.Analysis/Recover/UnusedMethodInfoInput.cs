@@ -58,7 +58,8 @@ internal sealed partial class UnusedMethodInfoInput
         if (!Gate(stillSelected(), "selection-rejected") ||
             !Gate(Signature(), "signature-rejected") ||
             !Gate(ExactInputs(call, abi, out int input), "input-slots-rejected") ||
-            !Gate(PureCapturedPhi(function, call.In[input]), "captured-phi-rejected") ||
+            !Gate(CaptureInputSources(program.Model.Image, function, call, method, input,
+                out Func<bool> sourceBound), "captured-phi-rejected") ||
             !Gate(Returns(), "return-lanes-rejected")) return null;
 
         var checks = new List<Func<bool>>();
@@ -92,7 +93,7 @@ internal sealed partial class UnusedMethodInfoInput
         Node[] values = [.. inputArray]; ArgSlot[] slots = [.. slotList];
         bool Bound()
         {
-            if (!stillSelected() || !checks.All(check => check()) || !native() ||
+            if (!stillSelected() || !sourceBound() || !checks.All(check => check()) || !native() ||
                 !ReferenceEquals(call.Block, block) || call.Addr != address ||
                 !ReferenceEquals(call.Aux, info) || !ReferenceEquals(call.In, inputArray) ||
                 !call.In.SequenceEqual(values) || !ReferenceEquals(info.Slots, slotList) ||
@@ -119,7 +120,7 @@ internal sealed partial class UnusedMethodInfoInput
         foreach (UnusedMethodInfoInput proof in proofs)
         {
             if (!ReferenceEquals(function, proof._function) || !epochs.Contains(proof._epoch) ||
-                !proof._bound() || !PureCapturedPhi(function, proof._inputs[proof._input])) continue;
+                !proof._bound()) continue;
             proof._call.In = proof._inputs.Where((_, i) => i != proof._input).ToArray();
             proof._call.Aux = new CallInfo
             {
@@ -357,7 +358,9 @@ internal sealed partial class UnusedMethodInfoInput
         }
     }
 
-    private static bool PureCapturedPhi(Function function, Node root)
+    private static bool PureCapturedPhi(Function function, Node root) => CapturedPhiGraph(function, root, null);
+
+    private static bool CapturedPhiGraph(Function function, Node root, IReadOnlySet<Node>? retained)
     {
         var seen = new HashSet<Node>(); var pending = new Stack<Node>(); pending.Push(root);
         bool secondary = false;
@@ -365,6 +368,7 @@ internal sealed partial class UnusedMethodInfoInput
         {
             Node n = pending.Pop(); if (!seen.Add(n)) continue;
             if (seen.Count > 512 || n.Dead || n.Type != VT.I64 || n.Aux != null) return false;
+            if (retained?.Contains(n) == true) continue;
             if (n.Op == Op.Param)
             {
                 if (n.In.Length != 0 || n.Imm < 0 || n.Imm > int.MaxValue ||
