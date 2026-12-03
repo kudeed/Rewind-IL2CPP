@@ -224,7 +224,7 @@ internal sealed class InvokerFixture
             foreach (Block block in function.Blocks)
                 for (int i = 0; i < block.Nodes.Count; i++) positions[block.Nodes[i]] = i;
             var meanings = (System.Collections.IDictionary)typeof(HirBuilder).GetField("_sem", Private)!.GetValue(builder)!;
-            var before = meanings.Cast<System.Collections.DictionaryEntry>().ToDictionary(p => p.Key, p => p.Value);
+            var before = meanings.Keys.Cast<object>().ToDictionary(key => key, key => meanings[key]);
             var body = (HMethod)typeof(HirBuilder).GetField("_h", Private)!.GetValue(builder)!;
             int locals = body.Locals.Count, problems = body.Problems.Count, notes = body.Notes.Count;
             typeof(HirBuilder).GetMethod("PlanReferenceRuntimeInvokers", Private)!.Invoke(builder, null);
