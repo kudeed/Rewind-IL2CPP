@@ -1,0 +1,58 @@
+{
+  "schema": "mj0-v13r12-typed-frame-single-copy-source-v1",
+  "created_at": "2026-12-03T06:16:10.637775+00:00",
+  "session_id": "s_bc05c809bbf191932ec2e382",
+  "parent": "51694df0a0d52c560aa18b5af573f5535d174379",
+  "original_id": "Assembly-CSharp:0x06001BCF",
+  "method": "BusJam.Game.Scripts.Props.PropBoardingUtils.MoveToVehicleAsync",
+  "baseline_binary_source": "5dce55571689320ca250e35b964da81cdc4f13b9",
+  "evidence": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/06001BCF.ir.json",
+      "sha256": "3c352b38a5fb7c73d6d7ffc07987c5f3faaba73c1994f629f4594620973b302c",
+      "size": 47953
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/06001BCF.hir.json",
+      "sha256": "b9089ea507521c9eea73282f817434d6e2e70dfcb45dadc7db1969bc8d8e87cf",
+      "size": 12462
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/baseline-diagnostic-20/run-v1/06001BCF.hir.txt",
+      "sha256": "917ef3bc090e4a14634c61138bc5890731767ec9a64257cdaa4cc09dbfdb9884",
+      "size": 514
+    }
+  ],
+  "observation": {
+    "existing_hir_source": "x0 = token; state.token = x0",
+    "source_frame_offset": -104,
+    "source_size": 8,
+    "destination_owner_offset": -224,
+    "destination_owner_size": 112,
+    "copied_field_offset": 24,
+    "interleaved_scalar_offset": 32,
+    "interleaved_scalar_size": 1,
+    "native_load_pc": "0x21A2C24",
+    "native_scalar_store_pc": "0x21A2C30",
+    "native_copy_store_pc": "0x21A2C34",
+    "native_mark_pc": "0x21A2C38"
+  },
+  "rule": "Observe an existing full eight-byte typed frame-local-to-field copy; reuse exact closed-aggregate GC-leaf proof; permit at most four already-retained scalar argument/local sibling stores whose native addresses and typed fields are disjoint from both full source local and destination copy.",
+  "prepared_test_entry": "--v13-frame-single-copy-only",
+  "tests_prepared": {
+    "proof_positive": 3,
+    "proof_negative": 19,
+    "native_fragment_graphs": 2
+  },
+  "source_only": true,
+  "build_executed": false,
+  "tests_executed": false,
+  "export_executed": false,
+  "whole_method_acceptance": 0,
+  "limits": [
+    "Original typed source local is retained; no raw spill load is replaced by an argument alias",
+    "Both typed frame owners must already be exact, address-taken, conflict-free and disjoint",
+    "Each scalar gap must retain its native/HIR identity, width, store order and exact nonoverlapping field layout",
+    "Any unrecorded read/call/store or live physical helper result retains the diagnostic"
+  ]
+}

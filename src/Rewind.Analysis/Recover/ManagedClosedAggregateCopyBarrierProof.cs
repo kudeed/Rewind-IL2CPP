@@ -25,7 +25,10 @@ internal static class ManagedClosedAggregateCopyBarrierProof
         internal int? DestinationFrameOffset { get; init; }
         internal HVar? DestinationVariable { get; init; }
         internal Function? NativeFunction { get; init; }
+        internal ScalarGap[] ScalarGaps { get; init; } = [];
     }
+    internal sealed record ScalarGap(Node Store, Node Address, Node StoredValue,
+        HAssign Assignment, HField Target, HExpr Value);
     private sealed record Leaf(FieldDef[] Path, TypeSig Type, int Offset, int Size, bool Reference);
 
     internal static Witness? Record(IReadOnlyList<Lane> lanes, Node receiver, Node stack, int sourceOffset,
@@ -46,14 +49,15 @@ internal static class ManagedClosedAggregateCopyBarrierProof
 
     internal static Witness? RecordFrameWhole(IReadOnlyList<Node> members, HAssign assignment,
         Function function, Node stack, int sourceOffset, int destinationOffset,
-        HField target, HLocal owner, HLocal source, LayoutCalculator layouts, SigFactory sigs, int pointerSize) =>
+        HField target, HLocal owner, HLocal source, LayoutCalculator layouts, SigFactory sigs, int pointerSize,
+        IReadOnlyList<ScalarGap>? scalarGaps = null) =>
         RecordWholeCore(members, assignment, stack, stack, sourceOffset, target, owner, source,
-            layouts, sigs, pointerSize, function.Blocks, destinationOffset, function);
+            layouts, sigs, pointerSize, function.Blocks, destinationOffset, function, scalarGaps);
 
     private static Witness? RecordWholeCore(IReadOnlyList<Node> members, HAssign assignment,
         Node receiver, Node stack, int sourceOffset, HField target, HExpr owner, HLocal source,
         LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks,
-        int? destinationOffset, Function? function)
+        int? destinationOffset, Function? function, IReadOnlyList<ScalarGap>? scalarGaps = null)
     {
         if (target.Type == null || owner.Type == null ||
             !ReferenceEquals(assignment.Target, target) || !ReferenceEquals(assignment.Value, source)) return null;
@@ -71,7 +75,8 @@ internal static class ManagedClosedAggregateCopyBarrierProof
         var proof = new Witness(lanes.ToArray(), receiver, stack, sourceOffset, target, owner, source,
             source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks)
             { WholeAssignment = assignment, DestinationFrameOffset = destinationOffset,
-                DestinationVariable = (owner as HLocal)?.Variable, NativeFunction = function };
+                DestinationVariable = (owner as HLocal)?.Variable, NativeFunction = function,
+                ScalarGaps = scalarGaps?.ToArray() ?? [] };
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -86,8 +91,9 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             call.In.Length != 1 || !ReferenceEquals(call.In[0], address) || info.Slots.Count != 1 ||
             info.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) || call.Op == Op.TailCall && !managedVoid ||
             !At(address, proof.Receiver, out long marked) || !referenceSlots.Contains(marked)) return false;
-        HAssign[] assignments = proof.WholeAssignment is { } whole ? [whole] :
-            proof.Lanes.SelectMany(lane => lane.Writes).Select(write => write.Assignment).ToArray();
+        HAssign[] assignments = proof.WholeAssignment is { } whole
+            ? [.. proof.ScalarGaps.Select(gap => gap.Assignment), whole]
+            : proof.Lanes.SelectMany(lane => lane.Writes).Select(write => write.Assignment).ToArray();
         if (current.Statements.Count < assignments.Length) return false;
         for (int i = 0; i < assignments.Length; i++)
             if (!ReferenceEquals(current.Statements[current.Statements.Count - assignments.Length + i],
@@ -178,8 +184,10 @@ internal static class ManagedClosedAggregateCopyBarrierProof
         // The destination order may be high lane then low lanes. Every source lane must still
         // precede every destination write; the retained HIR writes remain in the native order.
         if (lastLoad >= firstStore || firstLoad < 0 || block == null) return false;
+        if (!ScalarGaps(p, block, firstLoad, lastStore, targetAt, size, out HashSet<Node> independent)) return false;
         for (int index = firstLoad; index <= lastStore; index++)
-            if (!block.Nodes[index].Dead && block.Nodes[index].IsEffect && !members.Contains(block.Nodes[index]))
+            if (!block.Nodes[index].Dead && block.Nodes[index].IsEffect &&
+                !members.Contains(block.Nodes[index]) && !independent.Contains(block.Nodes[index]))
                 return false;
 
         if (p.WholeAssignment is { } whole)
@@ -206,6 +214,52 @@ internal static class ManagedClosedAggregateCopyBarrierProof
                         leaf.Offset - laneOffsets[index], leaf.Size)) return false;
             }
         return written.Count == leaves.Count;
+    }
+
+    // A pointer-sized typed local can be copied after the compiler has written an
+    // independent scalar sibling between its load and store. Keep both existing HIR
+    // assignments, in their original store order. The scalar must be disjoint from
+    // the complete source local and from the copied field, with an exact typed width.
+    private static bool ScalarGaps(Witness p, Block block, int firstLoad, int lastStore,
+        long targetAt, int size, out HashSet<Node> members)
+    {
+        members = [];
+        if (p.ScalarGaps.Length == 0) return true;
+        if (p.ScalarGaps.Length > 4 || p.Lanes.Length != 1 || p.WholeAssignment == null ||
+            p.DestinationFrameOffset is not int destination || p.Owner is not HLocal owner) return false;
+        int prior = firstLoad;
+        foreach (ScalarGap gap in p.ScalarGaps)
+        {
+            if (gap.Store is not { Op: Op.Store, Dead: false, Aux: null, In.Length: 2 } ||
+                !ReferenceEquals(gap.Store.Block, block) ||
+                !ReferenceEquals(gap.Store.In[0], gap.Address) || !ReferenceEquals(gap.Store.In[1], gap.StoredValue) ||
+                gap.StoredValue.Dead || gap.StoredValue.Op == Op.Undef ||
+                !ReferenceEquals(gap.Assignment.Target, gap.Target) || !ReferenceEquals(gap.Assignment.Value, gap.Value) ||
+                gap.Assignment.Address != gap.Store.Addr ||
+                gap.Target.Object is not HLocal local || !ReferenceEquals(local.Variable, owner.Variable) ||
+                !Same(local.Type, p.OwnerType) || !Same(local.Variable.Type, p.OwnerType) ||
+                !ExactField(gap.Target, p.OwnerType, p, out FieldSlot field) ||
+                !Scalar(field.Type) || !Same(gap.Value.Type, field.Type) ||
+                gap.Value is not (HArg or HLocal) ||
+                gap.Value is HLocal valueLocal && !Same(valueLocal.Type, valueLocal.Variable.Type) ||
+                gap.StoredValue.Type.Bytes() != field.Size ||
+                !At(gap.Address, p.Stack, out long at) || at != (long)destination + field.Offset ||
+                at < (long)p.SourceOffset + size && p.SourceOffset < at + field.Size ||
+                at < targetAt + size && targetAt < at + field.Size || !members.Add(gap.Store)) return false;
+            int index = block.Nodes.IndexOf(gap.Store);
+            if (index <= prior || index >= lastStore) return false;
+            prior = index;
+        }
+        return true;
+    }
+
+    private static bool Scalar(TypeSig type)
+    {
+        if (type.Definition is { IsEnum: true, EnumUnderlyingType: { } underlying }) type = underlying;
+        return type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
+            Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+            Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
+            Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 };
     }
 
     private static bool Path(HExpr expression, HExpr root, Witness p, out FieldDef[] path)
