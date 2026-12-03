@@ -226,9 +226,21 @@ public static class Arm64ReceiverProof
         ArgumentThroughCalls(context, start, end, rangeOf, register, integerReturnMask, arglessThrow,
             allowAcyclicArgumentFlow: true);
 
+    /// <summary>
+    /// Proves actual loss of the incoming argument on every path before use.
+    /// Unlike the outside-return APIs, no ordinary root RET is permission to
+    /// discard the input. A root and every child must overwrite it completely
+    /// or reach an exact argumentless nonreturning throw. Return values remain
+    /// the caller's independent ABI obligation; this proof never drops a lane.
+    /// </summary>
+    public static bool IsKilledArgumentThroughCalls(ICodeContext context, ulong start, ulong end,
+        Func<ulong, FunctionRange?> rangeOf, byte register, Func<ulong, bool>? arglessThrow = null) =>
+        ArgumentThroughCalls(context, start, end, rangeOf, register, 0, arglessThrow,
+            allowAcyclicArgumentFlow: true, requireRootKill: true);
+
     private static bool ArgumentThroughCalls(ICodeContext context, ulong start, ulong end,
         Func<ulong, FunctionRange?> rangeOf, byte register, uint integerReturnMask,
-        Func<ulong, bool>? arglessThrow, bool allowAcyclicArgumentFlow)
+        Func<ulong, bool>? arglessThrow, bool allowAcyclicArgumentFlow, bool requireRootKill = false)
     {
         NativeImage image = context.Image;
         if (register > 7 || integerReturnMask is not (0u or 1u or 3u) ||
@@ -277,7 +289,7 @@ public static class Arm64ReceiverProof
         }
         return IsUnusedCore(image, start, end, context, register, arglessThrow: arglessThrow,
             callKillsIncoming: target => KilledBy(target, 1),
-            allowUnusedArgumentReturn: true, allowArgumentCallKill: true,
+            allowUnusedArgumentReturn: !requireRootKill, allowArgumentCallKill: true,
             allowAcyclicArgumentFlow: allowAcyclicArgumentFlow);
     }
 
