@@ -31,8 +31,7 @@ internal static class Program
             Check(((IDictionary)Fixture.Member(builder, "_referenceInvokerLoads")!).Count == 0 &&
                 !((IEnumerable)Fixture.Member(builder, "_runtimeInvokerStores")!).Cast<object>().Any(node => f.Stores.Contains((Node)node)),
                 mode + ": no speculative +16 cache opening or premature table-store suppression");
-            Check(!builder.FrameTypesRefined && !body.FrameTypes.Any(p => p.Key >= -40 && p.Key < -32),
-                mode + ": return bytes never replace the original raw I64 word with a Bool frame hint");
+            CheckReturnWord(f, builder, body, mode);
             Check(Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Before)) == 1 &&
                 Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.After)) == 1,
                 mode + ": real before/after effects remain exactly once");
@@ -200,6 +199,31 @@ internal static class Program
             f.Entry.Nodes.Insert(f.Entry.Nodes.IndexOf(f.FirstCall) + 1, projection);
             f.Insert(f.FirstRead, Op.Store, VT.None, 0x1064, f.FirstCall.In[4], projection);
         });
+    }
+
+    private static void CheckReturnWord(Fixture f, HirBuilder builder, HMethod body, string mode)
+    {
+        var raw = (Dictionary<int, int>)Fixture.Member(builder, "_rawCells")!;
+        var frames = (Dictionary<(int Offset, string TypeKey), HVar>)Fixture.Member(builder, "_frameVars")!;
+        HVar[] words = frames.Where(p => p.Key.Offset == -40).Select(p => p.Value).ToArray();
+        string Types(IEnumerable<KeyValuePair<int, TypeSig>> values) => string.Join(",", values.OrderBy(p => p.Key)
+            .Select(p => p.Key + ":" + p.Value.DisplayName + "[" + p.Value.Key + "]"));
+        string state = "refinedFlag=" + builder.FrameTypesRefined + " body=[" + Types(body.FrameTypes) +
+            "] requested=[" + Types(builder.RefinedFrameTypes) + "] wordTypes=[" +
+            string.Join(",", words.Select(w => w.Type?.DisplayName ?? "(none)")) + "] rawWidth=" + raw.GetValueOrDefault(-40);
+        Console.WriteLine("BOOLEAN_FRAME_STATE " + mode + " " + state);
+        bool OverlapsReturn(KeyValuePair<int, TypeSig> pair)
+        {
+            var size = f.Analysis.Layouts.SizeOf(pair.Value);
+            return !size.Known || pair.Key < -32 && -40 < (long)pair.Key + Math.Max(1, size.Size);
+        }
+        Check(raw.GetValueOrDefault(-40) == 8 && words.Length == 1 && ReferenceEquals(words[0].Type, f.Long) &&
+            Fixture.Entries(Plans(builder)).All(p => ReferenceEquals(Fixture.Member(p.Value!, "Word"), words[0])),
+            mode + ": every byte result retains the same canonical original I64 word; " + state);
+        Check(!body.FrameTypes.Any(OverlapsReturn) && !builder.RefinedFrameTypes.Any(OverlapsReturn),
+            mode + ": return bytes never acquire a typed or refined frame hint; " + state);
+        Check(builder.RefinedFrameTypes.All(p => p.Key == -48 && ReferenceEquals(p.Value, f.ItemType)),
+            mode + ": any separate refinement comes only from the preserved original reference argument-table Store; " + state);
     }
 
     private static IDictionary Plans(HirBuilder builder) => (IDictionary)Fixture.Member(builder, "_booleanReferenceInvokers")!;
