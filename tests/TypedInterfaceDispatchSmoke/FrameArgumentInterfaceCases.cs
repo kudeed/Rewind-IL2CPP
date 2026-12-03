@@ -68,7 +68,7 @@ internal static class FrameArgumentInterfaceCases
                 case "snapshot-address-escape": snapshot.Variable.AddressTaken = true; break;
                 case "snapshot-reassignment":
                     body.Blocks.Single(b => b.Statements.Contains(saved)).Statements.Insert(0,
-                        new HAssign(new HLocal(snapshot.Variable) { Type = snapshot.Type }, new HConst(0) { Type = snapshot.Type }));
+                        new HAssign(new HLocal(snapshot.Variable) { Type = snapshot.Type }, new HConst((short)0, snapshot.Type)));
                     break;
                 case "unbound-frame-root":
                     HField field = (HField)saved.Value;
