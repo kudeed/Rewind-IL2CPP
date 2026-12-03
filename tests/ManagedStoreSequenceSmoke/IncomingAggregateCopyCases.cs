@@ -160,7 +160,7 @@ internal static class IncomingAggregateCopyCases
             TypeSig obj = sigs.Primitive(Il2CppTypeEnum.Object), i8 = sigs.Primitive(Il2CppTypeEnum.I8);
             Payload = new Rewind.Model.TypeDef { Index = 9900, Name = "IncomingPayload" + size,
                 Assembly = Owner.Assembly, IsValueType = true, Flags = Rewind.Model.TypeDef.SequentialLayout,
-                Sizes = new RawTypeSizes(size + 16, -1, 0, 0) };
+                Sizes = new RawTypeSizes(checked((uint)(size + 16)), -1, 0, 0) };
             Payload.Sig = sigs.TypeDef(Payload);
             var nested = new Rewind.Model.TypeDef { Index = 9901, Name = "IncomingNested",
                 Assembly = Owner.Assembly, IsValueType = true, Flags = Rewind.Model.TypeDef.SequentialLayout,
@@ -176,7 +176,7 @@ internal static class IncomingAggregateCopyCases
                    Field(Payload, "After", i8, 40)];
             Owner.Fields = [.. Enumerable.Range(0, PayloadOffset / 8).Select(i => Field(Owner, "Pad" + i, i8, i * 8)),
                 Field(Owner, "Payload", Payload.Sig, PayloadOffset)];
-            Owner.Sizes = new RawTypeSizes(PayloadOffset + size + 16, -1, 0, 0);
+            Owner.Sizes = new RawTypeSizes(checked((uint)(PayloadOffset + size + 16)), -1, 0, 0);
             Model.Types = [.. Model.Types, Payload, nested];
             Model.Fields = [.. Model.Types.SelectMany(t => t.Fields)];
             Caller = new MethodDef { Index = 0, DeclaringType = Owner, Name = "Run", Flags = 6,

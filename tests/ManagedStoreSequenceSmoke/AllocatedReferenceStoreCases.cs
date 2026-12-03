@@ -160,7 +160,7 @@ internal sealed class AllocatedReferenceStoreFixture
             F.Function.Params[F.Function.Regs.IntArgs[3]] = F.MethodInfo;
             F.Semantics[_nativeRoot] = new SVal(_root);
             foreach (Node node in F.StoreLoads.Concat(F.Reloads)) F.Block.Nodes.Remove(node);
-            F.Target.Object = _root; F.Target.Field.Attrs &= ~FieldDef.Static; F.Target.Field.Offset = 16;
+            F.Target.Object = _root; F.Target.Field.Attrs = (ushort)(F.Target.Field.Attrs & ~FieldDef.Static); F.Target.Field.Offset = 16;
             F.Data.Owner.Fields = [F.Target.Field,
                 new FieldDef { Index = 51, Name = "Count", DeclaringType = F.Data.Owner, Type = i4, Offset = 24, Attrs = 6 },
                 new FieldDef { Index = 52, Name = "Epoch", DeclaringType = F.Data.Owner, Type = i8, Offset = 32, Attrs = 6 }];
