@@ -26,10 +26,10 @@ internal static class UnprotectedReceiverEntryCases
         };
         foreach(var test in positives){
             var image=Fresh(test.Words);var table=image.ExceptionTableOf(Start)!;
-            var sites=table.CallSites.ToArray();var bytes=image.Memory.ToArray();
+            var sites=table.CallSites.ToArray();var bytes=ReceiverElfFixture.Snapshot(image);
             Check(Prefix(image,out ulong limit)&&limit==Start+32,test.Name+" prefix");
             Check(Arm64ReceiverProof.IsUnused(image,Start,End,allowVoidReturn:test.Void),test.Name);
-            Check(bytes.SequenceEqual(image.Memory)&&sites.SequenceEqual(table.CallSites),test.Name+" keeps bytes and EH");
+            Check(bytes.SequenceEqual(ReceiverElfFixture.Snapshot(image))&&sites.SequenceEqual(table.CallSites),test.Name+" keeps bytes and EH");
         }
         var nativeRejects=new (string Name,uint[] Words)[]{
             ("reads incoming receiver",[0xF9400001,Kill,Ret]),

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Reflection;
 using Rewind.Binary;
 
 // Small actual ELF64/AArch64 image: ElfImage parses its imported personality,
@@ -66,8 +67,11 @@ internal static class ReceiverElfFixture
         SectionHeader(file,0x4000+(sections.Length+1)*64,offsets[".shstrtab"],3,0,0x3800,(ulong)nameStream.Length,0,0);
         return (ElfImage)NativeImage.Load(file,"receiver-entry-fixture.so");
     }
-    internal static void Byte(ElfImage image,ulong address,byte value)=>image.Memory[(int)(address-image.MemoryBase)]=value;
-    internal static void Word(ElfImage image,ulong address,uint value)=>BinaryPrimitives.WriteUInt32LittleEndian(image.Memory.AsSpan((int)(address-image.MemoryBase),4),value);
+    private static byte[] Memory(ElfImage image)=>(byte[])typeof(NativeImage).GetField("Memory",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(image)!;
+    private static ulong MemoryBase(ElfImage image)=>(ulong)typeof(NativeImage).GetField("MemoryBase",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(image)!;
+    internal static byte[] Snapshot(ElfImage image)=>Memory(image).ToArray();
+    internal static void Byte(ElfImage image,ulong address,byte value)=>Memory(image)[(int)(address-MemoryBase(image))]=value;
+    internal static void Word(ElfImage image,ulong address,uint value)=>BinaryPrimitives.WriteUInt32LittleEndian(Memory(image).AsSpan((int)(address-MemoryBase(image)),4),value);
     private static void Segment(byte[] b,int at,uint kind,uint flags,ulong va,ulong length){
         Put32(b,at,kind);Put32(b,at+4,flags);Put64(b,at+8,va);Put64(b,at+16,va);Put64(b,at+24,va);
         Put64(b,at+32,length);Put64(b,at+40,length);Put64(b,at+48,1);
