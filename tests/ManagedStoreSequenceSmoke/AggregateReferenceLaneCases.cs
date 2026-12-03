@@ -92,6 +92,11 @@ internal static class AggregateReferenceLaneCases
         Reject("source raw static field", f => f.Data.SourceField.Attrs |= FieldDef.Static);
         Reject("source raw size changed", f => f.Data.Pair.Sizes = new RawTypeSizes(40, -1, 0, 0));
         Reject("sibling raw offset changed", f => f.Data.TokenField.Offset++);
+        Reject("signed token changes to unsigned", f => f.Data.TokenField.Type = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.U2));
+        Reject("token changes to a wider integer", f => f.Data.TokenField.Type = f.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4));
+        Reject("token changes to a GC reference", f => f.Data.TokenField.Type = f.Data.Reference);
+        Reject("pre-capture noncanonical I2 behind cached slot", f =>
+            f.Data.TokenField.Type = new SigFactory().Primitive(Il2CppTypeEnum.I2), before: true);
         Reject("source method return changed", f => f.Data.Producer.ReturnType = f.Data.Reference);
         Reject("source method address changed", f => f.Data.Producer.Address++);
         Reject("source method static changed", f => f.Data.Producer.Flags &= unchecked((ushort)~MethodDef.Static));

@@ -154,6 +154,14 @@ internal static class ManagedAggregateReferenceLaneProof
             !ReferenceEquals(reference.Field, p.Value.Field) || reference.Type != p.ReferenceType ||
             !ReferenceEquals(p.Value.Field.DeclaringType, definition)) return false;
         return layout.Fields.All(f => ReferenceEquals(f.Field, reference.Field) ||
-            f.Offset >= 8 && f.Offset + f.Size <= 16 && ParametricReferenceFieldLayout.Scalar(f.Type));
+            f.Offset >= 8 && f.Offset + f.Size <= 16 && ScalarTailOccupancy(f, p.Sigs));
     }
+
+    // This is only non-GC occupancy in the already retained return value. The
+    // global integer-sibling store rule deliberately does not permit narrow writes.
+    // The ordinary carrier's raw field and cached slot must both be canonical I2.
+    private static bool ScalarTailOccupancy(FieldSlot field, SigFactory sigs) =>
+        ParametricReferenceFieldLayout.Scalar(field.Type) || field.Size == 2 &&
+        ReferenceEquals(field.Type, sigs.Primitive(Il2CppTypeEnum.I2)) &&
+        ReferenceEquals(field.Field.Type, field.Type);
 }

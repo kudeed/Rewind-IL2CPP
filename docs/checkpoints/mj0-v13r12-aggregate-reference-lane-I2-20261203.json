@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "stage": "C11-local-I2-tail-source-awaiting-central",
+  "diagnostic": "central-validation-round19b/test-aggregate-reference-lane.log",
+  "confirmed_gate": "ParametricReferenceFieldLayout.Scalar permits I4/U4/I8/U8 only, so the exact I2 source token was rejected despite valid complete16B layout and source binding.",
+  "confirmed_source": {
+    "return": "StructInRegisterPair",
+    "size": 16,
+    "align": 8,
+    "data_size": 10,
+    "complete": true,
+    "reference_offset": 0,
+    "reference_size": 8,
+    "token": "canonical I2",
+    "token_offset": 8,
+    "token_size": 2,
+    "native_size": -1
+  },
+  "fix": "Only C11 ScalarTailOccupancy additionally accepts size2 with both raw field.Type and cached FieldSlot.Type identical to the model canonical I2. Original global Scalar remains unchanged.",
+  "preserved": [
+    "original fixture Token I2 and NativeSize -1",
+    "complete layout, sole8B reference, source ABI/native/HIR ordering",
+    "metadata/raw signature/SParts identities",
+    "no new numeric store or sibling mark permission"
+  ],
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedAggregateReferenceLaneProof.cs": "9cc3fb1a7699732467140617b641c84b92acb68361e6c24f2dc28ee31f946ff0",
+    "tests/ManagedStoreSequenceSmoke/AggregateReferenceLaneCases.cs": "5ab1de0cf613fac571d3fc924155dc2d9e3e9066c059fe2e4cf09e2143db0896"
+  },
+  "new_negatives": [
+    "post-capture I2\u2192U2",
+    "post-capture I2\u2192I4",
+    "post-capture I2\u2192GC reference",
+    "pre-capture foreign I2 signature behind cached canonical slot"
+  ],
+  "validation": {
+    "build": false,
+    "test": false,
+    "model_load": false,
+    "central_pending": true
+  }
+}
