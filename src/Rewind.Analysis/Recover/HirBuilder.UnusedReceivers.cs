@@ -163,7 +163,8 @@ public sealed partial class HirBuilder
         {
             // Failure to prove an unread native register cannot erase a statically incompatible reference.
             // Keep its typed expression for the ordinary receiver checks and their explicit gap witness.
-            if (actual is TypeDefSig { Definition: { IsValueType: false } } &&
+            if (actual is TypeDefSig { Definition: { IsValueType: false, IsInterface: false, IsGenericDefinition: false } } &&
+                expected is TypeDefSig { Definition: { IsValueType: false, IsInterface: false, IsGenericDefinition: false } } &&
                 !IsAssignable(actual, expected) && !IsAssignable(expected, actual)) return false;
             Problem(UnkeptReceiver);
             receiver = new HConst(null, expected);
