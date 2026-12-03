@@ -72,7 +72,8 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
             store.In[1] is not { Op: Op.Load, Type: VT.I64, Dead: false, Aux: null, Addr: > 0, In.Length: 1 } load ||
             assignment.Target is not HField { Object: HArg { Index: -1 } owner } target ||
             assignment.Value is not HLocal source || source.Type is not { } type || owner.Type is not { } ownerType ||
-            !OrdinaryValue(ownerType) || !OrdinaryValue(type) || sourceOffset >= 0 || sourceOffset % 8 != 0 ||
+            !OrdinaryValue(ownerType) || !OrdinaryValue(type) || !RecordedEightBytes(type) ||
+            sourceOffset >= 0 || sourceOffset % 8 != 0 ||
             layouts.SizeOf(type) is not { Known: true, Size: 8 }) return null;
         var copy = ManagedClosedAggregateCopyBarrierProof.RecordWhole([load, store], assignment,
             receiver, stack, sourceOffset, target, owner, source, layouts, sigs, 8, function.Blocks);
@@ -106,7 +107,7 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
         if (!proof.MetadataUnchanged() || !proof.Bound() ||
             !ReferenceEquals(proof.Function.Regs, RegisterModel.Arm64) || p.Lanes.Length != 1 ||
             p.WholeAssignment is not { } assignment || p.DestinationFrameOffset != null ||
-            !OrdinaryValue(p.OwnerType) || !OrdinaryValue(p.Type) ||
+            !OrdinaryValue(p.OwnerType) || !OrdinaryValue(p.Type) || !RecordedEightBytes(p.Type) ||
             proof.Caller.IsStatic || proof.Caller.IsGenericDefinition || proof.Caller.DeclaringType.Sig != p.OwnerType ||
             !proof.CallerAbi.Known || proof.CallerAbi.UsesFullySharedRuntime || proof.CallerAbi.UsesFullySharedReturnBuffer ||
             proof.CallerAbi.Params.Count(a => a.Role == ParamRole.This) != 1 ||
@@ -157,6 +158,11 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
         }
         return true;
     }
+
+    // An ABI query may have cached the layout before this capture. A recorded
+    // larger value cannot borrow that old eight-byte result. Zero means no raw
+    // extent was supplied; the complete field layout still has to prove eight.
+    private static bool RecordedEightBytes(TypeSig type) => type.Definition?.Sizes.InstanceSize is 0 or 24;
 
     private static bool OrdinaryValue(TypeSig type) => type is TypeDefSig
         { Definition: { IsValueType: true, IsEnum: false, IsByRefLike: false, GenericParameters.Length: 0 } };
