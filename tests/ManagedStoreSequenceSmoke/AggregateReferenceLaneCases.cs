@@ -167,7 +167,12 @@ internal static class AggregateReferenceLaneCases
             bool eliminated = proved && shouldVote && !sibling;
             Check(text.Contains("WriteBarrier") != eliminated, "graph marker boundary: " + text);
             Check(text.Contains("Produce"), "graph retains original HCall");
-            if (sibling) Check(text.Contains("Token"), "graph retains scalar sibling");
+            if (sibling)
+            {
+                Console.WriteLine("C11_SCALAR_SIBLING_HIR\n" + text);
+                Console.WriteLine("C11_SCALAR_SIBLING_IR\n" + f.Dump());
+                Check(text.Contains("Token"), "graph retains scalar sibling: " + text);
+            }
             if (eliminated) runtime += EmitAndRun(f, final.Body, Check);
             graphs++;
         }
@@ -323,6 +328,7 @@ internal static class AggregateReferenceLaneCases
             if (narrow) Add(Op.Store, VT.None, address, Constant(7, VT.I32));
             Add(Op.Return, VT.None, Add(Op.Load, VT.I64, address));
         }
+        internal string Dump() => _function.Dump();
         internal (HMethod Body, Dictionary<int, TypeSig> RefinedFrameTypes) Build(Dictionary<int, TypeSig>? hints = null)
         {
             var builder = new HirBuilder(_analysis, new LiftedMethod { Method = Data.Caller,
