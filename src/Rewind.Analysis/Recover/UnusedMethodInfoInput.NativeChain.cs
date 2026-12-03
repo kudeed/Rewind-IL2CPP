@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Rewind.Analysis.Arm64;
+using Rewind.Analysis.Runtime;
 using Rewind.Binary;
 
 namespace Rewind.Analysis.Recover;
@@ -18,6 +19,15 @@ internal sealed partial class UnusedMethodInfoInput
             return () => rootCode() &&
                 Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
                     register, returnMask, frozenThrow);
+
+        // This reject-only pass reads existing native ranges and helper contracts.
+        // Do not scan the full ELF index for a body which already uses the argument.
+        // A success grants nothing: capture and reprove the complete frozen closure below.
+        bool PotentialThrow(ulong at) => program.Helpers.At(at) is
+            { IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false,
+                Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange };
+        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context, root.Start, root.End,
+                program.RangeOf, register, returnMask, PotentialThrow)) return null;
 
         NativeUnwindHeader? header = null;
         if (program.Model.Image is ElfImage elf)
