@@ -149,7 +149,7 @@ internal static class Program
         {
             Node node = Function.NewNode(op, type, Block, inputs);
             node.Addr = Function.Address + (ulong)Block.Nodes.Count * 4;
-            if (op == Op.Load && type == VT.I64) Fixture.Image.Instruction(node.Addr, 0xF9400000);
+            if (op == Op.Load && type == VT.I64) ((Image)Fixture.Model.Image).Instruction(node.Addr, 0xF9400000);
             Block.Nodes.Add(node); return node;
         }
         public void Seed(Node node, object meaning) => Semantics[node] = meaning;
