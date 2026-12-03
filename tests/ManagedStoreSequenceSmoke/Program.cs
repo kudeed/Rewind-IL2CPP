@@ -33,6 +33,7 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--b15-value-only" })) { ClosedAggregateCopyCases.Run(); ClosedFieldStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-closed-field-store-only" })) { ClosedFieldStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-closed-aggregate-copy-only" })) { ClosedAggregateCopyCases.Run(); StackWholeCopyCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v13-source-cast-reference-only" })) { SourceCastReferenceStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-register-aggregate-copy-only" })) { RegisterAggregateCopyCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-frame-single-copy-only" })) { FrameSingleCopyCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-opaque-pointer-layout-only" })) { OpaquePointerLayoutCases.Run(); return; }

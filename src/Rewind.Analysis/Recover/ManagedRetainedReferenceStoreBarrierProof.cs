@@ -13,7 +13,7 @@ namespace Rewind.Analysis.Recover;
 /// captured again, moved, or replaced. The rule consumes only the following mark-only
 /// barrier, with no intervening native or managed effect.
 /// </summary>
-internal static class ManagedRetainedReferenceStoreBarrierProof
+internal static partial class ManagedRetainedReferenceStoreBarrierProof
 {
     internal sealed record FieldLink(HField Expression, HExpr Owner, FieldDef Field,
         TypeSig OwnerType, TypeSig FieldType, TypeSig? Annotation, int Offset, int Size);
@@ -29,7 +29,10 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         HField Target, HExpr Value, HExpr ValueBinding, HExpr Root, HExpr RootBinding,
         Node NativeRoot, long RootOffset, long FieldOffset, LayoutCalculator Layouts,
         SigFactory Sigs, IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, FieldLink[] Fields,
-        ExpressionLink[] RootShape, ExpressionLink[] ValueShape, Op NativeRootOperation, ReceiverLoad? RootLoad);
+        ExpressionLink[] RootShape, ExpressionLink[] ValueShape, Op NativeRootOperation, ReceiverLoad? RootLoad)
+    {
+        internal CastSourceRead? CastSource { get; init; }
+    }
     internal sealed record FrameLocalWitness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
         HLocal Target, HExpr Value, HExpr ValueBinding, Node Stack, int Offset, TypeSig Type,
         HVar Variable, Function Function, LayoutCalculator Layouts, SigFactory Sigs,
@@ -37,19 +40,26 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
-        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi)
+        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi,
+        Func<Node, HExpr?>? semanticSource = null)
     {
         if (store.In.Length != 2 || assignment.Target is not HField target ||
             !ReferenceType(target.Type) || !SameExpression(root, rootBinding) ||
             !SameExpression(assignment.Value, valueBinding) ||
             !Path(target, root, layouts, sigs, out FieldLink[] fields, out long offset) ||
-            !Shape(root, layouts, sigs, allowCall: false, out ExpressionLink[] rootShape) ||
-            !Shape(assignment.Value, layouts, sigs, allowCall: true, out ExpressionLink[] valueShape)) return null;
+            !Shape(root, layouts, sigs, allowCall: false, out ExpressionLink[] rootShape)) return null;
+        CastSourceRead? castSource = null;
+        if (!Shape(assignment.Value, layouts, sigs, allowCall: true, out ExpressionLink[] valueShape))
+        {
+            castSource = CaptureCastSource(store, assignment.Value, layouts, sigs, semanticSource);
+            if (castSource == null) return null;
+        }
         ReceiverLoad? load = nativeRoot is { Op: Op.Load, In.Length: 1, Block: { } receiverBlock }
             ? new(receiverBlock, nativeRoot.Addr, nativeRoot.In, nativeRoot.In[0]) : null;
         var proof = new Witness(store, store.In[0], store.In[1], assignment, target,
             assignment.Value, valueBinding, root, rootBinding, nativeRoot, rootOffset,
-            offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape, nativeRoot.Op, load);
+            offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape, nativeRoot.Op, load)
+            { CastSource = castSource };
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -160,8 +170,10 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             offset != p.FieldOffset || !p.Fields.SequenceEqual(fields) ||
             !Shape(p.Root, p.Layouts, p.Sigs, false, out ExpressionLink[] rootShape) ||
             !SameShape(p.RootShape, rootShape) ||
-            !Shape(p.Value, p.Layouts, p.Sigs, true, out ExpressionLink[] valueShape) ||
-            !SameShape(p.ValueShape, valueShape) ||
+            !(p.CastSource is { } castSource
+                ? ValidCastSource(castSource, p.Store, p.Value, p.Layouts, p.Sigs)
+                : Shape(p.Value, p.Layouts, p.Sigs, true, out ExpressionLink[] valueShape) &&
+                    SameShape(p.ValueShape, valueShape)) ||
             (p.RootOffset + offset) % 8 != 0 ||
             !At(p.Address, p.NativeRoot, out long storedAt) || storedAt != p.RootOffset + offset) return false;
         if (p.Root.Type is { IsValueType: true })

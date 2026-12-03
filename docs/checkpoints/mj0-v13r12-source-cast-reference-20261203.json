@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "task": "C7 retained reference field source cast",
+  "worktree": "/data/projects/rewind-v13r12-barrier",
+  "base_commit": "5a9555be2b4a55cce838e8f9b8e8e5c93a9d5663",
+  "session_id": "s_bc05c809bbf191932ec2e382",
+  "original_candidate_tokens": [
+    "0600161F"
+  ],
+  "evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-regression-audit-v1/barrier-entry-0161F/retained-array-entry-v4.json",
+  "native": {
+    "source_load_pc": "0x2129E7C",
+    "store_pc": "0x2129E80",
+    "mark_pc": "0x2129E84",
+    "source_field_offset": 96,
+    "destination_field_offset": 72,
+    "store_width": 8,
+    "source_base": "retained integer return projection of original GetItemConfig call"
+  },
+  "observed_gate": "Path, Field, SourceProducer, source SVal identity all accepted; only Shape rejected the original CastClass(HLocal) field receiver.",
+  "rule": "Separate source-only witness for retained HField(CastClass(closed ordinary class,HLocal)); exact native 8-byte read and offset, existing read-only semantic binding, no intervening native read/write/call, and original final HAssign retained.",
+  "freshness": [
+    "same cast operation/target/operand and annotation identities",
+    "same HVar identity, declared type and unaddressable state",
+    "original native Load/address/constants/base/projection/producer/CallInfo and node order",
+    "bounded raw owner/base/sibling value-layout metadata signatures, fields, offsets, flags, generic owners/arguments"
+  ],
+  "unchanged": [
+    "general Shape",
+    "target receiver acceptance",
+    "frame-local source acceptance",
+    "original HCall/cast/field read/store evaluation and exception order",
+    "mark-only helper recognition and unused physical returns"
+  ],
+  "unsupported": [
+    "generic/interface/array cast owner or operand",
+    "nonlocal cast operand",
+    "cast as target/root or entire reference value",
+    "unknown semantic base",
+    "native base load/phi or non-reference return projection",
+    "cross-block or intervening-effect source reads",
+    "unbound or cyclic class ancestry"
+  ],
+  "test_selector": "--v13-source-cast-reference-only",
+  "test_source_cases": {
+    "positive": 6,
+    "negative": 67
+  },
+  "validation_state": "Source and tests prepared only. No child build/test/model/probe. A peer static review found no blocking issue. Actual caller acceptance pending central batch.",
+  "source_sha256": "8ce532ecb1ef61ea320161bf20f6cddd063de59948aa443cd02234be4a2e0d2e",
+  "prior_C6_actual": {
+    "audit": "central-primary-audit-v4",
+    "new_HIR_zero_methods": 6,
+    "06000031": "4 to 0",
+    "06000678": "4 remaining; final mark at 0x2267A7C is raw frame reference+zero sibling, not the already-translated aggregate call pair"
+  }
+}
