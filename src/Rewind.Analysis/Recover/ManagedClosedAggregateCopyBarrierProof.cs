@@ -16,12 +16,15 @@ namespace Rewind.Analysis.Recover;
 internal static class ManagedClosedAggregateCopyBarrierProof
 {
     internal sealed record Witness(Lane[] Lanes, Node Receiver, Node Stack, int SourceOffset,
-        HField Target, HArg Owner, HLocal Source, HVar Variable, TypeSig OwnerType, TypeSig Type,
+        HField Target, HExpr Owner, HLocal Source, HVar Variable, TypeSig OwnerType, TypeSig Type,
         LayoutCalculator Layouts, SigFactory Sigs, int PointerSize, IReadOnlyList<Block> NativeBlocks)
     {
         // A pre-existing PieceCopy can already have emitted one complete typed value assignment.
         // Its native members and exact GC slots still need the same proof as separate leaf writes.
         internal HAssign? WholeAssignment { get; init; }
+        internal int? DestinationFrameOffset { get; init; }
+        internal HVar? DestinationVariable { get; init; }
+        internal Function? NativeFunction { get; init; }
     }
     private sealed record Leaf(FieldDef[] Path, TypeSig Type, int Offset, int Size, bool Reference);
 
@@ -37,7 +40,20 @@ internal static class ManagedClosedAggregateCopyBarrierProof
 
     internal static Witness? RecordWhole(IReadOnlyList<Node> members, HAssign assignment,
         Node receiver, Node stack, int sourceOffset, HField target, HArg owner, HLocal source,
-        LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks)
+        LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks) =>
+        RecordWholeCore(members, assignment, receiver, stack, sourceOffset, target, owner, source,
+            layouts, sigs, pointerSize, nativeBlocks, null, null);
+
+    internal static Witness? RecordFrameWhole(IReadOnlyList<Node> members, HAssign assignment,
+        Function function, Node stack, int sourceOffset, int destinationOffset,
+        HField target, HLocal owner, HLocal source, LayoutCalculator layouts, SigFactory sigs, int pointerSize) =>
+        RecordWholeCore(members, assignment, stack, stack, sourceOffset, target, owner, source,
+            layouts, sigs, pointerSize, function.Blocks, destinationOffset, function);
+
+    private static Witness? RecordWholeCore(IReadOnlyList<Node> members, HAssign assignment,
+        Node receiver, Node stack, int sourceOffset, HField target, HExpr owner, HLocal source,
+        LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks,
+        int? destinationOffset, Function? function)
     {
         if (target.Type == null || owner.Type == null ||
             !ReferenceEquals(assignment.Target, target) || !ReferenceEquals(assignment.Value, source)) return null;
@@ -54,7 +70,8 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             !members.ToHashSet().SetEquals(lanes.SelectMany(lane => new[] { lane.Load, lane.Store }))) return null;
         var proof = new Witness(lanes.ToArray(), receiver, stack, sourceOffset, target, owner, source,
             source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks)
-            { WholeAssignment = assignment };
+            { WholeAssignment = assignment, DestinationFrameOffset = destinationOffset,
+                DestinationVariable = (owner as HLocal)?.Variable, NativeFunction = function };
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -96,7 +113,14 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             p.SourceOffset >= 0 || (long)p.SourceOffset + size > 0 ||
             p.Receiver is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
             p.Stack is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
-            ReferenceEquals(p.Receiver, p.Stack) || p.Owner.Index != -1 ||
+            (p.DestinationFrameOffset == null
+                ? ReferenceEquals(p.Receiver, p.Stack) || p.Owner is not HArg { Index: -1 } ||
+                    p.DestinationVariable != null || p.NativeFunction != null
+                : p.WholeAssignment == null || !ReferenceEquals(p.Receiver, p.Stack) ||
+                    p.Owner is not HLocal || p.DestinationVariable == null ||
+                    p.NativeFunction is not { } fn || !ReferenceEquals(fn.Regs, RegisterModel.Arm64) ||
+                    !fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? nativeSp) ||
+                    !ReferenceEquals(nativeSp, p.Stack)) ||
             !ValueDefinition(p.OwnerType, out _) || !ValueDefinition(p.Type, out _) ||
             !Same(p.Owner.Type, p.OwnerType) || !ReferenceEquals(p.Target.Object, p.Owner) ||
             !Same(p.Target.Type, p.Type) || !ReferenceEquals(p.Source.Variable, p.Variable) ||
@@ -105,10 +129,24 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             target.Size != size || !CheckedLayout(p.OwnerType, p, out TypeLayout? ownerLayout) ||
             target.Offset < 0 || target.Offset > ownerLayout!.Size - size) return false;
 
+        long targetAt = target.Offset;
+        if (p.DestinationFrameOffset is int destination)
+        {
+            var owner = (HLocal)p.Owner;
+            if (destination >= 0 || (long)destination + ownerLayout!.Size > 0 ||
+                !ReferenceEquals(owner.Variable, p.DestinationVariable) || !owner.Variable.AddressTaken ||
+                !Same(owner.Variable.Type, p.OwnerType) ||
+                ReferenceEquals(owner.Variable, p.Variable) ||
+                p.OwnerType.Definition?.IsByRefLike == true || p.Type.Definition?.IsByRefLike == true ||
+                ((long)destination < (long)p.SourceOffset + size &&
+                    p.SourceOffset < (long)destination + ownerLayout.Size)) return false;
+            targetAt += destination;
+            if (targetAt % 8 != 0 || p.SourceOffset % 8 != 0) return false;
+        }
         var leaves = new List<Leaf>();
         if (!Layout(p.Type, size, 0, [], p, leaves, 0) || !leaves.Any(leaf => leaf.Reference)) return false;
         foreach (Leaf leaf in leaves.Where(leaf => leaf.Reference))
-            referenceSlots.Add(target.Offset + leaf.Offset);
+            referenceSlots.Add(targetAt + leaf.Offset);
 
         var offsets = new HashSet<int>();
         var members = new HashSet<Node>();
@@ -122,12 +160,12 @@ internal static class ManagedClosedAggregateCopyBarrierProof
                 !ReferenceEquals(lane.Store.In[0], lane.Address) || !ReferenceEquals(lane.Store.In[1], lane.Load) ||
                 !ReferenceEquals(lane.Load.In[0], lane.From) || !ReferenceEquals(lane.Load.Block, native) ||
                 !At(lane.Address, p.Receiver, out long to) || !At(lane.From, p.Stack, out long from) ||
-                to - target.Offset < 0 || to - target.Offset > size - 8 || (to - target.Offset) % 8 != 0 ||
-                from != (long)p.SourceOffset + to - target.Offset ||
+                to - targetAt < 0 || to - targetAt > size - 8 || (to - targetAt) % 8 != 0 ||
+                from != (long)p.SourceOffset + to - targetAt ||
                 (p.WholeAssignment == null ? lane.Writes.Length is < 1 or > 8 : lane.Writes.Length != 0)) return false;
             block ??= native;
             if (!ReferenceEquals(block, native) || !p.NativeBlocks.Contains(native)) return false;
-            int laneAt = (int)(to - target.Offset);
+            int laneAt = (int)(to - targetAt);
             if (!offsets.Add(laneAt) || !members.Add(lane.Load) || !members.Add(lane.Store)) return false;
             laneOffsets[index] = laneAt;
             int loadIndex = native.Nodes.IndexOf(lane.Load), storeIndex = native.Nodes.IndexOf(lane.Store);
