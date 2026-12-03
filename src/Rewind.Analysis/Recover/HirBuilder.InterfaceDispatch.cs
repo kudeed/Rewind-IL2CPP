@@ -247,7 +247,8 @@ public sealed partial class HirBuilder
             Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
             Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or
             Il2CppTypeEnum.I or Il2CppTypeEnum.U or Il2CppTypeEnum.Object or Il2CppTypeEnum.String)) return false;
-        if (ConstantIntegerDispatchArgument(argument, expected) || NarrowIntegerDispatchArgument(argument, expected)) return true;
+        if (ConstantIntegerDispatchArgument(argument, expected) || BooleanChoiceDispatchArgument(argument, expected) ||
+            NarrowIntegerDispatchArgument(argument, expected)) return true;
         if (Peek(argument) is not SVal { Expr: HArg or HLocal or HConst } value ||
             DispatchOperandType(value.Expr) is not { } actual || value.Expr.Type == null ||
             !SameDispatchType(actual, value.Expr.Type)) return false;
