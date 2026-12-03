@@ -104,10 +104,17 @@ internal sealed class ChoiceFixture
     internal HMethod Complete()
     {
         HMethod before = Build();
-        Program.Check(Settled && LastBuilder.TypedInterfaceSearchCollapses.Count == 1,
+        // This independent test assembly uses the original private API through
+        // reflection; production visibility and friend assemblies remain unchanged.
+        object captures = typeof(HirBuilder).GetProperty("TypedInterfaceSearchCollapses", Fixture.Private)!.GetValue(LastBuilder)!;
+        Program.Check(Settled && ((System.Collections.IEnumerable)captures).Cast<object>().Count() == 1,
             "canonical choice gives a complete successful invocation witness: " + string.Join("; ", before.Problems));
-        Program.Check(TypedInterfaceSearchCollapse.Fold(F.Function, LastBuilder.TypedInterfaceSearchCollapses,
-            F.Analysis.Klass, F.Analysis.Helpers.KindAt) == 1, "production folds the proved original lookup");
+        MethodInfo fold = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.TypedInterfaceSearchCollapse", true)!
+            .GetMethod("Fold", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Delegate kind = Delegate.CreateDelegate(fold.GetParameters()[3].ParameterType, F.Analysis.Helpers,
+            F.Analysis.Helpers.GetType().GetMethod("KindAt", BindingFlags.Instance | BindingFlags.Public)!);
+        int folded = (int)fold.Invoke(null, [F.Function, captures, F.Analysis.Klass, kind, null])!;
+        Program.Check(folded == 1, "production folds the proved original lookup");
         DeadCode.Run(F.Function);
         HMethod body = F.Build();
         Program.Check(body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 &&
