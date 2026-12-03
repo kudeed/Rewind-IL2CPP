@@ -180,11 +180,24 @@ public sealed partial class HirBuilder
             !ReferenceEquals(variable.Type, _int) || !_h.Locals.Contains(variable) ||
             !_phiOfVar.TryGetValue(variable, out Node? definition) || !ReferenceEquals(definition, origin) ||
             !_sem.TryGetValue(origin, out Sem? meaning) || meaning is not SVal { Expr: HLocal local } ||
-            !ReferenceEquals(local.Variable, variable) || !ReferenceEquals(local.Type, _int) ||
+            !ReferenceEquals(local.Variable, variable) || local.Type != null && !ReferenceEquals(local.Type, _int) ||
             Int32InductionPhiProof.Create(_fn, _method, _m.Image, call, physical, origin) is not { } proof) return false;
+        if (!proof.IsCurrent() || !ReferenceEquals(local.Variable, variable) || variable.AddressTaken ||
+            !ReferenceEquals(variable.Type, _int)) return false;
+        if (local.Type == null)
+        {
+            // DeclarePhis gives an untyped I32 merge an Int32 variable but initially leaves
+            // its expression annotation absent. int-to-int input copies do not request a
+            // refinement. Only this complete native/CFG proof may request the usual rebuild;
+            // the current pass still refuses the call and never edits a live annotation.
+            if (_knownPhiTypes?.ContainsKey(origin) == true ||
+                PhiTypes.TryGetValue(origin, out TypeSig? pending) && !ReferenceEquals(pending, _int)) return false;
+            PhiTypes[origin] = _int;
+            PhiTypesRefined = true;
+            return false;
+        }
         // ValueFor keeps the exact existing phi local and the native low-32-bit argument conversion.
         // No expression, producer, phi edge, branch or original effect is moved or synthesized.
-        return proof.IsCurrent() && ReferenceEquals(local.Variable, variable) && !variable.AddressTaken &&
-            ReferenceEquals(variable.Type, _int) && ReferenceEquals(local.Type, _int);
+        return ReferenceEquals(local.Type, _int);
     }
 }

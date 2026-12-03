@@ -15,7 +15,8 @@ internal sealed class LoopFixture
     internal readonly Block Preheader, Latch, Exit;
     internal readonly Node Zero, One, Phi, Step, Physical;
     internal readonly ulong SeedPc;
-    internal bool Settled;
+    internal bool Settled, FirstCounterRefinement;
+    internal HMethod FirstBody = null!;
     internal int BuildRounds;
     internal HirBuilder LastBuilder = null!;
     private static readonly Type ProofType = typeof(HirBuilder).Assembly.GetType(
@@ -71,7 +72,9 @@ internal sealed class LoopFixture
         var lifted = new LiftedMethod { Method = F.Caller, Function = F.Function,
             Abi = F.Analysis.Abi.For(F.Caller, [], []), Normalization = new NormalizeResult() };
         var builder = new HirBuilder(F.Analysis, lifted);
-        HMethod body = builder.Build(); BuildRounds = 1;
+        HMethod body = builder.Build(); FirstBody = body; BuildRounds = 1;
+        FirstCounterRefinement = builder.PhiTypesRefined && builder.PhiTypes.TryGetValue(Phi, out TypeSig? requested) &&
+            ReferenceEquals(requested, F.Model.Sigs.Primitive(Il2CppTypeEnum.I4));
         while (BuildRounds < 4 && (builder.PhiTypesRefined || builder.FrameTypesRefined || builder.DispatchRefined))
         {
             builder = new HirBuilder(F.Analysis, lifted, builder.PhiTypes, builder.RefinedFrameTypes, builder.DispatchPhis);

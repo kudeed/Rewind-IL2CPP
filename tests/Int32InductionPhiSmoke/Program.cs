@@ -113,6 +113,7 @@ internal static class Program
             ("address-taken-phi-variable", f => f.Variable.AddressTaken = true),
             ("mutated-phi-variable-type", f => f.Variable.Type = f.F.Long),
             ("mutated-local-expression-type", f => f.Meaning.Type = f.F.Long),
+            ("erased-annotation-after-known-type-rebuild", f => f.Meaning.Type = null),
             ("mutated-local-variable-identity", f => ((HLocal)f.Meaning).Variable = new HVar { Type = f.Variable.Type }),
             ("mutated-caller-owner-map", f => f.F.Model.MethodsByAddress[f.F.Caller.Address] = [f.F.Stage])
         })
@@ -139,6 +140,9 @@ internal static class Program
     {
         string before = f.Snapshot(); HMethod body = f.Build(); builders++;
         Check(f.Settled, name + ": existing type refinement settles");
+        Check(f.FirstCounterRefinement && f.BuildRounds >= 2 &&
+            !Expressions(f.FirstBody).OfType<HCall>().Any(c => ReferenceEquals(c.Method, f.F.Invoke)),
+            name + ": first pass only requests proven Int32; typed call waits for knownPhiTypes rebuild");
         Check(before == f.Snapshot(), name + ": original MIR, addresses and native bytes unchanged");
         HCall[] calls = Expressions(body).OfType<HCall>().Where(c => ReferenceEquals(c.Method, f.F.Invoke)).ToArray();
         Check(calls.Length == 1 && calls[0].Virtual && ReferenceEquals(calls[0].Arguments[0].Type,
