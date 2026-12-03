@@ -41,7 +41,7 @@ public sealed partial class BodyEmitter
         if (ranges.Length != 1 || ranges[0].Chained ||
             !Arm64ReceiverProof.IsUnused(image, ranges[0].Start, ranges[0].End,
                 arglessThrow: target => analysis.Helpers.At(target) is { Kind: HelperKind.ThrowNullReference, IntArgs: 0, NoReturn: true },
-                nonGeneralReturn: true))
+                allowVoidReturn: true))
             throw new CannotEmit("original first-argument independence proof failed: " + method.FullName);
         if (!_buildingArgumentCompanions.Add(method))
             throw new CannotEmit("recursive native argument companion emission is unsupported: " + method.FullName);

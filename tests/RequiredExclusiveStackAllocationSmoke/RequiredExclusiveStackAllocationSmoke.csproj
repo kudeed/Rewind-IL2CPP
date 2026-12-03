@@ -2,7 +2,7 @@
   <PropertyGroup><OutputType>Exe</OutputType><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup Condition="'$(RewindFrozenReferences)' == ''"><ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" /></ItemGroup>
   <ItemGroup Condition="'$(RewindFrozenReferences)' != ''">
-    <Reference Include="Rewind.Analysis"><HintPath>$(RewindFrozenReferences)/Rewind.Analysis.dll</HintPath></Reference>
-    <Reference Include="Rewind.Core"><HintPath>$(RewindFrozenReferences)/Rewind.Core.dll</HintPath></Reference>
+    <ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" />
+    <ProjectReference Include="../../src/Rewind.Core/Rewind.Core.csproj" />
   </ItemGroup>
 </Project>

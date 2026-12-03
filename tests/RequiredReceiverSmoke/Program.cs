@@ -45,10 +45,10 @@ foreach (var c in proofCases)
 {
     var image = new CodeImage(c.Words);
     Check(Arm64ReceiverProof.IsUnused(image, 0x1000, 0x1000 + (ulong)c.Words.Length * 4,
-        nonGeneralReturn: true) == c.Expected, c.Name);
+        allowVoidReturn: true) == c.Expected, c.Name);
 }
 Check(!Arm64ReceiverProof.IsUnused(new CodeImage([Ret]), 0x1000, 0x1004), "Default proof must still require physical kill");
-Check(!Arm64ReceiverProof.IsUnused(new CodeImage([Ret]), 0x1000, 0x1004, register: 2, nonGeneralReturn: true), "Return ABI cannot release unrelated argument");
+Check(!Arm64ReceiverProof.IsUnused(new CodeImage([Ret]), 0x1000, 0x1004, register: 2, allowVoidReturn: true), "Return ABI cannot release unrelated argument");
 var protectedProof = typeof(Arm64ReceiverProof).GetMethod("IsUnusedBeforeProtectedEntries", BindingFlags.NonPublic | BindingFlags.Static)!;
 foreach (var sample in new (string Name, uint[] Words, ulong ProtectedStart, ulong ProtectedEnd, ulong Pad, bool Expected)[]
 {
@@ -92,7 +92,7 @@ foreach (int originalIndex in new[] { 61433, 61835, 62889, 61859 })
     bool ArgumentlessThrow(ulong target) => exactHelpers.At(target) is
         { Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange, IntArgs: 0, NoReturn: true };
     Check(Arm64ReceiverProof.IsUnused(model.Image, originalRange.Start, originalRange.End,
-        arglessThrow: ArgumentlessThrow, nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
+        arglessThrow: ArgumentlessThrow, allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
         "Original complete native receiver CFG " + originalMethod.FullName);
     if (originalIndex is 61433 or 62889)
         foreach (var invalid in new[] { (IntArgs: 1, NoReturn: true), (IntArgs: 0, NoReturn: false) })
@@ -100,12 +100,12 @@ foreach (int originalIndex in new[] { 61433, 61835, 62889, 61859 })
             exactHelpers.Add(0x2341c38, new HelperInfo(HelperKind.ThrowNullReference, invalid.IntArgs, invalid.NoReturn, false, "invalid-null"));
             exactHelpers.Add(0x2341c40, new HelperInfo(HelperKind.ThrowIndexOutOfRange, invalid.IntArgs, invalid.NoReturn, false, "invalid-bounds"));
             Check(!Arm64ReceiverProof.IsUnused(model.Image, originalRange.Start, originalRange.End,
-                arglessThrow: ArgumentlessThrow, nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
+                arglessThrow: ArgumentlessThrow, allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
                 "Same helper kind cannot substitute for exact zero-argument nonreturning ABI");
         }
     if (originalIndex is 61433 or 62889)
         Check(!Arm64ReceiverProof.IsUnused(model.Image, originalRange.Start, originalRange.End,
-            nonGeneralReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
+            allowVoidReturn: Arm64DirectReceiverProof.NonGeneralReturn(originalAbi)),
             "Unknown throwing helper must not be treated as argumentless");
 }
 var assembly = new AssemblyModel { Name = "ReceiverFixture" };

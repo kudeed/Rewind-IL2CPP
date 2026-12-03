@@ -167,16 +167,24 @@ public static class Arm64ReceiverProof
         IsUnusedCore(context.Image, start, end, context, register, unaryMetadataCall, arglessThrow,
             allowVoidReturn, allowIndirectStructReturn, callKillsIncoming, allowFloatingReturn);
 
+    private static bool IsUnusedBeforeProtectedEntries(NativeImage image, ulong start, ulong end, byte register,
+        Func<ulong, bool>? unaryMetadataCall, Func<ulong, bool>? arglessThrow, Func<ulong, bool>? independentCall,
+        bool nonGeneralReturn, CallSite[] protectedSites) =>
+        IsUnusedCore(image, start, end, null, register, unaryMetadataCall, arglessThrow,
+            allowVoidReturn: nonGeneralReturn, callKillsIncoming: independentCall, protectedSites: protectedSites);
+
     private static bool IsUnusedCore(NativeImage image, ulong start, ulong end, ICodeContext? context,
         byte register = 0, Func<ulong,bool>? unaryMetadataCall = null, Func<ulong,bool>? arglessThrow = null,
         bool allowVoidReturn = false, bool allowIndirectStructReturn = false,
-        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingReturn = false)
+        Func<ulong, bool>? callKillsIncoming = null, bool allowFloatingReturn = false, CallSite[]? protectedSites = null)
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
-        // Do not try to reason about exceptional entries for this narrow proof.
-        if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
-            table.CallSites.Any(c => c.Catches)) return false;
+        protectedSites ??= image is ElfImage elf && elf.ExceptionTableOf(start) is { } table
+            ? table.CallSites.Where(site => site.LandingPad != 0).ToArray() : [];
+        if (protectedSites.Any(site => site.Start < start || site.End > end || site.Start >= site.End ||
+            (site.Start & 3) != 0 || (site.End & 3) != 0 || site.LandingPad < start || site.LandingPad >= end ||
+            (site.LandingPad & 3) != 0)) return false;
         var pending = new Stack<ulong>();
         var seen = new HashSet<ulong>();
         pending.Push(start);
@@ -184,6 +192,7 @@ public static class Arm64ReceiverProof
         {
             ulong pc = pending.Pop();
             if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            if (protectedSites.Any(site => pc >= site.Start && pc < site.End || pc == site.LandingPad)) return false;
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
