@@ -387,6 +387,7 @@ public sealed partial class HirBuilder
         if (TryEmitRuntimeSizedCopy(call) || TryEmitRuntimeSizedFill(call)) return true;
         if (BlockCopies.Of(call, _p.Helpers, tail: true) is not { } op) return false;
         if (_dynamicByteClears.Contains(call)) return true;
+        if (TryEmitRuntimeSizedBlock(call, op)) return true;
         if (op.Bytes < 0) return TryEmitRuntimeSizedBlockOp(op, call.Addr);
         if (TryEmitNativeBlock(call, op)) return true;
         int size = op.Bytes;

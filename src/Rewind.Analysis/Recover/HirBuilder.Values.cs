@@ -1685,6 +1685,8 @@ public sealed partial class HirBuilder
                 return new PLocation(new HField { Object = current, Field = exact.Field, DeclaringType = type, Type = exact.Type }, exact.Type);
             var field = new HField { Object = current, Field = slot.Field, DeclaringType = type, Type = slot.Type };
             int inner = remaining - slot.Offset;
+            if (inner == 0 && size > 0 && size < slot.Size && slot.Type is PrimitiveSig &&
+                PrimitiveFieldBytePlace(field, slot.Type, size) is { } nativeBytes) return nativeBytes;
             PartialScalarStore? partialStore = PartialScalarStoreOf(current, type, slot, remaining, size);
             bool isStruct = slot.Type.Definition is { IsValueType: true, IsEnum: false } && slot.Type is not PrimitiveSig;
             if (inner == 0 && (size < 0 || size == slot.Size || !isStruct))
@@ -2109,6 +2111,7 @@ public sealed partial class HirBuilder
         if (IndexedFramePlace(address, size) is { } indexedFrame) return indexedFrame;
         AddressParts a = RebaseTypedFramePhi(RebaseArrayAddressPhi(Decompose(address)));
         if (a.Scale < 0) return CapturedNativeAddressPlace(address, size) ?? new PUnknown("address with several index terms");
+        if (ReadonlyFieldOffsetPlace(address, a, size, memoryOperation) is { } fieldOffset) return fieldOffset;
         Place place = ResolveParts(a, size, memoryOperation);
         // A field that the common type of a merged object does not have: the code for two classes was merged
         // because their fields sit at the same offset. Giving the merge back to each way in separates them.
@@ -2995,6 +2998,7 @@ public sealed partial class HirBuilder
 
     private void EmitStore(Node n)
     {
+        BindLateFakeBox(n);
         // These exact header stores were proved with their payload, stack mark and Enum.ToString use.
         if (_projectedEnumHeaders.Contains(n)) return;
         // The header of a value boxed in place (its class, and the "not a real object" mark) is not a store
@@ -3029,6 +3033,7 @@ public sealed partial class HirBuilder
             Eval(valueNode) is SKlass { Type.IsValueType: true })
             FrameConflicts.Add(reused);
         Place place = UnmanagedMemoryPart(n, ResolveMemoryPlace(n.In[0], size, n));
+        if (place.PartialStore != null && EmitPartialScalarStore(n, place)) return;
         // Bytes of untyped stack memory copied into bytes of a struct: the stack memory is a copy of that struct
         // (a struct built on the stack field by field, then copied out eight bytes at a time).
         // (Only from the struct's first bytes: where just a later part of it was put together on the stack, the
