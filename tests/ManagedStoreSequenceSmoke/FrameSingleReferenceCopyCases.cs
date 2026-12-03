@@ -187,7 +187,7 @@ internal static class FrameSingleReferenceCopyCases
         Check(Convert.ToHexString(SHA256.HashData(fragment)).ToLowerInvariant() ==
             "b3f634ecbf5e7ec9929785dd734f102510e3a913aa733d9ebaff9d8e17c4ba5d", "original 021A6 native window");
         Check(A64Decoder.Decode(BinaryPrimitives.ReadUInt32LittleEndian(fragment.AsSpan(16)), 0x22309E4) is
-            { Op: A64Op.Ldr, Rd: 8, Rn: 31, Size: 8, Imm: 168 }, "original complete frame load");
+            { Op: A64Op.Ldr, Rd: 8, Rn: A64Instruction.Sp, Size: 8, Imm: 168, Mode: A64Mode.Offset }, "original complete frame load");
         Check(A64Decoder.Decode(BinaryPrimitives.ReadUInt32LittleEndian(fragment.AsSpan(24)), 0x22309EC) is
             { Op: A64Op.Str, Rd: 8, Rn: 0, Size: 8, Imm: 80, Mode: A64Mode.PreIndex }, "original complete value-this store");
         Check(A64Decoder.Decode(BinaryPrimitives.ReadUInt32LittleEndian(fragment.AsSpan(32)), 0x22309F4) is
