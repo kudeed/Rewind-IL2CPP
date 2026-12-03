@@ -1,0 +1,57 @@
+{
+  "kind": "C13 source handoff; no local build or model execution",
+  "base": "5ab14fb9cfe84ef179b37fa187ca3752270630eb",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.CallTail.cs": "f3b8a7c8a3903776f486fb962335c1570ad760ff9eb9e35af9733bbc7e19e3a8",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameCallTail.cs": "ef999bc681dbf706923c97838f9eae239a1162ac6ea2d7f35d3b71217dabfd7e",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "bcb72910419cc62bd38c64a5e08ffd5dbde9143b47b1bea82cc4e7f819619aa3",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs": "cd1daa8607278e501f2679d7f1ea3c805a423a75d2ba7dbe5246b3285466e74c",
+    "tests/ManagedStoreSequenceSmoke/FrameCallTailCases.cs": "e0feb50498edf41cf14f267bb47616aaa073f2552a97c556f819b27e783d133d",
+    "tests/ManagedStoreSequenceSmoke/FrameCallTailGraphCases.cs": "13f135b6196bf8e16b08ea6f5a48c29f8900c20621f7fb2e1b90313811744f0c",
+    "tests/ManagedStoreSequenceSmoke/Program.cs": "b238fad05d5e40733ecb72450826bf07c276bf3b9d2c89111ef35bcf42de82bb"
+  },
+  "selector": "--v13-frame-call-tail-only",
+  "source_fixture_counts": {
+    "positive": 5,
+    "negative": 93,
+    "hir_graphs": 7,
+    "planned_whole_clr_cases": 14
+  },
+  "central_execution": "pending; root only",
+  "original_recovery_credit": 0,
+  "candidate_scope": {
+    "sites": 12,
+    "methods": [
+      "06000178",
+      "060003E3",
+      "06000B28",
+      "06001768",
+      "0600193D",
+      "06001BE2",
+      "06001C04",
+      "06001D79",
+      "06002299"
+    ],
+    "evidence": "agent-barrier/ordinary-task-frame-call-typed-subgroups-v1.json",
+    "native_evidence": "agent-barrier/frame-call-tail-native-cohort-v1.json",
+    "caveat": "12 sites / 9 methods are bounded shape candidates, not applicability or hits"
+  },
+  "representative": "06000178: BL455C030@2088630 -> same-PC STP x0/x1@2088634 -> mark1F2D6F8@2088640; second BL3EF13BC@2088848 -> saved pair STP@2088864 -> mark@2088870. Existing IR has only one store consumer of each high projection and no intervening live effect.",
+  "scope": [
+    "ordinary closed 16B retained direct HCall with exactly ref@0/I2@8, Size16 Align8 DataSize10",
+    "first GC lane retains all existing C11 and frame-local proof; no C11/Values/Shape changes",
+    "exact original Proj5, SParts list/part/field/local and canonical U2/U8 conversion identity",
+    "original two full I64 stores share PC after the producer and remain consecutive native effects",
+    "two independently owned disjoint logical frame cells; source ABI, fresh canonical layouts and raw metadata frozen",
+    "all highword consumers and marker returns searched across Phis and Nodes; no extra highword consumer allowed",
+    "only recognized mark-only helper elides; no original calls, assignments, stores or exception order rewritten"
+  ],
+  "unsupported": [
+    "virtual or generic producer outside existing C11 contract",
+    "short-field and tuple destinations",
+    "other scalar layouts, unsigned tokens, extra GC leaves or padding observers",
+    "frame overlap, unresolved conflicts, stale metadata/ABI/semantic identity",
+    "missing/reordered/truncated stores, intervening effects or used helper return"
+  ],
+  "root_review_followup": "Phis.Concat(Nodes) now covers both highword consumers and marker returns, with real Phi rejection fixtures"
+}
