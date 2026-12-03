@@ -261,7 +261,26 @@ public sealed partial class A64Lifter
                         {
                             if (mainWrites.TryGetValue(v, out uint word))
                             {
-                                if (word != ins.Word) return Fail("the landing pads of one try region set up registers differently");
+                                if (word != ins.Word)
+                                {
+                                    ObserveExceptionPlan("pad-register-setup-mismatch", () => new {
+                                        region = t, selector = selector[t], variable = v,
+                                        primary_pad = $"0x{pads[primary[t]]:X}", other_pad = $"0x{pads[other]:X}",
+                                        expected_word = $"{word:X8}", actual_word = $"{ins.Word:X8}",
+                                        actual_pc = $"0x{ins.Address:X}", actual_op = ins.Op.ToString(),
+                                        main_writers = mainOwn.SelectMany(block => rawOf[block].Instructions)
+                                            .Where(instruction => WrittenVariables(instruction).Contains(v))
+                                            .Select(instruction => new { pc = $"0x{instruction.Address:X}",
+                                                word = $"{instruction.Word:X8}", op = instruction.Op.ToString(),
+                                                instruction.Rd, instruction.Rn, instruction.Rm,
+                                                instruction.Is64, instruction.Imm }).ToArray(),
+                                        primary_blocks = mainOwn.Select(block => new { block.Id,
+                                            start = $"0x{block.Start:X}", end = $"0x{block.End:X}" }).ToArray(),
+                                        other_blocks = reach[other].Where(block => !main.Contains(block)).Select(block => new {
+                                            block.Id, start = $"0x{block.Start:X}", end = $"0x{block.End:X}" }).ToArray()
+                                    });
+                                    return Fail("the landing pads of one try region set up registers differently");
+                                }
                                 continue;
                             }
                             padLost[t].Add(v);
@@ -431,7 +450,15 @@ public sealed partial class A64Lifter
                     if (body.Contains(p)) continue;
                     if (!ReferenceEquals(b, entry) && NestedHandler(p)) continue;
                     if (!ReferenceEquals(b, entry))
+                    {
+                        ObserveExceptionPlan("multiple-region-entries", () => new {
+                            region = t, entry = $"0x{entry.Start:X}", block = $"0x{b.Start:X}",
+                            predecessor = $"0x{p.Start:X}", predecessor_is_handler = handlerOf.ContainsKey(p),
+                            predecessor_is_continuation = continuations[t].Contains(p),
+                            predecessor_is_own_code = ownSet.Contains(p)
+                        });
                         return Fail("try region entered in several places" + (Environment.GetEnvironmentVariable("REWIND_EH_DEBUG") != null ? $" (0x{b.Start:X} from 0x{p.Start:X}, entry 0x{entry.Start:X}, pred is {(handlerOf.ContainsKey(p) ? "a handler block" : continuations[t].Contains(p) ? "a continuation" : ownSet.Contains(p) ? "own code" : "other")})" : ""));
+                    }
                 }
             foreach (Block b in body) b.Scope = 2 * t;
             _fn.TryRegions[t].Outer = outer;
@@ -440,7 +467,18 @@ public sealed partial class A64Lifter
         // Every call a region protects is inside it (and not in one nested in it that catches for itself).
         foreach (var (b, regions) in callRegions)
             foreach (int r in regions)
-                if (r >= 0 && b.Scope != 2 * r) return Fail("a protected call outside its try region");
+                if (r >= 0 && b.Scope != 2 * r)
+                {
+                    ObserveExceptionPlan("protected-call-outside-region", () => new {
+                        region = r, actual_scope = b.Scope, block = b.Id,
+                        start = $"0x{b.Start:X}", end = $"0x{b.End:X}",
+                        regions = callRegions[b].ToArray(),
+                        planned = found.Select(plan => new { region = plan.Region,
+                            entry = $"0x{plan.Entry.Start:X}",
+                            blocks = plan.Body.Select(part => part.Id).ToArray() }).ToArray()
+                    });
+                    return Fail("a protected call outside its try region");
+                }
         bool Encloses(int region, int scope)
         {
             for (int s = scope, guard = 0; s >= 0 && guard < 64; guard++, s = _fn.TryRegions[s >> 1].Outer)
@@ -449,7 +487,18 @@ public sealed partial class A64Lifter
         }
         // A handler's own calls are protected by a region around its try statement, if by any.
         foreach (var (handler, region) in handlerCalls)
-            if (!Encloses(region, _fn.TryRegions[handler].Outer)) return Fail("try inside a catch clause");
+            if (!Encloses(region, _fn.TryRegions[handler].Outer))
+            {
+                ObserveExceptionPlan("try-inside-catch", () => new {
+                    handler, region, actual_outer = _fn.TryRegions[handler].Outer,
+                    planned = found.Select(plan => new { region = plan.Region,
+                        entry = $"0x{plan.Entry.Start:X}", outer = _fn.TryRegions[plan.Region].Outer,
+                        blocks = plan.Body.Select(part => part.Id).ToArray() }).ToArray(),
+                    handler_blocks = handlerOf.Where(pair => pair.Value == handler).Select(pair => new {
+                        pair.Key.Id, start = $"0x{pair.Key.Start:X}", end = $"0x{pair.Key.End:X}" }).ToArray()
+                });
+                return Fail("try inside a catch clause");
+            }
 
         foreach (var (t, entry, body) in made)
         {
