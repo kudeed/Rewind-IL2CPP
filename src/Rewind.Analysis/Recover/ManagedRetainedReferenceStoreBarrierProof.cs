@@ -1,4 +1,5 @@
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
@@ -7,10 +8,10 @@ using Rewind.Runtime;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// A native store already retained as one exact managed reference-field assignment.
-/// The source may be a retained field read or managed call; it is observed in place,
-/// never evaluated, captured again, moved, or replaced. The rule consumes only the
-/// following mark-only barrier, with no intervening native or managed effect.
+/// A native store already retained as one exact managed reference-field or typed
+/// frame-local assignment. Its original source is observed in place, never evaluated,
+/// captured again, moved, or replaced. The rule consumes only the following mark-only
+/// barrier, with no intervening native or managed effect.
 /// </summary>
 internal static class ManagedRetainedReferenceStoreBarrierProof
 {
@@ -29,6 +30,10 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         Node NativeRoot, long RootOffset, long FieldOffset, LayoutCalculator Layouts,
         SigFactory Sigs, IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, FieldLink[] Fields,
         ExpressionLink[] RootShape, ExpressionLink[] ValueShape, Op NativeRootOperation, ReceiverLoad? RootLoad);
+    internal sealed record FrameLocalWitness(Node Store, Node Address, Node StoredValue, HAssign Assignment,
+        HLocal Target, HExpr Value, HExpr ValueBinding, Node Stack, int Offset, TypeSig Type,
+        HVar Variable, Function Function, LayoutCalculator Layouts, SigFactory Sigs,
+        IReadOnlyList<Block> Blocks, MethodAbi? SourceCallAbi, ExpressionLink[] ValueShape);
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
         HExpr root, HExpr rootBinding, Node nativeRoot, long rootOffset,
@@ -46,6 +51,73 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
             assignment.Value, valueBinding, root, rootBinding, nativeRoot, rootOffset,
             offset, layouts, sigs, blocks, sourceCallAbi, fields, rootShape, valueShape, nativeRoot.Op, load);
         return Validate(proof, out _) ? proof : null;
+    }
+
+    internal static FrameLocalWitness? RecordFrameLocal(Node store, HAssign assignment,
+        HExpr valueBinding, Node stack, int offset, HVar variable, Function function,
+        LayoutCalculator layouts, SigFactory sigs, IReadOnlyList<Block> blocks, MethodAbi? sourceCallAbi)
+    {
+        if (store.In.Length != 2 || assignment.Target is not HLocal target ||
+            !ReferenceType(target.Type) || !Same(target.Type, target.Variable.Type) ||
+            !ReferenceEquals(target.Variable, variable) || !variable.AddressTaken ||
+            !SameExpression(assignment.Value, valueBinding) ||
+            !(assignment.Value is HConst { Value: null } && ReferenceType(assignment.Value.Type) ||
+                Same(assignment.Value.Type, target.Type)) ||
+            !Shape(assignment.Value, layouts, sigs, allowCall: true, out ExpressionLink[] valueShape))
+            return null;
+        var proof = new FrameLocalWitness(store, store.In[0], store.In[1], assignment, target,
+            assignment.Value, valueBinding, stack, offset, target.Variable.Type, variable,
+            function, layouts, sigs, blocks, sourceCallAbi, valueShape);
+        return ValidateFrameLocal(proof, out _) ? proof : null;
+    }
+
+    internal static bool CanElide(FrameLocalWitness p, Node call, Node? address, HBlock current,
+        bool managedVoid, Func<Node, bool> used)
+    {
+        if (!ValidateFrameLocal(p, out Block? block) || address == null ||
+            current.Statements.Count == 0 || !ReferenceEquals(current.Statements[^1], p.Assignment) ||
+            call is not { Dead: false, Type: VT.None } || call.Op is not (Op.Call or Op.TailCall) ||
+            !ReferenceEquals(call.Block, block) ||
+            call.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            call.In.Length != 1 || !ReferenceEquals(call.In[0], address) || info.Slots.Count != 1 ||
+            info.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) || call.Op == Op.TailCall && !managedVoid ||
+            !At(address, p.Stack, out long marked) || marked != p.Offset) return false;
+        foreach (Node node in p.Blocks.SelectMany(b => b.Nodes))
+            if (!node.Dead && node.Op == Op.Proj && node.In.Length == 1 &&
+                ReferenceEquals(node.In[0], call) && used(node)) return false;
+        int before = block!.Nodes.IndexOf(p.Store), after = block.Nodes.IndexOf(call);
+        if (before < 0 || after <= before) return false;
+        for (int i = before + 1; i < after; i++)
+            if (!block.Nodes[i].Dead && block.Nodes[i].IsEffect) return false;
+        return true;
+    }
+
+    private static bool ValidateFrameLocal(FrameLocalWitness p, out Block? block)
+    {
+        block = null;
+        if (!ReferenceEquals(p.Function.Regs, RegisterModel.Arm64) || p.Offset >= 0 || (p.Offset & 7) != 0 ||
+            p.Stack is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
+            !p.Function.Params.TryGetValue(p.Function.Regs.StackPointer, out Node? stack) ||
+            !ReferenceEquals(stack, p.Stack) ||
+            p.Store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2, Block: { } native } ||
+            !p.Function.Blocks.Contains(native) || !p.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
+            p.Store.Addr == 0 || !ReferenceEquals(p.Store.In[0], p.Address) ||
+            !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
+            p.Address.Type != VT.I64 || p.StoredValue is not { Type: VT.I64, Dead: false, Op: not Op.Undef } ||
+            !ReferenceEquals(p.Assignment.Target, p.Target) || !ReferenceEquals(p.Assignment.Value, p.Value) ||
+            p.Assignment.Address != p.Store.Addr ||
+            !ReferenceEquals(p.Target.Variable, p.Variable) || !p.Variable.AddressTaken ||
+            !Same(p.Target.Type, p.Type) || !Same(p.Variable.Type, p.Type) ||
+            !ReferenceType(p.Type) || !Closed(p.Type) ||
+            p.Layouts.SizeOf(p.Type) is not { Known: true, Size: 8 } ||
+            !SameExpression(p.Value, p.ValueBinding) ||
+            !(p.Value is HConst { Value: null } && ReferenceType(p.Value.Type) || Same(p.Value.Type, p.Type)) ||
+            !SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, native) ||
+            !Shape(p.Value, p.Layouts, p.Sigs, allowCall: true, out ExpressionLink[] valueShape) ||
+            !SameShape(p.ValueShape, valueShape) ||
+            !At(p.Address, p.Stack, out long storedAt) || storedAt != p.Offset) return false;
+        block = native;
+        return true;
     }
 
     internal static bool CanElide(Witness p, Node call, Node? address, HBlock current,
@@ -119,25 +191,29 @@ internal static class ManagedRetainedReferenceStoreBarrierProof
         return loaded >= 0 && stored > loaded;
     }
 
-    private static bool SourceProducer(Witness p, Block block)
+    private static bool SourceProducer(Witness p, Block block) =>
+        SourceProducer(p.Value, p.StoredValue, p.SourceCallAbi, p.Store, block);
+
+    private static bool SourceProducer(HExpr value, Node storedValue, MethodAbi? sourceCallAbi,
+        Node store, Block block)
     {
-        if (p.Value is HCall)
+        if (value is HCall)
         {
-            if (p.StoredValue is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } projection ||
+            if (storedValue is not { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } projection ||
                 projection.In[0] is not { Op: Op.Call, Type: VT.None, Dead: false } producer ||
                 !ReferenceEquals(projection.Block, block) || !ReferenceEquals(producer.Block, block) ||
                 producer.Aux is not CallInfo { Intrinsic: null, NoReturn: false } ||
-                p.SourceCallAbi is not { Known: true, Return: ReturnKind.Integer, ReturnSize: 8,
+                sourceCallAbi is not { Known: true, Return: ReturnKind.Integer, ReturnSize: 8,
                     UsesFullySharedRuntime: false, UsesFullySharedReturnBuffer: false } abi ||
-                !Same(abi.ReturnType, p.Value.Type)) return false;
-            int called = block.Nodes.IndexOf(producer), stored = block.Nodes.IndexOf(p.Store);
+                !Same(abi.ReturnType, value.Type)) return false;
+            int called = block.Nodes.IndexOf(producer), stored = block.Nodes.IndexOf(store);
             return called >= 0 && stored > called;
         }
-        return p.SourceCallAbi == null && (p.Value switch
+        return sourceCallAbi == null && (value switch
         {
-            HField => p.StoredValue is { Op: Op.Load, In.Length: 1, Aux: null },
-            HConst { Value: string } => p.StoredValue is { Op: Op.SlotValue, In.Length: 0 },
-            HConst { Value: null } => p.StoredValue is { Op: Op.Const, In.Length: 0, UImm: 0 },
+            HField => storedValue is { Op: Op.Load, In.Length: 1, Aux: null },
+            HConst { Value: string } => storedValue is { Op: Op.SlotValue, In.Length: 0 },
+            HConst { Value: null } => storedValue is { Op: Op.Const, In.Length: 0, UImm: 0 },
             HArg or HLocal => true,
             _ => false,
         });

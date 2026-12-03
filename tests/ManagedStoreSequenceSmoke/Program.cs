@@ -26,7 +26,8 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--v11-allocated-reference-only" })) { AllocatedReferenceStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v11-metadata-static-only" })) { MetadataStaticStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v11-parametric-reference-only" })) { ParametricReferenceStoreCases.Run(); return; }
-        if (args.SequenceEqual(new[] { "--b19-retained-reference-store-only" })) { RetainedReferenceStoreCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--b19-retained-reference-store-only" })) { RetainedReferenceStoreCases.Run(); FrameLocalReferenceStoreCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v13-frame-local-reference-only" })) { FrameLocalReferenceStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b18-snapshot-aggregate-only" })) { SnapshotAggregateWitnessCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b18-paired-return-store-only" })) { PairedReturnStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b15-value-only" })) { ClosedAggregateCopyCases.Run(); ClosedFieldStoreCases.Run(); return; }
@@ -39,7 +40,7 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--b12-wb-only" })) { StackValueCases.Run(); StaticReloadCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--b11-only" })) { ByRefCases.Run(); ValueOwnerCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--byref-only" })) { ByRefCases.Run(); return; }
-        if (args.Length != 0) throw new ArgumentException("Expected --v12-zero-tail-store-only, --v11-closed-siblings-only, --v11-allocated-reference-only, --v11-metadata-static-only, --v11-parametric-reference-only, --b19-retained-reference-store-only, --b18-snapshot-aggregate-only, --b18-paired-return-store-only, --b15-value-only, --b15-closed-field-store-only, --b15-closed-aggregate-copy-only, --b14-single-reference-store-only, --b13-aggregate-copy-only, --b12-stack-consumer-only, --b12-static-only, --b12-wb-only, --b11-only, --byref-only or no arguments");
+        if (args.Length != 0) throw new ArgumentException("Expected --v13-frame-local-reference-only, --v12-zero-tail-store-only, --v11-closed-siblings-only, --v11-allocated-reference-only, --v11-metadata-static-only, --v11-parametric-reference-only, --b19-retained-reference-store-only, --b18-snapshot-aggregate-only, --b18-paired-return-store-only, --b15-value-only, --b15-closed-field-store-only, --b15-closed-aggregate-copy-only, --b14-single-reference-store-only, --b13-aggregate-copy-only, --b12-stack-consumer-only, --b12-static-only, --b12-wb-only, --b11-only, --byref-only or no arguments");
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-callers.json")));
         JsonElement native = json.RootElement.GetProperty("candidate");
         byte[] bytes = Convert.FromHexString(native.GetProperty("bytes").GetString()!);
