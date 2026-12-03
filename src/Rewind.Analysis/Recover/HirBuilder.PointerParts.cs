@@ -51,6 +51,17 @@ public sealed partial class HirBuilder
             if (inside + size <= layout.Size)
             {
                 var owner = new HDeref(ByteAddress(unchecked(a.Offset - inside))) { Type = element };
+                // A whole native pointer field is an address identity, not untyped integer bits.
+                // Keep its pointee for a later indexed load, with one original-width read.
+                FieldSlot[] overlapping = layout.Fields.Where(f => f.Offset < inside + size &&
+                    inside < (long)f.Offset + f.Size).ToArray();
+                if (size == _ptr && overlapping is [{ Type: PointerSig, Offset: var start, Size: var width } pointerSlot] &&
+                    start == inside && width == size && Nameable(pointerSlot.Type) && !Open(pointerSlot.Type) &&
+                    (pointerSlot.Field.Attrs & FieldDef.InitOnly) == 0 &&
+                    AccessorFolding.IsAccessible(pointerSlot.Field, _method) &&
+                    ProtectedFieldReceiver.Allows(pointerSlot.Field, _method, owner))
+                    return new PLocation(new HField { Object = owner, Field = pointerSlot.Field,
+                        DeclaringType = element, Type = pointerSlot.Type }, pointerSlot.Type);
                 if (PointerAggregateScalars.Field(element, false, 0, inside, size, _p.Layouts.Of, _m.Sigs) is { } slot &&
                     (slot.Field.Attrs & FieldDef.InitOnly) == 0 &&
                     PointerAggregateScalars.Nameable(element, _method.DeclaringType) &&
