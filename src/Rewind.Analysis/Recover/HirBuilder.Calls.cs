@@ -1883,6 +1883,25 @@ public sealed partial class HirBuilder
                         thisExpr = new HArg(-1) { Type = _method.DeclaringType.Sig };
                         _h.Notes.Add($"receiver-independent bool scalar at 0x{call.Addr:X} to 0x{method.Address:X}");
                     }
+                    else if (Environment.GetEnvironmentVariable("REWIND_NO_METADATA_UNUSED_RECEIVER") == null &&
+                             call.Op == Op.Call &&
+                             node is { Op: Op.SlotValue, Type: VT.I64, Dead: false, In.Length: 0 } &&
+                             Eval(node) is SKlass &&
+                             (method.Flags & MethodDef.AccessMask) == 1 &&
+                             method.Parameters.Length == 0 &&
+                             (method.ReturnType.IsVoid || method.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) &&
+                             CanRestoreProvenStaleReceiver(call, method, classArgs, methodArgs, isVirtual,
+                                 alternatives, receiverOverride, shift))
+                    {
+                        // An exact metadata-slot value can remain in x0 after class initialization.
+                        // It is not an object. Only a private same-owner direct BL whose complete
+                        // native entry proof never reads incoming x0 permits reuse of the caller's
+                        // this. SlotValue is a pure leaf: earlier initialization/call effects stay
+                        // at their original positions, and the target remains a direct managed call.
+                        thisExpr = new HArg(-1) { Type = _method.DeclaringType.Sig };
+                        receiverIndependentTarget = method;
+                        _h.Notes.Add($"receiver-independent proven metadata stale x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
+                    }
                     else if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_UNUSED_RECEIVER") == null &&
                              Eval(node) is SVal { Expr: { } staleTyped } &&
                              (staleTyped.Type ?? (staleTyped as HLocal)?.Variable.Type) is { } staleTypedType &&
