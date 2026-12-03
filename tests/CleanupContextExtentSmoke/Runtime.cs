@@ -70,6 +70,8 @@ internal static class Runtime
                 foreach (Node n in active.Nodes.Where(n => !n.Dead))
                     switch (n.Op)
                     {
+                        // StackSplitting inserts offset constants into the live block.
+                        case Op.Const when n.Type is VT.I32 or VT.I64: values[n] = Get(n); break;
                         case Op.Add: values[n] = checked(Pointer(n.In[0]) + Pointer(n.In[1])); break;
                         case Op.Load: values[n] = memory[Pointer(n.In[0])]; break;
                         case Op.Store: memory[Pointer(n.In[0])] = Get(n.In[1]); break;
