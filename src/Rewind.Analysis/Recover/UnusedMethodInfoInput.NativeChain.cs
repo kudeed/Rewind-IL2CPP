@@ -9,18 +9,26 @@ internal sealed partial class UnusedMethodInfoInput
 {
     private static Func<bool>? CaptureNativeArgumentCode(ProgramAnalysis program, ulong start,
         byte register, uint returnMask, Func<ulong, bool> captureThrow, Func<ulong, bool> frozenThrow,
-        Action<string>? diagnostic = null)
+        Action<string>? diagnostic = null, bool requireRootKill = false)
     {
         Func<bool>? Refuse(string reason) { diagnostic?.Invoke(reason); return null; }
         if (CaptureCode(program, start) is not { } rootCode || program.RangeOf(start) is not { } root)
             return Refuse("native-root-code-or-range-rejected");
         // Preserve the old single-function contract, including its existing
         // accepted shapes. Only a failed entry proof tries the explicit call chain.
-        if (Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
+        if (!requireRootKill && Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
                 register, returnMask, captureThrow))
             return () => rootCode() &&
                 Arm64ReceiverProof.IsUnusedArgumentOutsideReturn(program.Context, root.Start, root.End,
                     register, returnMask, frozenThrow);
+
+        // Pair results retain both GP lanes. Their metadata register is removable
+        // only through actual root overwrite; no outside-return RET permission.
+        bool Prove(Func<ulong, FunctionRange?> rangeOf, Func<ulong, bool> knownThrow) => requireRootKill
+            ? Arm64ReceiverProof.IsKilledArgumentThroughCalls(program.Context, root.Start, root.End,
+                rangeOf, register, knownThrow)
+            : Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
+                rangeOf, register, returnMask, knownThrow);
 
         // This reject-only pass reads existing native ranges and helper contracts.
         // Do not scan the full ELF index for a body which already uses the argument.
@@ -28,8 +36,7 @@ internal sealed partial class UnusedMethodInfoInput
         bool PotentialThrow(ulong at) => program.Helpers.At(at) is
             { IntArgs: 0, FloatArgs: 0, NoReturn: true, ReturnsValue: false,
                 Kind: HelperKind.ThrowNullReference or HelperKind.ThrowIndexOutOfRange };
-        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
-                program.RangeOf, register, returnMask, PotentialThrow))
+        if (!Prove(program.RangeOf, PotentialThrow))
             return Refuse("native-chain-precheck-rejected");
 
         NativeUnwindHeader? header = null;
@@ -56,8 +63,7 @@ internal sealed partial class UnusedMethodInfoInput
             entries.Add(at, (range, code, unwind));
             return range;
         }
-        if (!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
-                CaptureRange, register, returnMask, captureThrow))
+        if (!Prove(CaptureRange, captureThrow))
             return Refuse("native-frozen-closure-rejected");
         var captured = entries.ToArray();
         FunctionRange? FrozenRange(ulong at) =>
@@ -68,8 +74,7 @@ internal sealed partial class UnusedMethodInfoInput
             captured.All(e => entries.TryGetValue(e.Key, out var current) &&
                 current.Range == e.Value.Range && ReferenceEquals(current.Code, e.Value.Code) &&
                 ReferenceEquals(current.Unwind, e.Value.Unwind) && e.Value.Code() && e.Value.Unwind()) &&
-            Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCallsAcyclic(program.Context, root.Start, root.End,
-                FrozenRange, register, returnMask, frozenThrow);
+            Prove(FrozenRange, frozenThrow);
     }
 
     private static Func<bool>? CaptureNonLsdaFunctionUnwind(NativeImage image, FunctionRange range,

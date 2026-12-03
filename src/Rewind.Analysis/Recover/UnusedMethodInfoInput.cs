@@ -52,14 +52,20 @@ internal sealed partial class UnusedMethodInfoInput
             diagnostic?.Invoke("mir-shape-rejected");
             return null;
         }
+        bool pairReturn = abi.Return == ReturnKind.StructInRegisterPair;
+        bool Signature() => pairReturn ? ExactPairSignature(program.Model, method, abi) : ExactSignature(program.Model, method, abi);
+        bool Returns() => pairReturn ? PairReturnLanes(function, call) : ReturnLanes(function, call, abi);
         if (!Gate(stillSelected(), "selection-rejected") ||
-            !Gate(ExactSignature(program.Model, method, abi), "signature-rejected") ||
+            !Gate(Signature(), "signature-rejected") ||
             !Gate(ExactInputs(call, abi, out int input), "input-slots-rejected") ||
             !Gate(PureCapturedPhi(function, call.In[input]), "captured-phi-rejected") ||
-            !Gate(ReturnLanes(function, call, abi), "return-lanes-rejected")) return null;
+            !Gate(Returns(), "return-lanes-rejected")) return null;
 
         var checks = new List<Func<bool>>();
-        if (!Gate(CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
+        if (pairReturn && !Gate(CapturePairReturn(program, body, method, abi, statement, invocation, checks),
+                "pair-return-layout-rejected")) return null;
+        if (!Gate(pairReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
+                CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
             !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks),
                 "emitted-invocation-rejected")) return null;
         ulong address = call.Addr, target = info.Target;
@@ -68,7 +74,7 @@ internal sealed partial class UnusedMethodInfoInput
             !Gate(Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false),
                 "exact-native-bl-rejected")) return null;
         byte register = checked((byte)abi.Params.Single(p => p.Role == ParamRole.MethodInfo).Position);
-        uint returned = abi.Return == ReturnKind.Integer ? 1u : 0u;
+        uint returned = pairReturn ? 3u : abi.Return == ReturnKind.Integer ? 1u : 0u;
         var throws = new Dictionary<ulong, (HelperInfo Info, Func<bool> Code)>();
         bool KnownThrow(ulong at)
         {
@@ -79,7 +85,7 @@ internal sealed partial class UnusedMethodInfoInput
             return true;
         }
         if (CaptureNativeArgumentCode(program, target, register, returned, KnownThrow,
-                at => throws.ContainsKey(at), diagnostic) is not { } native) return null;
+                at => throws.ContainsKey(at), diagnostic, requireRootKill: pairReturn) is not { } native) return null;
         uint instruction = program.Model.Image.U32(address);
         Node[] inputArray = call.In;
         List<ArgSlot> slotList = info.Slots;
@@ -95,8 +101,8 @@ internal sealed partial class UnusedMethodInfoInput
                 program.Helpers.At(target) != null || !UniqueDefinition(program.Model, target, method) ||
                 !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, address, target, false) ||
                 program.Model.Image.U32(address) != instruction ||
-                !ExactSignature(program.Model, method, abi) || !ExactInputs(call, abi, out int current) || current != input ||
-                !ReturnLanes(function, call, abi) || !throws.All(t =>
+                !Signature() || !ExactInputs(call, abi, out int current) || current != input ||
+                !Returns() || !throws.All(t =>
                     ReferenceEquals(program.Helpers.At(t.Key), t.Value.Info) && t.Value.Code())) return false;
             // The native closure already rechecked every traversed function and
             // actual overwrite path; known throws retain their independent contracts.
@@ -165,7 +171,13 @@ internal sealed partial class UnusedMethodInfoInput
         return metadataInput >= 0;
     }
 
-    private static bool ExactSignature(Il2CppModel model, MethodDef method, MethodAbi abi)
+    private static bool ExactSignature(Il2CppModel model, MethodDef method, MethodAbi abi) =>
+        ExactSignatureCore(model, method, abi, pairReturn: false);
+
+    private static bool ExactPairSignature(Il2CppModel model, MethodDef method, MethodAbi abi) =>
+        ExactSignatureCore(model, method, abi, pairReturn: true);
+
+    private static bool ExactSignatureCore(Il2CppModel model, MethodDef method, MethodAbi abi, bool pairReturn)
     {
         if (method.DeclaringType is not { } owner) return false;
         if (method.Index < 0 || method.Index >= model.Methods.Length || !ReferenceEquals(model.Methods[method.Index], method) ||
@@ -174,10 +186,18 @@ internal sealed partial class UnusedMethodInfoInput
             method.IsGenericDefinition || method.AdjustorThunk != 0 || method.Address == 0 || method.ImplFlags != 0 ||
             (method.Flags & MethodDef.PInvokeImpl) != 0 || method.HasSlot ||
             !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
-            abi.Return is not (ReturnKind.Void or ReturnKind.Integer) || abi.ReturnCount != 1 || abi.ReturnIsDouble ||
-            !ReferenceEquals(abi.ReturnType, method.ReturnType) ||
-            ScalarSize(model, method.ReturnType, true) is not int returned ||
-            returned != abi.ReturnSize || (abi.Return == ReturnKind.Void) != (returned == 0)) return false;
+            abi.ReturnCount != 1 || abi.ReturnIsDouble || !ReferenceEquals(abi.ReturnType, method.ReturnType)) return false;
+        // ReturnCount describes HFA members. AAPCS64 GP pairs keep its default 1;
+        // both native GP lanes are independently required by PairReturnLanes.
+        if (pairReturn)
+        {
+            if (abi.Return != ReturnKind.StructInRegisterPair || abi.ReturnSize != 16 ||
+                method.ReturnType is not (TypeDefSig or GenericInstSig) ||
+                method.ReturnType.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false }) return false;
+        }
+        else if (abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
+            ScalarSize(model, method.ReturnType, true) is not int returned || returned != abi.ReturnSize ||
+            (abi.Return == ReturnKind.Void) != (returned == 0)) return false;
         int firstArgument = method.IsStatic ? 0 : 1;
         if (abi.Params.Count != firstArgument + method.Parameters.Length + 1 || abi.Params.Count > 8) return false;
         for (int i = 0; i < abi.Params.Count; i++)
@@ -223,7 +243,11 @@ internal sealed partial class UnusedMethodInfoInput
             !d.Definition.IsValueType && ReferenceEquals(d.Definition.Sig, d) ? 8 : null;
     }
 
-    private static bool CaptureMetadata(Il2CppModel model, MethodDef method, MethodAbi abi, List<Func<bool>> checks)
+    private static bool CaptureMetadata(Il2CppModel model, MethodDef method, MethodAbi abi, List<Func<bool>> checks) =>
+        CaptureMetadataCore(model, method, abi, checks, captureReturned: true);
+
+    private static bool CaptureMetadataCore(Il2CppModel model, MethodDef method, MethodAbi abi,
+        List<Func<bool>> checks, bool captureReturned)
     {
         int index = method.Index; TypeDef owner = method.DeclaringType;
         string name = method.Name; ushort flags = method.Flags, impl = method.ImplFlags, slot = method.Slot;
@@ -250,7 +274,7 @@ internal sealed partial class UnusedMethodInfoInput
             checks.Add(() => p.Position == position && p.Index == parameterIndex && p.Attrs == attrs &&
                 p.Token == parameterToken && ReferenceEquals(p.Type, type));
         }
-        return CaptureType(owner.Sig) && CaptureType(returned) && parameters.All(p => CaptureType(p.Type));
+        return CaptureType(owner.Sig) && (!captureReturned || CaptureType(returned)) && parameters.All(p => CaptureType(p.Type));
         bool CaptureType(TypeSig type)
         {
             if (ScalarSize(model, type, true) == null) return false;
