@@ -210,9 +210,10 @@ public static class Arm64ReceiverProof
     {
         if (register > 7 || image.Arch != CpuArch.Arm64 || start >= end || (start & 3) != 0 || (end & 3) != 0 ||
             image.SectionAt(start) is not { IsExecutable: true } section || end > section.End) return false;
-        // A receiver may be discarded before the first explicitly unprotected
-        // interval ends. No incoming-live instruction can enter a catch/cleanup
-        // range. Keep the separate metadata-argument policy unchanged.
+        // A receiver may be discarded in the first explicitly unprotected interval,
+        // or take a separately proved terminal exit in an explicit unprotected row.
+        // No incoming-live instruction can enter a catch/cleanup range. Keep the
+        // separate metadata-argument and general later-island policies unchanged.
         ulong incomingLimit = end;
         if (image is ElfImage elf && elf.ExceptionTableOf(start) is { } table &&
             table.CallSites.Any(c => c.Catches) &&
@@ -224,7 +225,15 @@ public static class Arm64ReceiverProof
         while (pending.Count != 0)
         {
             ulong pc = pending.Pop();
-            if (pc < start || pc >= incomingLimit || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            if (pc < start || pc >= end || (pc & 3) != 0 || !image.IsMapped(pc,4)) return false;
+            if (pc >= incomingLimit)
+            {
+                if (register != 0 || allowUnusedArgumentReturn || image is not ElfImage terminalImage ||
+                    Environment.GetEnvironmentVariable("REWIND_NO_UNPROTECTED_RECEIVER_TERMINALS") != null ||
+                    !Arm64UnprotectedReceiverTerminal.IsIndependentExit(terminalImage, start, end, pc,
+                        allowVoidReturn, arglessThrow)) return false;
+                continue;
+            }
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
             A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);

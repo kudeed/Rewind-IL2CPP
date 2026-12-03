@@ -2,8 +2,9 @@ using Rewind.Binary;
 
 namespace Rewind.Analysis.Arm64;
 
-// Only the first explicitly unprotected LSDA interval may carry the incoming
-// receiver. Later catches, cleanup pads and all their original effects remain.
+// The general receiver walk stays in the first explicitly unprotected interval.
+// A separate terminal-shape proof can use a later explicit unprotected row.
+// Catches, cleanup pads and all their original effects remain.
 internal static class Arm64UnprotectedReceiverEntry
 {
     internal static bool TryGetLimit(ElfImage image, ulong start, ulong end, out ulong limit)
@@ -53,6 +54,25 @@ internal static class Arm64UnprotectedReceiverEntry
             return false;
         limit = prefixEnd;
         return true;
+    }
+
+    // A later terminal path needs its own explicit unprotected row. Revalidate
+    // the complete raw table and CFI before consulting the cached row boundaries.
+    internal static bool TryGetUnprotectedEnd(ElfImage image, ulong start, ulong end,
+        ulong pc, out ulong intervalEnd)
+    {
+        intervalEnd = 0;
+        if (pc < start || pc >= end || (pc & 3) != 0 ||
+            !TryGetLimit(image, start, end, out _) ||
+            image.ExceptionTableOf(start) is not { } table) return false;
+        foreach (var site in table.CallSites)
+        {
+            if (pc < site.Start || pc >= site.End) continue;
+            if (site.LandingPad != 0 || site.Action != 0) return false;
+            intervalEnd = site.End;
+            return true;
+        }
+        return false; // An absent LSDA row is not evidence of an unprotected path.
     }
 
     // The validated CIE defines CFA as SP+0. Permit only advancing the code

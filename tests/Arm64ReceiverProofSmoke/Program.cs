@@ -27,6 +27,7 @@ var cases=new (string Name,bool Expected,uint[] Words)[]{
 int failed=0;
 failed+=UnprotectedReceiverEntryCases.Run();
 failed+=MultiByteReceiverEntryCases.Run();
+failed+=UnprotectedReceiverTerminalCases.Run();
 foreach(var c in cases){
  var i=new CodeImage(c.Words);
  bool actual=Arm64ReceiverProof.IsUnused(i,0x1000,0x1000+(ulong)c.Words.Length*4);
