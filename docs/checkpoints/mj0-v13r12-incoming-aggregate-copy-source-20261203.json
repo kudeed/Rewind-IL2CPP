@@ -1,0 +1,138 @@
+{
+  "schema": "mj0-v13r12-incoming-aggregate-copy-source-v1",
+  "created_at": "2026-12-03T05:58:14.061292+00:00",
+  "session_id": "s_bc05c809bbf191932ec2e382",
+  "baseline": "5dce55571689320ca250e35b964da81cdc4f13b9",
+  "worktree": "/data/projects/rewind-v13r12-barrier",
+  "input_sha256": {
+    "native": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+    "metadata": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+  },
+  "observed_originals": [
+    {
+      "original_id": "Assembly-CSharp:0x06000C3C",
+      "native_start": "0x22c19bc",
+      "native_end": "0x22c1a94",
+      "native_sha256": "4eab4e6988b7a10f219afb037424d1645831da8ee354e389a619d4f57886a4f2",
+      "fragment_start": "0x22c1a38",
+      "fragment_end": "0x22c1a54",
+      "fragment_bytes": "880a40f98002c03de0a20091e1031faae81b00f9e00b803d2aaff197",
+      "fragment_sha256": "7aa15146af1c5aac64ad03b424bcac99972d31cba94a6c878844b3db7857ad7d",
+      "metadata": [
+        {
+          "index": 14679,
+          "name": "OnPurchaseComplete",
+          "owner": {
+            "index": 2175,
+            "name": "BusJam.Shop.Scripts.ShopController",
+            "image": "Assembly-CSharp.dll",
+            "token": "0x2000293",
+            "byval_type_index": 29847,
+            "parent_type_index": 20089,
+            "generic_container": -1,
+            "flags": 1048577,
+            "native_bitfield": 3080,
+            "is_interface": false,
+            "is_value_type": false,
+            "is_import_or_winrt": false,
+            "method_count": 14,
+            "row_offset": 10137868,
+            "row_sha256": "d7a014ad1af2d3cfc6fe02e4531e4ef08b191e9c902b02207c5d8244d28170ed"
+          },
+          "token": "0x6000C3C",
+          "generic_container": -1,
+          "row_offset": 3456480,
+          "row_sha256": "8c22a8073712822b6e679b3bc8949fa8cc7deb7267b0f573252e13e7031790b7"
+        }
+      ],
+      "classification": "incoming_24_or_48_byte_copy_source_patch"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000FEA",
+      "native_start": "0x230ecc4",
+      "native_end": "0x230eda4",
+      "native_sha256": "a7a05e4775b8b756c523dc0318d8744b2d44dcf43479d33775d7836c3bc6cc4d",
+      "fragment_start": "0x230ed38",
+      "fragment_end": "0x230ed58",
+      "fragment_bytes": "818240ad8202c03de0620091e1031faae083833ce183823ce283813c697af097",
+      "fragment_sha256": "9a3caa905d0b01006ca8fb9aa9ac50fc651d844debf1dd0d18094ba44e5e00a4",
+      "metadata": [
+        {
+          "index": 15621,
+          "name": "HandleOnlineTrigger",
+          "owner": {
+            "index": 2359,
+            "name": "BusJam.Notifications.NotificationsController",
+            "image": "Assembly-CSharp.dll",
+            "token": "0x200034F",
+            "byval_type_index": 26929,
+            "parent_type_index": 20089,
+            "generic_container": -1,
+            "flags": 1048577,
+            "native_bitfield": 3080,
+            "is_interface": false,
+            "is_value_type": false,
+            "is_import_or_winrt": false,
+            "method_count": 22,
+            "row_offset": 10154060,
+            "row_sha256": "f3e962666c6aff7d6fb71431fe866d068ad351303a661dd0ed89d47505fe4be8"
+          },
+          "token": "0x6000FEA",
+          "generic_container": -1,
+          "row_offset": 3490392,
+          "row_sha256": "d7dd0dfcb5c89a32ec01a98915b538ee808985d64168e49a1c4f9c2227ceb8c4"
+        }
+      ],
+      "classification": "incoming_24_or_48_byte_copy_source_patch"
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001BCF",
+      "native_start": "0x21a2b38",
+      "native_end": "0x21a2c94",
+      "native_sha256": "6be2ccda5f1b8dbd39ff967eef3c411832e87e186c44f62b6fe1439bb5a80c36",
+      "fragment_start": "0x21a2c24",
+      "fragment_end": "0x21a2c3c",
+      "fragment_bytes": "e83f40f960620091e1031faafd830039e80f00f9b02af697",
+      "fragment_sha256": "7bd6eab4b45e4a7ebfffb1587b35bd2ded0c1a607ed79fc7846e7fa2507c197d",
+      "metadata": [
+        {
+          "index": 18666,
+          "name": "MoveToVehicleAsync",
+          "owner": {
+            "index": 2981,
+            "name": "BusJam.Game.Scripts.Props.PropBoardingUtils",
+            "image": "Assembly-CSharp.dll",
+            "token": "0x20005BA",
+            "byval_type_index": 28091,
+            "parent_type_index": 27015,
+            "generic_container": -1,
+            "flags": 1048961,
+            "native_bitfield": 3072,
+            "is_interface": false,
+            "is_value_type": false,
+            "is_import_or_winrt": false,
+            "method_count": 10,
+            "row_offset": 10208796,
+            "row_sha256": "7e5ffc62bfdee9c1945b68aab8ec2eb452308b725f52f1bfe74d7847cc7785c4"
+          },
+          "token": "0x6001BCF",
+          "generic_container": -1,
+          "row_offset": 3600012,
+          "row_sha256": "a12c3978aab767e0da5103f13e00136d75b070a39eb16572ce1f92f686335500"
+        }
+      ],
+      "classification": "pending_scalar_argument_spill_reload_no_patch"
+    }
+  ],
+  "source_only": true,
+  "build_executed": false,
+  "tests_executed": false,
+  "export_executed": false,
+  "whole_method_acceptance": 0,
+  "limits": [
+    "Only existing retained whole HArg-to-typed-HLocal field copies with proven ARM64 indirect ABI are supported",
+    "Exact 24..128 byte scalarized native copy; all reads before all stores; no interleaving effects",
+    "Mark must name a recursively proved reference leaf; all live physical return projections reject",
+    "No scope widening or credited fix count before centralized verification"
+  ]
+}

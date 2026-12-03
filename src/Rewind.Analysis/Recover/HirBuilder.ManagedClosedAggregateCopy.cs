@@ -14,7 +14,8 @@ public sealed partial class HirBuilder
     {
         // Observe TryEmitCopy's existing result. Do not invoke it again, synthesize a typed
         // assignment, change frame votes, or turn a failed grouping into a successful one.
-        if (RecordManagedClosedFramePieceCopy(copy, firstStatement)) return;
+        if (RecordManagedIncomingFramePieceCopy(copy, firstStatement) ||
+            RecordManagedClosedFramePieceCopy(copy, firstStatement)) return;
         if (_cur.Statements.Count != firstStatement + 1 ||
             _cur.Statements[firstStatement] is not HAssign
                 { Target: HField { Object: HArg { Index: -1 } owner } target, Value: HLocal source } assignment ||
