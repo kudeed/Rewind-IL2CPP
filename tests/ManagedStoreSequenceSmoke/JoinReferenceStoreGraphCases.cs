@@ -4,6 +4,7 @@ using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
 using Rewind.Analysis.Runtime;
+using Rewind.Binary;
 using Rewind.Model;
 using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
@@ -77,9 +78,9 @@ internal static class JoinReferenceStoreGraphCases
         internal readonly Block Reference = new() { Id = 3, Start = 0x1050, End = 0x1060 };
         internal readonly Node Receiver, Input, Source, NullStore, ReferenceStore, Mark;
         internal readonly ProgramAnalysis Program;
-        internal Fixture(bool proved = true)
+        internal Fixture(bool proved = true, NativeImage? image = null)
         {
-            var data = new ClosedAggregateCopyMetadata(false); Model = data.Model;
+            var data = new ClosedAggregateCopyMetadata(false, image); Model = data.Model;
             var sigs = Model.Sigs; TypeSig obj = sigs.Primitive(Il2CppTypeEnum.Object);
             TypeSig boolean = sigs.Primitive(Il2CppTypeEnum.Boolean);
             Owner = new TypeDef { Index = Model.Types.Length, Name = "JoinOwner", Namespace = "JoinBarrierFixture",

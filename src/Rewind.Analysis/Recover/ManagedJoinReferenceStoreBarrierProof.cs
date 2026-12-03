@@ -18,7 +18,7 @@ internal static class ManagedJoinReferenceStoreBarrierProof
         HAssign Assignment, HField Target, HArg Owner, HExpr Source, HExpr Binding,
         TypeSig OwnerType, TypeSig FieldType, FieldDef Field, int Offset, Block Native,
         HBlock Hir, int StatementIndex, Function Function, MethodDef Caller,
-        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current);
+        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current, Func<bool>? Fallthrough);
 
     internal static StoreWitness? Record(Node store, HAssign assignment, HExpr binding,
         Node receiver, MethodDef caller, MethodAbi abi, Function function, HBlock hir,
@@ -106,7 +106,8 @@ internal static class ManagedJoinReferenceStoreBarrierProof
             ReferenceEquals(hir.Statements[index], assignment);
         var result = new StoreWitness(store, address, value, receiver, assignment, field, root,
             source, binding, owner, fieldType, savedField, slot.Offset, native, hir, index,
-            function, caller, abi, layouts, model.Sigs, current);
+            function, caller, abi, layouts, model.Sigs, current,
+            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image));
         if (!Valid(result)) return Reject("record-current");
         diagnostic?.Invoke("record-accepted");
         return result;
@@ -147,7 +148,8 @@ internal static class ManagedJoinReferenceStoreBarrierProof
             if (effects.Length < 2 || !ReferenceEquals(effects[^1], jump) ||
                 !stores.TryGetValue(effects[^2], out StoreWitness? proof) ||
                 !ReferenceEquals(proof.Function, function) || !ReferenceEquals(proof.Native, predecessor) ||
-                !Valid(proof) || proof.Store.Addr >= jump.Addr ||
+                !Valid(proof) || !(proof.Store.Addr < jump.Addr ||
+                    proof.Store.Addr == jump.Addr && proof.Fallthrough?.Invoke() == true) ||
                 !hirBlocks.TryGetValue(predecessor, out HBlock? hir) || !ReferenceEquals(hir, proof.Hir) ||
                 hir.Scope != join.Scope || hir.Statements.Count != proof.StatementIndex + 2 ||
                 !ReferenceEquals(hir.Statements[^2], proof.Assignment) ||

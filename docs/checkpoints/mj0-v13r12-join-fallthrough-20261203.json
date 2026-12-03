@@ -1,0 +1,1192 @@
+{
+  "kind": "C14 exact original STR fallthrough followup source",
+  "base_parent": "b0e08eba4db55163357a44559db83f568b979011",
+  "sources": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinReferenceStoreFallthrough.cs",
+      "sha256": "4211a9e8f31ada11595eb37c5f1f1028c3735af6685b9c684f0b843c3742880b",
+      "lines": 58
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinReferenceStoreBarrierProof.cs",
+      "sha256": "6f7c50c4a9830f2c08d4297a56d698b39b985f81d989e0fcabb19db67388a875",
+      "lines": 382
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinFallthroughStoreCases.cs",
+      "sha256": "02d07ade943e3bd4252796b095e566373e414ca95fe66f90bbe7ae26ab044eab",
+      "lines": 206
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinReferenceStoreGraphCases.cs",
+      "sha256": "ed136ea146bc49466f35455564224ca188f780824723e2eb240f4244fc8c0eff",
+      "lines": 153
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/Program.cs",
+      "sha256": "a184aeb955812ad4e1ca7bfe3994b59d34b23d990e23c3a2d46b1bafd5b03a70",
+      "lines": 358
+    }
+  ],
+  "selector": "--v13-join-fallthrough-store-only",
+  "prepared_fixture_counts": {
+    "positive": 4,
+    "negative": 48,
+    "complete_hir_graphs": 8,
+    "whole_clr_cases": 192,
+    "executed": false
+  },
+  "actual_entry_evidence": {
+    "run": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v15",
+    "scopes": 16,
+    "restored": 16,
+    "failures": 0,
+    "production_failure_delta": 0,
+    "markers": 18,
+    "record_accepted_methods": 14,
+    "strict_same_pc_subset_methods": 12,
+    "strict_same_pc_subset_sites": 12,
+    "hit_credit": 0,
+    "sites": [
+      {
+        "token": "0x060004EB",
+        "marker": "0x2254C54",
+        "incoming": [
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2254C34"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2254C44"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2254C34",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2254C44",
+                "jump_target": 4
+              }
+            ]
+          },
+          {
+            "block": 3,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2254C4C"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2254C4C"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2254C4C",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2254C4C",
+                "jump_target": 4
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x0600059C",
+        "marker": "0x225C564",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x225C524"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x225C544"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x225C524",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x225C544",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x225C554"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x225C554"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x225C554",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x225C554",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06000A3D",
+        "marker": "0x229E2E8",
+        "incoming": [
+          {
+            "block": 7,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x229E2C4"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x229E2D0"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x229E2C4",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x229E2D0",
+                "jump_target": 9
+              }
+            ]
+          },
+          {
+            "block": 8,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x229E2DC"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x229E2DC"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x229E2DC",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x229E2DC",
+                "jump_target": 9
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06000AB5",
+        "marker": "0x22A966C",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x22A9644"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x22A9654"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x22A9644",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x22A9654",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x22A965C"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x22A965C"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x22A965C",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x22A965C",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06000CBB",
+        "marker": "0x22CFCB0",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Load",
+                "pc": "0x22CFC94"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x22CFCA0"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x22CFC90",
+                "jump_target": null
+              },
+              {
+                "kind": "HAssign",
+                "pc": "0x22CFC9C",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x22CFCA0",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x22CFCAC"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x22CFCAC"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x22CFCAC",
+                "jump_target": null
+              },
+              {
+                "kind": "HAssign",
+                "pc": "0x22CFCAC",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x22CFCAC",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      },
+      {
+        "token": "0x06001492",
+        "marker": "0x210B318",
+        "incoming": [
+          {
+            "block": 4,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210B2E0"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210B300"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210B2E0",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210B300",
+                "jump_target": 6
+              }
+            ]
+          },
+          {
+            "block": 5,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210B314"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210B314"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210B314",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210B314",
+                "jump_target": 6
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x060014A0",
+        "marker": "0x210BBF4",
+        "incoming": [
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210BBBC"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210BBDC"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210BBBC",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210BBDC",
+                "jump_target": 4
+              }
+            ]
+          },
+          {
+            "block": 3,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210BBF0"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210BBF0"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210BBF0",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210BBF0",
+                "jump_target": 4
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x060014A2",
+        "marker": "0x210C65C",
+        "incoming": [
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210C610"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210C630"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210C610",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210C630",
+                "jump_target": 4
+              }
+            ]
+          },
+          {
+            "block": 3,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x210C644"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x210C644"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x210C644",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x210C644",
+                "jump_target": 4
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x060014DC",
+        "marker": "0x211101C",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2110FF8"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2111008"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2110FF8",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2111008",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2111014"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2111014"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2111014",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2111014",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06001705",
+        "marker": "0x2138AF8",
+        "incoming": [
+          {
+            "block": 4,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2138AA8"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2138AAC"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2138AA8",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2138AAC",
+                "jump_target": 7
+              }
+            ]
+          },
+          {
+            "block": 6,
+            "phi_count": 1,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2138AC4"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2138AD4"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2138AC4",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2138AD4",
+                "jump_target": 7
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      },
+      {
+        "token": "0x06001772",
+        "marker": "0x214BF20",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x214BEE4"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x214BF04"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x214BEE4",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x214BF04",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x214BF18"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x214BF18"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x214BF18",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x214BF18",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06001793",
+        "marker": "0x21525D8",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Load",
+                "pc": "0x21525BC"
+              },
+              {
+                "op": "Branch",
+                "pc": "0x21525C4"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x21525A4",
+                "jump_target": null
+              },
+              {
+                "kind": "HBranch",
+                "pc": "0x21525C4",
+                "jump_target": null
+              }
+            ]
+          },
+          {
+            "block": 3,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x21525D0"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x21525D0"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x21525D0",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x21525D0",
+                "jump_target": 4
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      },
+      {
+        "token": "0x06001793",
+        "marker": "0x2152654",
+        "incoming": [
+          {
+            "block": 5,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Load",
+                "pc": "0x215263C"
+              },
+              {
+                "op": "Branch",
+                "pc": "0x2152644"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2152624",
+                "jump_target": null
+              },
+              {
+                "kind": "HBranch",
+                "pc": "0x2152644",
+                "jump_target": null
+              }
+            ]
+          },
+          {
+            "block": 7,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2152650"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2152650"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2152650",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2152650",
+                "jump_target": 8
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      },
+      {
+        "token": "0x06001793",
+        "marker": "0x21526D8",
+        "incoming": [
+          {
+            "block": 9,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x21526A0"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x21526C0"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x21526A0",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x21526C0",
+                "jump_target": 11
+              }
+            ]
+          },
+          {
+            "block": 10,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x21526D4"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x21526D4"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x21526D4",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x21526D4",
+                "jump_target": 11
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06001796",
+        "marker": "0x2152960",
+        "incoming": [
+          {
+            "block": 3,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2152924"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2152944"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2152924",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2152944",
+                "jump_target": 5
+              }
+            ]
+          },
+          {
+            "block": 4,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2152958"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2152958"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2152958",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2152958",
+                "jump_target": 5
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x060017C7",
+        "marker": "0x215766C",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2157634"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2157654"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2157634",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2157654",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x2157664"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x2157664"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2157664",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2157664",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": true,
+        "credit": 0
+      },
+      {
+        "token": "0x06001B1B",
+        "marker": "0x219FF88",
+        "incoming": [
+          {
+            "block": 1,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Call",
+                "pc": "0x219FF58"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x219FF60"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x219FF48",
+                "jump_target": null
+              },
+              {
+                "kind": "HAssign",
+                "pc": "0x219FF58",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x219FF60",
+                "jump_target": 3
+              }
+            ]
+          },
+          {
+            "block": 2,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Store",
+                "pc": "0x219FF74"
+              },
+              {
+                "op": "Jump",
+                "pc": "0x219FF74"
+              }
+            ],
+            "same_pc_store_jump": true,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x219FF74",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x219FF74",
+                "jump_target": 3
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      },
+      {
+        "token": "0x06001F31",
+        "marker": "0x2206250",
+        "incoming": [
+          {
+            "block": 4,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Jump",
+                "pc": "0x2206234"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x2206234",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x2206234",
+                "jump_target": 7
+              }
+            ]
+          },
+          {
+            "block": 6,
+            "phi_count": 0,
+            "last_effects": [
+              {
+                "op": "Jump",
+                "pc": "0x220623C"
+              }
+            ],
+            "same_pc_store_jump": false,
+            "hir_tail": [
+              {
+                "kind": "HAssign",
+                "pc": "0x220623C",
+                "jump_target": null
+              },
+              {
+                "kind": "HJump",
+                "pc": "0x220623C",
+                "jump_target": 7
+              }
+            ]
+          }
+        ],
+        "strict_candidate": false,
+        "credit": 0
+      }
+    ]
+  },
+  "root_cause": "A64Lifter.LiftBlock sets CurrentAddr for every machine instruction; its existing FallThrough Raw(Jump) at line850 retains the last instruction PC. Strict Store.Addr < Jump.Addr rejects that representation.",
+  "new_permission": "Only original mapped executable ordinary 8B GP STR Offset/PreIndex at PC+4=predecessor.End=successor.Start with same-PC original terminal Jump and exact unique successor. Recheck raw word, function/block bounds, scope, CFG/node identities; retain all original managed store, incoming, effects and used-return requirements.",
+  "unchanged_rejections": [
+    "0CBB extra Load",
+    "1705 live predecessor Phi",
+    "1793 first two Branch/load incoming paths",
+    "1B1B annotation plus intermediate call",
+    "1F31 Phi/materialization"
+  ],
+  "byref": "unchanged in this commit; separate followup",
+  "peer_review": "A production 4211a9e8/6f7c50c4 static PASS",
+  "validation": {
+    "git_diff_check": true,
+    "build": false,
+    "model": false
+  }
+}
