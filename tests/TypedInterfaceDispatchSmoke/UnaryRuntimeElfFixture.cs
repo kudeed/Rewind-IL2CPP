@@ -20,8 +20,11 @@ internal sealed class UnaryRuntimeElfFixture
     internal int ApiNameOffset => 1;
     internal int PersonalityNameOffset => ApiName.Length + 2;
 
-    internal UnaryRuntimeElfFixture(bool cpp = true, bool alias = true, bool pair = true)
+    internal UnaryRuntimeElfFixture(bool cpp = true, bool alias = true, bool pair = true,
+        byte[]? apiLsda = null, uint implementationSize = 16)
     {
+        if (implementationSize is < 16 or > 4096 || (implementationSize & 3) != 0)
+            throw new ArgumentOutOfRangeException(nameof(implementationSize));
         Cpp = cpp;
         byte[] file = new byte[0x19000], code = new byte[0x11000];
         for (int n = 0; n < code.Length; n += 4) Put32(code, n, 0xD503201F);
@@ -29,6 +32,7 @@ internal sealed class UnaryRuntimeElfFixture
         Code(Public, B(Public, Implementation)); Code(Alias, B(Alias, Implementation));
         Code(Implementation, 0xD503201F); Code(Implementation + 4, 0xD65F03C0);
         Code(Implementation + 8, 0xD503201F); Code(Implementation + 12, 0xD65F03C0);
+        Code(Implementation + implementationSize - 4, 0xD65F03C0);
         Code(Fixture.StageAddress, 0xD65F03C0); Code(Observe, 0xD65F03C0); Code(Throw, 0xD4200000);
         Code(Consumer, 0xA9BF7BF3); Code(Consumer + 4, 0xAA0003F3); // retain this and LR
         Code(Consumer + 8, Cbz(Consumer + 8, Consumer + 48, 19));
@@ -40,7 +44,7 @@ internal sealed class UnaryRuntimeElfFixture
         Code(Consumer + 48, Bl(Consumer + 48, Throw));
         var ranges = new (ulong Start, uint Size)[]
         {
-            (Public, 4), (Alias, 4), (Implementation, 16), (Fixture.StageAddress, 4),
+            (Public, 4), (Alias, 4), (Implementation, implementationSize), (Fixture.StageAddress, 4),
             (Consumer, 64), (Throw, 4), (Observe, 4), (0x10000, 0x600),
         };
         byte[] frames = new byte[24 + (cpp ? 32 : 0) + ranges.Sum(r => cpp && r.Start == Implementation ? 32 : 24)];
@@ -66,7 +70,7 @@ internal sealed class UnaryRuntimeElfFixture
             Put32(header, 12 + i * 8, unchecked((uint)(range.Start - Header)));
             Put32(header, 16 + i * 8, unchecked((uint)(fde - Header))); cursor += hasLsda ? 32 : 24;
         }
-        byte[] lsda = [0xFF,0x9C,13,1,4,0,16,0,0,0,0,0,0,0,0,0];
+        byte[] lsda = apiLsda?.ToArray() ?? [0xFF,0x9C,13,1,4,0,16,0,0,0,0,0,0,0,0,0];
         byte[] symbols = new byte[96], strings = Encoding.ASCII.GetBytes("\0" + ApiName + "\0__gxx_personality_v0\0");
         Put32(symbols, 24, 1); symbols[28] = 0x12; Put16(symbols, 30, 1);
         Put64(symbols, 32, Public); Put64(symbols, 40, 4);

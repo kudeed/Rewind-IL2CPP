@@ -152,9 +152,10 @@ internal static class UnaryRuntimeMethodInfoCases
         internal readonly Node? Low, High, Observer;
         internal readonly Block Final;
 
-        internal Case(bool pair = true, bool alias = true, bool cpp = true)
+        internal Case(bool pair = true, bool alias = true, bool cpp = true,
+            byte[]? apiLsda = null, uint implementationSize = 16)
         {
-            Pair = pair; Generic = pair && alias; Native = new(cpp, alias, pair);
+            Pair = pair; Generic = pair && alias; Native = new(cpp, alias, pair, apiLsda, implementationSize);
             F = new Fixture(Result.Scalar, image: Native.Image); F.Caller.Parameters[0].Type = F.Interface.Sig;
             F.Host.Methods = [F.Caller, F.Stage];
             F.PairFields[0].Name = "Source"; F.PairFields[0].Type = F.Payload.Sig;

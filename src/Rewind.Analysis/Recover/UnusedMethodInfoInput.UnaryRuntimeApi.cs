@@ -167,7 +167,8 @@ internal sealed partial class UnusedMethodInfoInput
             catch (OverflowException) { return null; }
             if (!image.IsMapped(personality, 8) ||
                 !image.SlotSymbols.TryGetValue(personality, out string? symbol) || symbol != "__gxx_personality_v0" ||
-                !ApiLsdaBytes(image, lsda, out table)) return null;
+                !(ApiLsdaBytes(image, lsda, out table) ||
+                  CleanupOnlyApiLsdaBytes(image, lsda, range, out table))) return null;
             personalityValue = image.U64(personality);
         }
         byte[] fdeBytes = rawFde.ToArray(), cieBytes = rawCie.ToArray();
