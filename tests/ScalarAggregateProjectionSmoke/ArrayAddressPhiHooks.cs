@@ -148,7 +148,7 @@ internal static class ArrayAddressPhiHooks
         internal (HirBuilder, HMethod) Build()
         {
             var builder = new HirBuilder(program, new LiftedMethod {
-                Method = method, Abi = program.Abi.For(method, [], []), Function = Function });
+                Normalization = new NormalizeResult(), Method = method, Abi = program.Abi.For(method, [], []), Function = Function });
             return (builder, builder.Build());
         }
     }

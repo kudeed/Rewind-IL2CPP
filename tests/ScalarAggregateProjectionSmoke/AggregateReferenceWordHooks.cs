@@ -178,7 +178,7 @@ internal static class AggregateReferenceWordHooks
         }
         At(empty, Op.Return, VT.None, Constant(empty, returnReference ? 0 : -1, returnReference ? VT.I64 : VT.I32));
         MethodAbi abi = program.Abi.For(method, [], []);
-        var body = new HirBuilder(program, new LiftedMethod { Method = method, Abi = abi, Function = function }).Build();
+        var body = new HirBuilder(program, new LiftedMethod { Normalization = new NormalizeResult(), Method = method, Abi = abi, Function = function }).Build();
         var expressions = new List<HExpr>();
         foreach (HStmt statement in body.Blocks.SelectMany(b => b.Statements))
             FinallyFolding.Visit(statement, expressions.Add);

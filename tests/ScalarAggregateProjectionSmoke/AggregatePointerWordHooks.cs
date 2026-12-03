@@ -130,7 +130,7 @@ internal static class AggregatePointerWordHooks
         Node address = At(Op.Add, VT.I64, fn.Params[high ? 1 : 0], scaled);
         Node load = At(Op.Load, width, address);
         At(Op.Return, VT.None, load);
-        var body = new HirBuilder(program, new LiftedMethod { Method = method,
+        var body = new HirBuilder(program, new LiftedMethod { Normalization = new NormalizeResult(), Method = method,
             Abi = program.Abi.For(method, [], []), Function = fn }).Build();
         var expressions = new List<HExpr>();
         foreach (HStmt statement in body.Blocks.SelectMany(b => b.Statements))

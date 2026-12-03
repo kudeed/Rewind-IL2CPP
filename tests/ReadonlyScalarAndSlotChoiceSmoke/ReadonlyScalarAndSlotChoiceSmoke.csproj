@@ -6,6 +6,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Rewind.Analysis/Rewind.Analysis.csproj" />
-    <Compile Include="../UnknownCallReturnLaneSmoke/Fixture.cs" Link="Fixture.cs" />
   </ItemGroup>
 </Project>

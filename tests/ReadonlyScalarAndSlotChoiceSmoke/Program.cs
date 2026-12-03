@@ -99,7 +99,7 @@ Yes(Proven(Phi(Enumerable.Repeat(shared, 128).ToArray())), "shared DAG remains b
 
 void Integration(uint falseBits, uint trueBits, bool signed = false, bool mutable = false, bool direct = false)
 {
-    var source = new Fixture(false, Use.FirstOnly);
+    var source = new ReadonlyFixture();
     NativeImage native = source.Model.Image;
     var memory = new byte[0x100];
     BinaryPrimitives.WriteUInt32LittleEndian(memory, falseBits);
