@@ -1,0 +1,219 @@
+{
+  "kind": "join-reference-store-source-handoff-v1",
+  "created_utc": "2026-12-03T15:15:12.624428+00:00",
+  "session": "s_bc05c809bbf191932ec2e382",
+  "machine": "mj0",
+  "worktree": "/data/projects/rewind-v13r12-barrier",
+  "source_parent": "3ce73084ed310264c1db9514f2ea88e13cdc3ed6",
+  "production_contract": "Only consume a proven mark-only helper at a complete two-predecessor join. Retain both exact original ordinary this-reference field assignments, source casts/calls, branches and exceptions.",
+  "guards": [
+    "actual incoming CFG equals both cached predecessors",
+    "same valid EH scope; complete HIR HAssign/HJump and native final Store/Jump",
+    "same original this parameter, complete fresh AAPCS64 ABI, field identity and exact full 8-byte slot",
+    "no live join Phi, no intervening native/HIR effects, no live return projection including any Phi collection",
+    "raw class/base field and closed signature epoch; full fresh class/base/value-field layout and shared-intern canonical identity",
+    "original source SVal/local/argument/cast identity and bounded native dependency graph snapshot"
+  ],
+  "unsupported": [
+    "value-this or open/generic caller owner",
+    "nonlocal source calls/field loads/complex expressions at the store",
+    "other predecessor counts, incomplete predecessor HIR, edge phi copies or live predecessor/join Phis",
+    "unknown helpers, effectful/atomic/partial stores, mismatched slots/owners, used return lanes"
+  ],
+  "validation_status": "source and fixtures prepared; not built or run by agent; central verification required",
+  "test_selector": "--v13-join-reference-store-only",
+  "prepared_cases": {
+    "proof_positive": 10,
+    "proof_negative": 118,
+    "complete_builder_graphs": 6,
+    "whole_clr_cases": 48,
+    "counts_are_unexecuted": true
+  },
+  "runtime_fixture_author": "root, independently supplied with stable fixture contract; C stages unchanged source",
+  "candidate_basis": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/agent-barrier/write-barrier-only-v12-structure-groups-v1.json",
+    "sha256": "a5550b6d937e155ceccb9054c06ec4c7194a1a2c2308a2a030c60b7cca21664a",
+    "full_audit": "central-primary-audit-v12/h17",
+    "source_head": "0e6bdd20f7d68a62596e574d1e6f435ba13b3923"
+  },
+  "candidates": {
+    "methods": 16,
+    "sites": 18,
+    "light_methods": 14,
+    "originals": [
+      {
+        "original_id": "Assembly-CSharp:0x060004EB",
+        "token": "060004EB",
+        "method": "PerformanceKit.TextProxy.TextRenderProxyLayer::EnsureProxyRoot",
+        "hir_count": 2,
+        "mark_pc": "0x2254C54"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x0600059C",
+        "token": "0600059C",
+        "method": "BusJam.BusJamPlayerController::OnStart",
+        "hir_count": 2,
+        "mark_pc": "0x225C564"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06000A3D",
+        "token": "06000A3D",
+        "method": "BusJam.TravelTreasure.TravelTreasureRewardBubble::Show",
+        "hir_count": 2,
+        "mark_pc": "0x229E2E8"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06000AB5",
+        "token": "06000AB5",
+        "method": "BusJam.TaskBar.Scripts.View.RecycleListLayout::Awake",
+        "hir_count": 2,
+        "mark_pc": "0x22A966C"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06000CBB",
+        "token": "06000CBB",
+        "method": "BusJam.Shop.Scripts.View.ShopRecycleListLayout::Awake",
+        "hir_count": 2,
+        "mark_pc": "0x22CFCB0"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001492",
+        "token": "06001492",
+        "method": "BusJam.UI.GamePanelRayCaster::Start",
+        "hir_count": 2,
+        "mark_pc": "0x210B318"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x060014A0",
+        "token": "060014A0",
+        "method": "BusJam.UI.GamePresenter::AddListeners",
+        "hir_count": 3,
+        "mark_pc": "0x210BBF4"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x060014A2",
+        "token": "060014A2",
+        "method": "BusJam.UI.GamePresenter::OnShow",
+        "hir_count": 2,
+        "mark_pc": "0x210C65C"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x060014DC",
+        "token": "060014DC",
+        "method": "BusJam.UI.GarageCounterItem::Setup",
+        "hir_count": 2,
+        "mark_pc": "0x211101C"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001705",
+        "token": "06001705",
+        "method": "BusJam.PlayerControllerState.PlayerControllerState::get_GameState",
+        "hir_count": 2,
+        "mark_pc": "0x2138AF8"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001772",
+        "token": "06001772",
+        "method": "BusJam.GamePlay.StateLose::OnBehaviourEnter",
+        "hir_count": 2,
+        "mark_pc": "0x214BF20"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001793",
+        "token": "06001793",
+        "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+        "hir_count": 4,
+        "mark_pc": "0x21525D8"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001793",
+        "token": "06001793",
+        "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+        "hir_count": 4,
+        "mark_pc": "0x2152654"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001793",
+        "token": "06001793",
+        "method": "BusJam.GamePlay.StatePlay::OnBehaviourEnter",
+        "hir_count": 4,
+        "mark_pc": "0x21526D8"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001796",
+        "token": "06001796",
+        "method": "BusJam.GamePlay.StatePlay::OnBehaviourExit",
+        "hir_count": 2,
+        "mark_pc": "0x2152960"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x060017C7",
+        "token": "060017C7",
+        "method": "BusJam.GamePlay.StateWin::OnBehaviourEnter",
+        "hir_count": 2,
+        "mark_pc": "0x215766C"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001B1B",
+        "token": "06001B1B",
+        "method": "BusJam.Game.Scripts.UI.GamePanel.Items.FireTruckTipsItem::Awake",
+        "hir_count": 2,
+        "mark_pc": "0x219FF88"
+      },
+      {
+        "original_id": "Assembly-CSharp:0x06001F31",
+        "token": "06001F31",
+        "method": "BusJam.Common.RewardTransaction/Result::TryRecover",
+        "hir_count": 2,
+        "mark_pc": "0x2206250"
+      }
+    ]
+  },
+  "actual_original_credit": {
+    "methods": 0,
+    "marker_pcs": 0,
+    "reason": "Candidate cohort only; wait central source build, fixtures and original-method audit."
+  },
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedJoinReferenceStoreBarrierProof.cs",
+      "sha256": "ece669bc5b28179ffe75ab0217ed10c421c7d46b06a68cef38f7ab49bb3a260b",
+      "lines": 370
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedJoinReferenceStoreBarrier.cs",
+      "sha256": "7943b482638fd91090f401ce4844ad65453d9e381dc2df10fc2e107f046773c9",
+      "lines": 48
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs",
+      "sha256": "7fd83870eec349c00070f1ffef0dd69a6b6c3c9d3f896f0fb16648ca8e3cd5a6",
+      "lines": 48
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "sha256": "32d498d00a16ff612e29f58b873699a48ce66975b8509e90f05cf8deec0e86fe",
+      "lines": 3195
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinReferenceStoreCases.cs",
+      "sha256": "bd2e7da821790c092137e417635d3c1f49e4858a3ca6a224a653e7cd794bf7e1",
+      "lines": 315
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinReferenceStoreGraphCases.cs",
+      "sha256": "596c87f0855f7d11b510896077974346a31618dae7bdfff359c1f58653d05c9d",
+      "lines": 152
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/JoinBarrierRuntimeCases.cs",
+      "sha256": "c012eade40b5be95b3bc2cf61a019c694b1491c486721935d3cc95bbdbec0b85",
+      "lines": 131
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/Program.cs",
+      "sha256": "2222a545d03ce2b2bf08de877968b64c81e8939c7a7d5adb7f4b58b5611c0975",
+      "lines": 356
+    }
+  ]
+}
