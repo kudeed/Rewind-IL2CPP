@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "task": "C8 typed frame reference followed by exact neighboring numeric zero",
+  "base_commit": "0492174c881b103486b169bc45fb1c00d9f2eeda",
+  "logical_session_id": "s_bc05c809bbf191932ec2e382",
+  "entry_evidence": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-followup-diagnostic-v1/frame-reference-00678/frame-reference-entry-v2.json",
+  "shape_candidates": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/agent-barrier/frame-reference-zero-shapes-v1.json",
+  "candidate_tokens": [
+    "06000678",
+    "0600066D",
+    "06000693",
+    "06000695",
+    "06000839",
+    "060013B8"
+  ],
+  "actual_00678_gate": {
+    "reference_offset": -112,
+    "reference_type": "BusJam.ParkingSpotAd",
+    "reference_Record": true,
+    "scalar_offset": -104,
+    "scalar_FrameTypes_entry": false,
+    "scalar_raw_cell_width": 8,
+    "scalar_frame_var_key": "(-104,P10)",
+    "frame_conflicts": [],
+    "scalar_slot_conflicts": [],
+    "source_pc": "0x2267A70",
+    "mark_pc": "0x2267A7C",
+    "old_CanElide_assignment_prefix": false,
+    "old_CanElide_before_mark_prefix": false,
+    "only_intervening_native_effect": "original same-PC I64 zero store at SP-104"
+  },
+  "rule": [
+    "original complete typed FrameLocalReferenceStore remains required and is rechecked",
+    "one additional same-PC I64 constant-zero store at exactly SP+8 relative to marked reference",
+    "original last two HIR assignments retained in the same block; scalar is exactly address-taken long local = 0L",
+    "scalar owns either one complete typed-I8 slot or one exact8B raw numeric cell, with no competing frame/raw/variable overlap",
+    "scalar numeric cell never establishes a GC slot; marked reference cannot use raw ownership",
+    "original native/HIR order, no additional read/write/call, exact following mark address, no used physical returns"
+  ],
+  "unsupported": [
+    "additional scalar stores or different native PC",
+    "nonzero/narrow/computed scalar values",
+    "allocated reference source",
+    "cast numeric values",
+    "raw or conflicting marked reference slot",
+    "partial/overlapping/ambiguous numeric cell",
+    "cross-block writes or extra effects",
+    "unknown mark helper or used physical return"
+  ],
+  "test_selector": "--v13-frame-reference-zero-only",
+  "test_source_cases": {
+    "proof_positive": 4,
+    "proof_negative": 63,
+    "real_HirBuilder_graphs": 8,
+    "graph_accept": 2,
+    "graph_reject": 6
+  },
+  "validation_state": "Source and fixtures committed for root central build/test/original audit. No child execution. Root peer review pending; six shape candidates are not six accepted methods.",
+  "source_hashes": {
+    "src/Rewind.Analysis/Recover/ManagedRetainedReferenceStoreBarrierProof.FrameZero.cs": "11bf0167e8d028888eda1e8a1834c24c24c77e917d3178709ddf6069937edbce",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceZero.cs": "a2d8a3813d8989793003e567ea4b937544c3ef16b947a52a74385b63e7bc8d59"
+  }
+}
