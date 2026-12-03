@@ -1,0 +1,27 @@
+{
+  "schema": "root-nullable-enum-original-shape-followup-v1",
+  "base_source": "fed151e63f23574f8931d920f21dc600a72fe043",
+  "full_original_v13": "all 1006 primary problem/site arrays unchanged; 601 active game originals; no regression or recovery/diagnostic error",
+  "observed_gates": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v13/06000407.nullable-enum-gates.json",
+  "correction": [
+    "Open generic raw field offsets are zero placeholders; use fresh closed sequential layout plus identical cached layout and original raw field/VAR bindings. Owner must be sequential and unpacked.",
+    "Require a canonical exact uncompiled metadata spec with zero method generic arguments; any nonzero exact body or same-key noncanonical argument still rejects fallback.",
+    "Keep unique core Int32Enum native LDRB/RET getter and all fresh raw method/field/type guards."
+  ],
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/NullableEnumFlagGetter.cs": "7df4d94b186005430061a8dba1b61bd3855cc7560b9164eb35392196f936e89c",
+    "tests/NullableFlagMaskSmoke/EnumFlagCases.cs": "50b06f6a357d01343c1b8eda1181850e42a37a477ddf898c5ab3cd59649c5699"
+  },
+  "validation": {
+    "job": "job_084d4121b48a",
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/root-nullable-enum-validation-v4/result.json",
+    "all_pass": true,
+    "negative": 60,
+    "full_builders": 8,
+    "whole_clr": 6148,
+    "legacy_runtime": 145408
+  },
+  "peer_review": "A reviewed the original-shape correction and specified canonical uncompiled-spec negatives; implemented and passing.",
+  "new_original_verified_hits": 0,
+  "whole_original_semantic_acceptance": 0
+}

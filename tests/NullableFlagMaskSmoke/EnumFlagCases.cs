@@ -45,10 +45,12 @@ internal static partial class EnumFlagCases
         Reject("wrong getter instance", f => f.Instance.Method = f.Caller);
         Reject("open witness argument", f => f.Instance.ClassArguments = [f.Model.Sigs.GenericParam(f.Parameter)]);
         Reject("method generic witness", f => f.Instance.MethodArguments = [f.Payload.Sig]);
-        Reject("direct closed record cannot borrow sharing", f => f.Model.MethodInsts =
-            [f.Instance, new MethodInst { Method = f.Getter, ClassArguments = [f.Payload.Sig], Address = 0 }]);
+        Reject("direct closed native body cannot borrow sharing", f => f.ExactInstance.Address = 0x1000);
+        Reject("missing original exact metadata spec", f => f.Model.MethodInsts = [f.Instance]);
+        Reject("uncompiled spec has noncanonical same-key argument", f => f.ExactInstance.ClassArguments = [new TypeDefSig(f.Payload)]);
+        Reject("uncompiled spec has method generic arguments", f => f.ExactInstance.MethodArguments = [f.Payload.Sig]);
         Reject("different witness body addresses", f => f.Model.MethodInsts =
-            [f.Instance, new MethodInst { Method = f.Getter, ClassArguments = [f.Shared.Sig], Address = 0x1004 }]);
+            [f.ExactInstance, f.Instance, new MethodInst { Method = f.Getter, ClassArguments = [f.Shared.Sig], Address = 0x1004 }]);
         Reject("wrong getter byte", f => f.Image.Word(0, 0x39400400));
         Reject("getter has no return", f => f.Image.Word(1, 0xd61f0020));
         Reject("getter static", f => f.Getter.Flags |= MethodDef.Static);
@@ -70,7 +72,8 @@ internal static partial class EnumFlagCases
             f.Layouts.Of(f.Type).Fields[1] with { Size = 8 });
         Reject("fresh flag declaration changed", f => f.Owner.Fields[0].Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.U1));
         Reject("fresh payload generic changed", f => f.Owner.Fields[1].Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.I4));
-        Reject("raw flag offset changed", f => f.Owner.Fields[0].Offset = 17);
+        Reject("closed layout declaration order changed", f => f.Owner.Fields = f.Owner.Fields.Reverse().ToArray());
+        Reject("nullable is explicit rather than sequential", f => { f.Owner.Flags = (f.Owner.Flags & ~TypeDef.LayoutMask) | TypeDef.ExplicitLayout; f.Model.Metadata.Types[0].Flags = f.Owner.Flags; });
         Reject("nullable packing changed", f => f.Owner.PackingSize = 1);
         Reject("raw getter return index changed", f => f.Model.Metadata.Methods[0].ReturnType = 10);
         Reject("cached raw getter return descriptor changed", f => { _ = f.Model.TypeAt(7); f.Model.Binary.Types[7].Type = Il2CppTypeEnum.I8; });
@@ -97,7 +100,7 @@ internal static partial class EnumFlagCases
         internal readonly GenericParam Parameter;
         internal readonly GenericInstSig Type;
         internal readonly MethodDef Getter, Caller, Producer, Marker;
-        internal readonly MethodInst Instance;
+        internal readonly MethodInst Instance, ExactInstance;
         internal readonly LayoutCalculator Layouts;
         internal readonly HArg Value;
         internal EnumFixture()
@@ -130,8 +133,8 @@ internal static partial class EnumFlagCases
             Type = Model.Sigs.GenericInst(Owner, [Payload.Sig]); Value = new HArg(0) { Type = Type };
             FieldDef Field(int index, TypeDef owner, string name, TypeSig type, int offset, ushort attrs) =>
                 new() { Index = index, DeclaringType = owner, Name = name, Type = type, Offset = offset, Attrs = attrs };
-            Owner.Fields = [Field(0, Owner, "hasValue", Model.Sigs.Primitive(Il2CppTypeEnum.Boolean), 16, 1),
-                Field(1, Owner, "value", Model.Sigs.GenericParam(Parameter), 20, 1)];
+            Owner.Fields = [Field(0, Owner, "hasValue", Model.Sigs.Primitive(Il2CppTypeEnum.Boolean), 0, 1),
+                Field(1, Owner, "value", Model.Sigs.GenericParam(Parameter), 0, 1)];
             Shared.Fields = [Field(2, Shared, "value__", Shared.EnumUnderlyingType!, 16, 6)];
             Payload.Fields = [Field(3, Payload, "value__", Payload.EnumUnderlyingType!, 16, 6)];
             Model.Fields = [.. Owner.Fields, .. Shared.Fields, .. Payload.Fields];
@@ -151,7 +154,8 @@ internal static partial class EnumFlagCases
             core.Types = Model.Types.Where(t => ReferenceEquals(t.Assembly, core)).ToList();
             game.Types = Model.Types.Where(t => ReferenceEquals(t.Assembly, game)).ToList(); Model.Assemblies = [core, game];
             Instance = new MethodInst { Method = Getter, ClassArguments = [Shared.Sig], Address = 0x1000 };
-            Model.MethodInsts = [Instance]; Model.InstsByAddress[Instance.Address] = [Instance];
+            ExactInstance = new MethodInst { Method = Getter, ClassArguments = [Payload.Sig], Address = 0 };
+            Model.MethodInsts = [ExactInstance, Instance]; Model.InstsByAddress[Instance.Address] = [Instance];
             Model.MethodsByAddress[Producer.Address] = [Producer]; Model.MethodsByAddress[Marker.Address] = [Marker];
             metadata.Types = Model.Types.Select(t => new TypeDefRow { Flags = t.Flags, ByvalTypeIndex = t.Index,
                 Bitfield = (t.IsValueType ? 1u : 0) | (t.IsEnum ? 2u : 0),

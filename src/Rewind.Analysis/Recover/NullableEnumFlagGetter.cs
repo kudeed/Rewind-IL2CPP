@@ -20,7 +20,8 @@ internal static class NullableEnumFlagGetter
             !ReferenceEquals(model.Sigs.GenericInst(type.Definition, type.Arguments), type) ||
             type.Definition is not { } owner || owner.ReflectionName != "System.Nullable`1" ||
             owner.Assembly.Name != "mscorlib" || !Bound(model, owner) || !owner.IsValueType || owner.IsEnum ||
-            owner.IsByRefLike || owner.IsInterface || owner.GenericParameters is not [{ } variable] ||
+            owner.IsByRefLike || owner.IsInterface || (owner.Flags & TypeDef.LayoutMask) != TypeDef.SequentialLayout ||
+            owner.PackingSize != 0 || owner.GenericParameters is not [{ } variable] ||
             variable.IsMethodParameter || variable.Position != 0 || !ReferenceEquals(variable.OwnerType, owner) ||
             variable.OwnerMethod != null || variable.Index < 0 || variable.Index >= model.GenericParams.Length ||
             !ReferenceEquals(model.GenericParams[variable.Index], variable) ||
@@ -56,8 +57,14 @@ internal static class NullableEnumFlagGetter
             !Layout(model, type, layouts(type)) || !Layout(model, sharedType, layouts(sharedType))) return false;
 
         MethodInst[] instances = model.MethodInsts.Where(i => ReferenceEquals(i.Method, getter)).ToArray();
-        if (instances.Length is 0 or > 4096 ||
-            instances.Any(i => i.ClassArguments.Length == 1 && i.ClassArguments[0].Key == payload.Key)) return false;
+        if (instances.Length is 0 or > 4096) return false;
+        MethodInst[] exact = instances.Where(i => i.ClassArguments.Length == 1 &&
+            i.ClassArguments[0].Key == payload.Key).ToArray();
+        // An uncompiled exact metadata spec is the original closed declaration,
+        // not a competing native body. It must still be canonical and nongeneric
+        // at method level; any actual closed native body forbids this fallback.
+        if (exact.Length == 0 || exact.Any(i => i.Address != 0 || i.MethodArguments.Length != 0 ||
+            !ReferenceEquals(i.ClassArguments[0], payload))) return false;
         MethodInst[] witnesses = instances.Where(i => i.ClassArguments.Length == 1 &&
             ReferenceEquals(i.ClassArguments[0], shared.Sig)).ToArray();
         if (witnesses.Length == 0 || witnesses.Any(i => i.MethodArguments.Length != 0 ||
@@ -110,8 +117,10 @@ internal static class NullableEnumFlagGetter
                 slot.Field.IsStatic || slot.Field.IsLiteral || slot.Field.Index < 0 || slot.Field.Index >= model.Fields.Length ||
                 !ReferenceEquals(model.Fields[slot.Field.Index], slot.Field) ||
                 !ReferenceEquals(model.Sigs.Substitute(slot.Field.Type, type.Arguments, []), slot.Type)) return false;
-        return flags[0].Field.Offset == 16 &&
-            ReferenceEquals(flags[0].Field.Type, model.Sigs.Primitive(Il2CppTypeEnum.Boolean)) &&
+        // Open generic definitions may record placeholder offsets (zero in the
+        // original metadata). The physical offsets belong to the independently
+        // recomputed closed sequential layouts above, not those open offsets.
+        return ReferenceEquals(flags[0].Field.Type, model.Sigs.Primitive(Il2CppTypeEnum.Boolean)) &&
             values[0].Field.Type is GenericParamSig variable &&
             ReferenceEquals(variable.Parameter, owner.GenericParameters[0]) &&
             RawField(model, flags[0].Field, Il2CppTypeEnum.Boolean) &&
