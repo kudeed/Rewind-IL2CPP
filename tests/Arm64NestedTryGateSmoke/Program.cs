@@ -45,6 +45,7 @@ internal static partial class Program
         Check(!enteredHandler.Plan() && enteredHandler.Failure!.StartsWith("a handler is also reached"),
             "ordinary native edge into a handler remains rejected");
         Check(enteredHandler.Gates.Count == 0, "invalid handler entry installs no gates");
+        SelectorLandingPadCases();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");
     }
 

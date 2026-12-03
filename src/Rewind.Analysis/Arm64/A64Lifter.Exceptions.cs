@@ -261,7 +261,9 @@ public sealed partial class A64Lifter
                         {
                             if (mainWrites.TryGetValue(v, out uint word))
                             {
-                                if (word != ins.Word)
+                                if (word != ins.Word && !Arm64LandingPadSelectorSetup.Equivalent(
+                                        _image, _fn, selector[t], v, word, ins, blockAt[pads[primary[t]]], mainOwn,
+                                        blockAt[pads[other]], reach[other], main, rawOf))
                                 {
                                     ObserveExceptionPlan("pad-register-setup-mismatch", () => new {
                                         region = t, selector = selector[t], variable = v,
