@@ -171,7 +171,10 @@ internal static class AggregateReferenceLaneCases
             {
                 Console.WriteLine("C11_SCALAR_SIBLING_HIR\n" + text);
                 Console.WriteLine("C11_SCALAR_SIBLING_IR\n" + f.Dump());
-                Check(text.Contains("Token"), "graph retains scalar sibling: " + text);
+                // The high frame word is not read by this graph. Existing HIR DCE
+                // may remove its private write; the native effect must still keep
+                // the earlier reference witness from authorizing this marker.
+                f.CheckSibling(final.Body, Check);
             }
             if (eliminated) runtime += EmitAndRun(f, final.Body, Check);
             graphs++;
@@ -295,6 +298,8 @@ internal static class AggregateReferenceLaneCases
         internal readonly Metadata Data = new();
         private readonly ProgramAnalysis _analysis;
         private readonly Function _function = new() { Regs = RegisterModel.Arm64, Address = 0x1000, End = 0x1100 };
+        private readonly Node _stack, _producer, _low, _high, _lowStore, _mark;
+        private readonly Node? _highStore;
         internal GraphFixture(bool proved, bool sibling, bool mixed, bool narrow, bool extraCall)
         {
             var helpers = new Helpers();
@@ -302,7 +307,7 @@ internal static class AggregateReferenceLaneCases
                 { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new Rewind.Analysis.Arm64.A64CallClobbers(0x1F00, 0, false) });
             _analysis = new(Data.Model, helpers);
             var block = new Block { Id = 0, Start = 0x1000, End = 0x1100 }; _function.Blocks.Add(block);
-            Node stack = _function.NewNode(Op.Param, VT.I64, null); stack.Imm = 31; _function.Params[31] = stack;
+            Node stack = _function.NewNode(Op.Param, VT.I64, null); stack.Imm = 31; _function.Params[31] = stack; _stack = stack;
             Node Add(Op op, VT type, params Node[] input)
             {
                 Node n = _function.NewNode(op, type, block, input); n.Addr = 0x1000 + (ulong)block.Nodes.Count * 4;
@@ -310,23 +315,53 @@ internal static class AggregateReferenceLaneCases
             }
             Node Constant(long value, VT type = VT.I64) { Node n = _function.NewNode(Op.Const, type, null); n.Imm = value; return n; }
             Node At(int offset) => Add(Op.Add, VT.I64, stack, Constant(offset));
-            Node call = Add(Op.Call, VT.None, Constant(0));
+            Node call = Add(Op.Call, VT.None, Constant(0)); _producer = call;
             call.Aux = new CallInfo { Target = Data.Producer.Address, Slots = [new(ArgSlotKind.IntReg, 0)] };
-            Node low = Add(Op.Proj, VT.I64, call); low.Imm = CallResult.IntReturn;
-            Node high = Add(Op.Proj, VT.I64, call); high.Imm = CallResult.IntReturn2;
+            Node low = Add(Op.Proj, VT.I64, call); low.Imm = CallResult.IntReturn; _low = low;
+            Node high = Add(Op.Proj, VT.I64, call); high.Imm = CallResult.IntReturn2; _high = high;
             Node address = At(-32);
             if (extraCall)
             {
                 Node side = Add(Op.Call, VT.None);
                 side.Aux = new CallInfo { Target = 0x5550 };
             }
-            Add(Op.Store, VT.None, address, low);
-            if (sibling) Add(Op.Store, VT.None, At(-24), high);
-            Node mark = Add(Op.Call, VT.None, address);
+            _lowStore = Add(Op.Store, VT.None, address, low);
+            if (sibling) _highStore = Add(Op.Store, VT.None, At(-24), high);
+            Node mark = Add(Op.Call, VT.None, address); _mark = mark;
             mark.Aux = new CallInfo { Target = HirFixture.Barrier, Slots = [new(ArgSlotKind.IntReg, 0)] };
             if (mixed) Add(Op.Store, VT.None, address, Constant(7));
             if (narrow) Add(Op.Store, VT.None, address, Constant(7, VT.I32));
             Add(Op.Return, VT.None, Add(Op.Load, VT.I64, address));
+        }
+        internal void CheckSibling(HMethod body, Action<bool, string> check)
+        {
+            Node highStore = _highStore ?? throw new InvalidOperationException("sibling fixture has no original high store");
+            Block block = _function.Blocks.Single();
+            bool At(Node address, long offset) => address is { Op: Op.Add, Type: VT.I64, In.Length: 2 } &&
+                ReferenceEquals(address.In[0], _stack) && address.In[1].IsConstValue(offset);
+            check(_low is { Op: Op.Proj, Type: VT.I64, Imm: CallResult.IntReturn, In.Length: 1 } &&
+                _high is { Op: Op.Proj, Type: VT.I64, Imm: CallResult.IntReturn2, In.Length: 1 } &&
+                ReferenceEquals(_low.In[0], _producer) && ReferenceEquals(_high.In[0], _producer),
+                "sibling retains both original native return-lane identities");
+            check(_lowStore is { Op: Op.Store, In.Length: 2 } && highStore is { Op: Op.Store, In.Length: 2 } &&
+                ReferenceEquals(_lowStore.In[1], _low) && ReferenceEquals(highStore.In[1], _high) &&
+                At(_lowStore.In[0], -32) && At(highStore.In[0], -24) &&
+                highStore.In[1].Type.Bytes() == 8 && At(_mark.In[0], -32),
+                "sibling retains original complete eight-byte source and disjoint frame ranges");
+            check(block.Nodes.IndexOf(_producer) >= 0 && block.Nodes.IndexOf(_producer) < block.Nodes.IndexOf(_lowStore) &&
+                block.Nodes.IndexOf(_lowStore) < block.Nodes.IndexOf(highStore) &&
+                block.Nodes.IndexOf(highStore) < block.Nodes.IndexOf(_mark),
+                "sibling retains producer/reference/scalar/marker native order");
+            HAssign[] produced = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
+                .Where(a => a.Value is HCall c && ReferenceEquals(c.Method, Data.Producer)).ToArray();
+            check(produced.Length == 1 && produced[0].Address == _producer.Addr && produced[0].Target is HLocal,
+                "sibling retains the single original aggregate producer assignment");
+            HVar snapshot = ((HLocal)produced[0].Target).Variable;
+            HAssign[] references = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
+                .Where(a => a.Value is HField field && ReferenceEquals(field.Field, Data.SourceField)).ToArray();
+            check(references.Length == 1 && references[0].Address == _lowStore.Addr &&
+                references[0].Value is HField { Object: HLocal original } && ReferenceEquals(original.Variable, snapshot),
+                "sibling retains original low-word field and source snapshot at its native store");
         }
         internal string Dump() => _function.Dump();
         internal (HMethod Body, Dictionary<int, TypeSig> RefinedFrameTypes) Build(Dictionary<int, TypeSig>? hints = null)
