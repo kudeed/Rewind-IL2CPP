@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "stage": "source-followup-central-validation-pending",
+  "prior_source_followup": "98b178d29fe8699a984120b157e303b8e0194469",
+  "source_sha256": {
+    "src/Rewind.Analysis/Recover/ManagedFrameSingleReferenceCopyBarrierProof.cs": "ad94a0d319f9292010feda57818f4efd049660379addb8b949f72b718101081e",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameSingleReferenceCopy.cs": "9cc5e98d4bf30fd5915108d03486289efd04a9a224bec3954926a86dfcab910c",
+    "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs": "647e62bdf83ff8a30be904c4358aff25e75c04dd1ba1d67ed028e4fff26c4265",
+    "src/Rewind.Analysis/Recover/HirBuilder.ManagedClosedAggregateCopy.cs": "8f6e7fb9d48af7f1d9ca8ef6ed91e8f2dfca41ff972c6f1111086502b03c21e6"
+  },
+  "change": "Before capture compare bounded owner/source/earlier Frame.Types+Variables extents against one new LayoutCalculator over the same existing model and layout policy; compare value-root full layout and retain extent/layout epoch alongside raw metadata epoch. No model reload or global cache changes.",
+  "existing_raw_field_offset_guard": "ManagedClosedAggregateCopyBarrierProof.CheckedLayout requires TypeDefSig slot.Offset == field.Offset - 16 and current raw fields/types.",
+  "new_negative_source": [
+    "pre-capture source raw field offset mutation",
+    "cached earlier typed-frame raw size grows into source before capture",
+    "cached earlier variable-only frame raw size grows into source before capture"
+  ],
+  "test_source_counts": {
+    "proof_positive": 4,
+    "negative": 110,
+    "hir_graphs": 9,
+    "planned_clr_runtime_cases": 6
+  },
+  "execution": "C10 original source production compiled centrally; 16b fixture confirmed pre-capture larger-source failure. This followup not built/tested by agent."
+}

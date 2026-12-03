@@ -66,7 +66,7 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
 
     internal static Witness? Record(Node store, HAssign assignment, Node receiver, Node stack, int sourceOffset,
         MethodDef caller, MethodAbi callerAbi, Function function, HBlock hir, FrameState frame,
-        LayoutCalculator layouts, SigFactory sigs, Func<bool> bound)
+        Il2CppModel model, LayoutCalculator layouts, SigFactory sigs, Func<bool> bound)
     {
         if (store is not { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, Addr: > 0, In.Length: 2 } ||
             store.In[1] is not { Op: Op.Load, Type: VT.I64, Dead: false, Aux: null, Addr: > 0, In.Length: 1 } load ||
@@ -84,8 +84,10 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
             .. frame.Variables.Where(p => p.Key.Offset < sourceOffset + 8).Select(p => p.Value.Type)];
         Func<bool>? metadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, roots);
         if (metadata == null) return null;
+        Func<bool>? extents = CaptureExtents(model, layouts, roots);
+        if (extents == null) return null;
         var proof = new Witness { Copy = copy, Function = function, Caller = caller, CallerAbi = callerAbi,
-            Hir = hir, Frame = frame, Bound = bound, MetadataUnchanged = metadata };
+            Hir = hir, Frame = frame, Bound = bound, MetadataUnchanged = () => metadata() && extents() };
         if (!Validate(proof)) return null;
         proof.Freeze();
         return proof.Unchanged() ? proof : null;
@@ -158,6 +160,37 @@ internal static class ManagedFrameSingleReferenceCopyBarrierProof
         }
         return true;
     }
+
+    // Earlier cells are used only through their extents, but a cached old extent
+    // must not conceal overlap already present when this witness is captured.
+    // Recompute these bounded roots with the same layout policy and existing model.
+    private static Func<bool>? CaptureExtents(Il2CppModel model, LayoutCalculator layouts, IEnumerable<TypeSig> roots)
+    {
+        bool tailPadding = layouts.ReuseBaseTailPadding;
+        var fresh = new LayoutCalculator(model) { ReuseBaseTailPadding = tailPadding };
+        var sizes = new List<(TypeSig Type, (int Size, int Align, bool Known) Extent)>();
+        var values = new List<(TypeSig Type, TypeLayout Layout)>();
+        foreach (TypeSig type in roots.Distinct())
+        {
+            var extent = layouts.SizeOf(type);
+            if (!extent.Known || extent.Size <= 0 || extent != fresh.SizeOf(type)) return null;
+            sizes.Add((type, extent));
+            if (type.Definition is not { IsValueType: true, IsEnum: false } || type is PrimitiveSig) continue;
+            TypeLayout current = layouts.Of(type);
+            if (!SameLayout(current, fresh.Of(type))) return null;
+            values.Add((type, new TypeLayout { Size = current.Size, Align = current.Align, Known = current.Known,
+                DataSize = current.DataSize, Fields = current.Fields.ToArray() }));
+        }
+        return () => layouts.ReuseBaseTailPadding == tailPadding &&
+            sizes.All(entry => layouts.SizeOf(entry.Type) == entry.Extent) &&
+            values.All(entry => SameLayout(layouts.Of(entry.Type), entry.Layout));
+    }
+
+    private static bool SameLayout(TypeLayout a, TypeLayout b) => a.Known == b.Known && a.Size == b.Size &&
+        a.Align == b.Align && a.DataSize == b.DataSize && a.Fields.Length == b.Fields.Length &&
+        a.Fields.Zip(b.Fields).All(pair => ReferenceEquals(pair.First.Field, pair.Second.Field) &&
+            ReferenceEquals(pair.First.Type, pair.Second.Type) && pair.First.Offset == pair.Second.Offset &&
+            pair.First.Size == pair.Second.Size);
 
     // An ABI query may have cached the layout before this capture. A recorded
     // larger value cannot borrow that old eight-byte result. Zero means no raw

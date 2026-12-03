@@ -158,6 +158,7 @@ internal static class FrameSingleReferenceCopyCases
         RejectBefore("incomplete larger source", f => f.Data.Token.Sizes = new RawTypeSizes(32, -1, 0, 0));
         RejectBefore("unproved overlapping source leaf", f => f.Data.Token.Fields = [.. f.Data.Token.Fields,
             new FieldDef { DeclaringType = f.Data.Token, Name = "Extra", Type = f.Data.Object, Offset = 16, Attrs = 6 }]);
+        RejectBefore("source raw field offset changed before capture", f => f.Data.Token.Fields[0].Offset = 24);
         RejectBefore("pre-existing wrong frame type key", f => f.Variables[(-64, f.Data.Long.Key)] = f.Source.Variable);
         RejectBefore("pre-existing same variable at later offset", f => f.Variables[(-32, f.Source.Type!.Key)] = f.Source.Variable);
         RejectBefore("pre-existing earlier typed overlap", f => f.Types[-68] = f.Data.Long);
@@ -166,6 +167,15 @@ internal static class FrameSingleReferenceCopyCases
         foreach (int offset in new[] { -65, -60, 0, 8 })
         { Check(new Fixture().Record(offset) == null, "wrong/unaligned/nonnegative frame source offset " + offset); _negative++; }
 
+        foreach (bool variablesOnly in new[] { false, true })
+        {
+            var before = new Fixture();
+            if (variablesOnly) before.Variables[(-80, before.Data.Wrapper.Sig.Key)] = new HVar { Type = before.Data.Wrapper.Sig };
+            else before.Types[-80] = before.Data.Wrapper.Sig;
+            Check(before.Layouts.SizeOf(before.Data.Wrapper.Sig).Size == 8, "prime earlier frame extent cache");
+            before.Data.Wrapper.Sizes = new RawTypeSizes(48, -1, 0, 0);
+            Check(before.Record() == null, "prior frame grows into source before capture: variablesOnly=" + variablesOnly); _negative++;
+        }
         var prior = new Fixture(); prior.Types[-80] = prior.Data.Wrapper.Sig;
         Proof.Witness? priorProof = prior.Record(); Check(priorProof != null, "prior disjoint layout before capture");
         prior.Data.Wrapper.Sizes = new RawTypeSizes(48, -1, 0, 0);
@@ -260,7 +270,7 @@ internal static class FrameSingleReferenceCopyCases
             if (phi) Other.Phis.Add(n); else Other.Nodes.Add(n); Used.Add(n);
         }
         internal Proof.Witness? Record(int sourceOffset = -64) => Proof.Record(Store, Assignment, Receiver, Stack, sourceOffset, Caller, Abi, Function, Hir,
-            new(Types, Variables, RawCells, Conflicts, ScalarConflicts), Layouts, Data.Model.Sigs, () => Bound);
+            new(Types, Variables, RawCells, Conflicts, ScalarConflicts), Data.Model, Layouts, Data.Model.Sigs, () => Bound);
         internal bool Match(Proof.Witness proof) => Proof.CanElide(proof, Mark, Mark.In[0], Hir, ManagedVoid, Used.Contains);
     }
 

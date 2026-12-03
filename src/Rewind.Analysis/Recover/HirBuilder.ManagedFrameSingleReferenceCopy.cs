@@ -29,7 +29,7 @@ public sealed partial class HirBuilder
         var frame = new ManagedFrameSingleReferenceCopyBarrierProof.FrameState(
             _frameTypes, _frameVars, _rawCells, FrameConflicts, ScalarSlotConflicts);
         var proof = ManagedFrameSingleReferenceCopyBarrierProof.Record(store, assignment, receiver, stack, offset,
-            _method, _abi, _fn, hir, frame, _p.Layouts, _m.Sigs, Bound);
+            _method, _abi, _fn, hir, frame, _m, _p.Layouts, _m.Sigs, Bound);
         if (proof == null) return false;
         _managedStoreBarrier = new(store, store.In[0], store.In[1], assignment, assignment.Target, assignment.Value)
             { FrameSingleReferenceCopy = proof };
