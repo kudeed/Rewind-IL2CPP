@@ -10,7 +10,7 @@ namespace Rewind.Analysis.Recover;
 internal static partial class ManagedJoinReferenceStoreBarrierProof
 {
     internal sealed record PhiCopyObservation(Node Phi, Node Input, Block From, Block To, int Index,
-        HVar Variable, HAssign Copy, HExpr BeforeCoercion, TypeSig Type, Func<bool> Current);
+        HVar Variable, HAssign Copy, HExpr BeforeCoercion, TypeSig Type, ulong DefinitionAddress, Func<bool> Current);
     internal sealed record PhiSourceWitness(Node Phi, Node Store, HAssign Assignment, HVar Variable, PhiCopyObservation[] Copies, Func<bool> Current);
 
     internal static PhiCopyObservation? RecordPhiCopy(Node phi, Node input, Block from, Block to, int index,
@@ -70,7 +70,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             ReferenceEquals(phi.Block, to) && to.Phis.Contains(phi) && to.Preds.Count == 2 &&
             ReferenceEquals(to.Preds[index], from) && ReferenceEquals(phi.In[index], input) &&
             Source(value, caller, type);
-        var result = new PhiCopyObservation(phi, input, from, to, index, variable, copy, beforeCoercion, type, current);
+        var result = new PhiCopyObservation(phi, input, from, to, index, variable, copy, beforeCoercion, type, originalJump.Addr, current);
         return current() ? result : null;
     }
 
@@ -133,7 +133,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
                     In.Length: 0, Addr: > 0 } jump ||
                 !hirBlocks.TryGetValue(copy.From, out HBlock? hir) || hir.Scope != copy.From.Scope ||
                 hir.Statements.Count < 2 || !ReferenceEquals(hir.Statements[^2], copy.Copy) ||
-                copy.Copy.Address != jump.Addr || hir.Statements[^1] is not HJump edge ||
+                copy.Copy.Address != copy.DefinitionAddress || hir.Statements[^1] is not HJump edge ||
                 !ReferenceEquals(edge.Target, ownerHir) || edge.Address != jump.Addr) return false;
             return hir.Statements.Count(s => ReferenceEquals(s, copy.Copy)) == 1;
         }

@@ -1799,8 +1799,10 @@ public sealed partial class HirBuilder
                 if (!ReferenceEquals(other, copy) && Mentions(other.Value, merged)) safe = false;
             if (!safe) continue;
             var definition = (HAssign)statements[at];
-            statements[at] = new HAssign(new HLocal(merged) { Type = merged.Type }, definition.Value) { Address = definition.Address };
+            var retained = new HAssign(new HLocal(merged) { Type = merged.Type }, definition.Value) { Address = definition.Address };
+            statements[at] = retained;
             remaining.Remove(copy);
+            ObserveManagedJoinCoalescedPhi(copy, definition, retained, at);
         }
         return remaining;
     }
@@ -1909,6 +1911,7 @@ public sealed partial class HirBuilder
                 RecordPointerSnapshotEmission(n, t, assign, looked);
                 if (looked && Held(n)) _lookedAt[n] = (_cur, assign);
                 _sem[n] = new SVal(new HLocal(t) { Type = t.Type });
+                RecordManagedJoinPhiMaterialization(n, t, assign);
                 break;
             }
             case SPair p when n.Op == Op.Load:

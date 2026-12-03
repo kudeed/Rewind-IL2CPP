@@ -47,9 +47,12 @@ internal static class JoinReferencePhiGraphCases
                 check(stores.Length == 2 && stores.Any(a => a.Address == g.NullStore.Addr && a.Value is HConst { Value: null }) &&
                     stores.Any(a => a.Address == g.ReferenceStore.Addr && a.Value is HLocal),
                     "both original null and live-Phi field stores stay at their original PCs");
-                check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
-                    a.Address == fixture.CastFrom.Terminator!.Addr && a.Value is HTypeExpr { Op: HTypeOp.IsInst }),
-                    "the original typed IsInst Phi copy is retained");
+                HAssign[] definitions = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Where(a =>
+                    a.Address == fixture.Selection.Addr && a.Value is HTypeExpr { Op: HTypeOp.IsInst }).ToArray();
+                HLocal storedPhi = (HLocal)stores.Single(a => a.Address == g.ReferenceStore.Addr).Value;
+                check(definitions.Length == 1 && definitions[0].Target is HLocal definedPhi &&
+                    ReferenceEquals(definedPhi.Variable, storedPhi.Variable) && fixture.Selection.Addr < fixture.CastFrom.Terminator!.Addr,
+                    "the original typed producer stays once at its original Select PC while targeting the original Phi variable");
                 runtime += JoinBarrierRuntimeCases.Run(g, body, check, selectedString: true);
             }
             graphs++;

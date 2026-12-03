@@ -95,11 +95,13 @@ internal static class JoinReferencePhiCases
         Stale("raw target field offset changes", f => f.G.Target.Offset += 8);
         Stale("caller parameter metadata changes", f => f.G.Caller.Parameters[0].Position++);
         Stale("original builder Phi identity binding changes", f => f.Bound = false);
+        var (coalescedPositive, coalescedNegative) = JoinReferencePhiCoalescenceCases.Run(Check);
+        positive += coalescedPositive; negative += coalescedNegative;
         var (graphs, runtime) = JoinReferencePhiGraphCases.Run(Check);
         Console.WriteLine($"Join reference Phi PASS: {positive} positive, {negative} negative, {graphs} complete HIR graphs, {runtime} whole CLR cases, {checks} checks");
     }
 
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         internal readonly JoinReferencePhiGraphCases.Fixture Shape = new();
         internal JoinReferenceStoreGraphCases.Fixture G => Shape.G;
@@ -116,6 +118,7 @@ internal static class JoinReferencePhiCases
         internal readonly HashSet<Node> Used = [];
         internal readonly List<string> Reasons = [];
         internal Proof.PhiSourceWitness? SourceProof;
+        internal Proof.PhiCopyObservation? CoalescedObservation;
         internal bool Bound = true;
         internal Fixture()
         {
@@ -145,8 +148,9 @@ internal static class JoinReferencePhiCases
                 (Shape.NullFrom, 0, NullCopy, NullCopy.Value), (Shape.CastFrom, 1, CastCopy, (HExpr)Cast),
             })
             {
-                var value = Proof.RecordPhiCopy(Shape.Phi, Shape.Phi.In[index], from, G.Reference, index,
-                    Variable, copy, original, G.Caller, G.Function, G.Model, Layouts, () => Bound);
+                var value = index == 1 && CoalescedObservation != null ? CoalescedObservation :
+                    Proof.RecordPhiCopy(Shape.Phi, Shape.Phi.In[index], from, G.Reference, index,
+                        Variable, copy, original, G.Caller, G.Function, G.Model, Layouts, () => Bound);
                 if (value != null) Observations[(Shape.Phi, from)] = value;
             }
             SourceProof = Proof.CapturePhiSource(G.ReferenceStore, ReferenceAssignment, G.Function, Hir, Observations, () => Bound);
