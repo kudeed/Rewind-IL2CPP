@@ -283,13 +283,19 @@ internal sealed partial class TypedInterfaceSearchCollapse
         // and leave a dangling wrapper. Inspect live uses, including the call itself.
         foreach (Node phi in usesByValue.Keys.Where(p => p.Op == Op.Phi && ReferenceEquals(p.Block, join)))
             if (phi.Dead || !join.Phis.Contains(phi)) return Refused("join-phi", phi);
+        // Region CFG/scope and exception-entry identities were verified above;
+        // the captured epoch also freezes their original nodes, edges and metadata.
+        // Protected capture Phis additionally require complete original/current
+        // control flow and the same Start/Join scope. No value is substituted.
+        bool protectedCaptureScope = join.Scope >= 0 && s.Start.Scope == join.Scope &&
+            _prefixControlFlowCaptured && _prefixControlFlowComplete?.Invoke() == true;
         var replacements = new Dictionary<Node, Node>();
         var discardedPhis = new HashSet<Node>();
         var removedJoin = new HashSet<Node>(discardedStack);
         foreach (Node phi in join.Phis.Where(p => !p.Dead))
         {
             if (ReferenceEquals(phi, s.Entry)) continue;
-            if (DiscardedCapturePhi(function, join, _call, retainedInputs, usesByValue, phi, removedJoin))
+            if (DiscardedCapturePhi(function, join, _call, retainedInputs, usesByValue, phi, removedJoin, protectedCaptureScope))
             { discardedPhis.Add(phi); continue; }
             // Every other join value still has to agree by exact Node identity.
             if (phi.In.Length != 2 || !ReferenceEquals(phi.In[0], phi.In[1]) ||

@@ -6,7 +6,7 @@ using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
 
-internal static class WholeInterfaceCapturePhiCases
+internal static partial class WholeInterfaceCapturePhiCases
 {
     private enum Effect { Load, Floating, Divide, Opaque }
     private enum Root { None, Store, Call, Abi, DifferentLoad }
@@ -176,14 +176,16 @@ internal static class WholeInterfaceCapturePhiCases
             negative++;
         }
 
-        foreach (bool handlerUse in new[] { false, true })
         {
             Case c = Prepare(tail: false, VT.I32, extended: true);
-            Protect(c, handlerUse);
-            Negative(handlerUse ? "real-handler-use" : "real-protected-entry", c);
+            Protect(c, handlerUse: true);
+            Negative("real-handler-use", c);
             negative++;
         }
 
+        var protectedCases = RunProtectedCaptures();
+        positive += protectedCases.Positive; negative += protectedCases.Negative;
+        runtime += protectedCases.Runtime; effectRefusals += protectedCases.ProducerRefusals;
         Console.WriteLine($"WHOLE_INTERFACE_CAPTURE_PHI_PASS positive={positive} negative={negative} " +
             $"capture_producer_gate_refusals={effectRefusals} whole_emitted_body_runtime={runtime} " +
             $"checks={Program.Checks - first}; actual_game_hits_not_claimed");
@@ -231,7 +233,7 @@ internal static class WholeInterfaceCapturePhiCases
         return new(f, phi, capture, tail);
     }
 
-    private static HMethod Positive(string name, Case c, bool clean)
+    private static HMethod Positive(string name, Case c, bool clean, int expectedBlocks = 2)
     {
         Fixture f = c.F;
         Node[] realInputs = f.Dispatch.In.Take(5).ToArray();
@@ -242,7 +244,7 @@ internal static class WholeInterfaceCapturePhiCases
         HirBuilder builder = Build(f, out HMethod original);
         Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 && before == Snapshot(f),
             name + ": actual builder captures the typed invocation without mutating IR");
-        Program.Check(Fold(f, builder) == 1 && f.Function.Blocks.Count == 2 &&
+        Program.Check(Fold(f, builder) == 1 && f.Function.Blocks.Count == expectedBlocks &&
             f.Join.Phis.Count == 0 && c.Phi.Dead &&
             (ReferenceEquals(c.Capture, c.Phi) || c.Capture.Dead && !f.Join.Nodes.Contains(c.Capture)),
             name + ": Apply removes both capture Phi and its dead wrapper explicitly");

@@ -9,9 +9,11 @@ internal sealed partial class TypedInterfaceSearchCollapse
     // This follows uses, not incoming values: unequal inputs are never guessed or merged.
     private static bool DiscardedCapturePhi(Function function, Block join, Node call,
         HashSet<Node> retainedInputs, Dictionary<Node, List<Node>> uses, Node phi,
-        HashSet<Node> removeFromJoin)
+        HashSet<Node> removeFromJoin, bool protectedScopeProven)
     {
-        if (join.Scope != -1 ||
+        // A protected caller supplies the complete CFG and frozen EH-entry proof.
+        // The exact-use and prospective-DCE producer contracts below are unchanged.
+        if (join.Scope != -1 && (join.Scope < 0 || !protectedScopeProven) ||
             phi is not { Dead: false, Op: Op.Phi, Aux: null, Type: VT.I32 or VT.I64, In.Length: 2 } ||
             !ReferenceEquals(phi.Block, join) || !OwnedOnce(phi, phiList: true) ||
             phi.In.Any(n => n.Dead || n.Type != phi.Type || ReferenceEquals(n, phi) ||
