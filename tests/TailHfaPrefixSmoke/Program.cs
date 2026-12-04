@@ -96,7 +96,8 @@ foreach (string mutation in new[]
     "source-padding", "destination-padding", "source-overlap", "destination-overlap",
     "source-private", "destination-private", "destination-readonly", "source-explicit",
     "destination-explicit", "source-generic", "destination-generic", "wrong-source-field",
-    "misleading-call", "wrong-callee-declaration", "caller-signature", "dead-site", "virtual-call"
+    "misleading-call", "wrong-callee-declaration", "caller-signature", "dead-site", "virtual-call",
+    "source-stale-offset", "destination-stale-offset"
 })
 {
     using var f = new Fixture(3, 2, false, mutation);
@@ -196,6 +197,8 @@ sealed class Fixture : IDisposable
             case "caller-width": _callerAbi.ReturnIsDouble = true; break;
             case "callee-width": _producerAbi.ReturnIsDouble = true; break;
             case "caller-signature": _caller.ReturnType = _source.Sig; break;
+            case "source-stale-offset": _source.Fields[0].Offset++; break;
+            case "destination-stale-offset": _destination.Fields[0].Offset++; break;
         }
         Call = new HCall { Method = _producer, Type = mutation == "misleading-call" ? scalar : _source.Sig,
             Virtual = mutation == "virtual-call" };

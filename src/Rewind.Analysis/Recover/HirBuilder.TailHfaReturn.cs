@@ -64,7 +64,11 @@ public sealed partial class HirBuilder
             for (int i = 0; i < fields.Length; i++)
             {
                 FieldSlot slot = fields[i];
-                if (slot.Offset != i * scalarBytes || slot.Size != scalarBytes ||
+                // LayoutCalculator.FromRecorded removes the boxed object header
+                // from value-type offsets. Recheck the live metadata as well as
+                // its cached layout before accepting each ABI lane.
+                if (slot.Field.Offset < _header || slot.Field.Offset - _header != slot.Offset ||
+                    slot.Offset != i * scalarBytes || slot.Size != scalarBytes ||
                     slot.Field.IsStatic || slot.Field.IsLiteral ||
                     (slot.Field.Attrs & FieldDef.AccessMask) != 6 ||
                     !ReferenceEquals(slot.Field.DeclaringType, owner) ||
