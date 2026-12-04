@@ -178,6 +178,7 @@ internal static partial class ObjectAggregateStoreCases
         RejectInitial("initial extra native effect", f => f.InsertBetween(new Node
             { Op = Op.Call, Type = VT.None, Aux = new CallInfo { Target = 0x7000 } }));
 
+        Console.WriteLine($"OBJECT_PROOF_PASS positive={_positive} negative={_negative} checks={_checks}");
         foreach (var f in new[] {
             new GraphFixture(0), new GraphFixture(0, returnResult: false),
             new GraphFixture(1), new GraphFixture(1, tail: true),
@@ -370,6 +371,7 @@ internal static partial class ObjectAggregateStoreCases
         internal readonly MethodDef? NullConstructor;
         internal readonly ProgramAnalysis Analysis;
         internal readonly ulong ProducerPc, MarkerPc;
+        internal readonly string Description;
         internal GraphFixture(int kind, bool proved = true, bool wrongSlot = false, bool partial = false,
             bool mixed = false, bool gap = false, bool wrongLane = false, bool helperReturn = false,
             bool extraPhysical = false, bool generic = false, bool wrongDescriptorAddress = false,
@@ -381,6 +383,11 @@ internal static partial class ObjectAggregateStoreCases
             Tail = tail; ReturnResult = returnResult && !tail && !helperReturn && !extraPhysical;
             ExtraSourceUse = extraSourceUse;
             Data = new(kind, generic, ReturnResult);
+            Description = $"kind={kind} size={Data.Size} refAt={Data.ReferenceAt} owner={(LocalOwner ? "HLocal" : "this")} " +
+                $"generic={generic} crossNull={crossNull} tail={tail} return={ReturnResult} highFirst={highFirst} " +
+                $"sameStorePc={sameStorePc} extraSourceUse={extraSourceUse} proved={proved} wrongSlot={wrongSlot} " +
+                $"partial={partial} mixed={mixed} gap={gap} wrongLane={wrongLane} helperReturn={helperReturn} " +
+                $"extraPhysical={extraPhysical} wrongDescriptorAddress={wrongDescriptorAddress} missingDescriptor={missingDescriptor}";
             if (helperReturn || extraPhysical) Data.Caller.ReturnType = Data.Base.Long;
             if (wrongDescriptorAddress) Data.Instance!.Address += 4;
             var helpers = new Helpers();
@@ -493,16 +500,34 @@ internal static partial class ObjectAggregateStoreCases
                 if (e is HCall call && ReferenceEquals(call.Method, f.Data.Producer)) producers++;
             });
         string note = $"object aggregate store barrier ({(f.Data.Size == 8 ? "single call result" : "paired call result")}, {f.Data.Type.DisplayName}): 0x{f.MarkerPc:X}";
-        Check(body.Notes.Count(n => n == note) == (accepted ? 1 : 0), "actual helper hook exact-PC acceptance note");
-        if (!accepted) { Check(markers > 0, "unproved graph retains marker"); return; }
-        Check(markers == 0 && body.Problems.Count == 0, "actual builder graph clean: " + string.Join("; ", body.Problems));
-        Check(producers == 1, "actual builder preserves one original producer");
+        void GraphCheck(bool condition, string label)
+        {
+            if (!condition)
+            {
+                string statements = string.Join("\n", body.Blocks.SelectMany(b =>
+                    b.Statements.Select((s, i) => $"B{b.Id}[{i}] scope={b.Scope} pc=0x{s.Address:X} {s.GetType().Name}")));
+                throw new InvalidOperationException(label + "\n" +
+                    $"OBJECT_GRAPH {f.Description} producerPC=0x{f.ProducerPc:X} markerPC=0x{f.MarkerPc:X}\n" +
+                    $"expectedAccepted={accepted} markers={markers} producers={producers} " +
+                    $"exactNotes={body.Notes.Count(n => n == note)} proofPositive={_positive} proofNegative={_negative} " +
+                    $"completedGraphs={_graphs} completedClr={_runtime}\n" +
+                    "expectedNote=" + note + "\nNotes=" + string.Join(" | ", body.Notes) +
+                    "\nProblems=" + string.Join(" | ", body.Problems) +
+                    "\nSiteProblems=" + string.Join(" | ", body.SiteProblems) +
+                    "\nStatements:\n" + statements + "\nHIR:\n" + HirPrinter.Canonical(body));
+            }
+            Check(true, label);
+        }
+        GraphCheck(body.Notes.Count(n => n == note) == (accepted ? 1 : 0), "actual helper hook exact-PC acceptance note");
+        if (!accepted) { GraphCheck(markers > 0, "unproved graph retains marker"); return; }
+        GraphCheck(markers == 0 && body.Problems.Count == 0, "actual builder graph clean");
+        GraphCheck(producers == 1, "actual builder preserves one original producer");
         if (f.CrossNull)
         {
-            Check(body.Blocks.Any(b => b.Statements.Any(s => s is HBranch)), "original null branch remains");
+            GraphCheck(body.Blocks.Any(b => b.Statements.Any(s => s is HBranch)), "original null branch remains");
             int producingBlock = body.Blocks.FindIndex(b => b.Statements.Any(s =>
             { bool found = false; FinallyFolding.Visit(s, e => { if (e is HCall c && ReferenceEquals(c.Method, f.Data.Producer)) found = true; }); return found; }));
-            Check(producingBlock >= 0 && body.Blocks[producingBlock].Statements.Any(s => s is HBranch or HJump),
+            GraphCheck(producingBlock >= 0 && body.Blocks[producingBlock].Statements.Any(s => s is HBranch or HJump),
                 "source still precedes the original null-check path");
         }
     }
