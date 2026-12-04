@@ -39,9 +39,14 @@ internal static class WholeInterfacePrefixReadCases
         {
             Case c = Prepare(argument: true);
             c.Field.Type = c.F.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
+            // A managed Int32 parameter travels in an extended integer register.
+            // Keep its declared type equal to the original field value; this is
+            // not an Int32-to-Int64 managed-argument conversion fixture.
+            c.F.Invoke.Parameters[0].Type = c.Field.Type;
+            c.F.Implementation.Parameters[0].Type = c.Field.Type;
             c.Read.Type = VT.I32;
-            c.F.Dispatch.In[2] = c.F.Insert(c.F.Dispatch, Op.ZExt, VT.I64, c.Read);
-            Positive("original-i32-load-and-join-extension", c); positive++;
+            c.F.Dispatch.In[2] = c.F.Insert(c.F.Dispatch, Op.SExt, VT.I64, c.Read);
+            Positive("original-signed-i32-load-and-join-register-extension", c); positive++;
         }
         {
             Case c = Prepare(argument: true);
@@ -104,19 +109,23 @@ internal static class WholeInterfacePrefixReadCases
                 c.F.Function.Problems.Add("exception handling not reconstructed: fixture missing entry")),
             ("true-eh-scope-is-not-an-unprotected-null-proof", c =>
                 ProtectedInterfaceSearchCases.Protect(c.F, producerInsideTry: true)),
-            ("real-read-is-after-lookup-in-join", c =>
-            {
-                c.F.Start.Nodes.Remove(c.Address); c.F.Start.Nodes.Remove(c.Read);
-                c.Address.Block = c.F.Join; c.Read.Block = c.F.Join;
-                int at = c.F.Join.Nodes.IndexOf(c.F.Dispatch);
-                c.F.Join.Nodes.Insert(at, c.Address); c.F.Join.Nodes.Insert(at + 1, c.Read);
-            }),
             ("read-has-auxiliary-memory-semantics", c => c.Read.Aux = new object())
         })
         {
             Case c = Prepare(argument: true); item.Change(c);
             Negative(item.Name, c, "argument-unavailable", c.Read);
             negative++; gates++;
+        }
+        {
+            Case c = Prepare(argument: true);
+            c.F.Start.Nodes.Remove(c.Address); c.F.Start.Nodes.Remove(c.Read);
+            c.Address.Block = c.F.Join; c.Read.Block = c.F.Join;
+            int at = c.F.Join.Nodes.IndexOf(c.F.Dispatch);
+            c.F.Join.Nodes.Insert(at, c.Address); c.F.Join.Nodes.Insert(at + 1, c.Read);
+            // The existing typed invocation builder rejects this before a
+            // whole-search proof exists; it is not a new planner-gate hit.
+            EarlyBuilderRefusal("real-read-is-after-lookup-in-join", c);
+            negative++;
         }
         {
             Case c = Prepare(argument: false);
@@ -180,7 +189,7 @@ internal static class WholeInterfacePrefixReadCases
             negative++;
         }
         Console.WriteLine($"WHOLE_INTERFACE_PREFIX_READ_PASS positive={positive} negative={negative} " +
-            $"actual_plan_gate_refusals={gates} whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
+            $"actual_plan_gate_refusals={gates} early_builder_refusals=1 whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
     }
 
     private static Case Prepare(bool argument, bool reversed = false)
@@ -284,11 +293,27 @@ internal static class WholeInterfacePrefixReadCases
         return after;
     }
 
+    private static void EarlyBuilderRefusal(string name, Case c)
+    {
+        string before = Snapshot(c);
+        Node[] effects = c.F.Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.IsEffect).ToArray();
+        Node[] readInputs = [.. c.Read.In], callInputs = [.. c.F.Dispatch.In];
+        HirBuilder builder = Build(c, out HMethod body);
+        Program.Check(builder.TypedInterfaceSearchCollapses.Count == 0 && before == Snapshot(c) &&
+            !c.Read.Dead && ReferenceEquals(c.Read.Block, c.F.Join) && c.F.Join.Nodes.Contains(c.Read) &&
+            c.Read.In.SequenceEqual(readInputs) && !c.F.Dispatch.Dead && !c.F.Lookup.Dead &&
+            c.F.Dispatch.In.SequenceEqual(callInputs) &&
+            c.F.Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.IsEffect).SequenceEqual(effects),
+            name + $": early builder refusal preserves original IR/effects; captures={builder.TypedInterfaceSearchCollapses.Count}; ir_unchanged={before == Snapshot(c)}; problems=[{string.Join("; ", body.Problems)}]");
+        Program.Check(Fold(c, builder) == 0 && before == Snapshot(c),
+            name + ": no whole-search plan or effect rewrite follows the early builder refusal");
+    }
+
     private static void Negative(string name, Case c, string gate, Node witness)
     {
-        HirBuilder builder = Build(c, out _); string before = Snapshot(c);
+        HirBuilder builder = Build(c, out HMethod body); string before = Snapshot(c);
         Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
-            name + ": actual typed builder reaches the new planning boundary");
+            name + $": actual typed builder reaches the new planning boundary; captures={builder.TypedInterfaceSearchCollapses.Count}; problems=[{string.Join("; ", body.Problems)}]");
         var observed = Observe(c, builder);
         Program.Check(observed.Changed == 0 && before == Snapshot(c) &&
             observed.Events.Any(e => e.Gate == gate && e.Witness == witness.Id),
