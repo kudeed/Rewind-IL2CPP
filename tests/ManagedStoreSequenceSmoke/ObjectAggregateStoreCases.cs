@@ -398,7 +398,7 @@ internal static partial class ObjectAggregateStoreCases
                 Data.Base.Model.Methods = [.. Data.Base.Model.Methods, NullConstructor];
                 var registry = (Dictionary<string, ModelType>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(Data.Base.Model)!;
                 registry.Add(exception.ReflectionName, exception);
-                helpers.Add(0x8000, new HelperInfo(HelperKind.ThrowNullReference, 0, false, true, "exact original null failure"));
+                helpers.Add(0x8000, new HelperInfo(HelperKind.ThrowNullReference, 0, true, false, "exact original null failure"));
             }
             Analysis = new(Data.Base.Model, helpers);
             var block = new Block { Id = 0, Start = 0x1000, End = crossNull ? 0x1080UL : 0x1200UL };
