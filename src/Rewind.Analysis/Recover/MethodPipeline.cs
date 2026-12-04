@@ -1153,6 +1153,7 @@ public sealed class MethodPipeline
         SwitchRanges.Run(result);
         DelegateChoiceFolding.Run(result);
         ListAppendFolding.Run(result, _program.Model.Sigs, _program.Model.Image);
+        ListAppendSharedTails.Run(result, _program, fn);
         ListClearFolding.Run(result, _program.Model.Sigs);
         return result;
     }

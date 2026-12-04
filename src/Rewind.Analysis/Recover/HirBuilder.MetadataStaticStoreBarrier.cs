@@ -130,13 +130,14 @@ public sealed partial class HirBuilder
     private bool TryOwnMethodInfoRoot(Node node, out SMethod? method)
     {
         method = null;
-        // This first rule deliberately covers parameterless static methods. It
-        // does not guess the location of MethodInfo after an unknown value-type
-        // argument, receiver, fully-shared argument or hidden return buffer.
-        if (!_method.IsStatic || _method.Parameters.Length != 0 || _abi.UsesFullySharedRuntime ||
+        // Keep the original parameterless factory rule. The separate incoming
+        // reference rule proves every physical argument before locating MethodInfo;
+        // it does not make a bare T or the global ABI classifier known.
+        bool incomingReferences = _method.Parameters.Length != 0 && IncomingReferenceMethodInfo(node);
+        if (!_method.IsStatic || !incomingReferences && (_method.Parameters.Length != 0 || _abi.UsesFullySharedRuntime ||
             _abi.UsesFullySharedReturnBuffer || _abi.ReturnBuffer != null || _abi.Params.Count != 1 ||
             _abi.Params[0] is not { Role: ParamRole.MethodInfo, Pass: PassKind.Integer, Position: 0, Size: 8, Count: 1 } ||
-            !_fn.Params.TryGetValue(_fn.Regs.IntArgs[0], out Node? parameter) || !ReferenceEquals(parameter, node) ||
+            !_fn.Params.TryGetValue(_fn.Regs.IntArgs[0], out Node? parameter) || !ReferenceEquals(parameter, node)) ||
             !_sem.TryGetValue(node, out Sem? semantic) || semantic is not SMethod own ||
             !ReferenceEquals(own.Method, _method) ||
             !ArgumentsMatch(_l.ClassArguments, _method.DeclaringType.GenericParameters.Length) ||
@@ -144,7 +145,7 @@ public sealed partial class HirBuilder
             own.Inst != null && !ReferenceEquals(own.Inst.Method, _method) ||
             !SameMetadataArguments(own.Inst?.ClassArguments ?? [], _l.ClassArguments) ||
             !SameMetadataArguments(own.Inst?.MethodArguments ?? [], _l.MethodArguments)) return false;
-        if (!_abi.Known && !(_abi is { Return: ReturnKind.Integer, ReturnSize: 8, ReturnCount: 1 } &&
+        if (!incomingReferences && !_abi.Known && !(_abi is { Return: ReturnKind.Integer, ReturnSize: 8, ReturnCount: 1 } &&
             ReferenceConstrainedStaticLayout.Reference(_abi.ReturnType) &&
             _abi.ReturnType.Key == _m.Sigs.Substitute(_method.ReturnType, _l.ClassArguments, _l.MethodArguments).Key)) return false;
         method = own;
