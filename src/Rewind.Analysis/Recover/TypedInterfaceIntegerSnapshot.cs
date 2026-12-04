@@ -111,6 +111,73 @@ internal sealed class TypedInterfaceIntegerSnapshot
             return new(function, seen.ToArray());
         }
 
+        // Passive diagnostics only. The caller evaluates this after diagnostic selection;
+        // it does not rebase the proof or change any of the acceptance conditions below.
+        // In particular, a detached allocation still invalidates the original epoch.
+        internal object DescribeChanges(Function function)
+        {
+            bool blocks = function.Blocks.SequenceEqual(_blocks);
+            bool parameters = function.Params.Count == _parameters.Length &&
+                _parameters.All(p => function.Params.TryGetValue(p.Key, out Node? n) && ReferenceEquals(n, p.Value));
+            bool stackParameters = function.StackParams.Count == _stackParameters.Length &&
+                _stackParameters.All(p => function.StackParams.TryGetValue(p.Key, out Node? n) && ReferenceEquals(n, p.Value));
+            bool regions = function.TryRegions.Count == _regions.Length &&
+                _regions.Select(p => p.Region).SequenceEqual(function.TryRegions) &&
+                _regions.All(p => p.Region.Index == p.Index && p.Region.Outer == p.Outer && p.Region.Funclet == p.Funclet);
+            var changedBlocks = _blockShapes.Where(p => p.Block.Start != p.Start || p.Block.End != p.End ||
+                p.Block.Scope != p.Scope || !p.Block.Preds.SequenceEqual(p.Preds) ||
+                !p.Block.Succs.SequenceEqual(p.Succs) || !p.Block.Phis.SequenceEqual(p.Phis) ||
+                !p.Block.Nodes.SequenceEqual(p.Nodes)).ToArray();
+            NodeShape[] changedNodes = _nodes.Where(n => !n.Unchanged()).ToArray();
+            return new
+            {
+                schema = "rewind.proof-epoch-difference.v1",
+                same_function = ReferenceEquals(function, _function),
+                same_register_model = ReferenceEquals(function.Regs, _registers),
+                same_address = function.Address == _address,
+                same_end = function.End == _end,
+                captured_next_id = _nextId,
+                current_next_id = function.NextId,
+                same_next_id = function.NextId == _nextId,
+                same_blocks = blocks,
+                same_parameters = parameters,
+                same_stack_parameters = stackParameters,
+                same_regions = regions,
+                changed_block_count = changedBlocks.Length,
+                changed_node_count = changedNodes.Length,
+                block_details_truncated = changedBlocks.Length > 16,
+                node_details_truncated = changedNodes.Length > 16,
+                changed_blocks = changedBlocks.Take(16).Select(p => new
+                {
+                    id = p.Block.Id,
+                    same_extent = p.Block.Start == p.Start && p.Block.End == p.End,
+                    same_scope = p.Block.Scope == p.Scope,
+                    same_predecessors = p.Block.Preds.SequenceEqual(p.Preds),
+                    same_successors = p.Block.Succs.SequenceEqual(p.Succs),
+                    same_phis = p.Block.Phis.SequenceEqual(p.Phis),
+                    same_nodes = p.Block.Nodes.SequenceEqual(p.Nodes)
+                }).ToArray(),
+                changed_nodes = changedNodes.Take(16).Select(p => new
+                {
+                    id = p.Node.Id,
+                    captured_op = p.Op.ToString(),
+                    current_op = p.Node.Op.ToString(),
+                    captured_type = p.Type.ToString(),
+                    current_type = p.Node.Type.ToString(),
+                    same_immediate = p.Node.Imm == p.Imm,
+                    same_auxiliary = ReferenceEquals(p.Node.Aux, p.Aux),
+                    same_block = ReferenceEquals(p.Node.Block, p.Block),
+                    same_address = p.Node.Addr == p.Address,
+                    same_dead = p.Node.Dead == p.Dead,
+                    same_input_array = ReferenceEquals(p.Node.In, p.InputArray),
+                    same_inputs = p.Node.In.SequenceEqual(p.Inputs),
+                    same_call = p.Call == null || p.Call.Unchanged(),
+                    same_switch_targets = p.SwitchTargets == null ||
+                        p.Node.Aux is List<Block> targets && targets.SequenceEqual(p.SwitchTargets)
+                }).ToArray()
+            };
+        }
+
         internal bool Unchanged(Function function) => ReferenceEquals(function, _function) &&
             ReferenceEquals(function.Regs, _registers) && function.Address == _address &&
             function.End == _end && function.NextId == _nextId && function.Blocks.SequenceEqual(_blocks) &&

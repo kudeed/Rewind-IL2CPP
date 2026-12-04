@@ -16,7 +16,8 @@ internal static class InterfaceSearchCollapseDiagnostic
     internal static int DiagnosticFailures => Volatile.Read(ref _diagnosticFailures);
 
     internal static void Record(Function function, Node call, string phase, string gate,
-        RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null)
+        RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null,
+        TypedInterfaceIntegerSnapshot.Epoch? epoch = null)
     {
         Action<string>? sink = DiagnosticSink;
         Func<ulong, ulong, bool>? selection = DiagnosticSelection;
@@ -41,7 +42,8 @@ internal static class InterfaceSearchCollapseDiagnostic
                     ? join.Phis.Where(n => !n.Dead).Select(Describe).ToArray()
                     : Array.Empty<object?>(),
                 witness = Describe(witness),
-                witness_users = Users(function, witness)
+                witness_users = Users(function, witness),
+                epoch = epoch?.DescribeChanges(function)
             });
             sink(snapshot);
         }
