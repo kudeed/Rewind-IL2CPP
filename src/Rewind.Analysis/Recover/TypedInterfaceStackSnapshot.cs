@@ -94,6 +94,20 @@ internal sealed class TypedInterfaceStackSnapshot
         return new(function,call,method,abi,[..captured],stillUnused,binding);
     }
 
+    // Reuse the original lifter provenance and pure-address proof in the complete
+    // interface-search fold. That caller has already proved every retained ABI input;
+    // this read-only entry does not broaden this class's independent ABI/Trim contract.
+    internal static bool IsOriginalUnusedLoad(Function function, Node call, Node load,
+        Dictionary<Node, List<Node>> uses)
+    {
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !PhysicalSnapshot(call) ||
+            call.Block is not { } block || !function.Blocks.Contains(block) || !block.Nodes.Contains(call) ||
+            call.Addr < function.Address || call.Addr >= function.End ||
+            call.Aux is not CallInfo { SpeculativeStackInputs: { } origins } ||
+            !origins.TryGetValue(load, out var origin)) return false;
+        return ExactLoad(function, call, load, origin, uses) && PureStackAddress(function, origin.Address) != null;
+    }
+
     // The original A64 target/x0-x8 prefix remains exact. The existing FP pass may
     // have removed a subset of its low lanes; stack captures may already be partially pruned.
     private static bool PhysicalSnapshot(Node call)

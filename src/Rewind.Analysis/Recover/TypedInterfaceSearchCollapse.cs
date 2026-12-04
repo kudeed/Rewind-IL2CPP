@@ -84,7 +84,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
             if (!epochs.Contains(proof._epoch))
             {
                 InterfaceSearchCollapseDiagnostic.Record(function, proof._call, "fold", "epoch",
-                    proof._search, proof._abi);
+                    proof._search, proof._abi, epoch: proof._epoch);
                 continue;
             }
             if (proof.MakePlan(function, layout, kind) is not { } plan) continue;
@@ -213,12 +213,18 @@ internal sealed partial class TypedInterfaceSearchCollapse
             if (!AvailableArgument(value, [])) return Refused("argument-unavailable", value);
         }
 
+        var usesByValue = DeadCode.Uses(function);
+        var retainedInputs = inputs.ToHashSet();
+        var discardedStack = DiscardedStackCaptures(function, _call, retainedInputs, usesByValue);
+
         // Only the independently matched class/count/table/key/offset loads are compiler
         // metadata reads. Proved private-frame argument reads remain in place. Every other
-        // extra load may fault or be user data even when its result is unused.
+        // extra native load may fault or be user data even when its result is unused.
+        // Exact lifter-created, unused stack captures are separately proved synthetic.
         var reads = new HashSet<Node> { s.Klass, s.CountLoad, s.Table, s.Key, s.Offset,
             s.FunctionPointer, descriptor };
         reads.UnionWith(retainedFrameLoads);
+        reads.UnionWith(discardedStack);
         IEnumerable<Node> inspected = region.SelectMany(b => b.Nodes).Concat(s.Start.Nodes.Skip(first))
             .Concat(join.Nodes.Take(stop));
         foreach (Node n in inspected.Where(n => !n.Dead))
@@ -231,15 +237,13 @@ internal sealed partial class TypedInterfaceSearchCollapse
         // The bound ABI, not Call versus TailCall, decides which physical captures are
         // unobserved. Every unequal join Phi must have only direct discarded uses or
         // one exact I32-to-I64 zero extension consumed solely by discarded slots.
-        var usesByValue = DeadCode.Uses(function);
         // A dead or unlisted Phi claiming this join cannot bypass the live-Phi proof
         // and leave a dangling wrapper. Inspect live uses, including the call itself.
         foreach (Node phi in usesByValue.Keys.Where(p => p.Op == Op.Phi && ReferenceEquals(p.Block, join)))
             if (phi.Dead || !join.Phis.Contains(phi)) return Refused("join-phi", phi);
-        var retainedInputs = inputs.ToHashSet();
         var replacements = new Dictionary<Node, Node>();
         var discardedPhis = new HashSet<Node>();
-        var removedJoin = new HashSet<Node>();
+        var removedJoin = new HashSet<Node>(discardedStack);
         foreach (Node phi in join.Phis.Where(p => !p.Dead))
         {
             if (ReferenceEquals(phi, s.Entry)) continue;
@@ -287,8 +291,9 @@ internal sealed partial class TypedInterfaceSearchCollapse
         // A replaced join phi may not hide a native result through a passthrough chain.
         if (replacements.Values.Any(removed.Contains)) return Refused("replaced-phi-native-source");
         Node[] keptInputs = inputs.ToArray();
-        if (discardedPhis.Count != 0 && !PreservesCaptureProducers(function, s, _call, region,
-                removedStart, removedJoin, discardedPhis, replacements, keptInputs, out Node? lostProducer))
+        if ((discardedPhis.Count != 0 || discardedStack.Count != 0) &&
+            !PreservesCaptureProducers(function, s, _call, region, removedStart, removedJoin,
+                discardedPhis, discardedStack, replacements, keptInputs, out Node? lostProducer))
             return Refused("capture-producer", lostProducer);
         InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", "accepted", _search, _abi);
         return new(this, join, region, removedStart, removedJoin, replacements, keptInputs, slots.ToArray());

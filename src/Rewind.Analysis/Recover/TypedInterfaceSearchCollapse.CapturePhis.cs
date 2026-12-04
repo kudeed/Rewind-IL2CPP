@@ -70,7 +70,8 @@ internal sealed partial class TypedInterfaceSearchCollapse
     private static bool PreservesCaptureProducers(Function function,
         RetainedInterfaceSearchProof.Match search, Node call, HashSet<Block> region,
         HashSet<Node> removeFromStart, HashSet<Node> removeFromJoin,
-        HashSet<Node> discardedPhis, Dictionary<Node, Node> replacements, Node[] inputs,
+        HashSet<Node> discardedPhis, HashSet<Node> syntheticStackLoads,
+        Dictionary<Node, Node> replacements, Node[] inputs,
         out Node? witness)
     {
         Node? refused = null;
@@ -84,6 +85,9 @@ internal sealed partial class TypedInterfaceSearchCollapse
         foreach (Node node in before)
         {
             if (after.Contains(node) || region.Contains(node.Block!) || removeFromStart.Contains(node)) continue;
+            // Only these exact original lifter reads have no native memory effect.
+            // Their address ancestors still pass the ordinary last-root proof below.
+            if (syntheticStackLoads.Contains(node)) continue;
             if (!DisposableValue(node))
             {
                 witness = node;
