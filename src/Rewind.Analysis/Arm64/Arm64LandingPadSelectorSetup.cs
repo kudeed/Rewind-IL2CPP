@@ -7,7 +7,9 @@ namespace Rewind.Analysis.Arm64;
 // A narrow equivalence proof for two complete private landing-pad prefixes.
 // The existing planner already seeds x1 with the same LSDA clause on both entries.
 // Positive Int32 clauses have identical W/X copies. All other definitions must
-// match, and neither prefix may call, touch memory, or change the input registers.
+// match. The only admitted memory effect is the same ordered sequence of native
+// STR X0,[SP,#offset] spills on both paths; x0 and SP remain unchanged. No call,
+// memory read, writeback, or register-dependent address is admitted.
 internal static class Arm64LandingPadSelectorSetup
 {
     internal static bool Equivalent(NativeImage image, Function function, long selector, int variable,
@@ -30,15 +32,16 @@ internal static class Arm64LandingPadSelectorSetup
         if (ReferenceEquals(exit, primary) || ReferenceEquals(exit, other) || !function.Blocks.Contains(exit) ||
             exit.Preds.Count(block => ReferenceEquals(block, primary)) != 1 ||
             exit.Preds.Count(block => ReferenceEquals(block, other)) != 1 ||
-            !Setup(primary, out var left, out A64Instruction primaryCopy) ||
-            !Setup(other, out var right, out A64Instruction otherCopy) ||
+            !Setup(primary, out var left, out var leftStores, out A64Instruction primaryCopy) ||
+            !Setup(other, out var right, out var rightStores, out A64Instruction otherCopy) ||
             primaryCopy.Word != expectedWord || !otherCopy.Equals(actual) || left.Count != right.Count ||
+            !leftStores.SequenceEqual(rightStores) ||
             !left.All(pair => right.TryGetValue(pair.Key, out uint word) && pair.Value == word)) return false;
         return CurrentCfgBytes();
 
-        bool Setup(Block block, out Dictionary<int, uint> definitions, out A64Instruction selectorCopy)
+        bool Setup(Block block, out Dictionary<int, uint> definitions, out List<uint> stores, out A64Instruction selectorCopy)
         {
-            definitions = []; selectorCopy = default;
+            definitions = []; stores = []; selectorCopy = default;
             if (!rawOf.TryGetValue(block, out A64Block? raw) || raw.Start != block.Start || raw.EndAddress != block.End ||
                 block.End <= block.Start || block.End - block.Start is < 8 or > 16 ||
                 raw.Instructions.Count != (int)((block.End - block.Start) / 4) ||
@@ -55,6 +58,17 @@ internal static class Arm64LandingPadSelectorSetup
                     if (i != raw.Instructions.Count - 1 || instruction.Op != A64Op.B ||
                         instruction.Target != exit.Start || raw.End != BlockEnd.Jump) return false;
                     branch = true; continue;
+                }
+                // Native handler prefixes may spill the exception wrapper to the
+                // same stack slot before or after their independent selector copy.
+                // Compare the complete ordered store stream, never erase a lone
+                // spill or infer equivalence from the written GP register alone.
+                if ((word & 0xFFC003FFu) == 0xF90003E0u && instruction.Op == A64Op.Str &&
+                    instruction.Rd == 0 && instruction.Rn == A64Instruction.Sp && instruction.Is64 &&
+                    instruction.Size == 8 && !instruction.Vector && instruction.Mode == A64Mode.Offset)
+                {
+                    stores.Add(word);
+                    continue;
                 }
                 // Canonical, unshifted ORR aliases only. Inputs x0/x1/ZR are
                 // immutable across these prefixes; no output can feed another copy.

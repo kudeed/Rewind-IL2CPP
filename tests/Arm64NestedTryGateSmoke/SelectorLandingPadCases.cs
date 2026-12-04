@@ -115,7 +115,7 @@ internal static partial class Program
         internal readonly ulong[] CallPcs;
 
         internal SelectorScenario(bool primaryWide = true, bool primaryFall = false,
-            bool otherFall = false, bool exceptionFirst = false)
+            bool otherFall = false, bool exceptionFirst = false, bool stackSpill = false)
         {
             const ulong first = 0x1800;
             ulong shared = primaryFall ? 0x1808UL : 0x1840UL, second = otherFall ? shared - 8 : 0x1820UL;
@@ -123,9 +123,9 @@ internal static partial class Program
             PrimarySelectorPc = first + (exceptionFirst ? 4UL : 0UL);
             OtherSelectorPc = second + (exceptionFirst ? 0UL : 4UL);
             OtherExceptionPc = second + (exceptionFirst ? 4UL : 0UL);
-            F.Image.Put(first + (exceptionFirst ? 0UL : 4UL), SelectorMove(20,0,true));
+            F.Image.Put(first + (exceptionFirst ? 0UL : 4UL), stackSpill ? 0xF90007E0u : SelectorMove(20,0,true));
             F.Image.Put(PrimarySelectorPc, SelectorMove(19,1,primaryWide));
-            F.Image.Put(OtherExceptionPc, SelectorMove(20,0,true));
+            F.Image.Put(OtherExceptionPc, stackSpill ? 0xF90007E0u : SelectorMove(20,0,true));
             F.Image.Put(OtherSelectorPc, SelectorMove(19,1,!primaryWide));
             if (!primaryFall) F.Image.Put(first + 8, B(first + 8, shared));
             if (!otherFall) F.Image.Put(second + 8, B(second + 8, shared));
