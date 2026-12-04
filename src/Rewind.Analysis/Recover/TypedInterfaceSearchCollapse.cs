@@ -74,7 +74,20 @@ internal sealed partial class TypedInterfaceSearchCollapse
         return captured;
     }
 
-    internal void RefreshEpochAfterBuild(TypedInterfaceIntegerSnapshot.Epoch epoch) => _epoch = epoch;
+    internal static bool CompleteBuildEpoch(Function function, TypedInterfaceIntegerSnapshot.Epoch captured,
+        IReadOnlyList<TypedInterfaceSearchCollapse> proofs)
+    {
+        // Accept only this builder's original shared proof epoch. The replacement is
+        // captured here after the complete live graph was checked, never supplied by
+        // a caller. A consumed epoch cannot authorize another completion.
+        if (proofs.Count == 0 || proofs.Any(p => !ReferenceEquals(p._function, function) ||
+                !ReferenceEquals(p._epoch, captured)) || !captured.UnchangedExceptNextId(function) ||
+            TypedInterfaceIntegerSnapshot.Epoch.Capture(function) is not { } completed)
+            return false;
+        foreach (TypedInterfaceSearchCollapse proof in proofs)
+            proof._epoch = completed;
+        return true;
+    }
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
         HashSet<Node> RemoveFromStart, HashSet<Node> RemoveFromJoin,

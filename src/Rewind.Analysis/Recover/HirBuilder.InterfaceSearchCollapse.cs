@@ -8,16 +8,16 @@ public sealed partial class HirBuilder
 {
     internal List<TypedInterfaceSearchCollapse> TypedInterfaceSearchCollapses { get; } = [];
     private TypedInterfaceIntegerSnapshot.Epoch? _interfaceSearchEpoch;
+    private bool _interfaceSearchEpochFinalized;
 
-    internal bool RefreshTypedInterfaceSearchEpochAfterBuild()
+    private void CompleteTypedInterfaceSearchEpochAfterBuild()
     {
-        if (_interfaceSearchEpoch is not { } captured || TypedInterfaceSearchCollapses.Count == 0 ||
-            !captured.UnchangedExceptNextId(_fn) || TypedInterfaceIntegerSnapshot.Epoch.Capture(_fn) is not { } completed)
-            return false;
-        foreach (TypedInterfaceSearchCollapse proof in TypedInterfaceSearchCollapses)
-            proof.RefreshEpochAfterBuild(completed);
-        _interfaceSearchEpoch = completed;
-        return true;
+        // This is the single Build boundary, including when the graph no longer matches.
+        // Keep the original epoch here: no later operation may authorize another rebase.
+        if (_interfaceSearchEpochFinalized) return;
+        _interfaceSearchEpochFinalized = true;
+        if (_interfaceSearchEpoch is { } captured)
+            TypedInterfaceSearchCollapse.CompleteBuildEpoch(_fn, captured, TypedInterfaceSearchCollapses);
     }
 
     private void RecordTypedInterfaceSearchCollapse(Node call, RetainedInterfaceSearchProof.Match search,

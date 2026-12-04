@@ -951,7 +951,7 @@ public sealed partial class HirBuilder
         foreach (var (offset, type) in _frameTypes) _h.FrameTypes[offset] = type;
         HirCleanup.Run(_h);
         if (HirCleanup.CheckTryRegions(_h) is { } broken) Problem("exception handling not reconstructed: " + broken);
-        RefreshTypedInterfaceSearchEpochAfterBuild();
+        CompleteTypedInterfaceSearchEpochAfterBuild();
         return _h;
     }
 

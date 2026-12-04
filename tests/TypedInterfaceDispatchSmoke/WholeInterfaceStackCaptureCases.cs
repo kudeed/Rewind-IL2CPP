@@ -32,25 +32,51 @@ internal static class WholeInterfaceStackCaptureCases
         }
         {
             Case c = Prepare(Result.Floating, [1]);
-            HirBuilder builder = Build(c, out _);
-            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
-                "detached-scratch epoch fixture has a real captured interface proof");
-            c.F.Function.NewNode(Op.Const, VT.I8, null).Imm = 0x7f;
-            Program.Check(builder.RefreshTypedInterfaceSearchEpochAfterBuild(),
-                "only detached scratch allocation advances NextId and may rebase after complete Build");
+            var (consumer, laterCall) = AddLaterBoolCall(c);
+            Node[] inputs = [.. laterCall.In];
+            ArgSlot[] slots = [.. ((CallInfo)laterCall.Aux!).Slots];
+            string before = Snapshot(c); int nextId = c.F.Function.NextId;
+            HirBuilder builder = Build(c, out HMethod body);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 &&
+                c.F.Function.NextId > nextId && before == Snapshot(c),
+                "later bool argument creates real scratch nodes during Build without changing the native graph");
+            Program.Check(builder.ChosenCalls.TryGetValue(laterCall, out var chosen) &&
+                ReferenceEquals(chosen.Method, consumer) &&
+                Program.Expressions(body).OfType<HCall>().Count(x => ReferenceEquals(x.Method, consumer) &&
+                    x.Arguments.Length == 1 && ReferenceEquals(x.Arguments[0].Type, consumer.Parameters[0].Type)) == 1,
+                "actual later typed bool call consumes the narrowed argument");
             Program.Check(Fold(c, builder) == 1,
-                "post-build detached scratch allocation no longer blocks the otherwise unchanged interface proof");
+                "normal Build completion authorizes the unchanged whole-search proof after its later scratch allocations");
+            Graph(c.F, "build-only-scratch-epoch");
+            Program.Check(!laterCall.Dead && c.F.Join.Nodes.Contains(laterCall) &&
+                c.F.Join.Nodes.IndexOf(laterCall) > c.F.Join.Nodes.IndexOf(c.F.Dispatch) &&
+                laterCall.In.SequenceEqual(inputs) && ((CallInfo)laterCall.Aux!).Slots.SequenceEqual(slots),
+                "whole-search fold preserves the later effect, original argument and call order");
+            DeadCode.Run(c.F.Function); Graph(c.F, "build-only-scratch-epoch-after-DCE");
+            HMethod after = c.F.Build();
+            Program.Check(Program.Expressions(after).OfType<HCall>().Count(x => ReferenceEquals(x.Method, c.F.Invoke) && x.Virtual) == 1 &&
+                Program.Expressions(after).OfType<HCall>().Count(x => ReferenceEquals(x.Method, consumer)) == 1 &&
+                Program.Expressions(after).OfType<HCall>().Count(x => ReferenceEquals(x.Method, c.F.Stage)) == 1 &&
+                after.Problems.Count == 0 && after.UnidentifiedNativeCalls.Count == 0 &&
+                !Program.Expressions(after).OfType<HOpaque>().Any(),
+                "fresh HIR retains all three original calls after the Build-only epoch completion");
             positive++;
         }
+        foreach (var item in new (string Name, Action<Case> Change)[]
+        {
+            ("post-build-detached-allocation", c => { c.F.Function.NewNode(Op.Const, VT.I8, null).Imm = 0x7f; }),
+            ("post-build-node-mutation", c => c.F.Dispatch.Imm++)
+        })
         {
             Case c = Prepare(Result.Floating, [1]);
+            AddLaterBoolCall(c);
+            int nextId = c.F.Function.NextId;
             HirBuilder builder = Build(c, out _);
-            c.F.Dispatch.Imm++;
-            Program.Check(!builder.RefreshTypedInterfaceSearchEpochAfterBuild(),
-                "post-build node mutation is not eligible for NextId-only epoch rebase");
-            string before = Snapshot(c);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 && c.F.Function.NextId > nextId,
+                item.Name + ": real in-Build scratch allocation completed with a captured interface proof");
+            item.Change(c); string before = Snapshot(c);
             Program.Check(Fold(c, builder) == 0 && before == Snapshot(c),
-                "strict epoch still rejects graph mutation after the failed rebase");
+                item.Name + ": strict completed epoch refuses a later change without rewriting the graph");
             negative++;
         }
         {
@@ -211,6 +237,27 @@ internal static class WholeInterfaceStackCaptureCases
             f.Add(f.Join, Op.Return, VT.None, value);
         }
         return new(f, loads.ToArray());
+    }
+
+    private static (MethodDef Consumer, Node Call) AddLaterBoolCall(Case c)
+    {
+        Fixture f = c.F;
+        TypeSig boolean = f.Model.Sigs.Primitive(Il2CppTypeEnum.Boolean);
+        var consumer = new MethodDef { Index = f.Model.Methods.Length, Name = "ConsumeBool",
+            DeclaringType = f.Host, Flags = 6 | MethodDef.Static, Slot = MethodDef.InvalidSlot,
+            ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.Void), Address = 0x7600,
+            Parameters = [new() { Position = 0, Name = "value", Type = boolean }] };
+        f.Model.Methods = [.. f.Model.Methods, consumer]; f.Model.MethodsByAddress[consumer.Address] = [consumer];
+        f.Host.Methods = [.. f.Host.Methods, consumer];
+        Node ret = f.Join.Nodes.Single(n => n.Op == Op.Return);
+        Node mask = f.Insert(ret, Op.Const, VT.I64); mask.Imm = 0x7f;
+        Node argument = f.Insert(ret, Op.And, VT.I64, f.Function.Params[1], mask);
+        Node call = f.Insert(ret, Op.Call, VT.None, argument);
+        call.Aux = new CallInfo { Target = consumer.Address, Slots = [new(ArgSlotKind.IntReg, 0)] };
+        // One use keeps the And unmaterialized. ValueFor(bool) will create its
+        // Trunc/Const/And scratch expression while processing this later call,
+        // after the interface invocation has already captured its native epoch.
+        return (consumer, call);
     }
 
     private static void Historical(Case c, int slot, bool packed)
