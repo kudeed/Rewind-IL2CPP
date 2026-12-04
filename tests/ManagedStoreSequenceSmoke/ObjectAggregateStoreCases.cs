@@ -199,6 +199,7 @@ internal static partial class ObjectAggregateStoreCases
             new GraphFixture(2, generic: true, missingDescriptor: true) })
         { CheckGraph(f, f.Build(), false); _graphs++; _negative++; }
         SharedMethodBodyCases();
+        RunPhiOwnerCases();
         Console.WriteLine($"OBJECT_AGGREGATE_STORE_PASS positive={_positive} negative={_negative} graphs={_graphs} clr={_runtime} checks={_checks}");
     }
 

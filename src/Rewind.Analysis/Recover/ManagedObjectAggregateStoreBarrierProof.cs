@@ -11,7 +11,7 @@ namespace Rewind.Analysis.Recover;
 /// field already writes every reference leaf through the CLR. Observe the actual
 /// producer, original lane order and retained assignments. Never emit or move them.
 /// </summary>
-internal static class ManagedObjectAggregateStoreBarrierProof
+internal static partial class ManagedObjectAggregateStoreBarrierProof
 {
     internal sealed record Leaf(FieldDef[] Path, TypeSig Type, int Offset, int Size, bool Reference);
     internal sealed record Lane(Node Store, Node Projection, int Offset);
@@ -29,6 +29,7 @@ internal static class ManagedObjectAggregateStoreBarrierProof
         internal required HField Target;
         internal required HExpr Owner;
         internal required Node NativeOwner;
+        internal PhiOwnerWitness? PhiOwner;
         internal required Source Source;
         internal required Lane[] Lanes;
         internal required HAssign[] Writes;
@@ -71,6 +72,7 @@ internal static class ManagedObjectAggregateStoreBarrierProof
                     FinallyFolding.Visit(statement, e => FreezeExpression(e, checks));
                 }
             }
+            if (PhiOwner is { } phiOwner) checks.Add(phiOwner.Current);
             FreezeExpression(Owner, checks);
             FreezeExpression(Target, checks);
             if (Source.Snapshot is { } snapshot) FreezeExpression(snapshot, checks);
@@ -112,7 +114,7 @@ internal static class ManagedObjectAggregateStoreBarrierProof
 
     internal static Witness? Record(Function function, Cfg cfg, HMethod body, HBlock hir,
         HField target, Node nativeOwner, Source source, Lane[] lanes, HAssign[] writes,
-        LayoutCalculator layouts, SigFactory sigs, Func<bool> bound)
+        LayoutCalculator layouts, SigFactory sigs, Func<bool> bound, PhiOwnerWitness? phiOwner = null)
     {
         if (target.Object is not { Type: { } ownerType } owner || target.Type is not { } type ||
             !Layout(type, layouts, sigs, out int size, out _) ||
@@ -121,7 +123,7 @@ internal static class ManagedObjectAggregateStoreBarrierProof
             Function = function, Cfg = cfg, Body = body, Hir = hir, Target = target,
             Owner = owner, NativeOwner = nativeOwner, Source = source, Lanes = lanes,
             Writes = writes, OwnerType = ownerType, Type = type, Size = size,
-            Layouts = layouts, Sigs = sigs, Bound = bound, MetadataUnchanged = metadata,
+            Layouts = layouts, Sigs = sigs, Bound = bound, MetadataUnchanged = metadata, PhiOwner = phiOwner,
         };
         if (!Validate(p, out _, out _)) return null;
         p.Freeze();
@@ -278,6 +280,11 @@ internal static class ManagedObjectAggregateStoreBarrierProof
 
     private static bool OwnerStable(Witness p, Block consumer)
     {
+        if (p.NativeOwner.Op == Op.Phi)
+            return p.Owner is HLocal localOwner && p.PhiOwner is { } phi &&
+                ReferenceEquals(phi.Function, p.Function) && ReferenceEquals(phi.Body, p.Body) &&
+                ReferenceEquals(phi.Phi, p.NativeOwner) && ReferenceEquals(phi.Variable, localOwner.Variable) &&
+                ReferenceEquals(phi.Producer, p.Source.Producer) && ReferenceEquals(phi.Consumer, consumer) && phi.Current();
         if (p.NativeOwner is not { Dead: false, Type: VT.I64 } ||
             p.NativeOwner.Op is not (Op.Param or Op.Load or Op.Proj)) return false;
         if (p.Owner is HArg argument)

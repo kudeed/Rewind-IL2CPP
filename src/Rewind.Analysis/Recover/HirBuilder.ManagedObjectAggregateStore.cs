@@ -55,6 +55,10 @@ public sealed partial class HirBuilder
             lanes.Select(l => l.Offset).Distinct().Count() != size / 8 ||
             !ChosenCalls.TryGetValue(producer, out var chosen) || chosen.Shift != 0) return false;
 
+        ObjectStoreProof.PhiOwnerWitness? phiOwner = nativeOwner.Op == Op.Phi
+            ? CaptureObjectAggregatePhiOwner(nativeOwner, owner, producer, call) : null;
+        if (nativeOwner.Op == Op.Phi && phiOwner == null) return false;
+
         HCall? invocation = null;
         HLocal? snapshot = null;
         HAssign? definition = null;
@@ -157,7 +161,7 @@ public sealed partial class HirBuilder
             selected.Shift == 0 && methodBound() && PartsMatch();
         var source = new ObjectStoreProof.Source(producer, invocation, chosen.Abi, emitted, snapshot, definition);
         var proof = ObjectStoreProof.Record(_fn, _cfg, _h, _cur, target, nativeOwner, source,
-            lanes.ToArray(), writes, _p.Layouts, _m.Sigs, Bound);
+            lanes.ToArray(), writes, _p.Layouts, _m.Sigs, Bound, phiOwner);
         if (proof == null || !ObjectStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed))
             return false;
         string sourceKind = size == 8 ? "single call result" : "paired call result";
@@ -191,7 +195,7 @@ public sealed partial class HirBuilder
         {
             if (root.Dead || root.Type != VT.I64) return false;
             if (root.Op is not (Op.Add or Op.Sub))
-                return root.Op is Op.Param or Op.Load or Op.Proj;
+                return root.Op is Op.Param or Op.Load or Op.Proj or Op.Phi;
             if (root.Aux != null || root.In.Length != 2 ||
                 root.In[1] is not { Op: Op.Const, Type: VT.I64, Dead: false, Aux: null, In.Length: 0 })
                 return false;

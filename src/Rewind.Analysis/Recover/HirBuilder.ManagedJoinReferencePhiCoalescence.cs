@@ -10,6 +10,7 @@ public sealed partial class HirBuilder
 
     private void RecordManagedJoinPhiMaterialization(Node input, HVar temporary, HAssign assignment)
     {
+        RecordObjectAggregatePhiMaterialization(input, temporary, assignment);
         if (!_building || _peeking != 0 || input.Op != Op.Select || !_singleUseTemps.Contains(temporary) ||
             _lookedAt.ContainsKey(input) || !_uses.TryGetValue(input, out List<Node>? users) || users.Count != 1 ||
             users[0] is not { Op: Op.Phi, In.Length: 2, Block: { Succs.Count: 1 } to } ||
@@ -30,6 +31,7 @@ public sealed partial class HirBuilder
 
     private void ObserveManagedJoinCoalescedPhi(HAssign copy, HAssign original, HAssign retained, int position)
     {
+        ObserveObjectAggregateCoalescedPhi(copy, original, retained, position);
         if (!_building || _peeking != 0 || copy.Target is not HLocal target || copy.Value is not HLocal ||
             !_phiOfVar.TryGetValue(target.Variable, out Node? phi) || phi.Block is not { } to ||
             _block.Succs.Count != 1 || !ReferenceEquals(_block.Succs[0], to)) return;

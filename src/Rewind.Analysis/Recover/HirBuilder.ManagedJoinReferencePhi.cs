@@ -12,6 +12,7 @@ public sealed partial class HirBuilder
     private void ObserveManagedJoinPhiCopy(Node phi, Node input, Block from, Block to, int index,
         HVar variable, HAssign copy, HExpr beforeCoercion)
     {
+        ObserveObjectAggregatePhiCopy(phi, input, from, to, index, variable, copy, beforeCoercion);
         if (!_building || _peeking != 0 || phi.Type != VT.I64 || !IsReference(variable.Type) ||
             to.Succs.Count != 1 || to.Succs[0].Nodes.FirstOrDefault(n => !n.Dead && n.IsEffect) is not
                 { Op: Op.Call or Op.TailCall, Aux: CallInfo { Indirect: false } call } ||
