@@ -45,6 +45,10 @@ internal static partial class WholeInterfaceOwnedFieldReadCases
             Positive("exact-materialized-selected-call-return-owner", c); positive++;
         }
         {
+            Case c = Prepare(narrow: true);
+            Positive("original-i32-field-with-retained-sign-extension", c); positive++;
+        }
+        {
             Case c = Prepare();
             Node badAddress = c.F.Insert(c.Earlier, Op.Add, VT.I64, c.Owner, c.F.Constant(c.F.Start, 16));
             Node unused = c.F.Insert(c.Earlier, Op.Load, VT.I64, badAddress);
@@ -98,6 +102,39 @@ internal static partial class WholeInterfaceOwnedFieldReadCases
             c.Address.In[0] = freshOwner; NormalizeStartPcs(c.F);
             Refuse("same-field-text-on-another-byref-reload", c); negative++;
         }
+        foreach (var item in new (string Name, Action<Case> Change)[]
+        {
+            ("i32-zero-offset-alias-feeding-phi-is-not-an-immutable-read", c =>
+            {
+                Node zero = c.F.Insert(c.F.Start.Terminator!, Op.Const, VT.I32);
+                Node alias = c.F.Insert(c.F.Start.Terminator!, Op.Add, VT.I32, c.Read, zero);
+                var phi = new Node { Id = c.F.Function.NextId++, Op = Op.Phi, Type = VT.I32,
+                    Block = c.F.Join, In = [alias, alias] };
+                c.F.Join.Phis.Add(phi); NormalizeStartPcs(c.F);
+            }),
+            ("i32-load-cannot-bind-an-eight-byte-field", c => c.Value.Type = c.F.Long)
+        })
+        {
+            Case c = Prepare(narrow: true); item.Change(c);
+            HirBuilder builder = Build(c, out _);
+            Program.Check(!ManagedReads(builder).Any(p => ReferenceEquals(p.Load, c.Read)),
+                item.Name + ": the shared binder itself refuses the invalid scalar read");
+            string before = Snapshot(c);
+            Program.Check(Fold(c, builder) == 0 && before == Snapshot(c),
+                item.Name + ": refusal leaves the original graph untouched");
+            negative++;
+        }
+        {
+            Case c = Prepare(narrow: true); HirBuilder builder = Build(c, out _);
+            TypedInterfaceManagedFieldRead proof = ManagedReads(builder).Single(p => ReferenceEquals(p.Load, c.Read));
+            Program.Check(proof.Unchanged(), "i32 read has an original unique native owner before mutation");
+            c.F.Join.Nodes.Insert(0, c.Read);
+            Program.Check(!proof.Unchanged(), "duplicate native membership invalidates the scalar read witness itself");
+            string before = Snapshot(c);
+            Program.Check(Fold(c, builder) == 0 && before == Snapshot(c),
+                "duplicate native scalar read membership cannot be rewritten");
+            negative++;
+        }
 
         foreach (var item in new (string Name, Action<Case, HirBuilder, HMethod, HField> Change)[]
         {
@@ -148,7 +185,7 @@ internal static partial class WholeInterfaceOwnedFieldReadCases
     }
 
     private static Case Prepare(bool reference = false, bool byRef = false, bool fieldReceiver = false,
-        bool materializedEarlier = false, bool projectedOwner = false)
+        bool materializedEarlier = false, bool projectedOwner = false, bool narrow = false)
     {
         var f = new Fixture();
         f.Caller.Parameters[0].Type = f.Interface.Sig;
@@ -159,7 +196,9 @@ internal static partial class WholeInterfaceOwnedFieldReadCases
                 DeclaringType = f.Payload, Offset = offset, Attrs = 6 };
             f.Model.Fields = [.. f.Model.Fields, field]; return field;
         }
-        FieldDef value = Field("Value", f.Long, 16), prior = Field("Prior", f.Long, 24),
+        TypeSig valueType = narrow ? f.Model.Sigs.Primitive(Il2CppTypeEnum.I4) : f.Long;
+        if (narrow) f.Invoke.Parameters[0].Type = valueType;
+        FieldDef value = Field("Value", valueType, 16), prior = Field("Prior", f.Long, 24),
             next = Field("Next", f.Payload.Sig, 32), protocol = Field("Protocol", f.Interface.Sig, 40);
         f.Payload.Fields = [value, prior, next, protocol];
         Node stage = f.Argument.In[0]; Node owner = f.PayloadNode;
@@ -192,9 +231,13 @@ internal static partial class WholeInterfaceOwnedFieldReadCases
         }
         Node offset = f.Insert(f.Count, Op.Const, VT.I64); offset.Imm = reference ? 32 : 16;
         Node address = f.Insert(f.Count, Op.Add, VT.I64, owner, offset);
-        Node read = f.Insert(f.Count, Op.Load, VT.I64, address);
+        Node read = f.Insert(f.Count, Op.Load, narrow ? VT.I32 : VT.I64, address);
         if (reference) f.Dispatch.In[3] = read;
-        else { f.Dispatch.In[2] = read; f.Dispatch.In[3] = owner; }
+        else
+        {
+            f.Dispatch.In[2] = narrow ? f.Insert(f.Dispatch, Op.SExt, VT.I64, read) : read;
+            f.Dispatch.In[3] = owner;
+        }
         if (materializedEarlier) f.Dispatch.In[2] = earlier;
         // Keep the original Stage result observable. This fixture proves the
         // retained original call statement, without relying on cleanup replacing

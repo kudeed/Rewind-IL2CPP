@@ -117,6 +117,35 @@ public sealed partial class HirBuilder
             return true;
         }
 
+        // Reference-owner identity remains the original I64 contract. A retained
+        // scalar I32 field load needs the same unique-definition/no-merge proof,
+        // without pretending that its result is an object reference.
+        bool ImmutableFieldValue(Node native)
+        {
+            if (native.Type == VT.I64) return DeclaredInterfaceDispatchProof.ImmutableSource(_fn, native);
+            if (native is not { Op: Op.Load, Type: VT.I32, Dead: false, Aux: null, In.Length: 1 })
+                return false;
+            int definitions = _fn.Params.Values.Count(n => ReferenceEquals(n, native)) +
+                _fn.StackParams.Values.Count(n => ReferenceEquals(n, native));
+            foreach (Block block in _fn.Blocks)
+            {
+                definitions += block.Nodes.Concat(block.Phis).Count(n => ReferenceEquals(n, native));
+                foreach (Node phi in block.Phis)
+                    if (!phi.Dead && (ReferenceEquals(phi, native) || phi.In.Any(n => Identity(n, 0)))) return false;
+            }
+            return definitions == 1;
+
+            bool Identity(Node node, int depth)
+            {
+                if (ReferenceEquals(node, native)) return true;
+                if (depth >= 64 || node.Dead || node.Type != VT.I32 || node.In.Length != 2) return false;
+                if (node.Op == Op.Add)
+                    return node.In[0].IsConstValue(0) && Identity(node.In[1], depth + 1) ||
+                        node.In[1].IsConstValue(0) && Identity(node.In[0], depth + 1);
+                return node.Op == Op.Sub && node.In[1].IsConstValue(0) && Identity(node.In[0], depth + 1);
+            }
+        }
+
         bool Local(Node native, HLocal local, out HAssign assignment, out HBlock emitted)
         {
             assignment = null!; emitted = null!;
@@ -124,7 +153,7 @@ public sealed partial class HirBuilder
             if (type == null || variable.AddressTaken || !_h.Locals.Contains(variable) ||
                 !ReferenceEquals(variable.Type, type) || _phiVar.Values.Contains(variable) ||
                 (native.Op == Op.Load && !_materialize.Contains(native)) || _lookedAt.ContainsKey(native) ||
-                !DeclaredInterfaceDispatchProof.ImmutableSource(_fn, native) ||
+                !ImmutableFieldValue(native) ||
                 !_sem.TryGetValue(native, out Sem? semantic) || semantic is not SVal value ||
                 !ReferenceEquals(value.Expr, local)) return false;
             HAssign[] writes = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
@@ -137,7 +166,7 @@ public sealed partial class HirBuilder
             emitted = found;
             bool Stable()
             {
-                if (!_h.Locals.Contains(variable) || variable.AddressTaken || local.Variable != variable ||
+                if (!ImmutableFieldValue(native) || !_h.Locals.Contains(variable) || variable.AddressTaken || local.Variable != variable ||
                     !ReferenceEquals(local.Type, type) || !ReferenceEquals(variable.Type, type) ||
                     _phiVar.Values.Contains(variable) || (native.Op == Op.Load && !_materialize.Contains(native)) || _lookedAt.ContainsKey(native) ||
                     !_sem.TryGetValue(native, out Sem? now) || !ReferenceEquals(now, semantic) ||
