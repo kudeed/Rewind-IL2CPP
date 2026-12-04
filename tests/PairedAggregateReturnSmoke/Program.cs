@@ -13,14 +13,20 @@ internal static class Program
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--v14-paired-frames-only"])
+        {
+            PairedFrameLifetimeCases.Run();
+            return;
+        }
+        if (args.Length != 0) throw new ArgumentException("Unknown paired return test selection");
         int positive = 0, negative = 0, runtime = 0;
         var g = new ThreeWayGraph();
         string before = g.F.IrSnapshot();
         HMethod body = g.F.Build();
         Check(before == g.F.IrSnapshot(), "whole-value forwarding leaves native SSA and CFG unchanged");
-        Check(body.Notes.Count(IsPairNote) == 1, "three real incoming pairs become one whole managed return");
+        Check(body.Notes.Count(IsPairNote) == 1, "three real incoming pairs become one whole managed return; notes=" + string.Join("; ", body.Notes) + "\n" + HirPrinter.Canonical(body));
         Check(Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, g.F.Invoke)) == 1,
             "interface producer remains exactly once");
         Check(Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, g.FromFailure)) == 1,

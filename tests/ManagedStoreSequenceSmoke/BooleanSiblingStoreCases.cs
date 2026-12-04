@@ -162,7 +162,7 @@ internal static partial class BooleanSiblingStoreCases
     private static void GraphCheck(Graph f, HMethod body, bool accepted)
     {
         bool barrier = body.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal));
-        Check(barrier != accepted, "fresh builder preserves exactly the helper-capability and intervening-effect boundary");
+        Check(barrier != accepted, $"fresh builder preserves exactly the helper-capability and intervening-effect boundary; mode={f.Mode}; expected accepted={accepted}; problems={string.Join("; ", body.Problems)}\n{HirPrinter.Canonical(body)}");
         if (accepted) Check(body.Problems.Count == 0, "fresh Boolean builder graph is clean: " + string.Join("; ", body.Problems));
         string[] stores = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
             .Where(a => a.Target is HField).Select(a => ((HField)a.Target).Field.Name).ToArray();
