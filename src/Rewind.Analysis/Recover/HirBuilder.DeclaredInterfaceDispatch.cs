@@ -74,6 +74,8 @@ public sealed partial class HirBuilder
             : ClosedInterfaceDispatchContract.SelectForFrameReceiver(_m, searched, frameSource, search.Slot);
         if (selected == null || _closedInterfaceProducerReturns.TryGetValue(search.Receiver, out var producerReturn) &&
             !selected.BindProducerReturn(producerReturn)) return false;
+        if (_tryEntryInterfaceReceiverSources.TryGetValue((search.Receiver, search.Start), out var tryEntrySource) &&
+            !selected.BindTryEntryReceiver(tryEntrySource)) return false;
         MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
         // pair and retained complete search supply the runtime implementation selection.
@@ -250,8 +252,8 @@ public sealed partial class HirBuilder
     private bool InterfaceSnapshotPrecedesSearch(Node definition, RetainedInterfaceSearchProof.Match search)
     {
         if (definition.Dead || definition.Block is not { } from ||
-            !_cfg.IsReachable(from) || !_cfg.IsReachable(search.Start) ||
-            from.Scope != search.Start.Scope) return false;
+            !_cfg.IsReachable(from) || !_cfg.IsReachable(search.Start)) return false;
+        if (from.Scope != search.Start.Scope) return InterfaceSnapshotAcrossTryEntry(definition, search);
         if (!ReferenceEquals(from, search.Start)) return _cfg.Dominates(from, search.Start);
         if (!_position.TryGetValue(definition, out int before)) return false;
         // Find the class load already bound by RetainedInterfaceSearchProof. This
@@ -302,7 +304,8 @@ public sealed partial class HirBuilder
                 call.DeclaringType is GenericInstSig owner ? owner.Arguments : [], call.MethodArguments)) || !chosen.Abi.Known ||
             chosen.Abi.Return != ReturnKind.Integer || chosen.Abi.ReturnSize != 8 ||
             !SameDispatchType(chosen.Abi.ReturnType, type)) return false;
-        if (call.MethodArguments.Length != 0 || call.Method.IsGenericDefinition)
+        if (call.MethodArguments.Length != 0 || call.Method.IsGenericDefinition ||
+            _tryEntryInterfaceReceiverSources.Keys.Any(key => ReferenceEquals(key.Receiver, receiver)))
         {
             if (_closedInterfaceProducerReturns.TryGetValue(receiver, out var captured))
                 return captured.Same(call, chosen.Abi, type) && captured.Current;
