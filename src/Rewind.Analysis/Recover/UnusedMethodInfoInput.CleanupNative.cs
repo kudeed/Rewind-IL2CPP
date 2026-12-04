@@ -20,25 +20,58 @@ internal sealed partial class UnusedMethodInfoInput
             image.PointerSize != 8 || program.Abi is not Aapcs64Abi ||
             program.Helpers.At(start) != null || Managed(start)) return null;
 
-        // Every incoming-live path is covered by this complete profile:
-        // 0..16 do not read x1; 17 is MOVN W1,#0 (a complete GP overwrite).
-        // The other branches reach 32..35 (no x1 read, ordinary RET), the
-        // argumentless null throw at 36, or the independently proved throw at 37.
-        // The caller separately rejects every observed x1 result of this call.
-        // Nothing after the overwrite becomes pure: all five calls remain effects.
-        uint[] shape =
-        [
-            0xA9BF4FFE, 0xF9400408, 0xAA0003F3, 0xB9400108, 0x36F80388,
-            0xF9400A68, 0xF9400108, 0xF9401508, 0xB4000388, 0xF9400E69,
-            0xF9400120, 0xB4000320, 0xB9401908, 0xB940B009, 0x6B09011F,
-            0x54000221, 0x12800008, 0x12800001, 0x39032C1F, 0x3903241F,
-            0xB900AC08, 0, 0xF9400E68, 0xF9400100, 0xB4000180,
-            0xBD40A800, 0x5E21D800, 0, 0xF9400E68, 0xF9400100,
-            0xB40000C0, 0, 0xF9400260, 0xB5000080, 0xA8C14FFE,
-            0xD65F03C0, 0, 0
-        ];
+        if (program.RangeOf(start) is not { } rootRange || rootRange.Start != start) return null;
+        // Exact complete cleanup profiles, independent of frame-extent permission.
+        // 152 bytes: the original W1 kill at 17; alternate paths return at 35 or
+        // reach the independently bound argumentless-null/pending throw tail.
+        // 188 bytes: the two normal incoming-live arms kill X1 at 10 or 16.
+        // The branch at 8 bypasses only the first arm; it must still pass 16.
+        // 156 bytes: normal work first overwrites X1 with LDR [X8,#0x30] at 11.
+        // None reads/saves incoming X1 before these kills. The remaining live
+        // paths only return or reach the same independently bound throw tail.
+        // Used caller x1 outputs still reject. Every original call/store remains.
+        uint[] shape = (rootRange.End - start) switch
+        {
+            152 =>
+            [
+                0xA9BF4FFE, 0xF9400408, 0xAA0003F3, 0xB9400108, 0x36F80388,
+                0xF9400A68, 0xF9400108, 0xF9401508, 0xB4000388, 0xF9400E69,
+                0xF9400120, 0xB4000320, 0xB9401908, 0xB940B009, 0x6B09011F,
+                0x54000221, 0x12800008, 0x12800001, 0x39032C1F, 0x3903241F,
+                0xB900AC08, 0, 0xF9400E68, 0xF9400100, 0xB4000180,
+                0xBD40A800, 0x5E21D800, 0, 0xF9400E68, 0xF9400100,
+                0xB40000C0, 0, 0xF9400260, 0xB5000080, 0xA8C14FFE,
+                0xD65F03C0, 0, 0
+            ],
+            188 =>
+            [
+                0xA9BF4FFE, 0xF9400408, 0xAA0003F3, 0xB9400108, 0x36F804A8,
+                0xF9400A68, 0xF9400108, 0x3940E108, 0x34000088, 0x52800020,
+                0xAA1F03E1, 0, 0xF9400E68, 0xF9400100, 0xB40003E0,
+                0xF8020C1F, 0xAA1F03E1, 0, 0xF9400A68, 0xF9400108,
+                0xF9401900, 0xB4000300, 0x2A1F03E1, 0xAA1F03E2, 0,
+                0xF9400A68, 0xF9400108, 0xF9402100, 0, 0x90018188,
+                0xF941ED08, 0xF9400100, 0, 0xB4000180, 0xF9400A68,
+                0x90018189, 0xF9400108, 0xF941E929, 0x91010101, 0xF9400122,
+                0, 0xF9400260, 0xB5000080, 0xA8C14FFE, 0xD65F03C0, 0, 0
+            ],
+            156 =>
+            [
+                0xA9BF4FFE, 0xF9400408, 0xAA0003F3, 0xB9400108, 0x36F803A8,
+                0xF9400A68, 0xF9400108, 0xF9401509, 0xB40003A9, 0xF9400920,
+                0xB4000360, 0xF9401901, 0x2A1F03E2, 0, 0xF9400E68,
+                0xF9400100, 0xB40002A0, 0xF9400A68, 0xB9406009, 0xF9400108,
+                0xB9403908, 0x6B09011F, 0x54000161, 0x2A1F03E1, 0,
+                0xF9400E68, 0xF9400100, 0xB4000140, 0x39416408, 0x3901601F,
+                0x35000068, 0x2A1F03E1, 0, 0xF9400260, 0xB5000080,
+                0xA8C14FFE, 0xD65F03C0, 0, 0
+            ],
+            _ => []
+        };
+        if (shape.Length == 0) return null;
+        int byteCount = shape.Length * 4;
         // Reject by the bounded bytes before hashing any ELF metadata.
-        if (!image.TrySpan(start, shape.Length * 4, out var raw)) return null;
+        if (!image.TrySpan(start, byteCount, out var raw)) return null;
         var targets = new List<ulong>();
         for (int i = 0; i < shape.Length; i++)
         {
@@ -49,12 +82,12 @@ internal sealed partial class UnusedMethodInfoInput
                 ulong pc = start + (ulong)i * 4;
                 var instruction = A64Decoder.Decode(word, pc);
                 if (instruction.Op != A64Op.Bl || instruction.Target == 0 ||
-                    instruction.Target >= start && instruction.Target < start + 152 ||
+                    instruction.Target >= start && instruction.Target < start + (ulong)byteCount ||
                     !Arm64ReceiverProof.ExactDirectTransfer(image, pc, instruction.Target, false)) return null;
                 targets.Add(instruction.Target);
             }
         }
-        if (targets.Count != 5 || targets.Distinct().Count() != 5 ||
+        if (targets.Count != (byteCount == 188 ? 8 : 5) || targets.Distinct().Count() != targets.Count ||
             NativeUnwindHeader.Capture(image) is not { } header) return null;
         var checks = new List<Func<bool>> { header.Unchanged };
         bool Managed(ulong at) => program.Context.IsManaged(at) ||
@@ -71,9 +104,9 @@ internal sealed partial class UnusedMethodInfoInput
                 program.Context.NextFunctionStart(at) == next && RuntimeCodeReadOnly(image, range));
             return true;
         }
-        if (!BindBody(start, 152)) return null;
+        if (!BindBody(start, byteCount)) return null;
 
-        ulong nullThrow = targets[3], pending = targets[4];
+        ulong nullThrow = targets[^2], pending = targets[^1];
         if (program.Helpers.At(nullThrow) is not
             { Kind: HelperKind.ThrowNullReference, IntArgs: 0, FloatArgs: 0,
               NoReturn: true, ReturnsValue: false } nullContract ||

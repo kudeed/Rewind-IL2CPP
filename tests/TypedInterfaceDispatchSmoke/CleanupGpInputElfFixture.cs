@@ -3,6 +3,8 @@ using System.Reflection;
 using System.Text;
 using Rewind.Binary;
 
+internal enum CleanupGpInputProfile { Navigation, Jumble, DailyMission }
+
 // Parsed ELF64 PLT/JUMP_SLOT/dynamic symbols and raw FDE/LSDA metadata. No
 // reflection fabricates the identity or function tables consumed by the proof.
 internal sealed class CleanupGpInputElfFixture
@@ -17,23 +19,40 @@ internal sealed class CleanupGpInputElfFixture
     internal readonly ElfImage Image;
     internal readonly Dictionary<ulong, ulong> Fdes = [];
     internal readonly bool Cpp;
+    internal readonly uint RootSize;
 
-    internal CleanupGpInputElfFixture(bool cpp = true)
+    internal CleanupGpInputElfFixture(bool cpp = true, CleanupGpInputProfile profile = CleanupGpInputProfile.Navigation)
     {
         Cpp = cpp;
         byte[] file = new byte[0x19000], code = new byte[0x11000], plt = new byte[64];
         for (int i = 0; i < code.Length; i += 4) Put32(code, i, 0xD503201F);
         void Code(ulong at, uint word) => Put32(code, checked((int)(at - 0x1000)), word);
-        byte[] cleanup = Convert.FromHexString("fe4fbfa9080440f9f30300aa080140b98803f836680a40f9080140f9081540f9880300b4690e40f9200140f9200300b4081940b909b040b91f01096b2102005408008012010080121f2c03391f24033908ac00b9a1db1794680e40f9000140f9800100b400a840bd00d8215e86d91794680e40f9000140f9c00000b427da1794600240f9800000b5fe4fc1a8c0035fd6b2550b94af550b94");
+        // Original complete production bodies; only BL destinations are relocated
+        // into this parsed ELF. No mutable cache seeds substitute for FDE identity.
+        string hex = profile switch
+        {
+            CleanupGpInputProfile.Navigation => "fe4fbfa9080440f9f30300aa080140b98803f836680a40f9080140f9081540f9880300b4690e40f9200140f9200300b4081940b909b040b91f01096b2102005408008012010080121f2c03391f24033908ac00b9a1db1794680e40f9000140f9800100b400a840bd00d8215e86d91794680e40f9000140f9c00000b427da1794600240f9800000b5fe4fc1a8c0035fd6b2550b94af550b94",
+            CleanupGpInputProfile.Jumble => "fe4fbfa9080440f9f30300aa080140b9a804f836680a40f9080140f908e140398800003420008052e1031faa18141894680e40f9000140f9e00300b41f0c02f8e1031faab95a0b94680a40f9080140f9001940f9000300b4e1031f2ae2031faaf3e78a94680a40f9080140f9002140f9613715948881019008ed41f9000140f983b64394800100b4680a40f989810190080140f929e941f901010191220140f964c43e94600240f9800000b5fe4fc1a8c0035fd65a5b0b94575b0b94",
+            CleanupGpInputProfile.DailyMission => "fe4fbfa9080440f9f30300aa080140b9a803f836680a40f9080140f9091540f9a90300b4200940f9600300b4011940f9e2031f2aa8331694680e40f9000140f9a00200b4680a40f9096040b9080140f9083940b91f01096b61010054e1031f2a1d441694680e40f9000140f9400100b4086441391f60013968000035e1031f2a3e441694600240f9800000b5fe4fc1a8c0035fd6f0580b94ed580b94",
+            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+        };
+        byte[] cleanup = Convert.FromHexString(hex); RootSize = checked((uint)cleanup.Length);
         cleanup.CopyTo(code, (int)(Root - 0x1000));
-        int[] callIndexes = [21, 27, 31, 36, 37];
-        ulong[] targets = [0x8700, 0x8800, 0x8900, NullThrow, Pending];
+        int[] callIndexes = profile switch
+        {
+            CleanupGpInputProfile.Navigation => [21, 27, 31, 36, 37],
+            CleanupGpInputProfile.Jumble => [11, 17, 24, 28, 32, 40, 45, 46],
+            CleanupGpInputProfile.DailyMission => [13, 24, 32, 37, 38],
+            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+        };
+        ulong[] effects = Enumerable.Range(0, callIndexes.Length - 2).Select(i => 0x8700UL + (ulong)i * 0x100).ToArray();
+        ulong[] targets = [.. effects, NullThrow, Pending];
         for (int i = 0; i < targets.Length; i++)
         {
             ulong pc = Root + (ulong)callIndexes[i] * 4;
             Code(pc, Bl(pc, targets[i]));
         }
-        foreach (ulong at in new ulong[] { Fixture.StageAddress, 0x8700, 0x8800, 0x8900 })
+        foreach (ulong at in effects.Prepend(Fixture.StageAddress))
             Code(at, 0xD65F03C0);
         Code(NullThrow, 0xD4200000);
         Code(Pending, 0xF81F0FFE); Code(Pending + 4, Bl(Pending + 4, Implementation));
@@ -54,11 +73,11 @@ internal sealed class CleanupGpInputElfFixture
             Put32(plt, offset + 8, 0x91000210u | (uint)((slot & 0xFFF) << 10));
             Put32(plt, offset + 12, 0xD61F0220);
         }
-        var ranges = new (ulong Start, uint Size)[]
+        (ulong Start, uint Size)[] ranges = new (ulong Start, uint Size)[]
         {
-            (Fixture.StageAddress,4),(Root,152),(NullThrow,4),(Pending,8),(Implementation,36),
-            (AllocateBody,16),(ThrowBody,4),(0x8700,4),(0x8800,4),(0x8900,4),(0x10000,0x600)
-        };
+            (Fixture.StageAddress,4),(Root,RootSize),(NullThrow,4),(Pending,8),(Implementation,36),
+            (AllocateBody,16),(ThrowBody,4)
+        }.Concat(effects.Select(at => (Start: at, Size: 4U))).Append((0x10000UL,0x600U)).ToArray();
         byte[] frames = new byte[24 + (cpp ? 32 : 0) + ranges.Sum(r => cpp && r.Start == AllocateBody ? 32 : 24)];
         new byte[] {0x14,0,0,0,0,0,0,0,1,0x7A,0x52,0,1,0x7C,30,1,0x1B,0x0C,31,0,0,0,0,0}.CopyTo(frames,0);
         if (cpp)

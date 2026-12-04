@@ -11,11 +11,12 @@ internal static class UnusedNativeCleanupInputCases
     internal static void Run()
     {
         int first=Program.Checks, positive=0, negative=0;
+        foreach(var profile in new[]{CleanupGpInputProfile.Navigation,CleanupGpInputProfile.Jumble,CleanupGpInputProfile.DailyMission})
         foreach(var (cpp,stores,reorder,promoted) in new[]{
             (false,false,false,false),(true,false,false,false),(true,true,false,false),
             (true,false,true,false),(true,false,false,true)})
         {
-            var c=new Case(cpp,stores); if(reorder) c.Reorder(); if(promoted) c.PromoteStack();
+            var c=new Case(cpp,stores,profile); if(reorder) c.Reorder(); if(promoted) c.PromoteStack();
             var (builder,before)=c.Build();
             Program.Check(before.UnidentifiedNativeCalls.Count(o=>o.TargetAddress==Root)==1 &&
                 builder.TypedInterfaceSearchCollapses.Count==0,"original cleanup and live secondary-return gap are present");
@@ -24,7 +25,7 @@ internal static class UnusedNativeCleanupInputCases
             var origins=((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs!;
             var originEntries=origins!.ToArray();
             var proofs=builder.PlanUnusedNativeCleanupInputs();
-            Program.Check(proofs.Count==1,"actual builder captures the independent cleanup/PLT/FDE/LSDA proof");
+            Program.Check(proofs.Count==1,profile+": actual builder captures the independent cleanup/PLT/FDE/LSDA proof");
             int input=Array.IndexOf(slots,new ArgSlot(ArgSlotKind.IntReg,1));
             var removed=UnusedNativeCleanupInput.Trim(c.F.Function,proofs);
             Program.Check(removed.SequenceEqual(new[]{c.Cleanup.Addr}) &&
@@ -120,7 +121,101 @@ internal static class UnusedNativeCleanupInputCases
             Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0,"detached NextId change invalidates graph epoch");
             negative++;
         }
+        foreach(var profile in new[]{CleanupGpInputProfile.Jumble,CleanupGpInputProfile.DailyMission})
+        foreach(var (name,mutate) in ProfileMutations(profile))
+        foreach(bool stale in new[]{false,true})
+        {
+            var c=new Case(profile:profile);
+            if(!stale) mutate(c);
+            var (builder,_)=c.Build();var proofs=builder.PlanUnusedNativeCleanupInputs();
+            if(stale)
+            {
+                Program.Check(proofs.Count==1,profile+" "+name+": unchanged production profile is accepted");
+                mutate(c);
+            }
+            string before=c.F.IrSnapshot();Node[] inputs=[..c.Cleanup.In];
+            Program.Check((stale || proofs.Count==0) && UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0 &&
+                c.F.IrSnapshot()==before && c.Cleanup.In.SequenceEqual(inputs),
+                profile+" "+name+(stale?": stale proof rejects":": initial capture rejects"));
+            negative++;
+        }
+        var diagnostic=DiagnosticCases();positive+=diagnostic.Positive;negative+=diagnostic.Negative;
         Console.WriteLine($"unused native cleanup GP input: PASS ({positive} positive, {negative} negative, {Program.Checks-first} checks)");
+    }
+
+    private static IEnumerable<(string,Action<Case>)> ProfileMutations(CleanupGpInputProfile profile)
+    {
+        bool jumble=profile==CleanupGpInputProfile.Jumble;
+        ulong kill=Root+(jumble?40UL:44UL),ret=Root+(jumble?176UL:144UL);
+        yield return("root copies incoming x1",c=>c.Native.Word(Root+8,0xAA0103F3));
+        yield return("GP overwrite targets x0",c=>c.Native.Word(kill,jumble?0xAA1F03E0u:0xF9401900u));
+        yield return("overwrite reads old x1",c=>c.Native.Word(kill,jumble?0xAA0103E1u:0xF9401821u));
+        yield return("FP overwrite is not GP kill",c=>c.Native.Word(kill,0x1E204021));
+        yield return("branch bypasses first kill",c=>c.Native.Word(Root+(jumble?32UL:16UL),jumble?0x34000068u:0x36F80128u));
+        yield return("ClassInit before first kill remains refused",c=>
+        {
+            c.F.Analysis.Helpers.Add(0x8D00,new(HelperKind.ClassInit,1,false,false,"unary class init is not input proof"));
+            c.Native.Word(Root+12,Bl(Root+12,0x8D00));
+        });
+        yield return("observed GP x1 return",c=>c.ObserveHigh());
+        yield return("effectful input source load",c=>c.Cleanup.In[1]=c.F.Insert(c.Cleanup,Op.Load,VT.I64,c.F.PayloadNode));
+        yield return("root raw FDE extent changed",c=>c.Native.Word(c.Native.Fdes[Root]+12,c.Native.RootSize-4));
+        yield return("early return observes x1 as branch target",c=>c.Native.Word(ret,0xD65F0020));
+        if(jumble)
+        {
+            yield return("second branch no longer kills x1",c=>c.Native.Word(Root+64,0xAA1F03E0));
+            yield return("store before second kill reads x1",c=>c.Native.Word(Root+60,0xF8020C01));
+        }
+    }
+
+    private static (int Positive,int Negative) DiagnosticCases()
+    {
+        var priorSink=NativeCleanupInputDiagnostic.DiagnosticSink;
+        var priorSelection=NativeCleanupInputDiagnostic.DiagnosticSelection;
+        try
+        {
+            var c=new Case(profile:CleanupGpInputProfile.DailyMission);c.PromoteStack();
+            var (builder,_)=c.Build();string before=c.F.IrSnapshot();
+            int gpInput=((CallInfo)c.Cleanup.Aux!).Slots.IndexOf(new ArgSlot(ArgSlotKind.IntReg,1));
+            Node currentGp=c.Cleanup.In[gpInput];
+            var records=new List<string>();
+            NativeCleanupInputDiagnostic.DiagnosticSelection=(function,pc)=>function==c.F.Function.Address && pc==c.Cleanup.Addr;
+            NativeCleanupInputDiagnostic.DiagnosticSink=records.Add;
+            var proofs=builder.PlanUnusedNativeCleanupInputs();
+            using var snapshot=System.Text.Json.JsonDocument.Parse(records.Single(record=>
+                record.Contains("\"stage\":\"capture-accepted\"",StringComparison.Ordinal)));
+            var root=snapshot.RootElement;
+            Program.Check(proofs.Count==1 && c.F.IrSnapshot()==before &&
+                root.GetProperty("schema").GetString()=="rewind.native-cleanup-gp-input.plan.v1" &&
+                root.GetProperty("function").GetString()==$"0x{c.F.Function.Address:X}" &&
+                root.GetProperty("call_pc").GetString()==$"0x{c.Cleanup.Addr:X}" &&
+                root.GetProperty("origins")[0].GetProperty("key").GetProperty("id").GetInt32()==c.Stack.Id &&
+                root.GetProperty("origins")[0].GetProperty("key").GetProperty("dead").GetBoolean() &&
+                root.GetProperty("use_edges").EnumerateArray().Any(edge=>
+                    edge.GetProperty("from").GetInt32()==currentGp.Id && edge.GetProperty("to").GetInt32()==c.Cleanup.Id),
+                "selected passive JSON freezes actual primary input/use edges and the dead historical stack key without graph mutation");
+            int failures=NativeCleanupInputDiagnostic.DiagnosticFailures;records.Clear();
+            NativeCleanupInputDiagnostic.DiagnosticSelection=(_,_)=>false;
+            Program.Check(builder.PlanUnusedNativeCleanupInputs().Count==1 && records.Count==0 &&
+                NativeCleanupInputDiagnostic.DiagnosticFailures==failures && c.F.IrSnapshot()==before,
+                "selection rejects before snapshot/sink and cannot reject a valid native proof");
+            NativeCleanupInputDiagnostic.DiagnosticSelection=(_,_)=>throw new InvalidOperationException("fixture selector");
+            Program.Check(builder.PlanUnusedNativeCleanupInputs().Count==1 &&
+                NativeCleanupInputDiagnostic.DiagnosticFailures>failures && c.F.IrSnapshot()==before,
+                "throwing passive selector is isolated and counted");
+            failures=NativeCleanupInputDiagnostic.DiagnosticFailures;
+            NativeCleanupInputDiagnostic.DiagnosticSelection=(function,pc)=>function==c.F.Function.Address && pc==c.Cleanup.Addr;
+            NativeCleanupInputDiagnostic.DiagnosticSink=_=>throw new InvalidOperationException("fixture sink");
+            Program.Check(builder.PlanUnusedNativeCleanupInputs().Count==1 &&
+                NativeCleanupInputDiagnostic.DiagnosticFailures>failures && c.F.IrSnapshot()==before,
+                "throwing passive sink is isolated and counted without changing native acceptance");
+            return(1,3);
+        }
+        finally
+        {
+            NativeCleanupInputDiagnostic.DiagnosticSink=priorSink;
+            NativeCleanupInputDiagnostic.DiagnosticSelection=priorSelection;
+        }
     }
 
     private static Node[] Effects(Function function)=>function.Blocks.SelectMany(b=>b.Nodes)
@@ -178,9 +273,9 @@ internal static class UnusedNativeCleanupInputCases
         internal readonly Node Cleanup,Low,Float,Metadata,Narrow,Stack;
         internal readonly Node[] Stores;
         internal readonly Block Final;
-        internal Case(bool cpp=true,bool retainStores=false)
+        internal Case(bool cpp=true,bool retainStores=false,CleanupGpInputProfile profile=CleanupGpInputProfile.Navigation)
         {
-            Native=new(cpp);F=new Fixture(Result.Scalar,image:Native.Image);
+            Native=new(cpp,profile);F=new Fixture(Result.Scalar,image:Native.Image);
             F.Caller.Parameters[0].Type=F.Interface.Sig;F.Host.Methods=[F.Caller,F.Stage];
             F.Analysis.Helpers.Add(NullThrow,new(HelperKind.ThrowNullReference,0,true,false,"argumentless null throw"));
             // Deliberately retain the broad registry signature: the new proof has
