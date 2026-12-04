@@ -420,7 +420,16 @@ internal static partial class ObjectAggregateStoreCases
             Node At(Node root, long offset) => Add(Op.Add, VT.I64, root, Constant(offset));
             Node receiver = Param(0), argument = Param(1);
             Node owner = LocalOwner ? Add(Op.Load, VT.I64, At(receiver, Data.Other.Offset)) : receiver;
-            Node descriptor = generic && !missingDescriptor ? Add(Op.Load, VT.I64, Constant(0x3000)) : Constant(0);
+            // HirBuilder consumes normalized IR. Normalizer.CanonicalizeSlotLoads
+            // gives this registered immutable MethodInfo slot a SlotValue node;
+            // an unnormalized absolute Load bypasses ResolveUsageSlot entirely.
+            Node descriptor;
+            if (generic && !missingDescriptor)
+            {
+                descriptor = Function.NewNode(Op.SlotValue, VT.I64, null);
+                descriptor.Imm = 0x3000;
+            }
+            else descriptor = Constant(0);
             Node producer = Add(Op.Call, VT.None, argument, descriptor); ProducerPc = producer.Addr;
             producer.Aux = new CallInfo { Target = 0x2000, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
             Node low = Add(Op.Proj, VT.I64, producer); low.Imm = CallResult.IntReturn;
