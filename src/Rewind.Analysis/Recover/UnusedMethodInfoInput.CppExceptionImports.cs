@@ -14,7 +14,22 @@ internal sealed partial class UnusedMethodInfoInput
         // Defined GLOBAL FUNC symbols called through their own PLT are deliberate:
         // this is how the original Android image calls both C++ runtime APIs.
         internal static Func<bool>? Capture(ProgramAnalysis program, NativeUnwindHeader header,
-            ulong allocate, ulong throwing)
+            ulong allocate, ulong throwing) => CaptureApis(program, header,
+                [new(allocate, "__cxa_allocate_exception", false), new(throwing, "__cxa_throw", false)]);
+
+        internal static Func<bool>? CaptureTermination(ProgramAnalysis program, NativeUnwindHeader header,
+            ulong beginCatch, ulong terminate) => CaptureApis(program, header,
+                [new(beginCatch, "__cxa_begin_catch", false), new(terminate, "_ZSt9terminatev", false)]);
+
+        internal static Func<bool>? CaptureThreadSelf(ProgramAnalysis program, NativeUnwindHeader header,
+            ulong pthreadSelf) => CaptureApis(program, header, [new(pthreadSelf, "pthread_self", true)]);
+
+        private sealed record Api(ulong Address, string Name, bool External);
+
+        // Every allowed ABI contract is listed above. External pthread_self(void)
+        // is bound to the original undefined GLOBAL FUNC/JUMP_SLOT symbol, while
+        // the four defined C++ APIs also retain their complete native body/unwind.
+        private static Func<bool>? CaptureApis(ProgramAnalysis program, NativeUnwindHeader header, Api[] apis)
         {
             if (program.Model.Image is not ElfImage image) return null;
             ImageSection? One(string name) => image.Sections.Where(s => s.Name == name).Take(2).ToArray()
@@ -65,8 +80,9 @@ internal sealed partial class UnusedMethodInfoInput
             }
             var checks = new List<Func<bool>>();
             var slots = new HashSet<ulong>();
-            bool Bind(ulong at, string name)
+            bool Bind(Api api)
             {
+                ulong at = api.Address; string name = api.Name;
                 if (at < plt.Va + 32 || at > plt.End - 16 || (at - plt.Va) % 16 != 0 ||
                     !image.TrySpan(at, 16, out var stub) ||
                     !image.ImportStubs.TryGetValue(at, out string? imported) || imported != name) return false;
@@ -87,7 +103,9 @@ internal sealed partial class UnusedMethodInfoInput
                 ulong slot = (ulong)page + offset;
                 if (!slots.Add(slot) || !image.IsMapped(slot, 8) ||
                     !image.SlotSymbols.TryGetValue(slot, out string? slotName) || slotName != name ||
-                    image.ImportSlots.ContainsKey(slot)) return false;
+                    (api.External
+                        ? !image.ImportSlots.TryGetValue(slot, out string? initialImport) || initialImport != name
+                        : image.ImportSlots.ContainsKey(slot))) return false;
                 // Do not capture ReadOnlySpan in this local function: bounded
                 // original tables are read here and hashed once outside it.
                 if (!image.TrySpan(relocs.Va, (int)relocs.Size, out var rs) ||
@@ -112,9 +130,20 @@ internal sealed partial class UnusedMethodInfoInput
                     if (needle.Length > ns.Length - (int)nameAt || !ns.Slice((int)nameAt, needle.Length).SequenceEqual(needle)) continue;
                     ushort section = BinaryPrimitives.ReadUInt16LittleEndian(row[6..]);
                     if (++matches != 1 || (ulong)(n / 24) != symbolIndex || row[4] != 0x12 || row[5] != 0 ||
-                        section is 0 or >= 0xFF00) return false;
+                        (api.External ? section != 0 : section is 0 or >= 0xFF00)) return false;
                     entry = BinaryPrimitives.ReadUInt64LittleEndian(row[8..]);
                     size = BinaryPrimitives.ReadUInt64LittleEndian(row[16..]);
+                }
+                if (api.External)
+                {
+                    if (matches != 1 || entry != 0 || size != 0 || image.Exports.ContainsKey(name)) return false;
+                    ulong slotValue = image.U64(slot); byte[] externalStub = stub.ToArray();
+                    checks.Add(() => image.ImportStubs.TryGetValue(at, out string? current) && current == name &&
+                        image.SlotSymbols.TryGetValue(slot, out string? symbolName) && symbolName == name &&
+                        image.ImportSlots.TryGetValue(slot, out string? externalName) && externalName == name &&
+                        !image.Exports.ContainsKey(name) && image.U64(slot) == slotValue &&
+                        image.TrySpan(at, 16, out var now) && now.SequenceEqual(externalStub));
+                    return true;
                 }
                 if (matches != 1 || size is 0 or > 65536 ||
                     !image.Exports.TryGetValue(name, out ulong exported) || exported != entry ||
@@ -130,7 +159,7 @@ internal sealed partial class UnusedMethodInfoInput
                     RuntimeCodeReadOnly(image, range) && image.TrySpan(at, 16, out var now) && now.SequenceEqual(stubBytes));
                 return true;
             }
-            if (!Bind(allocate, "__cxa_allocate_exception") || !Bind(throwing, "__cxa_throw")) return null;
+            if (apis.Length is < 1 or > 2 || apis.Any(api => !Bind(api))) return null;
             if (other != null)
             {
                 if (!image.TrySpan(other.Va, (int)other.Size, out var otherBytes)) return null;

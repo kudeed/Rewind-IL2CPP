@@ -33,13 +33,14 @@ internal sealed class UnusedNativeCleanupInput
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillEmitted() ||
             call is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0, Block: { } block } ||
-            call.Aux is not CallInfo { Target: > 0, Indirect: false, Intrinsic: null, NoReturn: false } info ||
+            call.Aux is not CallInfo { Target: > 0, Indirect: false, Intrinsic: null } info ||
             !function.Blocks.Contains(block) || !block.Nodes.Contains(call) ||
             !Inputs(call, out int input) || !UnobservedX1(function, call) ||
             !UnusedMethodInfoInput.PureCleanupGpInput(function, call.In[input]) ||
             !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, call.Addr, info.Target, false) ||
-            UnusedMethodInfoInput.CaptureCleanupGp1Native(program, info.Target) is not { } native) return null;
+            UnusedMethodInfoInput.CaptureCleanupGp1Native(program, info.Target, info.NoReturn) is not { } native) return null;
         ulong address = call.Addr, target = info.Target;
+        bool noReturn = info.NoReturn;
         uint instruction = program.Model.Image.U32(address);
         Node[] inputArray = call.In, values = [.. call.In];
         List<ArgSlot> slotList = info.Slots; ArgSlot[] slots = [.. info.Slots];
@@ -50,7 +51,7 @@ internal sealed class UnusedNativeCleanupInput
             function.Blocks.Contains(block) && block.Nodes.Contains(call) && call.Addr == address &&
             ReferenceEquals(call.Aux, info) && ReferenceEquals(call.In, inputArray) && call.In.SequenceEqual(values) &&
             ReferenceEquals(info.Slots, slotList) && info.Slots.SequenceEqual(slots) &&
-            info.Target == target && !info.Indirect && info.Intrinsic == null && !info.NoReturn &&
+            info.Target == target && !info.Indirect && info.Intrinsic == null && info.NoReturn == noReturn &&
             ReferenceEquals(info.SpeculativeStackInputs, origins) && (origins?.Count ?? 0) == originValues.Length &&
             originValues.All(p => origins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
             Inputs(call, out int current) && current == input && UnobservedX1(function, call) &&
@@ -126,7 +127,8 @@ internal sealed class UnusedNativeCleanupInput
                 user.Type != (user.Imm is CallResult.IntReturn or CallResult.IntReturn2 ? VT.I64 : VT.I32))
                 return false;
             if (!live.Any(n => n.In.Any(i => ReferenceEquals(i, user)))) continue;
-            if (user.Imm == CallResult.IntReturn2 || !lanes.Add(user.Imm)) return false;
+            if (call.Aux is CallInfo { NoReturn: true } ||
+                user.Imm == CallResult.IntReturn2 || !lanes.Add(user.Imm)) return false;
         }
         return true;
     }

@@ -13,16 +13,15 @@ public sealed partial class HirBuilder
         foreach (Node call in _fn.Blocks.SelectMany(b => b.Nodes))
         {
             if (call is not { Dead: false, Op: Op.Call, Addr: > 0,
-                    Aux: CallInfo { Target: > 0, Indirect: false, Intrinsic: null, NoReturn: false } info }) continue;
+                    Aux: CallInfo { Target: > 0, Indirect: false, Intrinsic: null } info }) continue;
             NativeCleanupInputDiagnostic.Observe(_fn, _h, call, ChosenCalls.ContainsKey(call), "entry");
             if (ChosenCalls.ContainsKey(call) || _p.Helpers.At(info.Target) != null ||
-                _p.RangeOf(info.Target) is not { } range || range.End - range.Start is not (152 or 156 or 188) ||
-                !_p.Model.Image.TrySpan(info.Target, 4, out _) || _p.Model.Image.U32(info.Target) != 0xA9BF4FFE)
+                !UnusedMethodInfoInput.CouldCaptureCleanupGp1Native(_p, info.Target, info.NoReturn))
             {
                 NativeCleanupInputDiagnostic.Observe(_fn, _h, call, ChosenCalls.ContainsKey(call), "profile-prefilter-rejected");
                 continue;
             }
-            var observation = new NativeCallObservation(call.Addr, info.Target, false, false);
+            var observation = new NativeCallObservation(call.Addr, info.Target, false, info.NoReturn);
             if (_h.UnidentifiedNativeCalls.Count(o => o == observation) != 1)
             {
                 NativeCleanupInputDiagnostic.Observe(_fn, _h, call, false, "native-observation-rejected");
