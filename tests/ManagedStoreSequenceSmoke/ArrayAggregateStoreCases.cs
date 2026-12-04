@@ -410,7 +410,7 @@ internal static class ArrayAggregateStoreCases
         }
         internal void Escape(bool receiver)
         {
-            var method = new MethodDef { DeclaringType = Data.Base.Host, Name = "Escape", Flags = 6 | (receiver ? 0u : MethodDef.Static),
+            var method = new MethodDef { DeclaringType = Data.Base.Host, Name = "Escape", Flags = (ushort)(6 | (receiver ? 0 : MethodDef.Static)),
                 ReturnType = Data.Base.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
                 Parameters = receiver ? [] : [new ParamDef { Position = 0, Type = Data.Base.Model.Sigs.ByRef(Data.Element) }] };
             Emitted.Statements.Insert(1, new HEval(new HCall { Method = method,
