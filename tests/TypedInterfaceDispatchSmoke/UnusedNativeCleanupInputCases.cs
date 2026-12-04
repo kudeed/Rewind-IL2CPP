@@ -21,7 +21,7 @@ internal static class UnusedNativeCleanupInputCases
                 builder.TypedInterfaceSearchCollapses.Count==0,"original cleanup and live secondary-return gap are present");
             Node[] effects=Effects(c.F.Function), inputs=[..c.Cleanup.In], projections=[c.Low,c.Float];
             ArgSlot[] slots=[..((CallInfo)c.Cleanup.Aux!).Slots];
-            var origins=((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs;
+            var origins=((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs!;
             var originEntries=origins!.ToArray();
             var proofs=builder.PlanUnusedNativeCleanupInputs();
             Program.Check(proofs.Count==1,"actual builder captures the independent cleanup/PLT/FDE/LSDA proof");
