@@ -31,14 +31,17 @@ internal sealed partial class TypedInterfaceSearchCollapse
     private readonly Func<bool>? _prefixControlFlowComplete;
     private readonly bool _prefixControlFlowCaptured;
     private readonly TypedInterfaceNormalReturnWitness[] _normalReturns;
+    private readonly TypedInterfaceManagedFieldRead[] _managedFieldReads;
 
     private TypedInterfaceSearchCollapse(Function function, Node call, RetainedInterfaceSearchProof.Match search,
         MethodAbi abi, ClosedInterfaceDispatchContract binding, Func<bool> stillSelected,
         TypedInterfaceIntegerSnapshot.Epoch epoch, IEnumerable<TypedInterfaceFrameArgument> frameArguments,
-        Func<bool>? prefixControlFlowComplete, IEnumerable<TypedInterfaceNormalReturnWitness> normalReturns)
+        Func<bool>? prefixControlFlowComplete, IEnumerable<TypedInterfaceNormalReturnWitness> normalReturns,
+        IEnumerable<TypedInterfaceManagedFieldRead> managedFieldReads)
     {
         _frameArguments = frameArguments.ToArray();
         _normalReturns = normalReturns.ToArray();
+        _managedFieldReads = managedFieldReads.ToArray();
         _prefixControlFlowComplete = prefixControlFlowComplete;
         _prefixControlFlowCaptured = prefixControlFlowComplete?.Invoke() == true;
         _function = function; _call = call; _search = search; _abi = abi; _binding = binding;
@@ -52,7 +55,8 @@ internal sealed partial class TypedInterfaceSearchCollapse
         Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch,
         IEnumerable<TypedInterfaceFrameArgument>? frameArguments = null,
         Func<bool>? prefixControlFlowComplete = null,
-        IEnumerable<TypedInterfaceNormalReturnWitness>? normalReturns = null)
+        IEnumerable<TypedInterfaceNormalReturnWitness>? normalReturns = null,
+        IEnumerable<TypedInterfaceManagedFieldRead>? managedFieldReads = null)
     {
         TypedInterfaceSearchCollapse? Refused(string gate)
         {
@@ -72,7 +76,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         if (abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
             return Refused("parameter-abi");
         var captured = new TypedInterfaceSearchCollapse(function, call, search, abi, binding,
-            stillSelected, epoch, frameArguments ?? [], prefixControlFlowComplete, normalReturns ?? []);
+            stillSelected, epoch, frameArguments ?? [], prefixControlFlowComplete, normalReturns ?? [], managedFieldReads ?? []);
         InterfaceSearchCollapseDiagnostic.Record(function, call, "capture", "accepted", search, abi);
         return captured;
     }
@@ -177,7 +181,9 @@ internal sealed partial class TypedInterfaceSearchCollapse
             (ReceiverGuardedBeforeSearch(function, s, join, region, cfg) ||
                 _normalReturns.Any(w => w.Proves(function, s, join, region, cfg)));
         bool KeepPrefixRead(Node load) => RetainGuardedPrefixRead(function, s, load, guardedReceiver,
-            AvailableBeforeSearch, retainedStart, retainedPrefixReads);
+            AvailableBeforeSearch, retainedStart, retainedPrefixReads) ||
+            RetainOwnedPrefixRead(function, s, load, join, region, cfg,
+                AvailableBeforeSearch, retainedStart, retainedPrefixReads);
         var frameArguments = _frameArguments.Where(p => p.Unchanged()).ToDictionary(p => p.Load);
         bool AvailableArgument(Node node, HashSet<Node> active)
         {
