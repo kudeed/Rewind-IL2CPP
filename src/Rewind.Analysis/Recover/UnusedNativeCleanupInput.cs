@@ -100,12 +100,13 @@ internal sealed class UnusedNativeCleanupInput
             root |= slot == new ArgSlot(ArgSlotKind.IntReg, 0);
             if (slot == new ArgSlot(ArgSlotKind.IntReg, 1)) input = i;
         }
-        // Origin keys belong only to untouched stack captures, never the x1 edge.
+        // Stack promotion can replace a call input with a Phi while provenance
+        // deliberately keeps the original (possibly dead) Load key. This proof
+        // consumes no stack provenance: Bound/Trim freeze and retain the complete
+        // object and entries. Never require its history to equal current inputs.
         int gpInput = input;
         return root && gpInput >= 0 && (info.SpeculativeStackInputs == null ||
-            info.SpeculativeStackInputs.All(p => p.Value.Slot >= 0 && p.Key != call.In[gpInput] &&
-                Enumerable.Range(0, call.In.Length).Any(i => ReferenceEquals(call.In[i], p.Key) &&
-                    info.Slots[i] == new ArgSlot(ArgSlotKind.Stack, p.Value.Slot))));
+            info.SpeculativeStackInputs.All(p => p.Value.Slot >= 0 && p.Key != call.In[gpInput]));
     }
 
     private static bool UnobservedX1(Function function, Node call)

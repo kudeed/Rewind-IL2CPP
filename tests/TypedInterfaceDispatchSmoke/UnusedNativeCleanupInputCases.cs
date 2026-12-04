@@ -11,15 +11,18 @@ internal static class UnusedNativeCleanupInputCases
     internal static void Run()
     {
         int first=Program.Checks, positive=0, negative=0;
-        foreach(var (cpp,stores,reorder) in new[]{(false,false,false),(true,false,false),(true,true,false),(true,false,true)})
+        foreach(var (cpp,stores,reorder,promoted) in new[]{
+            (false,false,false,false),(true,false,false,false),(true,true,false,false),
+            (true,false,true,false),(true,false,false,true)})
         {
-            var c=new Case(cpp,stores); if(reorder) c.Reorder();
+            var c=new Case(cpp,stores); if(reorder) c.Reorder(); if(promoted) c.PromoteStack();
             var (builder,before)=c.Build();
             Program.Check(before.UnidentifiedNativeCalls.Count(o=>o.TargetAddress==Root)==1 &&
                 builder.TypedInterfaceSearchCollapses.Count==0,"original cleanup and live secondary-return gap are present");
             Node[] effects=Effects(c.F.Function), inputs=[..c.Cleanup.In], projections=[c.Low,c.Float];
             ArgSlot[] slots=[..((CallInfo)c.Cleanup.Aux!).Slots];
             var origins=((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs;
+            var originEntries=origins!.ToArray();
             var proofs=builder.PlanUnusedNativeCleanupInputs();
             Program.Check(proofs.Count==1,"actual builder captures the independent cleanup/PLT/FDE/LSDA proof");
             int input=Array.IndexOf(slots,new ArgSlot(ArgSlotKind.IntReg,1));
@@ -27,8 +30,10 @@ internal static class UnusedNativeCleanupInputCases
             Program.Check(removed.SequenceEqual(new[]{c.Cleanup.Addr}) &&
                 c.Cleanup.In.SequenceEqual(inputs.Where((_,i)=>i!=input)) &&
                 ((CallInfo)c.Cleanup.Aux!).Slots.SequenceEqual(slots.Where((_,i)=>i!=input)) &&
-                ReferenceEquals(((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs,origins),
-                "only the exact r1 edge is removed; every other GP/FP/stack input and provenance object is retained");
+                ReferenceEquals(((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs,origins) &&
+                origins.Count==originEntries.Length &&
+                originEntries.All(p=>origins.TryGetValue(p.Key,out var value) && value==p.Value),
+                "only the exact r1 edge is removed; every other GP/FP/stack input and provenance object/entry is retained");
             Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0,"proof cannot run twice");
             DeadCode.Run(c.F.Function);
             Program.Check(Effects(c.F.Function).SequenceEqual(effects) && !c.Cleanup.Dead &&
@@ -76,6 +81,21 @@ internal static class UnusedNativeCleanupInputCases
             mutate(c);string before=c.F.IrSnapshot();Node[] inputs=[..c.Cleanup.In];
             Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0 &&
                 c.F.IrSnapshot()==before && c.Cleanup.In.SequenceEqual(inputs),name+": stale proof is refused");
+            negative++;
+        }
+        foreach(var (name,change) in new (string,Action<CallInfo,Case>)[]{
+            ("origin dictionary replacement",(info,c)=>info.SpeculativeStackInputs=info.SpeculativeStackInputs!.ToDictionary(p=>p.Key,p=>p.Value)),
+            ("historical origin entry added",(info,c)=>info.SpeculativeStackInputs![c.Low]=(0,c.Stack.In[0])),
+            ("historical origin entry removed",(info,c)=>info.SpeculativeStackInputs!.Remove(c.Stack)),
+            ("historical origin slot changed",(info,c)=>info.SpeculativeStackInputs![c.Stack]=(1,c.Stack.In[0])),
+            ("historical origin address changed",(info,c)=>info.SpeculativeStackInputs![c.Stack]=(0,c.F.PayloadNode))})
+        {
+            var c=new Case();c.PromoteStack();var (builder,_)=c.Build();
+            var proofs=builder.PlanUnusedNativeCleanupInputs();Node[] inputs=[..c.Cleanup.In];
+            Program.Check(proofs.Count==1,name+": promoted baseline accepted before mutation");
+            change((CallInfo)c.Cleanup.Aux!,c);
+            Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0 &&
+                c.Cleanup.In.SequenceEqual(inputs),name+": retained provenance epoch rejects stale change");
             negative++;
         }
         {
@@ -149,7 +169,6 @@ internal static class UnusedNativeCleanupInputCases
         yield return("source deferred load",c=>c.Cleanup.In[1]=c.F.Insert(c.Cleanup,Op.Load,VT.I64,c.F.PayloadNode));
         yield return("source signed extension",c=>{c.Narrow.Op=Op.SExt;});
         yield return("observed GP x1 return",c=>c.ObserveHigh());
-        yield return("corrupt speculative stack origin",c=>((CallInfo)c.Cleanup.Aux!).SpeculativeStackInputs![c.Stack]=(1,c.Stack.In[0]));
     }
 
     private sealed class Case
@@ -200,6 +219,33 @@ internal static class UnusedNativeCleanupInputCases
             Node bits=F.Add(Final,Op.ZExt,VT.I64,Float);
             returned.In=[F.Add(Final,Op.Add,VT.I64,returned.In[0],F.Add(Final,Op.Add,VT.I64,Low,bits))];
             returned.Block=Final;returned.Addr=Final.End-4;Final.Nodes.Add(returned);F.Function.End=Final.End;
+        }
+        internal void PromoteStack()
+        {
+            // Exercise the production promotion pass, not a fabricated current
+            // Phi/key match: two real incoming stores yield one SSA stack value,
+            // while CallInfo keeps the original capture Load as historical key.
+            Node sp=F.Function.Params[31];
+            Node address=F.Insert(Stack,Op.Add,VT.I64,sp,F.Constant(Final,-96));
+            Stack.In[0]=address;
+            var info=(CallInfo)Cleanup.Aux!;
+            var origins=info.SpeculativeStackInputs!;
+            origins[Stack]=(0,address);
+            foreach(var (id,value) in new[]{(6,101L),(7,202L)})
+            {
+                Block block=F.Function.Blocks.Single(b=>b.Id==id);Node term=block.Terminator!;
+                Node slot=F.Insert(term,Op.Add,VT.I64,sp,F.Constant(block,-96));
+                F.Insert(term,Op.Store,VT.None,slot,F.Constant(block,value));
+            }
+            var originalEntries=origins.ToArray();
+            _=StackPromotion.Run(F.Function);
+            int stackInput=info.Slots.IndexOf(new ArgSlot(ArgSlotKind.Stack,0));
+            Program.Check(stackInput>=0 && Cleanup.In[stackInput] is {Op:Op.Phi,Type:VT.I64,Dead:false} &&
+                !ReferenceEquals(Cleanup.In[stackInput],Stack) && Stack.Dead &&
+                ReferenceEquals(info.SpeculativeStackInputs,origins) &&
+                origins.Count==originalEntries.Length &&
+                originalEntries.All(p=>origins.TryGetValue(p.Key,out var value) && value==p.Value),
+                "production StackPromotion yields a current Phi and retains the distinct dead Load provenance key");
         }
         internal void Reorder()
         {
