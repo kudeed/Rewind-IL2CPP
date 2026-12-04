@@ -256,15 +256,35 @@ public sealed partial class HirBuilder
                 !ReferenceEquals(named.Method, method)) return false;
             TypeSig[] savedClasses = instance.ClassArguments.ToArray();
             TypeSig[] savedMethods = instance.MethodArguments.ToArray();
-            bool ExactInstance() =>
+            bool DescriptorBound() =>
+                ReferenceEquals(IntAt(producer, descriptors[0].Position), descriptor) &&
                 _sem.TryGetValue(descriptor, out Sem? now) && ReferenceEquals(now, semantic) &&
                 ReferenceEquals(named.Method, method) && ReferenceEquals(named.Inst, instance) &&
-                ReferenceEquals(instance.Method, method) && instance.Address == target &&
+                ReferenceEquals(instance.Method, method) &&
                 instance.ClassArguments.SequenceEqual(savedClasses) && instance.MethodArguments.SequenceEqual(savedMethods) &&
-                savedClasses.SequenceEqual(classes) && savedMethods.SequenceEqual(methods) &&
+                savedClasses.SequenceEqual(classes) && savedMethods.SequenceEqual(methods);
+            bool ExactInstance() => DescriptorBound() && instance.Address == target &&
                 _m.InstsByAddress.TryGetValue(target, out var found) && found.Contains(instance);
-            if (!ExactInstance()) return false;
-            selected = ExactInstance;
+            if (ExactInstance()) selected = ExactInstance;
+            else
+            {
+                // Address zero keeps the concrete descriptor identity. A separate,
+                // registered canonical reference body must prove this exact target.
+                // Initial scope uses the already normalized immutable MethodInfo slot.
+                if (!DescriptorBound() || descriptor is not { Op: Op.SlotValue, Type: VT.I64,
+                        Dead: false, Aux: null, In.Length: 0 } ||
+                    ClosedReferenceSharedMethodBodyProof.Capture(_m, _p.Layouts, method,
+                        instance, target, abi) is not { } sharedBody)
+                    return false;
+                long slot = descriptor.Imm; ulong pc = descriptor.Addr; Block? block = descriptor.Block;
+                Node[] inputs = producer.In.ToArray(); ArgSlot[] slots = info.Slots.ToArray();
+                selected = () => producer is { Op: Op.Call, Dead: false } &&
+                    info is { Indirect: false, Intrinsic: null, NoReturn: false } &&
+                    producer.In.SequenceEqual(inputs) && info.Slots.SequenceEqual(slots) &&
+                    DescriptorBound() && descriptor is { Op: Op.SlotValue, Type: VT.I64,
+                    Dead: false, Aux: null, In.Length: 0 } && descriptor.Imm == slot &&
+                    descriptor.Addr == pc && ReferenceEquals(descriptor.Block, block) && sharedBody();
+            }
         }
         bound = () => producer.Aux is CallInfo current && ReferenceEquals(current, info) &&
             current.Target == target && ReferenceEquals(invocation.Method, method) &&
