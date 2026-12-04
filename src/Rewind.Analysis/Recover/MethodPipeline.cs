@@ -955,6 +955,19 @@ public sealed class MethodPipeline
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
+        // The original unidentified cleanup call is retained. Only its separately
+        // proved unobserved GP x1 edge can disappear, before the existing managed
+        // MethodInfo pass consumes its own witnesses in this same Recover.
+        if (Environment.GetEnvironmentVariable("REWIND_NO_UNUSED_NATIVE_CLEANUP_INPUTS") == null)
+            for (int round = 0; round < 3; round++)
+            {
+                var removed = UnusedNativeCleanupInput.Trim(lifted.Function, builder.PlanUnusedNativeCleanupInputs());
+                if (removed.Count == 0) break;
+                DeadCode.Run(lifted.Function);
+                foreach (ulong address in removed)
+                    lifted.Normalization.ReceiverNotes.Add($"proven unused native cleanup GP input: r1 at 0x{address:X}, round {round + 1}");
+                (builder, result) = BuildRounds(lifted);
+            }
         // An already emitted direct closed call can independently prove that its
         // native MethodInfo register is never observed. Remove only a pure
         // secondary-return/Phi capture edge, then rebuild under the unchanged
