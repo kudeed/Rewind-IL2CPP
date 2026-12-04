@@ -45,7 +45,7 @@ internal static class ProtectedInterfaceSearchCases
         return (2, runtime);
     }
 
-    private static (MethodDef Caught, Block Gate, Block Handler, TryRegionInfo Region) Protect(
+    internal static (MethodDef Caught, Block Gate, Block Handler, TryRegionInfo Region) Protect(
         Fixture f, bool producerInsideTry)
     {
         // Create the same IR contract as A64Lifter.Exceptions: a real TryEntry branch with
@@ -65,8 +65,9 @@ internal static class ProtectedInterfaceSearchCases
         f.Host.Methods = [.. f.Host.Methods, caught];
 
         foreach (Block block in f.Function.Blocks) block.Scope = 0;
-        var gate = new Block { Id = 6, Start = f.Start.Start, End = f.Start.Start };
-        var handler = new Block { Id = 7, Start = 0x10800, End = 0x10880, Scope = 1 };
+        Block entry = f.Function.Entry; int nextId = f.Function.Blocks.Max(b => b.Id) + 1;
+        var gate = new Block { Id = nextId, Start = entry.Start, End = entry.Start };
+        var handler = new Block { Id = nextId + 1, Start = 0x10800, End = 0x10880, Scope = 1 };
         var region = new TryRegionInfo { Index = 0, Outer = -1, Funclet = handler.Start };
         f.Function.TryRegions.Add(region);
         f.Function.Blocks.Insert(0, gate); f.Function.Blocks.Add(handler);
@@ -79,8 +80,8 @@ internal static class ProtectedInterfaceSearchCases
         }
         Node enter = f.Add(gate, Op.Idiom, VT.I1); enter.Imm = (long)IdiomKind.TryEntry; enter.Aux = 0;
         f.Add(gate, Op.Branch, VT.None, enter);
-        gate.Succs.Add(handler); gate.Succs.Add(f.Start);
-        handler.Preds.Add(gate); f.Start.Preds.Add(gate);
+        gate.Succs.Add(handler); gate.Succs.Add(entry);
+        handler.Preds.Add(gate); entry.Preds.Add(gate);
         Node wrapper = f.Add(handler, Op.Idiom, VT.I64); wrapper.Imm = (long)IdiomKind.CaughtWrapper; wrapper.Aux = 0;
         Node error = f.Add(handler, Op.Load, VT.I64, wrapper);
         Node call = f.Add(handler, Op.Call, VT.None, error);

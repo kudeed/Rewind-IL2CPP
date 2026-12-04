@@ -110,6 +110,7 @@ internal static class WholeInterfaceSearchCases
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
         WholeInterfaceCapturePhiCases.Run();
         WholeInterfaceStackCaptureCases.Run();
+        WholeInterfacePrefixReadCases.Run();
     }
 
     private static Fixture Dynamic(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reverse = false)

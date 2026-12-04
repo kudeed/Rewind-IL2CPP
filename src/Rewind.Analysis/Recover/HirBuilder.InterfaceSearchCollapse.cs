@@ -34,8 +34,16 @@ public sealed partial class HirBuilder
             InterfaceSearchCollapseDiagnostic.Record(_fn, call, "record", "epoch-capture", search, abi);
             return;
         }
+        // Native EH rejection is copied from Function.Problems at Build entry. The
+        // independent ExceptionInfo fallback is recorded only in this HIR problem list.
+        // Both must have been absent initially and remain absent for the new guarded-read
+        // rule; none of the existing whole-search acceptance paths are tightened here.
+        bool PrefixControlFlowComplete() => _fn.Problems.Count == 0 && !_h.Problems.Any(p =>
+            p.StartsWith("lift: ", StringComparison.Ordinal) ||
+            p.StartsWith("exception handling not reconstructed", StringComparison.Ordinal));
         if (TypedInterfaceSearchCollapse.CaptureSuccessfulInvocation(_fn, call, search, abi, binding,
-                StillSelected, _interfaceSearchEpoch, CaptureTypedInterfaceFrameArguments(call, search, abi)) is { } proof)
+                StillSelected, _interfaceSearchEpoch, CaptureTypedInterfaceFrameArguments(call, search, abi),
+                PrefixControlFlowComplete) is { } proof)
             TypedInterfaceSearchCollapses.Add(proof);
     }
 }

@@ -70,7 +70,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
     private static bool PreservesCaptureProducers(Function function,
         RetainedInterfaceSearchProof.Match search, Node call, HashSet<Block> region,
         HashSet<Node> removeFromStart, HashSet<Node> removeFromJoin,
-        HashSet<Node> discardedPhis, HashSet<Node> syntheticStackLoads,
+        HashSet<Node> discardedPhis, HashSet<Node> syntheticStackLoads, HashSet<Node> retainedPrefixReads,
         Dictionary<Node, Node> replacements, Node[] inputs,
         out Node? witness)
     {
@@ -82,6 +82,10 @@ internal sealed partial class TypedInterfaceSearchCollapse
             witness = refused;
             return false;
         }
+        // Keeping a faulting read in the block is not enough: the subsequent DCE
+        // must still reach that exact node from a surviving root after the full plan.
+        foreach (Node read in retainedPrefixReads)
+            if (!after.Contains(read)) { witness = read; return false; }
         foreach (Node node in before)
         {
             if (after.Contains(node) || region.Contains(node.Block!) || removeFromStart.Contains(node)) continue;

@@ -10,8 +10,9 @@ namespace Rewind.Analysis.Recover;
 /// Transfer one complete compiler-generated interface lookup into the already-proved managed
 /// interface invocation. The miss helper is not declared pure: its dynamic lookup, variance,
 /// null/failure and implementation-initialization obligations belong to that same callvirt.
-/// There may be no user effect, independent read, escaping native result or EH boundary between
-/// the lookup and its invocation. A helper by itself is never removed by this rule.
+/// There may be no unproved user effect/read, escaping native result or EH boundary between
+/// the lookup and its invocation. An earlier exact non-null edge can justify keeping a native
+/// read in Start before lookup. A helper by itself is never removed by this rule.
 /// </summary>
 internal sealed partial class TypedInterfaceSearchCollapse
 {
@@ -27,12 +28,17 @@ internal sealed partial class TypedInterfaceSearchCollapse
     private readonly TypeSig _returnType;
     private readonly int _returnSize, _returnCount;
     private readonly TypedInterfaceFrameArgument[] _frameArguments;
+    private readonly Func<bool>? _prefixControlFlowComplete;
+    private readonly bool _prefixControlFlowCaptured;
 
     private TypedInterfaceSearchCollapse(Function function, Node call, RetainedInterfaceSearchProof.Match search,
         MethodAbi abi, ClosedInterfaceDispatchContract binding, Func<bool> stillSelected,
-        TypedInterfaceIntegerSnapshot.Epoch epoch, IEnumerable<TypedInterfaceFrameArgument> frameArguments)
+        TypedInterfaceIntegerSnapshot.Epoch epoch, IEnumerable<TypedInterfaceFrameArgument> frameArguments,
+        Func<bool>? prefixControlFlowComplete)
     {
         _frameArguments = frameArguments.ToArray();
+        _prefixControlFlowComplete = prefixControlFlowComplete;
+        _prefixControlFlowCaptured = prefixControlFlowComplete?.Invoke() == true;
         _function = function; _call = call; _search = search; _abi = abi; _binding = binding;
         _stillSelected = stillSelected; _epoch = epoch;
         _parameters = [.. abi.Params]; _return = abi.Return; _returnType = abi.ReturnType;
@@ -42,7 +48,8 @@ internal sealed partial class TypedInterfaceSearchCollapse
     internal static TypedInterfaceSearchCollapse? CaptureSuccessfulInvocation(Function function, Node call,
         RetainedInterfaceSearchProof.Match search, MethodAbi abi, ClosedInterfaceDispatchContract binding,
         Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch,
-        IEnumerable<TypedInterfaceFrameArgument>? frameArguments = null)
+        IEnumerable<TypedInterfaceFrameArgument>? frameArguments = null,
+        Func<bool>? prefixControlFlowComplete = null)
     {
         TypedInterfaceSearchCollapse? Refused(string gate)
         {
@@ -62,7 +69,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         if (abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
             return Refused("parameter-abi");
         var captured = new TypedInterfaceSearchCollapse(function, call, search, abi, binding,
-            stillSelected, epoch, frameArguments ?? []);
+            stillSelected, epoch, frameArguments ?? [], prefixControlFlowComplete);
         InterfaceSearchCollapseDiagnostic.Record(function, call, "capture", "accepted", search, abi);
         return captured;
     }
@@ -147,6 +154,11 @@ internal sealed partial class TypedInterfaceSearchCollapse
 
         var retainedStart = new HashSet<Node>();
         var retainedFrameLoads = new HashSet<Node>();
+        var retainedPrefixReads = new HashSet<Node>();
+        bool guardedReceiver = _prefixControlFlowCaptured && _prefixControlFlowComplete?.Invoke() == true &&
+            ReceiverGuardedBeforeSearch(function, s, join, region, cfg);
+        bool KeepPrefixRead(Node load) => RetainGuardedPrefixRead(function, s, load, guardedReceiver,
+            AvailableBeforeSearch, retainedStart, retainedPrefixReads);
         var frameArguments = _frameArguments.Where(p => p.Unchanged()).ToDictionary(p => p.Load);
         bool AvailableArgument(Node node, HashSet<Node> active)
         {
@@ -171,7 +183,9 @@ internal sealed partial class TypedInterfaceSearchCollapse
                     if (inStart) retainedStart.Add(node);
                     return true;
                 }
-                if (!inStart || !frameArguments.TryGetValue(node, out TypedInterfaceFrameArgument? frame)) return false;
+                if (!inStart) return false;
+                if (KeepPrefixRead(node)) return true;
+                if (!frameArguments.TryGetValue(node, out TypedInterfaceFrameArgument? frame)) return false;
                 foreach (Node address in frame.AddressNodes)
                 {
                     if (AvailableBeforeSearch(address)) continue;
@@ -218,7 +232,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         var discardedStack = DiscardedStackCaptures(function, _call, retainedInputs, usesByValue);
 
         // Only the independently matched class/count/table/key/offset loads are compiler
-        // metadata reads. Proved private-frame argument reads remain in place. Every other
+        // metadata reads. Proved private-frame or guarded Start reads remain in place. Every other
         // extra native load may fault or be user data even when its result is unused.
         // Exact lifter-created, unused stack captures are separately proved synthetic.
         var reads = new HashSet<Node> { s.Klass, s.CountLoad, s.Table, s.Key, s.Offset,
@@ -229,7 +243,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
             .Concat(join.Nodes.Take(stop));
         foreach (Node n in inspected.Where(n => !n.Dead))
         {
-            if (n.Op == Op.Load && !reads.Contains(n)) return Refused("extra-read", n);
+            if (n.Op == Op.Load && !reads.Contains(n) && !KeepPrefixRead(n)) return Refused("extra-read", n);
             if (n.Op is Op.Store or Op.TailCall or Op.Return or Op.Switch or Op.Unreachable ||
                 n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return Refused("extra-effect", n);
         }
@@ -291,9 +305,9 @@ internal sealed partial class TypedInterfaceSearchCollapse
         // A replaced join phi may not hide a native result through a passthrough chain.
         if (replacements.Values.Any(removed.Contains)) return Refused("replaced-phi-native-source");
         Node[] keptInputs = inputs.ToArray();
-        if ((discardedPhis.Count != 0 || discardedStack.Count != 0) &&
+        if ((discardedPhis.Count != 0 || discardedStack.Count != 0 || retainedPrefixReads.Count != 0) &&
             !PreservesCaptureProducers(function, s, _call, region, removedStart, removedJoin,
-                discardedPhis, discardedStack, replacements, keptInputs, out Node? lostProducer))
+                discardedPhis, discardedStack, retainedPrefixReads, replacements, keptInputs, out Node? lostProducer))
             return Refused("capture-producer", lostProducer);
         InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", "accepted", _search, _abi);
         return new(this, join, region, removedStart, removedJoin, replacements, keptInputs, slots.ToArray());
