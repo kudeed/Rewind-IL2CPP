@@ -150,6 +150,7 @@ public sealed partial class HirBuilder
             case Op.Concat: return ConcatSem(n);
             case Op.Select:
             {
+                if (SelectedStaticFieldAddress(n) is { } staticAddress) return staticAddress;
                 if (TypeTestSelect(n) is { } typeTest) return typeTest;
                 if (FlaggedTypeTestSelect(n) is { } flaggedTest) return flaggedTest;
                 HExpr a = Value(n.In[1]), b = Value(n.In[2]);
