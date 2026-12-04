@@ -31,7 +31,7 @@ internal static class Program
         if (args is ["--array-element-interface-receivers-only"]) { ArrayElementReceiverInterfaceCases.Run(); return; }
         if (args is ["--unused-methodinfo-interface-inputs-only"]) { UnusedMethodInfoInterfaceCases.Run(); return; }
         if (args is ["--single-argument-methodinfo-only"]) { SingleArgumentMethodInfoCases.Run(); return; }
-        if (args is ["--unused-native-cleanup-gp-input-only"]) { UnusedNativeCleanupInputCases.Run(); return; }
+        if (args is ["--unused-native-cleanup-gp-input-only"]) { UnusedNativeCleanupInputCases.Run(); NativeRuntimeGp1InputCases.Run(); return; }
 if (args is ["--unused-methodinfo-chain-only"]) { UnusedMethodInfoChainCases.Run(); return; }
 if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases.Run(); return; }
         if (args is ["--unused-methodinfo-pair-only"]) { UnusedMethodInfoPairCases.Run(); return; }
@@ -49,7 +49,7 @@ if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases
         ArrayElementReceiverInterfaceCases.Run();
         UnusedMethodInfoInterfaceCases.Run();
         SingleArgumentMethodInfoCases.Run();
-        UnusedNativeCleanupInputCases.Run();
+        UnusedNativeCleanupInputCases.Run(); NativeRuntimeGp1InputCases.Run();
 UnusedMethodInfoChainCases.Run();
 UnusedMethodInfoAcyclicCases.Run();
         UnusedMethodInfoPairCases.Run();

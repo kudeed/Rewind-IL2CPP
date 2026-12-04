@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v14-object-aggregate-store-only" })) { ObjectAggregateStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-array-aggregate-store-only" })) { ArrayAggregateStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-select-string-source-only" })) { SelectStringSourceCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v12-zero-tail-store-only" })) { ZeroTailStoreCases.Run(); return; }
