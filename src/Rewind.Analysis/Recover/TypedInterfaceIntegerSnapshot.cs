@@ -178,9 +178,9 @@ internal sealed class TypedInterfaceIntegerSnapshot
             };
         }
 
-        internal bool Unchanged(Function function) => ReferenceEquals(function, _function) &&
+        private bool SameGraph(Function function) => ReferenceEquals(function, _function) &&
             ReferenceEquals(function.Regs, _registers) && function.Address == _address &&
-            function.End == _end && function.NextId == _nextId && function.Blocks.SequenceEqual(_blocks) &&
+            function.End == _end && function.Blocks.SequenceEqual(_blocks) &&
             function.Params.Count == _parameters.Length && function.StackParams.Count == _stackParameters.Length &&
             _parameters.All(p => function.Params.TryGetValue(p.Key, out Node? n) && ReferenceEquals(n, p.Value)) &&
             _stackParameters.All(p => function.StackParams.TryGetValue(p.Key, out Node? n) && ReferenceEquals(n, p.Value)) &&
@@ -190,6 +190,14 @@ internal sealed class TypedInterfaceIntegerSnapshot
                 p.Block.Preds.SequenceEqual(p.Preds) && p.Block.Succs.SequenceEqual(p.Succs) &&
                 p.Block.Phis.SequenceEqual(p.Phis) && p.Block.Nodes.SequenceEqual(p.Nodes)) &&
             _nodes.All(n => n.Unchanged());
+
+        internal bool Unchanged(Function function) => function.NextId == _nextId && SameGraph(function);
+
+        // During HIR construction, ValueFor may create detached scratch nodes in the
+        // original Function solely to format a managed argument. They advance NextId
+        // but do not alter any block, parameter, region or captured node. Rebase only
+        // after Build completes, and only when every graph-shape check still matches.
+        internal bool UnchangedExceptNextId(Function function) => function.NextId >= _nextId && SameGraph(function);
     }
 
     private TypedInterfaceIntegerSnapshot(Function function, Node call, MethodDef method,

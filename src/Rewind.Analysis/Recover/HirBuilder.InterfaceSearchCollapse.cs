@@ -9,6 +9,17 @@ public sealed partial class HirBuilder
     internal List<TypedInterfaceSearchCollapse> TypedInterfaceSearchCollapses { get; } = [];
     private TypedInterfaceIntegerSnapshot.Epoch? _interfaceSearchEpoch;
 
+    internal bool RefreshTypedInterfaceSearchEpochAfterBuild()
+    {
+        if (_interfaceSearchEpoch is not { } captured || TypedInterfaceSearchCollapses.Count == 0 ||
+            !captured.UnchangedExceptNextId(_fn) || TypedInterfaceIntegerSnapshot.Epoch.Capture(_fn) is not { } completed)
+            return false;
+        foreach (TypedInterfaceSearchCollapse proof in TypedInterfaceSearchCollapses)
+            proof.RefreshEpochAfterBuild(completed);
+        _interfaceSearchEpoch = completed;
+        return true;
+    }
+
     private void RecordTypedInterfaceSearchCollapse(Node call, RetainedInterfaceSearchProof.Match search,
         TypeSig interfaceType, MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding)
     {

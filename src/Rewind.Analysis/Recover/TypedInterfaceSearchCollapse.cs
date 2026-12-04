@@ -22,7 +22,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
     private readonly MethodAbi _abi;
     private readonly ClosedInterfaceDispatchContract _binding;
     private readonly Func<bool> _stillSelected;
-    private readonly TypedInterfaceIntegerSnapshot.Epoch _epoch;
+    private TypedInterfaceIntegerSnapshot.Epoch _epoch;
     private readonly AbiParam[] _parameters;
     private readonly ReturnKind _return;
     private readonly TypeSig _returnType;
@@ -73,6 +73,8 @@ internal sealed partial class TypedInterfaceSearchCollapse
         InterfaceSearchCollapseDiagnostic.Record(function, call, "capture", "accepted", search, abi);
         return captured;
     }
+
+    internal void RefreshEpochAfterBuild(TypedInterfaceIntegerSnapshot.Epoch epoch) => _epoch = epoch;
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
         HashSet<Node> RemoveFromStart, HashSet<Node> RemoveFromJoin,
