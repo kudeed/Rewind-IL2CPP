@@ -11,7 +11,7 @@ using Rewind.Runtime;
 
 internal static class UnusedMethodInfoInterfaceCases
 {
-    internal enum ConsumerKind { Void, WithArgument, Integer, StaticInteger }
+    internal enum ConsumerKind { Void, WithArgument, Integer, StaticInteger, SingleFloating }
     internal const ulong ConsumerAddress = 0x8000, ThrowAddress = 0x8100;
 
     internal static void Run()
@@ -193,13 +193,14 @@ internal static class UnusedMethodInfoInterfaceCases
                 Index = F.Model.Methods.Length, Name = kind switch
                 {
                     ConsumerKind.WithArgument => "ConsumeWith", ConsumerKind.Integer => "ConsumeValue",
-                    ConsumerKind.StaticInteger => "StaticValue", _ => "Consume",
+                    ConsumerKind.StaticInteger => "StaticValue", ConsumerKind.SingleFloating => "ConsumeSingle", _ => "Consume",
                 },
                 DeclaringType = F.Payload, Flags = (ushort)(6 | MethodDef.HideBySig |
                     (kind == ConsumerKind.StaticInteger ? MethodDef.Static : 0)), Slot = MethodDef.InvalidSlot,
                 ReturnType = returns ? F.Long : F.Model.Sigs.Primitive(Il2CppTypeEnum.Void), Address = ConsumerAddress,
-                Parameters = kind == ConsumerKind.WithArgument
-                    ? [new ParamDef { Position = 0, Name = "number", Type = F.Long }] : [],
+                Parameters = kind is ConsumerKind.WithArgument or ConsumerKind.SingleFloating
+                    ? [new ParamDef { Position = 0, Name = "number", Type = kind == ConsumerKind.SingleFloating
+                        ? F.Model.Sigs.Primitive(Il2CppTypeEnum.R4) : F.Long }] : [],
             };
             F.Payload.Methods = [ConsumerMethod]; F.Model.Methods = [.. F.Model.Methods, ConsumerMethod];
             F.Model.MethodsByAddress[ConsumerAddress] = [ConsumerMethod];
@@ -214,11 +215,15 @@ internal static class UnusedMethodInfoInterfaceCases
             FirstPhi = F.Function.NewNode(Op.Phi, VT.I64, merge, F.Second, incoming); merge.Phis.Add(FirstPhi);
             F.Add(merge, Op.Jump, VT.None); Link(merge, Final);
             Metadata = F.Function.NewNode(Op.Phi, VT.I64, Final, FirstPhi); Final.Phis.Add(Metadata);
-            Node[] inputs = kind == ConsumerKind.StaticInteger ? [Metadata] : kind == ConsumerKind.WithArgument
-                ? [F.PayloadNode, F.Argument, Metadata] : [F.PayloadNode, Metadata];
+            Node argument = kind == ConsumerKind.SingleFloating
+                ? F.Add(Final, Op.FToBits, VT.I32, F.Add(Final, Op.SIntToF, VT.F32, F.Argument)) : F.Argument;
+            Node[] inputs = kind == ConsumerKind.StaticInteger ? [Metadata] :
+                kind is ConsumerKind.WithArgument or ConsumerKind.SingleFloating
+                    ? [F.PayloadNode, argument, Metadata] : [F.PayloadNode, Metadata];
             Consumer = F.Add(Final, Op.Call, VT.None, inputs);
-            Consumer.Aux = new CallInfo { Target = ConsumerAddress,
-                Slots = Enumerable.Range(0, inputs.Length).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)).ToList() };
+            Consumer.Aux = new CallInfo { Target = ConsumerAddress, Slots = kind == ConsumerKind.SingleFloating
+                ? [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.FloatReg, 0), new(ArgSlotKind.IntReg, 1)]
+                : Enumerable.Range(0, inputs.Length).Select(i => new ArgSlot(ArgSlotKind.IntReg, i)).ToList() };
             Image.Word(Consumer.Addr, BranchLink(Consumer.Addr, ConsumerAddress));
             if (returns)
             {
@@ -278,6 +283,7 @@ internal static class UnusedMethodInfoInterfaceCases
             Word(ConsumerAddress + 4, 0xB9401008); // ldr w8, [x0, #16]
             Word(ConsumerAddress + 8, 0x34000088); // cbz w8, early RET
             if (kind == ConsumerKind.WithArgument) Word(ConsumerAddress + 12, 0xF9000C01); // str real x1, [x0, #24]
+            if (kind == ConsumerKind.SingleFloating) Word(ConsumerAddress + 12, 0xBD001800); // str real s0, [x0, #24]
             Word(ConsumerAddress + 16, kind == ConsumerKind.WithArgument ? 0xAA1F03E2u : 0xAA1F03E1u);
             Word(ConsumerAddress + 20, 0xD65F03C0); Word(ConsumerAddress + 24, 0xD65F03C0);
             Word(ConsumerAddress + 28, BranchLink(ConsumerAddress + 28, ThrowAddress));

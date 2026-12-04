@@ -30,6 +30,7 @@ internal static class Program
         if (args is ["--frame-interface-receivers-only"]) { FrameReceiverInterfaceCases.Run(); return; }
         if (args is ["--array-element-interface-receivers-only"]) { ArrayElementReceiverInterfaceCases.Run(); return; }
         if (args is ["--unused-methodinfo-interface-inputs-only"]) { UnusedMethodInfoInterfaceCases.Run(); return; }
+        if (args is ["--single-argument-methodinfo-only"]) { SingleArgumentMethodInfoCases.Run(); return; }
 if (args is ["--unused-methodinfo-chain-only"]) { UnusedMethodInfoChainCases.Run(); return; }
 if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases.Run(); return; }
         if (args is ["--unused-methodinfo-pair-only"]) { UnusedMethodInfoPairCases.Run(); return; }
@@ -46,6 +47,7 @@ if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases
         FrameReceiverInterfaceCases.Run();
         ArrayElementReceiverInterfaceCases.Run();
         UnusedMethodInfoInterfaceCases.Run();
+        SingleArgumentMethodInfoCases.Run();
 UnusedMethodInfoChainCases.Run();
 UnusedMethodInfoAcyclicCases.Run();
         UnusedMethodInfoPairCases.Run();

@@ -161,8 +161,14 @@ internal sealed partial class UnusedMethodInfoInput
         for (int i = 0; i < abi.Params.Count; i++)
         {
             AbiParam parameter = abi.Params[i];
-            if (info.Slots[i] != new ArgSlot(ArgSlotKind.IntReg, parameter.Position) ||
-                call.In[i].Dead || call.In[i].Type != VT.I64) return false;
+            // A scalar Single occupies one 32-bit SIMD lane. Its physical
+            // register number is independent of the GP metadata register.
+            bool single = parameter.Pass == PassKind.Float;
+            var slot = single
+                ? new ArgSlot(ArgSlotKind.FloatReg, (parameter.Position - RegisterModel.Arm64.FirstFloatPosition) * 4)
+                : new ArgSlot(ArgSlotKind.IntReg, parameter.Position);
+            if (info.Slots[i] != slot || call.In[i].Dead ||
+                call.In[i].Type != (single ? VT.I32 : VT.I64)) return false;
             if (parameter.Role == ParamRole.MethodInfo)
             {
                 if (metadataInput != -1) return false;
@@ -201,10 +207,14 @@ internal sealed partial class UnusedMethodInfoInput
             (abi.Return == ReturnKind.Void) != (returned == 0)) return false;
         int firstArgument = method.IsStatic ? 0 : 1;
         if (abi.Params.Count != firstArgument + method.Parameters.Length + 1 || abi.Params.Count > 8) return false;
+        int gp = 0, fp = 0;
         for (int i = 0; i < abi.Params.Count; i++)
         {
             AbiParam p = abi.Params[i];
-            if (p.Position != i || p.Pass != PassKind.Integer || p.Count != 1 || p.IsDouble) return false;
+            bool single = p.Role == ParamRole.Argument && p.Type != null && SingleArgument(model, p.Type);
+            int position = single ? RegisterModel.Arm64.FirstFloatPosition + fp++ : gp++;
+            if (gp > 8 || fp > 8 || p.Position != position ||
+                p.Pass != (single ? PassKind.Float : PassKind.Integer) || p.Count != 1 || p.IsDouble) return false;
             if (i == abi.Params.Count - 1)
             {
                 if (p.Role != ParamRole.MethodInfo || p.ArgumentIndex != -1 || p.Type != null || p.Size != 8) return false;
@@ -218,7 +228,7 @@ internal sealed partial class UnusedMethodInfoInput
                 ParamDef parameter = method.Parameters[i - firstArgument];
                 if (parameter.Position != i - firstArgument || p.Role != ParamRole.Argument ||
                     p.ArgumentIndex != parameter.Position || !ReferenceEquals(p.Type, parameter.Type) ||
-                    ScalarSize(model, parameter.Type, false) is not int size || size != p.Size) return false;
+                    ArgumentSize(model, parameter.Type) is not int size || size != p.Size) return false;
             }
         }
         return true;
@@ -275,12 +285,14 @@ internal sealed partial class UnusedMethodInfoInput
             checks.Add(() => p.Position == position && p.Index == parameterIndex && p.Attrs == attrs &&
                 p.Token == parameterToken && ReferenceEquals(p.Type, type));
         }
-        return CaptureType(owner.Sig) && (!captureReturned || CaptureType(returned)) && parameters.All(p => CaptureType(p.Type));
-        bool CaptureType(TypeSig type)
+        return CaptureType(owner.Sig) && (!captureReturned || CaptureType(returned)) &&
+            parameters.All(p => CaptureType(p.Type, argument: true));
+        bool CaptureType(TypeSig type, bool argument = false)
         {
-            if (ScalarSize(model, type, true) == null) return false;
+            int? Size() => argument ? ArgumentSize(model, type) : ScalarSize(model, type, true);
+            if (Size() == null) return false;
             string key = type.Key;
-            checks.Add(() => type.Key == key && ScalarSize(model, type, true) != null);
+            checks.Add(() => type.Key == key && Size() != null);
             if (type is not TypeDefSig t) return true;
             TypeDef definition = t.Definition; int typeIndex = definition.Index; uint typeFlags = definition.Flags;
             TypeSig? parent = definition.BaseType; GenericParam[] ownerParameters = definition.GenericParameters;
@@ -320,10 +332,13 @@ internal sealed partial class UnusedMethodInfoInput
             ReferenceEquals(invocation.This, receiver) && ReferenceEquals(invocation.Arguments, arguments) && arguments.SequenceEqual(values));
         if (receiver != null && !Expression(receiver, method.DeclaringType.Sig, 0)) return false;
         return arguments.Select((argument, i) => Expression(argument, method.Parameters[i].Type, 0)).All(x => x);
-        bool Expression(HExpr expression, TypeSig expected, int depth)
+        bool Expression(HExpr expression, TypeSig expected, int depth, bool fieldReceiver = false)
         {
             TypeSig? type = expression.Type ?? (expression as HLocal)?.Variable.Type;
-            if (depth > 8 || type == null || type.Key != expected.Key || ScalarSize(model, type, false) == null) return false;
+            bool fieldOwner = fieldReceiver && expected is TypeDefSig d && BoundType(model, d.Definition) &&
+                !d.Definition.IsInterface && !d.Definition.IsGenericDefinition && ReferenceEquals(d.Definition.Sig, expected);
+            if (depth > 8 || type == null || type.Key != expected.Key ||
+                (fieldReceiver ? !fieldOwner || expression is not (HArg or HLocal) : ArgumentSize(model, type) == null)) return false;
             TypeSig? declared = expression.Type;
             checks.Add(() => ReferenceEquals(expression.Type, declared));
             switch (expression)
@@ -345,13 +360,27 @@ internal sealed partial class UnusedMethodInfoInput
                     return true;
                 case HConst constant:
                     object? value = constant.Value;
+                    if (SingleArgument(model, type))
+                    {
+                        if (value is not float number) return false;
+                        int bits = BitConverter.SingleToInt32Bits(number);
+                        checks.Add(() => constant.Value is float current && BitConverter.SingleToInt32Bits(current) == bits);
+                        return true;
+                    }
                     checks.Add(() => Equals(constant.Value, value));
                     return value == null || value is bool or char or sbyte or byte or short or ushort or int or uint or long or ulong or string;
+                case HField field:
+                    return CaptureInstanceFieldArgument(model, field, checks,
+                        (fieldObject, fieldType) => Expression(fieldObject, fieldType, depth + 1, fieldReceiver: true));
                 case HConv conversion when conversion.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
-                    HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U:
+                    HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U or HConvKind.R4:
                     HExpr operand = conversion.Operand; HConvKind kind = conversion.Kind;
                     checks.Add(() => ReferenceEquals(conversion.Operand, operand) && conversion.Kind == kind);
                     TypeSig? operandType = operand.Type ?? (operand as HLocal)?.Variable.Type;
+                    if (kind == HConvKind.R4 && (!SingleArgument(model, type) ||
+                        operandType is not PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+                            Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+                            Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U })) return false;
                     return operandType != null && Expression(operand, operandType, depth + 1);
                 default: return false;
             }
@@ -362,13 +391,14 @@ internal sealed partial class UnusedMethodInfoInput
 
     private static bool CapturedPhiGraph(Function function, Node root, IReadOnlySet<Node>? retained)
     {
+        if (root.Type != VT.I64) return false;
         var seen = new HashSet<Node>(); var pending = new Stack<Node>(); pending.Push(root);
         bool secondary = false;
         while (pending.Count != 0)
         {
             Node n = pending.Pop(); if (!seen.Add(n)) continue;
-            if (seen.Count > 512 || n.Dead || n.Type != VT.I64 || n.Aux != null) return false;
-            if (retained?.Contains(n) == true) continue;
+            if (seen.Count > 512 || n.Dead || n.Type is not (VT.I32 or VT.I64) || n.Aux != null) return false;
+            if (retained?.Contains(n) == true && n.Type == VT.I64) continue;
             if (n.Op == Op.Param)
             {
                 if (n.In.Length != 0 || n.Imm < 0 || n.Imm > int.MaxValue ||
@@ -385,11 +415,20 @@ internal sealed partial class UnusedMethodInfoInput
             if (n.Op == Op.Phi)
             {
                 if (!block.Phis.Contains(n) || n.In.Length == 0 || n.In.Length != block.Preds.Count ||
-                    block.Preds.Distinct().Count() != block.Preds.Count || n.In.Any(v => v.Type != VT.I64)) return false;
+                    block.Preds.Distinct().Count() != block.Preds.Count || n.In.Any(v => v.Type != n.Type)) return false;
                 foreach (Node value in n.In) pending.Push(value);
                 continue;
             }
-            if (n.Op != Op.Proj || n.In.Length != 1 || n.Imm is not (CallResult.IntReturn or CallResult.IntReturn2) ||
+            // An AAPCS64 W-register write is represented by a pure I32 -> I64
+            // zero-extension, sometimes after a narrow Phi. Accept no arithmetic,
+            // loads, FP reinterpretations or signed conversions in this source DAG.
+            if (n.Op == Op.ZExt)
+            {
+                if (n.Type != VT.I64 || n.In.Length != 1 || n.In[0].Type != VT.I32 || !block.Nodes.Contains(n)) return false;
+                pending.Push(n.In[0]);
+                continue;
+            }
+            if (n.Type != VT.I64 || n.Op != Op.Proj || n.In.Length != 1 || n.Imm is not (CallResult.IntReturn or CallResult.IntReturn2) ||
                 !block.Nodes.Contains(n) || n.In[0] is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0,
                     Aux: CallInfo { NoReturn: false } } producer || !ReferenceEquals(producer.Block, block) ||
                 producer.Addr != n.Addr || block.Nodes.IndexOf(producer) < 0 ||
