@@ -60,6 +60,7 @@ internal static class Program
                 name + ": a rejected return proof retains its real producer");
             negative++;
         }
+        PairedFrameLifetimeCases.Run();
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {
             suite = "paired-aggregate-return", pass = true, positive, negative, runtime_cases = runtime, checks = Checks,

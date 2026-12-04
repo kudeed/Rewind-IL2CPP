@@ -18,7 +18,7 @@ namespace Rewind.Analysis.Passes;
 /// "this" in one place, an enum to box and then a caught exception in the next. What that memory held on entry
 /// is a stack argument, though: a group that reads it stays where the caller put it.
 /// </summary>
-public static class StackSplitting
+public static partial class StackSplitting
 {
     /// <summary>The return address: no part of any object.</summary>
     private const int ReturnSlot = 8;
@@ -250,6 +250,8 @@ public static class StackSplitting
                     if (IsStackAddress(input, out int at) && Owned(at)) escaped.Add((at, Reach(at), phi));
             }
 
+        List<PairedDefinition> pairedDefinitions = PairedDefinitions(fn, all);
+
         // How far a call given a stack address may reach when its extent is not known: the function's locals end
         // at the return address; above it, as far as anything here touches that memory.
         int above = ReturnSlot;
@@ -280,6 +282,21 @@ public static class StackSplitting
                     {
                         start = Math.Min(start, a.Start);
                         end = Math.Max(end, aEnd);
+                        grew = true;
+                    }
+                }
+                // Adjacent words do not overlap. A complete original return
+                // pair nevertheless belongs to one physical object; otherwise
+                // splitting only its low word leaves its upper word in an old
+                // incompatible typed frame. This adds no new conflict offset.
+                foreach (PairedDefinition pair in pairedDefinitions)
+                {
+                    if (pair.Low.User.Dead || pair.High.User.Dead) continue;
+                    int pairStart = pair.Low.Start, pairEnd = pair.High.End;
+                    if (pairStart < end && start < pairEnd && (pairStart < start || pairEnd > end))
+                    {
+                        start = Math.Min(start, pairStart);
+                        end = Math.Max(end, pairEnd);
                         grew = true;
                     }
                 }
@@ -339,6 +356,17 @@ public static class StackSplitting
                 if (a.At == null) continue;
                 if (ways.TryGetValue((a.User, a.Input), out int first)) Union(a.Id, first);
                 else ways[(a.User, a.Input)] = a.Id;
+            }
+
+            // Keep both original stores in the same lifetime. Every later
+            // read still joins the exact per-piece reaching definitions below;
+            // a partial overwrite, merge or handler can therefore join epochs.
+            var included = accesses.ToHashSet();
+            foreach (PairedDefinition pair in pairedDefinitions)
+            {
+                if (!included.Contains(pair.Low) || !included.Contains(pair.High)) continue;
+                Union(pair.Low.Id, pair.High.Id);
+                Trace?.Invoke($"    paired return definition [{pair.Low.Start}, {pair.High.End}) at 0x{pair.Low.User.Addr:X}");
             }
 
             // Reaching definitions per piece, block by block.
