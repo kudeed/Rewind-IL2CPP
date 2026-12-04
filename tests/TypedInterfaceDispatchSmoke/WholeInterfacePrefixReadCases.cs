@@ -259,9 +259,9 @@ internal static class WholeInterfacePrefixReadCases
             !ReferenceEquals(n, f.Count) && !ReferenceEquals(n, f.Table)).ToArray();
         Node[] guardNodes = [.. c.Guard.Nodes], nullNodes = [.. c.NullPath.Nodes];
         Block[] guardEdges = [.. c.Guard.Succs];
-        string before = Snapshot(c); HirBuilder builder = Build(c, out _);
+        string before = Snapshot(c); HirBuilder builder = Build(c, out HMethod beforeBody);
         Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 && before == Snapshot(c),
-            name + ": real builder produces a frozen complete invocation proof");
+            name + $": real builder produces a frozen complete invocation proof; captures={builder.TypedInterfaceSearchCollapses.Count}; ir_unchanged={before == Snapshot(c)}; problems=[{string.Join("; ", beforeBody.Problems)}]");
         Program.Check(Fold(c, builder) == 1 && !c.Read.Dead && ReferenceEquals(c.Read.Block, f.Start) &&
             c.Read.Addr == readPc && c.Read.In.SequenceEqual(readInputs) && f.Dispatch.In.SequenceEqual(actual),
             name + ": same read, original address/PC and actual invocation inputs survive Apply");
