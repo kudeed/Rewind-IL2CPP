@@ -14,7 +14,14 @@ internal static class NativeRuntimeGp1InputCases
         foreach(var (stores,promoted) in new[]{(false,false),(false,true),(true,true)})
         {
             var c=new Case(profile,stores);if(promoted){c.PromoteStack();c.Reorder();}
+            string context=$"profile={Profiles[profile].Name}, stores={stores}, stackPromoted={promoted}";
+            void Require(bool ok,string message,HMethod body) =>
+                Program.Check(ok,context+": "+message+(ok?"":"\n"+FailureState(c,body)));
             var (builder,before)=c.Build();
+            if(stores)
+                Require(!c.F.Second.Dead && c.Stores.Length==4 && c.Stores.All(n=>!n.Dead && c.Final.Nodes.Contains(n)) &&
+                    c.Stores[1].In[1]==c.F.Second && c.Stores[3].In[1]==c.F.Second,
+                    "all four observable aggregate stores and exact high lanes must exist before native Plan",before);
             Program.Check(before.UnidentifiedNativeCalls.Count(o=>o.TargetAddress==Root && o.NoReturn==c.Native.NoReturn)==1,
                 Profiles[profile].Name+": actual builder retains original unknown native call and NoReturn identity");
             Node[] effects=Effects(c.F.Function),inputs=[..c.Cleanup.In];
@@ -22,7 +29,7 @@ internal static class NativeRuntimeGp1InputCases
             var origins=info.SpeculativeStackInputs!;var entries=origins.ToArray();
             Node terminator=c.Final.Terminator!;
             var proofs=builder.PlanUnusedNativeCleanupInputs();
-            Program.Check(proofs.Count==1,Profiles[profile].Name+": actual builder captures complete native/PLT/FDE/LSDA closure");
+            Require(proofs.Count==1,"actual builder captures complete native/PLT/FDE/LSDA closure",before);
             int gp1=Array.IndexOf(slots,new ArgSlot(ArgSlotKind.IntReg,1));
             Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).SequenceEqual(new[]{c.Cleanup.Addr}) &&
                 c.Cleanup.In.SequenceEqual(inputs.Where((_,i)=>i!=gp1)) &&
@@ -33,14 +40,14 @@ internal static class NativeRuntimeGp1InputCases
                 "only r1 is removed; all other GP/FP/stack slots, values, NoReturn and historical origins remain");
             Program.Check(UnusedNativeCleanupInput.Trim(c.F.Function,proofs).Count==0,"proof is single-use");
             DeadCode.Run(c.F.Function);
-            Program.Check(Effects(c.F.Function).SequenceEqual(effects) && !c.Cleanup.Dead &&
+            var (next,after)=c.Build();
+            Require(Effects(c.F.Function).SequenceEqual(effects) && !c.Cleanup.Dead &&
                 ReferenceEquals(c.Final.Terminator,terminator) && c.Outputs.All(n=>!n.Dead && n.In.Single()==c.Cleanup),
-                "native effects, real stores, original control flow and observed non-x1 outputs survive DCE");
-            Program.Check(stores ? !c.F.Second.Dead && c.Stores.All(n=>!n.Dead) &&
+                "native effects, real stores, original control flow and observed non-x1 outputs survive DCE",after);
+            Require(stores ? !c.F.Second.Dead && c.Stores.All(n=>!n.Dead && c.Final.Nodes.Contains(n)) &&
                     c.Stores[1].In[1]==c.F.Second && c.Stores[3].In[1]==c.F.Second :
                     c.F.Second.Dead && c.Metadata.Dead,
-                "real aggregate high words keep their producer; only an unobserved pure capture chain retires");
-            var (next,after)=c.Build();
+                "real aggregate high words keep their producer; only an unobserved pure capture chain retires",after);
             Program.Check(next.PlanUnusedNativeCleanupInputs().Count==0 &&
                 after.UnidentifiedNativeCalls.Count(o=>o.TargetAddress==Root && o.NoReturn==c.Native.NoReturn)==1 &&
                 Program.Expressions(after).OfType<HOpaque>().Count(o=>o.Text==$"native_0x{Root:X}")==1,
@@ -160,6 +167,22 @@ internal static class NativeRuntimeGp1InputCases
     private static Node[] Effects(Function function)=>function.Blocks.SelectMany(b=>b.Nodes)
         .Where(n=>!n.Dead && n.Op is Op.Call or Op.Store or Op.Return or Op.TailCall or Op.Unreachable).ToArray();
 
+    private static string FailureState(Case c,HMethod body)
+    {
+        Node[] owned=c.F.Function.Blocks.SelectMany(b=>b.Phis.Concat(b.Nodes)).ToArray();
+        string NodeState(Node n)=>$"%{n.Id}/{n.Op}/{n.Type} dead={n.Dead} owned={owned.Contains(n)} pc=0x{n.Addr:X} "+
+            "in=["+string.Join(",",n.In.Select(v=>$"%{v.Id}:{v.Op}/{v.Type}/{v.Imm}"))+"]";
+        string Users(Node n)=>string.Join("; ",owned.Where(u=>!u.Dead && u.In.Contains(n)).Select(NodeState));
+        return "second="+NodeState(c.F.Second)+"\nsecond-users="+Users(c.F.Second)+
+            "\nmetadata="+NodeState(c.Metadata)+"\nmetadata-users="+Users(c.Metadata)+
+            "\ncleanup="+NodeState(c.Cleanup)+
+            "\nstores="+string.Join("; ",c.Stores.Select(NodeState))+
+            "\nHIR problems="+string.Join("; ",body.Problems.Take(24))+
+            "\nHIR notes="+string.Join("; ",body.Notes.Take(24))+
+            "\nHIR opaque="+string.Join("; ",Program.Expressions(body).OfType<HOpaque>()
+                .GroupBy(o=>o.Text).Select(g=>$"{g.Key}={g.Count()}"));
+    }
+
     private sealed class Case
     {
         internal readonly NativeRuntimeGp1ElfFixture Native;
@@ -195,7 +218,12 @@ internal static class NativeRuntimeGp1InputCases
             ]:[];
             Stack=F.Add(Final,Op.Load,VT.I64,Address(0));
             Node fp=F.Constant(Final,unchecked((int)0x80000000),VT.I32);
-            Cleanup=F.Add(Final,Op.Call,VT.None,F.PayloadNode,Metadata,F.Argument,F.First,fp,Stack);
+            // These pairs are real observable memory, not private spills. Their
+            // original cleanup receives the base address as GP0; StackPromotion
+            // must retain both pairs while independently promoting SP-96. No
+            // extent permission or fabricated retention list is supplied.
+            Node context=retainStores?Address(-64):F.PayloadNode;
+            Cleanup=F.Add(Final,Op.Call,VT.None,context,Metadata,F.Argument,F.First,fp,Stack);
             Cleanup.Aux=new CallInfo{Target=Root,NoReturn=Native.NoReturn,
                 Slots=[new(ArgSlotKind.IntReg,0),new(ArgSlotKind.IntReg,1),new(ArgSlotKind.IntReg,2),
                     new(ArgSlotKind.IntReg,3),new(ArgSlotKind.FloatReg,0),new(ArgSlotKind.Stack,0)],
