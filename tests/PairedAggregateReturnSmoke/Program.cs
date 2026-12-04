@@ -66,6 +66,7 @@ internal static class Program
                 name + ": a rejected return proof retains its real producer");
             negative++;
         }
+        StaticPairSnapshotCases.Run();
         PairedFrameLifetimeCases.Run();
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {

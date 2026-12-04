@@ -77,7 +77,7 @@ public sealed partial class HirBuilder
             join.Preds.Count is < 1 or > 8 || join.Preds.Distinct().Count() != join.Preds.Count ||
             low.In.Length != join.Preds.Count || high.In.Length != join.Preds.Count) return null;
 
-        var plans = new List<(HBlock Block, int At, HExpr Source, ulong Address)>();
+        var plans = new List<(HBlock Block, int At, int Count, HExpr Source, ulong Address)>();
         for (int way = 0; way < join.Preds.Count; way++)
         {
             Block predecessor = join.Preds[way];
@@ -87,6 +87,16 @@ public sealed partial class HirBuilder
                 !_hblock.TryGetValue(predecessor, out HBlock? block) || block.Scope != joined.Scope ||
                 block.Statements.Count < 3 || block.Statements[^1] is not HJump jump ||
                 !ReferenceEquals(jump.Target, joined)) return null;
+            Node x0 = low.In[way], x1 = high.In[way];
+            if (x0.Dead || x1.Dead || x0.Type != VT.I64 || x1.Type != VT.I64 || ReferenceEquals(x0, x1) ||
+                !OnlyPairedReturnUse(x0, low) || !OnlyPairedReturnUse(x1, high)) return null;
+
+            if (PairedStaticReturnSnapshot(predecessor, block, x0, x1, type, reference, token,
+                lowVar, highVar) is { } staticValue)
+            {
+                plans.Add((block, block.Statements.Count - 4, 3, staticValue, x0.Addr));
+                continue;
+            }
             // Adjacent final scalar copies are an atomic rewrite boundary. No
             // call, load, EH boundary, unrelated phi, or parallel-copy cycle moves.
             int at = block.Statements.Count - 3;
@@ -98,9 +108,6 @@ public sealed partial class HirBuilder
             else if (ReferenceEquals(firstTarget.Variable, highVar) && ReferenceEquals(secondTarget.Variable, lowVar))
                 (firstWord, secondWord) = (second, first);
             else return null;
-            Node x0 = low.In[way], x1 = high.In[way];
-            if (x0.Dead || x1.Dead || x0.Type != VT.I64 || x1.Type != VT.I64 || ReferenceEquals(x0, x1) ||
-                !OnlyPairedReturnUse(x0, low) || !OnlyPairedReturnUse(x1, high)) return null;
 
             HExpr? source = null;
             if (_pairedAggregateResults.TryGetValue((x0, x1), out PairedAggregateResult? result) &&
@@ -116,14 +123,14 @@ public sealed partial class HirBuilder
                 firstWord.Value, secondWord.Value) is { } field)
                 source = field;
             if (source == null) return null;
-            plans.Add((block, at, source, first.Address));
+            plans.Add((block, at, 2, source, first.Address));
         }
 
         HVar whole = _h.NewLocal(type, "returnPair");
         foreach (var plan in plans)
         {
             plan.Block.Statements[plan.At] = new HAssign(new HLocal(whole) { Type = type }, plan.Source) { Address = plan.Address };
-            plan.Block.Statements.RemoveAt(plan.At + 1);
+            plan.Block.Statements.RemoveRange(plan.At + 1, plan.Count - 1);
         }
         _h.Notes.Add($"preserved complete paired aggregate return at 0x{address:X}: {type.DisplayName}; {plans.Count} same-source incoming edges");
         return new HLocal(whole) { Type = type };
@@ -133,7 +140,7 @@ public sealed partial class HirBuilder
         _uses.TryGetValue(value, out List<Node>? users) &&
         users.Any(n => !n.Dead) && users.Where(n => !n.Dead).All(n => ReferenceEquals(n, expected));
 
-    private static HField? PairedFieldRead(HExpr value, bool token)
+    private static HExpr? PairedReturnLane(HExpr value, bool token)
     {
         int depth = 0;
         while (token && value is HConv conversion && depth++ < 8)
@@ -145,8 +152,10 @@ public sealed partial class HirBuilder
                 return null;
             value = conversion.Operand;
         }
-        return value as HField;
+        return value;
     }
+
+    private static HField? PairedFieldRead(HExpr value, bool token) => PairedReturnLane(value, token) as HField;
 
     private static bool PairFieldCopy(HExpr value, FieldSlot slot, HExpr owner, bool token) =>
         PairedFieldRead(value, token) is { Object: { } source } field &&
