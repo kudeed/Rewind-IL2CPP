@@ -20,7 +20,7 @@ internal static partial class BooleanSiblingStoreCases
 
     internal static void Run()
     {
-        for (int mode = 0; mode < 4; mode++)
+        for (int mode = 0; mode < 6; mode++)
         {
             var f = new Fixture(mode);
             Node[] native = f.Block.Nodes.ToArray(); HStmt[] managed = f.Hir.Statements.ToArray();
@@ -35,6 +35,8 @@ internal static partial class BooleanSiblingStoreCases
         narrow.Record(); Check(narrow.Match(), "declared bool through the exact I64/I32/I8 incoming path"); _positive++;
         var instance = new Fixture(2, instance: true);
         Check(instance.Match(), "instance bool argument index differs from its exact physical register position"); _positive++;
+        var maskedInstance = new Fixture(4, instance: true);
+        Check(maskedInstance.Match(), "original byte mask keeps the instance bool argument ABI"); _positive++;
         var local = new Fixture(2);
         var variable = new HVar { Type = local.Data.Owner.Sig, Name = "retainedOwner" };
         local.SetRoot(new HLocal(variable) { Type = variable.Type }); local.Record();
@@ -57,9 +59,25 @@ internal static partial class BooleanSiblingStoreCases
         Reject("incoming byte must originate in the exact I64 argument", f => f.Parameters[2].Type = VT.I32, rerecord: true);
         Reject("unproved narrow I16 truncation is not a bool ABI", f =>
             f.Stores[1].In[1].In[0] = new Node { Op = Op.Trunc, Type = VT.I16, In = [f.Parameters[2]] }, rerecord: true);
-        Reject("masking an arbitrary byte is not the admitted incoming bool", f =>
+        Reject("a wide mask before truncation is outside this exact byte-store proof", f =>
             f.Stores[1].In[1].In[0] = new Node { Op = Op.And, Type = VT.I64,
                 In = [f.Parameters[2], new Node { Op = Op.Const, Type = VT.I64, Imm = 1 }] }, rerecord: true);
+        foreach (int mask in new[] { 0, 2, 255 })
+            Reject("only the original one-bit byte mask qualifies: " + mask,
+                f => f.Stores[1].In[1].In[1].Imm = mask, mode: 4, rerecord: true);
+        Reject("byte mask operand cannot have a wider native type",
+            f => f.Stores[1].In[1].In[1].Type = VT.I64, mode: 4, rerecord: true);
+        Reject("an OR is not the original byte normalization",
+            f => f.Stores[1].In[1].Op = Op.Or, mode: 4, rerecord: true);
+        Reject("normalizing an arbitrary Int32 parameter does not prove a declared bool source",
+            f => f.Data.Caller.Parameters[2].Type = f.Data.Int, mode: 4, rerecord: true);
+        Reject("captured mask constant stays frozen", f => {
+            var proof = f.BooleanProof(1);
+            f.Stores[1].In[1].In[1].Imm = 2;
+            Check(!proof.Current(), "Boolean witness itself rejects a changed original mask");
+        }, mode: 4);
+        Reject("captured masked argument identity stays frozen",
+            f => f.Stores[1].In[1].In[0].In[0] = f.Parameters[3], mode: 4);
         Reject("declared Int32 cannot become a bool by annotation", f => f.Data.Caller.Parameters[2].Type = f.Data.Int, rerecord: true);
         Reject("declared byte cannot become a bool by annotation", f => f.Data.Caller.Parameters[2].Type = f.Data.Byte, rerecord: true);
         Reject("unknown caller ABI", f => f.Abi.Known = false, rerecord: true);
@@ -131,7 +149,7 @@ internal static partial class BooleanSiblingStoreCases
             f.Hir.Statements.RemoveAt(0); f.Block.Nodes.Remove(f.Stores[0]);
             f.Stores.RemoveAt(0); f.Assignments.RemoveAt(0); f.Bindings.RemoveAt(0);
         }, rerecord: true);
-        for (int mode = 0; mode < 4; mode++)
+        for (int mode = 0; mode < 6; mode++)
         {
             var f = new Graph(mode); HMethod body = f.Build(); GraphCheck(f, body, accepted: true);
             EmitAndRun(f, body);
@@ -224,6 +242,13 @@ internal static partial class BooleanSiblingStoreCases
                 HExpr binding = mode < 2 ? new HConst((byte)mode, Data.Byte) : value;
                 Node native = mode < 2 ? new Node { Op = Op.Const, Type = VT.I8, Imm = mode } :
                     new Node { Op = Op.Trunc, Type = VT.I8, In = [Parameters[i + 2]] };
+                if (mode >= 4)
+                {
+                    if (mode == 5) native.In[0] = new Node { Op = Op.Trunc, Type = VT.I32, In = [Parameters[i + 2]] };
+                    var mask = new Node { Op = Op.Const, Type = VT.I8, Imm = 1 };
+                    native = new Node { Op = Op.And, Type = VT.I8,
+                        In = mode == 5 ? [mask, native] : [native, mask] };
+                }
                 Add(i == 0 ? Data.FlagA : Data.FlagB, native, value, binding);
                 if (mode == 3 && i == 0) Add(Data.Count,
                     new Node { Op = Op.Trunc, Type = VT.I32, In = [Parameters[4]] }, new HArg(instance ? 3 : 4) { Type = Data.Int });
@@ -294,6 +319,18 @@ internal static partial class BooleanSiblingStoreCases
             ulong pc = 0x1008;
             for (int i = 0; i < 2; i++) {
                 Node value = mode < 2 ? Constant(mode, VT.I8) : Add(Op.Trunc, VT.I8, pc, [parameters[i + 2]]);
+                if (mode >= 4)
+                {
+                    if (mode == 5)
+                    {
+                        // Build the original conversion order, before the byte truncation.
+                        _block.Nodes.Remove(value);
+                        Node word = Add(Op.Trunc, VT.I32, pc, [parameters[i + 2]]);
+                        value.In[0] = word; _block.Nodes.Add(value);
+                    }
+                    Node mask = Constant(1, VT.I8);
+                    value = Add(Op.And, VT.I8, pc, mode == 5 ? [mask, value] : [value, mask]);
+                }
                 Add(Op.Store, VT.None, pc, [At(i == 0 ? Data.FlagA.Offset : Data.FlagB.Offset, pc), value]); pc += 4;
                 if (mode == 3 && i == 0) {
                     Node count = Add(Op.Trunc, VT.I32, pc, [parameters[4]]);

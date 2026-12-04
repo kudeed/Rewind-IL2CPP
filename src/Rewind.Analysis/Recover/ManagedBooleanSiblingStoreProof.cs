@@ -121,9 +121,24 @@ internal static class ManagedBooleanSiblingStoreProof
             declared.Position != argument.Index || !ReferenceEquals(declared.Type, boolean)) return false;
         AbiParam[] choices = abi.Params.Where(p => p.Role == ParamRole.Argument && p.ArgumentIndex == argument.Index).ToArray();
         if (choices is not [{ Pass: PassKind.Integer, Count: 1, Size: 1, IsDouble: false,
-                Position: >= 0 and < 8 } parameter] || !ReferenceEquals(parameter.Type, boolean) ||
-            value is not { Op: Op.Trunc, In.Length: 1 }) return false;
-        Node source = value.In[0]; var path = new List<Node> { value };
+                Position: >= 0 and < 8 } parameter] || !ReferenceEquals(parameter.Type, boolean)) return false;
+        var path = new List<Node>();
+        // IL2CPP can retain an explicit one-bit normalization on the original
+        // byte store. Admit only that exact operation on this declared bool ABI
+        // input; neither an arbitrary integer nor a different mask qualifies.
+        // The native And/Trunc and the original managed assignment stay in place.
+        if (value.Op == Op.And && value.In.Length == 2)
+        {
+            Node? mask = null, operand = null;
+            foreach (int position in new[] { 0, 1 })
+                if (value.In[position] is { Op: Op.Const, Type: VT.I8, Dead: false,
+                        Aux: null, In.Length: 0, Imm: 1 } candidate)
+                { mask = candidate; operand = value.In[1 - position]; break; }
+            if (mask == null || operand == null) return false;
+            path.Add(value); path.Add(mask); value = operand;
+        }
+        if (value is not { Op: Op.Trunc, Type: VT.I8, Dead: false, Aux: null, In.Length: 1 }) return false;
+        path.Add(value); Node source = value.In[0];
         if (source is { Op: Op.Trunc, Type: VT.I32, Dead: false, Aux: null, In.Length: 1 })
         { path.Add(source); source = source.In[0]; }
         int register = function.Regs.IntArgs[function.Regs.IntRegisterOf(parameter.Position)];
