@@ -154,7 +154,11 @@ internal static partial class BooleanSiblingStoreCases
             var f = new Graph(mode); HMethod body = f.Build(); GraphCheck(f, body, accepted: true);
             EmitAndRun(f, body);
         }
-        foreach (var f in new[] { new Graph(2, proved: false), new Graph(2, gap: true) })
+        // A prepared native witness may bind either mask order when the caller
+        // supplies the exact bool argument. The actual builder currently keeps
+        // a left-constant mask as HBinary, so that input must remain refused.
+        foreach (var f in new[] { new Graph(2, proved: false), new Graph(2, gap: true),
+            new Graph(5, commutedMask: true) })
             GraphCheck(f, f.Build(), accepted: false);
         Console.WriteLine($"BOOLEAN_SIBLING_STORE_PASS positive={_positive} negative={_negative} graphs={_graphs} clr={_runtime} checks={_checks}; original_hits_not_claimed");
     }
@@ -298,7 +302,7 @@ internal static partial class BooleanSiblingStoreCases
         internal readonly ProgramAnalysis Analysis;
         internal readonly Function Function = new() { Address = 0x1000, End = 0x1200, Regs = RegisterModel.Arm64 };
         private readonly Block _block = new() { Id = 0, Start = 0x1000, End = 0x1200 };
-        internal Graph(int mode, bool proved = true, bool gap = false)
+        internal Graph(int mode, bool proved = true, bool gap = false, bool commutedMask = false)
         {
             Mode = mode; var helpers = new Helpers();
             helpers.Add(HirFixture.Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "exact mark-only") {
@@ -329,7 +333,7 @@ internal static partial class BooleanSiblingStoreCases
                         value.In[0] = word; _block.Nodes.Add(value);
                     }
                     Node mask = Constant(1, VT.I8);
-                    value = Add(Op.And, VT.I8, pc, mode == 5 ? [mask, value] : [value, mask]);
+                    value = Add(Op.And, VT.I8, pc, commutedMask ? [mask, value] : [value, mask]);
                 }
                 Add(Op.Store, VT.None, pc, [At(i == 0 ? Data.FlagA.Offset : Data.FlagB.Offset, pc), value]); pc += 4;
                 if (mode == 3 && i == 0) {
