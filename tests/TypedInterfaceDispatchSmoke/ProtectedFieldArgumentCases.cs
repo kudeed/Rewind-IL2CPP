@@ -105,7 +105,7 @@ internal static class ProtectedFieldArgumentCases
                 Name = "ProbeValue", Type = f.Long, Offset = 24, Attrs = 6 };
             f.Payload.Fields = [field, probe]; f.Model.Fields = [.. f.Model.Fields, probe];
         }
-        f.Payload.Sizes = new RawTypeSizes(narrow ? 32 : 24, narrow ? 16 : 8, 0, 0);
+        f.Payload.Sizes = new RawTypeSizes(narrow ? 32u : 24u, narrow ? 16 : 8, 0, 0);
         f.Invoke.Parameters[0].Type = valueType;
         Node stage = f.Argument.In[0];
         Node earlyOffset = f.Insert(stage, Op.Const, VT.I64); earlyOffset.Imm = narrow ? 24 : 16;
