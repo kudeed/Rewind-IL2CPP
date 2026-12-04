@@ -32,6 +32,29 @@ internal static class WholeInterfaceStackCaptureCases
         }
         {
             Case c = Prepare(Result.Floating, [1]);
+            HirBuilder builder = Build(c, out _);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
+                "detached-scratch epoch fixture has a real captured interface proof");
+            c.F.Function.NewNode(Op.Const, VT.I8, null).Imm = 0x7f;
+            Program.Check(builder.RefreshTypedInterfaceSearchEpochAfterBuild(),
+                "only detached scratch allocation advances NextId and may rebase after complete Build");
+            Program.Check(Fold(c, builder) == 1,
+                "post-build detached scratch allocation no longer blocks the otherwise unchanged interface proof");
+            positive++;
+        }
+        {
+            Case c = Prepare(Result.Floating, [1]);
+            HirBuilder builder = Build(c, out _);
+            c.F.Dispatch.Imm++;
+            Program.Check(!builder.RefreshTypedInterfaceSearchEpochAfterBuild(),
+                "post-build node mutation is not eligible for NextId-only epoch rebase");
+            string before = Snapshot(c);
+            Program.Check(Fold(c, builder) == 0 && before == Snapshot(c),
+                "strict epoch still rejects graph mutation after the failed rebase");
+            negative++;
+        }
+        {
+            Case c = Prepare(Result.Floating, [1]);
             Node real = RealRead(c);
             c.F.Dispatch.In[5] = real;
             Node store = c.F.Insert(c.F.Join.Terminator!, Op.Store, VT.None, c.F.PayloadNode, real);
