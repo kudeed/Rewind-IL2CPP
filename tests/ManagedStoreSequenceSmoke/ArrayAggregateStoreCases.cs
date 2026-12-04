@@ -3,6 +3,7 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Analysis;
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
