@@ -1,0 +1,219 @@
+{
+  "schema": "mj0-v14-hfa-tail-prefix-original-evidence-v1",
+  "machine": "mj0",
+  "logical_session_id": "s_e5ea87277e865184371fc8ba",
+  "source_base": "df34b94c99362c7c20f744dfe862555d3e4aa7ec",
+  "original_method_count": 1,
+  "original_ids": [
+    "Assembly-CSharp:0x06001B13"
+  ],
+  "input": {
+    "native_path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+    "native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+    "metadata_path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+    "baseline_input_sha256": {
+      "native": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+      "metadata": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec"
+    }
+  },
+  "baseline": {
+    "audit": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/observations.json",
+    "source_head": "df34b94c99362c7c20f744dfe862555d3e4aa7ec",
+    "row": {
+      "token": "0x06001B13",
+      "original_id": "Assembly-CSharp:0x06001B13",
+      "method": "BusJam.Game.Scripts.Utils.VehicleUtils::ToScreenPoint",
+      "selected_native_address": "219F118",
+      "selected_native_end": "219F178",
+      "shared_body_selected": false,
+      "eh_regions": 0,
+      "frame_types": 0,
+      "guard_notes": [],
+      "notes": [],
+      "unidentified_native_calls": 0,
+      "problems": [
+        "could not rebuild UnityEngine.Vector2 from a UnityEngine.Vector3",
+        "native operation left in the code (struct_from_value)"
+      ],
+      "site_problems": [
+        "could not rebuild UnityEngine.Vector2 from a UnityEngine.Vector3"
+      ]
+    },
+    "hir": "B0:\n  x0 = v.get_transform().TransformPoint(localPos);\n  return __struct_from_value(camera.WorldToScreenPoint(x0));\nx0: UnityEngine.Vector3\n"
+  },
+  "native": {
+    "start": "0x219f118",
+    "end_exclusive": "0x219f178",
+    "elf_file_offset": "0x219b118",
+    "bytes": "ea0f1dfce923016dfe4f02a9800200b4f30301aae1031faa481ca24e291ca14e0a1ca04e61ca9594a00100b4401daa4e211da94e021da84ee1031faab1009694f30000b4e00313aafe4f42a9e923416de1031faaea0743fc221e95141e3af697",
+    "sha256": "1fc0010af666381d780a561cb09330aeb6a41a7f324fc964761737db2342f4a3",
+    "instructions": [
+      {
+        "address": "0x219f118",
+        "bytes": "ea0f1dfc",
+        "mnemonic": "str",
+        "operands": "d10, [sp, #-0x30]!"
+      },
+      {
+        "address": "0x219f11c",
+        "bytes": "e923016d",
+        "mnemonic": "stp",
+        "operands": "d9, d8, [sp, #0x10]"
+      },
+      {
+        "address": "0x219f120",
+        "bytes": "fe4f02a9",
+        "mnemonic": "stp",
+        "operands": "x30, x19, [sp, #0x20]"
+      },
+      {
+        "address": "0x219f124",
+        "bytes": "800200b4",
+        "mnemonic": "cbz",
+        "operands": "x0, #0x219f174"
+      },
+      {
+        "address": "0x219f128",
+        "bytes": "f30301aa",
+        "mnemonic": "mov",
+        "operands": "x19, x1"
+      },
+      {
+        "address": "0x219f12c",
+        "bytes": "e1031faa",
+        "mnemonic": "mov",
+        "operands": "x1, xzr"
+      },
+      {
+        "address": "0x219f130",
+        "bytes": "481ca24e",
+        "mnemonic": "mov",
+        "operands": "v8.16b, v2.16b"
+      },
+      {
+        "address": "0x219f134",
+        "bytes": "291ca14e",
+        "mnemonic": "mov",
+        "operands": "v9.16b, v1.16b"
+      },
+      {
+        "address": "0x219f138",
+        "bytes": "0a1ca04e",
+        "mnemonic": "mov",
+        "operands": "v10.16b, v0.16b"
+      },
+      {
+        "address": "0x219f13c",
+        "bytes": "61ca9594",
+        "mnemonic": "bl",
+        "operands": "#0x4711ac0"
+      },
+      {
+        "address": "0x219f140",
+        "bytes": "a00100b4",
+        "mnemonic": "cbz",
+        "operands": "x0, #0x219f174"
+      },
+      {
+        "address": "0x219f144",
+        "bytes": "401daa4e",
+        "mnemonic": "mov",
+        "operands": "v0.16b, v10.16b"
+      },
+      {
+        "address": "0x219f148",
+        "bytes": "211da94e",
+        "mnemonic": "mov",
+        "operands": "v1.16b, v9.16b"
+      },
+      {
+        "address": "0x219f14c",
+        "bytes": "021da84e",
+        "mnemonic": "mov",
+        "operands": "v2.16b, v8.16b"
+      },
+      {
+        "address": "0x219f150",
+        "bytes": "e1031faa",
+        "mnemonic": "mov",
+        "operands": "x1, xzr"
+      },
+      {
+        "address": "0x219f154",
+        "bytes": "b1009694",
+        "mnemonic": "bl",
+        "operands": "#0x471f418"
+      },
+      {
+        "address": "0x219f158",
+        "bytes": "f30000b4",
+        "mnemonic": "cbz",
+        "operands": "x19, #0x219f174"
+      },
+      {
+        "address": "0x219f15c",
+        "bytes": "e00313aa",
+        "mnemonic": "mov",
+        "operands": "x0, x19"
+      },
+      {
+        "address": "0x219f160",
+        "bytes": "fe4f42a9",
+        "mnemonic": "ldp",
+        "operands": "x30, x19, [sp, #0x20]"
+      },
+      {
+        "address": "0x219f164",
+        "bytes": "e923416d",
+        "mnemonic": "ldp",
+        "operands": "d9, d8, [sp, #0x10]"
+      },
+      {
+        "address": "0x219f168",
+        "bytes": "e1031faa",
+        "mnemonic": "mov",
+        "operands": "x1, xzr"
+      },
+      {
+        "address": "0x219f16c",
+        "bytes": "ea0743fc",
+        "mnemonic": "ldr",
+        "operands": "d10, [sp], #0x30"
+      },
+      {
+        "address": "0x219f170",
+        "bytes": "221e9514",
+        "mnemonic": "b",
+        "operands": "#0x46e69f8"
+      },
+      {
+        "address": "0x219f174",
+        "bytes": "1e3af697",
+        "mnemonic": "bl",
+        "operands": "#0x1f2d9ec"
+      }
+    ],
+    "tail_branch_address": "0x219F170",
+    "tail_branch_target": "0x46E69F8"
+  },
+  "proof_contract": [
+    "Only an original live direct ARM64 TailCall with a known matching native MethodDef address.",
+    "Both known non-generic call contracts return HFA, same float lane width, no hidden/shared return buffer.",
+    "Destination consumes an exact proper prefix of source FP return lanes (1..3 of 2..4).",
+    "Both public nameable sequential struct layouts consist exclusively of uniquely owned contiguous scalar fields, no padding or overlapping fields; all source fields checked.",
+    "Destination fields are writable. Producer expression is captured once at the original native address. Complete destination is assigned field by field before return.",
+    "Failed proof retains existing struct_from_value diagnostics and emits no partial projection."
+  ],
+  "central_validation": {
+    "status": "pending-root-runner",
+    "tests_ran_by_author": false,
+    "fixture": "tests/TailHfaPrefixSmoke/TailHfaPrefixSmoke.csproj",
+    "arguments": [],
+    "expected": {
+      "positive_contracts": 12,
+      "negative_contracts": 34,
+      "runtime_cases": 108
+    },
+    "original_method_credit_before_validation": 0
+  }
+}
