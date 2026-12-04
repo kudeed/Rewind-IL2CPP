@@ -127,6 +127,16 @@ internal static class ArrayAggregateStoreCases
             ("16B indexed frame copy", new GraphFixture(1, dynamic: true), true),
             ("closed generic frame copy", new GraphFixture(2), true),
             ("closed generic indexed frame copy", new GraphFixture(2, dynamic: true), true),
+            ("16B direct pair", new GraphFixture(1, directPair: true), true),
+            ("16B indexed direct pair", new GraphFixture(1, dynamic: true, directPair: true), true),
+            ("16B pair across constant bounds", new GraphFixture(1, directPair: true, crossBounds: true), true),
+            ("16B pair across signed index bounds", new GraphFixture(1, dynamic: true, directPair: true, crossBounds: true), true),
+            ("unproved direct-pair helper", new GraphFixture(1, directPair: true, proved: false), false),
+            ("partial direct pair", new GraphFixture(1, directPair: true, partial: true), false),
+            ("direct pair wrong GC slot", new GraphFixture(1, directPair: true, wrongSlot: true), false),
+            ("unsupported direct pair layout", new GraphFixture(2, directPair: true), false),
+            ("unproved long array index", new GraphFixture(1, dynamic: true, directPair: true, longIndex: true), false),
+            ("different pair producer", new GraphFixture(1, directPair: true, mixedPair: true), false),
             ("unknown barrier contract", new GraphFixture(0, proved: false), false),
             ("wrong 8B marked element", new GraphFixture(0, wrongSlot: true), false),
             ("wrong 16B marked GC slot", new GraphFixture(1, wrongSlot: true), false),
@@ -139,12 +149,14 @@ internal static class ArrayAggregateStoreCases
             if (expected)
             {
                 Check(body.Problems.Count == 0, name + " clean actual HirBuilder result: " + string.Join("; ", body.Problems));
-                string route = fixture.Data.Size == 8 ? "whole value" : "retained fields";
+                string route = fixture.DirectPair ? "paired return fields" : fixture.Data.Size == 8 ? "whole value" : "retained fields";
                 Check(body.Notes.Any(note => note.StartsWith("array aggregate store barrier (" + route + "): 0x", StringComparison.Ordinal)),
                     name + " actually enters this rule through the " + route + " builder path");
+                if (fixture.DirectPair) fixture.CheckPairedSource(body);
                 EmitAndRun(fixture, body);
             }
         }
+        PairedProofCases();
         Console.WriteLine($"PASS v14-array-aggregate-store positive={_positive} negative={_negative} graphs={_graphs} clr={_runtime} checks={_checks}");
     }
 
@@ -242,21 +254,188 @@ internal static class ArrayAggregateStoreCases
         internal bool Match(Proof.Witness proof) => Proof.CanElide(proof, Mark, Mark.In[0], Hir, ManagedVoid, Used.Contains);
     }
 
+    private static void PairedProofCases()
+    {
+        foreach (bool cross in new[] { false, true })
+        {
+            var f = new PairedProofFixture(cross);
+            HStmt[] retained = f.Hir.Statements.ToArray();
+            Proof.Witness? proof = f.Record();
+            Check(proof != null && f.Match(proof), cross ? "existing pair survives original bounds block" : "existing pair in original block");
+            Check(retained.SequenceEqual(f.Hir.Statements), "paired source proof leaves all original HIR untouched"); _positive++;
+        }
+        void Refuse(string name, Action<PairedProofFixture> change, bool frozen = false)
+        {
+            var f = new PairedProofFixture(true);
+            Proof.Witness? original = f.Record();
+            Check(original != null && f.Match(original), "valid paired setup: " + name);
+            change(f);
+            Proof.Witness? after = frozen ? original : f.Record();
+            Check(after == null || !f.Match(after), name); _negative++;
+        }
+        Refuse("paired source semantic binding changed", f => f.Bound = false);
+        Refuse("paired source definition removed", f => f.Emitted.Statements.Remove(f.Produced));
+        Refuse("paired source redefined before array store", f => f.Emitted.Statements.Insert(1,
+            new HAssign(f.Source, new HTypeExpr(HTypeOp.Default, f.Data.Element, null) { Type = f.Data.Element })));
+        Refuse("paired source field modified after production", f => f.Emitted.Statements.Insert(1,
+            new HAssign(f.Field(f.Source, 1), new HConst((short)9, f.Data.Base.Token.Fields[1].Type))));
+        Refuse("paired invocation appears twice in HIR", f => f.Emitted.Statements.Insert(1, new HEval(f.Invocation)));
+        Refuse("paired original invocation replaced by another producer", f => f.Produced.Value =
+            new HCall { Method = f.ProducerMethod, DeclaringType = f.Data.Base.Host.Sig,
+                Arguments = f.Invocation.Arguments, Type = f.Data.Element });
+        Refuse("paired source target replaced", f => f.Produced.Target = new HLocal(new HVar { Type = f.Data.Element }) { Type = f.Data.Element });
+        Refuse("paired source variable removed from owner", f => f.Body.Locals.Remove(f.Source.Variable));
+        Refuse("paired source address escapes", f => f.Emitted.Statements.Insert(1, new HEval(new HAddressOf(f.Source))));
+        Refuse("paired source escapes through implicit byref argument", f => f.Escape(false));
+        Refuse("paired source escapes as value-type instance receiver", f => f.Escape(true));
+        Refuse("paired source wrong declared type", f => f.Source.Variable.Type = f.Data.Base.Long);
+        Refuse("paired source no longer retained value-type local", f => f.Source.Variable.AddressTaken = false);
+        Refuse("paired producer removed from native block", f => f.Entry.Nodes.Remove(f.Producer));
+        Refuse("paired source low lane comes from different producer", f => f.Low.In[0] =
+            new Node { Op = Op.Call, Type = VT.None, Aux = new CallInfo { Target = 0x9000 } });
+        Refuse("paired source x1 projection selects x0", f => f.High.Imm = CallResult.IntReturn);
+        Refuse("paired source high projection in different block", f => f.High.Block = f.Destination);
+        Refuse("paired producer ABI no longer pair", f => f.Abi.Return = ReturnKind.StructInRegister);
+        Refuse("paired producer ABI incomplete size", f => f.Abi.ReturnSize = 8);
+        Refuse("paired producer fully shared runtime ABI", f => f.Abi.UsesFullySharedRuntime = true);
+        Refuse("paired producer declared return disagrees", f => f.ProducerMethod.ReturnType = f.Data.Base.Long);
+        Refuse("paired producer HIR position changed after capture", f =>
+        { f.Emitted.Statements.Remove(f.Produced); f.Emitted.Statements.Add(f.Produced); }, frozen: true);
+        Refuse("paired source annotation changed after capture", f => f.Source.Type = null, frozen: true);
+        Refuse("paired producer speculative inputs changed after capture", f =>
+            ((CallInfo)f.Producer.Aux!).SpeculativeStackInputs = new() { [f.Producer.In[0]] = (0, f.ArrayRoot) }, frozen: true);
+        Refuse("paired producer call binding changed after capture", f => ((CallInfo)f.Producer.Aux!).Target += 4, frozen: true);
+        Refuse("paired producer ABI parameter binding changed after capture", f =>
+            f.Abi.Params[0] = f.Abi.Params[0] with { Position = 4 }, frozen: true);
+        Refuse("paired producer HIR argument snapshot changed after capture", f =>
+            f.Invocation.Arguments[0] = new HConst(null, f.Data.Base.Object), frozen: true);
+        Refuse("paired producer no longer dominates array block", f => f.BypassProducer());
+        Refuse("paired source crosses native exception scope", f => f.Destination.Scope = 0);
+        Refuse("paired source crosses HIR exception scope", f => f.Hir.Scope = 0);
+        Refuse("paired producer HIR native PC disagrees", f => f.Produced.Address += 4);
+        Refuse("paired whole tail not preserved", f => f.Writes[1].Value = new HConst((short)0, f.Data.Base.Token.Fields[1].Type));
+        Refuse("paired tail copied from different source", f => f.Writes[1].Value =
+            f.Field(new HLocal(new HVar { Type = f.Data.Element }) { Type = f.Data.Element }, 1));
+        Refuse("paired byte truncation is not a preserved Int16 tail", f => f.Writes[1].Value =
+            new HConv(HConvKind.I1, f.Writes[1].Value) { Type = f.Data.Base.Token.Fields[1].Type });
+        Refuse("paired field suffix interrupted by observable HIR", f => f.Hir.Statements.Insert(f.Hir.Statements.Count - 1,
+            new HEval(new HConst(1, f.Data.Base.Int))));
+        Refuse("paired only one native word stored", f => f.Destination.Nodes.Remove(f.HighStore));
+        Refuse("paired fields reference different array", f =>
+            ((HField)f.Writes[1].Target).Object = new HElement { Array = new HArg(4) { Type = f.Data.Array },
+                Index = new HConst(0, f.Data.Base.Int), Type = f.Data.Element });
+    }
+
+    private sealed class PairedProofFixture
+    {
+        internal readonly Data Data = new(1);
+        internal readonly Function Function = new() { Regs = RegisterModel.Arm64 };
+        internal readonly Block Entry = new() { Id = 0 }, Destination;
+        internal readonly HBlock Emitted = new() { Id = 0 }, Hir;
+        internal readonly HMethod Body = new();
+        internal readonly HLocal Source;
+        internal readonly HElement Target;
+        internal readonly HAssign Produced;
+        internal readonly HAssign[] Writes;
+        internal readonly HCall Invocation;
+        internal readonly MethodDef ProducerMethod;
+        internal readonly MethodAbi Abi;
+        internal readonly Node Producer, Low, High, LowStore, HighStore, ArrayRoot, Mark;
+        private readonly LayoutCalculator _layouts;
+        internal bool Bound = true;
+
+        internal PairedProofFixture(bool cross)
+        {
+            _layouts = new(Data.Base.Model);
+            Destination = cross ? new Block { Id = 1 } : Entry;
+            Hir = cross ? new HBlock { Id = 1 } : Emitted;
+            Function.Blocks.Add(Entry); Body.Blocks.Add(Emitted);
+            if (cross)
+            {
+                Function.Blocks.Add(Destination); Body.Blocks.Add(Hir);
+                Entry.Succs.Add(Destination); Destination.Preds.Add(Entry);
+            }
+            Source = new HLocal(new HVar { Type = Data.Element, AddressTaken = true }) { Type = Data.Element };
+            Body.Locals.Add(Source.Variable);
+            ProducerMethod = new MethodDef { Name = "Produce", DeclaringType = Data.Base.Host,
+                Flags = 6 | MethodDef.Static, Address = 0x2000, ReturnType = Data.Element,
+                Parameters = [new ParamDef { Position = 0, Type = Data.Base.Object }] };
+            Abi = new Aapcs64Abi(Data.Base.Model, _layouts).For(ProducerMethod, [], []);
+            Invocation = new HCall { Method = ProducerMethod, DeclaringType = Data.Base.Host.Sig,
+                Arguments = [new HArg(1) { Type = Data.Base.Object }], Type = Data.Element };
+            Produced = new HAssign(Source, Invocation) { Address = 0x1004 }; Emitted.Statements.Add(Produced);
+            Node argument = new() { Op = Op.Param, Type = VT.I64, Imm = 1 };
+            ArrayRoot = new Node { Op = Op.Param, Type = VT.I64, Imm = 0 };
+            Function.Params[0] = ArrayRoot; Function.Params[1] = argument;
+            Producer = new Node { Op = Op.Call, Type = VT.None, Block = Entry, Addr = 0x1004,
+                In = [argument, Constant(0)], Aux = new CallInfo { Target = 0x2000,
+                    Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] } };
+            Low = new Node { Op = Op.Proj, Type = VT.I64, Block = Entry, Addr = 0x1004, In = [Producer], Imm = CallResult.IntReturn };
+            High = new Node { Op = Op.Proj, Type = VT.I64, Block = Entry, Addr = 0x1004, In = [Producer], Imm = CallResult.IntReturn2 };
+            Entry.Nodes.AddRange([Producer, Low, High]);
+            if (cross)
+            {
+                Entry.Nodes.Add(new Node { Op = Op.Jump, Type = VT.None, Block = Entry, Addr = 0x1008 });
+                Emitted.Statements.Add(new HJump(Hir) { Address = 0x1008 });
+            }
+            Node address = At(ArrayRoot, 32);
+            LowStore = new Node { Op = Op.Store, Type = VT.None, Block = Destination, Addr = 0x1080, In = [address, Low] };
+            HighStore = new Node { Op = Op.Store, Type = VT.None, Block = Destination, Addr = 0x1084, In = [At(address, 8), High] };
+            Mark = new Node { Op = Op.Call, Type = VT.None, Block = Destination, Addr = 0x1088, In = [address],
+                Aux = new CallInfo { Target = HirFixture.Barrier, Slots = [new(ArgSlotKind.IntReg, 0)] } };
+            Destination.Nodes.AddRange([LowStore, HighStore, Mark]);
+            Target = new HElement { Array = new HArg(0) { Type = Data.Array }, Index = new HConst(0, Data.Base.Int), Type = Data.Element };
+            Writes = [new HAssign(Field(Target, 0), Field(Source, 0)) { Address = LowStore.Addr },
+                new HAssign(Field(Target, 1), Field(Source, 1)) { Address = HighStore.Addr }];
+            Hir.Statements.AddRange(Writes);
+        }
+        internal HField Field(HExpr root, int index) => new() { Object = root, Field = Data.Base.Token.Fields[index],
+            DeclaringType = Data.Element, Type = Data.Base.Token.Fields[index].Type };
+        private static Node Constant(long value) => new() { Op = Op.Const, Type = VT.I64, Imm = value };
+        private static Node At(Node root, long offset) => new() { Op = Op.Add, Type = VT.I64, In = [root, Constant(offset)] };
+        internal Proof.Witness? Record()
+        {
+            var source = new Proof.PairedSource(Producer, Low, High, Produced, Invocation, Source, Abi, Emitted, Body, new Cfg(Function));
+            return Proof.RecordPairedFields(Function, Hir, Target, Source, ArrayRoot, LowStore, HighStore,
+                Writes[0], Writes[1], source, _layouts, Data.Base.Model.Sigs, () => Bound);
+        }
+        internal bool Match(Proof.Witness proof) => Proof.CanElide(proof, Mark, Mark.In[0], Hir, false, _ => false);
+        internal void BypassProducer()
+        {
+            var entry = new Block { Id = 2 };
+            Function.Blocks.Insert(0, entry);
+            entry.Succs.AddRange([Entry, Destination]); Entry.Preds.Add(entry); Destination.Preds.Add(entry);
+            entry.Nodes.Add(new Node { Op = Op.Branch, Type = VT.None, Block = entry, Addr = 0x1000,
+                In = [new Node { Op = Op.Param, Type = VT.I1, Imm = 2 }] });
+        }
+        internal void Escape(bool receiver)
+        {
+            var method = new MethodDef { DeclaringType = Data.Base.Host, Name = "Escape", Flags = 6 | (receiver ? 0u : MethodDef.Static),
+                ReturnType = Data.Base.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
+                Parameters = receiver ? [] : [new ParamDef { Position = 0, Type = Data.Base.Model.Sigs.ByRef(Data.Element) }] };
+            Emitted.Statements.Insert(1, new HEval(new HCall { Method = method,
+                This = receiver ? Source : null, Arguments = receiver ? [] : [Source], Type = method.ReturnType }));
+        }
+    }
+
     private sealed class GraphFixture
     {
         internal readonly Data Data;
         internal readonly MethodDef Caller, Producer;
-        internal readonly bool Dynamic;
+        internal readonly MethodDef? BoundsExceptionConstructor;
+        internal readonly bool Dynamic, DirectPair, CrossBounds;
         private readonly ProgramAnalysis _analysis;
         private readonly Function _function = new() { Regs = RegisterModel.Arm64, Address = 0x1000, End = 0x1100 };
-        internal GraphFixture(int kind, bool dynamic = false, bool proved = true, bool wrongSlot = false, bool partial = false)
+        private readonly ulong _producerPc, _markerPc;
+        internal GraphFixture(int kind, bool dynamic = false, bool proved = true, bool wrongSlot = false, bool partial = false,
+            bool directPair = false, bool crossBounds = false, bool longIndex = false, bool mixedPair = false)
         {
-            Data = new(kind); Dynamic = dynamic;
+            Data = new(kind); Dynamic = dynamic; DirectPair = directPair; CrossBounds = crossBounds;
             Caller = new MethodDef { Index = 0, Name = "Run", DeclaringType = Data.Base.Host, Flags = 6 | MethodDef.Static,
                 ReturnType = Data.Element, Parameters = [
                     new ParamDef { Position = 0, Name = "array", Type = Data.Array },
                     new ParamDef { Position = 1, Name = "input", Type = Data.Base.Object },
-                    new ParamDef { Position = 2, Name = "index", Type = Data.Base.Int }] };
+                    new ParamDef { Position = 2, Name = "index", Type = longIndex ? Data.Base.Long : Data.Base.Int }] };
             Producer = new MethodDef { Index = 1, Name = "Produce", DeclaringType = Data.Base.Host, Flags = 6 | MethodDef.Static,
                 Address = 0x2000, ReturnType = Data.Element,
                 Parameters = [new ParamDef { Position = 0, Name = "input", Type = Data.Base.Object }] };
@@ -265,28 +444,71 @@ internal static class ArrayAggregateStoreCases
             var helpers = new Helpers();
             helpers.Add(HirFixture.Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "proved mark-only helper")
                 { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) });
+            if (crossBounds)
+            {
+                var exception = new ModelType { Index = Data.Base.Model.Types.Max(t => t.Index) + 1,
+                    Name = "IndexOutOfRangeException", Namespace = "System", Flags = 1,
+                    Assembly = Data.Base.Model.FindType("System.Exception")!.Assembly,
+                    BaseType = Data.Base.Model.FindType("System.Exception")!.Sig };
+                exception.Sig = Data.Base.Model.Sigs.TypeDef(exception);
+                BoundsExceptionConstructor = new MethodDef { Index = 2, Name = ".ctor", DeclaringType = exception,
+                    Flags = 6, ReturnType = Data.Base.Model.Sigs.Primitive(Il2CppTypeEnum.Void), Parameters = [] };
+                exception.Methods = [BoundsExceptionConstructor];
+                Data.Base.Model.Types = [.. Data.Base.Model.Types, exception];
+                Data.Base.Model.Methods = [Caller, Producer, BoundsExceptionConstructor];
+                var registry = (Dictionary<string, ModelType>)typeof(Il2CppModel).GetField("_typesByName", Private)!.GetValue(Data.Base.Model)!;
+                registry.Add(exception.ReflectionName, exception);
+                helpers.Add(0x8000, new HelperInfo(HelperKind.ThrowIndexOutOfRange, 0, false, true, "exact bounds failure"));
+            }
             _analysis = new(Data.Base.Model, helpers);
-            var block = new Block { Id = 0, Start = 0x1000, End = 0x1100 }; _function.Blocks.Add(block);
+            var block = new Block { Id = 0, Start = 0x1000, End = crossBounds ? 0x1080UL : 0x1100UL }; _function.Blocks.Add(block);
             Node Param(int register) { Node n = _function.NewNode(Op.Param, VT.I64, null); n.Imm = register; _function.Params[register] = n; return n; }
             Node Add(Op op, VT type, params Node[] inputs)
-            { Node n = _function.NewNode(op, type, block, inputs); n.Addr = 0x1000 + (ulong)block.Nodes.Count * 4; block.Nodes.Add(n); return n; }
-            Node Constant(long value) { Node n = _function.NewNode(Op.Const, VT.I64, null); n.Imm = value; return n; }
+            { Node n = _function.NewNode(op, type, block, inputs); n.Addr = block.Start + (ulong)(block.Nodes.Count + 1) * 4; block.Nodes.Add(n); return n; }
+            Node Constant(long value, VT type = VT.I64) { Node n = _function.NewNode(Op.Const, type, null); n.Imm = value; return n; }
             Node At(Node root, long offset) => Add(Op.Add, VT.I64, root, Constant(offset));
             Node array = Param(0), argument = Param(1), index = Param(2), stack = Param(31);
             Node producer = Add(Op.Call, VT.None, argument, Constant(0));
+            _producerPc = producer.Addr;
             producer.Aux = new CallInfo { Target = Producer.Address, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
             Node low = Add(Op.Proj, VT.I64, producer); low.Imm = CallResult.IntReturn;
             Node? high = null;
-            if (Data.Size == 16) { high = Add(Op.Proj, VT.I64, producer); high.Imm = CallResult.IntReturn2; }
+            if (Data.Size == 16)
+            {
+                Node highProducer = producer;
+                if (mixedPair)
+                {
+                    highProducer = Add(Op.Call, VT.None, argument, Constant(0));
+                    highProducer.Aux = new CallInfo { Target = Producer.Address, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+                }
+                high = Add(Op.Proj, VT.I64, highProducer); high.Imm = CallResult.IntReturn2;
+            }
+            Node? narrow = dynamic && !longIndex ? Add(Op.Trunc, VT.I32, index) : null;
+            Block? failure = null;
+            if (crossBounds)
+            {
+                Node length = Add(Op.Load, VT.I32, At(array, 24));
+                Node invalid = Add(Op.CmpLeU, VT.I1, length, narrow ?? Constant(0, VT.I32));
+                Add(Op.Branch, VT.None, invalid);
+                var continuation = new Block { Id = 1, Start = 0x1080, End = 0x10C0 };
+                failure = new Block { Id = 2, Start = 0x10C0, End = 0x1100 };
+                block.Succs.AddRange([failure, continuation]);
+                continuation.Preds.Add(block); failure.Preds.Add(block);
+                _function.Blocks.AddRange([continuation, failure]); block = continuation;
+            }
             Node address = At(array, 32);
             if (dynamic)
             {
-                Node narrow = Add(Op.Trunc, VT.I32, index);
-                Node extended = Add(Op.SExt, VT.I64, narrow);
+                Node extended = longIndex ? index : Add(Op.SExt, VT.I64, narrow!);
                 Node scaled = Add(Op.Shl, VT.I64, extended, Constant(Data.Size == 8 ? 3 : 4));
                 address = Add(Op.Add, VT.I64, address, scaled);
             }
             if (Data.Size == 8) Add(Op.Store, VT.None, address, low);
+            else if (directPair)
+            {
+                Add(Op.Store, VT.None, address, low);
+                if (!partial) Add(Op.Store, VT.None, At(address, 8), high!);
+            }
             else
             {
                 Node from = At(stack, -32), fromHigh = At(stack, -24);
@@ -295,13 +517,43 @@ internal static class ArrayAggregateStoreCases
                 Add(Op.Store, VT.None, address, readLow);
                 if (!partial) Add(Op.Store, VT.None, At(address, 8), readHigh);
             }
-            Node mark = Add(Op.Call, VT.None, wrongSlot ? At(address, 8) : address);
+            Node mark = Add(Op.Call, VT.None, wrongSlot ? At(address, 8) : address); _markerPc = mark.Addr;
             mark.Aux = new CallInfo { Target = HirFixture.Barrier, Slots = [new(ArgSlotKind.IntReg, 0)] };
             Add(Op.Return, VT.None, high == null ? [low] : [low, high]);
+            if (failure != null)
+            {
+                block = failure;
+                Node throwing = Add(Op.Call, VT.None);
+                throwing.Aux = new CallInfo { Target = 0x8000, NoReturn = true };
+                Add(Op.Unreachable, VT.None);
+            }
         }
         internal HMethod Build() => new HirBuilder(_analysis, new LiftedMethod { Method = Caller,
             Abi = _analysis.Abi.For(Caller, [], []), Function = _function, Normalization = new NormalizeResult() },
-            knownFrameTypes: Data.Size == 16 ? new Dictionary<int, TypeSig> { [-32] = Data.Element } : null).Build();
+            knownFrameTypes: Data.Size == 16 && !DirectPair ? new Dictionary<int, TypeSig> { [-32] = Data.Element } : null).Build();
+
+        internal void CheckPairedSource(HMethod body)
+        {
+            var producers = new List<(HBlock Block, HStmt Statement, HCall Call)>();
+            foreach (HBlock block in body.Blocks)
+            foreach (HStmt statement in block.Statements)
+                FinallyFolding.Visit(statement, expression =>
+                {
+                    if (expression is HCall call && ReferenceEquals(call.Method, Producer)) producers.Add((block, statement, call));
+                });
+            Check(producers.Count == 1 && producers[0].Statement.Address == _producerPc,
+                "paired builder retains exactly the original producer at its original PC");
+            Check(body.Notes.Contains($"array aggregate store barrier (paired return fields): 0x{_markerPc:X}"),
+                "direct SParts fixture proves its exact original barrier PC");
+            if (CrossBounds)
+            {
+                HBlock producedIn = producers[0].Block;
+                Check(producedIn.Statements.Any(s => s is HBranch) &&
+                    body.Blocks.Any(b => !ReferenceEquals(b, producedIn) &&
+                        b.Statements.Any(s => s is HAssign { Target: HElement or HField })),
+                    "paired producer remains before the original bounds branch and separate element-store block");
+            }
+        }
     }
 
     private static void EmitAndRun(GraphFixture fixture, HMethod body)
@@ -313,6 +565,8 @@ internal static class ArrayAggregateStoreCases
         var fields = (Dictionary<FieldDef, FieldDefinition>)typeof(AssemblyEmitter).GetField("_fields", Private)!.GetValue(emitter)!;
         var methods = (Dictionary<MethodDef, MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods", Private)!.GetValue(emitter)!;
         using var core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
+        if (fixture.BoundsExceptionConstructor is { } boundsConstructor)
+            methods.Add(boundsConstructor, core.MainModule.GetType("System.IndexOutOfRangeException").Methods.Single(m => m.Name == ".ctor" && m.Parameters.Count == 0));
         foreach (ModelType type in fixture.Data.Base.Model.Types.Where(t => t.Namespace == "System"))
             types.Add(type, core.MainModule.GetType(type.ReflectionName) ?? throw new InvalidOperationException(type.ReflectionName));
         var host = new TypeDefinition("ArrayAggregateFixture", "Host", Mono.Cecil.TypeAttributes.Public, module.TypeSystem.Object);
@@ -395,10 +649,16 @@ internal static class ArrayAggregateStoreCases
         Throws(Array.CreateInstance(elementType, 0), destination, false, typeof(IndexOutOfRangeException), "out-of-range destination");
         if (fixture.Dynamic) Throws(Array.CreateInstance(elementType, 3), -1, false, typeof(IndexOutOfRangeException), "negative dynamic index");
         Throws(null, destination, true, typeof(InvalidOperationException), "producer failure before null destination");
+        Throws(Array.CreateInstance(elementType, 0), destination, true, typeof(InvalidOperationException), "producer failure before bounds failure");
+        if (fixture.Dynamic) Throws(Array.CreateInstance(elementType, 3), -1, true, typeof(InvalidOperationException), "producer failure before negative bounds failure");
         Array unchanged = Array.CreateInstance(elementType, 3); object prior = Activator.CreateInstance(elementType)!;
-        object sentinel = new(); elementType.GetField("Source")!.SetValue(prior, sentinel); unchanged.SetValue(prior, destination);
+        object sentinel = new(); elementType.GetField("Source")!.SetValue(prior, sentinel);
+        if (fixture.Data.Size == 16) elementType.GetField("Tag")!.SetValue(prior, Convert.ChangeType(91, elementType.GetField("Tag")!.FieldType));
+        unchanged.SetValue(prior, destination);
         Throws(unchanged, destination, true, typeof(InvalidOperationException), "producer failure before store");
         Check(ReferenceEquals(elementType.GetField("Source")!.GetValue(unchanged.GetValue(destination)), sentinel),
             "throwing producer leaves original destination unchanged");
+        if (fixture.Data.Size == 16) Check(Convert.ToInt32(elementType.GetField("Tag")!.GetValue(unchanged.GetValue(destination))) == 91,
+            "throwing producer leaves original scalar tail unchanged");
     }
 }

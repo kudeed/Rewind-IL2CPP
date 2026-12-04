@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Model;
@@ -35,6 +36,8 @@ internal static class ManagedArrayAggregateStoreBarrierProof
         internal required int Size, Index, DataOffset;
         internal Node? NativeIndex;
         internal ManagedAggregateCopyBarrierProof.Lane[] FieldLanes = [];
+        internal HAssign[] PairedWrites = [];
+        internal PairedSource? Pair;
         internal required Func<bool> Bound, MetadataUnchanged;
         internal Node? Frame;
         internal int FrameOffset;
@@ -50,6 +53,12 @@ internal static class ManagedArrayAggregateStoreBarrierProof
             var nodes = new HashSet<Node>(Members) { ArrayRoot };
             if (Frame != null) nodes.Add(Frame);
             if (NativeIndex != null) nodes.Add(NativeIndex);
+            if (Pair is { } pair)
+            {
+                nodes.Add(pair.Producer); nodes.Add(pair.Low); nodes.Add(pair.High);
+                foreach (Node input in pair.Producer.In) nodes.Add(input);
+                pair.Freeze(Function);
+            }
             foreach (Lane lane in Lanes)
             {
                 nodes.Add(lane.Store); nodes.Add(lane.Value);
@@ -84,6 +93,7 @@ internal static class ManagedArrayAggregateStoreBarrierProof
                 n.Node.Imm == n.Immediate && ReferenceEquals(n.Node.Aux, n.Auxiliary) &&
                 ReferenceEquals(n.Node.Block, n.Block) && n.Node.Addr == n.Address &&
                 n.Node.In.SequenceEqual(n.Inputs)) &&
+            (Pair == null || Pair.Unchanged()) &&
             Hir.Statements.SequenceEqual(_statements) && _hirUnchanged.All(check => check()) &&
             ReferenceEquals(Target.Index, _indexExpression) &&
             ReferenceEquals((Source as HLocal)?.Variable, _sourceVariable) &&
@@ -142,6 +152,100 @@ internal static class ManagedArrayAggregateStoreBarrierProof
         p.Freeze(); return p.Unchanged() ? p : null;
     }
 
+    // Reuses FinishRegisterStruct's existing paired-result local and exact
+    // producer. No new HIR local, assignment or managed source read is created.
+    internal sealed record PairedSource(Node Producer, Node Low, Node High,
+        HAssign Produced, HCall Invocation, HLocal Source, MethodAbi Abi,
+        HBlock EmittedIn, HMethod Body, Cfg Cfg)
+    {
+        private Func<bool>[] _checks = [];
+        internal void Freeze(Function function)
+        {
+            var checks = new List<Func<bool>>();
+            var info = (CallInfo)Producer.Aux!;
+            ulong target = info.Target; bool indirect = info.Indirect, noReturn = info.NoReturn;
+            string? intrinsic = info.Intrinsic; ArgSlot[] slots = info.Slots.ToArray();
+            checks.Add(() => ReferenceEquals(Producer.Aux, info) && info.Target == target &&
+                info.Indirect == indirect && info.NoReturn == noReturn && info.Intrinsic == intrinsic &&
+                info.Slots.SequenceEqual(slots));
+            var speculative = info.SpeculativeStackInputs;
+            var speculativeEntries = speculative?.ToArray();
+            checks.Add(() => ReferenceEquals(info.SpeculativeStackInputs, speculative) &&
+                (speculative == null || speculative.SequenceEqual(speculativeEntries!)));
+            HStmt[] producerStatements = EmittedIn.Statements.ToArray();
+            HExpr producedTarget = Produced.Target;
+            TypeSig? sourceAnnotation = Source.Type, targetAnnotation = producedTarget.Type, invocationType = Invocation.Type;
+            checks.Add(() => EmittedIn.Statements.SequenceEqual(producerStatements) &&
+                ReferenceEquals(Source.Type, sourceAnnotation) &&
+                ReferenceEquals(producedTarget.Type, targetAnnotation) && ReferenceEquals(Invocation.Type, invocationType));
+            var method = Invocation.Method;
+            var declaring = Invocation.DeclaringType; var constrained = Invocation.Constrained;
+            var independent = Invocation.ReceiverIndependentTarget; bool virtualCall = Invocation.Virtual;
+            HExpr? receiver = Invocation.This; HExpr[] arguments = Invocation.Arguments.ToArray();
+            TypeSig[] methodArguments = Invocation.MethodArguments.ToArray();
+            MethodDef[] alternatives = Invocation.Alternatives.ToArray();
+            var flags = method.Flags; var owner = method.DeclaringType; var returned = method.ReturnType;
+            ulong methodAddress = method.Address;
+            var parameters = method.Parameters.ToArray(); var genericParameters = method.GenericParameters.ToArray();
+            checks.Add(() => ReferenceEquals(Produced.Target, producedTarget) &&
+                ReferenceEquals(Produced.Value, Invocation) && ReferenceEquals(Invocation.Method, method) &&
+                ReferenceEquals(Invocation.DeclaringType, declaring) && ReferenceEquals(Invocation.Constrained, constrained) &&
+                ReferenceEquals(Invocation.ReceiverIndependentTarget, independent) && Invocation.Virtual == virtualCall &&
+                ReferenceEquals(Invocation.This, receiver) && Invocation.Arguments.SequenceEqual(arguments) &&
+                Invocation.MethodArguments.SequenceEqual(methodArguments) && Invocation.Alternatives.SequenceEqual(alternatives) &&
+                method.Flags == flags && ReferenceEquals(method.DeclaringType, owner) &&
+                ReferenceEquals(method.ReturnType, returned) && method.Address == methodAddress &&
+                method.Parameters.SequenceEqual(parameters) && method.GenericParameters.SequenceEqual(genericParameters));
+            foreach (ParamDef parameter in parameters)
+            {
+                int position = parameter.Position; TypeSig type = parameter.Type;
+                checks.Add(() => parameter.Position == position && ReferenceEquals(parameter.Type, type));
+            }
+            ReturnKind returnKind = Abi.Return; TypeSig returnType = Abi.ReturnType;
+            int returnSize = Abi.ReturnSize, returnCount = Abi.ReturnCount;
+            bool known = Abi.Known, doubles = Abi.ReturnIsDouble;
+            bool shared = Abi.UsesFullySharedRuntime, sharedBuffer = Abi.UsesFullySharedReturnBuffer;
+            AbiParam[] abiParameters = Abi.Params.ToArray();
+            checks.Add(() => Abi.Return == returnKind && ReferenceEquals(Abi.ReturnType, returnType) &&
+                Abi.ReturnSize == returnSize && Abi.ReturnCount == returnCount &&
+                Abi.Known == known && Abi.ReturnIsDouble == doubles &&
+                Abi.UsesFullySharedRuntime == shared && Abi.UsesFullySharedReturnBuffer == sharedBuffer &&
+                Abi.Params.SequenceEqual(abiParameters));
+            Block[] blocks = function.Blocks.ToArray();
+            checks.Add(() => function.Blocks.SequenceEqual(blocks));
+            foreach (Block block in blocks)
+            {
+                Block[] predecessors = block.Preds.ToArray(), successors = block.Succs.ToArray();
+                int scope = block.Scope;
+                checks.Add(() => block.Scope == scope && block.Preds.SequenceEqual(predecessors) &&
+                    block.Succs.SequenceEqual(successors));
+            }
+            _checks = checks.ToArray();
+        }
+        internal bool Unchanged() => _checks.All(check => check());
+    }
+
+    internal static Witness? RecordPairedFields(Function function, HBlock hir,
+        HElement target, HLocal source, Node arrayRoot, Node lowStore, Node highStore,
+        HAssign lowWrite, HAssign highWrite, PairedSource pair,
+        LayoutCalculator layouts, SigFactory sigs, Func<bool> bound, Node? nativeIndex = null)
+    {
+        if (target.Type is not { } type || !Index(target.Index, nativeIndex, out int index) ||
+            CaptureLayout(type, layouts, sigs, out int size) is not { } metadata || size != 16 ||
+            lowStore.In.Length != 2 || highStore.In.Length != 2) return null;
+        var p = new Witness {
+            Function = function, Hir = hir, Assignment = highWrite, Target = target,
+            Source = source, Array = target.Array, ArrayRoot = arrayRoot,
+            Lanes = [new(lowStore, lowStore.In[0], lowStore.In[1], 0, 8),
+                new(highStore, highStore.In[0], highStore.In[1], 8, 8)],
+            Members = [lowStore, highStore], Type = type, Layouts = layouts, Sigs = sigs,
+            Size = size, Index = index, DataOffset = 32, Bound = bound, MetadataUnchanged = metadata,
+            NativeIndex = nativeIndex, Pair = pair, PairedWrites = [lowWrite, highWrite],
+        };
+        if (!Validate(p, out _, out _)) return null;
+        p.Freeze(); return p.Unchanged() ? p : null;
+    }
+
     internal static bool CanElide(Witness p, Node call, Node? address, HBlock current,
         bool managedVoid, Func<Node, bool> used)
     {
@@ -178,7 +282,7 @@ internal static class ManagedArrayAggregateStoreBarrierProof
             p.ArrayRoot is not { Dead: false, Type: VT.I64 } ||
             !Stable(p.Source, p.Type) || p.Array.Type is not SzArraySig array ||
             !Stable(p.Array, array) || !Same(array.ElementType, p.Type) ||
-            p.FieldLanes.Length == 0 && (!ReferenceEquals(p.Assignment.Target, p.Target) ||
+            p.FieldLanes.Length == 0 && p.PairedWrites.Length == 0 && (!ReferenceEquals(p.Assignment.Target, p.Target) ||
                 !ReferenceEquals(p.Assignment.Value, p.Source)) ||
             !ReferenceEquals(p.Target.Array, p.Array) || !Same(p.Target.Type, p.Type) ||
             !Index(p.Target.Index, p.NativeIndex, out int index) || index != p.Index ||
@@ -226,7 +330,8 @@ internal static class ManagedArrayAggregateStoreBarrierProof
         }
         if (block == null || p.Hir.Scope != block.Scope ||
             p.Assignment.Address != p.Lanes[^1].Store.Addr ||
-            offsets.Count != p.Size / 8 || p.FieldLanes.Length != 0 && !Fields(p)) return false;
+            offsets.Count != p.Size / 8 || p.FieldLanes.Length != 0 && !Fields(p) ||
+            p.PairedWrites.Length != 0 && !PairedFields(p)) return false;
         if (p.Frame != null)
         {
             if (p.Frame is not { Op: Op.Param, Type: VT.I64, Dead: false, In.Length: 0 } ||
@@ -251,6 +356,129 @@ internal static class ManagedArrayAggregateStoreBarrierProof
             if (!n.Dead && (n.IsEffect || n.Op == Op.Load) && !members.Contains(n)) return false;
         }
         return true;
+    }
+
+    private static bool PairedFields(Witness p)
+    {
+        if (p.Pair is not { } pair || p.FieldLanes.Length != 0 || p.Frame != null ||
+            p.PairedWrites.Length != 2 || p.Lanes.Length != 2 ||
+            !SameStable(pair.Source, p.Source) || !RetainedPair(p, pair)) return false;
+        TypeLayout layout = p.Layouts.Of(p.Type);
+        FieldSlot[] slots = layout.Fields.OrderBy(s => s.Offset).ToArray();
+        if (layout.Size != 16 || layout.DataSize != 10 || layout.Align != 8 || slots.Length != 2 ||
+            slots[0].Offset != 0 || slots[0].Size != 8 || !ParametricReferenceFieldLayout.Reference(slots[0].Type) ||
+            slots[1].Offset != 8 || slots[1].Size != 2 ||
+            slots[1].Type is not PrimitiveSig { Element: Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 })
+            return false;
+        for (int i = 0; i < 2; i++)
+        {
+            HAssign write = p.PairedWrites[i];
+            HExpr value = write.Value;
+            // The paired-return lowering may keep a low-16-bit conversion.
+            // Every accepted conversion keeps those bits; no byte, checked,
+            // arithmetic, floating or reference/numeric conversion is accepted.
+            for (int depth = 0; i == 1 && value is HConv convert && depth < 8; depth++)
+            {
+                if (convert.Kind is not (HConvKind.I2 or HConvKind.U2 or HConvKind.I4 or
+                    HConvKind.U4 or HConvKind.I8 or HConvKind.U8)) return false;
+                value = convert.Operand;
+            }
+            if (write.Address != p.Lanes[i].Store.Addr ||
+                !Same(write.Target.Type, slots[i].Type) || !Same(write.Value.Type, slots[i].Type) ||
+                !FieldPath(write.Target, p.Target, p, out FieldDef[] targetPath) ||
+                !FieldPath(value, p.Source, p, out FieldDef[] sourcePath) ||
+                targetPath.Length != 1 || sourcePath.Length != 1 ||
+                !ReferenceEquals(targetPath[0], slots[i].Field) ||
+                !targetPath.SequenceEqual(sourcePath)) return false;
+        }
+        return p.Hir.Statements.Count >= 2 &&
+            ReferenceEquals(p.Hir.Statements[^2], p.PairedWrites[0]) &&
+            ReferenceEquals(p.Hir.Statements[^1], p.PairedWrites[1]);
+    }
+
+    private static bool RetainedPair(Witness p, PairedSource pair)
+    {
+        if (!pair.Unchanged() || pair.Producer is not
+                { Op: Op.Call, Type: VT.None, Dead: false, Addr: > 0, Block: { } from,
+                    Aux: CallInfo { Intrinsic: null, NoReturn: false } } ||
+            p.Lanes[0].Store.Block is not { } to || !p.Function.Blocks.Contains(from) ||
+            !p.Function.Blocks.Contains(to) || !pair.Cfg.IsReachable(from) || !pair.Cfg.IsReachable(to) ||
+            from.Scope != to.Scope || pair.EmittedIn.Scope != from.Scope || p.Hir.Scope != to.Scope ||
+            !pair.Body.Blocks.Contains(pair.EmittedIn) || !pair.Body.Blocks.Contains(p.Hir) ||
+            pair.Source is not { Variable.AddressTaken: true } source || !Stable(source, p.Type) ||
+            !pair.Body.Locals.Contains(source.Variable) ||
+            pair.Produced.Target is not HLocal target || !SameStable(target, source) ||
+            !ReferenceEquals(pair.Produced.Value, pair.Invocation) || pair.Produced.Address != pair.Producer.Addr ||
+            !Same(pair.Invocation.Type, p.Type) ||
+            !pair.EmittedIn.Statements.Contains(pair.Produced) ||
+            !pair.Abi.Known || pair.Abi.Return != ReturnKind.StructInRegisterPair ||
+            pair.Abi.ReturnSize != 16 || pair.Abi.ReturnBuffer != null ||
+            pair.Abi.UsesFullySharedRuntime || pair.Abi.UsesFullySharedReturnBuffer ||
+            !Same(pair.Abi.ReturnType, p.Type)) return false;
+        TypeSig[] classArguments = pair.Invocation.DeclaringType is GenericInstSig generic ? generic.Arguments : [];
+        if (!Same(p.Sigs.Substitute(pair.Invocation.Method.ReturnType, classArguments,
+                pair.Invocation.MethodArguments), p.Type)) return false;
+        int producer = from.Nodes.IndexOf(pair.Producer), firstStore = to.Nodes.IndexOf(p.Lanes[0].Store);
+        if (producer < 0 || firstStore < 0 ||
+            (ReferenceEquals(from, to) ? producer >= firstStore : !pair.Cfg.Dominates(from, to))) return false;
+        Node[] values = [pair.Low, pair.High];
+        int[] expected = [CallResult.IntReturn, CallResult.IntReturn2];
+        for (int i = 0; i < 2; i++)
+            if (values[i] is not { Op: Op.Proj, Type: VT.I64, Dead: false, Aux: null, In.Length: 1 } projection ||
+                !ReferenceEquals(projection, p.Lanes[i].Value) || projection.Imm != expected[i] ||
+                !ReferenceEquals(projection.In[0], pair.Producer) || !ReferenceEquals(projection.Block, from) ||
+                from.Nodes.IndexOf(projection) <= producer ||
+                ReferenceEquals(from, to) && from.Nodes.IndexOf(projection) >= firstStore) return false;
+
+        // This is FinishRegisterStruct's one fresh managed snapshot. Its native
+        // producer remains at its own PC, before the existing bounds branch.
+        // By-value uses are copies; writes, addressing and implicit ref escapes
+        // would invalidate the captured value and therefore fail closed.
+        int definitions = 0, producerCalls = 0;
+        bool invalid = false;
+        foreach (HBlock block in pair.Body.Blocks)
+        foreach (HStmt statement in block.Statements)
+        {
+            if (statement is HAssign assignment && Contains(assignment.Target, source.Variable))
+            {
+                if (!ReferenceEquals(assignment, pair.Produced)) return false;
+                definitions++;
+            }
+            FinallyFolding.Visit(statement, expression =>
+            {
+                if (ReferenceEquals(expression, pair.Invocation)) producerCalls++;
+                else if (expression is HCall other && statement.Address == pair.Producer.Addr &&
+                    ReferenceEquals(other.Method, pair.Invocation.Method)) invalid = true;
+                if (expression is HLocal local && ReferenceEquals(local.Variable, source.Variable) &&
+                    local.Type != null && !Same(local.Type, p.Type)) invalid = true;
+                if (expression is HAddressOf address && Contains(address.Target, source.Variable)) invalid = true;
+                if (expression is HCall call &&
+                    (Contains(call.This, source.Variable) || Escapes(call.Method, call.Arguments, source.Variable)))
+                    invalid = true;
+                if (expression is HNewObject created && Escapes(created.Constructor, created.Arguments, source.Variable))
+                    invalid = true;
+            });
+        }
+        if (ReferenceEquals(from, to) && pair.EmittedIn.Statements.IndexOf(pair.Produced) >=
+            p.Hir.Statements.IndexOf(p.PairedWrites[0])) return false;
+        return definitions == 1 && producerCalls == 1 && !invalid;
+    }
+
+    private static bool Escapes(MethodDef method, HExpr[] arguments, HVar variable)
+    {
+        for (int i = 0; i < arguments.Length && i < method.Parameters.Length; i++)
+            if (method.Parameters[i].Type is ByRefSig or PointerSig && Contains(arguments[i], variable)) return true;
+        return false;
+    }
+
+    private static bool Contains(HExpr? expression, HVar variable)
+    {
+        bool found = false;
+        FinallyFolding.Visit(expression, item =>
+        {
+            if (item is HLocal local && ReferenceEquals(local.Variable, variable)) found = true;
+        });
+        return found;
     }
 
     private sealed record Leaf(FieldDef[] Path, TypeSig Type, int Offset, int Size);

@@ -1,3 +1,4 @@
+using Rewind.Analysis.Abi;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Binary;
@@ -22,7 +23,8 @@ public sealed partial class HirBuilder
             !_h.Locals.Contains(source.Variable) ||
             target.Array.Type is not SzArraySig array || array.ElementType.Key != type.Key ||
             _p.Layouts.SizeOf(type) is not { Known: true } extent || extent.Size is not (8 or 16))
-            return CanElideManagedArrayAggregateFieldStoreBarrier(call, address, managedVoid);
+            return CanElideManagedArrayAggregateFieldStoreBarrier(call, address, managedVoid) ||
+                CanElideManagedArrayPairedReturnStoreBarrier(call, address, managedVoid);
         if (!TryBindManagedArrayStoreAddress(target, address, extent.Size,
                 out Node arrayRoot, out Node? index, out Func<bool> arrayBound)) return false;
 
@@ -217,6 +219,74 @@ public sealed partial class HirBuilder
             _p.Layouts, _m.Sigs, Bound, stack, frameAt, index);
         if (proof == null || !ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed)) return false;
         _h.Notes.Add($"array aggregate store barrier (retained fields): 0x{call.Addr:X}");
+        return true;
+    }
+
+    private bool CanElideManagedArrayPairedReturnStoreBarrier(Node call, Node? address, bool managedVoid)
+    {
+        if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
+            _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 || address == null ||
+            call.Block is not { } block || !_hblock.TryGetValue(block, out HBlock? current) ||
+            !ReferenceEquals(current, _cur) || _cur.Statements.Count < 2 ||
+            _cur.Statements[^2] is not HAssign { Target: HField { Object: HElement target } } lowWrite ||
+            _cur.Statements[^1] is not HAssign { Target: HField } highWrite ||
+            !ManagedPairedReturnStoreBarrierProof.FindStores(call, out Node? lowStore, out Node? highStore) ||
+            lowStore == null || highStore == null ||
+            !_pairedAggregateResults.TryGetValue((lowStore.In[1], highStore.In[1]), out PairedAggregateResult? result) ||
+            result.Assignment.Value is not HCall invocation || result.Call.Block is not { } producerBlock ||
+            !_hblock.TryGetValue(producerBlock, out HBlock? emitted) || !ReferenceEquals(emitted, result.Block) ||
+            target.Type is not { } type || type.Key != result.Type.Key ||
+            target.Array.Type is not SzArraySig array || array.ElementType.Key != type.Key ||
+            !PairedAggregateLayout(type, out FieldSlot reference, out FieldSlot payload) ||
+            PairedFieldRead(lowWrite.Value, false)?.Object is not HLocal source ||
+            !ReferenceEquals(source.Variable, result.Value) || source.Variable.Type.Key != type.Key ||
+            !_h.Locals.Contains(source.Variable) ||
+            !PairFieldCopy(lowWrite.Value, reference, source, false) ||
+            !PairFieldCopy(highWrite.Value, payload, source, true) ||
+            !TryBindManagedArrayStoreAddress(target, address, 16, out Node arrayRoot,
+                out Node? index, out Func<bool> arrayBound) ||
+            !ChosenCalls.TryGetValue(result.Call, out var chosen) ||
+            !ReferenceEquals(chosen.Method, invocation.Method)) return false;
+
+        Node low = lowStore.In[1], high = highStore.In[1];
+        if (!_sem.TryGetValue(low, out Sem? lowSemantic) || lowSemantic is not SParts lowParts ||
+            !_sem.TryGetValue(high, out Sem? highSemantic) || highSemantic is not SParts highParts ||
+            !Parts(lowParts, reference, false) || !Parts(highParts, payload, true)) return false;
+        Part lowPart = lowParts.Parts[0], highPart = highParts.Parts[0];
+        TypeSig[] classArguments = invocation.DeclaringType is GenericInstSig generic ? generic.Arguments : [];
+        TypeSig[] methodArguments = invocation.MethodArguments;
+        if (classArguments.Any(t => t.ContainsGenericParameter) ||
+            methodArguments.Any(t => t.ContainsGenericParameter)) return false;
+        MethodAbi abi = _p.Abi.For(invocation.Method, classArguments, methodArguments);
+        if (!WholeAggregateCallArgumentProof.SameAbi(chosen.Abi, abi) ||
+            !WholeAggregateCallArgumentProof.SameAbi(abi,
+                new Aapcs64Abi(_m, _p.Layouts).For(invocation.Method, classArguments, methodArguments))) return false;
+
+        bool Parts(SParts parts, FieldSlot slot, bool token) =>
+            parts.Size == 8 && parts.Parts.Count == 1 &&
+            parts.Parts[0].Offset == 0 && parts.Parts[0].Size == slot.Size &&
+            PairFieldCopy(parts.Parts[0].Value, slot, source, token);
+        bool Bound() =>
+            arrayBound() && _h.Locals.Contains(source.Variable) &&
+            _pairedAggregateResults.TryGetValue((low, high), out PairedAggregateResult? retained) &&
+            ReferenceEquals(retained, result) && ReferenceEquals(result.Value, source.Variable) &&
+            _hblock.TryGetValue(producerBlock, out HBlock? owner) && ReferenceEquals(owner, emitted) &&
+            _hblock.TryGetValue(block, out HBlock? consumer) && ReferenceEquals(consumer, _cur) &&
+            _sem.TryGetValue(low, out Sem? lo) && ReferenceEquals(lo, lowParts) &&
+            _sem.TryGetValue(high, out Sem? hi) && ReferenceEquals(hi, highParts) &&
+            Parts(lowParts, reference, false) && Parts(highParts, payload, true) &&
+            lowParts.Parts[0] == lowPart && highParts.Parts[0] == highPart &&
+            ChosenCalls.TryGetValue(result.Call, out var selected) &&
+            ReferenceEquals(selected.Method, chosen.Method) && ReferenceEquals(selected.Abi, chosen.Abi) &&
+            selected.Shift == chosen.Shift &&
+            WholeAggregateCallArgumentProof.SameAbi(abi,
+                new Aapcs64Abi(_m, _p.Layouts).For(invocation.Method, classArguments, methodArguments));
+        var pair = new ArrayStoreProof.PairedSource(result.Call, low, high,
+            result.Assignment, invocation, source, abi, emitted, _h, new Cfg(_fn));
+        var proof = ArrayStoreProof.RecordPairedFields(_fn, _cur, target, source, arrayRoot,
+            lowStore, highStore, lowWrite, highWrite, pair, _p.Layouts, _m.Sigs, Bound, index);
+        if (proof == null || !ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed)) return false;
+        _h.Notes.Add($"array aggregate store barrier (paired return fields): 0x{call.Addr:X}");
         return true;
     }
 }
