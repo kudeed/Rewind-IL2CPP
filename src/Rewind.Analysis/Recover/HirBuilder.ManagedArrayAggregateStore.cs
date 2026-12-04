@@ -1,0 +1,217 @@
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Binary;
+using Rewind.Model;
+using ArrayStoreProof = Rewind.Analysis.Recover.ManagedArrayAggregateStoreBarrierProof;
+
+namespace Rewind.Analysis.Recover;
+
+public sealed partial class HirBuilder
+{
+    private bool CanElideManagedArrayAggregateStoreBarrier(Node call, Node? address, bool managedVoid)
+    {
+        if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
+            _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 ||
+            address == null || call.Block is not { } block ||
+            !_hblock.TryGetValue(block, out HBlock? current) || !ReferenceEquals(current, _cur) ||
+            _cur.Statements.Count == 0 ||
+            _cur.Statements[^1] is not HAssign { Target: HElement { Type: { } type } target,
+                Value: HLocal source } assignment ||
+            source.Type?.Key != type.Key || source.Variable.Type.Key != type.Key ||
+            !_h.Locals.Contains(source.Variable) ||
+            target.Array.Type is not SzArraySig array || array.ElementType.Key != type.Key ||
+            _p.Layouts.SizeOf(type) is not { Known: true } extent || extent.Size is not (8 or 16))
+            return CanElideManagedArrayAggregateFieldStoreBarrier(call, address, managedVoid);
+        if (!TryBindManagedArrayStoreAddress(target, address, extent.Size,
+                out Node arrayRoot, out Node? index, out Func<bool> arrayBound)) return false;
+
+
+        int mark = block.Nodes.IndexOf(call);
+        if (mark <= 0) return false;
+        Node? last = null;
+        for (int i = mark - 1, budget = 0; i >= 0 && budget++ < 32; i--)
+        {
+            Node n = block.Nodes[i];
+            if (n.Dead) continue;
+            if (n.Op == Op.Store) { last = n; break; }
+            if (n.IsEffect || n.Op == Op.Load) return false;
+        }
+        if (last == null || last.Addr != assignment.Address) return false;
+
+        // Consume the stores that already produced the last whole assignment.
+        // FindPieceCopies starts above sixteen bytes; these eight/sixteen-byte
+        // copies use SVal or CopyChunk/SnapshotOf, so no copy is synthesized here.
+        var stores = new List<Node>();
+        for (int i = block.Nodes.IndexOf(last), budget = 0;
+             i >= 0 && budget++ < 64 && stores.Count < extent.Size / 8; i--)
+        {
+            Node n = block.Nodes[i];
+            if (n.Dead) continue;
+            if (n.Op == Op.Store) stores.Add(n);
+            else if (n.IsEffect) return false;
+        }
+        if (stores.Count != extent.Size / 8) return false;
+        stores.Reverse();
+        var lanes = new List<ArrayStoreProof.Lane>();
+        var semanticChecks = new List<Func<bool>>();
+        foreach (Node store in stores)
+        {
+            if (store is not { Op: Op.Store, Aux: null, In.Length: 2 } ||
+                store.In[1] is not { Type: VT.I64, Dead: false } raw ||
+                !_sem.TryGetValue(raw, out Sem? semantic)) return false;
+            if (extent.Size == 8 && semantic is SVal whole &&
+                ArrayStoreProof.SameStable(whole.Expr, source))
+            {
+                lanes.Add(new(store, store.In[0], raw, 0, 8));
+                semanticChecks.Add(() => _sem.TryGetValue(raw, out Sem? fresh) &&
+                    ReferenceEquals(fresh, semantic) && fresh is SVal value &&
+                    ArrayStoreProof.SameStable(value.Expr, source));
+            }
+            else if (semantic is SChunk chunk && ReferenceEquals(chunk.Snapshot, source.Variable) &&
+                chunk.Type.Key == type.Key && chunk.Size == 8 && chunk.Offset >= 0 &&
+                chunk.Offset <= extent.Size - 8 && chunk.Offset % 8 == 0)
+            {
+                int offset = chunk.Offset;
+                lanes.Add(new(store, store.In[0], raw, offset, chunk.Size));
+                semanticChecks.Add(() => _sem.TryGetValue(raw, out Sem? fresh) &&
+                    ReferenceEquals(fresh, semantic) && fresh is SChunk part &&
+                    ReferenceEquals(part.Snapshot, source.Variable) && part.Type.Key == type.Key &&
+                    part.Offset == offset && part.Size == 8);
+            }
+            else return false;
+        }
+
+        Node? frame = null;
+        int frameAt = 0;
+        var members = new List<Node>(stores);
+        Func<bool> frameBound = () => true;
+        if (lanes.Any(lane => lane.Value.Op == Op.Load))
+        {
+            if (!_fn.Params.TryGetValue(_fn.Regs.StackPointer, out frame) ||
+                lanes.Any(lane => lane.Value is not { Op: Op.Load, Aux: null, In.Length: 1 })) return false;
+            if (!ArrayStoreProof.Address(lanes[0].Value.In[0], frame, null, out long firstFrom) ||
+                firstFrom - lanes[0].Offset is < int.MinValue or > int.MaxValue) return false;
+            frameAt = (int)(firstFrom - lanes[0].Offset);
+            if (FrameObjectAt(frameAt) != frameAt) return false;
+            members.AddRange(lanes.Select(lane => lane.Value));
+            HLocal? frameOwner = null;
+            HAssign? snapshotAssignment = null;
+            int snapshotAfter = -1;
+            if (ExactCopyFrameOwner(frameAt, source, out TypeSig direct) && direct.Key == type.Key)
+                frameOwner = source;
+            else
+            {
+                // SnapshotOf copied the complete frame owner at the first native
+                // read. Bind both words to that exact existing snapshot, including
+                // its original HIR statement and position.
+                foreach (var snapshot in _snapshots)
+                {
+                    if (!ReferenceEquals(snapshot.Variable, source.Variable) ||
+                        !ReferenceEquals(snapshot.Block, _cur) || snapshot.After <= 0 ||
+                        snapshot.After > _cur.Statements.Count || snapshot.Owner is not HLocal owner ||
+                        !ExactCopyFrameOwner(frameAt, owner, out TypeSig origin) || origin.Key != type.Key ||
+                        _cur.Statements[snapshot.After - 1] is not HAssign retained ||
+                        !ArrayStoreProof.SameStable(retained.Target, source) ||
+                        !ArrayStoreProof.SameStable(retained.Value, owner)) continue;
+                    frameOwner = owner; snapshotAssignment = retained; snapshotAfter = snapshot.After; break;
+                }
+            }
+            if (frameOwner == null) return false;
+            HLocal capturedOwner = frameOwner;
+            Node capturedFrame = frame;
+            int capturedAt = frameAt, capturedAfter = snapshotAfter;
+            HAssign? capturedAssignment = snapshotAssignment;
+            frameBound = () =>
+                _fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) && ReferenceEquals(sp, capturedFrame) &&
+                ExactCopyFrameOwner(capturedAt, capturedOwner, out TypeSig actual) && actual.Key == type.Key &&
+                (capturedAssignment == null ||
+                    capturedAfter > 0 && capturedAfter <= _cur.Statements.Count &&
+                    ReferenceEquals(_cur.Statements[capturedAfter - 1], capturedAssignment) &&
+                    ArrayStoreProof.SameStable(capturedAssignment.Target, source) &&
+                    ArrayStoreProof.SameStable(capturedAssignment.Value, capturedOwner) &&
+                    _snapshots.Any(s => ReferenceEquals(s.Variable, source.Variable) &&
+                        ReferenceEquals(s.Block, _cur) && s.After == capturedAfter &&
+                        ArrayStoreProof.SameStable(s.Owner, capturedOwner)));
+        }
+        bool Bound() => arrayBound() && _h.Locals.Contains(source.Variable) &&
+            source.Variable.Type.Key == type.Key && frameBound() && semanticChecks.All(check => check());
+        var proof = ArrayStoreProof.Record(_fn, _cur, assignment, arrayRoot, lanes, members,
+            _p.Layouts, _m.Sigs, _header + 2 * _ptr, Bound, frame, frameAt, index);
+        return proof != null && ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed);
+    }
+    private bool TryBindManagedArrayStoreAddress(HElement target, Node address, int size,
+        out Node array, out Node? nativeIndex, out Func<bool> bound)
+    {
+        array = null!; nativeIndex = null; bound = null!;
+        if (!ArrayStoreProof.Terms(address, null, out long displacement, out var terms)) return false;
+        Node? arrayRoot = null, index = null, indexSemanticNode = null;
+        Sem? arraySemantic = null, indexSemantic = null;
+        foreach (var (node, scale) in terms)
+        {
+            if (scale == 1 && arrayRoot == null && _sem.TryGetValue(node, out Sem? candidate) &&
+                candidate is SVal arrayValue && ArrayStoreProof.SameStable(arrayValue.Expr, target.Array))
+            { arrayRoot = node; arraySemantic = candidate; continue; }
+            if (index != null || scale != size ||
+                node is not { Op: Op.SExt, Type: VT.I64, In.Length: 1 } ||
+                node.In[0] is not { Type: VT.I32, Dead: false } narrowIndex) return false;
+            index = narrowIndex;
+            if (_sem.TryGetValue(index, out candidate) && candidate is SVal exact &&
+                ArrayStoreProof.SameStable(exact.Expr, target.Index))
+            { indexSemanticNode = index; indexSemantic = candidate; }
+            else if (index is { Op: Op.Trunc, In.Length: 1 } &&
+                _sem.TryGetValue(index.In[0], out candidate) && candidate is SVal narrow &&
+                ArrayStoreProof.SameStable(narrow.Expr, target.Index) &&
+                (narrow.Expr.Type ?? (narrow.Expr as HLocal)?.Variable.Type) is
+                    PrimitiveSig { Element: Il2CppTypeEnum.I4 })
+            { indexSemanticNode = index.In[0]; indexSemantic = candidate; }
+            else return false;
+        }
+        if (arrayRoot == null || arraySemantic == null ||
+            index == null && (target.Index is not HConst { Value: int constant,
+                Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } } ||
+                constant < 0 || displacement != 32L + (long)constant * size) ||
+            index != null && displacement != 32) return false;
+        array = arrayRoot; nativeIndex = index;
+        bound = () =>
+            _sem.TryGetValue(arrayRoot, out Sem? actual) && ReferenceEquals(actual, arraySemantic) &&
+            actual is SVal value && ArrayStoreProof.SameStable(value.Expr, target.Array) &&
+            (index == null || indexSemanticNode != null &&
+                _sem.TryGetValue(indexSemanticNode, out Sem? actualIndex) &&
+                ReferenceEquals(actualIndex, indexSemantic) && actualIndex is SVal iv &&
+                ArrayStoreProof.SameStable(iv.Expr, target.Index));
+        return true;
+    }
+
+    private bool CanElideManagedArrayAggregateFieldStoreBarrier(Node call, Node? address, bool managedVoid)
+    {
+        if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
+            _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 || address == null ||
+            call.Block is not { } block || !_hblock.TryGetValue(block, out HBlock? current) ||
+            !ReferenceEquals(current, _cur) || _managedClosedAggregateCopyLanes.Count < 2 ||
+            !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stack)) return false;
+        var captured = _managedClosedAggregateCopyLanes.TakeLast(2).ToArray();
+        if (captured.Any(l => !ReferenceEquals(l.Store.Block, block) || l.Writes.Length == 0)) return false;
+        HExpr targetRoot = captured[0].Writes[0].Target;
+        while (targetRoot is HField { Object: { } parent }) targetRoot = parent;
+        if (targetRoot is not HElement { Type: { } type } target ||
+            target.Array.Type is not SzArraySig array || array.ElementType.Key != type.Key ||
+            _p.Layouts.SizeOf(type) is not { Known: true, Size: 16 } ||
+            !ManagedAggregateSnapshotCopyProof.TrySource(captured[0], captured[0].Writes[0], out HExpr sourceRoot))
+            return false;
+        while (sourceRoot is HField { Object: { } sourceParent }) sourceRoot = sourceParent;
+        if (sourceRoot is not HLocal source || !_h.Locals.Contains(source.Variable) ||
+            !ArrayStoreProof.Address(captured[0].From, stack, null, out long from) ||
+            from is < int.MinValue or > int.MaxValue ||
+            FrameObjectAt((int)from) is not int frameAt ||
+            !ExactCopyFrameOwner(frameAt, source, out TypeSig sourceType) || sourceType.Key != type.Key ||
+            !TryBindManagedArrayStoreAddress(target, address, 16, out Node root,
+                out Node? index, out Func<bool> arrayBound)) return false;
+        bool Bound() => arrayBound() && _h.Locals.Contains(source.Variable) &&
+            ExactCopyFrameOwner(frameAt, source, out TypeSig actual) && actual.Key == type.Key &&
+            _fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? sp) && ReferenceEquals(sp, stack) &&
+            _managedClosedAggregateCopyLanes.TakeLast(2).SequenceEqual(captured);
+        var proof = ArrayStoreProof.RecordFields(_fn, _cur, target, source, root, captured,
+            _p.Layouts, _m.Sigs, Bound, stack, frameAt, index);
+        return proof != null && ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed);
+    }
+}

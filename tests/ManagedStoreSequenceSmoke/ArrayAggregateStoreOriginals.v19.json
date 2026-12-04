@@ -1,0 +1,2781 @@
+{
+  "schema": "v14-array-aggregate-original-cohort-v1",
+  "status": "source_only_candidates_not_validated_hits",
+  "baseline_source_head": "df34b94c99362c7c20f744dfe862555d3e4aa7ec",
+  "baseline_production_source_head": "df34b94c99362c7c20f744dfe862555d3e4aa7ec",
+  "observations": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/observations.json",
+    "sha256": "ff353518d41054ddb25189dffae8e627c9de8b15aab105a48422a8e412819565"
+  },
+  "method_count": 23,
+  "barrier_site_count": 38,
+  "selection": "current v19 retained HElement value stores with HLocal sources for CancellationToken, UniTask or closed ValueDropdownItem<int>; all original IDs and native barrier PCs frozen before implementation validation",
+  "originals": [
+    {
+      "original_id": "Assembly-CSharp:0x06000862",
+      "token": "06000862",
+      "method": "BusJam.Vehicle/<RotateRemainingTurnVehiclesClockwiseAsync>d__152::MoveNext",
+      "selected_native_address": "2285978",
+      "selected_native_end": "2286488",
+      "problems_before": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "array element address lacks a prior exact bounds guard",
+        "array element address lacks a prior exact bounds guard",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (array_address_add)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000862.barriers.json",
+        "sha256": "99015125325ae61f1613baed0adcbec0d0581ab91d87614fcd2dd15c1660ea06"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x2285DD0",
+          "last_store_pc": "0x2285DC4",
+          "block": 21,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 6,
+            "kind": "HLocal",
+            "annotation_type": null,
+            "detail": {
+              "local_identity": 2,
+              "variable_index": 2,
+              "variable_name": "m2",
+              "declared_type": {
+                "display_name": "long",
+                "key": "P10",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 7,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 20,
+              "variable_index": 20,
+              "variable_name": "t26",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": false
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000A2A",
+      "token": "06000A2A",
+      "method": "BusJam.TravelTreasure.TravelTreasurePresenter/<AdvanceAsync>d__13::MoveNext",
+      "selected_native_address": "229E3FC",
+      "selected_native_end": "229F3C8",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper ManagedClassIsInst not translated",
+        "address computation: array index scale 1 does not match element size 8",
+        "address computation: array index scale 1 does not match element size 8",
+        "a reference used as a number",
+        "store: array index scale 1 does not match element size 8",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (ManagedClassIsInst)",
+        "native operation left in the code (address)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (store8)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000A2A.barriers.json",
+        "sha256": "537fc67d41496543770a3afdde91ee8c91cbfb43a5eb48d3f5f7be5ae0954c00"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x229E958",
+          "last_store_pc": "0x229E94C",
+          "block": 28,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 33,
+              "variable_index": 33,
+              "variable_name": "t52",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x229E978",
+          "last_store_pc": "0x229E96C",
+          "block": 29,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 35,
+              "variable_index": 35,
+              "variable_name": "t54",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000A2C",
+      "token": "06000A2C",
+      "method": "BusJam.TravelTreasure.TravelTreasurePresenter/<PlayRewardCollectionAsync>d__15::MoveNext",
+      "selected_native_address": "229F4A0",
+      "selected_native_end": "22A0474",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%21786 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21786 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%21786 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21786 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x229F73C: used integer return lane x1 not recovered",
+        "load: address with several index terms",
+        "Klass value used as data (%21787 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21787 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x229F7A8: used integer return lane x1 not recovered",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%21786 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21786 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x229F890: used integer return lane x1 not recovered",
+        "load: address without a typed base",
+        "Klass value used as data (%22196 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%22196 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%21787 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21787 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%21787 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%21787 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%22196 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%22196 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "getter return type cannot preserve field read: BusJam.TravelTreasure.TravelTreasureRewardLayout::get_Items returns System.Collections.Generic.IReadOnlyList<BusJam.TravelTreasure.TravelTreasureRewardItem>; BusJam.TravelTreasure.TravelTreasureRewardLayout::m_Items requires System.Collections.Generic.List<BusJam.TravelTreasure.TravelTreasureRewardItem>",
+        "native operation left in the code (unproved_wider_getter_field_read)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (load4)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000A2C.barriers.json",
+        "sha256": "e37457f94bf4cfda4cfcbd62aac33842a9b3f8492c8e9a70875832605b93856a"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x229FD1C",
+          "last_store_pc": "0x229FD10",
+          "block": 71,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 146,
+              "variable_index": 146,
+              "variable_name": "t455",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 11,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 144,
+              "variable_index": 144,
+              "variable_name": "t453",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000B28",
+      "token": "06000B28",
+      "method": "BusJam.TaskBar.Scripts.View.TaskBarGiftPresenter/<PlayCollectionAnimation>d__4::MoveNext",
+      "selected_native_address": "22B093C",
+      "selected_native_end": "22B1778",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%8863 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%9217 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%9217 Load)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000B28.barriers.json",
+        "sha256": "a6b37ad61f85da8d68531ff0d330eb6504ca8b2a267bb8294503992cb26e3b40"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x22B0E4C",
+          "last_store_pc": "0x22B0E40",
+          "block": 16,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 21,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 22,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 24,
+              "variable_index": 24,
+              "variable_name": "t72",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x22B0E6C",
+          "last_store_pc": "0x22B0E60",
+          "block": 17,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 28,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 29,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 27,
+              "variable_index": 27,
+              "variable_name": "t75",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000E1E",
+      "token": "06000E1E",
+      "method": "BusJam.Ranking.RankingGuidePanel/<PlayEntranceFlightAsync>d__16::MoveNext",
+      "selected_native_address": "22E6C14",
+      "selected_native_end": "22E7144",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000E1E.barriers.json",
+        "sha256": "2e703675a432fc67665bdaa38fb79cc099fe12d0ecfda4453a656e435ea5c512"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x22E6CF4",
+          "last_store_pc": "0x22E6CE4",
+          "block": 3,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 4,
+              "variable_index": 4,
+              "variable_name": "t4",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x22E6D24",
+          "last_store_pc": "0x22E6D14",
+          "block": 4,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 5,
+              "variable_index": 5,
+              "variable_name": "t5",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000E27",
+      "token": "06000E27",
+      "method": "BusJam.Ranking.RankingGuidePresenter::OnShow",
+      "selected_native_address": "22E7F70",
+      "selected_native_end": "22E8088",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000E27.barriers.json",
+        "sha256": "648b3424b260b410ceea898281fe87bc989c6f872e0ce2241a8dc9379206400e"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x22E8020",
+          "last_store_pc": "0x22E8014",
+          "block": 2,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 2,
+              "variable_index": 2,
+              "variable_name": "t2",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000F5D",
+      "token": "06000F5D",
+      "method": "BusJam.Ranking.RankingRewardPresenter::OnShow",
+      "selected_native_address": "23076E0",
+      "selected_native_end": "23077F0",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06000F5D.barriers.json",
+        "sha256": "ad93c1033529a9d055b38cde4a024f475ef25c62acd88ce0ce95c4f3e94937d1"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x2307788",
+          "last_store_pc": "0x230777C",
+          "block": 2,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 2,
+              "variable_index": 2,
+              "variable_name": "t2",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001193",
+      "token": "06001193",
+      "method": "BusJam.FeverPass.FeverPassReward::get_RewardItems",
+      "selected_native_address": "20CCD74",
+      "selected_native_end": "20CCF2C",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001193.barriers.json",
+        "sha256": "adbd6ba1c1e47fbd2796af498ba49ad3663b61ab59a992b008c232abd7ed03f1"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20CCE48",
+          "last_store_pc": "0x20CCE3C",
+          "block": 1,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 1,
+              "variable_index": 1,
+              "variable_name": "local1",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CCE8C",
+          "last_store_pc": "0x20CCE80",
+          "block": 2,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 2,
+              "variable_index": 2,
+              "variable_name": "local3",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CCED0",
+          "last_store_pc": "0x20CCEC4",
+          "block": 3,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 16,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "2",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 17,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 3,
+              "variable_index": 3,
+              "variable_name": "local5",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CCF08",
+          "last_store_pc": "0x20CCF04",
+          "block": 4,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 23,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "3",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 24,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 4,
+              "variable_index": 4,
+              "variable_name": "local7",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001196",
+      "token": "06001196",
+      "method": "BusJam.FeverPass.FeverPassRewardGroup::get_RewardTypes",
+      "selected_native_address": "20CCFAC",
+      "selected_native_end": "20CD1B4",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001196.barriers.json",
+        "sha256": "e9b33b730ab4f2d0ec34893c8bd050e52236330d1873b2467b9b90be6dac4569"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20CD08C",
+          "last_store_pc": "0x20CD080",
+          "block": 1,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 1,
+              "variable_index": 1,
+              "variable_name": "local1",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CD0D0",
+          "last_store_pc": "0x20CD0C4",
+          "block": 2,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 2,
+              "variable_index": 2,
+              "variable_name": "local3",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CD114",
+          "last_store_pc": "0x20CD108",
+          "block": 3,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 16,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "2",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 17,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 3,
+              "variable_index": 3,
+              "variable_name": "local5",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CD158",
+          "last_store_pc": "0x20CD14C",
+          "block": 4,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 23,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "3",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 24,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 4,
+              "variable_index": 4,
+              "variable_name": "local7",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20CD190",
+          "last_store_pc": "0x20CD18C",
+          "block": 5,
+          "scope": -1,
+          "element_type": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+          "index": {
+            "expression_id": 30,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "4",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 31,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+              "key": "G12058<P8>",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 5,
+              "variable_index": 5,
+              "variable_name": "local9",
+              "declared_type": {
+                "display_name": "Sirenix.OdinInspector.ValueDropdownItem<int>",
+                "key": "G12058<P8>",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001231",
+      "token": "06001231",
+      "method": "BusJam.FeverPass.FeverPassPresenter::OnShow",
+      "selected_native_address": "20D9660",
+      "selected_native_end": "20D9AD8",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001231.barriers.json",
+        "sha256": "5067dac3e5becd345883beffdd448c340de8abb4612a6aedee805fc23c1193d6"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20D9960",
+          "last_store_pc": "0x20D9954",
+          "block": 18,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 36,
+              "variable_index": 36,
+              "variable_name": "t42",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x0600125C",
+      "token": "0600125C",
+      "method": "BusJam.FeverPass.FeverPassPresenter/<PlayCompletedRewardsAsync>d__27::MoveNext",
+      "selected_native_address": "20DD3E8",
+      "selected_native_end": "20DDA00",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/0600125C.barriers.json",
+        "sha256": "5a582377033061e1f3c2678cf6e873c602c0545f380e4bc150c32699ba689111"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20DD5A4",
+          "last_store_pc": "0x20DD598",
+          "block": 6,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 9,
+              "variable_index": 9,
+              "variable_name": "t9",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 7,
+              "variable_index": 7,
+              "variable_name": "t7",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001264",
+      "token": "06001264",
+      "method": "BusJam.FeverPass.FeverPassPresenter/<PurchaseAsync>d__37::MoveNext",
+      "selected_native_address": "20DF7AC",
+      "selected_native_end": "20E0390",
+      "problems_before": [
+        "lift: exception handling not reconstructed: the landing pads of one try region set up registers differently",
+        "load: address with several index terms",
+        "Klass value used as data (%14602 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%14602 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x20DFAE0: used integer return lane x1 not recovered",
+        "load: address with several index terms",
+        "Klass value used as data (%14602 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%14602 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x20DFB78: used integer return lane x1 not recovered",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "call to unidentified native function 0x1C550D0",
+        "Frame value used as data (%13392 Add)",
+        "a reference used as part of a wider number",
+        "a reference used as a number",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (native_0x1C550D0)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001264.barriers.json",
+        "sha256": "b08764a66e7be6a8f9e5224979efc211a3d8f3085ec0e283dbd41a5ac522efc2"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20DFD94",
+          "last_store_pc": "0x20DFD88",
+          "block": 35,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 109,
+              "variable_index": 109,
+              "variable_name": "t231",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 107,
+              "variable_index": 107,
+              "variable_name": "t229",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20DFEEC",
+          "last_store_pc": "0x20DFEE0",
+          "block": 44,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 13,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 115,
+              "variable_index": 115,
+              "variable_name": "t238",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 14,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 113,
+              "variable_index": 113,
+              "variable_name": "t236",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001268",
+      "token": "06001268",
+      "method": "BusJam.FeverPass.FeverPassPresenter/<ScrollToTargetAsync>d__25::MoveNext",
+      "selected_native_address": "20E2BF8",
+      "selected_native_end": "20E32C4",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001268.barriers.json",
+        "sha256": "438cb60a2b5145e2b3f2268b2770af72fc6d34291d455dc29fe77db66a8a7868"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20E2E14",
+          "last_store_pc": "0x20E2E04",
+          "block": 12,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 29,
+              "variable_index": 29,
+              "variable_name": "t32",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20E2E68",
+          "last_store_pc": "0x20E2E58",
+          "block": 13,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 30,
+              "variable_index": 30,
+              "variable_name": "t33",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001277",
+      "token": "06001277",
+      "method": "BusJam.FeverPass.FeverPassPopupPresenter`1::OnShow",
+      "selected_native_address": "3834DEC",
+      "selected_native_end": "3834F98",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001277.barriers.json",
+        "sha256": "c95f81a3237209158b15789d5161c21c6523264423eb7b7b2ac89ca692216e1c"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x3834EC4",
+          "last_store_pc": "0x3834EB8",
+          "block": 4,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 4,
+              "variable_index": 4,
+              "variable_name": "t4",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060012F8",
+      "token": "060012F8",
+      "method": "BusJam.FeverPass.FeverPassRewardItem/<PlayAvailableAsync>d__29::MoveNext",
+      "selected_native_address": "20EE978",
+      "selected_native_end": "20EEFA0",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/060012F8.barriers.json",
+        "sha256": "10c47c86470116d0a336387a4f2d35220706fde382a99ad1bca13ae37322e965"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20EEAB4",
+          "last_store_pc": "0x20EEAA8",
+          "block": 4,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 6,
+              "variable_index": 6,
+              "variable_name": "t6",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 4,
+              "variable_index": 4,
+              "variable_name": "t4",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x20EEB78",
+          "last_store_pc": "0x20EEB6C",
+          "block": 9,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 13,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 9,
+              "variable_index": 9,
+              "variable_name": "t10",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 14,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 7,
+              "variable_index": 7,
+              "variable_name": "t8",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001321",
+      "token": "06001321",
+      "method": "BusJam.FeverPass.FeverPassUI/<PlayRewardEffectsAsync>d__9::MoveNext",
+      "selected_native_address": "20F1D50",
+      "selected_native_end": "20F2D74",
+      "problems_before": [
+        "lift: exception handling not reconstructed: try inside a catch clause",
+        "load: address with several index terms",
+        "Klass value used as data (%19742 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19742 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20053 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20053 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%19742 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19742 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%19742 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19742 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%19752 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19752 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%19742 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19742 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20053 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20053 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "Klass value used as data (%20053 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20053 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "Klass value used as data (%20053 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20053 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "Klass value used as data (%19756 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%19756 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001321.barriers.json",
+        "sha256": "787daf9dde89e160f6ba9d65a1e1d5355f9926076de0fbff77d9edeee1f6a2d6"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x20F25F4",
+          "last_store_pc": "0x20F25E8",
+          "block": 45,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 99,
+              "variable_index": 99,
+              "variable_name": "t218",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 97,
+              "variable_index": 97,
+              "variable_name": "t216",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001789",
+      "token": "06001789",
+      "method": "BusJam.GamePlay.StateLose/<ApplyDefaultReviveEffectsAsync>d__10::MoveNext",
+      "selected_native_address": "214CAC0",
+      "selected_native_end": "214E0CC",
+      "problems_before": [
+        "load: address with several index terms",
+        "Klass value used as data (%26355 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%26355 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%26355 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%26355 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "Klass value used as data (%26355 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%26355 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%26355 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%26355 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001789.barriers.json",
+        "sha256": "0f8a5952593ac0f4074231c72e761736a054ca4cc1e9affcedf784792463463f"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x214CFFC",
+          "last_store_pc": "0x214CFEC",
+          "block": 34,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 52,
+              "variable_index": 52,
+              "variable_name": "t237",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x214D038",
+          "last_store_pc": "0x214D028",
+          "block": 35,
+          "scope": 0,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 9,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "1",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 10,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 54,
+              "variable_index": 54,
+              "variable_name": "t239",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001B39",
+      "token": "06001B39",
+      "method": "BusJam.Game.Scripts.Props.PropArrange/<DoArrangeBoardingAsync>d__9::MoveNext",
+      "selected_native_address": "21A166C",
+      "selected_native_end": "21A2A90",
+      "problems_before": [
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%15594 Add)",
+        "runtime helper WriteBarrier not translated",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%19332 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%27393 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%27393 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21A225C: used integer return lane x1 not recovered",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%27393 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%27393 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21A22F0: used integer return lane x1 not recovered",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%22003 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%27393 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%27393 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21A244C: used integer return lane x1 not recovered",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%27393 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%27393 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21A24E0: used integer return lane x1 not recovered",
+        "call to unidentified native function 0x1C56A54",
+        "Frame value used as data (%24681 Add)",
+        "a reference used as part of a wider number",
+        "a reference used as a number",
+        "a Enumerator stored where a ValueTuple<object, object> is",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (reference_arithmetic)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (native_0x1C56A54)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001B39.barriers.json",
+        "sha256": "77d8112bd5fd543260053121516d20ada053eb42a09e44164b3d98c47dda746b"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x21A1F54",
+          "last_store_pc": "0x21A1F48",
+          "block": 39,
+          "scope": 2,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 30,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 149,
+              "variable_index": 149,
+              "variable_name": "t538",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 31,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 147,
+              "variable_index": 147,
+              "variable_name": "t536",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001D3C",
+      "token": "06001D3C",
+      "method": "BusJam.DailyMission.DailyMissionPresenter/<PlayRewardFloatsAsync>d__25::MoveNext",
+      "selected_native_address": "21EC314",
+      "selected_native_end": "21ED304",
+      "problems_before": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%20703 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20703 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20398 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20398 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20398 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20398 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20404 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20404 SlotValue)",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%20398 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20398 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20703 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20703 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001D3C.barriers.json",
+        "sha256": "5157071e5f12a577810392479793f21c91b6b7d7a0245e83b620522e73f42acf"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x21ECA18",
+          "last_store_pc": "0x21ECA0C",
+          "block": 39,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 13,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 93,
+              "variable_index": 93,
+              "variable_name": "t215",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 14,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 91,
+              "variable_index": 91,
+              "variable_name": "t213",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001D3E",
+      "token": "06001D3E",
+      "method": "BusJam.DailyMission.DailyMissionPresenter/<PlayTaskCollectionAsync>d__21::MoveNext",
+      "selected_native_address": "21ED310",
+      "selected_native_end": "21EE520",
+      "problems_before": [
+        "lift: exception handling not reconstructed: the landing pads of one try region set up registers differently",
+        "load: address with several index terms",
+        "Klass value used as data (%20285 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20285 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20286 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20286 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20287 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20287 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20291 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20291 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%20280 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%20280 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "load: address with several index terms",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (load2)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001D3E.barriers.json",
+        "sha256": "ea97ba89f120fa33ac885f7d344ba05ed44c289112109a7553d183e6e6972344"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x21ED7CC",
+          "last_store_pc": "0x21ED7C0",
+          "block": 33,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 2,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 69,
+              "variable_index": 69,
+              "variable_name": "t203",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 67,
+              "variable_index": 67,
+              "variable_name": "t201",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        },
+        {
+          "barrier_pc": "0x21ED8A0",
+          "last_store_pc": "0x21ED894",
+          "block": 38,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 13,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 74,
+              "variable_index": 74,
+              "variable_name": "t209",
+              "declared_type": {
+                "display_name": "int",
+                "key": "P8",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "source": {
+            "expression_id": 14,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 72,
+              "variable_index": 72,
+              "variable_name": "t207",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001D40",
+      "token": "06001D40",
+      "method": "BusJam.DailyMission.DailyMissionPresenter/<WatchAdAsync>d__23::MoveNext",
+      "selected_native_address": "21EE52C",
+      "selected_native_end": "21EF9D8",
+      "problems_before": [
+        "lift: exception handling not reconstructed: the landing pads of one try region set up registers differently",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%5313 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%5313 Load)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21EEE14: used integer return lane x1 not recovered",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "struct receiver location not recovered on AsyncUniTaskMethodBuilder.AwaitUnsafeOnCompleted",
+        "load: address with several index terms",
+        "Klass value used as data (%6328 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%6328 Load)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21EEEC4: used integer return lane x1 not recovered",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "store: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "runtime helper WriteBarrier not translated",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%12715 Add)",
+        "load: address without a typed base",
+        "Klass value used as data (%25434 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%25434 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21EF434: used integer return lane x1 not recovered",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "struct receiver location not recovered on AsyncUniTaskMethodBuilder.AwaitUnsafeOnCompleted",
+        "load: address with several index terms",
+        "Klass value used as data (%25434 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%25434 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x21EE970: used integer return lane x1 not recovered",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%15850 Add)",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "struct receiver location not recovered on AsyncUniTaskMethodBuilder.AwaitUnsafeOnCompleted",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "complete paired aggregate return stored in an incompatible stack object",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%17972 Add)",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "struct receiver location not recovered on AsyncUniTaskMethodBuilder.AwaitUnsafeOnCompleted",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "store: address without a typed base",
+        "call to unidentified native function 0x1C57598",
+        "Frame value used as data (%24292 Add)",
+        "store: address without a typed base",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "store: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "Klass value used as data (%25452 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%25452 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "load: address without a typed base",
+        "native operation left in the code (store8)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (store4)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (load1)",
+        "native operation left in the code (frame)",
+        "native operation left in the code (load4)",
+        "native operation left in the code (store1)",
+        "native operation left in the code (native_0x1C57598)",
+        "native operation left in the code (load2)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/06001D40.barriers.json",
+        "sha256": "cbffb1dc8e0a4da8c90b68cb4774f49fd4a65257f4210ec148b5cd5e96be1090"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x21EF310",
+          "last_store_pc": "0x21EF300",
+          "block": 70,
+          "scope": -1,
+          "element_type": "Cysharp.Threading.Tasks.UniTask",
+          "index": {
+            "expression_id": 176,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "2",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 177,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "Cysharp.Threading.Tasks.UniTask",
+              "key": "D11330",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 182,
+              "variable_index": 182,
+              "variable_name": "t446",
+              "declared_type": {
+                "display_name": "Cysharp.Threading.Tasks.UniTask",
+                "key": "D11330",
+                "is_value_type": true
+              },
+              "address_taken": true,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x0600219C",
+      "token": "0600219C",
+      "method": "BusJam.Home.CloudSaveController/<LoginAndRestoreAsync>d__41::MoveNext",
+      "selected_native_address": "222BC34",
+      "selected_native_end": "222D854",
+      "problems_before": [
+        "lift: exception handling not reconstructed: a protected call outside its try region",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%32314 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%32314 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%32314 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%32314 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%10584 Add)",
+        "load: address with several index terms",
+        "Klass value used as data (%10941 Load)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%10941 Load)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%32314 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%32314 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "load: address with several index terms",
+        "Klass value used as data (%32314 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%32314 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "Klass value used as data (%32313 SlotValue)",
+        "Klass value used as data (%10620 Load)",
+        "Klass value used as data (%32313 SlotValue)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (frame)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/0600219C.barriers.json",
+        "sha256": "7d2288021559595e5359fb34c01c6e465ede45b574dc7981a1d2661a5862252b"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x222BE9C",
+          "last_store_pc": "0x222BE90",
+          "block": 16,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 44,
+              "variable_index": 44,
+              "variable_name": "t218",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060021A0",
+      "token": "060021A0",
+      "method": "BusJam.Home.CloudSaveController/<ProcessUploadQueueAsync>d__38::MoveNext",
+      "selected_native_address": "222DD84",
+      "selected_native_end": "222EA5C",
+      "problems_before": [
+        "lift: exception handling not reconstructed: the landing pads of one try region set up registers differently",
+        "load: address with several index terms",
+        "Klass value used as data (%12515 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%12515 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x222E0FC: used integer return lane x1 not recovered",
+        "runtime helper WriteBarrier not translated",
+        "load: address with several index terms",
+        "Klass value used as data (%12515 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%12515 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x222E070: used integer return lane x1 not recovered",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v13r12/central-primary-audit-v19/060021A0.barriers.json",
+        "sha256": "b44fb410e436df209ab221afb5181a33448e875f0d1e7c8a5f7ea80f8c2365a0"
+      },
+      "sites": [
+        {
+          "barrier_pc": "0x222E350",
+          "last_store_pc": "0x222E344",
+          "block": 40,
+          "scope": -1,
+          "element_type": "System.Threading.CancellationToken",
+          "index": {
+            "expression_id": 2,
+            "kind": "HConst",
+            "annotation_type": {
+              "display_name": "int",
+              "key": "P8",
+              "is_value_type": true
+            },
+            "detail": {
+              "value_kind": "System.Int32",
+              "value": "0",
+              "is_null": false
+            }
+          },
+          "source": {
+            "expression_id": 3,
+            "kind": "HLocal",
+            "annotation_type": {
+              "display_name": "System.Threading.CancellationToken",
+              "key": "D463",
+              "is_value_type": true
+            },
+            "detail": {
+              "local_identity": 41,
+              "variable_index": 41,
+              "variable_name": "t111",
+              "declared_type": {
+                "display_name": "System.Threading.CancellationToken",
+                "key": "D463",
+                "is_value_type": true
+              },
+              "address_taken": false,
+              "listed_in_method": true
+            }
+          },
+          "helper_certified_mark_only": true
+        }
+      ]
+    }
+  ]
+}
