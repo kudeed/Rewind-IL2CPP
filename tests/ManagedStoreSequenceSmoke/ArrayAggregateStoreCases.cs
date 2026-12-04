@@ -138,6 +138,9 @@ internal static class ArrayAggregateStoreCases
             if (expected)
             {
                 Check(body.Problems.Count == 0, name + " clean actual HirBuilder result: " + string.Join("; ", body.Problems));
+                string route = fixture.Data.Size == 8 ? "whole value" : "retained fields";
+                Check(body.Notes.Any(note => note.StartsWith("array aggregate store barrier (" + route + "): 0x", StringComparison.Ordinal)),
+                    name + " actually enters this rule through the " + route + " builder path");
                 EmitAndRun(fixture, body);
             }
         }

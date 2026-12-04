@@ -6,8 +6,9 @@ using Rewind.Runtime;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// A retained whole value store into one exact array element already performs the
-/// CLR reference barrier. Bind every physical word to that same source snapshot.
+/// A retained whole value store or complete field-store suffix into one exact array
+/// element already performs the CLR reference barrier. Bind every physical word
+/// to that same source snapshot.
 /// This proof consumes only a separately certified mark-only helper; it never
 /// creates an assignment, changes an index, or moves a source evaluation.
 /// </summary>

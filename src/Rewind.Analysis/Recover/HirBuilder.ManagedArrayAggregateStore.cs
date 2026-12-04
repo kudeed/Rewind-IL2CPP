@@ -137,7 +137,9 @@ public sealed partial class HirBuilder
             source.Variable.Type.Key == type.Key && frameBound() && semanticChecks.All(check => check());
         var proof = ArrayStoreProof.Record(_fn, _cur, assignment, arrayRoot, lanes, members,
             _p.Layouts, _m.Sigs, _header + 2 * _ptr, Bound, frame, frameAt, index);
-        return proof != null && ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed);
+        if (proof == null || !ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed)) return false;
+        _h.Notes.Add($"array aggregate store barrier (whole value): 0x{call.Addr:X}");
+        return true;
     }
     private bool TryBindManagedArrayStoreAddress(HElement target, Node address, int size,
         out Node array, out Node? nativeIndex, out Func<bool> bound)
@@ -212,6 +214,8 @@ public sealed partial class HirBuilder
             _managedClosedAggregateCopyLanes.TakeLast(2).SequenceEqual(captured);
         var proof = ArrayStoreProof.RecordFields(_fn, _cur, target, source, root, captured,
             _p.Layouts, _m.Sigs, Bound, stack, frameAt, index);
-        return proof != null && ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed);
+        if (proof == null || !ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed)) return false;
+        _h.Notes.Add($"array aggregate store barrier (retained fields): 0x{call.Addr:X}");
+        return true;
     }
 }
