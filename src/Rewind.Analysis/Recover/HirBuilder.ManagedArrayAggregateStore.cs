@@ -12,6 +12,14 @@ public sealed partial class HirBuilder
 {
     private bool CanElideManagedArrayAggregateStoreBarrier(Node call, Node? address, bool managedVoid)
     {
+        ObserveManagedArrayAggregateStore(call, address, "attempted", "entry", "all");
+        bool accepted = TryElideManagedArrayAggregateStoreBarrier(call, address, managedVoid);
+        ObserveManagedArrayAggregateStore(call, address, accepted ? "accepted" : "refused", "result", "all");
+        return accepted;
+    }
+
+    private bool TryElideManagedArrayAggregateStoreBarrier(Node call, Node? address, bool managedVoid)
+    {
         if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
             _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 ||
             address == null || call.Block is not { } block ||
@@ -26,7 +34,8 @@ public sealed partial class HirBuilder
             return CanElideManagedArrayAggregateFieldStoreBarrier(call, address, managedVoid) ||
                 CanElideManagedArrayPairedReturnStoreBarrier(call, address, managedVoid);
         if (!TryBindManagedArrayStoreAddress(target, address, extent.Size,
-                out Node arrayRoot, out Node? index, out Func<bool> arrayBound)) return false;
+                out Node arrayRoot, out Node? index, out Func<bool> arrayBound,
+                gate => ObserveManagedArrayAggregateStore(call, address, "refused", gate, "whole"))) return false;
 
 
         int mark = block.Nodes.IndexOf(call);
@@ -145,10 +154,11 @@ public sealed partial class HirBuilder
         return true;
     }
     private bool TryBindManagedArrayStoreAddress(HElement target, Node address, int size,
-        out Node array, out Node? nativeIndex, out Func<bool> bound)
+        out Node array, out Node? nativeIndex, out Func<bool> bound, Action<string>? refused = null)
     {
+        bool Refuse(string gate) { refused?.Invoke(gate); return false; }
         array = null!; nativeIndex = null; bound = null!;
-        if (!ArrayStoreProof.Terms(address, null, out long displacement, out var terms)) return false;
+        if (!ArrayStoreProof.Terms(address, null, out long displacement, out var terms)) return Refuse("address-decomposition");
         Node? arrayRoot = null, index = null, indexSemanticNode = null;
         Sem? arraySemantic = null, indexSemantic = null;
         foreach (var (node, scale) in terms)
@@ -158,7 +168,7 @@ public sealed partial class HirBuilder
             { arrayRoot = node; arraySemantic = candidate; continue; }
             if (index != null || scale != size ||
                 node is not { Op: Op.SExt, Type: VT.I64, In.Length: 1 } ||
-                node.In[0] is not { Type: VT.I32, Dead: false } narrowIndex) return false;
+                node.In[0] is not { Type: VT.I32, Dead: false } narrowIndex) return Refuse("address-index-shape");
             index = narrowIndex;
             if (_sem.TryGetValue(index, out candidate) && candidate is SVal exact &&
                 ArrayStoreProof.SameStable(exact.Expr, target.Index))
@@ -169,13 +179,13 @@ public sealed partial class HirBuilder
                 (narrow.Expr.Type ?? (narrow.Expr as HLocal)?.Variable.Type) is
                     PrimitiveSig { Element: Il2CppTypeEnum.I4 })
             { indexSemanticNode = index.In[0]; indexSemantic = candidate; }
-            else return false;
+            else return Refuse("address-index-semantic");
         }
         if (arrayRoot == null || arraySemantic == null ||
             index == null && (target.Index is not HConst { Value: int constant,
                 Type: PrimitiveSig { Element: Il2CppTypeEnum.I4 } } ||
                 constant < 0 || displacement != 32L + (long)constant * size) ||
-            index != null && displacement != 32) return false;
+            index != null && displacement != 32) return Refuse("address-root-or-displacement");
         array = arrayRoot; nativeIndex = index;
         bound = () =>
             _sem.TryGetValue(arrayRoot, out Sem? actual) && ReferenceEquals(actual, arraySemantic) &&
@@ -224,43 +234,56 @@ public sealed partial class HirBuilder
 
     private bool CanElideManagedArrayPairedReturnStoreBarrier(Node call, Node? address, bool managedVoid)
     {
+        ObserveManagedArrayAggregateStore(call, address, "attempted", "entry", "paired");
+        bool Refuse(string gate) => RefuseManagedArrayAggregateStore(call, address, gate, "paired");
         if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
             _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 || address == null ||
             call.Block is not { } block || !_hblock.TryGetValue(block, out HBlock? current) ||
-            !ReferenceEquals(current, _cur) || _cur.Statements.Count < 2 ||
-            _cur.Statements[^2] is not HAssign { Target: HField { Object: HElement target } } lowWrite ||
-            _cur.Statements[^1] is not HAssign { Target: HField } highWrite ||
-            !ManagedPairedReturnStoreBarrierProof.FindStores(call, out Node? lowStore, out Node? highStore) ||
-            lowStore == null || highStore == null ||
-            !_pairedAggregateResults.TryGetValue((lowStore.In[1], highStore.In[1]), out PairedAggregateResult? result) ||
+            !ReferenceEquals(current, _cur) || _cur.Statements.Count < 2)
+            return Refuse("context");
+        if (_cur.Statements[^2] is not HAssign { Target: HField { Object: HElement target } } lowWrite ||
+            _cur.Statements[^1] is not HAssign { Target: HField } highWrite)
+            return Refuse("field-suffix");
+        if (!ManagedPairedReturnStoreBarrierProof.FindStores(call, out Node? lowStore, out Node? highStore) ||
+            lowStore == null || highStore == null)
+            return Refuse("native-stores");
+        if (!_pairedAggregateResults.TryGetValue((lowStore.In[1], highStore.In[1]), out PairedAggregateResult? result) ||
             result.Assignment.Value is not HCall invocation || result.Call.Block is not { } producerBlock ||
-            !_hblock.TryGetValue(producerBlock, out HBlock? emitted) || !ReferenceEquals(emitted, result.Block) ||
-            target.Type is not { } type || type.Key != result.Type.Key ||
+            !_hblock.TryGetValue(producerBlock, out HBlock? emitted) || !ReferenceEquals(emitted, result.Block))
+            return Refuse("paired-result");
+        if (target.Type is not { } type || type.Key != result.Type.Key ||
             target.Array.Type is not SzArraySig array || array.ElementType.Key != type.Key ||
             !PairedAggregateLayout(type, out FieldSlot reference, out FieldSlot payload) ||
             PairedFieldRead(lowWrite.Value, false)?.Object is not HLocal source ||
             !ReferenceEquals(source.Variable, result.Value) || source.Variable.Type.Key != type.Key ||
             !_h.Locals.Contains(source.Variable) ||
             !PairFieldCopy(lowWrite.Value, reference, source, false) ||
-            !PairFieldCopy(highWrite.Value, payload, source, true) ||
-            !TryBindManagedArrayStoreAddress(target, address, 16, out Node arrayRoot,
-                out Node? index, out Func<bool> arrayBound) ||
-            !ChosenCalls.TryGetValue(result.Call, out var chosen) ||
-            !ReferenceEquals(chosen.Method, invocation.Method)) return false;
+            !PairFieldCopy(highWrite.Value, payload, source, true))
+            return Refuse("typed-source-fields");
+        if (!TryBindManagedArrayStoreAddress(target, address, 16, out Node arrayRoot,
+                out Node? index, out Func<bool> arrayBound,
+                gate => ObserveManagedArrayAggregateStore(call, address, "refused", gate, "paired")))
+            return false;
+        if (!ChosenCalls.TryGetValue(result.Call, out var chosen) ||
+            !ReferenceEquals(chosen.Method, invocation.Method))
+            return Refuse("selected-producer");
 
         Node low = lowStore.In[1], high = highStore.In[1];
         if (!_sem.TryGetValue(low, out Sem? lowSemantic) || lowSemantic is not SParts lowParts ||
             !_sem.TryGetValue(high, out Sem? highSemantic) || highSemantic is not SParts highParts ||
-            !Parts(lowParts, reference, false) || !Parts(highParts, payload, true)) return false;
+            !Parts(lowParts, reference, false) || !Parts(highParts, payload, true))
+            return Refuse("paired-semantics");
         Part lowPart = lowParts.Parts[0], highPart = highParts.Parts[0];
         TypeSig[] classArguments = invocation.DeclaringType is GenericInstSig generic ? generic.Arguments : [];
         TypeSig[] methodArguments = invocation.MethodArguments;
         if (classArguments.Any(t => t.ContainsGenericParameter) ||
-            methodArguments.Any(t => t.ContainsGenericParameter)) return false;
+            methodArguments.Any(t => t.ContainsGenericParameter))
+            return Refuse("open-producer-type");
         MethodAbi abi = _p.Abi.For(invocation.Method, classArguments, methodArguments);
         if (!WholeAggregateCallArgumentProof.SameAbi(chosen.Abi, abi) ||
             !WholeAggregateCallArgumentProof.SameAbi(abi,
-                new Aapcs64Abi(_m, _p.Layouts).For(invocation.Method, classArguments, methodArguments))) return false;
+                new Aapcs64Abi(_m, _p.Layouts).For(invocation.Method, classArguments, methodArguments)))
+            return Refuse("producer-abi");
 
         bool Parts(SParts parts, FieldSlot slot, bool token) =>
             parts.Size == 8 && parts.Parts.Count == 1 &&
@@ -285,8 +308,11 @@ public sealed partial class HirBuilder
             result.Assignment, invocation, source, abi, emitted, _h, new Cfg(_fn));
         var proof = ArrayStoreProof.RecordPairedFields(_fn, _cur, target, source, arrayRoot,
             lowStore, highStore, lowWrite, highWrite, pair, _p.Layouts, _m.Sigs, Bound, index);
-        if (proof == null || !ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed)) return false;
+        if (proof == null) return Refuse("witness-record");
+        if (!ArrayStoreProof.CanElide(proof, call, address, _cur, managedVoid, IsUsed))
+            return Refuse("witness-current");
         _h.Notes.Add($"array aggregate store barrier (paired return fields): 0x{call.Addr:X}");
+        ObserveManagedArrayAggregateStore(call, address, "accepted", "paired-proof", "paired");
         return true;
     }
 }

@@ -608,12 +608,21 @@ internal static class ManagedArrayAggregateStoreBarrierProof
                 else if (n is { Op: Op.Sub, In.Length: 2 } &&
                     n.In[1] is { Op: Op.Const, Type: VT.I64, In.Length: 0, Dead: false } sub)
                 { visited?.Add(sub); constant = checked(constant - checked(scale * sub.Imm)); pending.Push((n.In[0], scale)); }
-                else if (n is { Op: Op.Shl or Op.Mul, In.Length: 2 } &&
-                    n.In[1] is { Op: Op.Const, Type: VT.I64, In.Length: 0, Dead: false } factor &&
-                    (n.Op == Op.Mul ? factor.Imm is 8 or 16 : factor.Imm is 3 or 4))
+                else if (n is { Op: Op.Mul, In.Length: 2 } &&
+                    n.In[1] is { Op: Op.Const, Type: VT.I64, In.Length: 0, Dead: false, Imm: 8 or 16 } factor)
                 {
                     visited?.Add(factor);
-                    pending.Push((n.In[0], checked(scale * (n.Op == Op.Mul ? factor.Imm : 1L << (int)factor.Imm))));
+                    pending.Push((n.In[0], checked(scale * factor.Imm)));
+                }
+                else if (n is { Op: Op.Shl, In.Length: 2 } &&
+                    n.In[1] is { Op: Op.Const, Type: VT.I8 or VT.I64, In.Length: 0, Dead: false, Imm: 3 or 4 } count)
+                {
+                    // IrBuilder.Shift canonicalizes constant counts to I8;
+                    // the shifted value and every affine address term stay I64.
+                    // Accept only these literal scales, never a masked/unknown
+                    // count, I32 arithmetic, or a narrower multiplication.
+                    visited?.Add(count);
+                    pending.Push((n.In[0], checked(scale * (1L << (int)count.Imm))));
                 }
                 else parts.Add((n, scale));
             }

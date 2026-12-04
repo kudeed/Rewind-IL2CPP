@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Analysis;
@@ -13,6 +14,7 @@ using Rewind.Output;
 using Rewind.Runtime;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 using ModelType = Rewind.Model.TypeDef;
+using ArrayDiagnostics = Rewind.Analysis.Recover.ManagedArrayAggregateStoreDiagnostics;
 using Proof = Rewind.Analysis.Recover.ManagedArrayAggregateStoreBarrierProof;
 
 internal static class ArrayAggregateStoreCases
@@ -45,6 +47,9 @@ internal static class ArrayAggregateStoreCases
         Accept(new(2, frame: true), "closed generic frame snapshot array copy");
         Accept(new(1, dynamic: true), "signed Int32 array index preserves exact native scale");
         Accept(new(2, frame: true, dynamic: true), "closed generic indexed frame copy");
+        Accept(new(0, dynamic: true, canonicalShift: true), "real IrBuilder I8 shift count for 8B element");
+        Accept(new(1, dynamic: true, canonicalShift: true), "real IrBuilder I8 shift count for 16B element");
+        Accept(new(2, frame: true, dynamic: true, canonicalShift: true), "real IrBuilder I8 shift count for closed frame copy");
         var reversed = new ProofFixture(1, frame: true, reverse: true);
         Accept(reversed, "native high-then-low word stores retain their original order");
         var tail = new ProofFixture(0); tail.Mark.Op = Op.TailCall; tail.ManagedVoid = true;
@@ -131,6 +136,9 @@ internal static class ArrayAggregateStoreCases
             ("16B indexed direct pair", new GraphFixture(1, dynamic: true, directPair: true), true),
             ("16B pair across constant bounds", new GraphFixture(1, directPair: true, crossBounds: true), true),
             ("16B pair across signed index bounds", new GraphFixture(1, dynamic: true, directPair: true, crossBounds: true), true),
+            ("List.Add canonical loaded index and size store", new GraphFixture(1, directPair: true, listAppend: true), true),
+            ("List.Add rejects I32 count", new GraphFixture(1, directPair: true, listAppend: true, noncanonicalCount: VT.I32), false),
+            ("List.Add rejects unknown count", new GraphFixture(1, directPair: true, listAppend: true, unknownCount: true), false),
             ("unproved direct-pair helper", new GraphFixture(1, directPair: true, proved: false), false),
             ("partial direct pair", new GraphFixture(1, directPair: true, partial: true), false),
             ("direct pair wrong GC slot", new GraphFixture(1, directPair: true, wrongSlot: true), false),
@@ -157,6 +165,8 @@ internal static class ArrayAggregateStoreCases
             }
         }
         PairedProofCases();
+        CanonicalScaleCases();
+        ObservationCases();
         Console.WriteLine($"PASS v14-array-aggregate-store positive={_positive} negative={_negative} graphs={_graphs} clr={_runtime} checks={_checks}");
     }
 
@@ -204,7 +214,7 @@ internal static class ArrayAggregateStoreCases
         internal bool Bound = true, ManagedVoid;
         private readonly bool _frame;
 
-        internal ProofFixture(int kind, bool frame = false, bool dynamic = false, bool reverse = false)
+        internal ProofFixture(int kind, bool frame = false, bool dynamic = false, bool reverse = false, bool canonicalShift = false)
         {
             Data = new(kind); _frame = frame;
             Function.Blocks.AddRange([Block, Other]);
@@ -223,7 +233,11 @@ internal static class ArrayAggregateStoreCases
                 index = new HLocal(new HVar { Type = Data.Base.Int }) { Type = Data.Base.Int };
                 NativeIndex = new Node { Op = Op.Param, Type = VT.I32, Imm = 2 };
                 Extension = new Node { Op = Op.SExt, Type = VT.I64, In = [NativeIndex] };
-                Scale = new Node { Op = Op.Shl, Type = VT.I64, In = [Extension, Constant(Data.Size == 8 ? 3 : 4)] };
+                Scale = canonicalShift
+                    ? new IrBuilder(Function) { Current = Block, CurrentAddr = 0x1008 }
+                        .Shift(Op.Shl, Extension, Constant(Data.Size == 8 ? 3 : 4))
+                    : new Node { Op = Op.Shl, Type = VT.I64, In = [Extension, Constant(Data.Size == 8 ? 3 : 4)] };
+                if (canonicalShift) Check(Scale.In[1].Type == VT.I8, "fixture uses actual canonical IrBuilder count");
                 start = new Node { Op = Op.Add, Type = VT.I64, In = [start, Scale] };
                 Function.Params[2] = NativeIndex;
             }
@@ -252,6 +266,90 @@ internal static class ArrayAggregateStoreCases
         internal Proof.Witness? Record() => Proof.Record(Function, Hir, Assignment, ArrayRoot, Lanes, Members,
             new LayoutCalculator(Data.Base.Model), Data.Base.Model.Sigs, 32, () => Bound, _frame ? Stack : null, -32, NativeIndex);
         internal bool Match(Proof.Witness proof) => Proof.CanElide(proof, Mark, Mark.In[0], Hir, ManagedVoid, Used.Contains);
+    }
+
+    private static void CanonicalScaleCases()
+    {
+        void Reject(string name, Action<ProofFixture> change)
+        {
+            var f = new ProofFixture(1, dynamic: true, canonicalShift: true);
+            change(f);
+            Proof.Witness? witness = f.Record();
+            Check(witness == null || !f.Match(witness), name); _negative++;
+        }
+        Reject("I32 shift count is outside the exact canonical contract", f => f.Scale!.In[1].Type = VT.I32);
+        Reject("I16 shift count is not canonical", f => f.Scale!.In[1].Type = VT.I16);
+        Reject("runtime shift count is not a literal scale", f => f.Scale!.In[1].Op = Op.Param);
+        Reject("negative shift count is not a literal scale", f => f.Scale!.In[1].Imm = -60);
+        Reject("masked count 68 is not canonical count 4", f => f.Scale!.In[1].Imm = 68);
+        Reject("wrong literal shift amount", f => f.Scale!.In[1].Imm = 5);
+        Reject("shift count with inputs is not a constant leaf", f => f.Scale!.In[1].In = [f.NativeIndex!]);
+        Reject("dead shift count is not evidence", f => f.Scale!.In[1].Dead = true);
+        Reject("32-bit shifted arithmetic may wrap", f => f.Scale!.Type = VT.I32);
+        Reject("32-bit affine child may wrap", f => f.Extension!.Type = VT.I32);
+        Reject("zero-extended index does not preserve negative Int32", f => f.Extension!.Op = Op.ZExt);
+        Reject("Int64 index is outside this family", f => f.NativeIndex!.Type = VT.I64);
+        Reject("I8 multiplication factor remains rejected", f =>
+        { f.Scale!.Op = Op.Mul; f.Scale.In[1].Imm = 16; });
+        var multiplied = new ProofFixture(1, dynamic: true, canonicalShift: true);
+        multiplied.Scale!.Op = Op.Mul; multiplied.Scale.In[1].Type = VT.I64; multiplied.Scale.In[1].Imm = 16;
+        Proof.Witness? proof = multiplied.Record();
+        Check(proof != null && multiplied.Match(proof), "existing I64 multiplication by 16 remains valid"); _positive++;
+    }
+
+    private static void ObservationCases()
+    {
+        Action<string>? previousSink = ArrayDiagnostics.DiagnosticSink;
+        Func<ulong, ulong, bool>? previousSelection = ArrayDiagnostics.DiagnosticSelection;
+        var observed = new List<string>(); Action<string> outerSink = observed.Add;
+        Func<ulong, ulong, bool> selected = (function, _) => function == 0x1000;
+        using (ArrayDiagnostics.Install(selected, outerSink))
+        {
+            Action<string> innerSink = _ => { };
+            using (ArrayDiagnostics.Install((_, _) => false, innerSink))
+                Check(ReferenceEquals(ArrayDiagnostics.DiagnosticSink, innerSink), "nested array observer installed");
+            Check(ReferenceEquals(ArrayDiagnostics.DiagnosticSink, outerSink) &&
+                ReferenceEquals(ArrayDiagnostics.DiagnosticSelection, selected), "nested observer restores exact previous delegates");
+            var fixture = new GraphFixture(1, directPair: true, listAppend: true);
+            HMethod body = fixture.Build(); _graphs++;
+            Check(body.Problems.Count == 0 && observed.Count != 0, "passive observer receives actual primary List.Add events");
+            var snapshots = observed.Select(s => JsonDocument.Parse(s)).ToArray();
+            try
+            {
+                Check(snapshots.Any(d => d.RootElement.GetProperty("state").GetString() == "attempted") &&
+                    snapshots.Any(d => d.RootElement.GetProperty("state").GetString() == "accepted"),
+                    "actual observer records attempted and accepted");
+                Check(snapshots.SelectMany(d => d.RootElement.GetProperty("address_graph").EnumerateArray())
+                    .Any(n => n.GetProperty("native").GetProperty("op").GetString() == "Const" &&
+                        n.GetProperty("native").GetProperty("type").GetString() == "I8" &&
+                        n.GetProperty("native").GetProperty("Imm").GetInt64() == 4),
+                    "immutable primary snapshot includes the real I8 count");
+            }
+            finally { foreach (JsonDocument snapshot in snapshots) snapshot.Dispose(); }
+            string first = observed[0];
+            using (ArrayDiagnostics.Install(selected, _ => throw new InvalidOperationException("recorder failure")))
+            {
+                long before = ArrayDiagnostics.ObservationFailures;
+                var failedSink = new GraphFixture(1, directPair: true, listAppend: true);
+                HMethod recovered = failedSink.Build(); _graphs++;
+                Check(recovered.Problems.SequenceEqual(body.Problems) && recovered.SiteProblems.SequenceEqual(body.SiteProblems) &&
+                    recovered.Notes.SequenceEqual(body.Notes) && ArrayDiagnostics.ObservationFailures > before,
+                    "observer failure never changes recovery notes or diagnostics");
+            }
+            Check(observed[0] == first, "delivered JSON snapshot remains immutable after later recovery");
+            observed.Clear();
+            var refused = new GraphFixture(1, directPair: true, listAppend: true, noncanonicalCount: VT.I32);
+            HMethod refusedBody = refused.Build(); _graphs++;
+            Check(refusedBody.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)) &&
+                observed.Select(s => JsonDocument.Parse(s)).Any(d =>
+                {
+                    using (d) return d.RootElement.GetProperty("state").GetString() == "refused" &&
+                        d.RootElement.GetProperty("gate").GetString() == "address-index-shape";
+                }), "observer identifies the exact refused address shape without replay");
+        }
+        Check(ReferenceEquals(ArrayDiagnostics.DiagnosticSink, previousSink) &&
+            ReferenceEquals(ArrayDiagnostics.DiagnosticSelection, previousSelection),
+            "observation scope restores exact original sink and selector");
     }
 
     private static void PairedProofCases()
@@ -422,18 +520,23 @@ internal static class ArrayAggregateStoreCases
     {
         internal readonly Data Data;
         internal readonly MethodDef Caller, Producer;
-        internal readonly MethodDef? BoundsExceptionConstructor;
-        internal readonly bool Dynamic, DirectPair, CrossBounds;
+        internal readonly MethodDef? BoundsExceptionConstructor, ResizeMethod;
+        internal readonly FieldDef? ItemsField, SizeField, VersionField;
+        internal readonly bool Dynamic, DirectPair, CrossBounds, ListAppend;
+        internal readonly Node? Scale;
+        private readonly ulong _sizeStorePc;
         private readonly ProgramAnalysis _analysis;
         private readonly Function _function = new() { Regs = RegisterModel.Arm64, Address = 0x1000, End = 0x1100 };
         private readonly ulong _producerPc, _markerPc;
         internal GraphFixture(int kind, bool dynamic = false, bool proved = true, bool wrongSlot = false, bool partial = false,
-            bool directPair = false, bool crossBounds = false, bool longIndex = false, bool mixedPair = false)
+            bool directPair = false, bool crossBounds = false, bool longIndex = false, bool mixedPair = false,
+            bool listAppend = false, VT? noncanonicalCount = null, bool unknownCount = false)
         {
-            Data = new(kind); Dynamic = dynamic; DirectPair = directPair; CrossBounds = crossBounds;
+            if (listAppend) { dynamic = true; crossBounds = true; }
+            Data = new(kind); Dynamic = dynamic; DirectPair = directPair; CrossBounds = crossBounds; ListAppend = listAppend;
             Caller = new MethodDef { Index = 0, Name = "Run", DeclaringType = Data.Base.Host, Flags = 6 | MethodDef.Static,
                 ReturnType = Data.Element, Parameters = [
-                    new ParamDef { Position = 0, Name = "array", Type = Data.Array },
+                    new ParamDef { Position = 0, Name = "array", Type = listAppend ? Data.Base.Host.Sig : Data.Array },
                     new ParamDef { Position = 1, Name = "input", Type = Data.Base.Object },
                     new ParamDef { Position = 2, Name = "index", Type = longIndex ? Data.Base.Long : Data.Base.Int }] };
             Producer = new MethodDef { Index = 1, Name = "Produce", DeclaringType = Data.Base.Host, Flags = 6 | MethodDef.Static,
@@ -460,6 +563,20 @@ internal static class ArrayAggregateStoreCases
                 registry.Add(exception.ReflectionName, exception);
                 helpers.Add(0x8000, new HelperInfo(HelperKind.ThrowIndexOutOfRange, 0, false, true, "exact bounds failure"));
             }
+            if (listAppend)
+            {
+                ItemsField = new FieldDef { Index = 120, Name = "_items", DeclaringType = Data.Base.Host, Type = Data.Array, Offset = 16, Attrs = 6 };
+                SizeField = new FieldDef { Index = 121, Name = "_size", DeclaringType = Data.Base.Host, Type = Data.Base.Int, Offset = 24, Attrs = 6 };
+                VersionField = new FieldDef { Index = 122, Name = "_version", DeclaringType = Data.Base.Host, Type = Data.Base.Int, Offset = 28, Attrs = 6 };
+                Data.Base.Host.Fields = [ItemsField, SizeField, VersionField];
+                Data.Base.Model.Fields = [.. Data.Base.Model.Fields, ItemsField, SizeField, VersionField];
+                ResizeMethod = new MethodDef { Index = 3, Name = "AddWithResize", DeclaringType = Data.Base.Host,
+                    Flags = 6, Address = 0x2100, ReturnType = Data.Base.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
+                    Parameters = [new ParamDef { Position = 0, Name = "item", Type = Data.Element }] };
+                Data.Base.Host.Methods = [Caller, Producer, ResizeMethod];
+                Data.Base.Model.Methods = [.. Data.Base.Model.Methods, ResizeMethod];
+                Data.Base.Model.MethodsByAddress.Add(ResizeMethod.Address, [ResizeMethod]);
+            }
             _analysis = new(Data.Base.Model, helpers);
             var block = new Block { Id = 0, Start = 0x1000, End = crossBounds ? 0x1080UL : 0x1100UL }; _function.Blocks.Add(block);
             Node Param(int register) { Node n = _function.NewNode(Op.Param, VT.I64, null); n.Imm = register; _function.Params[register] = n; return n; }
@@ -467,7 +584,8 @@ internal static class ArrayAggregateStoreCases
             { Node n = _function.NewNode(op, type, block, inputs); n.Addr = block.Start + (ulong)(block.Nodes.Count + 1) * 4; block.Nodes.Add(n); return n; }
             Node Constant(long value, VT type = VT.I64) { Node n = _function.NewNode(Op.Const, type, null); n.Imm = value; return n; }
             Node At(Node root, long offset) => Add(Op.Add, VT.I64, root, Constant(offset));
-            Node array = Param(0), argument = Param(1), index = Param(2), stack = Param(31);
+            Node carrier = Param(0), argument = Param(1), index = Param(2), stack = Param(31);
+            Node array = carrier;
             Node producer = Add(Op.Call, VT.None, argument, Constant(0));
             _producerPc = producer.Addr;
             producer.Aux = new CallInfo { Target = Producer.Address, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
@@ -483,7 +601,15 @@ internal static class ArrayAggregateStoreCases
                 }
                 high = Add(Op.Proj, VT.I64, highProducer); high.Imm = CallResult.IntReturn2;
             }
-            Node? narrow = dynamic && !longIndex ? Add(Op.Trunc, VT.I32, index) : null;
+            Node? narrow;
+            if (listAppend)
+            {
+                Node version = Add(Op.Load, VT.I32, At(carrier, 28));
+                array = Add(Op.Load, VT.I64, At(carrier, 16));
+                Add(Op.Store, VT.None, At(carrier, 28), Add(Op.Add, VT.I32, version, Constant(1, VT.I32)));
+                narrow = Add(Op.Load, VT.I32, At(carrier, 24));
+            }
+            else narrow = dynamic && !longIndex ? Add(Op.Trunc, VT.I32, index) : null;
             Block? failure = null;
             if (crossBounds)
             {
@@ -500,8 +626,17 @@ internal static class ArrayAggregateStoreCases
             if (dynamic)
             {
                 Node extended = longIndex ? index : Add(Op.SExt, VT.I64, narrow!);
-                Node scaled = Add(Op.Shl, VT.I64, extended, Constant(Data.Size == 8 ? 3 : 4));
+                var real = new IrBuilder(_function) { Current = block, CurrentAddr = block.Start + (ulong)(block.Nodes.Count + 1) * 4 };
+                Node scaled = real.Shift(Op.Shl, extended, Constant(Data.Size == 8 ? 3 : 4)); Scale = scaled;
+                Check(scaled.In[1].Type == VT.I8, "actual builder graph uses IrBuilder's canonical shift count");
+                if (noncanonicalCount is { } countType) scaled.In[1].Type = countType;
+                if (unknownCount) { scaled.In[1].Op = Op.Param; scaled.In[1].Imm = 4; }
                 address = Add(Op.Add, VT.I64, address, scaled);
+            }
+            if (listAppend)
+            {
+                Node sizeStore = Add(Op.Store, VT.None, At(carrier, 24), Add(Op.Add, VT.I32, narrow!, Constant(1, VT.I32)));
+                _sizeStorePc = sizeStore.Addr;
             }
             if (Data.Size == 8) Add(Op.Store, VT.None, address, low);
             else if (directPair)
@@ -523,9 +658,19 @@ internal static class ArrayAggregateStoreCases
             if (failure != null)
             {
                 block = failure;
-                Node throwing = Add(Op.Call, VT.None);
-                throwing.Aux = new CallInfo { Target = 0x8000, NoReturn = true };
-                Add(Op.Unreachable, VT.None);
+                if (listAppend)
+                {
+                    Node resize = Add(Op.Call, VT.None, carrier, low, high!, Constant(0));
+                    resize.Aux = new CallInfo { Target = ResizeMethod!.Address,
+                        Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1), new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)] };
+                    Add(Op.Return, VT.None, low, high!);
+                }
+                else
+                {
+                    Node throwing = Add(Op.Call, VT.None);
+                    throwing.Aux = new CallInfo { Target = 0x8000, NoReturn = true };
+                    Add(Op.Unreachable, VT.None);
+                }
             }
         }
         internal HMethod Build() => new HirBuilder(_analysis, new LiftedMethod { Method = Caller,
@@ -545,6 +690,14 @@ internal static class ArrayAggregateStoreCases
                 "paired builder retains exactly the original producer at its original PC");
             Check(body.Notes.Contains($"array aggregate store barrier (paired return fields): 0x{_markerPc:X}"),
                 "direct SParts fixture proves its exact original barrier PC");
+            if (ListAppend)
+            {
+                var store = body.Blocks.SelectMany(block => block.Statements.Select((statement, index) => (block, statement, index)))
+                    .Single(p => p.statement is HAssign { Target: HField field } && ReferenceEquals(field.Field, SizeField));
+                Check(store.statement.Address == _sizeStorePc &&
+                    store.block.Statements.Skip(store.index + 1).Any(s => s is HAssign { Target: HElement or HField }),
+                    "List.Add keeps its original size update before the element assignment");
+            }
             if (CrossBounds)
             {
                 HBlock producedIn = producers[0].Block;
@@ -591,6 +744,26 @@ internal static class ArrayAggregateStoreCases
         }
         FieldReference OnResult(FieldDefinition field) => fixture.Data.Kind == 2
             ? new FieldReference(field.Name, field.FieldType, resultType) : field;
+        FieldDefinition? listItems = null, listSize = null, listVersion = null, resizeCalls = null;
+        if (fixture.ListAppend)
+        {
+            listItems = new FieldDefinition("_items", Mono.Cecil.FieldAttributes.Public, new ArrayType(resultType));
+            listSize = new FieldDefinition("_size", Mono.Cecil.FieldAttributes.Public, module.TypeSystem.Int32);
+            listVersion = new FieldDefinition("_version", Mono.Cecil.FieldAttributes.Public, module.TypeSystem.Int32);
+            resizeCalls = new FieldDefinition("ResizeCalls", Mono.Cecil.FieldAttributes.Public | Mono.Cecil.FieldAttributes.Static, module.TypeSystem.Int32);
+            host.Fields.Add(listItems); host.Fields.Add(listSize); host.Fields.Add(listVersion); host.Fields.Add(resizeCalls);
+            fields.Add(fixture.ItemsField!, listItems); fields.Add(fixture.SizeField!, listSize); fields.Add(fixture.VersionField!, listVersion);
+            var resize = new MethodDefinition("AddWithResize", Mono.Cecil.MethodAttributes.Public, module.TypeSystem.Void);
+            resize.Parameters.Add(new ParameterDefinition("item", Mono.Cecil.ParameterAttributes.None, resultType));
+            host.Methods.Add(resize); methods.Add(fixture.ResizeMethod!, resize);
+            // The original slow call is deliberately observable and throwing.
+            // Removing the fast-path marker must not move this call, hide its
+            // exception, update _size on its path, or evaluate the source twice.
+            var slow = resize.Body.GetILProcessor();
+            slow.Emit(OpCodes.Ldsfld, resizeCalls); slow.Emit(OpCodes.Ldc_I4_1); slow.Emit(OpCodes.Add); slow.Emit(OpCodes.Stsfld, resizeCalls);
+            slow.Emit(OpCodes.Newobj, module.ImportReference(typeof(IndexOutOfRangeException).GetConstructor(Type.EmptyTypes)!));
+            slow.Emit(OpCodes.Throw);
+        }
         var calls = new FieldDefinition("Calls", Mono.Cecil.FieldAttributes.Public | Mono.Cecil.FieldAttributes.Static, module.TypeSystem.Int32);
         var fail = new FieldDefinition("Fail", Mono.Cecil.FieldAttributes.Public | Mono.Cecil.FieldAttributes.Static, module.TypeSystem.Boolean);
         host.Fields.Add(calls); host.Fields.Add(fail);
@@ -607,7 +780,7 @@ internal static class ArrayAggregateStoreCases
         if (tag != null) { il.Emit(OpCodes.Ldloca, result); il.Emit(OpCodes.Ldc_I4, 37); if (fixture.Data.Kind == 1) il.Emit(OpCodes.Conv_I2); il.Emit(OpCodes.Stfld, OnResult(tag)); }
         il.Emit(OpCodes.Ldloc, result); il.Emit(OpCodes.Ret);
         var run = new MethodDefinition("Run", Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static, resultType);
-        run.Parameters.Add(new ParameterDefinition("array", Mono.Cecil.ParameterAttributes.None, new ArrayType(resultType)));
+        run.Parameters.Add(new ParameterDefinition("array", Mono.Cecil.ParameterAttributes.None, fixture.ListAppend ? host : new ArrayType(resultType)));
         run.Parameters.Add(new ParameterDefinition("input", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.Object));
         run.Parameters.Add(new ParameterDefinition("index", Mono.Cecil.ParameterAttributes.None, module.TypeSystem.Int32));
         host.Methods.Add(run); methods.Add(fixture.Caller, run);
@@ -626,24 +799,62 @@ internal static class ArrayAggregateStoreCases
         if (fixture.Data.Kind == 2) elementType = elementType.MakeGenericType(typeof(int));
         MethodInfo invoke = hostType.GetMethod("Run")!;
         FieldInfo count = hostType.GetField("Calls")!, shouldFail = hostType.GetField("Fail")!;
+        FieldInfo? itemState = hostType.GetField("_items"), sizeState = hostType.GetField("_size"),
+            versionState = hostType.GetField("_version"), resizeCount = hostType.GetField("ResizeCalls");
+        object? Target(Array? array, int index)
+        {
+            if (!fixture.ListAppend) return array;
+            object holder = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(hostType);
+            itemState!.SetValue(holder, array); sizeState!.SetValue(holder, index); versionState!.SetValue(holder, 0);
+            return holder;
+        }
         int destination = fixture.Dynamic ? 1 : 0;
         foreach (object? input in new object?[] { new object(), null })
         {
             Array array = Array.CreateInstance(elementType, 3); count.SetValue(null, 0); shouldFail.SetValue(null, false);
-            object value = invoke.Invoke(null, [array, input, destination])!;
+            resizeCount?.SetValue(null, 0);
+            object? target = Target(array, destination);
+            object value = invoke.Invoke(null, [target, input, destination])!;
             Check(ReferenceEquals(elementType.GetField("Source")!.GetValue(value), input), "CLR returned source identity/null preserved");
             Check(ReferenceEquals(elementType.GetField("Source")!.GetValue(array.GetValue(destination)), input), "CLR exact array element reference/null preserved");
             if (fixture.Data.Size == 16) Check(Convert.ToInt32(elementType.GetField("Tag")!.GetValue(array.GetValue(destination))) == 37,
                 "CLR complete scalar tail preserved");
-            Check((int)count.GetValue(null)! == 1, "CLR original producer runs once"); _runtime++;
+            Check((int)count.GetValue(null)! == 1, "CLR original producer runs once");
+            if (fixture.ListAppend)
+            {
+                Check((int)sizeState!.GetValue(target)! == destination + 1 &&
+                    (int)versionState!.GetValue(target)! == 1 && (int)resizeCount!.GetValue(null)! == 0,
+                    "List.Add fast path preserves size/version updates and never calls resize");
+            }
+            _runtime++;
         }
         void Throws(Array? target, int index, bool producerFails, Type expected, string label)
         {
             count.SetValue(null, 0); shouldFail.SetValue(null, producerFails); Exception? caught = null;
-            try { invoke.Invoke(null, [target, new object(), index]); }
+            object? holder = Target(target, index); resizeCount?.SetValue(null, 0);
+            try { invoke.Invoke(null, [holder, new object(), index]); }
             catch (TargetInvocationException e) { caught = e.InnerException; }
             Check(caught?.GetType() == expected, label + " keeps exact exception");
-            Check((int)count.GetValue(null)! == 1, label + " preserves source evaluation before destination check"); _runtime++;
+            Check((int)count.GetValue(null)! == 1, label + " preserves source evaluation before destination check");
+            if (fixture.ListAppend)
+            {
+                bool resize = !producerFails && target != null && (index < 0 || index >= target.Length);
+                Check((int)resizeCount!.GetValue(null)! == (resize ? 1 : 0), label + " retains exactly the original slow call");
+                Check((int)sizeState!.GetValue(holder)! == index, label + " leaves size unchanged on the failure path");
+                Check((int)versionState!.GetValue(holder)! == (producerFails ? 0 : 1),
+                    label + " keeps producer before the original version update");
+            }
+            _runtime++;
+        }
+        if (fixture.ListAppend)
+        {
+            count.SetValue(null, 0); shouldFail.SetValue(null, false); Exception? caught = null;
+            try { invoke.Invoke(null, [null, new object(), destination]); }
+            catch (TargetInvocationException e) { caught = e.InnerException; }
+            Check(caught is NullReferenceException && (int)count.GetValue(null)! == 1,
+                "List.Add producer remains before the null storage-owner check"); _runtime++;
+            Throws(Array.CreateInstance(elementType, 3), int.MaxValue, false, typeof(IndexOutOfRangeException), "Int32 maximum index");
+            Throws(Array.CreateInstance(elementType, 3), int.MinValue, false, typeof(IndexOutOfRangeException), "Int32 minimum index");
         }
         Throws(null, destination, false, typeof(NullReferenceException), "null destination");
         Throws(Array.CreateInstance(elementType, 0), destination, false, typeof(IndexOutOfRangeException), "out-of-range destination");
