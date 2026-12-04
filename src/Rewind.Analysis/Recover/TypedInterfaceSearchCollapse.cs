@@ -43,13 +43,27 @@ internal sealed class TypedInterfaceSearchCollapse
         Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch,
         IEnumerable<TypedInterfaceFrameArgument>? frameArguments = null)
     {
-        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillSelected() || !binding.Unchanged() ||
-            !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
-            call is not { Dead: false, Op: Op.Call or Op.TailCall, Block: not null } ||
-            binding.Method.Slot != search.Slot ||
-            abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
+        TypedInterfaceSearchCollapse? Refused(string gate)
+        {
+            InterfaceSearchCollapseDiagnostic.Record(function, call, "capture", gate, search, abi);
             return null;
-        return new(function, call, search, abi, binding, stillSelected, epoch, frameArguments ?? []);
+        }
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64)) return Refused("register-model");
+        if (!stillSelected()) return Refused("selected-call");
+        if (!binding.Unchanged()) return Refused("binding");
+        if (!abi.Known) return Refused("abi-unknown");
+        if (abi.UsesFullySharedRuntime) return Refused("abi-fully-shared");
+        if (abi.UsesFullySharedReturnBuffer) return Refused("abi-shared-return-buffer");
+        if (abi.ReturnBuffer != null) return Refused("abi-return-buffer");
+        if (call is not { Dead: false, Op: Op.Call or Op.TailCall, Block: not null })
+            return Refused("call-shape");
+        if (binding.Method.Slot != search.Slot) return Refused("slot-binding");
+        if (abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
+            return Refused("parameter-abi");
+        var captured = new TypedInterfaceSearchCollapse(function, call, search, abi, binding,
+            stillSelected, epoch, frameArguments ?? []);
+        InterfaceSearchCollapseDiagnostic.Record(function, call, "capture", "accepted", search, abi);
+        return captured;
     }
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
@@ -65,8 +79,19 @@ internal sealed class TypedInterfaceSearchCollapse
         int changed = 0;
         foreach (TypedInterfaceSearchCollapse proof in proofs)
         {
-            if (!epochs.Contains(proof._epoch) || proof.MakePlan(function, layout, kind) is not { } plan ||
-                plan.Region.Append(proof._search.Start).Append(plan.Join).Any(occupied.Contains)) continue;
+            if (!epochs.Contains(proof._epoch))
+            {
+                InterfaceSearchCollapseDiagnostic.Record(function, proof._call, "fold", "epoch",
+                    proof._search, proof._abi);
+                continue;
+            }
+            if (proof.MakePlan(function, layout, kind) is not { } plan) continue;
+            if (plan.Region.Append(proof._search.Start).Append(plan.Join).Any(occupied.Contains))
+            {
+                InterfaceSearchCollapseDiagnostic.Record(function, proof._call, "fold", "occupied-region",
+                    proof._search, proof._abi);
+                continue;
+            }
             occupied.UnionWith(plan.Region); occupied.Add(proof._search.Start); occupied.Add(plan.Join);
             Apply(function, plan);
             note?.Invoke(proof._call.Addr);
@@ -77,26 +102,36 @@ internal sealed class TypedInterfaceSearchCollapse
 
     private Plan? MakePlan(Function function, KlassLayout layout, Func<ulong, HelperKind> kind)
     {
-        if (!ReferenceEquals(function, _function) || !_stillSelected() || !_binding.Unchanged() ||
-            !_abi.Params.SequenceEqual(_parameters) || _abi.Return != _return ||
-            !ReferenceEquals(_abi.ReturnType, _returnType) || _abi.ReturnSize != _returnSize ||
-            _abi.ReturnCount != _returnCount ||
-            RetainedInterfaceSearchProof.Find(_call, layout, kind) is not { } current || current != _search ||
-            _call.Block is not { } join || _call.Aux is not CallInfo info ||
-            info.Slots.Count != _call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count)
+        Plan? Refused(string gate, Node? witness = null)
+        {
+            InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", gate, _search, _abi, witness);
             return null;
+        }
+        if (!ReferenceEquals(function, _function)) return Refused("function-identity");
+        if (!_stillSelected()) return Refused("selected-call");
+        if (!_binding.Unchanged()) return Refused("binding");
+        if (!_abi.Params.SequenceEqual(_parameters) || _abi.Return != _return ||
+            !ReferenceEquals(_abi.ReturnType, _returnType) || _abi.ReturnSize != _returnSize ||
+            _abi.ReturnCount != _returnCount) return Refused("abi-changed");
+        if (RetainedInterfaceSearchProof.Find(_call, layout, kind) is not { } current || current != _search)
+            return Refused("retained-search");
+        if (_call.Block is not { } join || _call.Aux is not CallInfo info)
+            return Refused("call-shape");
+        if (info.Slots.Count != _call.In.Length || info.Slots.Distinct().Count() != info.Slots.Count)
+            return Refused("call-input-slots");
         var s = _search;
         var region = new HashSet<Block> { s.Header, s.Latch, s.Fast, s.Lookup.Block! };
         if (!ReferenceEquals(s.Preheader, s.Start)) region.Add(s.Preheader);
-        if (region.Contains(s.Start) || region.Contains(join) ||
-            region.Any(b => !function.Blocks.Contains(b) || b.Scope != join.Scope ||
+        if (region.Contains(s.Start) || region.Contains(join)) return Refused("region-overlaps-ends");
+        if (region.Any(b => !function.Blocks.Contains(b) || b.Scope != join.Scope ||
                 b.Preds.Any(p => !region.Contains(p) && !ReferenceEquals(p, s.Start)) ||
-                b.Succs.Any(p => !region.Contains(p) && !ReferenceEquals(p, join))) ||
-            !PreservesExceptionEntries(function, region, join.Scope))
-            return null;
+                b.Succs.Any(p => !region.Contains(p) && !ReferenceEquals(p, join))))
+            return Refused("region-cfg-or-scope");
+        if (!PreservesExceptionEntries(function, region, join.Scope)) return Refused("exception-entries");
         var cfg = new Cfg(function);
         int first = s.Start.Nodes.IndexOf(s.Klass), stop = join.Nodes.IndexOf(_call);
-        if (first < 0 || stop < 0 || !cfg.Dominates(s.Start, join)) return null;
+        if (first < 0 || stop < 0) return Refused("node-positions");
+        if (!cfg.Dominates(s.Start, join)) return Refused("start-dominance");
 
         bool AvailableBeforeSearch(Node n)
         {
@@ -160,16 +195,21 @@ internal sealed class TypedInterfaceSearchCollapse
             if (info.Slots[i].Kind == ArgSlotKind.Target || required.Contains(info.Slots[i]))
             { inputs.Add(_call.In[i]); slots.Add(info.Slots[i]); }
         if (slots.Count != required.Count + 1 || required.Any(slot => !slots.Contains(slot)) ||
-            slots[0].Kind != ArgSlotKind.Target) return null;
+            slots[0].Kind != ArgSlotKind.Target) return Refused("required-slots");
         AbiParam[] descriptors = _parameters.Where(p => p.Role == ParamRole.MethodInfo).ToArray();
-        if (descriptors.Length != 1) return null;
+        if (descriptors.Length != 1) return Refused("descriptor-count");
         Node? descriptor = RetainedInterfaceSearchProof.Argument(_call, descriptors[0].Position);
-        if (descriptor == null || !RetainedInterfaceSearchProof.MethodInfo(descriptor, s.Entry) ||
-            !ReferenceEquals(descriptor.Block, join)) return null;
+        if (descriptor == null) return Refused("descriptor-missing");
+        if (!RetainedInterfaceSearchProof.MethodInfo(descriptor, s.Entry))
+            return Refused("descriptor-shape", descriptor);
+        if (!ReferenceEquals(descriptor.Block, join)) return Refused("descriptor-block", descriptor);
         foreach (AbiParam p in _parameters)
-            if (p.Role != ParamRole.MethodInfo &&
-                (RetainedInterfaceSearchProof.Argument(_call, p.Position) is not { } value ||
-                 !AvailableArgument(value, []))) return null;
+        {
+            if (p.Role == ParamRole.MethodInfo) continue;
+            if (RetainedInterfaceSearchProof.Argument(_call, p.Position) is not { } value)
+                return Refused("argument-missing");
+            if (!AvailableArgument(value, [])) return Refused("argument-unavailable", value);
+        }
 
         // Only the independently matched class/count/table/key/offset loads are compiler
         // metadata reads. Proved private-frame argument reads remain in place. Every other
@@ -181,9 +221,9 @@ internal sealed class TypedInterfaceSearchCollapse
             .Concat(join.Nodes.Take(stop));
         foreach (Node n in inspected.Where(n => !n.Dead))
         {
-            if (n.Op == Op.Load && !reads.Contains(n)) return null;
+            if (n.Op == Op.Load && !reads.Contains(n)) return Refused("extra-read", n);
             if (n.Op is Op.Store or Op.TailCall or Op.Return or Op.Switch or Op.Unreachable ||
-                n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return null;
+                n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return Refused("extra-effect", n);
         }
 
         // A terminal tail retains the unknown-call physical register capture even after the
@@ -211,7 +251,7 @@ internal sealed class TypedInterfaceSearchCollapse
             if (ReferenceEquals(phi, s.Entry)) continue;
             if (DiscardedTailSnapshot(phi)) { discardedTailPhis.Add(phi); continue; }
             if (phi.In.Length != 2 || !ReferenceEquals(phi.In[0], phi.In[1]) ||
-                ReferenceEquals(phi, phi.In[0]) || !AvailableBeforeSearch(phi.In[0])) return null;
+                ReferenceEquals(phi, phi.In[0]) || !AvailableBeforeSearch(phi.In[0])) return Refused("join-phi", phi);
             replacements.Add(phi, phi.In[0]);
         }
         var removedStart = s.Start.Nodes.Skip(first).Where(n => !n.Dead &&
@@ -222,7 +262,7 @@ internal sealed class TypedInterfaceSearchCollapse
         removed.UnionWith(discardedTailPhis);
         // The interface metadata identity must remain available independently of the search.
         if (removed.Contains(s.Interface) || removed.Contains(s.Receiver) ||
-            s.Interface.Block is { } owner && region.Contains(owner)) return null;
+            s.Interface.Block is { } owner && region.Contains(owner)) return Refused("metadata-availability", s.Interface);
 
         Node descriptorAddress = descriptor.In[0];
         var entryUsers = new HashSet<Node> { s.FunctionPointer, descriptorAddress };
@@ -237,16 +277,18 @@ internal sealed class TypedInterfaceSearchCollapse
                 Node[] uses = ReferenceEquals(n, _call) ? inputs.ToArray() : n.In;
                 foreach (Node value in uses)
                 {
-                    if (removed.Contains(value)) return null;
-                    if (ReferenceEquals(value, s.Entry) && !entryUsers.Contains(n)) return null;
-                    if (ReferenceEquals(value, descriptorAddress) && !descriptorAddressUsers.Contains(n)) return null;
+                    if (removed.Contains(value)) return Refused("removed-value-use", value);
+                    if (ReferenceEquals(value, s.Entry) && !entryUsers.Contains(n)) return Refused("entry-escape", value);
+                    if (ReferenceEquals(value, descriptorAddress) && !descriptorAddressUsers.Contains(n))
+                        return Refused("descriptor-address-escape", value);
                     if ((ReferenceEquals(value, s.FunctionPointer) || ReferenceEquals(value, descriptor)) &&
-                        !ReferenceEquals(n, _call)) return null;
+                        !ReferenceEquals(n, _call)) return Refused("dispatch-metadata-escape", value);
                 }
             }
         }
         // A replaced join phi may not hide a native result through a passthrough chain.
-        if (replacements.Values.Any(removed.Contains)) return null;
+        if (replacements.Values.Any(removed.Contains)) return Refused("replaced-phi-native-source");
+        InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", "accepted", _search, _abi);
         return new(this, join, region, removedStart, replacements, inputs.ToArray(), slots.ToArray());
     }
 
