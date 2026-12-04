@@ -123,8 +123,11 @@ internal static class ClosedReferenceSharedMethodBodyProof
 
         var seen = new HashSet<TypeSig>();
         var active = new HashSet<TypeSig>();
-        bool Signature(TypeSig type, bool allowParameter, int depth = 0)
+        bool Signature(TypeSig type, bool allowParameter, int depth = 0, bool allowByRef = false)
         {
+            // A managed byref is legal only as a whole method parameter. In particular,
+            // an interned signature does not make T<ref int>, ref int[] or ref ref int legal.
+            if (type is ByRefSig && !allowByRef) return false;
             if (depth >= 16 || seen.Count >= 128 || active.Contains(type)) return false;
             if (type is GenericParamSig variable)
                 return allowParameter && ReferenceEquals(variable.Parameter, parameter) &&
@@ -175,7 +178,7 @@ internal static class ClosedReferenceSharedMethodBodyProof
         if (!Definition(owner) || !Definition(objectType) || !Generic(parameter) ||
             !Signature(argument, false) || !Signature(representative.MethodArguments[0], false) ||
             !Signature(method.ReturnType, false) ||
-            !method.Parameters.All(p => Signature(p.Type, true)))
+            !method.Parameters.All(p => Signature(p.Type, true, allowByRef: true)))
             return null;
 
         MethodAbi freshConcrete = new Aapcs64Abi(model, layouts).For(method, [], concrete.MethodArguments);
@@ -191,7 +194,9 @@ internal static class ClosedReferenceSharedMethodBodyProof
                 representative.MethodArguments[0], freshConcrete.ReturnType }
             .Concat(freshConcrete.Params.Concat(freshRepresentative.Params).Where(p => p.Type != null).Select(p => p.Type!))
             .Distinct().ToArray();
-        if (!roots.All(t => Signature(t, false)) ||
+        // These roots are whole ABI parameters or the already validated non-byref
+        // owner/result/instance types; recursive elements never inherit byref permission.
+        if (!roots.All(t => Signature(t, false, allowByRef: true)) ||
             ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, roots) is not { } metadata ||
             ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, roots) is not { } extents)
             return null;

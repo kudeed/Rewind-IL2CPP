@@ -16,6 +16,7 @@ internal static partial class ObjectAggregateStoreCases
         foreach (var f in new[] {
             new SharedBodyFixture(0), new SharedBodyFixture(2),
             new SharedBodyFixture(2, mixed: true),
+            new SharedBodyFixture(2, mixed: true, nonGenericByRef: true),
             new SharedBodyFixture(2, classConstraint: true, typeDefObject: true, valueOwner: true) })
         {
             MethodInst[] identities = f.Data.Base.Model.MethodInsts.ToArray();
@@ -101,6 +102,24 @@ internal static partial class ObjectAggregateStoreCases
             f.Abi.Params[at] = f.Abi.Params[at] with { Position = RegisterModel.Arm64.FirstStackPosition };
         });
         Reject("duplicate MethodInfo operand", f => f.Abi.Params.Add(f.Abi.Params[^1]));
+
+        // Recompute the selected ABI after installing each illegal signature: these
+        // must fail signature legality, not merely the stale selected-ABI equality gate.
+        void RejectSignature(string why, Action<SharedBodyFixture> change)
+        {
+            var f = new SharedBodyFixture(2, mixed: true); change(f);
+            MethodAbi currentAbi = new Aapcs64Abi(f.Data.Base.Model, f.Layouts)
+                .For(f.Data.Producer, [], f.Concrete.MethodArguments);
+            Check(f.Capture(currentAbi) == null, "illegal closed signature refused with fresh ABI: " + why);
+            initial++;
+        }
+        RejectSignature("byref as generic argument", f =>
+            f.Data.Producer.Parameters[1].Type = f.Data.Base.Model.Sigs.GenericInst(f.CallbackRaw!.Definition,
+                [f.Data.Base.Model.Sigs.GenericParam(f.Parameter), f.Data.Base.Model.Sigs.ByRef(f.Data.Base.Int)]));
+        RejectSignature("byref as array element", f =>
+            f.Data.Producer.Parameters[1].Type = f.Data.Base.Model.Sigs.SzArray(f.Data.Base.Model.Sigs.ByRef(f.Data.Base.Int)));
+        RejectSignature("nested byref", f =>
+            f.Data.Producer.Parameters[1].Type = f.Data.Base.Model.Sigs.ByRef(f.Data.Base.Model.Sigs.ByRef(f.Data.Base.Int)));
 
         void Invalidate(string why, Action<SharedBodyFixture> change, bool mixed = false)
         {
@@ -234,7 +253,7 @@ internal static partial class ObjectAggregateStoreCases
         internal MethodInst Concrete => Data.Instance!;
         internal GenericParam Parameter => Data.Producer.GenericParameters[0];
         internal SharedBodyFixture(int kind, bool mixed = false, bool classConstraint = false,
-            bool typeDefObject = false, bool valueOwner = false)
+            bool typeDefObject = false, bool valueOwner = false, bool nonGenericByRef = false)
         {
             Data = new(kind, generic: true); Mixed = mixed;
             Representative = ConfigureSharedBody(Data);
@@ -266,11 +285,12 @@ internal static partial class ObjectAggregateStoreCases
                     .Select((type, i) => new ParamDef { Position = i, Name = "p" + i, Type = type }).ToArray();
                 RegisterSharedParameters(Data);
             }
+            if (nonGenericByRef) Data.Producer.Parameters[1].Type = model.Sigs.ByRef(Data.Base.Int);
             Layouts = new(model);
             Abi = new Aapcs64Abi(model, Layouts).For(Data.Producer, [], Concrete.MethodArguments);
         }
-        internal Func<bool>? Capture() => SharedBodyProof.Capture(Data.Base.Model, Layouts,
-            Data.Producer, Concrete, 0x2000, Abi);
+        internal Func<bool>? Capture(MethodAbi? selectedAbi = null) => SharedBodyProof.Capture(Data.Base.Model, Layouts,
+            Data.Producer, Concrete, 0x2000, selectedAbi ?? Abi);
         internal void ChangeArgument(int argument, Func<AbiParam, AbiParam> change)
         {
             int index = Abi.Params.FindIndex(p => p.Role == ParamRole.Argument && p.ArgumentIndex == argument);
