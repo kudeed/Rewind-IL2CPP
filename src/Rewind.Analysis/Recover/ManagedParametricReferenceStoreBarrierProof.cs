@@ -30,6 +30,7 @@ internal static class ManagedParametricReferenceStoreBarrierProof
         NativeShape RootNativeShape, NativeShape ValueNativeShape)
     {
         internal ManagedScalarSiblingStoreProof.Witness? ScalarSibling { get; init; }
+        internal ManagedBooleanSiblingStoreProof.Witness? BooleanSibling { get; init; }
     }
 
     internal static Witness? Record(Node store, HAssign assignment, HExpr valueBinding,
@@ -44,9 +45,13 @@ internal static class ManagedParametricReferenceStoreBarrierProof
         ManagedScalarSiblingStoreProof.Witness? scalar = previous != null && function != null && callerAbi != null && caller != null &&
             sourceCallAbi == null ? ManagedScalarSiblingStoreProof.Record(store, assignment, valueBinding, root,
                 layouts, sigs, function, callerAbi, caller) : null;
+        ManagedBooleanSiblingStoreProof.Witness? boolean = previous != null && function != null && callerAbi != null && caller != null &&
+            sourceCallAbi == null ? ManagedBooleanSiblingStoreProof.Record(store, assignment, valueBinding, root,
+                layouts, sigs, function, callerAbi, caller) : null;
         ValueShape? source = null;
         int offset;
-        if (scalar != null) offset = scalar.Offset;
+        if (boolean != null) offset = boolean.Offset;
+        else if (scalar != null) offset = scalar.Offset;
         else
         {
             if (!ReferenceEquals(target.Object, root) || !Same(root.Type, target.DeclaringType ?? target.Field.DeclaringType.Sig) ||
@@ -59,7 +64,7 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             valueBinding, root, rootBinding, nativeRoot, root.Type, type, target.Field, offset,
             (root as HLocal)?.Variable, (root as HArg)?.Index ?? int.MinValue,
             layouts, sigs, blocks, sourceCallAbi, source, ParametricReferenceFieldLayout.Reference(type), previous,
-            Capture(nativeRoot), Capture(store.In[1])) { ScalarSibling = scalar };
+            Capture(nativeRoot), Capture(store.In[1])) { ScalarSibling = scalar, BooleanSibling = boolean };
         return Validate(proof, out _) ? proof : null;
     }
 
@@ -82,6 +87,7 @@ internal static class ManagedParametricReferenceStoreBarrierProof
         for (int budget = 32; p != null && budget-- > 0; p = p.Previous!)
         {
             if (!Validate(p, out Block? native) || !ReferenceEquals(native, block) || statement < 0 ||
+                p.BooleanSibling != null && current.Scope != block.Scope ||
                 !ReferenceEquals(current.Statements[statement], p.Assignment) ||
                 !At(address, p.NativeRoot, out long marked) || marked != offset) return false;
             int before = block.Nodes.IndexOf(p.Store);
@@ -104,7 +110,8 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             !p.Blocks.Contains(native) || !native.Nodes.Contains(p.Store) ||
             !ReferenceEquals(p.Store.In[0], p.Address) || !ReferenceEquals(p.Store.In[1], p.StoredValue) ||
             p.Address.Type != VT.I64 || p.StoredValue.Type !=
-                ((p.ScalarSibling?.Width ?? ParametricReferenceFieldLayout.ScalarSize(p.FieldType)) == 4 ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
+                (p.BooleanSibling != null ? VT.I8 : (p.ScalarSibling?.Width ??
+                    ParametricReferenceFieldLayout.ScalarSize(p.FieldType)) == 4 ? VT.I32 : VT.I64) || p.StoredValue.Dead ||
             p.StoredValue.Op == Op.Undef || p.NativeRoot.Dead || p.NativeRoot.Type != VT.I64 ||
             p.NativeRoot.Op is not (Op.Param or Op.Proj or Op.Phi) ||
             !Unchanged(p.NativeRoot, p.RootNativeShape) || !Unchanged(p.StoredValue, p.ValueNativeShape) ||
@@ -116,7 +123,7 @@ internal static class ManagedParametricReferenceStoreBarrierProof
             !ReferenceEquals((p.Root as HLocal)?.Variable, p.RootVariable) ||
             ((p.Root as HArg)?.Index ?? int.MinValue) != p.RootArgument ||
             !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Root, p.RootBinding) ||
-            !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Value, p.ValueBinding) ||
+            p.BooleanSibling == null && !ManagedRetainedReferenceStoreBarrierProof.SameExpression(p.Value, p.ValueBinding) ||
             ParametricReferenceFieldLayout.Reference(p.FieldType) != p.IsReference ||
             !At(p.Address, p.NativeRoot, out long stored) || stored != p.FieldOffset || !TypedStore(p, native)) return false;
         block = native;
@@ -125,6 +132,10 @@ internal static class ManagedParametricReferenceStoreBarrierProof
 
     private static bool TypedStore(Witness p, Block native)
     {
+        if (p.BooleanSibling is { } boolean)
+            return !p.IsReference && p.Previous != null && p.SourceCallAbi == null && p.FieldOffset == boolean.Offset &&
+                ReferenceEquals(p.Store, boolean.Store) && ReferenceEquals(p.Assignment, boolean.Assignment) &&
+                ReferenceEquals(p.Root, boolean.Root) && ReferenceEquals(p.ValueBinding, boolean.ValueBinding) && boolean.Current();
         if (p.ScalarSibling is { } scalar)
             return !p.IsReference && p.Previous != null && p.SourceCallAbi == null && p.FieldOffset == scalar.Offset &&
                 ReferenceEquals(p.Store, scalar.Store) && ReferenceEquals(p.Assignment, scalar.Assignment) &&
