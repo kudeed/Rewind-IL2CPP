@@ -8,8 +8,8 @@ using Rewind.Model;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// A successful typed interface invocation can leave the unknown native call's physical
-/// register snapshot in MIR. Only its non-argument FP captures may be removed here. A later
+/// A successful typed interface invocation, or an independently proved retained-search
+/// physical ABI, can identify non-argument FP captures in an unknown call's snapshot. A later
 /// normal dead-code pass can then remove unobserved physical return lanes and phi cycles.
 /// This proof never accepts a new invocation or relaxes the return-lane proof.
 /// </summary>
@@ -35,6 +35,8 @@ internal sealed class TypedInterfaceFloatingSnapshot
     private readonly int _returnSize;
     private readonly CopiedWord[] _copiedWords;
     private readonly RetainedInt32StoreUse[] _retainedInt32;
+    private readonly RetainedInterfacePhysicalAbi? _physicalAbi;
+    private readonly TypedInterfaceIntegerSnapshot.Epoch? _physicalEpoch;
 
     private sealed record CopiedWord(Node Load, Node Store, Block Block, ulong LoadAddress,
         ulong StoreAddress, Node[] LoadInputs, Node LoadSource, Node[] StoreInputs, Node StoreDestination)
@@ -53,7 +55,9 @@ internal sealed class TypedInterfaceFloatingSnapshot
     }
 
     private TypedInterfaceFloatingSnapshot(Function function, Node call, CallInfo info,
-        MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding)
+        MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding,
+        RetainedInterfacePhysicalAbi? physicalAbi = null,
+        TypedInterfaceIntegerSnapshot.Epoch? physicalEpoch = null)
     {
         _function = function; _call = call; _block = call.Block!; _address = call.Addr;
         _info = info; _inputArray = call.In; _inputs = [.. call.In];
@@ -64,6 +68,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         _return = abi.Return; _returnType = abi.ReturnType; _returnSize = abi.ReturnSize;
         _copiedWords = CaptureCopiedWords(function);
         _retainedInt32 = RetainedInt32StoreUse.Capture(function, call);
+        _physicalAbi = physicalAbi; _physicalEpoch = physicalEpoch;
     }
 
     /// <summary>
@@ -78,6 +83,19 @@ internal sealed class TypedInterfaceFloatingSnapshot
             call.Block is not { } block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call)) return null;
         return new(function, call, (CallInfo)call.Aux!, method, abi, binding);
+    }
+
+    // This is deliberately separate from the successful-invocation factory. The
+    // retained search's exact slot convention does not authorize BuildCall, a CLR
+    // receiver type, whole-search collapse, or removal of any physical return lane.
+    internal static TypedInterfaceFloatingSnapshot? CaptureRetainedPhysicalAbi(
+        Function function, RetainedInterfacePhysicalAbi physical,
+        TypedInterfaceIntegerSnapshot.Epoch epoch)
+    {
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
+            !physical.Current(function) || !OriginalSnapshot(physical.Call)) return null;
+        return new(function, physical.Call, (CallInfo)physical.Call.Aux!, physical.Method,
+            physical.Abi, physical.Binding, physical, epoch);
     }
 
     internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi,
@@ -139,7 +157,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
 
     // This is the exact A64 unknown-call snapshot: target, x0-x8, the low two
     // 32-bit lanes of v0-v7, followed by at most four speculative stack slots.
-    private static bool OriginalSnapshot(Node call)
+    internal static bool OriginalSnapshot(Node call)
     {
         if (call is not { Dead: false, Op: Op.Call, Type: VT.None, Addr: > 0, Block: not null } ||
             call.Aux is not CallInfo { Target: 0, Indirect: true, NoReturn: false, Intrinsic: null } info ||
@@ -160,10 +178,20 @@ internal sealed class TypedInterfaceFloatingSnapshot
     internal static int Trim(Function function, IEnumerable<TypedInterfaceFloatingSnapshot> captures)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64)) return 0;
-        int removed = 0;
-        foreach (TypedInterfaceFloatingSnapshot proof in captures)
+        TypedInterfaceFloatingSnapshot[] proofs = captures.ToArray();
+        // Validate the complete original graph and every search/metadata witness
+        // before any call is edited. Two physical consumers in the same epoch must
+        // not invalidate each other merely by committing their proved FP cuts.
+        var validEpochs = proofs.Select(p => p._physicalEpoch).OfType<TypedInterfaceIntegerSnapshot.Epoch>()
+            .Distinct().Where(e => e.Unchanged(function)).ToHashSet();
+        var plans = new List<(TypedInterfaceFloatingSnapshot Proof, HashSet<int> Cut)>();
+        var plannedCalls = new HashSet<Node>();
+        foreach (TypedInterfaceFloatingSnapshot proof in proofs)
         {
-            if (!proof.Unchanged(function)) continue;
+            if (plannedCalls.Contains(proof._call) ||
+                proof._physicalEpoch is { } epoch && !validEpochs.Contains(epoch) ||
+                !proof.Unchanged(function) ||
+                proof._physicalAbi is { } physical && !physical.Current(function)) continue;
             HashSet<Node> retainedWordLoads = proof._copiedWords.Where(p => p.Unchanged(function))
                 .Select(p => p.Load).ToHashSet();
             HashSet<Node> retainedInt32 = RetainedInt32StoreUse.Retained(function, proof._call, proof._retainedInt32);
@@ -171,6 +199,11 @@ internal sealed class TypedInterfaceFloatingSnapshot
             for (int i = 10; i < 26; i++)
                 if (PureCaptureGraph(function, proof._inputs[i], retainedWordLoads, retainedInt32)) cut.Add(i);
             if (cut.Count == 0) continue;
+            plans.Add((proof, cut)); plannedCalls.Add(proof._call);
+        }
+        int removed = 0;
+        foreach (var (proof, cut) in plans)
+        {
             // Keep every non-FP argument, pointer/descriptor read and stack provenance
             // entry unchanged. A fresh CallInfo prevents reuse of this consumed witness.
             var info = new CallInfo

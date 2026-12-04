@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--retained-physical-interface-snapshots-only"]) { RetainedPhysicalInterfaceSnapshotCases.Run(); return; }
         if (args is ["--whole-interface-search-only"]) { WholeInterfaceSearchCases.Run(); return; }
         if (args is ["--whole-tail-interface-search-only"]) { WholeTailInterfaceSearchCases.Run(); return; }
         if (args is ["--unused-stack-snapshots-only"]) { UnusedStackSnapshotCases.Run(); return; }
@@ -61,6 +62,7 @@ UnusedMethodInfoAcyclicCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();
         ClosedProducerInterfaceCases.Run();
+        RetainedPhysicalInterfaceSnapshotCases.Run();
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
         TailInterfaceCases.Run();

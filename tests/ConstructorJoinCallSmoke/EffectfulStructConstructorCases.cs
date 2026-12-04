@@ -25,95 +25,99 @@ internal static class EffectfulStructConstructorCases
 
     internal static void Run()
     {
-        foreach (string source in new[] { "argument", "literal", "null", "local" })
+        foreach (bool templateLocalCommit in new[] { false, true })
         {
-            var fixture = new Fixture(source);
-            Accept(fixture);
-            var emitted = Emit(fixture);
-            string? supplied = source == "null" ? null : "dynamic-name";
-            string? actualName = source == "literal" ? "literal-name" : supplied;
-            RuntimeEffects.Reset();
-            RuntimeToken expected = RuntimeEffects.Reference(actualName, false);
-            string[] trace = RuntimeEffects.Trace.ToArray();
-            RuntimeEffects.Reset();
-            var actual = (RuntimeToken)emitted.Probe!.Invoke(null, [supplied])!;
-            Check(actual.Value == expected.Value && RuntimeEffects.Calls == 1, source + ": complete emitted method returns the original handle once");
-            Check(RuntimeEffects.Trace.SequenceEqual(trace), source + ": exact original before/factory/after order");
-            _runtime++;
-            RuntimeEffects.Reset(1);
-            Exception failure = RuntimeEffects.Failure!;
-            Check(ReferenceEquals(InvokeFailure(emitted.Probe!, supplied), failure), source + ": exact producer exception object");
-            Check(RuntimeEffects.Trace.SequenceEqual(new[] { "before", "make:" + (actualName ?? "<null>") }) &&
-                RuntimeEffects.Calls == 1, source + ": failing producer is once and later effects do not execute");
-            _runtime++;
+            foreach (string source in new[] { "argument", "literal", "null", "local" })
+            {
+                var fixture = new Fixture(source, localCommit: templateLocalCommit);
+                Accept(fixture);
+                var emitted = Emit(fixture);
+                string? supplied = source == "null" ? null : "dynamic-name";
+                string? actualName = source == "literal" ? "literal-name" : supplied;
+                RuntimeEffects.Reset();
+                RuntimeToken expected = RuntimeEffects.Reference(actualName, false);
+                string[] trace = RuntimeEffects.Trace.ToArray();
+                RuntimeEffects.Reset();
+                var actual = (RuntimeToken)emitted.Probe!.Invoke(null, [supplied])!;
+                Check(actual.Value == expected.Value && RuntimeEffects.Calls == 1, source + ": complete emitted method returns the original handle once");
+                Check(RuntimeEffects.Trace.SequenceEqual(trace), source + ": exact original before/factory/after order");
+                _runtime++;
+                RuntimeEffects.Reset(1);
+                Exception failure = RuntimeEffects.Failure!;
+                Check(ReferenceEquals(InvokeFailure(emitted.Probe!, supplied), failure), source + ": exact producer exception object");
+                Check(RuntimeEffects.Trace.SequenceEqual(new[] { "before", "make:" + (actualName ?? "<null>") }) &&
+                    RuntimeEffects.Calls == 1, source + ": failing producer is once and later effects do not execute");
+                _runtime++;
+            }
+
+            // Native AddressTaken is true in all five original locals. Only an actual
+            // HIR address escape refuses; the native flag alone must not hide the rule.
+            var protectedFixture = new Fixture("argument", protect: true, localCommit: templateLocalCommit);
+            Accept(protectedFixture);
+            var protectedMethod = Emit(protectedFixture).Probe!;
+            foreach (int fail in new[] { 0, 1, 2 })
+            {
+                RuntimeEffects.Reset(fail);
+                Exception? expectedError = null;
+                RuntimeToken expected = default;
+                try { expected = RuntimeEffects.Reference("replacement", true); }
+                catch (Exception e) { expectedError = e; }
+                string[] expectedTrace = RuntimeEffects.Trace.ToArray();
+                RuntimeEffects.Reset(fail);
+                Exception failure = RuntimeEffects.Failure!;
+                if (expectedError != null)
+                    Check(ReferenceEquals(InvokeFailure(protectedMethod, "replacement"), failure), "seed failure remains before the original try region");
+                else
+                {
+                    var actual = (RuntimeToken)protectedMethod.Invoke(null, ["replacement"])!;
+                    Check(actual.Value == expected.Value, "a throwing replacement retains the preexisting whole value");
+                    Check((fail == 2) == ReferenceEquals(RuntimeEffects.CaughtException, failure),
+                        "the original catch receives the exact factory exception");
+                }
+                Check(RuntimeEffects.Trace.SequenceEqual(expectedTrace), "protected caller keeps original call/store/exception order");
+                _runtime++;
+            }
+
+            foreach (int fail in new[] { 0, 1, 3, 5 })
+            {
+                var five = new Fixture("five", localCommit: templateLocalCommit);
+                Accept(five);
+                var emitted = Emit(five);
+                RuntimeEffects.Reset(fail);
+                try { RuntimeEffects.ReferenceFive(Names); }
+                catch (InvalidOperationException) when (fail != 0) { }
+                string[] trace = RuntimeEffects.Trace.ToArray();
+                nint[] stored = RuntimeEffects.Stored.ToArray();
+                RuntimeEffects.Reset(fail);
+                Exception failure = RuntimeEffects.Failure!;
+                try
+                {
+                    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(emitted.Host.TypeHandle);
+                    Check(fail == 0, "a selected initializer factory failure must be observed");
+                }
+                catch (TypeInitializationException error) when (fail != 0)
+                {
+                    Check(ReferenceEquals(error.InnerException, failure), "first static initialization preserves the factory exception");
+                }
+                Check(RuntimeEffects.Trace.SequenceEqual(trace) && RuntimeEffects.Stored.SequenceEqual(stored),
+                    "five independent factory calls and static writes retain their exact order");
+                Check(RuntimeEffects.Calls == (fail == 0 ? 5 : fail), "the five-site initializer neither drops nor duplicates a factory call");
+                if (fail == 0)
+                    for (int i = 0; i < 5; i++)
+                        Check(((RuntimeToken)emitted.Host.GetField("Marker" + i)!.GetValue(null)!).Value == stored[i],
+                            "actual emitted static marker field " + i + " holds its corresponding handle");
+                int before = RuntimeEffects.Trace.Count;
+                try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(emitted.Host.TypeHandle); }
+                catch (TypeInitializationException) when (fail != 0) { }
+                Check(RuntimeEffects.Trace.Count == before, "CLR first-initialization or failed-initialization state is preserved");
+                _runtime++;
+            }
         }
 
-        // Native AddressTaken is true in all five original locals. Only an actual
-        // HIR address escape refuses; the native flag alone must not hide the rule.
-        var protectedFixture = new Fixture("argument", protect: true);
-        Accept(protectedFixture);
-        var protectedMethod = Emit(protectedFixture).Probe!;
-        foreach (int fail in new[] { 0, 1, 2 })
+        void RejectOne(string name, Action<Fixture> mutate, bool localCommit)
         {
-            RuntimeEffects.Reset(fail);
-            Exception? expectedError = null;
-            RuntimeToken expected = default;
-            try { expected = RuntimeEffects.Reference("replacement", true); }
-            catch (Exception e) { expectedError = e; }
-            string[] expectedTrace = RuntimeEffects.Trace.ToArray();
-            RuntimeEffects.Reset(fail);
-            Exception failure = RuntimeEffects.Failure!;
-            if (expectedError != null)
-                Check(ReferenceEquals(InvokeFailure(protectedMethod, "replacement"), failure), "seed failure remains before the original try region");
-            else
-            {
-                var actual = (RuntimeToken)protectedMethod.Invoke(null, ["replacement"])!;
-                Check(actual.Value == expected.Value, "a throwing replacement retains the preexisting whole value");
-                Check((fail == 2) == ReferenceEquals(RuntimeEffects.CaughtException, failure),
-                    "the original catch receives the exact factory exception");
-            }
-            Check(RuntimeEffects.Trace.SequenceEqual(expectedTrace), "protected caller keeps original call/store/exception order");
-            _runtime++;
-        }
-
-        foreach (int fail in new[] { 0, 1, 3, 5 })
-        {
-            var five = new Fixture("five");
-            Accept(five);
-            var emitted = Emit(five);
-            RuntimeEffects.Reset(fail);
-            try { RuntimeEffects.ReferenceFive(Names); }
-            catch (InvalidOperationException) when (fail != 0) { }
-            string[] trace = RuntimeEffects.Trace.ToArray();
-            nint[] stored = RuntimeEffects.Stored.ToArray();
-            RuntimeEffects.Reset(fail);
-            Exception failure = RuntimeEffects.Failure!;
-            try
-            {
-                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(emitted.Host.TypeHandle);
-                Check(fail == 0, "a selected initializer factory failure must be observed");
-            }
-            catch (TypeInitializationException error) when (fail != 0)
-            {
-                Check(ReferenceEquals(error.InnerException, failure), "first static initialization preserves the factory exception");
-            }
-            Check(RuntimeEffects.Trace.SequenceEqual(trace) && RuntimeEffects.Stored.SequenceEqual(stored),
-                "five independent factory calls and static writes retain their exact order");
-            Check(RuntimeEffects.Calls == (fail == 0 ? 5 : fail), "the five-site initializer neither drops nor duplicates a factory call");
-            if (fail == 0)
-                for (int i = 0; i < 5; i++)
-                    Check(((RuntimeToken)emitted.Host.GetField("Marker" + i)!.GetValue(null)!).Value == stored[i],
-                        "actual emitted static marker field " + i + " holds its corresponding handle");
-            int before = RuntimeEffects.Trace.Count;
-            try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(emitted.Host.TypeHandle); }
-            catch (TypeInitializationException) when (fail != 0) { }
-            Check(RuntimeEffects.Trace.Count == before, "CLR first-initialization or failed-initialization state is preserved");
-            _runtime++;
-        }
-
-        void Reject(string name, Action<Fixture> mutate)
-        {
-            var f = new Fixture("argument");
+            var f = new Fixture("argument", localCommit: localCommit);
+            name += localCommit ? " [local-to-this]" : " [direct-this]";
             mutate(f);
             HBlock[] blocks = f.Body.Blocks.ToArray();
             HStmt[][] statements = blocks.Select(b => b.Statements.ToArray()).ToArray();
@@ -125,6 +129,12 @@ internal static class EffectfulStructConstructorCases
             Check(f.Body.Notes.SequenceEqual(notes), name + ": no success note for a refused proof");
             _negative++;
         }
+        void Reject(string name, Action<Fixture> mutate)
+        {
+            RejectOne(name, mutate, false);
+            RejectOne(name, mutate, true);
+        }
+        void RejectLocal(string name, Action<Fixture> mutate) => RejectOne(name, mutate, true);
         Reject("category changed", f => f.Actual.Arguments[1] = new HConst(2, f.UShort));
         Reject("flags changed", f => f.Actual.Arguments[2] = new HConst(2, f.Flags.Sig));
         Reject("metadata count changed", f => f.Actual.Arguments[3] = new HConst(1, f.Context.Int));
@@ -192,6 +202,37 @@ internal static class EffectfulStructConstructorCases
         Reject("formula has no complete return", f => f.Template.Blocks[0].Statements.RemoveAt(1));
         Reject("missing constructor template", f =>
             f.Context.Pipeline.Kept.Constructors[((f.Constructor, ""), RecoveryCache.Whole)] = new RecoveryCache.Body(null, 0, false));
+        RejectLocal("temporary read before whole commit", f => f.Template.Blocks[0].Statements.Insert(1,
+            new HEval(new HLocal(f.TemplateLocal) { Type = f.Token.Sig })));
+        RejectLocal("temporary address escapes", f => f.Template.Blocks[0].Statements.Insert(1,
+            new HEval(new HAddressOf(new HLocal(f.TemplateLocal) { Type = f.Token.Sig })
+                { Type = f.Context.Model.Sigs.ByRef(f.Token.Sig) })));
+        RejectLocal("temporary field written twice", f => f.Template.Blocks[0].Statements.Insert(1,
+            new HAssign(f.Field(new HLocal(f.TemplateLocal) { Type = f.Token.Sig }, f.Handle),
+                new HConst(42L, f.NativeInt))));
+        RejectLocal("different local committed", f =>
+        {
+            var other = f.Template.NewLocal(f.Token.Sig, "other");
+            f.TemplateCommit.Value = new HLocal(other) { Type = f.Token.Sig };
+        });
+        RejectLocal("unregistered temporary", f => f.Template.Locals.Clear());
+        RejectLocal("duplicate temporary registration", f => f.Template.Locals.Add(f.TemplateLocal));
+        RejectLocal("temporary declared type differs", f => f.TemplateLocal.Type = f.Context.Object);
+        RejectLocal("temporary field receiver annotation differs", f =>
+            ((HField)((HAssign)f.Template.Blocks[0].Statements[0]).Target).Object!.Type = f.Context.Object);
+        RejectLocal("committed value annotation differs", f => f.TemplateCommit.Value.Type = f.Context.Object);
+        RejectLocal("this annotation differs", f => f.TemplateCommit.Target.Type = f.Context.Object);
+        RejectLocal("commit is another parameter", f =>
+            f.TemplateCommit.Target = new HArg(0) { Type = f.Token.Sig });
+        RejectLocal("factory reads temporary", f =>
+            f.Formula.Arguments[0] = new HLocal(f.TemplateLocal) { Type = f.Context.String });
+        RejectLocal("commit precedes construction", f =>
+        {
+            var statements = f.Template.Blocks[0].Statements;
+            (statements[0], statements[1]) = (statements[1], statements[0]);
+        });
+        RejectLocal("commit is a default instead of the completed local", f =>
+            f.TemplateCommit.Value = new HTypeExpr(HTypeOp.Default, f.Token.Sig, null) { Type = f.Token.Sig });
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {
             suite = "single-call-struct-constructor", positive = _positive, negative = _negative,
@@ -214,6 +255,8 @@ internal static class EffectfulStructConstructorCases
         Check(Creations(f.Body).Count == count + (f.Protect ? 1 : 0), "production StructFolding restores the complete original factory/store sites");
         Check(f.Body.Notes.Count(x => x.StartsWith("single-call struct constructor ", StringComparison.Ordinal)) == count,
             "every actually accepted site has its own success note");
+        Check(f.Body.Notes.Count(x => x.Contains("original constructor local-to-this commit", StringComparison.Ordinal)) ==
+            (f.LocalCommit ? count : 0), "the actual original constructor template route is recorded");
         foreach (ulong pc in f.StorePCs)
             Check(f.Body.Notes.Any(n => n.Contains("at 0x" + pc.ToString("X") + " ", StringComparison.Ordinal)),
                 "the success note names the original field-store PC");
@@ -242,14 +285,16 @@ internal static class EffectfulStructConstructorCases
         internal readonly HCall Formula;
         internal readonly List<FieldDef> Statics = [];
         internal readonly List<ulong> StorePCs = [];
-        internal readonly bool Five, Protect;
+        internal readonly bool Five, Protect, LocalCommit;
+        internal HVar TemplateLocal = null!;
+        internal HAssign TemplateCommit = null!;
         internal HCall Actual = null!;
         internal HAssign Store = null!;
         internal HLocal Place = null!;
         internal HVar Local = null!;
-        internal Fixture(string source, bool protect = false)
+        internal Fixture(string source, bool protect = false, bool localCommit = false)
         {
-            Five = source == "five"; Protect = protect;
+            Five = source == "five"; Protect = protect; LocalCommit = localCommit;
             NativeInt = Context.Model.Sigs.Primitive(Il2CppTypeEnum.I);
             UShort = Context.Model.Sigs.Primitive(Il2CppTypeEnum.U2);
             Token = Context.NewType("Token", "FactoryStructRuntime");
@@ -279,6 +324,18 @@ internal static class EffectfulStructConstructorCases
             Formula = FactoryCall(new HArg(0) { Type = Context.String });
             Template = new HMethod { Method = Constructor, Blocks = [new HBlock { Id = 0, Statements =
                 [new HAssign(Field(new HArg(-1) { Type = Token.Sig }, Handle), Formula), new HReturn(null)] }] };
+            if (LocalCommit)
+            {
+                TemplateLocal = Template.NewLocal(Token.Sig, "constructorValue");
+                TemplateLocal.AddressTaken = true;
+                var construction = (HAssign)Template.Blocks[0].Statements[0];
+                construction.Target = Field(new HLocal(TemplateLocal) { Type = Token.Sig }, Handle);
+                construction.Address = 0x1010;
+                TemplateCommit = new HAssign(new HArg(-1) { Type = Token.Sig },
+                    new HLocal(TemplateLocal) { Type = Token.Sig }) { Address = 0x1014 };
+                Template.Blocks[0].Statements.Insert(1, TemplateCommit);
+                Template.Blocks[0].Statements[^1].Address = 0x1020;
+            }
             Context.Pipeline.Kept.Constructors[((Constructor, ""), RecoveryCache.Whole)] = new RecoveryCache.Body(Template, 0, false);
             Body = new HMethod { Method = Caller };
             var entry = new HBlock { Id = 0 }; Body.Blocks.Add(entry);

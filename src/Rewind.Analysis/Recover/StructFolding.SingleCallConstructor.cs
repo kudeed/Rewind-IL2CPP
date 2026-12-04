@@ -36,6 +36,7 @@ internal static partial class StructFolding
 
         MethodDef? best = null;
         HExpr[]? bestArguments = null;
+        bool bestViaLocal = false;
         foreach (MethodDef constructor in owner.Methods)
         {
             if (constructor.Name != ".ctor" || constructor.IsStatic || constructor.IsVirtual ||
@@ -49,12 +50,7 @@ internal static partial class StructFolding
             HMethod? body = pipeline.ConstructorBody(constructor, []);
             if (body == null || !ReferenceEquals(body.Method, constructor) ||
                 body.Problems.Count != 0 || body.SiteProblems.Count != 0 || body.TryRegions.Count != 0 ||
-                body.Blocks is not [{ Scope: < 0, Statements:
-                    [HAssign { Target: HField { Object: HArg { Index: -1 } } target, Value: HCall formula },
-                     HReturn { Value: null }] }] ||
-                !ReferenceEquals(target.Field, store.Field) ||
-                !ReferenceEquals(target.Type, store.Field.Type) ||
-                target.DeclaringType != null && !ReferenceEquals(target.DeclaringType, type) ||
+                !SingleCallFormula(body, type, store.Field, out HCall formula, out bool viaLocal) ||
                 !PlainFactoryCall(formula, store.Field.Type) || !ReferenceEquals(formula.Method, actual.Method))
                 continue;
 
@@ -91,11 +87,58 @@ internal static partial class StructFolding
             if (best != null && best.Parameters.Length == constructor.Parameters.Length) return null;
             best = constructor;
             bestArguments = final;
+            bestViaLocal = viaLocal;
         }
         if (best == null || bestArguments == null) return null;
         method.Notes.Add($"single-call struct constructor {best.DeclaringType.ReflectionName}::{best.Name} " +
-            $"restored at 0x{store.Statement.Address:X} from the complete original call/store");
+            $"restored at 0x{store.Statement.Address:X} from the complete original call/store" +
+            (bestViaLocal ? "; original constructor local-to-this commit" : ""));
         return new HAssign(place, new HNewObject { Constructor = best, Arguments = bestArguments, Type = type });
+    }
+
+    private static bool SingleCallFormula(HMethod body, TypeDefSig type, FieldDef field,
+        out HCall formula, out bool viaLocal)
+    {
+        formula = null!;
+        viaLocal = false;
+        if (body.Blocks is not [{ Scope: < 0 } block]) return false;
+        bool ExactField(HField candidateField) => ReferenceEquals(candidateField.Field, field) &&
+            ReferenceEquals(candidateField.Type, field.Type) &&
+            (candidateField.DeclaringType == null || ReferenceEquals(candidateField.DeclaringType, type));
+        if (block.Statements is
+            [HAssign { Target: HField { Object: HArg { Index: -1 } } direct, Value: HCall called },
+             HReturn { Value: null }])
+        {
+            if (!ExactField(direct)) return false;
+            formula = called;
+            return true;
+        }
+
+        // BuildCore can expose the same complete construction as a private local
+        // followed by its one whole-value commit to this. This is a proof of the
+        // original constructor, not permission to erase a caller assignment or
+        // move a producer. There is no partial value, alias or intervening work.
+        if (block.Statements is not
+            [HAssign { Target: HField { Object: HLocal temporary } target, Value: HCall value },
+             HAssign { Target: HArg { Index: -1 } receiver, Value: HLocal committed },
+             HReturn { Value: null }] || !ExactField(target) ||
+            body.Locals.Count(v => ReferenceEquals(v, temporary.Variable)) != 1 ||
+            !ReferenceEquals(temporary.Variable, committed.Variable) ||
+            !ReferenceEquals(temporary.Variable.Type, type) || !ReferenceEquals(temporary.Type, type) ||
+            !ReferenceEquals(committed.Type, type) ||
+            receiver.Type != null && !ReferenceEquals(receiver.Type, type) &&
+                !(receiver.Type is ByRefSig byref && ReferenceEquals(byref.ElementType, type)) ||
+            AddressNamed(body, temporary.Variable)) return false;
+        int mentions = 0;
+        foreach (HStmt statement in block.Statements)
+            FinallyFolding.Visit(statement, expression =>
+            {
+                if (expression is HLocal local && ReferenceEquals(local.Variable, temporary.Variable)) mentions++;
+            });
+        if (mentions != 2) return false;
+        formula = value;
+        viaLocal = true;
+        return true;
     }
 
     private static bool PlainFactoryCall(HCall call, TypeSig result) =>

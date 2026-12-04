@@ -981,14 +981,15 @@ public sealed class MethodPipeline
                 lifted.Normalization.ReceiverNotes.Add($"proven unused direct MethodInfo inputs: removed {trimmed}, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
-        // Only a completed typed invocation proves which physical FP captures are not
-        // arguments. Remove pure snapshots, then rebuild so strict return-lane checks
-        // see the reduced use graph. An unanchored cycle remains an explicit gap.
+        // A completed typed invocation, or the exact nongeneric zero-argument slot of
+        // a complete retained interface search, independently proves the physical FP
+        // inputs are not arguments. The latter does not type a receiver or authorize
+        // an invocation. Rebuild under the unchanged strict return-lane checks.
         if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_FP_SNAPSHOTS") == null)
             for (int round = 0; round < 3; round++)
             {
                 int trimmed = TypedInterfaceFloatingSnapshot.Trim(lifted.Function,
-                    builder.TypedInterfaceFloatingSnapshots);
+                    builder.TypedInterfaceFloatingSnapshots.Concat(builder.PlanRetainedInterfaceFloatingSnapshots()));
                 if (trimmed == 0) break;
                 DeadCode.Run(lifted.Function);
                 lifted.Normalization.ReceiverNotes.Add($"typed interface FP snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");
