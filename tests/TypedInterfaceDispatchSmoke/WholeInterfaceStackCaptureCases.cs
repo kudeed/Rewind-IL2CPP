@@ -41,11 +41,17 @@ internal static class WholeInterfaceStackCaptureCases
             Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1 &&
                 c.F.Function.NextId > nextId && before == Snapshot(c),
                 "later bool argument creates real scratch nodes during Build without changing the native graph");
+            HCall[] laterCalls = Program.Expressions(body).OfType<HCall>()
+                .Where(x => ReferenceEquals(x.Method, consumer)).ToArray();
             Program.Check(builder.ChosenCalls.TryGetValue(laterCall, out var chosen) &&
-                ReferenceEquals(chosen.Method, consumer) &&
-                Program.Expressions(body).OfType<HCall>().Count(x => ReferenceEquals(x.Method, consumer) &&
-                    x.Arguments.Length == 1 && ReferenceEquals(x.Arguments[0].Type, consumer.Parameters[0].Type)) == 1,
-                "actual later typed bool call consumes the narrowed argument");
+                ReferenceEquals(chosen.Method, consumer) && chosen.Shift == 0 &&
+                chosen.Abi.Params.Count(p => p.Role == ParamRole.Argument) == 1 &&
+                chosen.Abi.Params.Any(p => p.Role == ParamRole.Argument && p.ArgumentIndex == 0 &&
+                    p.Pass == PassKind.Integer && p.Position == 0 && p.Count == 1 &&
+                    p.Type is PrimitiveSig { Element: Il2CppTypeEnum.Boolean }) &&
+                laterCalls.Length == 1 && !laterCalls[0].Virtual && laterCalls[0].This == null &&
+                laterCalls[0].Arguments.Length == 1,
+                "actual later direct call retains its exact bool ABI and one argument");
             Program.Check(Fold(c, builder) == 1,
                 "normal Build completion authorizes the unchanged whole-search proof after its later scratch allocations");
             Graph(c.F, "build-only-scratch-epoch");
@@ -251,7 +257,7 @@ internal static class WholeInterfaceStackCaptureCases
         f.Model.Methods = [.. f.Model.Methods, consumer]; f.Model.MethodsByAddress[consumer.Address] = [consumer];
         f.Host.Methods = [.. f.Host.Methods, consumer];
         Node ret = f.Join.Nodes.Single(n => n.Op == Op.Return);
-        Node mask = f.Insert(ret, Op.Const, VT.I64); mask.Imm = 0x7f;
+        Node mask = f.Insert(ret, Op.Const, VT.I64); mask.Imm = 1;
         Node argument = f.Insert(ret, Op.And, VT.I64, f.Function.Params[1], mask);
         Node call = f.Insert(ret, Op.Call, VT.None, argument);
         call.Aux = new CallInfo { Target = consumer.Address, Slots = [new(ArgSlotKind.IntReg, 0)] };
