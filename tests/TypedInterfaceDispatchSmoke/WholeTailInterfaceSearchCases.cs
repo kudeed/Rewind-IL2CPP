@@ -88,10 +88,11 @@ internal static class WholeTailInterfaceSearchCases
                 Node call = f.Insert(f.Dispatch, Op.Call, VT.None, f.Function.Params[1]);
                 call.Aux = new CallInfo { Target = Fixture.StageAddress, Slots = [new(ArgSlotKind.IntReg, 0)] };
             }),
-            ("ordinary-call-still-strict", c =>
+            ("ordinary-call-with-later-capture-use", c =>
             {
                 Fixture f = c.Fixture; f.Dispatch.Op = Op.Call;
                 Node result = f.Add(f.Join, Op.Proj, VT.I64, f.Dispatch); result.Imm = CallResult.IntReturn;
+                f.Add(f.Join, Op.Store, VT.None, f.PayloadNode, c.Snapshots[0]);
                 f.Add(f.Join, Op.Return, VT.None, result);
             })
         })

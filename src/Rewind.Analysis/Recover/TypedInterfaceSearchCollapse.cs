@@ -1,5 +1,6 @@
 using Rewind.Analysis.Abi;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
 using Rewind.Analysis.Runtime;
 using Rewind.Model;
 
@@ -12,7 +13,7 @@ namespace Rewind.Analysis.Recover;
 /// There may be no user effect, independent read, escaping native result or EH boundary between
 /// the lookup and its invocation. A helper by itself is never removed by this rule.
 /// </summary>
-internal sealed class TypedInterfaceSearchCollapse
+internal sealed partial class TypedInterfaceSearchCollapse
 {
     private readonly Function _function;
     private readonly Node _call;
@@ -67,7 +68,8 @@ internal sealed class TypedInterfaceSearchCollapse
     }
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
-        HashSet<Node> RemoveFromStart, Dictionary<Node, Node> PhiReplacements, Node[] Inputs, ArgSlot[] Slots);
+        HashSet<Node> RemoveFromStart, HashSet<Node> RemoveFromJoin,
+        Dictionary<Node, Node> PhiReplacements, Node[] Inputs, ArgSlot[] Slots);
 
     internal static int Fold(Function function, IEnumerable<TypedInterfaceSearchCollapse> captures,
         KlassLayout layout, Func<ulong, HelperKind> kind, Action<ulong>? note = null)
@@ -226,30 +228,24 @@ internal sealed class TypedInterfaceSearchCollapse
                 n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return Refused("extra-effect", n);
         }
 
-        // A terminal tail retains the unknown-call physical register capture even after the
-        // exact managed ABI was bound. Its extra register Phis can disagree across the lookup
-        // paths without being observable: only the dropped capture slots may use them. Scan
-        // every live IR node, not only this join, and do not follow casts or other consumers.
-        // This is dead-use removal, never a guessed incoming value or an invented default.
-        HashSet<Node>? nonTailInputs = _call.Op == Op.TailCall
-            ? function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes))
-                .Where(n => !n.Dead && !ReferenceEquals(n, _call)).SelectMany(n => n.In).ToHashSet()
-            : null;
-        bool DiscardedTailSnapshot(Node phi) =>
-            nonTailInputs != null && join.Scope == -1 && join.Succs.Count == 0 &&
-            ReferenceEquals(join.Terminator, _call) &&
-            phi is { Op: Op.Phi, Aux: null, Type: VT.I32 or VT.I64, In.Length: 2 } &&
-            ReferenceEquals(phi.Block, join) && phi.In.All(n => n.Type == phi.Type) &&
-            _call.In.Contains(phi) && !inputs.Contains(phi) && !nonTailInputs.Contains(phi);
-
-        // Other join values must already agree exactly. Ordinary calls and values with any
-        // remaining consumer retain the original stricter proof.
+        // The bound ABI, not Call versus TailCall, decides which physical captures are
+        // unobserved. Every unequal join Phi must have only direct discarded uses or
+        // one exact I32-to-I64 zero extension consumed solely by discarded slots.
+        var usesByValue = DeadCode.Uses(function);
+        // A dead or unlisted Phi claiming this join cannot bypass the live-Phi proof
+        // and leave a dangling wrapper. Inspect live uses, including the call itself.
+        foreach (Node phi in usesByValue.Keys.Where(p => p.Op == Op.Phi && ReferenceEquals(p.Block, join)))
+            if (phi.Dead || !join.Phis.Contains(phi)) return Refused("join-phi", phi);
+        var retainedInputs = inputs.ToHashSet();
         var replacements = new Dictionary<Node, Node>();
-        var discardedTailPhis = new HashSet<Node>();
+        var discardedPhis = new HashSet<Node>();
+        var removedJoin = new HashSet<Node>();
         foreach (Node phi in join.Phis.Where(p => !p.Dead))
         {
             if (ReferenceEquals(phi, s.Entry)) continue;
-            if (DiscardedTailSnapshot(phi)) { discardedTailPhis.Add(phi); continue; }
+            if (DiscardedCapturePhi(function, join, _call, retainedInputs, usesByValue, phi, removedJoin))
+            { discardedPhis.Add(phi); continue; }
+            // Every other join value still has to agree by exact Node identity.
             if (phi.In.Length != 2 || !ReferenceEquals(phi.In[0], phi.In[1]) ||
                 ReferenceEquals(phi, phi.In[0]) || !AvailableBeforeSearch(phi.In[0])) return Refused("join-phi", phi);
             replacements.Add(phi, phi.In[0]);
@@ -259,7 +255,8 @@ internal sealed class TypedInterfaceSearchCollapse
             n.Op is not (Op.Const or Op.Param or Op.SlotValue or Op.Undef)).ToHashSet();
         var removed = region.SelectMany(b => b.Phis.Concat(b.Nodes)).ToHashSet();
         removed.UnionWith(removedStart);
-        removed.UnionWith(discardedTailPhis);
+        removed.UnionWith(discardedPhis);
+        removed.UnionWith(removedJoin);
         // The interface metadata identity must remain available independently of the search.
         if (removed.Contains(s.Interface) || removed.Contains(s.Receiver) ||
             s.Interface.Block is { } owner && region.Contains(owner)) return Refused("metadata-availability", s.Interface);
@@ -273,7 +270,8 @@ internal sealed class TypedInterfaceSearchCollapse
             foreach (Node n in b.Phis.Concat(b.Nodes).Where(n => !n.Dead))
             {
                 if (removedStart.Contains(n) || ReferenceEquals(n, s.Start.Terminator) ||
-                    ReferenceEquals(n, s.Entry) || replacements.ContainsKey(n) || discardedTailPhis.Contains(n)) continue;
+                    ReferenceEquals(n, s.Entry) || replacements.ContainsKey(n) || discardedPhis.Contains(n) ||
+                    removedJoin.Contains(n)) continue;
                 Node[] uses = ReferenceEquals(n, _call) ? inputs.ToArray() : n.In;
                 foreach (Node value in uses)
                 {
@@ -288,8 +286,12 @@ internal sealed class TypedInterfaceSearchCollapse
         }
         // A replaced join phi may not hide a native result through a passthrough chain.
         if (replacements.Values.Any(removed.Contains)) return Refused("replaced-phi-native-source");
+        Node[] keptInputs = inputs.ToArray();
+        if (discardedPhis.Count != 0 && !PreservesCaptureProducers(function, s, _call, region,
+                removedStart, removedJoin, discardedPhis, replacements, keptInputs, out Node? lostProducer))
+            return Refused("capture-producer", lostProducer);
         InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", "accepted", _search, _abi);
-        return new(this, join, region, removedStart, replacements, inputs.ToArray(), slots.ToArray());
+        return new(this, join, region, removedStart, removedJoin, replacements, keptInputs, slots.ToArray());
     }
 
     private static bool PreservesExceptionEntries(Function function, HashSet<Block> removed, int scope)
@@ -333,6 +335,9 @@ internal sealed class TypedInterfaceSearchCollapse
                         if (replacements.TryGetValue(n.In[i], out Node? replacement)) n.In[i] = replacement;
         foreach (Node phi in join.Phis) phi.Dead = true;
         join.Phis.Clear();
+        // Do not leave a live wrapper referring to a removed Phi until a later DCE.
+        foreach (Node node in plan.RemoveFromJoin) node.Dead = true;
+        join.Nodes.RemoveAll(plan.RemoveFromJoin.Contains);
         join.Nodes.Insert(0, slot); join.Nodes.Insert(1, entry);
         foreach (Node n in plan.RemoveFromStart) n.Dead = true;
         s.Start.Nodes.RemoveAll(plan.RemoveFromStart.Contains);
