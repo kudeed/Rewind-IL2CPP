@@ -345,6 +345,13 @@ public sealed partial class A64Lifter
         for (int t = 0; t < count; t++)
             if (continuations[t].Any(handlerOf.ContainsKey)) return Fail("a catch continues inside a handler");
 
+        // A conditional block may start with an unprotected call and saving its result,
+        // then branch to two protected paths (including a cold managed throw). Give the
+        // branch its own block before computing the common dominator of those paths.
+        // Keep handler blocks intact: their clause-selection proof uses the original
+        // comparison/branch block, and continuations still enter the original prefix.
+        if (!SplitUnprotectedBranchPrefixes(parentBlocks, handlerOf, rawOf, blockAt, RegionOfCall)) return false;
+
         // Which regions the calls of each block of the function's own code belong to (-1: none).
         var callRegions = new Dictionary<Block, HashSet<int>>();
         foreach (Block b in parentBlocks)

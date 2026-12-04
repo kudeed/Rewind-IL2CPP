@@ -25,6 +25,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--single-call-struct-only"]) { EffectfulStructConstructorCases.Run(); return; }
         if (args is ["--opaque-struct-only"]) { OpaqueStructConstructionCases.Run(); return; }
         if (args is ["--parts-struct-only"]) { PartsStructConstructionCases.Run(); return; }
         var context = new FixtureContext();

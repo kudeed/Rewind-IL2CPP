@@ -19,6 +19,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private readonly ExactArrayGetterInterfaceWitness? _arrayGetter;
     private readonly ExactFrameInterfaceReceiverWitness? _frameReceiver;
     private readonly ExactArrayElementInterfaceReceiverWitness? _arrayElementReceiver;
+    private ClosedInterfaceProducerReturn.Witness? _producerReturn;
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -116,6 +117,7 @@ internal sealed class ClosedInterfaceDispatchContract
 
     internal bool Unchanged()
     {
+        if (_producerReturn is { } producer && !producer.Current) return false;
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
         ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver, _arrayElementReceiver);
@@ -124,6 +126,13 @@ internal sealed class ClosedInterfaceDispatchContract
             current.ClassArguments.SequenceEqual(ClassArguments) &&
             ReferenceEquals(current.ReturnType, ReturnType) &&
             current.ParameterTypes.SequenceEqual(ParameterTypes);
+    }
+
+    internal bool BindProducerReturn(ClosedInterfaceProducerReturn.Witness witness)
+    {
+        if (_producerReturn != null || !witness.Current) return false;
+        _producerReturn = witness;
+        return true;
     }
 
     internal bool MatchesAbi(MethodDef method, MethodAbi abi) =>

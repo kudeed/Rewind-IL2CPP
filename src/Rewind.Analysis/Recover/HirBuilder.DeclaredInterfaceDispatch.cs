@@ -46,6 +46,8 @@ internal static class DeclaredInterfaceDispatchProof
 
 public sealed partial class HirBuilder
 {
+    private readonly Dictionary<Node, ClosedInterfaceProducerReturn.Witness> _closedInterfaceProducerReturns = [];
+
     private bool TryBindDeclaredInterfaceInvocation(Node call, RetainedInterfaceSearchProof.Match search,
         TypeSig searched, out MethodDef method, out MethodAbi abi, out ClosedInterfaceDispatchContract? binding)
     {
@@ -70,7 +72,8 @@ public sealed partial class HirBuilder
             selected = ClosedInterfaceDispatchContract.SelectForArrayElementReceiver(_m, searched, arrayElementSource, search.Slot);
         else selected = frameSource == null ? ClosedInterfaceDispatchContract.Select(_m, searched, declared, search.Slot)
             : ClosedInterfaceDispatchContract.SelectForFrameReceiver(_m, searched, frameSource, search.Slot);
-        if (selected == null) return false;
+        if (selected == null || _closedInterfaceProducerReturns.TryGetValue(search.Receiver, out var producerReturn) &&
+            !selected.BindProducerReturn(producerReturn)) return false;
         MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
         // pair and retained complete search supply the runtime implementation selection.
@@ -291,17 +294,25 @@ public sealed partial class HirBuilder
                 SameDispatchType(array!, element.Array.Type);
         }
         if (expression is not HCall call || receiver.Op != Op.Proj ||
-            call.MethodArguments.Length != 0 || call.Method.IsGenericDefinition ||
             call.Constrained != null ||
             call.Alternatives.Count != 0 || call.ReceiverIndependentTarget != null ||
-            !ClosedInterfaceDispatchContract.InflateMember(_m, call.Method.DeclaringType, call.DeclaringType,
-                call.Method.ReturnType, false, out TypeSig result) || !SameDispatchType(result, type) ||
             !ChosenCalls.TryGetValue(definition, out var chosen) || chosen.Shift != 0 ||
             !ReferenceEquals(chosen.Method, call.Method) ||
             !ReferenceEquals(chosen.Abi, _p.Abi.For(call.Method,
-                call.DeclaringType is GenericInstSig owner ? owner.Arguments : [], [])) || !chosen.Abi.Known ||
+                call.DeclaringType is GenericInstSig owner ? owner.Arguments : [], call.MethodArguments)) || !chosen.Abi.Known ||
             chosen.Abi.Return != ReturnKind.Integer || chosen.Abi.ReturnSize != 8 ||
             !SameDispatchType(chosen.Abi.ReturnType, type)) return false;
-        return true;
+        if (call.MethodArguments.Length != 0 || call.Method.IsGenericDefinition)
+        {
+            if (_closedInterfaceProducerReturns.TryGetValue(receiver, out var captured))
+                return captured.Same(call, chosen.Abi, type) && captured.Current;
+            ClosedInterfaceProducerReturn.Witness? proof = ClosedInterfaceProducerReturn.Capture(
+                _fn, receiver, _m, call, chosen.Abi, type);
+            if (proof == null) return false;
+            _closedInterfaceProducerReturns.Add(receiver, proof);
+            return true;
+        }
+        return ClosedInterfaceDispatchContract.InflateMember(_m, call.Method.DeclaringType, call.DeclaringType,
+            call.Method.ReturnType, false, out TypeSig result) && SameDispatchType(result, type);
     }
 }

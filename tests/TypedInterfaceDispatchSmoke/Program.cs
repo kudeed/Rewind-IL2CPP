@@ -26,6 +26,7 @@ internal static class Program
         if (args is ["--speculative-stack-only"]) { SpeculativeStackCaptureCases.Run(); return; }
         if (args is ["--declared-interface-only"]) { DeclaredInterfaceReceiverCases.Run(); return; }
         if (args is ["--closed-interface-only"]) { ClosedInterfaceCases.Run(); return; }
+        if (args is ["--closed-producer-interface-only"]) { ClosedProducerInterfaceCases.Run(); return; }
         if (args is ["--frame-interface-arguments-only"]) { FrameArgumentInterfaceCases.Run(); return; }
         if (args is ["--frame-interface-receivers-only"]) { FrameReceiverInterfaceCases.Run(); return; }
         if (args is ["--array-element-interface-receivers-only"]) { ArrayElementReceiverInterfaceCases.Run(); return; }
@@ -59,6 +60,7 @@ UnusedMethodInfoAcyclicCases.Run();
         ConstrainedRgctxCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();
+        ClosedProducerInterfaceCases.Run();
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
         TailInterfaceCases.Run();

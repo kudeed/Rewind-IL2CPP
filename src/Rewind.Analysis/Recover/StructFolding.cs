@@ -18,7 +18,7 @@ namespace Rewind.Analysis.Recover;
 /// type's constructors applied to some values (compared with the constructor's own recovered body, as
 /// ConstructorFolding does for classes). Anything else stays as it is: it does the same thing either way.
 /// </summary>
-internal static class StructFolding
+internal static partial class StructFolding
 {
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_STRUCT_FOLD") != null;
 
@@ -906,6 +906,12 @@ internal static class StructFolding
         if (!complete) return null;
 
         if (stores.All(x => IsZero(x.Value))) return new HAssign(place, Default());
+
+        // A direct call in the sole complete field store must stay at this exact
+        // effect position. Match its constructor separately, without teaching
+        // the general formula matcher to move or duplicate calls.
+        if (SingleCallConstructor(method, place, owner, stores, end, program, pipeline) is { } called)
+            return called;
 
         // One of the type's constructors, applied to some values.
         TypeSig[] classArguments = type is GenericInstSig g ? g.Arguments : [];
