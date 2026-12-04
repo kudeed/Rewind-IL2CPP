@@ -54,7 +54,7 @@ public sealed partial class HirBuilder
             p.StartsWith("exception handling not reconstructed", StringComparison.Ordinal));
         if (TypedInterfaceSearchCollapse.CaptureSuccessfulInvocation(_fn, call, search, abi, binding,
                 StillSelected, _interfaceSearchEpoch, CaptureTypedInterfaceFrameArguments(call, search, abi),
-                PrefixControlFlowComplete) is { } proof)
+                PrefixControlFlowComplete, _typedInterfaceNormalReturns) is { } proof)
             TypedInterfaceSearchCollapses.Add(proof);
     }
 }

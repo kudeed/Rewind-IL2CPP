@@ -111,6 +111,7 @@ internal static class WholeInterfaceSearchCases
         WholeInterfaceCapturePhiCases.Run();
         WholeInterfaceStackCaptureCases.Run();
         WholeInterfacePrefixReadCases.Run();
+        WholeInterfaceNormalReturnCases.Run();
     }
 
     private static Fixture Dynamic(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reverse = false)

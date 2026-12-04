@@ -2354,7 +2354,10 @@ public sealed partial class HirBuilder
             MethodDef? interfaceMethod = iface.Definition?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == it.Slot);
             if (interfaceMethod != null)
             {
+                int problemsBeforeInvocation = _h.Problems.Count;
                 BuildCall(call, interfaceMethod, iface is GenericInstSig gi ? gi.Arguments : [], [], isVirtual: true, tail, null, skipFirst: false, receiverOverride: it.Object);
+                if (!tail && _h.Problems.Count == problemsBeforeInvocation)
+                    RecordTypedInterfaceNormalReturn(call, it.Object, iface, interfaceMethod);
                 return;
             }
             Problem($"interface slot {it.Slot} not found on {iface.DisplayName}");
