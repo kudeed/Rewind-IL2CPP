@@ -210,6 +210,8 @@ internal sealed partial class TypedInterfaceSearchCollapse
                 }
                 if (!inStart) return false;
                 if (KeepPrefixRead(node)) return true;
+                if (RetainProtectedFieldArgument(node, s, join, region, cfg, AvailableBeforeSearch,
+                        retainedStart, retainedPrefixReads)) return true;
                 if (!frameArguments.TryGetValue(node, out TypedInterfaceFrameArgument? frame)) return false;
                 foreach (Node address in frame.AddressNodes)
                 {
@@ -263,6 +265,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         var reads = new HashSet<Node> { s.Klass, s.CountLoad, s.Table, s.Key, s.Offset,
             s.FunctionPointer, descriptor };
         reads.UnionWith(retainedFrameLoads);
+        reads.UnionWith(retainedPrefixReads);
         reads.UnionWith(discardedStack);
         IEnumerable<Node> inspected = region.SelectMany(b => b.Nodes).Concat(s.Start.Nodes.Skip(first))
             .Concat(join.Nodes.Take(stop));
