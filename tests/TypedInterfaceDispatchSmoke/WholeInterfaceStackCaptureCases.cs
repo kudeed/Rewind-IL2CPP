@@ -4,6 +4,7 @@ using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
+using Rewind.Metadata;
 using Rewind.Model;
 
 internal static class WholeInterfaceStackCaptureCases
