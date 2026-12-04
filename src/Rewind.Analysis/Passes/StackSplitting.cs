@@ -269,6 +269,7 @@ public static partial class StackSplitting
         {
             if (!Owned(offset) || done.Contains(offset)) continue;
             List<Access> pool = untaken.Count == 0 || lenient!.Contains(offset) ? all : [.. all, .. untaken];
+            List<PairedDefinition> completePairs = CompletePairedObjects(pool, pairedDefinitions, Top);
             // The object: everything that overlaps the offset, transitively.
             int start = offset, end = offset + 1;
             bool grew = true;
@@ -289,7 +290,7 @@ public static partial class StackSplitting
                 // pair nevertheless belongs to one physical object; otherwise
                 // splitting only its low word leaves its upper word in an old
                 // incompatible typed frame. This adds no new conflict offset.
-                foreach (PairedDefinition pair in pairedDefinitions)
+                foreach (PairedDefinition pair in completePairs)
                 {
                     if (pair.Low.User.Dead || pair.High.User.Dead) continue;
                     int pairStart = pair.Low.Start, pairEnd = pair.High.End;
@@ -362,7 +363,7 @@ public static partial class StackSplitting
             // read still joins the exact per-piece reaching definitions below;
             // a partial overwrite, merge or handler can therefore join epochs.
             var included = accesses.ToHashSet();
-            foreach (PairedDefinition pair in pairedDefinitions)
+            foreach (PairedDefinition pair in completePairs)
             {
                 if (!included.Contains(pair.Low) || !included.Contains(pair.High)) continue;
                 Union(pair.Low.Id, pair.High.Id);
@@ -492,6 +493,8 @@ public static partial class StackSplitting
             {
                 int newStart = nextBase;
                 nextBase -= Math.Max(0x100, (size + 0xFF) & ~0xFF);
+                if (Trace != null && Detail)
+                    Trace($"    relocation candidate {offset} [{start}, {end}) group {group.Key} -> [{newStart}, {newStart + size}) size {size}");
                 // (Several calls may take one merged address: its way in is given the new address once.)
                 var redirected = new HashSet<(Node, int)>();
                 foreach (Access a in group)

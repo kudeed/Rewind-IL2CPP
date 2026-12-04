@@ -6,10 +6,59 @@ public static partial class StackSplitting
 {
     private sealed record PairedDefinition(Access Low, Access High);
 
+    // This optional co-location rule is only for one complete sixteen-byte
+    // access object. A larger return buffer or an overlapping pair can put
+    // another layout in the same bytes. Coupling its low words to a plain
+    // pair while independently moving its tail would create a false complete
+    // sixteen-byte copy for frame type propagation.
+    //
+    // Use the exact pool for this conflict (including retained untaken reads),
+    // not the current frame type or only the access at the selected byte. All
+    // prospective pair spans participate in the closure, so overlapping pair
+    // constraints cannot together enlarge an individually accepted object.
+    // A refused constraint leaves both range growth and lifetime unions on
+    // their previous rules; the original loads, stores and producers remain.
+    private static List<PairedDefinition> CompletePairedObjects(List<Access> pool,
+        List<PairedDefinition> pairs, Func<int, int> top)
+    {
+        var live = pairs.Where(p => !p.Low.User.Dead && !p.High.User.Dead).ToList();
+        var result = new List<PairedDefinition>();
+        var complete = new Dictionary<(int Start, int End), bool>();
+        foreach (PairedDefinition pair in live)
+        {
+            var span = (Start: pair.Low.Start, End: pair.High.End);
+            if (!complete.TryGetValue(span, out bool accepted))
+            {
+                int start = span.Start, end = span.End;
+                bool grew;
+                do
+                {
+                    grew = false;
+                    void Include(int from, int to)
+                    {
+                        if (from >= end || start >= to || from >= start && to <= end) return;
+                        start = Math.Min(start, from); end = Math.Max(end, to); grew = true;
+                    }
+                    foreach (Access access in pool)
+                        if (!access.User.Dead && access.At is not { Dead: true })
+                            Include(access.Start, Math.Min(access.End, top(access.Start)));
+                    foreach (PairedDefinition other in live) Include(other.Low.Start, other.High.End);
+                } while (grew);
+                accepted = start == span.Start && end == span.End;
+                complete[span] = accepted;
+                if (!accepted && Trace != null && Detail)
+                    Trace($"    paired return constraint refused [{span.Start}, {span.End}): complete access object [{start}, {end})");
+            }
+            if (accepted) result.Add(pair);
+        }
+        return result;
+    }
+
     // An original ARM64 pair store gives both physical words one location. This
-    // is a co-location constraint, not evidence of a managed type or call ABI:
-    // joining definitions can only keep more dependencies together. The caller
-    // still selects the contradictory objects and all escape/EH checks remain.
+    // is a co-location constraint, not evidence of a managed type or call ABI.
+    // CompletePairedObjects must qualify its whole access object before either
+    // range growth or union uses it. The caller still selects the contradictory
+    // objects, and all escape/EH checks remain.
     // Collect afresh for each Run; no node, metadata or layout witness is cached.
     private static List<PairedDefinition> PairedDefinitions(Function fn, List<Access> all)
     {

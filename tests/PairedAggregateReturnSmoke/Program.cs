@@ -18,6 +18,8 @@ internal static class Program
         if (args is ["--v14-paired-frames-only"])
         {
             PairedFrameLifetimeCases.Run();
+            PairedObjectBoundaryCases.Run();
+            MixedFrameRegressionCases.Run();
             return;
         }
         if (args.Length != 0) throw new ArgumentException("Unknown paired return test selection");
@@ -68,6 +70,8 @@ internal static class Program
         }
         StaticPairSnapshotCases.Run();
         PairedFrameLifetimeCases.Run();
+        PairedObjectBoundaryCases.Run();
+        MixedFrameRegressionCases.Run();
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {
             suite = "paired-aggregate-return", pass = true, positive, negative, runtime_cases = runtime, checks = Checks,
