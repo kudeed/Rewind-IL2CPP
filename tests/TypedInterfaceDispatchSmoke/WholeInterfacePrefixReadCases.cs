@@ -108,8 +108,7 @@ internal static class WholeInterfacePrefixReadCases
             ("incomplete-native-eh-diagnostic", c =>
                 c.F.Function.Problems.Add("exception handling not reconstructed: fixture missing entry")),
             ("true-eh-scope-is-not-an-unprotected-null-proof", c =>
-                ProtectedInterfaceSearchCases.Protect(c.F, producerInsideTry: true)),
-            ("read-has-auxiliary-memory-semantics", c => c.Read.Aux = new object())
+                ProtectedInterfaceSearchCases.Protect(c.F, producerInsideTry: true))
         })
         {
             Case c = Prepare(argument: true); item.Change(c);
@@ -125,6 +124,13 @@ internal static class WholeInterfacePrefixReadCases
             // The existing typed invocation builder rejects this before a
             // whole-search proof exists; it is not a new planner-gate hit.
             EarlyBuilderRefusal("real-read-is-after-lookup-in-join", c);
+            negative++;
+        }
+        {
+            Case c = Prepare(argument: true); c.Read.Aux = new object();
+            // Existing scalar argument selection rejects annotated memory before
+            // it can supply a whole-search capture; retain the strict early refusal.
+            EarlyBuilderRefusal("read-has-auxiliary-memory-semantics", c);
             negative++;
         }
         {
@@ -189,7 +195,7 @@ internal static class WholeInterfacePrefixReadCases
             negative++;
         }
         Console.WriteLine($"WHOLE_INTERFACE_PREFIX_READ_PASS positive={positive} negative={negative} " +
-            $"actual_plan_gate_refusals={gates} early_builder_refusals=1 whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
+            $"actual_plan_gate_refusals={gates} early_builder_refusals=2 whole_emitted_body_runtime={runtime} checks={Program.Checks - first}; actual_game_hits_not_claimed");
     }
 
     private static Case Prepare(bool argument, bool reversed = false)
@@ -296,11 +302,12 @@ internal static class WholeInterfacePrefixReadCases
     private static void EarlyBuilderRefusal(string name, Case c)
     {
         string before = Snapshot(c);
+        Block readBlock = c.Read.Block!;
         Node[] effects = c.F.Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.IsEffect).ToArray();
         Node[] readInputs = [.. c.Read.In], callInputs = [.. c.F.Dispatch.In];
         HirBuilder builder = Build(c, out HMethod body);
         Program.Check(builder.TypedInterfaceSearchCollapses.Count == 0 && before == Snapshot(c) &&
-            !c.Read.Dead && ReferenceEquals(c.Read.Block, c.F.Join) && c.F.Join.Nodes.Contains(c.Read) &&
+            !c.Read.Dead && ReferenceEquals(c.Read.Block, readBlock) && readBlock.Nodes.Contains(c.Read) &&
             c.Read.In.SequenceEqual(readInputs) && !c.F.Dispatch.Dead && !c.F.Lookup.Dead &&
             c.F.Dispatch.In.SequenceEqual(callInputs) &&
             c.F.Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.IsEffect).SequenceEqual(effects),
