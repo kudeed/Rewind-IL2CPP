@@ -31,7 +31,8 @@ internal static class Program
     {
         var image = NativeImage.Load(File.ReadAllBytes(binary), binary);
         var model = Il2CppModel.Load(image, File.ReadAllBytes(metadata), new UnityVersion(2022, 3, 62, 'f', 2));
-        var found = HelperDiscovery.Discover(model, signatures, Console.WriteLine);
+        // Deliberately provide no signatures: complete native/API discovery must still run.
+        var found = HelperDiscovery.Discover(model, Array.Empty<string>(), Console.WriteLine);
         Check(found.Helpers.At(0x1F4D06C)?.Kind == HelperKind.InterfaceInvokeDataEntry,
             "model helper discovery registers the API-proven interface invoke-data entry");
         Check(found.Helpers.At(0x1EC2A68) is

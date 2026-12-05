@@ -99,7 +99,13 @@ public static class HelperDiscovery
             // The library made for this very version settles it when it recognizes the runtime at all.
             if (exact && kinds >= 20) break;
         }
-        if (best == null) return new DiscoveredHelpers(new RuntimeHelpers(), context, "none (no signature library for this platform)", 0, false);
+        // Signature libraries are an optional seed, not a prerequisite for native-shape discovery.
+        // In particular, a new Android/ARM64 Unity patch may have no matching signature file while
+        // its public IL2CPP exports and complete native helper bodies are still independently provable.
+        // Always run the same completion pipeline with an empty helper set in that case.
+        if (best == null)
+            best = new DiscoveredHelpers(new RuntimeHelpers(), context,
+                "none (no signature library for this platform; complete native discovery)", 0, false);
         if (AddImportStubs(image, best.Helpers) > 0)
             best = best with { Kinds = best.Helpers.ByAddress.Values.Select(i => i.Kind).Distinct().Count() };
         foreach (string found in Complete(model, context, index, best.Helpers)) log(found);
