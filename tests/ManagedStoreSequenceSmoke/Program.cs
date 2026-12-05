@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v15-typed-store-barriers-only" })) { TypedStoreBarrierV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-incoming-reference-static-only" })) { IncomingReferenceStaticStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-boolean-sibling-store-only" })) { BooleanSiblingStoreCases.Run(); ParametricReferenceStoreCases.Run(); ClosedSiblingStoreCases.Run(); ScalarSiblingStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-object-aggregate-store-only" })) { ObjectAggregateStoreCases.Run(); return; }

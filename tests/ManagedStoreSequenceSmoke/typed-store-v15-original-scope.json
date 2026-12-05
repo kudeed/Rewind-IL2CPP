@@ -1,0 +1,78 @@
+{
+  "source_base": "47b46891a4c797dbf18d3631397be36d698acaa2",
+  "evidence_source": "existing affected415-r1; no new model/recovery/emission",
+  "source_native_sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+  "distinct_original_methods_for_validation": 4,
+  "accepted_methods": 0,
+  "methods": [
+    {
+      "original_id": "Assembly-CSharp:0x060010AF",
+      "original_method_index": 15818,
+      "name": "BusJam.MainLoop.States.LevelConfigPreloadCache.TryTake",
+      "native_start": "0x20BBB58",
+      "native_end": "0x20BBC40",
+      "native_sha256": "b9e579b2dddb9b9fb52b1e8789d03905bcfeeddea5d7cf4fd1a2ae5adc92e42a",
+      "saved_hir_sha256": "7b789d6a8f904df3d1df4a350e9a71342d3242fde11b8f985aaf7cd8d6cfb7be",
+      "kind": "closed_managed_byref_16byte_static_copy",
+      "specific_limit": "original dual GC-reference handle; complete retained field suffix or whole assignment",
+      "saved_observation": "/data/projects/bus-fever/continuation-v11/checkpoint-v14/gameplay-body-materialization-v15/audits/affected415-r1/Assembly-CSharp-060010AF/observation.json",
+      "accepted": false
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060017F4",
+      "original_method_index": 17679,
+      "name": "BusJam.Game.ConveyorBelt.InitSlots",
+      "native_start": "0x2158C24",
+      "native_end": "0x2158DE4",
+      "native_sha256": "a4ce023f02f4909453233df93ab8ba7f274e1b1b0f31e3e24249d0bd3a566bc0",
+      "saved_hir_sha256": "fddccb31c2bbbf1a3b20a1eea69602d879ac7eb79bff5a1ef44e9d1995b61f78",
+      "kind": "unsigned_guarded_int64_reference_array_store",
+      "specific_limit": "allocation/type checks remain separately diagnosed",
+      "saved_observation": "/data/projects/bus-fever/continuation-v11/checkpoint-v14/gameplay-body-materialization-v15/audits/affected415-r1/Assembly-CSharp-060017F4/observation.json",
+      "accepted": false
+    },
+    {
+      "original_id": "Assembly-CSharp:0x0600189D",
+      "original_method_index": 17848,
+      "name": "BusJam.Game.PassengerQueue.EnqueueInternal",
+      "native_start": "0x2164150",
+      "native_end": "0x216474C",
+      "native_sha256": "4413d49d82d27d33fe3e8c1b066157e0ec73d50c4651fd8d552a28aca14e80c6",
+      "saved_hir_sha256": "4d4fa0570bbdc1664ef36638225ebebb5fa0a6496f6a65ee9daebca6ee9ecbc4",
+      "kind": "unsigned_guarded_int64_reference_array_store",
+      "specific_limit": "earlier setter-backed field barrier and class-isinst remain separately diagnosed",
+      "saved_observation": "/data/projects/bus-fever/continuation-v11/checkpoint-v14/gameplay-body-materialization-v15/audits/affected415-r1/Assembly-CSharp-0600189D/observation.json",
+      "accepted": false
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060002D3",
+      "original_method_index": 12270,
+      "name": "SdkAdapter.Tracking.GameStatistic.CollectParkingAreaRemainVehicleIds",
+      "native_start": "0x209FC90",
+      "native_end": "0x20A0100",
+      "native_sha256": "94af74d2b01328d7161cc6a3b796f254c9b029ac6bf6b8866595b4541d75e9b4",
+      "saved_hir_sha256": "91bf9b123a4e313f1ff9668d6d93cf9aea5c70a06cef3330c9975f7c3f620a6a",
+      "kind": "unsigned_guarded_int64_reference_array_store",
+      "specific_limit": "only the Int64 x15 string[] store; other remaining method diagnostics retain their own status",
+      "saved_observation": "/data/projects/bus-fever/continuation-v11/checkpoint-v14/gameplay-body-materialization-v15/audits/affected415-r1/Assembly-CSharp-060002D3/observation.json",
+      "accepted": false
+    }
+  ],
+  "explicit_exclusions": [
+    {
+      "id": "Assembly-CSharp:0x06001EDF",
+      "reason": "original T has Flags=0 and no constraints; reference-sharing instance cannot alter open declaration"
+    },
+    {
+      "id": "Assembly-CSharp:0x0600230F",
+      "reason": "value-tuple array / generic layout is not a concrete reference-array slot"
+    },
+    {
+      "id": "Assembly-CSharp:0x060021CB",
+      "reason": "deferred field read into byref aggregate field is a different proof boundary"
+    }
+  ],
+  "validation_command": "dotnet run --project tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj -- --v15-typed-store-barriers-only",
+  "validation_status": "not_run; root owns unified build and >=300 original distinct-method batch",
+  "runtime_no_change": true
+}
