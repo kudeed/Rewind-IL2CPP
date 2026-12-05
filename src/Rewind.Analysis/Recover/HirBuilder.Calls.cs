@@ -2798,6 +2798,12 @@ public sealed partial class HirBuilder
             {
                 bool managedVoid = _abi.Return == ReturnKind.Void &&
                     _method.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Void };
+                if (!projs.Values.Any(IsUsed) &&
+                    ManagedStackFrameBarrierProof.CanElide(call, a0, helper, _fn, FrameObjectAt))
+                {
+                    if (tail) Emit(new HReturn(null), call.Addr);
+                    return;
+                }
                 if (!ManagedStoreBarrierProof.CanElide(_managedStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
                     !ManagedStoreBarrierProof.CanElide(_managedLayoutStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
                     !CanElideStaticReloadBarrier(call, a0, managedVoid) &&

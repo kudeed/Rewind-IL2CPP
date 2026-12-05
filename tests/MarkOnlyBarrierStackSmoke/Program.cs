@@ -106,6 +106,8 @@ negative++;
 Console.WriteLine($"MARK_ONLY_BARRIER_STACK_SMOKE_PASS positive={positive} negative={negative} checks={checks} runtime=0 baseline_moved={oldMoved} precise_moved={moved} calls_preserved={precise.Calls.Length} stores_preserved={precise.Stores.Length}");
 
 ExactMarkedAggregateCopyCases.Run();
+int frameBarrierChecks = ManagedStackFrameBarrierCases.Run();
+Console.WriteLine($"STACK_FRAME_BARRIER_PROOF checks={frameBarrierChecks}");
 
 static int Split(Function fn, HelperInfo? barrier)
 {
