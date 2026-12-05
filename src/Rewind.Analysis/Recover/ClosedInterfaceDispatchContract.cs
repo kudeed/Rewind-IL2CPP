@@ -11,6 +11,7 @@ namespace Rewind.Analysis.Recover;
 /// </summary>
 internal sealed class ClosedInterfaceDispatchContract
 {
+    private RetainedRuntimeInterfaceCast? _runtimeCastReceiver;
     private const uint Import = 0x1000, WindowsRuntime = 0x4000;
     private readonly Il2CppModel _model;
     private readonly TypeSig _declared;
@@ -120,6 +121,7 @@ internal sealed class ClosedInterfaceDispatchContract
     {
         if (_producerReturn is { } producer && !producer.Current) return false;
         if (_tryEntryReceiver is { } tryEntry && !tryEntry.Current) return false;
+        if (_runtimeCastReceiver is { } runtimeCast && !runtimeCast.Current) return false;
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
         ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver, _arrayElementReceiver);
@@ -141,6 +143,13 @@ internal sealed class ClosedInterfaceDispatchContract
     {
         if (_tryEntryReceiver != null || !witness.Current) return false;
         _tryEntryReceiver = witness;
+        return true;
+    }
+
+    internal bool BindRuntimeCastReceiver(RetainedRuntimeInterfaceCast witness)
+    {
+        if (_runtimeCastReceiver != null || !witness.Current) return false;
+        _runtimeCastReceiver = witness;
         return true;
     }
 

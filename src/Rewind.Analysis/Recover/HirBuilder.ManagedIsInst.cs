@@ -276,6 +276,7 @@ public sealed partial class HirBuilder
         if (test == null) return false;
         HLocal value = ManagedClassIsInstProof.Capture(_h, _cur, test, call.Addr);
         FinishCall(call, value, ReturnKind.Integer, target, tail);
+        RecordRuntimeInterfaceCast(call, source, klass, test, value, target, tail, fullRuntimeContract);
         return true;
     }
 }

@@ -76,6 +76,8 @@ public sealed partial class HirBuilder
             !selected.BindProducerReturn(producerReturn)) return false;
         if (_tryEntryInterfaceReceiverSources.TryGetValue((search.Receiver, search.Start), out var tryEntrySource) &&
             !selected.BindTryEntryReceiver(tryEntrySource)) return false;
+        if (_runtimeInterfaceCastSources.TryGetValue(search.Receiver, out var runtimeCast) &&
+            !selected.BindRuntimeCastReceiver(runtimeCast)) return false;
         MethodAbi contract = _p.Abi.For(selected.Method, selected.ClassArguments, []);
         // The interface declaration supplies the call ABI. The original pointer/MethodInfo
         // pair and retained complete search supply the runtime implementation selection.
@@ -179,6 +181,10 @@ public sealed partial class HirBuilder
         else if (receiver is { Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } &&
                  receiver.In[0] is { Op: Op.Call, Dead: false } producer) definition = producer;
         else return false;
+        // This increment uses a retained effectful cast only in its original EH scope.
+        // It does not extend the separate producer-across-TryEntry contract.
+        if (_runtimeInterfaceCastSources.ContainsKey(receiver) && definition.Block?.Scope != search.Start.Scope)
+            return false;
         if (!InterfaceSnapshotPrecedesSearch(definition, search) ||
             definition.Block is not { } sourceBlock || !_hblock.TryGetValue(sourceBlock, out HBlock? emitted))
             return false;
@@ -271,6 +277,8 @@ public sealed partial class HirBuilder
     {
         frameSource = null;
         arrayElementSource = null;
+        if (_runtimeInterfaceCastSources.TryGetValue(receiver, out var runtimeCast) &&
+            runtimeCast.Matches(receiver, definition, variable, expression, type)) return true;
         if (expression is HField field)
         {
             if (receiver.Op != Op.Load || !_fieldTemps.TryGetValue(variable, out HField? captured) ||
