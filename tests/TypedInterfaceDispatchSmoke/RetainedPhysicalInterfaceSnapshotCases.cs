@@ -70,6 +70,31 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
         runtime += RetainedPhysicalInterfaceSnapshotRuntime.Verify(chain, complete);
         positive++;
 
+        // Parameterized interface methods keep every declared integer argument and
+        // MethodInfo register, while still trimming only the other unknown-call inputs.
+        Fixture parameterized = Single();
+        TypeSig tokenType = parameterized.Model.Sigs.Primitive(Il2CppTypeEnum.I2);
+        ParamDef tokenParameter = new() { Position = 0, Name = "token", Type = tokenType };
+        parameterized.Invoke.Parameters = [tokenParameter];
+        parameterized.Implementation.Parameters = [new ParamDef { Position = 0, Name = "token", Type = tokenType }];
+        Node tokenValue = parameterized.Constant(parameterized.Dispatch.Block!, 7);
+        parameterized.Dispatch.In[2] = tokenValue;       // x1: explicit short token
+        parameterized.Dispatch.In[3] = parameterized.Descriptor; // x2: MethodInfo
+        Built parameterizedBuilt = Build(parameterized);
+        var parameterizedPhysical = parameterizedBuilt.Builder.PlanRetainedInterfaceIntegerSnapshots();
+        Program.Check(parameterizedPhysical.Count == 1 &&
+            !parameterizedBuilt.Builder.ChosenCalls.ContainsKey(parameterized.Dispatch),
+            "a closed one-argument interface slot proves physical ABI without selecting a managed invocation");
+        Program.Check(TypedInterfaceIntegerSnapshot.Trim(parameterized.Function, parameterizedPhysical) == 6 &&
+            ReferenceEquals(parameterized.Dispatch.In[2], tokenValue) &&
+            ReferenceEquals(parameterized.Dispatch.In[3], parameterized.Descriptor),
+            "parameterized physical trimming retains receiver, explicit token, and MethodInfo in their exact registers");
+        DeadCode.Run(parameterized.Function);
+        Built parameterizedAfter = Build(parameterized);
+        Program.Check(!parameterizedAfter.Builder.ChosenCalls.ContainsKey(parameterized.Dispatch),
+            "parameterized physical evidence cannot type an unknown receiver or authorize BuildCall");
+        positive++;
+
         // The same shared epoch must authorize every member before any call is edited.
         Chain batch = CreateChain(genericProducer: false);
         Built batchBuilt = Build(batch.Fixture);
@@ -130,7 +155,8 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
                 f.Interface.GenericParameters = [new GenericParam { Index = 902, Position = 0, OwnerType = f.Interface }];
                 Usage(f, f.Model.Sigs.GenericInst(f.Interface, []));
             }),
-            ("real-user-parameter", f => f.Invoke.Parameters = [new ParamDef { Position = 0, Type = f.Long }]),
+            ("too-many-user-parameters", f => f.Invoke.Parameters = Enumerable.Range(0, 7)
+                .Select(i => new ParamDef { Position = i, Type = f.Long }).ToArray()),
             ("floating-user-parameter", f => f.Invoke.Parameters =
                 [new ParamDef { Position = 0, Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.R4) }]),
             ("floating-result", f => f.Invoke.ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.R8)),

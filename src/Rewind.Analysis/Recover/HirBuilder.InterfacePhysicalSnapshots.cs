@@ -126,15 +126,29 @@ internal sealed class RetainedInterfacePhysicalAbi
                 { Kind: UsageKind.TypeInfo, Type: { } iface } usage ||
             !ClosedInterfaceDispatchContract.IsClosedInterface(model, iface) ||
             ClosedInterfaceDispatchContract.Select(model, iface, iface, search.Slot) is not { } binding ||
-            binding.Method.Parameters.Length != 0 ||
+            binding.Method.Parameters.Length > 6 ||
             binding.Method.ImplFlags != 0 || (binding.Method.Flags & MethodDef.PInvokeImpl) != 0)
             return null;
         MethodAbi abi = convention.For(binding.Method, binding.ClassArguments, []);
         if (!TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(binding.Method, abi, binding) ||
-            abi.Params.Count != 2 || abi.Params[0].Role != ParamRole.This ||
-            abi.Params[0].Position != 0 || abi.Params[1].Role != ParamRole.MethodInfo ||
-            abi.Params[1].Position != 1 ||
-            RetainedInterfaceSearchProof.Argument(call, 1) is not { } descriptor ||
+            abi.Params.Count != binding.Method.Parameters.Length + 2 ||
+            abi.Params[0] is not { Role: ParamRole.This, Position: 0, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } ||
+            abi.Params[^1] is not { Role: ParamRole.MethodInfo, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } descriptorAbi)
+            return null;
+        // Keep the original argument registers exactly as the declared interface ABI
+        // specifies. For UniTask source methods this is commonly x0=this, x1=token,
+        // x2=MethodInfo; no receiver type or invocation is inferred from the search.
+        for (int i = 0; i < binding.Method.Parameters.Length; i++)
+        {
+            AbiParam parameter = abi.Params[i + 1];
+            if (parameter is not { Role: ParamRole.Argument, Pass: PassKind.Integer, Count: 1 } ||
+                parameter.ArgumentIndex != i || parameter.Position != i + 1 ||
+                parameter.Type?.Key != binding.Method.Parameters[i].Type.Key ||
+                RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { Type: VT.I64 })
+                return null;
+        }
+        if (descriptorAbi.Position != binding.Method.Parameters.Length + 1 ||
+            RetainedInterfaceSearchProof.Argument(call, descriptorAbi.Position) is not { } descriptor ||
             !RetainedInterfaceSearchProof.MethodInfo(descriptor, search.Entry) ||
             !ReferenceEquals(descriptor.Block, block) || !block.Nodes.Contains(descriptor) ||
             block.Nodes.IndexOf(descriptor) >= block.Nodes.IndexOf(call)) return null;
@@ -149,7 +163,8 @@ internal sealed class RetainedInterfacePhysicalAbi
         _owner.Methods.SequenceEqual(_ownerMethodValues) &&
         Method.Index == _methodIndex && Method.Flags == _methodFlags &&
         Method.ImplFlags == _implementationFlags && Method.Token == _methodToken &&
-        Method.Name == _methodName && Method.Slot == _slot && Method.Parameters.Length == 0 &&
+        Method.Name == _methodName && Method.Slot == _slot &&
+        Method.Parameters.Length == Abi.Params.Count - 2 &&
         ClosedInterfaceDispatchContract.IsClosedInterface(_model, _interface) &&
         ReferenceEquals(_model.ResolveUsageSlot(_usageAddress), _usage) &&
         _usage.Kind == UsageKind.TypeInfo && _usage.Index == _usageIndex &&
@@ -157,7 +172,7 @@ internal sealed class RetainedInterfacePhysicalAbi
         _search.Interface is { Dead: false, Op: Op.SlotValue, Type: VT.I64, In.Length: 0, Aux: null } &&
         _search.Interface.UImm == _usageAddress &&
         RetainedInterfaceSearchProof.Find(Call, _layout, _kind) == _search &&
-        ReferenceEquals(RetainedInterfaceSearchProof.Argument(Call, 1), _descriptor) &&
+        ReferenceEquals(RetainedInterfaceSearchProof.Argument(Call, Abi.Params[^1].Position), _descriptor) &&
         RetainedInterfaceSearchProof.MethodInfo(_descriptor, _search.Entry) &&
         TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(Method, Abi, Binding);
 }
