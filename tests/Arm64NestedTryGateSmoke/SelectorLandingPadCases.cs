@@ -31,6 +31,10 @@ internal static partial class Program
                 "all original protected Work and shared Begin/EndCatch call PCs remain in the planned function");
             Check(f.F.Function.Entry.Succs.Any(), "ordinary entry remains connected to the native protected body");
         }
+        var convergedStub = new SelectorScenario(stubPredecessor: true);
+        Check(convergedStub.Proven(), "registered B-only LSDA landing-pad stubs may converge on the proven shared handler");
+        positive++;
+
         foreach (long selector in new[] { long.MinValue, -1L, 0L, (long)int.MaxValue + 1, 0x100000001L, long.MaxValue })
         {
             var f = new SelectorScenario(); Check(f.Proven(), "selector policy negative has a valid native baseline");
@@ -115,7 +119,8 @@ internal static partial class Program
         internal readonly ulong[] CallPcs;
 
         internal SelectorScenario(bool primaryWide = true, bool primaryFall = false,
-            bool otherFall = false, bool exceptionFirst = false, bool stackSpill = false)
+            bool otherFall = false, bool exceptionFirst = false, bool stackSpill = false,
+            bool stubPredecessor = false)
         {
             const ulong first = 0x1800;
             ulong shared = primaryFall ? 0x1808UL : 0x1840UL, second = otherFall ? shared - 8 : 0x1820UL;
@@ -144,6 +149,17 @@ internal static partial class Program
             foreach (ulong target in native.Successors)
             { block.Succs.Add(At[target]); At[target].Preds.Add(block); }
             Primary = At[first]; Other = At[second]; Exit = At[shared];
+            if (stubPredecessor)
+            {
+                ulong stub = 0x17F0;
+                F.Image.Put(stub, B(stub, Primary.Start));
+                F.Table.CallSites.Add(F.Table.CallSites[0] with { LandingPad = stub });
+                var stubBlock = new Block { Id = Function.Blocks.Count, Start = stub, End = stub + 4 };
+                Function.Blocks.Add(stubBlock); At.Add(stub, stubBlock);
+                stubBlock.Succs.Add(Primary); Primary.Preds.Add(stubBlock);
+                Raw.Add(stubBlock, new A64Block { Start = stub, Instructions = [A64Decoder.Decode(F.Image.U32(stub), stub)],
+                    End = BlockEnd.Jump, Successors = [Primary.Start] });
+            }
             PrimaryReach = Reach(Primary); OtherReach = Reach(Other);
             PrimaryOwn = PrimaryReach.Where(block => !OtherReach.Contains(block)).ToHashSet();
             Expected = Raw[Primary].Instructions.Single(i => i.Address == PrimarySelectorPc).Word;
@@ -153,7 +169,8 @@ internal static partial class Program
         {
             Type proof = typeof(A64Lifter).Assembly.GetType("Rewind.Analysis.Arm64.Arm64LandingPadSelectorSetup")!;
             return (bool)proof.GetMethod("Equivalent", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null,
-                [F.Image, Function, selector, 19, Expected, Actual, Primary, PrimaryOwn, Other, OtherReach, PrimaryReach, Raw])!;
+                [F.Image, Function, selector, 19, Expected, Actual, Primary, PrimaryOwn, Other, OtherReach, PrimaryReach,
+                    F.Table.CallSites.Select(site => site.LandingPad).ToHashSet(), Raw])!;
         }
         internal void Patch(ulong pc, uint word, bool refresh = true)
         {

@@ -144,6 +144,7 @@ public sealed partial class A64Lifter
         }
 
         var sites = table.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c)).ToList();
+        var landingPadEntries = sites.Select(c => c.LandingPad).ToHashSet();
         var padSelector = new long[pads.Count];
         for (int i = 0; i < pads.Count; i++)
         {
@@ -263,7 +264,7 @@ public sealed partial class A64Lifter
                             {
                                 if (word != ins.Word && !Arm64LandingPadSelectorSetup.Equivalent(
                                         _image, _fn, selector[t], v, word, ins, blockAt[pads[primary[t]]], mainOwn,
-                                        blockAt[pads[other]], reach[other], main, rawOf))
+                                        blockAt[pads[other]], reach[other], main, landingPadEntries, rawOf))
                                 {
                                     ObserveExceptionPlan("pad-register-setup-mismatch", () => new {
                                         region = t, selector = selector[t], variable = v,

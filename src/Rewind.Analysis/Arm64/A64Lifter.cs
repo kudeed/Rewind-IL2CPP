@@ -75,12 +75,16 @@ public sealed partial class A64Lifter : IMachineLifter
         _decided.Clear();
         _deferredConditions.Clear();
         _ehFailure = null;
-        List<ulong> pads = table?.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c)).Select(c => CanonicalPad(c.LandingPad)).Distinct().OrderBy(a => a).ToList() ?? [];
-        // Blocks start where the protection changes, and after the prologue (a region may begin there).
+        List<ulong> landingPadEntries = table?.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c))
+            .Select(c => c.LandingPad).Distinct().OrderBy(a => a).ToList() ?? [];
+        List<ulong> pads = landingPadEntries.Select(CanonicalPad).Distinct().OrderBy(a => a).ToList();
+        // Decode every original LSDA entry as an exceptional root, not only its canonical shared handler.
+        // The short B-only landing-pad stubs can converge on one handler; the planner needs their identities
+        // to distinguish exceptional predecessors from ordinary control-flow entries.
         IEnumerable<ulong>? leaders = table?.CallSites.SelectMany(c => new[] { c.Start, c.End }).Append(PrologueEnd(start)).ToList();
         A64Cfg cfg = table == null
             ? A64Cfg.Build(_ctx, start)
-            : A64Cfg.Build(_ctx, start, pads, leaders, target => target == _endCatch && _endCatch != 0);
+            : A64Cfg.Build(_ctx, start, landingPadEntries, leaders, target => target == _endCatch && _endCatch != 0);
         _fn = new Function { Address = start, End = cfg.Limit, Regs = RegisterModel.Arm64 };
         _fn.Problems.AddRange(cfg.Problems);
         _b = new IrBuilder(_fn);

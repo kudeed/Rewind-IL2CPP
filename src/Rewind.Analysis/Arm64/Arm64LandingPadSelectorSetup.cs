@@ -15,7 +15,7 @@ internal static class Arm64LandingPadSelectorSetup
     internal static bool Equivalent(NativeImage image, Function function, long selector, int variable,
         uint expectedWord, A64Instruction actual, Block primary, HashSet<Block> primaryOwn,
         Block other, HashSet<Block> otherReach, HashSet<Block> primaryReach,
-        IReadOnlyDictionary<Block, A64Block> rawOf)
+        IReadOnlySet<ulong> landingPadEntries, IReadOnlyDictionary<Block, A64Block> rawOf)
     {
         if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8 || selector is <= 0 or > int.MaxValue ||
             variable is < 19 or > 28 || (expectedWord ^ actual.Word) != 0x80000000 ||
@@ -23,7 +23,7 @@ internal static class Arm64LandingPadSelectorSetup
             function.Blocks.Count == 0 || primaryOwn.Count != 1 || !primaryOwn.Contains(primary) || ReferenceEquals(primary, other) ||
             ReferenceEquals(function.Entry, primary) || ReferenceEquals(function.Entry, other) ||
             !function.Blocks.Contains(primary) || !function.Blocks.Contains(other) ||
-            primary.Preds.Count != 0 || other.Preds.Count != 0 ||
+            !LandingPadPredecessors(primary) || !LandingPadPredecessors(other) ||
             primary.Succs.Count != 1 || other.Succs.Count != 1 ||
             !ReferenceEquals(primary.Succs[0], other.Succs[0])) return false;
         Block[] otherOwn = otherReach.Where(block => !primaryReach.Contains(block)).Take(2).ToArray();
@@ -38,6 +38,22 @@ internal static class Arm64LandingPadSelectorSetup
             !leftStores.SequenceEqual(rightStores) ||
             !left.All(pair => right.TryGetValue(pair.Key, out uint word) && pair.Value == word)) return false;
         return CurrentCfgBytes();
+
+        bool LandingPadPredecessors(Block pad)
+        {
+            foreach (Block predecessor in pad.Preds)
+            {
+                if (!landingPadEntries.Contains(predecessor.Start) || ReferenceEquals(predecessor, function.Entry) ||
+                    predecessor.Preds.Count != 0 || predecessor.Succs.Count != 1 ||
+                    !ReferenceEquals(predecessor.Succs[0], pad) ||
+                    !rawOf.TryGetValue(predecessor, out A64Block? raw) ||
+                    raw.Start != predecessor.Start || raw.EndAddress != predecessor.End ||
+                    raw.End != BlockEnd.Jump || raw.Instructions.Count != 1 ||
+                    raw.Instructions[0].Op != A64Op.B || raw.Instructions[0].Target != pad.Start)
+                    return false;
+            }
+            return true;
+        }
 
         bool Setup(Block block, out Dictionary<int, uint> definitions, out List<uint> stores, out A64Instruction selectorCopy)
         {
@@ -104,11 +120,13 @@ internal static class Arm64LandingPadSelectorSetup
                     ((block.Start | block.End) & 3) != 0 ||
                     raw.Instructions.Count != (int)((block.End - block.Start) / 4) ||
                     !ReadOnlyCode(block.Start, block.End) ||
-                    raw.Successors.Any(target => !starts.Contains(target) || InsidePrefix(target))) return false;
+                    raw.Successors.Any(target => !starts.Contains(target) ||
+                        InsidePrefix(target) && !IsLandingPadStub(block, target))) return false;
                 A64Instruction last = raw.Instructions[^1];
                 if (last.Op is A64Op.B or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz)
                 {
-                    if (InsidePrefix(last.Target) || last.Target >= function.Address && last.Target < function.End &&
+                    if (InsidePrefix(last.Target) && !IsLandingPadStub(block, last.Target) ||
+                        last.Target >= function.Address && last.Target < function.End &&
                         !raw.Successors.Contains(last.Target)) return false;
                 }
                 if (last.Op is not (A64Op.B or A64Op.Br or A64Op.Ret or A64Op.Bl or A64Op.Blr) &&
@@ -125,6 +143,12 @@ internal static class Arm64LandingPadSelectorSetup
         }
         bool InsidePrefix(ulong address) => address >= primary.Start && address < primary.End ||
             address >= other.Start && address < other.End;
+        bool IsLandingPadStub(Block block, ulong target) =>
+            landingPadEntries.Contains(block.Start) && block.Preds.Count == 0 &&
+            rawOf.TryGetValue(block, out A64Block? raw) && raw.Instructions.Count == 1 &&
+            raw.End == BlockEnd.Jump && raw.Instructions[0].Op == A64Op.B &&
+            raw.Instructions[0].Target == target &&
+            (target >= primary.Start && target < primary.End || target >= other.Start && target < other.End);
         bool ReadOnlyCode(ulong start, ulong end)
         {
             bool covered = false;
