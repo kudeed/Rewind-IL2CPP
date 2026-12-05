@@ -50,7 +50,8 @@ public sealed partial class HirBuilder
             Action<string>? diagnostic = sink == null ? null : stage => sink(_p, _fn, _h, call,
                 selected.Method, selected.Abi, matches[0].Statement, matches[0].Invocation, stage);
             UnusedMethodInfoInput? proof = UnusedMethodInfoInput.Capture(_p, _fn, _h, call, selected.Method, selected.Abi,
-                matches[0].Statement, matches[0].Invocation!, StillSelected, epoch, diagnostic);
+                matches[0].Statement, matches[0].Invocation!, StillSelected, epoch, diagnostic,
+                PlanDeclaredInterfacePrimaryInput(call, selected.Method, selected.Abi, matches[0].Invocation!));
             if (proof != null)
             {
                 result.Add(proof);

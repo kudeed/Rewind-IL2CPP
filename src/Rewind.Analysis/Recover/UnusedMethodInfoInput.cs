@@ -35,7 +35,8 @@ internal sealed partial class UnusedMethodInfoInput
 
     internal static UnusedMethodInfoInput? Capture(ProgramAnalysis program, Function function,
         HMethod body, Node call, MethodDef method, MethodAbi abi, HStmt statement, HCall invocation,
-        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch, Action<string>? diagnostic = null)
+        Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch, Action<string>? diagnostic = null,
+        DeclaredInterfacePrimaryInput? primary = null)
     {
         bool Gate(bool accepted, string reason)
         {
@@ -71,7 +72,7 @@ internal sealed partial class UnusedMethodInfoInput
                 pairReturn ? "pair-return-layout-rejected" : "hfa-return-layout-rejected")) return null;
         if (!Gate(aggregateReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
                 CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
-            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks),
+            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks, primary),
                 "emitted-invocation-rejected")) return null;
         ulong address = call.Addr, target = info.Target;
         if (!Gate(target == method.Address && program.Helpers.At(target) == null &&
@@ -326,7 +327,7 @@ internal sealed partial class UnusedMethodInfoInput
     }
 
     private static bool CaptureInvocation(Il2CppModel model, HMethod body, Node call, MethodDef method,
-        HStmt statement, HCall invocation, List<Func<bool>> checks)
+        HStmt statement, HCall invocation, List<Func<bool>> checks, DeclaredInterfacePrimaryInput? primary)
     {
         HCall? At(HStmt s) => s switch { HEval e => e.Expression as HCall, HAssign a => a.Value as HCall, _ => null };
         HBlock[] blocks = body.Blocks.ToArray();
@@ -353,6 +354,8 @@ internal sealed partial class UnusedMethodInfoInput
         return arguments.Select((argument, i) => Expression(argument, method.Parameters[i].Type, 0)).All(x => x);
         bool Expression(HExpr expression, TypeSig expected, int depth, bool fieldReceiver = false)
         {
+            if (depth == 0 && !fieldReceiver && primary?.Accept(expression, expected, checks) == true)
+                return true;
             TypeSig? type = expression.Type ?? (expression as HLocal)?.Variable.Type;
             bool fieldOwner = fieldReceiver && expected is TypeDefSig d && BoundType(model, d.Definition) &&
                 !d.Definition.IsInterface && !d.Definition.IsGenericDefinition && ReferenceEquals(d.Definition.Sig, expected);

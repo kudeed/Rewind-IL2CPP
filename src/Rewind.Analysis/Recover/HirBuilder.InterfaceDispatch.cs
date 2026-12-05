@@ -63,7 +63,11 @@ public sealed partial class HirBuilder
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt)
             return InterfaceDispatchRefused(call, "descriptor");
         if (tail ? !DispatchExactTailReturn(call, abi) : !DispatchReturnLanes(call, abi))
+        {
+            if (!tail && declaredReceiver && binding != null)
+                RememberDeclaredInterfacePrimary(call, search, interfaceType, method, abi, binding, info);
             return InterfaceDispatchRefused(call, "return-lanes");
+        }
         if (!tail && !DispatchReturnLayout(call, abi)) return InterfaceDispatchRefused(call, "return-layout");
         if (!ExactRetainedInterfaceContext(binding, info)) return InterfaceDispatchRefused(call, "context");
         if (call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
