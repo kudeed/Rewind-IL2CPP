@@ -15,7 +15,7 @@ public sealed partial class HirBuilder
     /// </summary>
     private Sem AggregateReferenceAddressBase(Node node, Sem semantic)
     {
-        if (_m.Image.Arch != CpuArch.Arm64 || _ptr != 8 || node.Dead || node.Type != VT.I64 ||
+        if (_m == null || _m.Image.Arch != CpuArch.Arm64 || _ptr != 8 || node.Dead || node.Type != VT.I64 ||
             semantic is not SParts { Size: 8, Parts: [{ Offset: 0, Size: 8 } part] } ||
             part.Value.Type is not { } type || type.ContainsGenericParameter || !(IsReference(type) || type is PointerSig))
             return semantic;
