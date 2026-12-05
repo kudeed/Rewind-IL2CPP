@@ -30,11 +30,12 @@ internal sealed partial class UnusedMethodInfoInput
         return lanes.SetEquals([CallResult.IntReturn, CallResult.IntReturn2]);
     }
 
-    private static bool CapturePairReturn(ProgramAnalysis program, HMethod body, MethodDef method, MethodAbi abi,
-        HStmt statement, HCall invocation, List<Func<bool>> checks)
+    private static bool CaptureAggregateReturn(ProgramAnalysis program, HMethod body, MethodDef method, MethodAbi abi,
+        HStmt statement, HCall invocation, List<Func<bool>> checks, bool pairReturn)
     {
         TypeSig returned = method.ReturnType;
-        if (!ExactPairSignature(program.Model, method, abi) || statement is not HAssign assignment ||
+        if (!(pairReturn ? ExactPairSignature(program.Model, method, abi) : ExactHfaSignature(program.Model, method, abi)) ||
+            statement is not HAssign assignment ||
             !ReferenceEquals(assignment.Value, invocation) || assignment.Target is not HLocal target ||
             !ReferenceEquals(target.Type, returned) || !ReferenceEquals(target.Variable.Type, returned) ||
             !target.Variable.AddressTaken || body.Locals.Count(v => ReferenceEquals(v, target.Variable)) != 1)
@@ -211,7 +212,11 @@ internal sealed partial class UnusedMethodInfoInput
         if (!Signature(returned, null, 0) || !Layout(returned, 0) || checks.Count > 2048) return false;
         MethodAbi independentlyClassified = new Aapcs64Abi(model, fresh).For(method, [], []);
         return WholeAggregateCallArgumentProof.SameAbi(abi, independentlyClassified) &&
-            independentlyClassified.Return == ReturnKind.StructInRegisterPair && independentlyClassified.ReturnSize == 16 &&
+            (pairReturn
+                ? independentlyClassified.Return == ReturnKind.StructInRegisterPair && independentlyClassified.ReturnSize == 16
+                : independentlyClassified.Return == ReturnKind.FloatAggregate && !independentlyClassified.ReturnIsDouble &&
+                    independentlyClassified.ReturnCount is >= 1 and <= 4 &&
+                    independentlyClassified.ReturnSize == independentlyClassified.ReturnCount * 4) &&
             checks.All(check => check());
     }
 }

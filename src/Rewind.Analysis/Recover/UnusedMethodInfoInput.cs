@@ -53,8 +53,12 @@ internal sealed partial class UnusedMethodInfoInput
             return null;
         }
         bool pairReturn = abi.Return == ReturnKind.StructInRegisterPair;
-        bool Signature() => pairReturn ? ExactPairSignature(program.Model, method, abi) : ExactSignature(program.Model, method, abi);
-        bool Returns() => pairReturn ? PairReturnLanes(function, call) : ReturnLanes(function, call, abi);
+        bool hfaReturn = abi.Return == ReturnKind.FloatAggregate;
+        bool aggregateReturn = pairReturn || hfaReturn;
+        bool Signature() => pairReturn ? ExactPairSignature(program.Model, method, abi) :
+            hfaReturn ? ExactHfaSignature(program.Model, method, abi) : ExactSignature(program.Model, method, abi);
+        bool Returns() => pairReturn ? PairReturnLanes(function, call) :
+            hfaReturn ? HfaReturnLanes(function, call, abi) : ReturnLanes(function, call, abi);
         if (!Gate(stillSelected(), "selection-rejected") ||
             !Gate(Signature(), "signature-rejected") ||
             !Gate(ExactInputs(call, abi, out int input), "input-slots-rejected") ||
@@ -63,9 +67,9 @@ internal sealed partial class UnusedMethodInfoInput
             !Gate(Returns(), "return-lanes-rejected")) return null;
 
         var checks = new List<Func<bool>>();
-        if (pairReturn && !Gate(CapturePairReturn(program, body, method, abi, statement, invocation, checks),
-                "pair-return-layout-rejected")) return null;
-        if (!Gate(pairReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
+        if (aggregateReturn && !Gate(CaptureAggregateReturn(program, body, method, abi, statement, invocation, checks, pairReturn),
+                pairReturn ? "pair-return-layout-rejected" : "hfa-return-layout-rejected")) return null;
+        if (!Gate(aggregateReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
                 CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
             !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks),
                 "emitted-invocation-rejected")) return null;
@@ -184,7 +188,11 @@ internal sealed partial class UnusedMethodInfoInput
     private static bool ExactPairSignature(Il2CppModel model, MethodDef method, MethodAbi abi) =>
         ExactSignatureCore(model, method, abi, pairReturn: true);
 
-    private static bool ExactSignatureCore(Il2CppModel model, MethodDef method, MethodAbi abi, bool pairReturn)
+    private static bool ExactHfaSignature(Il2CppModel model, MethodDef method, MethodAbi abi) =>
+        ExactSignatureCore(model, method, abi, pairReturn: false, hfaReturn: true);
+
+    private static bool ExactSignatureCore(Il2CppModel model, MethodDef method, MethodAbi abi, bool pairReturn,
+        bool hfaReturn = false)
     {
         if (method.DeclaringType is not { } owner) return false;
         if (method.Index < 0 || method.Index >= model.Methods.Length || !ReferenceEquals(model.Methods[method.Index], method) ||
@@ -193,12 +201,23 @@ internal sealed partial class UnusedMethodInfoInput
             method.IsGenericDefinition || method.AdjustorThunk != 0 || method.Address == 0 || method.ImplFlags != 0 ||
             (method.Flags & MethodDef.PInvokeImpl) != 0 || method.HasSlot ||
             !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
-            abi.ReturnCount != 1 || abi.ReturnIsDouble || !ReferenceEquals(abi.ReturnType, method.ReturnType)) return false;
+            (!hfaReturn && abi.ReturnCount != 1) || abi.ReturnIsDouble ||
+            !ReferenceEquals(abi.ReturnType, method.ReturnType)) return false;
         // ReturnCount describes HFA members. AAPCS64 GP pairs keep its default 1;
         // both native GP lanes are independently required by PairReturnLanes.
         if (pairReturn)
         {
             if (abi.Return != ReturnKind.StructInRegisterPair || abi.ReturnSize != 16 ||
+                method.ReturnType is not (TypeDefSig or GenericInstSig) ||
+                method.ReturnType.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false }) return false;
+        }
+        else if (hfaReturn)
+        {
+            // This extension admits only complete R4 aggregates. The shared
+            // original metadata/layout capture below independently reclassifies
+            // every field before any hidden GP metadata edge can be removed.
+            if (abi.Return != ReturnKind.FloatAggregate || abi.ReturnCount is < 1 or > 4 ||
+                abi.ReturnSize != abi.ReturnCount * 4 ||
                 method.ReturnType is not (TypeDefSig or GenericInstSig) ||
                 method.ReturnType.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false }) return false;
         }

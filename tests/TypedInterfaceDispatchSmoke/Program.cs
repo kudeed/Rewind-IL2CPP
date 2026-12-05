@@ -13,6 +13,13 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--v15-interface-hfa-central"])
+        {
+            RetainedPhysicalInterfaceSnapshotCases.RunCriticalInteger();
+            UnusedMethodInfoPairCases.Run();
+            UnusedMethodInfoHfaCases.Run();
+            return;
+        }
         if (args is ["--v15-retained-physical-snapshots-only"]) { RetainedPhysicalInterfaceSnapshotCases.RunCriticalInteger(); return; }
         if (args is ["--try-entry-interface-receiver-only"]) { TryEntryInterfaceReceiverCases.Run(); return; }
         if (args is ["--retained-physical-interface-snapshots-only"]) { RetainedPhysicalInterfaceSnapshotCases.Run(); return; }
