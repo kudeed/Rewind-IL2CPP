@@ -52,7 +52,7 @@ public sealed partial class HirBuilder
             if (!SameDispatchAbi(abi, implemented)) return InterfaceDispatchRefused(call, "implementation-abi");
         }
         if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
-            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair or ReturnKind.Float or ReturnKind.Double) ||
+            abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair or ReturnKind.FloatAggregate or ReturnKind.Float or ReturnKind.Double) ||
             abi.This is not { Position: 0, Pass: PassKind.Integer, Count: 1 } ||
             abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return InterfaceDispatchRefused(call, "abi");
         AbiParam descriptor = abi.Params.Single(p => p.Role == ParamRole.MethodInfo);
@@ -315,6 +315,8 @@ public sealed partial class HirBuilder
         Dictionary<int, Node> captured = Projections(call);
         if (abi.Return is ReturnKind.Float or ReturnKind.Double)
             return ScalarFloatingInterfaceReturn.Proves(_fn, call, abi, used, captured);
+        if (abi.Return == ReturnKind.FloatAggregate)
+            return FloatAggregateInterfaceReturn.Proves(_fn, call, abi, used, captured);
         ReturnKind kind = abi.Return;
         foreach (Node projection in used)
         {
@@ -330,6 +332,8 @@ public sealed partial class HirBuilder
 
     private bool DispatchReturnLayout(Node call, MethodAbi abi)
     {
+        if (abi.Return == ReturnKind.FloatAggregate)
+            return FloatAggregateInterfaceReturn.ProvesLayout(abi, _p.Layouts.Of(abi.ReturnType));
         if (abi.Return != ReturnKind.StructInRegisterPair) return true;
         if (abi.ReturnSize != 16 || abi.ReturnType is not TypeDefSig { Definition.IsGenericDefinition: false } ||
             _p.Layouts.SizeOf(abi.ReturnType) is not { Size: 16, Known: true }) return false;

@@ -130,7 +130,14 @@ internal static class RetainedInterfaceSearchProof
                 Node candidate = sum.In[side], scaled = sum.In[1 - side];
                 if (!Scaled16(scaled, out Node index) || index is not { Op: Op.SExt, Type: VT.I64, In.Length: 1 } ||
                     index.In[0].Type != VT.I32) continue;
+                // A W-register write zero-extends into X; a subsequent SXTW reads it back
+                // through Trunc(ZExt(value)). Remove only that exact identity wrapper before
+                // checking the optional interface method-slot addition.
                 Node word = index.In[0];
+                if (word is { Op: Op.Trunc, Type: VT.I32, In.Length: 1 } &&
+                    word.In[0] is { Op: Op.ZExt, Type: VT.I64, In.Length: 1 } zeroExtend &&
+                    zeroExtend.In[0].Type == VT.I32)
+                    word = zeroExtend.In[0];
                 int addedSlot = baseOffset == vtable ? slot : 0;
                 if (addedSlot != 0 && !WithoutConstant(word, addedSlot, out word)) continue;
                 if (word is not { Op: Op.Load, Type: VT.I32, In.Length: 1, Aux: null }) continue;

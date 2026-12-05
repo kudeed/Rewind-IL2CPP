@@ -28,7 +28,7 @@ internal sealed class Fixture
         Table, Key, Offset, FastEntry, Lookup, Entry, Pointer, Descriptor, Dispatch, First, Second, Argument;
     internal readonly Result Return;
 
-    internal Fixture(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reversePhi = false, NativeImage? image = null)
+    internal Fixture(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reversePhi = false, NativeImage? image = null, bool wRegisterSlot = false)
     {
         Return = result;
         Model = EmptyModel(image);
@@ -98,7 +98,9 @@ internal sealed class Fixture
         Remaining.In = [Count, Step]; cursorPhi.In = [indexed ? Constant(Start, 0, VT.I32) : cursorStart, Advance];
         Offset = Add(Fast, Op.Load, VT.I32, Cursor);
         Node slotOffset = slot == 0 ? Offset : Add(Fast, Op.Add, VT.I32, Offset, Constant(Fast, slot, VT.I32));
-        Node extended = Add(Fast, Op.SExt, VT.I64, slotOffset);
+        Node widenedSlot = wRegisterSlot ? Add(Fast, Op.Trunc, VT.I32,
+            Add(Fast, Op.ZExt, VT.I64, slotOffset)) : slotOffset;
+        Node extended = Add(Fast, Op.SExt, VT.I64, widenedSlot);
         FastEntry = Add(Fast, Op.Add, VT.I64,
             Add(Fast, Op.Add, VT.I64, Klass, Add(Fast, Op.Shl, VT.I64, extended, Constant(Fast, 4))), Constant(Fast, 0x138));
         Add(Fast, Op.Jump, VT.None);

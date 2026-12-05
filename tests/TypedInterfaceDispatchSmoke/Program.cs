@@ -53,6 +53,7 @@ if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases
         if (args is ["--unary-runtime-methodinfo-only"]) { UnaryRuntimeMethodInfoCases.Run(); return; }
         if (args is ["--cleanup-only-runtime-methodinfo-only"]) { CleanupOnlyRuntimeMethodInfoCases.Run(); return; }
         if (args is ["--scalar-fp-return-only"]) { ScalarFloatingReturnCases.Run(); return; }
+        if (args is ["--float-aggregate-interface-return-only"]) { FloatAggregateInterfaceReturnCases.Run(); return; }
         if (args is ["--out-string-only"]) { OutStringInterfaceCases.Run(); return; }
         if (args is ["--out-class-only"]) { OutClassInterfaceCases.Run(); return; }
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
@@ -79,6 +80,7 @@ UnusedMethodInfoAcyclicCases.Run();
         RuntimeCastInterfaceReceiverCases.Run();
         ArrayGetterReceiverCases.Run();
         ScalarFloatingReturnCases.Run();
+        FloatAggregateInterfaceReturnCases.Run();
         TailInterfaceCases.Run();
         WholeTailInterfaceSearchCases.Run();
         OutStringInterfaceCases.Run();

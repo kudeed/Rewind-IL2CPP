@@ -17,7 +17,8 @@ internal static class WholeInterfaceSearchCases
             ("dynamic-interface-void", Dynamic(Result.Void)),
             ("indexed-search", Dynamic(indexed: true)),
             ("reversed-entry", Dynamic(reverse: true)),
-            ("slot-one", Dynamic(slot: 1))
+            ("slot-one", Dynamic(slot: 1)),
+            ("w-register-slot-two", Dynamic(slot: 2, wRegisterSlot: true))
         })
         {
             HirBuilder builder = Build(f);
@@ -116,9 +117,10 @@ internal static class WholeInterfaceSearchCases
         ProtectedFieldArgumentCases.Run();
     }
 
-    private static Fixture Dynamic(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reverse = false)
+    private static Fixture Dynamic(Result result = Result.Pair, int slot = 0, bool indexed = false, bool reverse = false,
+        bool wRegisterSlot = false)
     {
-        var f = new Fixture(result, slot, indexed, reverse);
+        var f = new Fixture(result, slot, indexed, reverse, wRegisterSlot: wRegisterSlot);
         f.Caller.Parameters[0].Type = f.Interface.Sig;
         f.Receiver.Flags &= ~Rewind.Model.TypeDef.Sealed;
         f.Receiver.InterfaceOffsets = []; f.Receiver.VTable = [];

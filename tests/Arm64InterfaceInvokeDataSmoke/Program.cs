@@ -27,8 +27,47 @@ internal static class Program
         Arm64InterfaceInvokeDataShape.Add(image, _ => false, helpers, Layout(), knownEntries);
         return helpers;
     }
-    private static void Main()
+    private static void RunDiscovery(string binary, string metadata, string[] signatures)
     {
+        var image = NativeImage.Load(File.ReadAllBytes(binary), binary);
+        var model = Il2CppModel.Load(image, File.ReadAllBytes(metadata), new UnityVersion(2022, 3, 62, 'f', 2));
+        var found = HelperDiscovery.Discover(model, signatures, Console.WriteLine);
+        Check(found.Helpers.At(0x1F4D06C)?.Kind == HelperKind.InterfaceInvokeDataEntry,
+            "model helper discovery registers the API-proven interface invoke-data entry");
+        Check(found.Helpers.At(0x1EC2A68) is
+            { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true, IntArgs: 1, ReturnsValue: false },
+            "model helper discovery registers the API-proven mark-only write barrier");
+        Console.WriteLine("model-only helper discovery smoke passed; no Recover/Lift/Emit was invoked");
+    }
+
+    private static void RunRealBinary(string path)
+    {
+        var image = new ElfImage(File.ReadAllBytes(path), path);
+        var native = new Arm64CompleteHelperBodies(image, _ => false);
+        var layout = KlassLayout.For(MetaVersion.V31_1, 8, new UnityVersion(2022, 3, 62, 'f', 2));
+        var proof = Arm64InterfaceInvokeDataShape.FromExports(image.Exports, native, layout);
+        var helpers = new Helpers();
+        int added = Arm64InterfaceInvokeDataShape.Add(image, _ => false, helpers, layout);
+        ulong? mark = Arm64MarkOnlyWriteBarrierShape.Identify(image.Exports, native.Body);
+        Check(proof is { ObjectEntry: Entry, ClassEntry: 0x1F4CFDC }, "real binary interface API contract matches");
+        Check(added == 1 && helpers.At(Entry)?.Kind == HelperKind.InterfaceInvokeDataEntry,
+            "real binary interface entry is registered");
+        Check(mark == 0x1EC2A68, "real binary mark-only barrier matches its complete public API contract");
+        Console.WriteLine("real-binary interface and mark-only barrier helper smoke passed");
+    }
+
+    private static void Main(string[] args)
+    {
+        if (args.Length >= 3 && args[0] == "--discover")
+        {
+            RunDiscovery(args[1], args[2], args.Skip(3).ToArray());
+            return;
+        }
+        if (args.Length == 1)
+        {
+            RunRealBinary(args[0]);
+            return;
+        }
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement fixture = json.RootElement;
         foreach (JsonElement function in fixture.GetProperty("functions").EnumerateArray())
