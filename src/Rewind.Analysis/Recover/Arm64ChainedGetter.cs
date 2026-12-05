@@ -29,6 +29,7 @@ internal static class Arm64ChainedGetter
 
     internal static HCall? TryFold(HField outer,MethodDef current,ProgramAnalysis program)
     {
+        if(Arm64CallFieldGetter.TryFold(outer,current,program) is {} callField)return callField;
         if(outer.Object is not HField field||outer.Field.IsStatic||
             !ReferenceEquals(outer.Field.DeclaringType,field.Field.Type.Definition))return null;
         return Fold(field,outer.Field.Offset,outer.Field.Type,outer.Type,current,program);

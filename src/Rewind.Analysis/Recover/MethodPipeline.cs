@@ -618,6 +618,11 @@ public sealed class MethodPipeline
         WriteBacks.Run(result, _program);
         ReadonlyPropertyAddressPhis.Run(result, _program, this);
         AccessorFolding.Run(result, _program);
+        if (Arm64ManagedValueWrapper.Fold(result, _program) != 0)
+        {
+            Inline.Run(result);
+            AccessorFolding.Run(result, _program);
+        }
         CompleteStructInitialization.Run(result, _program, this);
         ScheduledSetterWrites.Run(result, _program, this);
         Arm64TargetPositionSetter.Run(result, _program);
@@ -954,6 +959,7 @@ public sealed class MethodPipeline
 
     private HMethod BuildCoreOf(LiftedMethod lifted)
     {
+        if (Arm64ManagedValueWrapper.Recover(lifted, _program) is { } originalWrapper) return originalWrapper;
         (HirBuilder builder, HMethod result) = BuildRounds(lifted);
         // The original unidentified cleanup call is retained. Only its separately
         // proved unobserved GP x1 edge can disappear, before the existing managed
