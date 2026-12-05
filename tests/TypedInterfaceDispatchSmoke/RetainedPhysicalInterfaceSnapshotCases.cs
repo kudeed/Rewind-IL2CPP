@@ -42,10 +42,10 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
             !initial.Builder.ChosenCalls.ContainsKey(chain.NextCall),
             "the initial generic producer/unknown receiver chain has no successful typed anchor");
         var physical = initial.Builder.PlanRetainedInterfaceFloatingSnapshots();
-        Program.Check(physical.Count == 1, "only the nongeneric zero-argument consumer has an independent physical proof");
+        Program.Check(physical.Count == 2, "both exact closed zero-argument slots have independent physical proofs");
         Node[] chainEffects = Effects(chain.Fixture.Function);
         ulong[] origins = chainEffects.Select(n => n.Addr).ToArray();
-        Program.Check(TypedInterfaceFloatingSnapshot.Trim(chain.Fixture.Function, physical) == 16,
+        Program.Check(TypedInterfaceFloatingSnapshot.Trim(chain.Fixture.Function, physical) == 32,
             "the downstream consumer releases the producer FP lanes through both original Phi nodes");
         DeadCode.Run(chain.Fixture.Function);
         Program.Check(chain.Ghosts.All(n => n.Dead) && chainEffects.All(n => !n.Dead) &&
@@ -84,7 +84,7 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
             realUse.Fixture.PayloadNode, realUse.Ghosts[0]);
         Built realBuilt = Build(realUse.Fixture);
         Program.Check(TypedInterfaceFloatingSnapshot.Trim(realUse.Fixture.Function,
-            realBuilt.Builder.PlanRetainedInterfaceFloatingSnapshots()) == 16,
+            realBuilt.Builder.PlanRetainedInterfaceFloatingSnapshots()) == 32,
             "an unrelated real use does not make the consumer's non-ABI FP edge an argument");
         DeadCode.Run(realUse.Fixture.Function);
         Built realAfter = Build(realUse.Fixture);
@@ -125,10 +125,10 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
             ("nonpublic-slot", f => f.Invoke.Flags = (ushort)((f.Invoke.Flags & ~7) | 1)),
             ("method-generic", f => f.Invoke.GenericParameters = [new GenericParam
                 { Index = 901, Position = 0, IsMethodParameter = true, OwnerMethod = f.Invoke }]),
-            ("generic-interface", f =>
+            ("generic-owner-arity", f =>
             {
                 f.Interface.GenericParameters = [new GenericParam { Index = 902, Position = 0, OwnerType = f.Interface }];
-                Usage(f, f.Model.Sigs.GenericInst(f.Interface, [f.Long]));
+                Usage(f, f.Model.Sigs.GenericInst(f.Interface, []));
             }),
             ("real-user-parameter", f => f.Invoke.Parameters = [new ParamDef { Position = 0, Type = f.Long }]),
             ("floating-user-parameter", f => f.Invoke.Parameters =
@@ -181,6 +181,70 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
         }
         Console.WriteLine($"RETAINED_PHYSICAL_INTERFACE_SNAPSHOT_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; receiver_and_return_gates_unchanged; actual_game_hits_not_claimed");
+    }
+
+    internal static void RunCriticalInteger()
+    {
+        Run();
+        int before = Program.Checks;
+        Chain chain = CreateChain();
+        Node ghost = chain.Fixture.Insert(chain.Fixture.Join.Terminator!, Op.Proj, VT.I64, chain.Fixture.Dispatch);
+        ghost.Imm = CallResult.IntReturn2; ghost.Addr = chain.Fixture.Dispatch.Addr;
+        chain.NextCall.In[3] = ghost;
+        Built initial = Build(chain.Fixture);
+        Program.Check(!initial.Builder.ChosenCalls.ContainsKey(chain.Fixture.Dispatch),
+            "a physical x1 observed by a later snapshot still blocks the strict typed producer");
+        Program.Check(TypedInterfaceFloatingSnapshot.Trim(chain.Fixture.Function,
+            initial.Builder.PlanRetainedInterfaceFloatingSnapshots()) == 32,
+            "existing FP cleanup precedes integer cleanup and retains all effects");
+        DeadCode.Run(chain.Fixture.Function);
+        Built beforeInteger = Build(chain.Fixture);
+        Program.Check(!beforeInteger.Builder.ChosenCalls.ContainsKey(chain.Fixture.Dispatch),
+            "FP cleanup alone does not erase the genuinely retained integer use");
+        Node[] effects = Effects(chain.Fixture.Function);
+        var integer = beforeInteger.Builder.PlanRetainedInterfaceIntegerSnapshots();
+        Program.Check(integer.Count == 2 && TypedInterfaceIntegerSnapshot.Trim(chain.Fixture.Function, integer) == 14,
+            "two original zero-argument ABIs remove only x2-x8 captures, including the earlier non-return x1 edge");
+        Program.Check(TypedInterfaceIntegerSnapshot.Trim(chain.Fixture.Function, integer) == 0,
+            "consumed integer ABI witnesses cannot be reused");
+        DeadCode.Run(chain.Fixture.Function);
+        Program.Check(ghost.Dead && effects.All(n => !n.Dead),
+            "only the unused return projection disappears; original calls, stores, helpers and edges remain");
+        Built rebuilt = Build(chain.Fixture);
+        Program.Check(rebuilt.Builder.ChosenCalls.ContainsKey(chain.Fixture.Dispatch) &&
+            rebuilt.Builder.ChosenCalls.ContainsKey(chain.NextCall),
+            "unchanged strict typed invocation proofs independently bind the rebuilt chain");
+        Program.Check(TypedInterfaceSearchCollapse.Fold(chain.Fixture.Function,
+            rebuilt.Builder.TypedInterfaceSearchCollapses, chain.Fixture.Analysis.Klass,
+            chain.Fixture.Analysis.Helpers.KindAt) == 2,
+            "only completed typed calls authorize original search collapse");
+        DeadCode.Run(chain.Fixture.Function);
+        HMethod complete = chain.Fixture.Build();
+        Program.Check(complete.Problems.Count == 0 && complete.UnidentifiedNativeCalls.Count == 0,
+            "complete rebuilt native chain is executable without diagnostic suppression");
+        int runtime = RetainedPhysicalInterfaceSnapshotRuntime.Verify(chain, complete);
+
+        Fixture unknown = Single(); Built unknownBuilt = Build(unknown);
+        var unknownProof = unknownBuilt.Builder.PlanRetainedInterfaceIntegerSnapshots();
+        Program.Check(unknownProof.Count == 1 && TypedInterfaceIntegerSnapshot.Trim(unknown.Function, unknownProof) == 7,
+            "known physical arguments do not require inventing an unknown managed receiver");
+        DeadCode.Run(unknown.Function); Built stillUnknown = Build(unknown);
+        Program.Check(!stillUnknown.Builder.ChosenCalls.ContainsKey(unknown.Dispatch),
+            "physical integer trimming still cannot turn an unknown receiver into a managed invocation");
+
+        Fixture fault = Single(); Node read = fault.Insert(fault.Klass, Op.Load, VT.I64, fault.PayloadNode);
+        fault.Dispatch.In[3] = read; Built faultBuilt = Build(fault);
+        Program.Check(TypedInterfaceIntegerSnapshot.Trim(fault.Function,
+            faultBuilt.Builder.PlanRetainedInterfaceIntegerSnapshots()) == 6 && fault.Dispatch.In.Contains(read),
+            "an otherwise unused original memory read remains fault-observable and is not cut");
+        DeadCode.Run(fault.Function); Program.Check(!read.Dead, "faulting load producer remains rooted");
+
+        Fixture stale = Single(); Built staleBuilt = Build(stale);
+        var staleProof = staleBuilt.Builder.PlanRetainedInterfaceIntegerSnapshots();
+        stale.Function.NextId++;
+        Program.Check(TypedInterfaceIntegerSnapshot.Trim(stale.Function, staleProof) == 0,
+            "even a detached allocation invalidates the original integer proof epoch");
+        Console.WriteLine($"V15_RETAINED_PHYSICAL_INTEGER_PASS checks={Program.Checks-before} whole_emitted_runtime={runtime}");
     }
 
     private static Built Build(Fixture f)

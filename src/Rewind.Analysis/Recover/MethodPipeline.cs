@@ -981,7 +981,7 @@ public sealed class MethodPipeline
                 lifted.Normalization.ReceiverNotes.Add($"proven unused direct MethodInfo inputs: removed {trimmed}, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
-        // A completed typed invocation, or the exact nongeneric zero-argument slot of
+        // A completed typed invocation, or the exact closed zero-argument slot of
         // a complete retained interface search, independently proves the physical FP
         // inputs are not arguments. The latter does not type a receiver or authorize
         // an invocation. Rebuild under the unchanged strict return-lane checks.
@@ -1009,14 +1009,15 @@ public sealed class MethodPipeline
                 (builder, result) = BuildRounds(lifted);
             }
         // Integer snapshots are separate from the already-proven FP/stack rules.
-        // Their consumer must have completed the full typed invocation proof first.
+        // Their consumer needs a complete typed invocation or an independently proved
+        // closed, argument-free retained interface slot ABI.
         // Trim only ABI-unused pure inputs, then let normal DCE expose whether an
         // earlier return lane was genuinely live or only an unknown-call capture.
         if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_INTEGER_SNAPSHOTS") == null)
             for (int round = 0; round < 3; round++)
             {
                 int trimmed = TypedInterfaceIntegerSnapshot.Trim(lifted.Function,
-                    builder.TypedInterfaceIntegerSnapshots);
+                    builder.TypedInterfaceIntegerSnapshots.Concat(builder.PlanRetainedInterfaceIntegerSnapshots()));
                 if (trimmed == 0) break;
                 DeadCode.Run(lifted.Function);
                 lifted.Normalization.ReceiverNotes.Add($"typed interface integer snapshots: removed {trimmed} pure non-argument inputs, round {round + 1}");

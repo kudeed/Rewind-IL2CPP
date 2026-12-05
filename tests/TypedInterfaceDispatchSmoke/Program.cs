@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--v15-retained-physical-snapshots-only"]) { RetainedPhysicalInterfaceSnapshotCases.RunCriticalInteger(); return; }
         if (args is ["--try-entry-interface-receiver-only"]) { TryEntryInterfaceReceiverCases.Run(); return; }
         if (args is ["--retained-physical-interface-snapshots-only"]) { RetainedPhysicalInterfaceSnapshotCases.Run(); return; }
         if (args is ["--whole-interface-search-only"]) { WholeInterfaceSearchCases.Run(); return; }

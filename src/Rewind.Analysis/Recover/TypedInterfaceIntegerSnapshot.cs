@@ -228,6 +228,18 @@ internal sealed class TypedInterfaceIntegerSnapshot
         return epoch == null ? null : new(function, call, method, abi, stillSelected, epoch, binding);
     }
 
+    // Kept separate from successful managed invocations. The original complete
+    // lookup and zero-argument interface declaration prove only the native inputs.
+    // Strict pure-use/epoch checks below keep every call, descriptor and side effect.
+    internal static TypedInterfaceIntegerSnapshot? CaptureRetainedPhysicalAbi(
+        Function function, RetainedInterfacePhysicalAbi physical, Epoch epoch)
+    {
+        if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
+            !physical.Current(function) || !IntegerSnapshot(physical.Call)) return null;
+        return new(function, physical.Call, physical.Method, physical.Abi,
+            () => physical.Current(function), epoch, physical.Binding);
+    }
+
     /// <summary>
     /// x0-x8 still have the exact original order. Earlier proven FP/stack trimming
     /// may have removed some following slots; it cannot invent or reorder a slot.

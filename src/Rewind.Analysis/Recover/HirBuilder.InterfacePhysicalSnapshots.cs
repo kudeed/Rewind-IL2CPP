@@ -9,7 +9,7 @@ public sealed partial class HirBuilder
 {
     /// <summary>
     /// Plan only after this builder has completed. A complete retained native search
-    /// can independently identify a nongeneric, argument-free interface slot's
+    /// can independently identify a closed, argument-free interface slot's
     /// physical ABI. This does not select a managed invocation or type its receiver.
     /// </summary>
     internal IReadOnlyList<TypedInterfaceFloatingSnapshot> PlanRetainedInterfaceFloatingSnapshots()
@@ -34,6 +34,31 @@ public sealed partial class HirBuilder
                 captures.Add(capture);
         return captures;
     }
+
+    // The exact retained interface entry also proves unused integer registers.
+    // This is independent of managed receiver/return selection and cannot create
+    // a ChosenCall, authorize search collapse, or remove an effectful producer.
+    internal IReadOnlyList<TypedInterfaceIntegerSnapshot> PlanRetainedInterfaceIntegerSnapshots()
+    {
+        if (_ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            !ReferenceEquals(_fn.Regs, RegisterModel.Arm64)) return [];
+        var candidates = new List<RetainedInterfacePhysicalAbi>();
+        foreach (Node call in _fn.Blocks.SelectMany(b => b.Nodes))
+        {
+            if (ChosenCalls.ContainsKey(call) ||
+                RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
+                !_cfg.Dominates(search.Start, call.Block!)) continue;
+            if (RetainedInterfacePhysicalAbi.Bind(_m, _fn, call, search, _p.Klass,
+                    _p.Helpers.KindAt, _p.Abi) is { } candidate) candidates.Add(candidate);
+        }
+        if (candidates.Count == 0 || TypedInterfaceIntegerSnapshot.Epoch.Capture(_fn) is not { } epoch)
+            return [];
+        var captures = new List<TypedInterfaceIntegerSnapshot>();
+        foreach (RetainedInterfacePhysicalAbi candidate in candidates)
+            if (TypedInterfaceIntegerSnapshot.CaptureRetainedPhysicalAbi(_fn, candidate, epoch) is { } capture)
+                captures.Add(capture);
+        return captures;
+    }
 }
 
 /// <summary>
@@ -51,7 +76,7 @@ internal sealed class RetainedInterfacePhysicalAbi
     private readonly ulong _usageAddress;
     private readonly MetadataUsage _usage;
     private readonly int _usageIndex;
-    private readonly TypeDefSig _interface;
+    private readonly TypeSig _interface;
     private readonly TypeDef _owner;
     private readonly int _ownerIndex, _methodIndex;
     private readonly uint _ownerFlags, _ownerToken, _methodToken;
@@ -68,13 +93,13 @@ internal sealed class RetainedInterfacePhysicalAbi
 
     private RetainedInterfacePhysicalAbi(Il2CppModel model, Function function, Node call,
         RetainedInterfaceSearchProof.Match search, KlassLayout layout, Func<ulong, HelperKind> kind,
-        MetadataUsage usage, TypeDefSig iface, Node descriptor,
+        MetadataUsage usage, TypeSig iface, Node descriptor,
         ClosedInterfaceDispatchContract binding, MethodAbi abi)
     {
         _model = model; _function = function; Call = call; _search = search;
         _layout = layout; _kind = kind; _usageAddress = search.Interface.UImm;
         _usage = usage; _usageIndex = usage.Index; _interface = iface;
-        _owner = iface.Definition; _descriptor = descriptor;
+        _owner = iface.Definition!; _descriptor = descriptor;
         Binding = binding; Abi = abi;
         _ownerIndex = _owner.Index; _ownerFlags = _owner.Flags; _ownerToken = _owner.Token;
         _ownerName = _owner.ReflectionName; _ownerMethods = _owner.Methods;
@@ -87,23 +112,24 @@ internal sealed class RetainedInterfacePhysicalAbi
         RetainedInterfaceSearchProof.Match search, KlassLayout layout, Func<ulong, HelperKind> kind,
         CallingConvention convention)
     {
-        // No generic-owner or generic-method convention is inferred here. The
-        // ordinary declared-receiver path remains responsible for those calls.
+        // Exact original TypeInfo may be a closed generic owner. Select performs
+        // canonical owner substitution; method generics and open owners still fail.
+        // No receiver type or managed invocation is inferred from this ABI.
         // Select(searched, searched) validates this original declaration's signature;
         // the second argument is not evidence about the native receiver. This binding
-        // is used only by the physical FP proof, never ChosenCalls or BuildCall.
+        // is used only by physical snapshot proofs, never ChosenCalls or BuildCall.
         if (call is not { Dead: false, Op: Op.Call, Block: { } block } ||
             !function.Blocks.Contains(block) || !block.Nodes.Contains(call) ||
             search.Interface is not { Dead: false, Op: Op.SlotValue, Type: VT.I64,
                 In.Length: 0, Aux: null } ||
             model.ResolveUsageSlot(search.Interface.UImm) is not
-                { Kind: UsageKind.TypeInfo, Type: TypeDefSig iface } usage ||
-            iface.Definition.IsGenericDefinition || iface.ContainsGenericParameter ||
+                { Kind: UsageKind.TypeInfo, Type: { } iface } usage ||
+            !ClosedInterfaceDispatchContract.IsClosedInterface(model, iface) ||
             ClosedInterfaceDispatchContract.Select(model, iface, iface, search.Slot) is not { } binding ||
-            binding.Method.Parameters.Length != 0 || binding.ClassArguments.Length != 0 ||
+            binding.Method.Parameters.Length != 0 ||
             binding.Method.ImplFlags != 0 || (binding.Method.Flags & MethodDef.PInvokeImpl) != 0)
             return null;
-        MethodAbi abi = convention.For(binding.Method, [], []);
+        MethodAbi abi = convention.For(binding.Method, binding.ClassArguments, []);
         if (!TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(binding.Method, abi, binding) ||
             abi.Params.Count != 2 || abi.Params[0].Role != ParamRole.This ||
             abi.Params[0].Position != 0 || abi.Params[1].Role != ParamRole.MethodInfo ||
@@ -124,7 +150,7 @@ internal sealed class RetainedInterfacePhysicalAbi
         Method.Index == _methodIndex && Method.Flags == _methodFlags &&
         Method.ImplFlags == _implementationFlags && Method.Token == _methodToken &&
         Method.Name == _methodName && Method.Slot == _slot && Method.Parameters.Length == 0 &&
-        !_owner.IsGenericDefinition && Binding.ClassArguments.Length == 0 &&
+        ClosedInterfaceDispatchContract.IsClosedInterface(_model, _interface) &&
         ReferenceEquals(_model.ResolveUsageSlot(_usageAddress), _usage) &&
         _usage.Kind == UsageKind.TypeInfo && _usage.Index == _usageIndex &&
         ReferenceEquals(_usage.Type, _interface) &&
