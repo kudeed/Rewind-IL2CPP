@@ -66,11 +66,13 @@ internal static class TypedStoreBarrierV15Cases
         nullablePhi.Target.Index.Type = nullablePhi.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
         Check(!nullablePhi.Match(declaredIndex), "conflicting local annotation cannot replace the declared Int64 type"); _negative++;
         var loopPhi = new WideArray(loopPhi: true);
+        HLocal declaredPhi = loopPhi.ObserveDeclaredLoopPhi();
+        Check(loopPhi.Guard.Phis.Contains(loopPhi.Index) && !loopPhi.Guard.Nodes.Contains(loopPhi.Index) &&
+            declaredPhi is { Type: null, Variable.Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 } },
+            "real DeclarePhis creates a null annotation with an Int64 IL local declaration");
+        Check(ManagedWideArrayStoreBarrierProof.StableType(declaredPhi) == loopPhi.Long,
+            "actual DeclarePhis output keeps its declared index type in the array proof");
         HMethod loopBody = loopPhi.Build(); _graphs++;
-        Check(loopPhi.Index.Op == Op.Phi && loopBody.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
-            .Any(a => a.Target is HElement { Index: HLocal { Type: null,
-                Variable.Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 } } }),
-            "real DeclarePhis keeps a null expression annotation on the Int64 loop index");
         Check(loopBody.Problems.Count == 0, "nullable loop phi real HirBuilder: " + string.Join("; ", loopBody.Problems));
         Check(loopBody.Notes.Any(n => n.Contains("original unsigned Int64 bounds guard")),
             "actual loop phi retains same-array unsigned proof and removes its redundant barrier");
@@ -240,7 +242,8 @@ internal static class TypedStoreBarrierV15Cases
             }
             Function.Blocks.AddRange([Guard, StoreBlock, Rejected]);
             Guard.Succs.AddRange([StoreBlock, Rejected]); StoreBlock.Preds.Add(Guard); Rejected.Preds.Add(Guard);
-            Array = Param(0); Index = loopPhi ? Add(Guard, Op.Phi, VT.I64) : Param(1); Node value = Param(2);
+            Array = Param(0); Index = loopPhi ? Function.NewNode(Op.Phi, VT.I64, Guard) : Param(1); Node value = Param(2);
+            if (loopPhi) Guard.Phis.Add(Index);
             Length = Add(Guard, Op.Load, VT.I64, At(Array, 24));
             Condition = Add(Guard, Op.CmpLtU, VT.I1, Index, Length); Add(Guard, Op.Branch, VT.None, Condition);
             var scaled = new Node { Op = Op.Shl, Type = VT.I64, In = [Index, Constant(3)] };
@@ -274,8 +277,17 @@ internal static class TypedStoreBarrierV15Cases
             (_, _, _) => GuardRetained);
         internal void Project(int lane)
         { Node n = Add(StoreBlock, Op.Proj, VT.I64, Call); n.Imm = lane; Used.Add(n); }
-        internal HMethod Build() => new HirBuilder(Analysis, new LiftedMethod { Method = Caller,
-            Abi = Analysis.Abi.For(Caller, [], []), Function = Function, Normalization = new NormalizeResult() }).Build();
+        private HirBuilder NewBuilder() => new(Analysis, new LiftedMethod { Method = Caller,
+            Abi = Analysis.Abi.For(Caller, [], []), Function = Function, Normalization = new NormalizeResult() });
+        internal HLocal ObserveDeclaredLoopPhi()
+        {
+            var builder = NewBuilder();
+            typeof(HirBuilder).GetMethod("BindParameters", Private)!.Invoke(builder, null);
+            typeof(HirBuilder).GetMethod("DeclarePhis", Private)!.Invoke(builder, [Guard]);
+            var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", Private)!.GetValue(builder)!;
+            return (HLocal)((SVal)semantics[Index]).Expr;
+        }
+        internal HMethod Build() => NewBuilder().Build();
     }
 
     private static (AssemblyDefinition Assembly, AssemblyEmitter Emitter, Dictionary<MType, TypeDefinition> Types)
