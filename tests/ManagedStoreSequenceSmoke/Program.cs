@@ -30,6 +30,7 @@ internal static class Program
             return;
         }
         if (args.SequenceEqual(new[] { "--v15-typed-store-barriers-only" })) { TypedStoreBarrierV15Cases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v15-public-read-boundary-only" })) { ManagedValueReadBoundaryV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v15-managed-value-wrapper-only" })) { ManagedValueWrapperV15Cases.Run(); CallFieldGetterV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-incoming-reference-static-only" })) { IncomingReferenceStaticStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-boolean-sibling-store-only" })) { BooleanSiblingStoreCases.Run(); ParametricReferenceStoreCases.Run(); ClosedSiblingStoreCases.Run(); ScalarSiblingStoreCases.Run(); return; }
@@ -76,6 +77,7 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--byref-only" })) { ByRefCases.Run(); return; }
         if (args.Length != 0) throw new ArgumentException("Expected --v13-stack-whole-copy-only, --v13-frame-local-reference-only, --v12-zero-tail-store-only, --v11-closed-siblings-only, --v11-allocated-reference-only, --v11-metadata-static-only, --v11-parametric-reference-only, --b19-retained-reference-store-only, --b18-snapshot-aggregate-only, --b18-paired-return-store-only, --b15-value-only, --b15-closed-field-store-only, --b15-closed-aggregate-copy-only, --b14-single-reference-store-only, --b13-aggregate-copy-only, --b12-stack-consumer-only, --b12-static-only, --b12-wb-only, --b11-only, --byref-only or no arguments");
         ManagedValueWrapperV15Cases.Run(); CallFieldGetterV15Cases.Run();
+        ManagedValueReadBoundaryV15Cases.Run();
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-callers.json")));
         JsonElement native = json.RootElement.GetProperty("candidate");
         byte[] bytes = Convert.FromHexString(native.GetProperty("bytes").GetString()!);

@@ -538,6 +538,7 @@ public sealed class MethodPipeline
 
     private GuardedAccessorFolding? _guardedAccessors;
     private InlineFolding? _inlineFolding;
+    private ManagedValueReadBoundary? _managedValueReads;
     private static readonly bool NoStructsAgain = Environment.GetEnvironmentVariable("REWIND_NO_STRUCTS_AFTER_GUARDS") != null;
 
     private HMethod Build(LiftedMethod lifted)
@@ -623,6 +624,7 @@ public sealed class MethodPipeline
             Inline.Run(result);
             AccessorFolding.Run(result, _program);
         }
+        (_managedValueReads ??= new ManagedValueReadBoundary(this, _program)).Run(result);
         CompleteStructInitialization.Run(result, _program, this);
         ScheduledSetterWrites.Run(result, _program, this);
         Arm64TargetPositionSetter.Run(result, _program);
