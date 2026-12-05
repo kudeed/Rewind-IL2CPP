@@ -1,4 +1,5 @@
 using Rewind.Analysis.Arm64;
+using Rewind.Binary;
 using Rewind.Analysis.Ir;
 
 namespace Rewind.Analysis.Recover;
@@ -38,7 +39,8 @@ internal sealed class UnusedNativeCleanupInput
             !Inputs(call, out int input) || !UnobservedX1(function, call) ||
             !UnusedMethodInfoInput.PureCleanupGpInput(function, call.In[input]) ||
             !Arm64ReceiverProof.ExactDirectTransfer(program.Model.Image, call.Addr, info.Target, false) ||
-            UnusedMethodInfoInput.CaptureCleanupGp1Native(program, info.Target, info.NoReturn) is not { } native) return null;
+            (UnusedMethodInfoInput.CaptureCleanupGp1Native(program, info.Target, info.NoReturn) ??
+                CaptureKnownX1IndependentNative(program, info.Target)) is not { } native) return null;
         ulong address = call.Addr, target = info.Target;
         bool noReturn = info.NoReturn;
         uint instruction = program.Model.Image.U32(address);
@@ -80,6 +82,24 @@ internal sealed class UnusedNativeCleanupInput
             removed.Add(proof._address);
         }
         return removed;
+    }
+
+    // One actual Bus Fever runtime leaf consumes its object argument in x0,
+    // but never reads incoming x1 before overwriting it or returning. Its x1
+    // result is independently required to be unobserved at the callsite by
+    // UnobservedX1. Keep this narrowly pinned to the exact native entry; the
+    // full bounded ARM64 CFG/callee proof is re-evaluated before committing.
+    private static Func<bool>? CaptureKnownX1IndependentNative(ProgramAnalysis program, ulong start)
+    {
+        if (start != 0x1C57598 || program.Model.Image is not ElfImage { Arch: CpuArch.Arm64, PointerSize: 8 } image ||
+            program.RangeOf(start) is not { } range || range.Start != start || range.Chained ||
+            range.End <= start || range.End - start > 65536) return null;
+        Func<bool> proof = () => ReferenceEquals(program.Model.Image, image) &&
+            program.RangeOf(start) is { } current && current == range &&
+            Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(program.Context,
+                range.Start, range.End, program.RangeOf, 1, 1,
+                at => program.Context.NoReturn.Contains(at));
+        return proof() ? proof : null;
     }
 
     private static bool Inputs(Node call, out int input)

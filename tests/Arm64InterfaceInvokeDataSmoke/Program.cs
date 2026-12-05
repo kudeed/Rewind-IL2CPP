@@ -40,6 +40,17 @@ internal static class Program
             "model helper discovery registers the API-proven mark-only write barrier");
         Check(found.Context.NoReturn.Contains(0x1C51BF8),
             "complete 12-byte C++ begin-catch/terminate wrapper is a proven no-return CFG target");
+        var signed = HelperDiscovery.Discover(model, signatures, _ => { });
+        var analysis = new ProgramAnalysis(model, signed.Helpers, signed.Context);
+        if (analysis.RangeOf(0x1C57598) is not { } x1Range)
+            throw new Exception("actual Bus Fever x1-independent native helper has no exact function range");
+        Func<ulong, bool> terminal = at => signed.Context.NoReturn.Contains(at);
+        Check(Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(signed.Context,
+                x1Range.Start, x1Range.End, analysis.RangeOf, 1, 1, terminal),
+            "complete actual native helper 0x1C57598 never observes incoming x1 before overwrite/return");
+        Check(!Arm64ReceiverProof.IsUnusedArgumentOutsideReturnThroughCalls(signed.Context,
+                x1Range.Start, x1Range.End, analysis.RangeOf, 0, 0, terminal),
+            "same complete native helper rejects x0 as unused because it is read");
         foreach (ulong alias in new ulong[] { 0x1F2D6F8, 0x1F33658 })
             Check(found.Helpers.At(alias) is
                 { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true, IntArgs: 1, ReturnsValue: false },

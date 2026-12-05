@@ -973,7 +973,7 @@ public sealed class MethodPipeline
                 if (removed.Count == 0) break;
                 DeadCode.Run(lifted.Function);
                 foreach (ulong address in removed)
-                    lifted.Normalization.ReceiverNotes.Add($"proven unused native cleanup GP input: r1 at 0x{address:X}, round {round + 1}");
+                    lifted.Normalization.ReceiverNotes.Add($"proven unused native GP x1 input: r1 at 0x{address:X}, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }
         // An already emitted direct closed call can independently prove that its
