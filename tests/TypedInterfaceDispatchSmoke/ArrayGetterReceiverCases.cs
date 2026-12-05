@@ -11,7 +11,7 @@ using Rewind.Runtime;
 
 // Drafted source cases only until central validation is permitted. The original
 // search, effectful miss helper and pointer/descriptor observations are retained.
-internal static class ArrayGetterReceiverCases
+internal static partial class ArrayGetterReceiverCases
 {
     internal static void Run()
     {

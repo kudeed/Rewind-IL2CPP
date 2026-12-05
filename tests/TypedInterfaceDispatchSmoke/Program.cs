@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--v15-static-array-central"]) { ArrayGetterReceiverCases.Run(); ArrayGetterReceiverCases.RunStatic(); return; }
         if (args is ["--v15-interface-hfa-central"])
         {
             RetainedPhysicalInterfaceSnapshotCases.RunCriticalInteger();

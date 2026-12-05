@@ -58,7 +58,7 @@ internal sealed class ExactArrayGetterInterfaceWitness
         ReferenceEquals(target.Arguments[0], declared.Arguments[0]) &&
         ReferenceEquals(target.Definition.Assembly, declared.Definition.Assembly) &&
         target.Definition.Namespace == "System.Collections.Generic" &&
-        target.Definition.Name is "IReadOnlyList`1" or "IReadOnlyCollection`1";
+        target.Definition.Name is "IReadOnlyList`1" or "IReadOnlyCollection`1" or "IEnumerable`1";
 
     internal bool Unchanged()
     {

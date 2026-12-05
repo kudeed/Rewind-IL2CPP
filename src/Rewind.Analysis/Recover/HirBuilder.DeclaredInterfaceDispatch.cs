@@ -100,6 +100,7 @@ public sealed partial class HirBuilder
         if (depth >= 16 || !active.Add(load)) return false;
         try
         {
+            if (field.Field.IsStatic) return OriginalStaticArrayOwner(load, field);
             TypeDef declaring = field.Field.DeclaringType;
             if (load is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Block: { } loadBlock } ||
                 field.Object == null || field.Field.IsStatic || declaring.IsValueType || declaring.IsInterface ||
@@ -116,7 +117,7 @@ public sealed partial class HirBuilder
 
             // Every owner prefix is itself an original captured instance-field load.
             // Its HIR address/receiver must agree with that exact native load, down
-            // to an original ABI argument. Static/singleton roots remain unproved.
+            // to an original ABI argument or a separately proved original static reference slot.
             HLocal local = (HLocal)value.Expr;
             if (!_h.Locals.Contains(local.Variable) || !ReferenceEquals(local.Variable.Type, original) ||
                 nativeOwner is not { Op: Op.Load, Block: { } ownerBlock } ||
