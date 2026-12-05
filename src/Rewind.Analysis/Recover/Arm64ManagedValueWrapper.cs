@@ -179,7 +179,9 @@ internal static class Arm64ManagedValueWrapper
                 AccessorFolding.IsAccessible(target.Field, method.Method) ||
                 (local.Type != null && !ReferenceEquals(local.Type, local.Variable.Type)) ||
                 local.Variable.Type is not TypeDefSig wrapper || !ReferenceEquals(wrapper.Definition, target.Field.DeclaringType) ||
-                target.Field.Type is not TypeDefSig inner || !ReferenceEquals(value.Type, inner)) continue;
+                target.Field.Type is not TypeDefSig inner ||
+                (value is HLocal sourceLocal && sourceLocal.Type != null && !ReferenceEquals(sourceLocal.Type, sourceLocal.Variable.Type)) ||
+                !ReferenceEquals(value.Type ?? (value as HLocal)?.Variable.Type, inner)) continue;
             MethodDef[] matches = inner.Definition.Methods.Where(m => Factory(m, program, out FieldDef field, out _) &&
                 ReferenceEquals(field, target.Field) && InlineFolding.IsAccessible(m, method.Method)).ToArray();
             if (matches.Length != 1) continue;
