@@ -58,11 +58,25 @@ internal static class RetainedInterfaceSearchProof
             Node? key = ReferenceEquals(left, iface) ? right : ReferenceEquals(right, iface) ? left : null;
             if (key is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
                 !ReferenceEquals(key.Block, header) || !OffsetFrom(key.In[0], cursor, -8)) continue;
-            Block latch = unequal;
-            if (latch.Preds.Count != 1 || !ReferenceEquals(latch.Preds[0], header) ||
-                !Remaining(latch, header, slow, out Node remaining) ||
+            // Most compiler versions put the loop decrement and cursor advance in
+            // the conditional latch itself. This game's generated search places the
+            // condition in one block and the exact decrement/advance in a separate
+            // single-successor backedge block. Accept only that one-block split form.
+            Block check = unequal;
+            Block latch = check;
+            bool splitLatch = false;
+            if (check.Preds.Count != 1 || !ReferenceEquals(check.Preds[0], header)) continue;
+            if (EqualBranch(check, out _, out _, out Block checkEqual, out Block checkUnequal) &&
+                ReferenceEquals(checkEqual, slow) && checkUnequal.Preds.Count == 1 &&
+                ReferenceEquals(checkUnequal.Preds[0], check) && JumpTo(checkUnequal, header))
+            {
+                latch = checkUnequal;
+                splitLatch = true;
+            }
+            if (!Remaining(check, splitLatch ? latch : header, slow, out Node remaining) ||
                 !ReferenceEquals(remaining.Block, header) || !header.Phis.Contains(remaining) ||
-                !header.Preds.Contains(latch)) continue;
+                (splitLatch && (latch.Preds.Count != 1 || !ReferenceEquals(latch.Preds[0], check))) ||
+                (!splitLatch && !ReferenceEquals(latch, check))) continue;
             Block preheader = header.Preds.Single(p => !ReferenceEquals(p, latch));
             Node? count = PhiInput(remaining, preheader), step = PhiInput(remaining, latch);
             if (count == null || step == null || count.Type != remaining.Type ||
@@ -80,18 +94,21 @@ internal static class RetainedInterfaceSearchProof
                 if (!NotEqualBranch(start, count, 0, preheader, slow)) continue;
             }
             bool split = !ReferenceEquals(start, preheader);
-            if (!SameSet(slow.Preds, [start, latch]) ||
+            if (!SameSet(slow.Preds, [start, check]) ||
                 !UnsignedCount(count, klass, layout.InterfaceOffsetsCount, out Node countLoad) ||
                 !ReferenceEquals(countLoad.Block, start) || !ReferenceEquals(klass.Block, start) ||
                 !Cursor(cursor, header, preheader, latch, klass, layout.InterfaceOffsets, out Node table) ||
                 !ReferenceEquals(table.Block, preheader)) continue;
-            Block[] region = split ? [start, preheader, header, latch, fast, slow, join] :
-                [start, header, latch, fast, slow, join];
+            Block[] region = splitLatch
+                ? split ? [start, preheader, header, check, latch, fast, slow, join]
+                    : [start, header, check, latch, fast, slow, join]
+                : split ? [start, preheader, header, latch, fast, slow, join]
+                    : [start, header, latch, fast, slow, join];
             if (region.Distinct().Count() != region.Length || region.Any(b => b.Scope != join.Scope)) continue;
 
             // Keep an immutable search snapshot: no call, store or other effect is accepted
             // between the object's class read and dispatch, except the original miss helper.
-            if (!OnlySearch(header) || !OnlySearch(latch) || !OnlySearch(fast) ||
+            if (!OnlySearch(header) || !OnlySearch(check) || !OnlySearch(latch) || !OnlySearch(fast) ||
                 !OnlySearch(slow, lookup) || !PureSlice(start, klass, null) ||
                 (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch) ||
                 !ReferenceEquals(pointer.Block, join) || join.Nodes.IndexOf(pointer) < 0 ||
@@ -192,11 +209,11 @@ internal static class RetainedInterfaceSearchProof
         return false;
     }
 
-    private static bool Remaining(Block latch, Block header, Block slow, out Node remaining)
+    private static bool Remaining(Block check, Block continueTo, Block slow, out Node remaining)
     {
         remaining = null!;
-        if (!EqualBranch(latch, out Node a, out Node b, out Block equal, out Block unequal) ||
-            !ReferenceEquals(equal, slow) || !ReferenceEquals(unequal, header)) return false;
+        if (!EqualBranch(check, out Node a, out Node b, out Block equal, out Block unequal) ||
+            !ReferenceEquals(equal, slow) || !ReferenceEquals(unequal, continueTo)) return false;
         if (!b.IsConst) (a, b) = (b, a);
         if (!b.IsConst) return false;
         if (b.UImm == 1 && a.Op == Op.Phi) { remaining = a; return true; }

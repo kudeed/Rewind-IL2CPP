@@ -28,6 +28,9 @@ internal static class SplitSearchCases
             if (name == "split-associated-bias" || name == "split-wide-count")
                 runtime += EmittedFragment.Verify(shape.Fixture, body);
         }
+        var splitLatch = Make(splitLoopLatch: true);
+        Accepted(splitLatch, "split-loop-check-and-backedge-body"); positive++;
+
         var commuted = Make();
         (commuted.Fixture.Cursor.In[0], commuted.Fixture.Cursor.In[1]) =
             (commuted.Fixture.Cursor.In[1], commuted.Fixture.Cursor.In[0]);
@@ -83,6 +86,19 @@ internal static class SplitSearchCases
         })
         {
             Shape s = Make(); mutate(s); Fixture f = s.Fixture; string before = f.IrSnapshot();
+            Check(RetainedInterfaceSearchProof.Find(f.Dispatch, f.Analysis.Klass, f.Analysis.Helpers.KindAt) == null, name);
+            Check(before == f.IrSnapshot(), name + ": refusal leaves every edge, node and input unchanged");
+            negative++;
+        }
+
+        foreach (var (name, mutate) in new (string, Action<Shape>)[]
+        {
+            ("split-loop-body-extra-successor", s => s.LoopBody!.Succs.Add(s.Fixture.Slow)),
+            ("split-loop-body-extra-predecessor", s => s.LoopBody!.Preds.Add(s.Fixture.Start)),
+            ("split-loop-body-not-unconditional", s => s.LoopBody!.Terminator!.Op = Op.Branch)
+        })
+        {
+            Shape s = Make(splitLoopLatch: true); mutate(s); Fixture f = s.Fixture; string before = f.IrSnapshot();
             Check(RetainedInterfaceSearchProof.Find(f.Dispatch, f.Analysis.Klass, f.Analysis.Helpers.KindAt) == null, name);
             Check(before == f.IrSnapshot(), name + ": refusal leaves every edge, node and input unchanged");
             negative++;
@@ -152,7 +168,8 @@ internal static class SplitSearchCases
     }
 
     private static Shape Make(bool split = true, bool indexed = true, bool innerBias = true,
-        bool wideCount = true, bool wideIndex = false, bool reverse = false, bool multiply = true)
+        bool wideCount = true, bool wideIndex = false, bool reverse = false, bool multiply = true,
+        bool splitLoopLatch = false)
     {
         var f = new Fixture(indexed: indexed, reversePhi: reverse);
         if (wideCount)
@@ -203,7 +220,25 @@ internal static class SplitSearchCases
             // inspect the real join, without changing any CFG object reference.
             for (int i = 0; i < f.Function.Blocks.Count; i++) f.Function.Blocks[i].Id = i;
         }
-        return new Shape(f, preheader, index, scale, bias);
+        Block? loopBody = null;
+        if (splitLoopLatch)
+        {
+            loopBody = new Block { Id = f.Function.Blocks.Count, Start = 0x10300, End = 0x10380, Scope = f.Latch.Scope };
+            f.Function.End = loopBody.End;
+            f.Function.Blocks.Add(loopBody);
+            foreach (Node node in new[] { f.Step, f.Advance })
+            {
+                f.Latch.Nodes.Remove(node); loopBody.Nodes.Add(node); node.Block = loopBody;
+                node.Addr = loopBody.Start + (ulong)(4 * (loopBody.Nodes.Count - 1));
+            }
+            Node compare = f.Latch.Terminator!.In[0];
+            compare.In = [f.Remaining, f.Constant(f.Latch, 1, VT.I32)];
+            f.Latch.Succs[0] = loopBody;
+            f.Header.Preds[f.Header.Preds.IndexOf(f.Latch)] = loopBody;
+            loopBody.Preds.Add(f.Latch); loopBody.Succs.Add(f.Header);
+            f.Add(loopBody, Op.Jump, VT.None);
+        }
+        return new Shape(f, preheader, index, scale, bias, loopBody);
     }
 
     private static void Effect(Shape s, Block block, bool store)
@@ -213,5 +248,5 @@ internal static class SplitSearchCases
         if (!store) n.Aux = new CallInfo { Target = Fixture.StageAddress, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
     }
 
-    private sealed record Shape(Fixture Fixture, Block Preheader, Node? Index, Node? Scale, Node? BaseWithBias);
+    private sealed record Shape(Fixture Fixture, Block Preheader, Node? Index, Node? Scale, Node? BaseWithBias, Block? LoopBody);
 }
