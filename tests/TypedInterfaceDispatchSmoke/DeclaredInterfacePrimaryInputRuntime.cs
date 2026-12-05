@@ -42,7 +42,7 @@ internal static class DeclaredInterfacePrimaryInputRuntime
         types.Add(f.Interface, iface); types.Add(f.Receiver, concrete); types.Add(f.Payload, payloadType); types.Add(f.Pair, vector);
         methods.Add(f.Caller, method); methods.Add(f.Invoke, iface.Methods.Single(m => m.Name == "Invoke"));
         methods.Add(f.Implementation, concrete.Methods.Single(m => m.Name == "Invoke"));
-        methods.Add(f.Stage, probeType.Methods.Single(m => m.Name == "Stage"));
+        methods.Add(f.Stage, probeType.Methods.Single(m => m.Name == f.Stage.Name));
         methods.Add(c.Hfa.Original.ConsumerMethod, payloadType.Methods.Single(m => m.Name == "ProduceVector"));
         methods.Add(c.Hfa.ObserverMethod, probeType.Methods.Single(m => m.Name == "ObserveVector"));
         foreach (FieldDef field in c.Hfa.Fields) fields.Add(field, vector.Fields.Single(x => x.Name == field.Name));
@@ -51,7 +51,7 @@ internal static class DeclaredInterfacePrimaryInputRuntime
         Program.Check(error == null, "full primary reference and HFA3 consumer emit under their original signatures: " + error);
         var calls = method.Body.Instructions.Select((instruction, index) => (instruction, index))
             .Where(p => p.instruction.Operand is MethodReference).ToArray();
-        int stage = calls.Single(p => ((MethodReference)p.instruction.Operand).Name == "Stage").index;
+        int stage = calls.Single(p => ((MethodReference)p.instruction.Operand).Name == f.Stage.Name).index;
         var invoke = calls.Single(p => ((MethodReference)p.instruction.Operand).Name == "Invoke");
         int produce = calls.Single(p => ((MethodReference)p.instruction.Operand).Name == "ProduceVector").index;
         int observe = calls.Single(p => ((MethodReference)p.instruction.Operand).Name == "ObserveVector").index;
@@ -165,6 +165,10 @@ namespace DeclaredPrimaryRuntimeFixtures
         }
         public static long Stage(long number)
         { Events.Add("Stage:" + number); if (StageFailure != null) throw StageFailure; return number + 11; }
+        public static IReceiver StageReceiver(IReceiver receiver, long number)
+        { Stage(number); return receiver; }
+        public static IReceiver<Payload> StageGenericReceiver(IReceiver<Payload> receiver, long number)
+        { Stage(number); return receiver; }
         public static void Record(object receiver, string implementation)
         { Events.Add("Current:" + implementation); Receiver = receiver; if (InvokeFailure != null) throw InvokeFailure; }
         public static long Hash(Vector3 value)

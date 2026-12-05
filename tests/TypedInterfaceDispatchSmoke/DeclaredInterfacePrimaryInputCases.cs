@@ -121,6 +121,7 @@ internal static class DeclaredInterfacePrimaryInputCases
                 "changed original closed owner context cannot reuse the primary reference proof"); negatives++;
         }
         Console.WriteLine($"Declared interface primary bridge: {Program.Checks - start} checks, {negatives} negative cases, {runtime} emitted runtime scenarios.");
+        DeclaredInterfacePrimaryInputSavedShapeCases.Run();
     }
 
     internal static HCall Consumer(Case c, HMethod body) => Program.Expressions(body).OfType<HCall>()
@@ -130,8 +131,12 @@ internal static class DeclaredInterfacePrimaryInputCases
     {
         internal readonly UnusedMethodInfoHfaCases.Case Hfa;
         internal readonly bool ClosedGeneric;
+        internal Node[] PackedSnapshots = [];
+        internal Node[] SnapshotPhis = [];
+        internal Node[] SnapshotLanes = [];
         internal Fixture F => Hfa.Original.F;
-        internal Case(bool chain = true, bool closedGeneric = false)
+        internal Case(bool chain = true, bool closedGeneric = false,
+            bool materializedReceiver = false, bool packedStack = false)
         {
             ClosedGeneric = closedGeneric; Hfa = new(3, chain);
             // Same circular shape as the saved original: IEnumerator<T>.Current
@@ -163,8 +168,63 @@ internal static class DeclaredInterfacePrimaryInputCases
             Node observed = Hfa.Original.Final.Nodes.Single(n => n.Op == Op.Proj && n.In.Length == 1 &&
                 ReferenceEquals(n.In[0], Hfa.Observer) && n.Imm == CallResult.IntReturn);
             Hfa.Original.Final.Terminator!.In = [observed];
+            if (materializedReceiver) MaterializeReceiver();
+            if (packedStack) AddPackedStackSnapshots();
             DeadCode.Run(F.Function);
         }
+
+        private void MaterializeReceiver()
+        {
+            Node factory = F.Argument.In[0];
+            F.Argument.Dead = false; factory.Dead = false;
+            TypeSig receiver = F.Caller.Parameters[0].Type;
+            F.Stage.Name = ClosedGeneric ? "StageGenericReceiver" : "StageReceiver";
+            F.Stage.ReturnType = receiver;
+            if (!F.Host.Methods.Contains(F.Stage)) F.Host.Methods = [.. F.Host.Methods, F.Stage];
+            F.Stage.Parameters =
+            [
+                new ParamDef { Position = 0, Name = "receiver", Type = receiver },
+                new ParamDef { Position = 1, Name = "number", Type = F.Long }
+            ];
+            factory.In = [F.ReceiverNode, F.Function.Params[1]];
+            ((CallInfo)factory.Aux!).Slots =
+                [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)];
+            foreach (Node node in F.Function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)))
+                if (!ReferenceEquals(node, factory))
+                    for (int i = 0; i < node.In.Length; i++)
+                        if (ReferenceEquals(node.In[i], F.ReceiverNode)) node.In[i] = F.Argument;
+        }
+
+        private void AddPackedStackSnapshots()
+        {
+            var lanes = new List<Node>();
+            SnapshotPhis = Enumerable.Range(0, 4).Select(_ =>
+            {
+                Node initial = F.Insert(F.Start.Terminator!, Op.Trunc, VT.I32, F.Function.Params[1]);
+                Node loop = F.Function.NewNode(Op.Phi, VT.I32, F.Header);
+                loop.In = F.Header.Preds.Select(p => ReferenceEquals(p, F.Start) ? initial : loop).ToArray();
+                F.Header.Phis.Add(loop);
+                // Count=0 bypasses the lookup header. Its initial value must be
+                // joined explicitly before a physical stack capture can use it.
+                Node slow = F.Function.NewNode(Op.Phi, VT.I32, F.Slow);
+                slow.In = F.Slow.Preds.Select(p => ReferenceEquals(p, F.Start) ? initial : loop).ToArray();
+                F.Slow.Phis.Add(slow);
+                Node joined = F.Function.NewNode(Op.Phi, VT.I32, F.Join);
+                joined.In = F.Join.Preds.Select(p => ReferenceEquals(p, F.Slow) ? slow : loop).ToArray();
+                F.Join.Phis.Add(joined); lanes.Add(joined); return loop;
+            }).ToArray();
+            SnapshotLanes = lanes.ToArray();
+            PackedSnapshots = Enumerable.Range(0, 2).Select(i =>
+            {
+                Node value = F.Insert(F.Dispatch, Op.Concat, VT.I64, SnapshotLanes[i * 2], SnapshotLanes[i * 2 + 1]);
+                value.Addr = F.Dispatch.Addr; return value;
+            }).ToArray();
+            Node absent2 = F.Insert(F.Dispatch, Op.Undef, VT.I64);
+            Node absent3 = F.Insert(F.Dispatch, Op.Undef, VT.I64);
+            F.Dispatch.In = [.. F.Dispatch.In, .. PackedSnapshots, absent2, absent3];
+            ((CallInfo)F.Dispatch.Aux!).Slots.AddRange(Enumerable.Range(0, 4).Select(i => new ArgSlot(ArgSlotKind.Stack, i)));
+        }
+
         internal (HirBuilder Builder, HMethod Body) Build() => Hfa.Build();
     }
 }
