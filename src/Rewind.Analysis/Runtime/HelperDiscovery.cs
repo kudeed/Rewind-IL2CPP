@@ -125,6 +125,8 @@ public static class HelperDiscovery
         if (managedIsInst != 0) lines.Add($"complete ARM64 IsInst contracts at {managedIsInst} addresses; caller target/source proof required");
         int interfaceEntries = Arm64InterfaceInvokeDataShape.Add(model, context, helpers);
         if (interfaceEntries != 0) lines.Add($"complete ARM64 API-anchored interface entries at {interfaceEntries} addresses; effectful caller proof required");
+        int terminateWrappers = Arm64TerminateWrapperShape.Add(model, context);
+        if (terminateWrappers != 0) lines.Add($"complete ARM64 __cxa_begin_catch -> std::terminate wrappers marked no-return at {terminateWrappers} addresses");
         return lines;
     }
 }

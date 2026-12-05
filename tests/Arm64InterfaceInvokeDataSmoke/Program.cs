@@ -38,6 +38,8 @@ internal static class Program
         Check(found.Helpers.At(0x1EC2A68) is
             { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true, IntArgs: 1, ReturnsValue: false },
             "model helper discovery registers the API-proven mark-only write barrier");
+        Check(found.Context.NoReturn.Contains(0x1C51BF8),
+            "complete 12-byte C++ begin-catch/terminate wrapper is a proven no-return CFG target");
         foreach (ulong alias in new ulong[] { 0x1F2D6F8, 0x1F33658 })
             Check(found.Helpers.At(alias) is
                 { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true, IntArgs: 1, ReturnsValue: false },
