@@ -22,7 +22,7 @@ internal static class TryEntryInterfaceReceiverBoundaryCases
             ("different-outer-scope", c => c.Region.Outer = 0, false),
             ("producer-after-TryEntry", c => MoveAfterEntry(c, includeCall: true), false),
             ("projection-after-TryEntry", c => MoveAfterEntry(c, includeCall: false), false),
-            ("producer-in-a-preceding-block", SplitGateFromProducer, false),
+            ("effectful-split-TryEntry-block", SplitGateFromProducer, false),
         })
         {
             var c = TryEntryInterfaceReceiverCases.Create();
@@ -111,20 +111,7 @@ internal static class TryEntryInterfaceReceiverBoundaryCases
 
     private static void SplitGateFromProducer(TryEntryInterfaceReceiverCases.Case c)
     {
-        Fixture f = c.Fixture;
-        Node entry = EntryNode(c), branch = c.Gate.Terminator!;
-        Block[] successors = [.. c.Gate.Succs];
-        var split = new Block { Id = f.Function.Blocks.Max(b => b.Id) + 1,
-            Start = entry.Addr, End = c.Gate.End, Scope = c.Gate.Scope };
-        c.Gate.Nodes.Remove(entry); c.Gate.Nodes.Remove(branch);
-        entry.Block = split; branch.Block = split;
-        split.Nodes.Add(entry); split.Nodes.Add(branch);
-        split.Preds.Add(c.Gate); split.Succs.AddRange(successors);
-        foreach (Block successor in successors)
-            for (int i = 0; i < successor.Preds.Count; i++)
-                if (ReferenceEquals(successor.Preds[i], c.Gate)) successor.Preds[i] = split;
-        c.Gate.Succs.Clear(); c.Gate.Succs.Add(split); c.Gate.End = split.Start;
-        f.Add(c.Gate, Op.Jump, VT.None);
-        f.Function.Blocks.Insert(f.Function.Blocks.IndexOf(c.Gate) + 1, split);
+        var split = TryEntryInterfaceReceiverSplitGateCases.Split(c);
+        c.Fixture.Insert(split.Gate.Terminator!.In[0], Op.Load, VT.I64, c.Fixture.Function.Params[1]);
     }
 }

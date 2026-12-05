@@ -16,66 +16,70 @@ internal static class TryEntryInterfaceReceiverCases
     internal static void Run()
     {
         int before = Program.Checks, positive = 0, runtime = 0;
-        Case c = Create();
-        Fixture f = c.Fixture;
-        HirBuilder builder = Build(c, out HMethod typed);
-        int fpInputs = 0;
-        // Keep the pipeline order: actual saved physical/typed witnesses, ordinary
-        // DCE and fresh HIR rounds. Never delete a fixture input by hand.
-        for (int round = 0; round < 3; round++)
+        foreach (bool splitEntry in new[] { false, true })
         {
-            int trimmed = TypedInterfaceFloatingSnapshot.Trim(f.Function,
-                builder.TypedInterfaceFloatingSnapshots.Concat(builder.PlanRetainedInterfaceFloatingSnapshots()));
-            if (trimmed == 0) break;
-            fpInputs += trimmed; DeadCode.Run(f.Function); builder = Build(c, out typed);
-        }
-        Program.Check(fpInputs == 32, "both original FP capture sets become removable through the real rebuild sequence");
-        for (int round = 0; round < 3; round++)
-        {
-            int trimmed = TypedInterfaceStackSnapshot.Trim(f.Function, builder.TypedInterfaceStackSnapshots);
-            if (trimmed == 0) break;
-            DeadCode.Run(f.Function); builder = Build(c, out typed);
-        }
-        for (int round = 0; round < 3; round++)
-        {
-            int trimmed = TypedInterfaceIntegerSnapshot.Trim(f.Function, builder.TypedInterfaceIntegerSnapshots);
-            if (trimmed == 0) break;
-            DeadCode.Run(f.Function); builder = Build(c, out typed);
-        }
-        Node[] gateNodes = [.. c.Gate.Nodes], handlerNodes = [.. c.Handler.Nodes];
-        Node[] producerInputs = [.. f.Dispatch.In]; object? producerInfo = f.Dispatch.Aux;
-        Program.Check(TryEntryInterfaceReceiverWitness.ProvesEntry(f.Function, f.Dispatch, f.First, c.Normal),
-            "the original call result is produced before this exact gate's protected normal entry");
-        Program.Check(builder.ChosenCalls.ContainsKey(f.Dispatch) && builder.ChosenCalls.ContainsKey(c.Chain.NextCall) &&
-            Program.Expressions(typed).OfType<HCall>().Count(h =>
-                ReferenceEquals(h.Method, f.Invoke) || ReferenceEquals(h.Method, c.Chain.Next)) == 2,
-            "the unchanged source/type/ABI proofs type the producer and protected consumer");
-        Program.Check(c.Gate.Nodes.SequenceEqual(gateNodes) && c.Handler.Nodes.SequenceEqual(handlerNodes) &&
-            f.Dispatch.In.SequenceEqual(producerInputs) && ReferenceEquals(f.Dispatch.Aux, producerInfo) &&
-            typed.TryRegions.Count == 1,
-            "the new receiver proof only reads the existing snapshot; it moves no producer or exception entry");
+            Case c = splitEntry ? TryEntryInterfaceReceiverSplitGateCases.Split(Create()) : Create();
+            Fixture f = c.Fixture;
+            Block producerBlock = f.Dispatch.Block!;
+            HirBuilder builder = Build(c, out HMethod typed);
+            int fpInputs = 0;
+            // Keep the pipeline order: actual saved physical/typed witnesses, ordinary
+            // DCE and fresh HIR rounds. Never delete a fixture input by hand.
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceFloatingSnapshot.Trim(f.Function,
+                    builder.TypedInterfaceFloatingSnapshots.Concat(builder.PlanRetainedInterfaceFloatingSnapshots()));
+                if (trimmed == 0) break;
+                fpInputs += trimmed; DeadCode.Run(f.Function); builder = Build(c, out typed);
+            }
+            Program.Check(fpInputs == 32, "both original FP capture sets become removable through the real rebuild sequence");
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceStackSnapshot.Trim(f.Function, builder.TypedInterfaceStackSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(f.Function); builder = Build(c, out typed);
+            }
+            for (int round = 0; round < 3; round++)
+            {
+                int trimmed = TypedInterfaceIntegerSnapshot.Trim(f.Function, builder.TypedInterfaceIntegerSnapshots);
+                if (trimmed == 0) break;
+                DeadCode.Run(f.Function); builder = Build(c, out typed);
+            }
+            Node[] gateNodes = [.. c.Gate.Nodes], handlerNodes = [.. c.Handler.Nodes];
+            Node[] producerInputs = [.. f.Dispatch.In]; object? producerInfo = f.Dispatch.Aux;
+            Program.Check(TryEntryInterfaceReceiverWitness.ProvesEntry(f.Function, f.Dispatch, f.First, c.Normal),
+                "the original call result is produced before this exact gate's protected normal entry");
+            Program.Check(builder.ChosenCalls.ContainsKey(f.Dispatch) && builder.ChosenCalls.ContainsKey(c.Chain.NextCall) &&
+                Program.Expressions(typed).OfType<HCall>().Count(h =>
+                    ReferenceEquals(h.Method, f.Invoke) || ReferenceEquals(h.Method, c.Chain.Next)) == 2,
+                "the unchanged source/type/ABI proofs type the producer and protected consumer");
+            Program.Check(c.Gate.Nodes.SequenceEqual(gateNodes) && c.Handler.Nodes.SequenceEqual(handlerNodes) &&
+                f.Dispatch.In.SequenceEqual(producerInputs) && ReferenceEquals(f.Dispatch.Aux, producerInfo) &&
+                typed.TryRegions.Count == 1,
+                "the new receiver proof only reads the existing snapshot; it moves no producer or exception entry");
 
-        int folded = 0;
-        for (int round = 0; round < 3; round++)
-        {
-            int changed = TypedInterfaceSearchCollapse.Fold(f.Function, builder.TypedInterfaceSearchCollapses,
-                f.Analysis.Klass, f.Analysis.Helpers.KindAt);
-            if (changed == 0) break;
-            folded += changed; DeadCode.Run(f.Function); builder = Build(c, out _);
+            int folded = 0;
+            for (int round = 0; round < 3; round++)
+            {
+                int changed = TypedInterfaceSearchCollapse.Fold(f.Function, builder.TypedInterfaceSearchCollapses,
+                    f.Analysis.Klass, f.Analysis.Helpers.KindAt);
+                if (changed == 0) break;
+                folded += changed; DeadCode.Run(f.Function); builder = Build(c, out _);
+            }
+            HMethod body = f.Build();
+            Program.Check(folded == 2 && body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 &&
+                !Program.Expressions(body).OfType<HOpaque>().Any(),
+                "only subsequent ordinary collapse/rebuild proofs remove both searches: " + string.Join("; ", body.Problems));
+            Program.Check(f.Function.TryRegions.Count == 1 && ReferenceEquals(f.Function.TryRegions[0], c.Region) &&
+                f.Function.TryGates().Single() == (c.Gate, 0) && c.Gate.Scope == -1 && c.Normal.Scope == 0 &&
+                c.Handler.Scope == 1 && c.Handler.Nodes.SequenceEqual(handlerNodes) &&
+                !f.Dispatch.Dead && f.Dispatch.Block == producerBlock && f.Dispatch.Addr == Fixture.DispatchAddress &&
+                !f.First.Dead && f.First.Block == producerBlock && body.TryRegions.Count == 1 &&
+                HirCleanup.CheckTryRegions(body) == null,
+                "the original producer remains before the same real catch; only the consumer is protected");
+            runtime += TryEntryInterfaceReceiverRuntime.Verify(c, body); positive++;
         }
-        HMethod body = f.Build();
-        Program.Check(folded == 2 && body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 &&
-            !Program.Expressions(body).OfType<HOpaque>().Any(),
-            "only subsequent ordinary collapse/rebuild proofs remove both searches: " + string.Join("; ", body.Problems));
-        Program.Check(f.Function.TryRegions.Count == 1 && ReferenceEquals(f.Function.TryRegions[0], c.Region) &&
-            f.Function.TryGates().Single() == (c.Gate, 0) && c.Gate.Scope == -1 && c.Normal.Scope == 0 &&
-            c.Handler.Scope == 1 && c.Handler.Nodes.SequenceEqual(handlerNodes) &&
-            !f.Dispatch.Dead && f.Dispatch.Block == c.Gate && f.Dispatch.Addr == Fixture.DispatchAddress &&
-            !f.First.Dead && f.First.Block == c.Gate && body.TryRegions.Count == 1 &&
-            HirCleanup.CheckTryRegions(body) == null,
-            "the original producer remains before the same real catch; only the consumer is protected");
-        runtime += TryEntryInterfaceReceiverRuntime.Verify(c, body); positive++;
-        int negative = TryEntryInterfaceReceiverBoundaryCases.Run();
+        int negative = TryEntryInterfaceReceiverBoundaryCases.Run() + TryEntryInterfaceReceiverSplitGateCases.Run();
         Console.WriteLine($"TRY_ENTRY_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; original_eh_order_preserved; actual_game_hits_not_claimed");
     }
