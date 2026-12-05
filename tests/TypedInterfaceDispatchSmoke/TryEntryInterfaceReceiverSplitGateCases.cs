@@ -49,7 +49,7 @@ internal static class TryEntryInterfaceReceiverSplitGateCases
                   n.Imm = CallResult.IntReturn; n.Addr = c.Fixture.Dispatch.Addr; }),
         })
         {
-            var c = Split(TryEntryInterfaceReceiverCases.Create());
+            var c = PreparedSplit();
             Block search = SearchStart(c);
             Program.Check(TryEntryInterfaceReceiverWitness.ProvesEntry(c.Fixture.Function,
                     c.Fixture.Dispatch, c.Fixture.First, search),
@@ -76,7 +76,7 @@ internal static class TryEntryInterfaceReceiverSplitGateCases
             ("split-stale-backedge", AddDominatedBackedge),
         })
         {
-            var c = Split(TryEntryInterfaceReceiverCases.Create());
+            var c = PreparedSplit();
             var proof = TryEntryInterfaceReceiverWitness.Capture(c.Fixture.Function,
                 c.Fixture.Dispatch, c.Fixture.First, SearchStart(c), () => true);
             Program.Check(proof is { Current: true }, name + ": the exact original evidence is captured");
@@ -89,7 +89,7 @@ internal static class TryEntryInterfaceReceiverSplitGateCases
         // Entry-only fixture: the real game has loop backedges to its TryEntry gate.
         // The independent full interface/ABI proof must still validate each search;
         // this test grants no whole-call acceptance to this changed search graph.
-        var loop = Split(TryEntryInterfaceReceiverCases.Create());
+        var loop = PreparedSplit();
         Block originalSearch = SearchStart(loop); AddDominatedBackedge(loop);
         string before = TryEntryInterfaceReceiverCases.Snapshot(loop);
         Program.Check(loop.Gate.Preds.Count == 2 && TryEntryInterfaceReceiverWitness.ProvesEntry(
@@ -103,6 +103,16 @@ internal static class TryEntryInterfaceReceiverSplitGateCases
         Program.Check(retained is { Current: false },
             "a later reachable bypass cannot reuse an earlier split-loop witness");
         return negative;
+    }
+
+    private static TryEntryInterfaceReceiverCases.Case PreparedSplit()
+    {
+        var c = Split(TryEntryInterfaceReceiverCases.Create());
+        // Use the same real snapshot trim/DCE/rebuild route as the full split
+        // positive. Its original snapshot filler is still live after First in
+        // the raw graph, so that graph does not yet satisfy the split suffix.
+        TryEntryInterfaceReceiverCases.ClearPhysicalCaptures(c);
+        return c;
     }
 
     private static Block Source(TryEntryInterfaceReceiverCases.Case c) => c.Fixture.Dispatch.Block!;
