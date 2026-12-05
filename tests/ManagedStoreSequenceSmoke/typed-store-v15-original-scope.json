@@ -73,6 +73,6 @@
     }
   ],
   "validation_command": "dotnet run --project tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj -- --v15-typed-store-barriers-only",
-  "validation_status": "not_run; root owns unified build and >=300 original distinct-method batch",
+  "validation_status": "not_run; user authorized four key-path original methods now and unified regression at phase end",
   "runtime_no_change": true
 }
