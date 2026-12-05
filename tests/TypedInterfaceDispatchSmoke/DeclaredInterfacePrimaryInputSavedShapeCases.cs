@@ -39,8 +39,12 @@ internal static class DeclaredInterfacePrimaryInputSavedShapeCases
                         phi.Block != null && phi.In.Length == phi.Block.Preds.Count &&
                         phi.In.Select((input, index) => input.Block != null &&
                             cfg.Dominates(input.Block, phi.Block.Preds[index])).All(ok => ok)) &&
-                    c.PackedSnapshots.All(value => value.In.All(input => ReferenceEquals(input.Block, value.Block))),
-                    "every packed snapshot phi is defined on its incoming edge, including the header-bypass path");
+                    c.SnapshotPhis.All(phi => phi.Block != null &&
+                        !ReferenceEquals(phi.Block, c.F.Header) && !ReferenceEquals(phi.Block, c.F.Join) &&
+                        cfg.Dominates(phi.Block, c.F.Start)) &&
+                    c.PackedSnapshots.All(value => value.In.All(input => input.Block != null && value.Block != null &&
+                        cfg.Dominates(input.Block, value.Block))),
+                    "packed snapshot phis have edge-dominating definitions outside the removable search, as in saved block 13");
                 string original = c.F.IrSnapshot();
                 var proofs = builder.PlanUnusedMethodInfoInputs();
                 Program.Check(proofs.Count == 1 && original == c.F.IrSnapshot(),
@@ -59,8 +63,9 @@ internal static class DeclaredInterfacePrimaryInputSavedShapeCases
                     "the complete saved-shape proof cuts only the unused consumer MethodInfo edge");
                 DeadCode.Run(c.F.Function);
                 var (typed, _) = c.Build();
-                Program.Check(typed.TypedInterfaceSearchCollapses.Count == 1 &&
-                    TypedInterfaceSearchCollapse.Fold(c.F.Function, typed.TypedInterfaceSearchCollapses,
+                Program.Check(typed.TypedInterfaceSearchCollapses.Count == 1,
+                    "ordinary rebuild captures the original class-return interface after the justified edge cut");
+                Program.Check(TypedInterfaceSearchCollapse.Fold(c.F.Function, typed.TypedInterfaceSearchCollapses,
                         c.F.Analysis.Klass, c.F.Analysis.Helpers.KindAt) == 1,
                     "ordinary original search folding restores the exact class result after the justified edge cut");
                 DeadCode.Run(c.F.Function);

@@ -197,23 +197,38 @@ internal static class DeclaredInterfacePrimaryInputCases
 
         private void AddPackedStackSnapshots()
         {
-            var lanes = new List<Node>();
+            // Saved original 005FF lanes 4752/4756/4761/4765 belong to outer
+            // block 13; Concat 4782/4789 is in dispatch block 26. They are not
+            // phis of the removable interface-table search. A bounded pure
+            // prefix loop supplies the same dominating materialized locals,
+            // while the existing receiver factory still executes exactly once.
+            int next = F.Function.Blocks.Max(b => b.Id) + 1;
+            var entry = new Block { Id = next++, Scope = F.Start.Scope };
+            var header = new Block { Id = next++, Scope = F.Start.Scope };
+            var latch = new Block { Id = next, Scope = F.Start.Scope };
+            F.Function.Blocks.InsertRange(0, [entry, header, latch]);
+            entry.Succs.Add(header); header.Preds.Add(entry);
+            header.Succs.Add(latch); latch.Preds.Add(header);
+            latch.Succs.Add(header); header.Preds.Add(latch);
+            latch.Succs.Add(F.Start); F.Start.Preds.Add(latch);
+
+            Node two = F.Constant(entry, 2, VT.I32);
+            Node count = F.Function.NewNode(Op.Phi, VT.I32, header);
+            header.Phis.Add(count);
             SnapshotPhis = Enumerable.Range(0, 4).Select(_ =>
             {
-                Node initial = F.Insert(F.Start.Terminator!, Op.Trunc, VT.I32, F.Function.Params[1]);
-                Node loop = F.Function.NewNode(Op.Phi, VT.I32, F.Header);
-                loop.In = F.Header.Preds.Select(p => ReferenceEquals(p, F.Start) ? initial : loop).ToArray();
-                F.Header.Phis.Add(loop);
-                // Count=0 bypasses the lookup header. Its initial value must be
-                // joined explicitly before a physical stack capture can use it.
-                Node slow = F.Function.NewNode(Op.Phi, VT.I32, F.Slow);
-                slow.In = F.Slow.Preds.Select(p => ReferenceEquals(p, F.Start) ? initial : loop).ToArray();
-                F.Slow.Phis.Add(slow);
-                Node joined = F.Function.NewNode(Op.Phi, VT.I32, F.Join);
-                joined.In = F.Join.Preds.Select(p => ReferenceEquals(p, F.Slow) ? slow : loop).ToArray();
-                F.Join.Phis.Add(joined); lanes.Add(joined); return loop;
+                Node initial = F.Add(entry, Op.Trunc, VT.I32, F.Function.Params[1]);
+                Node loop = F.Function.NewNode(Op.Phi, VT.I32, header);
+                loop.In = [initial, loop]; header.Phis.Add(loop); return loop;
             }).ToArray();
-            SnapshotLanes = lanes.ToArray();
+            SnapshotLanes = SnapshotPhis.ToArray();
+            F.Add(entry, Op.Jump, VT.None);
+            F.Add(header, Op.Jump, VT.None);
+            Node remaining = F.Add(latch, Op.Sub, VT.I32, count, F.Constant(latch, 1, VT.I32));
+            count.In = [two, remaining];
+            F.Add(latch, Op.Branch, VT.None,
+                F.Add(latch, Op.CmpNe, VT.I1, remaining, F.Constant(latch, 0, VT.I32)));
+
             PackedSnapshots = Enumerable.Range(0, 2).Select(i =>
             {
                 Node value = F.Insert(F.Dispatch, Op.Concat, VT.I64, SnapshotLanes[i * 2], SnapshotLanes[i * 2 + 1]);
