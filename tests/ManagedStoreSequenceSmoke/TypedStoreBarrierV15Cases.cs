@@ -59,6 +59,21 @@ internal static class TypedStoreBarrierV15Cases
         Check(doubleProof != null && doubleCopy.Match(doubleProof), "original handle shape has two reference slots in one 16-byte copy");
         var bounds = new WideArray();
         Check(bounds.Match(), "unsigned original length guard proves full Int64 reference-array index");
+        var nullablePhi = new WideArray();
+        var declaredIndex = new HVar { Type = nullablePhi.Long };
+        nullablePhi.Target.Index = new HLocal(declaredIndex); // DeclarePhis: declared IL type, null expression annotation.
+        Check(nullablePhi.Match(declaredIndex), "declared Int64 local accepts absent expression annotation");
+        nullablePhi.Target.Index.Type = nullablePhi.Data.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
+        Check(!nullablePhi.Match(declaredIndex), "conflicting local annotation cannot replace the declared Int64 type"); _negative++;
+        var loopPhi = new WideArray(loopPhi: true);
+        HMethod loopBody = loopPhi.Build(); _graphs++;
+        Check(loopPhi.Index.Op == Op.Phi && loopBody.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
+            .Any(a => a.Target is HElement { Index: HLocal { Type: null,
+                Variable.Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 } } }),
+            "real DeclarePhis keeps a null expression annotation on the Int64 loop index");
+        Check(loopBody.Problems.Count == 0, "nullable loop phi real HirBuilder: " + string.Join("; ", loopBody.Problems));
+        Check(loopBody.Notes.Any(n => n.Contains("original unsigned Int64 bounds guard")),
+            "actual loop phi retains same-array unsigned proof and removes its redundant barrier");
         void RejectArray(string label, Action<WideArray> change)
         {
             var f = new WideArray(); Check(f.Match(), label + ": baseline"); change(f);
@@ -205,7 +220,7 @@ internal static class TypedStoreBarrierV15Cases
         internal readonly HAssign Assignment;
         internal readonly HashSet<Node> Used = [];
         internal bool Bound = true, GuardRetained = true;
-        internal WideArray(bool proved = true)
+        internal WideArray(bool proved = true, bool loopPhi = false)
         {
             TypeSig obj = Data.Model.Sigs.Primitive(Il2CppTypeEnum.Object), array = Data.Model.Sigs.SzArray(obj);
             Long = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8);
@@ -216,9 +231,16 @@ internal static class TypedStoreBarrierV15Cases
                     new ParamDef { Position = 2, Name = "value", Type = obj }] };
             Data.Model.Methods = [Caller]; Data.State.Methods = [Caller];
             Analysis = new ProgramAnalysis(Data.Model, Helpers(proved));
+            if (loopPhi)
+            {
+                var entry = new Block { Id = 0, Start = 0x1000 };
+                Guard.Id = 1; Guard.Start = 0x1040; StoreBlock.Id = 2; Rejected.Id = 3;
+                Function.Blocks.Add(entry); entry.Succs.Add(Guard); Guard.Preds.Add(entry);
+                Add(entry, Op.Jump, VT.None);
+            }
             Function.Blocks.AddRange([Guard, StoreBlock, Rejected]);
             Guard.Succs.AddRange([StoreBlock, Rejected]); StoreBlock.Preds.Add(Guard); Rejected.Preds.Add(Guard);
-            Array = Param(0); Index = Param(1); Node value = Param(2);
+            Array = Param(0); Index = loopPhi ? Add(Guard, Op.Phi, VT.I64) : Param(1); Node value = Param(2);
             Length = Add(Guard, Op.Load, VT.I64, At(Array, 24));
             Condition = Add(Guard, Op.CmpLtU, VT.I1, Index, Length); Add(Guard, Op.Branch, VT.None, Condition);
             var scaled = new Node { Op = Op.Shl, Type = VT.I64, In = [Index, Constant(3)] };
@@ -226,7 +248,15 @@ internal static class TypedStoreBarrierV15Cases
             Store = Add(StoreBlock, Op.Store, VT.None, address, value);
             Call = Add(StoreBlock, Op.Call, VT.None, address); Call.Aux = new CallInfo
                 { Target = HirFixture.Barrier, Slots = [new(ArgSlotKind.IntReg, 0)] };
-            Add(StoreBlock, Op.Return, VT.None); Add(Rejected, Op.Return, VT.None);
+            if (loopPhi)
+            {
+                Node next = Add(StoreBlock, Op.Add, VT.I64, Index, Constant(1));
+                Index.In = [Constant(0), next];
+                StoreBlock.Succs.Add(Guard); Guard.Preds.Add(StoreBlock);
+                Add(StoreBlock, Op.Jump, VT.None);
+            }
+            else Add(StoreBlock, Op.Return, VT.None);
+            Add(Rejected, Op.Return, VT.None);
             Target = new HElement { Array = new HArg(0) { Type = array }, Index = new HArg(1) { Type = Long }, Type = obj };
             Assignment = new HAssign(Target, new HArg(2) { Type = obj }) { Address = Store.Addr }; Hir.Statements.Add(Assignment);
         }
@@ -236,9 +266,11 @@ internal static class TypedStoreBarrierV15Cases
         { Node n = Function.NewNode(Op.Param, VT.I64, null); n.Imm = position; Function.Params[position] = n; return n; }
         private Node Add(Block block, Op op, VT type, params Node[] input)
         { Node n = Function.NewNode(op, type, block, input); n.Addr = block.Start + (ulong)block.Nodes.Count * 4; block.Nodes.Add(n); return n; }
-        internal bool Match() => ManagedWideArrayStoreBarrierProof.CanElide(Function, new Cfg(Function), Store, Call, Call.In[0],
+        internal bool Match(HVar? declaredIndex = null) => ManagedWideArrayStoreBarrierProof.CanElide(Function, new Cfg(Function), Store, Call, Call.In[0],
             Hir, Assignment, Array, Index, true, Used.Contains,
-            () => Bound && Target.Index is HArg { Index: 1, Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 } },
+            () => Bound && (declaredIndex == null
+                ? Target.Index is HArg { Index: 1, Type: PrimitiveSig { Element: Il2CppTypeEnum.I8 } }
+                : Target.Index is HLocal local && ReferenceEquals(local.Variable, declaredIndex)),
             (_, _, _) => GuardRetained);
         internal void Project(int lane)
         { Node n = Add(StoreBlock, Op.Proj, VT.I64, Call); n.Imm = lane; Used.Add(n); }

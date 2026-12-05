@@ -71,29 +71,49 @@ public sealed partial class HirBuilder
         return true;
     }
 
+    // Observations only: at most 32 distinct site/stage pairs per builder. This
+    // does not read new nodes, alter proof inputs, or authorize a failed store.
+    private readonly HashSet<(ulong Address, string Stage)> _wideArrayBarrierRefusals = [];
+
+    private void RecordWideArrayBarrierRefusal(Node call, string stage)
+    {
+        if (_wideArrayBarrierRefusals.Count >= 32 || !_wideArrayBarrierRefusals.Add((call.Addr, stage))) return;
+        _h.Notes.Add($"managed wide array barrier refused [{stage}]: 0x{call.Addr:X}");
+    }
+
     private bool CanElideManagedWideArrayStoreBarrier(Node call, Node? address, bool managedVoid)
     {
-        if (!TypedStoreBarrierContext(call) || address == null ||
-            _cur.Statements[^1] is not HAssign { Target: HElement target } assignment ||
-            ManagedWideArrayStoreBarrierProof.StableType(target.Index) is not PrimitiveSig { Element: Il2CppTypeEnum.I8 } ||
-            LastTypedStores(call, 1) is not { Length: 1 } stores ||
-            !ManagedArrayAggregateStoreBarrierProof.Terms(stores[0].In[0], null, out long displacement, out var terms) ||
-            displacement != 32 || terms.Length != 2) return false;
+        if (!TypedStoreBarrierContext(call)) return false;
+        bool Reject(string stage) { RecordWideArrayBarrierRefusal(call, stage); return false; }
+        if (address == null) return Reject("missing-helper-address");
+        if (_cur.Statements[^1] is not HAssign { Target: HElement target } assignment)
+            return Reject("last-retained-statement-not-element-store");
+        if (ManagedWideArrayStoreBarrierProof.StableType(target.Index) is not PrimitiveSig { Element: Il2CppTypeEnum.I8 })
+            return Reject("index-not-declared-Int64");
+        if (LastTypedStores(call, 1) is not { Length: 1 } stores)
+            return Reject("missing-adjacent-original-store");
+        if (!ManagedArrayAggregateStoreBarrierProof.Terms(stores[0].In[0], null, out long displacement, out var terms))
+            return Reject("native-store-address-not-affine");
+        if (displacement != 32 || terms.Length != 2)
+            return Reject($"native-store-affine-shape offset={displacement} terms={terms.Length}");
         Node? array = null, index = null;
         Sem? arraySemantic = null, indexSemantic = null;
         foreach (var (node, scale) in terms)
         {
-            if (!_sem.TryGetValue(node, out Sem? meaning) || meaning is not SVal value) return false;
+            if (!_sem.TryGetValue(node, out Sem? meaning) || meaning is not SVal value)
+                return Reject($"native-address-term-not-bound-SVal scale={scale} op={node.Op}");
             if (scale == 1 && array == null && ManagedArrayAggregateStoreBarrierProof.SameStable(value.Expr, target.Array))
             { array = node; arraySemantic = meaning; }
             else if (scale == 8 && index == null && ManagedArrayAggregateStoreBarrierProof.SameStable(value.Expr, target.Index))
             { index = node; indexSemantic = meaning; }
-            else return false;
+            else return Reject($"native-address-term-identity scale={scale} op={node.Op}");
         }
-        if (array == null || index == null ||
-            !_sem.TryGetValue(stores[0].In[1], out Sem? storedSemantic) ||
-            !WideArrayStoredValue(stores[0].In[1], storedSemantic, assignment.Value) ||
-            ManagedWideArrayStoreBarrierProof.StableType(assignment.Value) != target.Type) return false;
+        if (array == null || index == null) return Reject("array-index-binding-incomplete");
+        if (!_sem.TryGetValue(stores[0].In[1], out Sem? storedSemantic)) return Reject("stored-native-value-unbound");
+        if (!WideArrayStoredValue(stores[0].In[1], storedSemantic, assignment.Value))
+            return Reject("stored-native-value-identity");
+        if (ManagedWideArrayStoreBarrierProof.StableType(assignment.Value) != target.Type)
+            return Reject("stored-declared-type-mismatch");
         bool Bound() =>
             _sem.TryGetValue(array, out Sem? currentArray) && ReferenceEquals(currentArray, arraySemantic) &&
             currentArray is SVal arrayValue && ManagedArrayAggregateStoreBarrierProof.SameStable(arrayValue.Expr, target.Array) &&
@@ -128,7 +148,8 @@ public sealed partial class HirBuilder
                 ManagedArrayAggregateStoreBarrierProof.SameStable(savedValue.Expr, local);
         }
         if (!ManagedWideArrayStoreBarrierProof.CanElide(_fn, _cfg, stores[0], call, address, _cur,
-                assignment, array, index, managedVoid, IsUsed, Bound, RetainedGuard)) return false;
+                assignment, array, index, managedVoid, IsUsed, Bound, RetainedGuard,
+                stage => RecordWideArrayBarrierRefusal(call, stage))) return false;
         _h.Notes.Add($"managed reference array barrier (original unsigned Int64 bounds guard): 0x{call.Addr:X}");
         return true;
     }
