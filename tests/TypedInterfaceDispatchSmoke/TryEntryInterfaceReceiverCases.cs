@@ -21,30 +21,7 @@ internal static class TryEntryInterfaceReceiverCases
             Case c = splitEntry ? TryEntryInterfaceReceiverSplitGateCases.Split(Create()) : Create();
             Fixture f = c.Fixture;
             Block producerBlock = f.Dispatch.Block!;
-            HirBuilder builder = Build(c, out HMethod typed);
-            int fpInputs = 0;
-            // Keep the pipeline order: actual saved physical/typed witnesses, ordinary
-            // DCE and fresh HIR rounds. Never delete a fixture input by hand.
-            for (int round = 0; round < 3; round++)
-            {
-                int trimmed = TypedInterfaceFloatingSnapshot.Trim(f.Function,
-                    builder.TypedInterfaceFloatingSnapshots.Concat(builder.PlanRetainedInterfaceFloatingSnapshots()));
-                if (trimmed == 0) break;
-                fpInputs += trimmed; DeadCode.Run(f.Function); builder = Build(c, out typed);
-            }
-            Program.Check(fpInputs == 32, "both original FP capture sets become removable through the real rebuild sequence");
-            for (int round = 0; round < 3; round++)
-            {
-                int trimmed = TypedInterfaceStackSnapshot.Trim(f.Function, builder.TypedInterfaceStackSnapshots);
-                if (trimmed == 0) break;
-                DeadCode.Run(f.Function); builder = Build(c, out typed);
-            }
-            for (int round = 0; round < 3; round++)
-            {
-                int trimmed = TypedInterfaceIntegerSnapshot.Trim(f.Function, builder.TypedInterfaceIntegerSnapshots);
-                if (trimmed == 0) break;
-                DeadCode.Run(f.Function); builder = Build(c, out typed);
-            }
+            HirBuilder builder = PreparePhysicalCaptures(c, out HMethod typed);
             Node[] gateNodes = [.. c.Gate.Nodes], handlerNodes = [.. c.Handler.Nodes];
             Node[] producerInputs = [.. f.Dispatch.In]; object? producerInfo = f.Dispatch.Aux;
             Program.Check(TryEntryInterfaceReceiverWitness.ProvesEntry(f.Function, f.Dispatch, f.First, c.Normal),
@@ -127,14 +104,41 @@ internal static class TryEntryInterfaceReceiverCases
         body = builder.Build(); return builder;
     }
 
-    internal static void ClearPhysicalCaptures(Case c)
+    // Boundary and whole-body cases use one actual preparation route. The first
+    // call may already carry a typed snapshot witness; restricting preparation
+    // to only the retained planner silently drops that independently proved set.
+    private static HirBuilder PreparePhysicalCaptures(Case c, out HMethod typed)
     {
-        HirBuilder builder = Build(c, out _);
-        Program.Check(TypedInterfaceFloatingSnapshot.Trim(c.Fixture.Function,
-            builder.PlanRetainedInterfaceFloatingSnapshots()) == 16,
-            "preparation removes only the already-proved original physical FP captures");
-        DeadCode.Run(c.Fixture.Function);
+        Fixture f = c.Fixture;
+        HirBuilder builder = Build(c, out typed);
+        int fpInputs = 0;
+        // Keep the pipeline order: actual saved physical/typed witnesses, ordinary
+        // DCE and fresh HIR rounds. Never delete a fixture input by hand.
+        for (int round = 0; round < 3; round++)
+        {
+            int trimmed = TypedInterfaceFloatingSnapshot.Trim(f.Function,
+                builder.TypedInterfaceFloatingSnapshots.Concat(builder.PlanRetainedInterfaceFloatingSnapshots()));
+            if (trimmed == 0) break;
+            fpInputs += trimmed; DeadCode.Run(f.Function); builder = Build(c, out typed);
+        }
+        Program.Check(fpInputs == 32,
+            $"both original FP capture sets become removable through the real rebuild sequence: expected 32, actual {fpInputs}");
+        for (int round = 0; round < 3; round++)
+        {
+            int trimmed = TypedInterfaceStackSnapshot.Trim(f.Function, builder.TypedInterfaceStackSnapshots);
+            if (trimmed == 0) break;
+            DeadCode.Run(f.Function); builder = Build(c, out typed);
+        }
+        for (int round = 0; round < 3; round++)
+        {
+            int trimmed = TypedInterfaceIntegerSnapshot.Trim(f.Function, builder.TypedInterfaceIntegerSnapshots);
+            if (trimmed == 0) break;
+            DeadCode.Run(f.Function); builder = Build(c, out typed);
+        }
+        return builder;
     }
+
+    internal static void ClearPhysicalCaptures(Case c) => PreparePhysicalCaptures(c, out _);
 
     internal static string Snapshot(Case c) => c.Fixture.IrSnapshot() + ";" + c.Fixture.Function.NextId + ";" +
         string.Join(';', c.Fixture.Function.Blocks.Select(b => b.Id + ":" + b.Scope)) + ";" +
