@@ -82,7 +82,7 @@ internal static class ManagedValueWrapperV15Cases
         RejectLayout("partial wrapper field", f => f.WrapperLayout.Fields[0] = f.WrapperLayout.Fields[0] with { Size = 8 });
         RejectLayout("wrong wrapper field offset", f => f.WrapperLayout.Fields[0] = f.WrapperLayout.Fields[0] with { Offset = 8 });
         RejectLayout("extra wrapper instance field", f => f.Wrapper.Fields = [f.Field, f.Field]);
-        RejectLayout("writable wrapper is outside this readonly proof", f => f.Field.Attrs &= ~FieldDef.InitOnly);
+        RejectLayout("writable wrapper is outside this readonly proof", f => f.Field.Attrs = (ushort)(f.Field.Attrs & ~FieldDef.InitOnly));
         RejectLayout("constructor could trigger unproved wrapper initializer", f => f.Wrapper.HasStaticConstructor = true);
         RejectLayout("strict initializer source is outside original factory contract", f => f.Value.Flags &= ~TypeDef.BeforeFieldInit);
         RejectLayout("open wrapper type", f => f.Wrapper.GenericParameters = [new GenericParam { Index = 9, Position = 0 }]);
