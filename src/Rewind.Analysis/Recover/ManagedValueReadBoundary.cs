@@ -267,14 +267,18 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
     }
 
     private static bool TokenRead(HExpr expression, HLocal local, Contract contract) =>
-        expression is HField token && ReferenceEquals(token.Field, contract.Token) &&
-        ManagedValueReadBoundaryProof.Typed(token, contract.Token.Type) &&
-        (token.DeclaringType == null || ReferenceEquals(token.DeclaringType, contract.Value.Sig)) &&
-        token.Object is HField inner && ReferenceEquals(inner.Field, contract.Field) &&
-        ManagedValueReadBoundaryProof.Typed(inner, contract.Value.Sig) &&
-        (inner.DeclaringType == null || ReferenceEquals(inner.DeclaringType, contract.Wrapper.Sig)) &&
+        TokenFieldRead(expression, local, contract.Field, contract.Token);
+
+    internal static bool TokenFieldRead(HExpr expression, HLocal local, FieldDef wrapper, FieldDef tokenField) =>
+        ReferenceEquals(tokenField.DeclaringType.Sig, wrapper.Type) &&
+        expression is HField token && ReferenceEquals(token.Field, tokenField) &&
+        ManagedValueReadBoundaryProof.Typed(token, tokenField.Type) &&
+        (token.DeclaringType == null || ReferenceEquals(token.DeclaringType, tokenField.DeclaringType.Sig)) &&
+        token.Object is HField inner && ReferenceEquals(inner.Field, wrapper) &&
+        ManagedValueReadBoundaryProof.Typed(inner, wrapper.Type) &&
+        (inner.DeclaringType == null || ReferenceEquals(inner.DeclaringType, wrapper.DeclaringType.Sig)) &&
         inner.Object is HLocal actual && ReferenceEquals(actual.Variable, local.Variable) &&
-        ManagedValueReadBoundaryProof.Typed(actual, contract.Wrapper.Sig);
+        ManagedValueReadBoundaryProof.Typed(actual, wrapper.DeclaringType.Sig);
 
     private static HCall PublicCall(MethodDef method, HLocal local) => new()
     {
@@ -345,6 +349,63 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
     }
 
 
+
+    // A retained token local may separate the source-null test from GetResult.
+    // This proof describes that complete CFG only; original field provenance,
+    // the selected dispatch and its complete native/typed callee proof are still
+    // required by the caller before any rewrite.
+    internal sealed class SplitTokenResultPath
+    {
+        internal required HVar Token;
+        internal required HAssign TokenAssign;
+        internal required HBlock CallBlock;
+        internal HBlock? JoinBlock;
+        internal required HEval Effect;
+        internal required HCall Call;
+    }
+
+    internal static SplitTokenResultPath? SplitTokenResult(
+        HMethod method, HBlock guard, HBlock used, HBlock empty, HVar source,
+        HAssign sourceAssign, HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField)
+    {
+        if (!method.Blocks.Contains(guard) || !method.Blocks.Contains(empty) ||
+            ReferenceEquals(guard, empty) || ReferenceEquals(used, empty) ||
+            guard.Statements.Count < 2 || !ReferenceEquals(guard.Statements[^2], sourceAssign) ||
+            !ReferenceEquals(guard.Statements[^1], branch) ||
+            used.Statements is not [HAssign { Target: HLocal saved } tokenAssign, HJump next] ||
+            !SingleEntrySameScope(method, guard, used) ||
+            !method.Locals.Contains(saved.Variable) || saved.Variable.AddressTaken ||
+            !ReferenceEquals(saved.Variable.Type, tokenField.Type) ||
+            !ManagedValueReadBoundaryProof.Typed(saved, tokenField.Type) ||
+            !TokenFieldRead(tokenAssign.Value, wrapper, field, tokenField))
+            return null;
+        HBlock callBlock = next.Target;
+        if (ReferenceEquals(callBlock, guard) || ReferenceEquals(callBlock, empty) ||
+            !SingleEntrySameScope(method, used, callBlock) ||
+            callBlock.Statements is not [HEval { Expression: HCall call } effect, HJump exit] ||
+            call.This is not HLocal receiver || !ReferenceEquals(receiver.Variable, source) ||
+            !ManagedValueReadBoundaryProof.Typed(receiver, source.Type) ||
+            call.Arguments is not [HLocal argument] || !ReferenceEquals(argument.Variable, saved.Variable) ||
+            !ManagedValueReadBoundaryProof.Typed(argument, tokenField.Type))
+            return null;
+        HBlock? join = null;
+        if (!ReferenceEquals(exit.Target, empty))
+        {
+            join = exit.Target;
+            if (ReferenceEquals(join, guard) || ReferenceEquals(join, used) ||
+                !SingleEntrySameScope(method, callBlock, join) ||
+                join.Statements is not [HJump end] || !ReferenceEquals(end.Target, empty))
+                return null;
+        }
+        if (!IsolatedSource(method, source, sourceAssign, branch, effect)) return null;
+        HStmt[] tokenUses = method.Blocks.SelectMany(b => b.Statements)
+            .Where(s => ConstructorFolding.Mentions(s, saved.Variable)).ToArray();
+        if (tokenUses.Length != 2 || !tokenUses.Contains(tokenAssign) || !tokenUses.Contains(effect))
+            return null;
+        return new() { Token = saved.Variable, TokenAssign = tokenAssign, CallBlock = callBlock,
+            JoinBlock = join, Effect = effect, Call = call };
+    }
+
     private Func<bool>? FinalForwarder(MethodDef method, Contract contract)
     {
         var key = (method, contract.Result.Dispatch);
@@ -369,11 +430,14 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         _forwarders[key] = Fresh; return Fresh;
     }
 
-    private bool InterfaceSite(HCall call, HVar source, HLocal local, Contract contract, bool result)
+    private bool InterfaceSite(HCall call, HVar source, HLocal local, Contract contract, bool result, HVar? savedToken = null)
     {
         if (call.This is not HLocal receiver || !ReferenceEquals(receiver.Variable, source) ||
             !ManagedValueReadBoundaryProof.Typed(receiver, contract.Source.Type) ||
-            call.Arguments is not [var argument] || !TokenRead(argument, local, contract)) return false;
+            call.Arguments is not [var argument] ||
+            (savedToken == null ? !TokenRead(argument, local, contract) :
+                argument is not HLocal token || !ReferenceEquals(token.Variable, savedToken) ||
+                !ManagedValueReadBoundaryProof.Typed(token, contract.Token.Type))) return false;
         MethodDef dispatch = result ? contract.Result.Dispatch : contract.Completed.Dispatch;
         if (ReferenceEquals(call.Method, dispatch))
             return ManagedValueReadBoundaryProof.InterfaceCall(call, contract.Source.Type, contract.Token.Type, result);
@@ -418,6 +482,23 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                     ": complete source-null/token/interface diamond, same EH scope, one source use");
                 changed++; continue;
             }
+            if (SplitTokenResult(method, guard, used, empty, source.Variable, assign, branch,
+                    local, contract.Field, contract.Token) is { } split &&
+                InterfaceSite(split.Call, source.Variable, local, contract, true, split.Token) &&
+                InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh())
+            {
+                guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
+                guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = assign.Address });
+                guard.Statements.Add(new HJump(empty) { Address = branch.Address });
+                method.Blocks.Remove(used); method.Blocks.Remove(split.CallBlock);
+                if (split.JoinBlock != null) method.Blocks.Remove(split.JoinBlock);
+                method.Locals.Remove(source.Variable); method.Locals.Remove(split.Token);
+                (method.PutBack ??= []).Add(contract.Result.Method);
+                method.Notes.Add("restored original public readonly GetResult boundary at 0x" + assign.Address.ToString("X") +
+                    ": complete source-null/isolated-short-token/final-forwarder path, same EH scope, one interface call");
+                changed++; continue;
+            }
+
             // The same full public bool contract also covers a source-null path
             // followed by one interface status branch. Keep exactly one call.
             if (used.Statements is not [HBranch statusBranch] ||

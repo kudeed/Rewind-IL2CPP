@@ -183,6 +183,8 @@ internal static class ManagedValueReadBoundaryV15Cases
         bool Match(HMethod body) => ManagedValueReadBoundaryProof.MatchFinalForwarder(body,
             f.InterfaceResult, f.Source.Sig, f.TokenField.Type);
         Check(Match(Make()), "complete exact this/short public forwarder body");
+        var observed = Make(); observed.Blocks.Insert(0, new HBlock { Id = 9, Statements = [new HJump(observed.Blocks[0])] });
+        Check(Match(observed), "saved original003B entry jump still proves the entire exact this/short forwarder");
         var zero = Make(); ((HCall)((HEval)zero.Blocks[0].Statements[0]).Expression).Arguments[0] = new HConst((short)0, f.TokenField.Type);
         Check(!Match(zero), "forwarder cannot replace the caller token");
         var extra = Make(); extra.Blocks[0].Statements.Insert(0, new HEval(new HOpaque("effect")));
@@ -193,6 +195,109 @@ internal static class ManagedValueReadBoundaryV15Cases
         Check(!Match(foreign), "same signature/name is not dispatch method identity");
         var handler = Make(); handler.TryRegions.Add(0, new HTryRegion());
         Check(!Match(handler), "private default implementation with EH stays intact");
+    }
+
+
+    private sealed class SplitCaller
+    {
+        internal readonly Fixture F = new(ManagedValueReadBoundaryProof.Kind.GetResult);
+        internal readonly HMethod Body;
+        internal readonly HBlock Guard, TokenBlock, CallBlock, Empty;
+        internal readonly HBlock? Join;
+        internal readonly HVar Awaiter, Source, Token;
+        internal readonly HAssign SourceAssign, TokenAssign;
+        internal readonly HBranch Branch;
+        internal readonly HCall Call;
+        internal readonly HEval Effect;
+        internal SplitCaller(bool extraJoin)
+        {
+            Body = new HMethod { Method = F.Result };
+            Guard = new HBlock { Id = 0 }; TokenBlock = new HBlock { Id = 1 };
+            CallBlock = new HBlock { Id = 2 }; Empty = new HBlock { Id = 3, Statements = [new HReturn(null)] };
+            Awaiter = Body.NewLocal(F.Wrapper.Sig); Source = Body.NewLocal(F.Source.Sig);
+            Token = Body.NewLocal(F.TokenField.Type);
+            HField Read(FieldDef field) => new() { Field = field, Type = field.Type,
+                Object = new HField { Field = F.Task, Type = F.Value.Sig, Object = new HLocal(Awaiter) } };
+            SourceAssign = new HAssign(new HLocal(Source), Read(F.SourceField));
+            Branch = new HBranch(new HCompare(HCompareOp.Eq, new HLocal(Source), new HConst(null, F.Source.Sig)), Empty, TokenBlock);
+            Guard.Statements.AddRange([SourceAssign, Branch]);
+            TokenAssign = new HAssign(new HLocal(Token), Read(F.TokenField));
+            TokenBlock.Statements.AddRange([TokenAssign, new HJump(CallBlock)]);
+            Call = new HCall { Method = F.InterfaceResult, This = new HLocal(Source),
+                Arguments = [new HLocal(Token)], Virtual = true, Type = F.InterfaceResult.ReturnType };
+            Effect = new HEval(Call);
+            Join = extraJoin ? new HBlock { Id = 4, Statements = [new HJump(Empty)] } : null;
+            CallBlock.Statements.AddRange([Effect, new HJump(Join ?? Empty)]);
+            Body.Blocks.AddRange([Guard, TokenBlock, CallBlock, Empty]);
+            if (Join != null) Body.Blocks.Add(Join);
+        }
+        internal ManagedValueReadBoundary.SplitTokenResultPath? Match() =>
+            ManagedValueReadBoundary.SplitTokenResult(Body, Guard, TokenBlock, Empty, Source,
+                SourceAssign, Branch, new HLocal(Awaiter), F.Task, F.TokenField);
+    }
+
+    private static void SplitTokenCallerCfg()
+    {
+        foreach (bool extraJoin in new[] { false, true })
+        {
+            var good = new SplitCaller(extraJoin);
+            var proof = good.Match();
+            Check(proof != null && ReferenceEquals(proof.Token, good.Token) &&
+                ReferenceEquals(proof.CallBlock, good.CallBlock) && ReferenceEquals(proof.JoinBlock, good.Join),
+                "whole observed short-token path preserves its exact source, call and optional pure join");
+            void Reject(string why, Action<SplitCaller> change)
+            { var f = new SplitCaller(extraJoin); change(f); Check(f.Match() == null, why + " extraJoin=" + extraJoin); }
+            Reject("token type must be the original short", f => f.Token.Type = f.F.Source.Sig);
+            Reject("token annotation cannot replace the authoritative declaration",
+                f => f.TokenAssign.Target.Type = f.F.Source.Sig);
+            Reject("unregistered token cannot be removed", f => f.Body.Locals.Remove(f.Token));
+            Reject("address-taken token may have aliases", f => f.Token.AddressTaken = true);
+            Reject("the call must consume that token", f => f.Call.Arguments[0] = new HLocal(f.Body.NewLocal(f.F.TokenField.Type)));
+            Reject("constant token is not the original field read", f => f.TokenAssign.Value = new HConst((short)0, f.F.TokenField.Type));
+            Reject("another Awaiter cannot supply the token", f =>
+                ((HField)((HField)f.TokenAssign.Value).Object!).Object = new HLocal(f.Body.NewLocal(f.F.Wrapper.Sig)));
+            Reject("the same type is not the exact original token field", f =>
+                ((HField)f.TokenAssign.Value).Field = new FieldDef { Name = "other", Type = f.F.TokenField.Type, DeclaringType = f.F.Value, Attrs = 33 });
+            Reject("another source cannot receive the call", f => f.Call.This = new HLocal(f.Body.NewLocal(f.F.Source.Sig)));
+            Reject("source local cannot remain live outside the diamond",
+                f => f.Empty.Statements.Insert(0, new HEval(new HLocal(f.Source))));
+            Reject("token local cannot remain live outside the diamond",
+                f => f.Empty.Statements.Insert(0, new HEval(new HLocal(f.Token))));
+            Reject("token-block effect cannot disappear", f => f.TokenBlock.Statements.Insert(1, new HEval(new HOpaque("effect"))));
+            Reject("call-block effect cannot disappear", f => f.CallBlock.Statements.Insert(1, new HEval(new HOpaque("effect"))));
+            Reject("the token block must have its unique guard predecessor",
+                f => f.Body.Blocks.Add(new HBlock { Id = 7, Statements = [new HJump(f.TokenBlock)] }));
+            Reject("the call block must have its unique token predecessor",
+                f => f.Body.Blocks.Add(new HBlock { Id = 7, Statements = [new HJump(f.CallBlock)] }));
+            Reject("token path cannot cross EH scopes", f => f.TokenBlock.Scope = 0);
+            Reject("call path cannot cross EH scopes", f => f.CallBlock.Scope = 0);
+            Reject("a handler entry is not a removable normal call block", f =>
+                f.Body.TryRegions.Add(0, new HTryRegion { Index = 0, Entry = f.Guard, HandlerEntry = f.CallBlock }));
+            Reject("missing EH membership cannot authorize matching numeric scopes", f =>
+                { f.Guard.Scope = f.TokenBlock.Scope = f.CallBlock.Scope = 0; if (f.Join != null) f.Join.Scope = 0; });
+            Reject("branch to the token block cannot be replayed as an exit", f =>
+                f.CallBlock.Statements[^1] = new HJump(f.TokenBlock));
+            Reject("an unbounded exit chain is not silently followed", f =>
+            {
+                var extra = new HBlock { Id = 7, Statements = [new HJump(f.Join ?? f.Empty)] };
+                var second = new HBlock { Id = 8, Statements = [new HJump(extra)] };
+                f.Body.Blocks.AddRange([extra, second]); f.CallBlock.Statements[^1] = new HJump(second);
+            });
+            var valid = new SplitCaller(extraJoin);
+            valid.Guard.Scope = valid.TokenBlock.Scope = valid.CallBlock.Scope = 0;
+            if (valid.Join != null) valid.Join.Scope = 0;
+            var caught = new HBlock { Id = 7, Scope = 1, Statements = [new HReturn(null)] };
+            valid.Body.Blocks.Add(caught);
+            valid.Body.TryRegions.Add(0, new HTryRegion { Index = 0, Entry = valid.Guard, HandlerEntry = caught });
+            Check(valid.Match() != null, "complete same original try membership retains the original throwing call");
+            if (extraJoin)
+            {
+                Reject("a shared join must remain", f =>
+                    f.Body.Blocks.Add(new HBlock { Id = 7, Statements = [new HJump(f.Join!)] }));
+                Reject("join effect cannot disappear", f => f.Join!.Statements.Insert(0, new HEval(new HOpaque("effect"))));
+                Reject("join cannot cross EH scope", f => f.Join!.Scope = 0);
+            }
+        }
     }
 
     private static void PhysicalAbi()
@@ -223,7 +328,7 @@ internal static class ManagedValueReadBoundaryV15Cases
 
     internal static void Run()
     {
-        CompletePaths(); CallerCfg(); FinalForwarder(); PhysicalAbi();
+        CompletePaths(); CallerCfg(); FinalForwarder(); SplitTokenCallerCfg(); PhysicalAbi();
         Console.WriteLine("managed readonly public read boundary focused: " + _checks + " checks");
     }
 }
