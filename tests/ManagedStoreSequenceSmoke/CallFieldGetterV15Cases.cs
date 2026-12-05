@@ -13,9 +13,9 @@ internal static class CallFieldGetterV15Cases
         uint[] level = [0xF81F0FFE, 0x94003A60, 0xB4000080, 0xB9405C00, 0xF84107FE, 0xD65F03C0, 0x97F9D25B];
         uint[] tries = [0xF81F0FFE, 0x94003547, 0xB4000080, 0xB9406400, 0xF84107FE, 0xD65F03C0, 0x97F9CD42];
         bool Null(ulong address) => address == 0x1F2D9EC;
-        Check(Arm64CallFieldGetter.Matches(level, 0x20B9068, 0x20C79EC, 0xB8, 4, Null), "original public level getter keeps private producer and null edge");
-        Check(Arm64CallFieldGetter.Matches(tries, 0x20BA4CC, 0x20C79EC, 0xC8, 4, Null), "original public try-count getter keeps private producer and null edge");
-        foreach (var (words, start, offset) in new[] { (level, 0x20B9068UL, 0xB8), (tries, 0x20BA4CCUL, 0xC8) })
+        Check(Arm64CallFieldGetter.Matches(level, 0x20B9068, 0x20C79EC, 0x5C, 4, Null), "original public level getter keeps private producer and null edge");
+        Check(Arm64CallFieldGetter.Matches(tries, 0x20BA4CC, 0x20C79EC, 0x64, 4, Null), "original public try-count getter keeps private producer and null edge");
+        foreach (var (words, start, offset) in new[] { (level, 0x20B9068UL, 0x5C), (tries, 0x20BA4CCUL, 0x64) })
         {
             for (int i = 0; i < words.Length; i++)
             {
