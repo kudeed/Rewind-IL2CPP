@@ -144,7 +144,9 @@ public sealed partial class A64Lifter
         }
 
         var sites = table.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c)).ToList();
-        var landingPadEntries = sites.Select(c => c.LandingPad).ToHashSet();
+        // All catching LSDA entries may contribute B-only stubs to a shared handler,
+        // including entries whose protected range contains only runtime unwind calls.
+        var landingPadEntries = table.CallSites.Where(c => c.Catches).Select(c => c.LandingPad).ToHashSet();
         var padSelector = new long[pads.Count];
         for (int i = 0; i < pads.Count; i++)
         {

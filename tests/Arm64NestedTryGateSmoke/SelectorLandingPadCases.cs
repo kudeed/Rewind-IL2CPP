@@ -151,14 +151,21 @@ internal static partial class Program
             Primary = At[first]; Other = At[second]; Exit = At[shared];
             if (stubPredecessor)
             {
-                ulong stub = 0x17F0;
+                ulong stub = 0x17F0, outerStub = 0x17E0;
                 F.Image.Put(stub, B(stub, Primary.Start));
+                F.Image.Put(outerStub, B(outerStub, stub));
                 F.Table.CallSites.Add(F.Table.CallSites[0] with { LandingPad = stub });
+                F.Table.CallSites.Add(F.Table.CallSites[0] with { LandingPad = outerStub });
                 var stubBlock = new Block { Id = Function.Blocks.Count, Start = stub, End = stub + 4 };
+                var outerBlock = new Block { Id = Function.Blocks.Count + 1, Start = outerStub, End = outerStub + 4 };
                 Function.Blocks.Add(stubBlock); At.Add(stub, stubBlock);
+                Function.Blocks.Add(outerBlock); At.Add(outerStub, outerBlock);
                 stubBlock.Succs.Add(Primary); Primary.Preds.Add(stubBlock);
+                outerBlock.Succs.Add(stubBlock); stubBlock.Preds.Add(outerBlock);
                 Raw.Add(stubBlock, new A64Block { Start = stub, Instructions = [A64Decoder.Decode(F.Image.U32(stub), stub)],
                     End = BlockEnd.Jump, Successors = [Primary.Start] });
+                Raw.Add(outerBlock, new A64Block { Start = outerStub, Instructions = [A64Decoder.Decode(F.Image.U32(outerStub), outerStub)],
+                    End = BlockEnd.Jump, Successors = [stub] });
             }
             PrimaryReach = Reach(Primary); OtherReach = Reach(Other);
             PrimaryOwn = PrimaryReach.Where(block => !OtherReach.Contains(block)).ToHashSet();
