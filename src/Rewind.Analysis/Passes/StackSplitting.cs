@@ -28,6 +28,11 @@ public static partial class StackSplitting
 
     private static bool Owned(int offset) => offset < 0 || (offset >= ReturnSlot && !BelowOnly);
 
+    // Evaluated only by an enabled trace; the original node identity/PC links a
+    // refusal to saved native bytes without another Lift or Recover.
+    private static string TraceOrigin(Node node) => $"pc=0x{node.Addr:X} op={node.Op} id=%{node.Id}";
+    private static string TraceAccess(Node node) => $"{Function.Describe(node)} [{TraceOrigin(node)}]";
+
     /// <summary>
     /// A stack address goes into a stack slot the compiler also writes 32 bits at a time (an outgoing argument:
     /// an address for one call, an int for the next); as values, the slot is two cells, and the address is cut
@@ -305,12 +310,12 @@ public static partial class StackSplitting
             for (int o = start; o < end; o++) done.Add(o);
             if (escaped.Any(e => e.Start < end && start < e.End))
             {
-                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({Function.Describe(escaped.First(e => e.Start < end && start < e.End).By)})");
+                Trace?.Invoke($"object [{start}, {end}) at {offset}: its address is kept in a value ({TraceAccess(escaped.First(e => e.Start < end && start < e.End).By)})");
                 if (Trace != null && Detail)
                     foreach (Access a in all.Where(a => a.End == int.MaxValue && a.Start < end && start < Top(a.Start)).Take(12))
                     {
                         string text = Function.Describe(a.User);
-                        Trace($"    reach unknown from {a.Start}: {(text.Length > 150 ? text[..150] : text)}");
+                        Trace($"    reach unknown from {a.Start}: [{TraceOrigin(a.Where)}] {(text.Length > 150 ? text[..150] : text)}");
                     }
                 continue;
             }
@@ -476,7 +481,7 @@ public static partial class StackSplitting
                 foreach (Access a in accesses.OrderBy(a => a.Where.Block!.Id).ThenBy(a => a.Where.Block!.Nodes.IndexOf(a.Where)))
                 {
                     string text = Function.Describe(a.User);
-                    Trace($"    {a.Where.Block} [{a.Start}, {a.End}) {(a.Uses ? "reads" : "")}{(a.Defines ? " writes" : "")} group {Find(a.Id)}: {(text.Length > 90 ? text[..90] : text)}");
+                    Trace($"    {a.Where.Block} [{a.Start}, {a.End}) {(a.Uses ? "reads" : "")}{(a.Defines ? " writes" : "")} group {Find(a.Id)}: [{TraceOrigin(a.Where)}] {(text.Length > 90 ? text[..90] : text)}");
                 }
             Trace?.Invoke($"object [{start}, {end}) at {offset}: {accesses.Count} accesses, {pieces} pieces, {groups.Count} lifetimes");
             if (groups.Count < 2) continue;
