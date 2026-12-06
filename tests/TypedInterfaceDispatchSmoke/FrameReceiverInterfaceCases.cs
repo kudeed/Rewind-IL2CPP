@@ -6,11 +6,12 @@ using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
+using Rewind.Binary;
 using Rewind.Model;
 using Rewind.Output;
 using Rewind.Runtime;
 
-internal static class FrameReceiverInterfaceCases
+internal static partial class FrameReceiverInterfaceCases
 {
     private sealed record Case(Fixture F, Node Receiver, Node Address, Node? Mutation,
         TypeSig FrameType, TypeSig InterfaceType, TypeDef Frame, FieldDef? Nested);
@@ -93,9 +94,9 @@ internal static class FrameReceiverInterfaceCases
     private sealed record CopiedCase(Case Original, Node Phi, Node Reload, Node Copy,
         Node DestinationAddress, Block Prefix, Block ReloadBlock);
 
-    private static CopiedCase CreateCopiedPhi(bool reverse = false, int stackBias = 0)
+    private static CopiedCase CreateCopiedPhi(bool reverse = false, int stackBias = 0, NativeImage? image = null)
     {
-        Case original = Create(nested: true);
+        Case original = Create(nested: true, image: image);
         Fixture f = original.F;
         original.Address.In[1].Imm += stackBias;
         f.Pair.Namespace = "Cysharp.Threading.Tasks";
@@ -381,9 +382,9 @@ internal static class FrameReceiverInterfaceCases
     private static ConcurrentDictionary<ulong, MetadataUsage?> Usage(Fixture f) =>
         (ConcurrentDictionary<ulong, MetadataUsage?>)typeof(Il2CppModel).GetField("_usageCache", Fixture.Private)!.GetValue(f.Model)!;
 
-    private static Case Create(bool nested = false, bool mutate = false)
+    private static Case Create(bool nested = false, bool mutate = false, NativeImage? image = null)
     {
-        var f = new Fixture(Result.Scalar);
+        var f = new Fixture(Result.Scalar, image: image);
         f.Interface.GenericParameters = [Parameter(f.Interface)];
         TypeSig iface = f.Model.Sigs.GenericInst(f.Interface, [f.Long]);
         Usage(f)[0x6000] = new MetadataUsage(UsageKind.TypeInfo, 2) { Type = iface };

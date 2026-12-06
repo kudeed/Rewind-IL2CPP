@@ -36,16 +36,16 @@ public sealed partial class HirBuilder
             current.Add(() => ReferenceEquals(expression.Type, type));
             switch (expression)
             {
-                case HOpaque opaque when _classInitializationValues.TryGetValue(opaque, out var value) &&
-                    ReferenceEquals(value.Proof.Branch, native) && value.Proof.IsCurrent(_fn, value.Origin) &&
+                case HOpaque opaque when _classInitializationValues.TryGetValue(opaque, out var registered) &&
+                    ReferenceEquals(registered.Proof.Branch, native) && registered.Proof.IsCurrent(_fn, registered.Origin) &&
                     opaque.Operands.Length == 0:
                 {
                     string text = opaque.Text; string? problem = opaque.Problem;
                     bool remark = opaque.Remark, barrier = opaque.CertifiedManagedStoreBarrier;
                     leaves.Add(opaque);
                     current.Add(() => _classInitializationValues.TryGetValue(opaque, out var held) &&
-                        ReferenceEquals(held.Origin, value.Origin) && ReferenceEquals(held.Proof, value.Proof) &&
-                        ReferenceEquals(held.Type, type) && value.Proof.IsCurrent(_fn, value.Origin) &&
+                        ReferenceEquals(held.Origin, registered.Origin) && ReferenceEquals(held.Proof, registered.Proof) &&
+                        ReferenceEquals(held.Type, type) && registered.Proof.IsCurrent(_fn, registered.Origin) &&
                         opaque.Text == text && opaque.Operands.Length == 0 && opaque.Problem == problem &&
                         opaque.Remark == remark && opaque.CertifiedManagedStoreBarrier == barrier);
                     return true;
@@ -78,25 +78,52 @@ public sealed partial class HirBuilder
         }
         if (!Expression(branch.Condition) || leaves.Count == 0) return branch;
 
-        // Edge() may have emitted a private Phi-copy block. Its original
-        // assignments must not acquire a new call or opaque effect later.
+        // Edge() may have emitted a private Phi-copy block. This value-only
+        // permission accepts exact local/constant copies there, not field reads,
+        // dereferences or an arbitrary expression judged generally "pure".
         Func<bool>? Edge(HBlock edge, Block successor)
         {
             if (!_hblock.TryGetValue(successor, out HBlock? target)) return null;
-            if (ReferenceEquals(edge, target)) return () => _h.Blocks.Contains(target) && target.Scope == successor.Scope;
+            int targetScope = target.Scope;
+            bool TargetCurrent() => _hblock.TryGetValue(successor, out HBlock? held) && ReferenceEquals(held, target) &&
+                _h.Blocks.Contains(target) && target.Scope == targetScope && target.Scope == successor.Scope;
+            if (ReferenceEquals(edge, target)) return TargetCurrent;
             HStmt[] statements = edge.Statements.ToArray(); int scope = edge.Scope;
-            if (statements.Length == 0 || statements[^1] is not HJump jump || !ReferenceEquals(jump.Target, target) ||
-                statements.Take(statements.Length - 1).Any(s => s is not HAssign)) return null;
-            var assignments = statements.OfType<HAssign>().Select(a => (Assignment: a, a.Target, a.Value, a.Address)).ToArray();
-            bool Current() => _h.Blocks.Contains(edge) && edge.Scope == scope && edge.Statements.SequenceEqual(statements) &&
-                ReferenceEquals(jump.Target, target) && assignments.All(a => ReferenceEquals(a.Assignment.Target, a.Target) &&
-                    ReferenceEquals(a.Assignment.Value, a.Value) && a.Assignment.Address == a.Address) &&
-                !statements.Any(s =>
+            if (statements.Length == 0 || statements[^1] is not HJump jump || !ReferenceEquals(jump.Target, target)) return null;
+            var copies = new List<Func<bool>>();
+            Func<bool>? Value(HExpr expression)
+            {
+                TypeSig? type = expression.Type;
+                if (expression is HLocal local)
                 {
-                    bool effect = false;
-                    FinallyFolding.Visit(s, e => { if (e is HCall or HNewObject or HOpaque or HCachedDelegate) effect = true; });
-                    return effect;
-                });
+                    HVar variable = local.Variable;
+                    bool addressTaken = variable.AddressTaken;
+                    if (!_h.Locals.Contains(variable) || !ReferenceEquals(type, variable.Type)) return null;
+                    return () => ReferenceEquals(local.Variable, variable) && ReferenceEquals(local.Type, type) &&
+                        _h.Locals.Contains(variable) && ReferenceEquals(variable.Type, type) &&
+                        variable.Index == _h.Locals.IndexOf(variable) &&
+                        variable.AddressTaken == addressTaken;
+                }
+                if (expression is HConst constant)
+                {
+                    object? value = constant.Value;
+                    return () => ReferenceEquals(constant.Type, type) && Equals(constant.Value, value);
+                }
+                return null;
+            }
+            foreach (HStmt statement in statements.Take(statements.Length - 1))
+            {
+                if (statement is not HAssign { Target: HLocal } assignment) return null;
+                HExpr into = assignment.Target, value = assignment.Value; ulong address = assignment.Address;
+                Func<bool>? targetValue = Value(into), sourceValue = Value(value);
+                if (targetValue == null || sourceValue == null) return null;
+                copies.Add(() => ReferenceEquals(assignment.Target, into) && ReferenceEquals(assignment.Value, value) &&
+                    assignment.Address == address && targetValue() && sourceValue());
+            }
+            ulong jumpPc = jump.Address;
+            bool Current() => TargetCurrent() && _h.Blocks.Contains(edge) && edge.Scope == scope &&
+                edge.Statements.SequenceEqual(statements) && ReferenceEquals(jump.Target, target) &&
+                jump.Address == jumpPc && copies.All(copy => copy());
             return Current() ? Current : null;
         }
         Func<bool>? first = Edge(branch.WhenTrue, owner.Succs[0]), second = Edge(branch.WhenFalse, owner.Succs[1]);

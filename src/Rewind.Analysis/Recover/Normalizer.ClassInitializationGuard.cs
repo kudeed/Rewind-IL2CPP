@@ -14,7 +14,7 @@ namespace Rewind.Analysis.Recover;
 /// a read, or discard a ClassInitSlow call (whose native body can raise).
 /// </summary>
 internal sealed class ClassInitializationFlagProof(Node flag, Node branch, Node[] values,
-    Func<bool> originalCurrent, Func<bool> retainedShape)
+    Node[] dependencies, bool initializedTrue, Func<bool> originalCurrent, Func<bool> retainedShape)
 {
     internal Node Flag { get; } = flag;
     internal Node Branch { get; } = branch;
@@ -23,35 +23,65 @@ internal sealed class ClassInitializationFlagProof(Node flag, Node branch, Node[
     private Func<bool>? _normalizedCurrent;
 
     // CanonicalizeSlotLoads has made replacements, but has not installed all of
-    // them when the original guard is captured. Seal only after Normalizer has
-    // finished its own documented replacements/merges, against the same nodes.
+    // them when the original guard is captured. Seal after Normalizer finishes.
+    // Only this guard's dependencies and closed cold path are dependencies of
+    // the value proof. Unrelated CFG rewrites and removal of unused pure values
+    // must not turn the whole NormalizeResult into a permanently stale snapshot.
     internal bool Seal(Function function)
     {
         if (!originalCurrent() || !retainedShape() || Branch.Block is not { } guard ||
             Flag.Block != guard || guard.Terminator != Branch || guard.Succs.Count != 2 ||
-            guard.Succs[0] == guard.Succs[1] ||
-            !Normalizer.MetadataGuardScope(function, guard, guard.Succs[0], guard.Succs[1])) return false;
-        var nodes = Values.Append(Branch).Distinct().Select(n =>
-            (Node: n, Block: n.Block, Position: n.Block?.Nodes.IndexOf(n) ?? -1)).ToArray();
-        if (nodes.Any(n => n.Block == null || n.Position < 0)) return false;
-        var graph = function.Blocks.Select(b =>
-            (Block: b, b.Scope, Preds: b.Preds.ToArray(), Succs: b.Succs.ToArray())).ToArray();
-        var regions = function.TryRegions.Select(r => (Region: r, r.Index, r.Outer, r.Funclet)).ToArray();
+            guard.Succs[0] == guard.Succs[1]) return false;
+        Block warm = guard.Succs[initializedTrue ? 0 : 1], cold = guard.Succs[initializedTrue ? 1 : 0];
+        if (!Normalizer.MetadataGuardScope(function, guard, cold, warm)) return false;
+        var path = new List<Block> { guard };
+        Block previous = guard, cursor = cold;
+        while (!ReferenceEquals(cursor, warm))
+        {
+            if (path.Count >= 9 || cursor.Scope != guard.Scope || cursor.Preds.Count != 1 ||
+                cursor.Preds[0] != previous || cursor.Succs.Count != 1 || cursor.Terminator?.Op != Op.Jump ||
+                path.Contains(cursor)) return false;
+            path.Add(cursor); previous = cursor; cursor = cursor.Succs[0];
+        }
+        var owners = dependencies.Distinct().Select(n => (Node: n, Owner: n.Block)).ToArray();
+        if (owners.Any(x => x.Owner == null ? x.Node.Op is not (Op.Const or Op.SlotValue) :
+                !x.Owner.Nodes.Contains(x.Node) || x.Node.Op != Op.Const && x.Owner != guard)) return false;
+        var ordered = guard.Nodes.Where(dependencies.Contains).ToArray();
+        var reads = ordered.Where(n => n.Op == Op.Load).ToArray();
+        var anchors = guard.Nodes.Where(n => !n.Dead && n.IsEffect && !dependencies.Contains(n)).ToArray();
+        if ((long)reads.Length * anchors.Length > 8192) return false;
+        var order = reads.SelectMany(read => anchors.Select(anchor => (Read: read, Anchor: anchor,
+            Before: guard.Nodes.IndexOf(anchor) < guard.Nodes.IndexOf(read)))).ToArray();
+        var graph = path.Select(b => (Block: b, b.Scope, Preds: b.Preds.ToArray(), Succs: b.Succs.ToArray())).ToArray();
+        var regions = new List<(TryRegionInfo Region, int Index, int Outer, ulong Funclet)>();
+        for (int scope = guard.Scope; scope >= 0;)
+        {
+            TryRegionInfo region = function.TryRegions[scope >> 1];
+            regions.Add((region, region.Index, region.Outer, region.Funclet)); scope = region.Outer;
+        }
+        int warmScope = warm.Scope;
         _function = function;
         _normalizedCurrent = () => originalCurrent() && retainedShape() &&
-            function.Blocks.SequenceEqual(graph.Select(x => x.Block)) &&
-            graph.All(x => x.Block.Scope == x.Scope && x.Block.Preds.SequenceEqual(x.Preds) &&
-                x.Block.Succs.SequenceEqual(x.Succs)) &&
-            function.TryRegions.SequenceEqual(regions.Select(x => x.Region)) &&
-            regions.All(x => x.Region.Index == x.Index && x.Region.Outer == x.Outer && x.Region.Funclet == x.Funclet) &&
-            nodes.All(x => ReferenceEquals(x.Node.Block, x.Block) &&
-                x.Block!.Nodes.IndexOf(x.Node) == x.Position) && guard.Terminator == Branch;
+            graph.All(x => function.Blocks.Contains(x.Block) && x.Block.Scope == x.Scope &&
+                x.Block.Preds.SequenceEqual(x.Preds) && x.Block.Succs.SequenceEqual(x.Succs)) &&
+            function.Blocks.Contains(warm) && warm.Scope == warmScope &&
+            Normalizer.MetadataGuardScope(function, guard, cold, warm) &&
+            regions.All(x => x.Index >= 0 && x.Index < function.TryRegions.Count &&
+                ReferenceEquals(function.TryRegions[x.Index], x.Region) && x.Region.Index == x.Index &&
+                x.Region.Outer == x.Outer && x.Region.Funclet == x.Funclet) &&
+            owners.All(x => ReferenceEquals(x.Node.Block, x.Owner) &&
+                (x.Owner == null || function.Blocks.Contains(x.Owner) && x.Owner.Nodes.Contains(x.Node))) &&
+            guard.Nodes.Where(dependencies.Contains).SequenceEqual(ordered) &&
+            order.All(x => x.Anchor.Dead || ReferenceEquals(x.Anchor.Block, guard) && guard.Nodes.Contains(x.Anchor) &&
+                (guard.Nodes.IndexOf(x.Anchor) < guard.Nodes.IndexOf(x.Read)) == x.Before) &&
+            guard.Terminator == Branch && guard.Nodes.IndexOf(Flag) < guard.Nodes.IndexOf(Branch) &&
+            !guard.Nodes.Skip(guard.Nodes.IndexOf(Flag) + 1).Take(guard.Nodes.IndexOf(Branch) - guard.Nodes.IndexOf(Flag) - 1)
+                .Any(n => !n.Dead && n.IsEffect);
         return _normalizedCurrent();
     }
 
     internal bool IsCurrent(Function function, Node value) =>
-        ReferenceEquals(function, _function) && Values.Contains(value) && _normalizedCurrent?.Invoke() == true &&
-        function.Blocks.Contains(Branch.Block!);
+        ReferenceEquals(function, _function) && Values.Contains(value) && _normalizedCurrent?.Invoke() == true;
 }
 
 public sealed partial class Normalizer
@@ -158,7 +188,7 @@ public sealed partial class Normalizer
             !i.Vector && !i.Signed && i.Mode == A64Mode.Offset && i.Rd < 31;
         if (!Instruction(rawSlot.Addr, out var slotInstruction) || !Load(slotInstruction, 8) ||
             !Instruction(flag.Addr, out var flagInstruction) || !Load(flagInstruction, 1) ||
-            flagInstruction.Imm != program.Klass.Bitflags || flagInstruction.Rn != 0 ||
+            flagInstruction.Imm != program.Klass.Bitflags || flagInstruction.Rn != 0 || flagInstruction.Rd == 0 ||
             !Instruction(branch.Addr, out var test) || test.Op is not (A64Op.Tbz or A64Op.Tbnz) ||
             test.Imm != 0 || test.Rd != flagInstruction.Rd || branch.Addr != flag.Addr + 4) return null;
         if (methodClass)
@@ -235,6 +265,8 @@ public sealed partial class Normalizer
         bool OriginalCurrent() => function.Address == start && function.End == end &&
             image.Arch == CpuArch.Arm64 && image.PointerSize == 8 && program.Klass.Bitflags == bitflags && metadataCurrent() &&
             ReferenceEquals(program.Helpers.At(target), helper) &&
+            program.Helpers.At(target) is { Kind: HelperKind.ClassInitSlow, IntArgs: 1, FloatArgs: 0,
+                NoReturn: false, ReturnsValue: true } &&
             ReferenceEquals(call.Aux, info) && call.Op == Op.Call && call.Type == VT.None && call.Addr == callPc &&
             info.Target == target && !info.Indirect && !info.NoReturn && info.Intrinsic == null &&
             info.Slots.Count == 1 && info.Slots[0] == new ArgSlot(ArgSlotKind.IntReg, 0) &&
@@ -242,6 +274,7 @@ public sealed partial class Normalizer
             ReferenceEquals(call.Block, originalCallBlock) && originalCallBlock?.Scope == scope &&
             rawSlot.Op == Op.Load && rawSlot.Type == VT.I64 && rawSlot.Aux == null && rawSlot.Addr == originalSlotPc &&
             rawSlot.In.Length == 1 && ReferenceEquals(rawSlot.In[0], originalSlotAddress) &&
+            FlagConstant(originalSlotAddress, out ulong currentSlot) && currentSlot == slotAddress &&
             coldBytes.All(x => image.TrySpan(x.Start, x.Size, out var coldImage) &&
                 SHA256.HashData(coldImage).AsSpan().SequenceEqual(x.Hash)) &&
             instructions.All(x => image.TrySpan(x.Pc, 4, out _) && image.U32(x.Pc) == x.Word) &&
@@ -252,7 +285,8 @@ public sealed partial class Normalizer
             expected.All(x => !x.Key.Dead && x.Key.Op == x.Value.Op && x.Key.Type == x.Value.Type &&
                 x.Key.Imm == x.Value.Imm && ReferenceEquals(x.Key.Aux, x.Value.Aux) && x.Key.Addr == x.Value.Pc &&
                 x.Key.In.SequenceEqual(x.Value.Inputs));
-        return new(flag, branch, ReferenceEquals(flag, value) ? [flag] : [flag, value], OriginalCurrent, RetainedShape);
+        return new(flag, branch, ReferenceEquals(flag, value) ? [flag] : [flag, value],
+            expected.Keys.ToArray(), initializedTrue, OriginalCurrent, RetainedShape);
     }
 
     private Func<bool>? CaptureClassFlagMetadata(ulong slot, bool methodClass)
