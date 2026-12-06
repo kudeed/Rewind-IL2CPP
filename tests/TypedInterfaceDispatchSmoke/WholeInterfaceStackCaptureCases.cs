@@ -20,8 +20,11 @@ internal static class WholeInterfaceStackCaptureCases
             Case c = Prepare(result, [0, 1, 2, 3]);
             HMethod after = Positive(result + "-four-stack-captures", c);
             if (result == Result.Pair) runtime += DeclaredInterfaceRuntime.Verify(c.F, after, wholeBody: true);
+            if (result == Result.Floating) runtime += WholeInterfaceFloatingStackRuntime.Verify(c.F, after);
             positive++;
         }
+        runtime += VerifyFloatingIndependentTrims();
+        positive++;
         foreach (bool packed in new[] { false, true })
         {
             Case c = Prepare(Result.Floating, [0, 1, 2, 3]);
@@ -239,9 +242,9 @@ internal static class WholeInterfaceStackCaptureCases
             Node lo = f.Add(f.Join, Op.Proj, VT.I32, f.Dispatch); lo.Imm = CallResult.FloatLane0;
             Node hi = f.Add(f.Join, Op.Proj, VT.I32, f.Dispatch); hi.Imm = CallResult.FloatLane1;
             lo.Addr = hi.Addr = f.Dispatch.Addr;
-            Node bits = f.Add(f.Join, Op.Concat, VT.I64, lo, hi);
-            Node value = f.Add(f.Join, Op.BitsToF, VT.F64, bits);
-            f.Add(f.Join, Op.Return, VT.None, value);
+            // MethodPipeline selects the actual d0 low/high I32 words for Return.
+            // A single logical F64 input is only the low word of that native contract.
+            f.Add(f.Join, Op.Return, VT.None, lo, hi);
         }
         return new(f, loads.ToArray());
     }
@@ -333,8 +336,8 @@ internal static class WholeInterfaceStackCaptureCases
             name + ": real successful builder invocation captures one unchanged whole-search proof");
         if (f.Return == Result.Floating)
             Program.Check(builder.ChosenCalls[f.Dispatch].Abi.Return == ReturnKind.Double &&
-                builder.TypedInterfaceStackSnapshots.Count == 0,
-                name + ": full Double ABI succeeds while the independent integer-only Trim remains closed");
+                builder.TypedInterfaceStackSnapshots.Count == 1,
+                name + ": full Double ABI records the independently proved unused stack inputs");
         Program.Check(Fold(c, builder) == 1 && c.Loads.All(n => n.Dead && !f.Join.Nodes.Contains(n)),
             name + ": Apply explicitly removes only the exact synthetic loads");
         Graph(f, name);
@@ -354,6 +357,60 @@ internal static class WholeInterfaceStackCaptureCases
                 name + ": fresh full HIR has no omitted helper or synthetic memory diagnostic: " + string.Join("; ", after.Problems));
         Program.Check(Fold(c, builder) == 0, name + ": consumed proof cannot fold twice");
         return after;
+    }
+
+    private static int VerifyFloatingIndependentTrims()
+    {
+        Case c = Prepare(Result.Floating, [0, 1, 2, 3]);
+        Fixture f = c.F;
+        Node[] gp = f.Dispatch.In.Take(10).ToArray();
+        ArgSlot[] gpSlots = Info(c).Slots.Take(10).ToArray();
+        Node[] abiInputs = gp.Take(5).ToArray();
+        ArgSlot[] abiSlots = gpSlots.Take(5).ToArray();
+        Node[] projections = f.Join.Nodes.Where(n => n.Op == Op.Proj &&
+            n.In.Length == 1 && ReferenceEquals(n.In[0], f.Dispatch)).ToArray();
+        var results = projections.Select(n => (Node: n, n.Op, n.Type, n.Imm,
+            n.Addr, Inputs: n.In.ToArray())).ToArray();
+        Node ret = f.Join.Terminator!;
+        Node[] returned = ret.In.ToArray();
+        bool ResultsCurrent() => results.All(s => !s.Node.Dead && f.Join.Nodes.Contains(s.Node) &&
+            s.Node.Op == s.Op && s.Node.Type == s.Type && s.Node.Imm == s.Imm &&
+            s.Node.Addr == s.Addr && s.Node.In.SequenceEqual(s.Inputs)) &&
+            ret.In.SequenceEqual(returned);
+        HirBuilder stack = Build(c, out _);
+        MethodAbi abi = stack.ChosenCalls[f.Dispatch].Abi;
+        Program.Check(abi.Return == ReturnKind.Double && abi.ReturnSize == 8 &&
+            abi.Params.All(p => p.Pass == PassKind.Integer) &&
+            abi.Params.Single(p => p.Role == ParamRole.This).Position == 0 &&
+            abi.Params.Single(p => p.Role == ParamRole.MethodInfo).Position == 3 &&
+            projections.Length == 2 && returned.SequenceEqual(projections) &&
+            projections[0].Type == VT.I32 && projections[0].Imm == CallResult.FloatLane0 &&
+            projections[1].Type == VT.I32 && projections[1].Imm == CallResult.FloatLane1,
+            "Double result and its real two return words are independent of this all-GP input ABI");
+        Program.Check(TypedInterfaceStackSnapshot.Trim(f.Function, stack.TypedInterfaceStackSnapshots) == 4 &&
+            f.Dispatch.In.SequenceEqual(gp) && Info(c).Slots.SequenceEqual(gpSlots) &&
+            c.Loads.All(n => n.Dead && !f.Join.Nodes.Contains(n)) && ResultsCurrent(),
+            "independent Double stack Trim removes exactly four synthetic loads, preserving all GP inputs and both d0 words");
+        Graph(f, "double-independent-stack-trim");
+        HirBuilder integer = Build(c, out _);
+        Program.Check(TypedInterfaceIntegerSnapshot.Trim(f.Function, integer.TypedInterfaceIntegerSnapshots) == 5 &&
+            f.Dispatch.In.SequenceEqual(abiInputs) && Info(c).Slots.SequenceEqual(abiSlots) &&
+            ReferenceEquals(f.Dispatch.In[1], f.ReceiverNode) &&
+            ReferenceEquals(f.Dispatch.In[2], f.Argument) &&
+            ReferenceEquals(f.Dispatch.In[3], f.PayloadNode) &&
+            ReferenceEquals(f.Dispatch.In[4], f.Descriptor) && ResultsCurrent(),
+            "independent Double GP Trim removes only x4-x8 and retains target, receiver, both arguments, MethodInfo and d0");
+        Graph(f, "double-independent-gp-trim");
+        HirBuilder whole = Build(c, out _);
+        Program.Check(Fold(c, whole) == 1 && ResultsCurrent(),
+            "fresh proof collapses the whole search after both input trims without changing either return word");
+        DeadCode.Run(f.Function);
+        Graph(f, "double-independent-trims-after-DCE");
+        HMethod body = f.Build();
+        Program.Check(body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 &&
+            !Program.Expressions(body).OfType<HOpaque>().Any(),
+            "Double independent trim path rebuilds a complete managed body");
+        return WholeInterfaceFloatingStackRuntime.Verify(f, body);
     }
 
     private static void Negative(string name, Case c, string? gate = null, Node? witness = null)
