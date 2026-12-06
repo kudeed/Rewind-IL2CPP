@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Runtime;
 using Rewind.Binary;
 using Rewind.Model;
 using PairProof = Rewind.Analysis.Recover.ManagedPairedReturnStoreBarrierProof;
@@ -24,6 +25,15 @@ public sealed partial class HirBuilder
         bool Refuse(string gate)
         { ObserveManagedJoinReferenceStore("paired-this-" + gate, call, last); return false; }
         ObserveManagedJoinReferenceStore("paired-this-candidate", call, last);
+        if (call.Aux is not CallInfo { Target: > 0, Indirect: false, Intrinsic: null, NoReturn: false } marker ||
+            _p.Helpers.At(marker.Target) is not { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true,
+                IntArgs: 1, FloatArgs: 0, NoReturn: false, ReturnsValue: false } markerHelper)
+            return Refuse("helper-contract");
+        ulong markerTarget = marker.Target;
+        bool MarkerBound() => ReferenceEquals(call.Aux, marker) && marker.Target == markerTarget &&
+            ReferenceEquals(_p.Helpers.At(markerTarget), markerHelper) &&
+            markerHelper is { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true,
+                IntArgs: 1, FloatArgs: 0, NoReturn: false, ReturnsValue: false };
         if (!PairProof.FindStores(call, out Node? lowStore, out Node? highStore) || lowStore == null || highStore == null)
             return Refuse("native-stores");
         Node low = lowStore.In[1], high = highStore.In[1];
@@ -52,6 +62,7 @@ public sealed partial class HirBuilder
         if (_cur.Statements.Count < 3 || _cur.Statements[^2] is not HAssign first) return Refuse("retained-writes");
         HAssign[] writes = [first, last];
         bool Bound() =>
+            MarkerBound() &&
             _hblock.TryGetValue(native, out HBlock? current) && ReferenceEquals(current, hir) && ReferenceEquals(_cur, hir) &&
             _pairedAggregateResults.TryGetValue((low, high), out var retained) && ReferenceEquals(retained, result) &&
             _h.Locals.Contains(result.Value) && !_frameVars.Values.Contains(result.Value) &&

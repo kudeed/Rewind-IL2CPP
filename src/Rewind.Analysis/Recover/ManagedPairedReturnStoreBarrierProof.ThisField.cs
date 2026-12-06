@@ -73,11 +73,7 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
                 ReferenceEquals(node.Block, block) && node.Addr == pc && node.Dead == dead);
         }
         foreach (CallInfo info in new[] { p.Producer, call }.Select(node => (CallInfo)node.Aux!))
-        {
-            var speculative = info.SpeculativeStackInputs; var entries = speculative?.ToArray();
-            checks.Add(() => ReferenceEquals(info.SpeculativeStackInputs, speculative) &&
-                (speculative == null || speculative.SequenceEqual(entries!)));
-        }
+            FreezeThisCallInfo(info, checks);
         FreezeThisAbi(p.Abi, checks); FreezeThisAbi(p.CallerAbi, checks);
         bool Current() => checks.All(check => check()) &&
             ThisFieldValid(p, call, address, managedVoid, used, out _);

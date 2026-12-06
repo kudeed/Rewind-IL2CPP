@@ -1,10 +1,26 @@
 using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
 using Rewind.Model;
 
 namespace Rewind.Analysis.Recover;
 
 internal static partial class ManagedPairedReturnStoreBarrierProof
 {
+    // Node.Aux identity does not freeze this mutable descriptor. The same
+    // object must still describe the same target, effects and argument slots.
+    private static void FreezeThisCallInfo(CallInfo info, List<Func<bool>> checks)
+    {
+        ulong target = info.Target; bool indirect = info.Indirect, noReturn = info.NoReturn;
+        string? intrinsic = info.Intrinsic;
+        List<ArgSlot> slots = info.Slots; ArgSlot[] arguments = slots.ToArray();
+        var speculative = info.SpeculativeStackInputs; var entries = speculative?.ToArray();
+        // Check before consumers such as Bound re-read any mutable descriptor.
+        checks.Insert(0, () => info.Target == target && info.Indirect == indirect && info.NoReturn == noReturn &&
+            info.Intrinsic == intrinsic && ReferenceEquals(info.Slots, slots) && slots.SequenceEqual(arguments) &&
+            ReferenceEquals(info.SpeculativeStackInputs, speculative) &&
+            (speculative == null || speculative.SequenceEqual(entries!)));
+    }
+
     private static bool FreezeThisExpression(HExpr expression, Il2CppModel model,
         List<Func<bool>> checks, int depth = 0)
     {

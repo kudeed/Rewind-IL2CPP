@@ -54,7 +54,8 @@ internal static class PairedReturnThisFieldCases
             _positive++; _graphs++;
         }
 
-        foreach (string mutation in new[] { "receiver", "field", "owner-type", "producer-abi", "lane", "store", "retained-effect" })
+        foreach (string mutation in new[] { "receiver", "field", "owner-type", "producer-abi", "lane", "store", "retained-effect",
+            "marker-target", "producer-target", "helper-contract-after-capture" })
         {
             var f = new Fixture(); int captured = 0;
             HMethod body = Build(f, out string[] gates, (builder, gate) =>
@@ -77,6 +78,11 @@ internal static class PairedReturnThisFieldCases
                             In = p.HighStore.In.ToArray(), Block = p.HighStore.Block, Addr = p.HighStore.Addr };
                         break;
                     case "retained-effect": p.Hir.Statements.Add(new HEval(new HOpaque("unproved-late-effect")) { Address = f.Mark.Addr }); break;
+                    case "marker-target": ((CallInfo)f.Mark.Aux!).Target += 4; break;
+                    case "producer-target": ((CallInfo)p.Producer.Aux!).Target += 4; break;
+                    case "helper-contract-after-capture":
+                        f.Analysis.Helpers.Add(HirFixture.Barrier, f.Analysis.Helpers.At(HirFixture.Barrier)! with { ManagedStoreBarrierOnly = false });
+                        break;
                 }
             });
             Check(captured > 0 && gates.Contains("paired-this-current") && !gates.Contains("paired-this-accepted"),
@@ -111,6 +117,21 @@ internal static class PairedReturnThisFieldCases
             restore(); Check(witness.Current(), name + ": restoring exact original evidence restores currentness");
             _freshness++; _negative++;
         }
+        foreach (var pair in new[] { (Name: "marker", Node: f.Mark), (Name: "producer", Node: p.Producer) })
+        {
+            var info = (CallInfo)pair.Node.Aux!;
+            ulong target = info.Target;
+            Mutate(pair.Name + " target within the same CallInfo", () => info.Target = target + 4, () => info.Target = target);
+            List<ArgSlot> slots = info.Slots;
+            Mutate(pair.Name + " slot list identity", () => info.Slots = slots.ToList(), () => info.Slots = slots);
+            ArgSlot slot = slots[0];
+            Mutate(pair.Name + " slot content", () => slots[0] = new ArgSlot(ArgSlotKind.IntReg, 7), () => slots[0] = slot);
+        }
+        var helper = f.Analysis.Helpers.At(HirFixture.Barrier)!;
+        Mutate("current helper mark-only contract", () => f.Analysis.Helpers.Add(HirFixture.Barrier,
+            helper with { ManagedStoreBarrierOnly = false }), () => f.Analysis.Helpers.Add(HirFixture.Barrier, helper));
+        Mutate("equal helper registry replacement", () => f.Analysis.Helpers.Add(HirFixture.Barrier,
+            helper with { }), () => f.Analysis.Helpers.Add(HirFixture.Barrier, helper));
         long receiver = p.Receiver.Imm;
         Mutate("native receiver", () => p.Receiver.Imm = 1, () => p.Receiver.Imm = receiver);
         var replacementReceiver = new Node { Op = Op.Param, Type = VT.I64, Imm = 0 };
