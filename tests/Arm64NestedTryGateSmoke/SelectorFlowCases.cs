@@ -72,6 +72,9 @@ internal static partial class Program
             negative++;
         }
         var conflictingCleanup = new SelectorFlowScenario(selector: 2);
+        // Both pads enter the same clause so this reaches the cleanup-effect
+        // guard, rather than the earlier different-clause grouping refusal.
+        conflictingCleanup.F.Table.CallSites[0] = conflictingCleanup.F.Table.CallSites[0] with { Filter = 2 };
         Check(!conflictingCleanup.F.Plan() && conflictingCleanup.F.Failure!.Contains("unproved effects"),
             "a newly settled selector never authorizes dropping a different cleanup call into a shared handler");
         negative++;
