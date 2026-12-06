@@ -87,7 +87,7 @@ internal static class JoinReferencePhiCoalescenceCases
         return (positive, negative);
     }
 
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         internal readonly JoinReferencePhiCases.Fixture Base = new();
         internal Node Input => Base.Shape.Selection;

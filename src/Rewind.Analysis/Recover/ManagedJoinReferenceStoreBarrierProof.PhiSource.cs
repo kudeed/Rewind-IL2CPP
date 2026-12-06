@@ -22,7 +22,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             to.Preds.Count != 2 || to.Preds.Distinct().Count() != 2 || !ReferenceEquals(to.Preds[index], from) ||
             !ReferenceEquals(phi.In[index], input) || !function.Blocks.Contains(from) || !function.Blocks.Contains(to) ||
             from.Succs.Count != 1 || !ReferenceEquals(from.Succs[0], to) ||
-            from.Scope != -1 || to.Scope != -1 || function.TryRegions.Count != 0 ||
+            from.Scope != to.Scope || !ValidScope(function, from.Scope) ||
             from.Phis.Any(n => !n.Dead) ||
             from.Terminator is not { Op: Op.Jump, Type: VT.None, Dead: false, Aux: null, In.Length: 0, Addr: > 0 } originalJump ||
             !Reference(variable.Type) || variable.AddressTaken ||
@@ -47,19 +47,20 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             !CaptureExpression(copy.Value, caller, checks, 0) ||
             !zero && !CaptureExpression(beforeCoercion, caller, checks, 0)) return null;
         Func<bool>? native = NativeEpoch(function, phi, receiver, originalJump);
+        Func<bool>? scope = CapturePhiScope(function, from, to);
         TypeSig type = variable.Type;
         TypeSig[] types = ExpressionTypes(copy.Value).Concat(ExpressionTypes(copy.Target)).Distinct().ToArray();
         Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
             layouts, caller, caller, caller.DeclaringType.Sig, type);
         Func<bool>? sourceMetadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, types);
         Func<bool>? extents = ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, types);
-        if (native == null || metadata == null || sourceMetadata == null || extents == null) return null;
+        if (native == null || scope == null || metadata == null || sourceMetadata == null || extents == null) return null;
         HExpr value = copy.Value;
         Node[] fromNodes = from.Nodes.ToArray(), fromPhis = from.Phis.ToArray();
         Block[] fromPreds = from.Preds.ToArray(), fromSuccs = from.Succs.ToArray(), blocks = function.Blocks.ToArray();
         ulong fromStart = from.Start, fromEnd = from.End, toStart = to.Start, toEnd = to.End;
         Func<bool> current = () => checks.All(check => check()) && native() && metadata() && sourceMetadata() && extents() &&
-            function.TryRegions.Count == 0 && from.Scope == -1 && to.Scope == -1 &&
+            scope() &&
             function.Blocks.SequenceEqual(blocks) && from.Nodes.SequenceEqual(fromNodes) && from.Phis.SequenceEqual(fromPhis) &&
             from.Preds.SequenceEqual(fromPreds) && from.Succs.SequenceEqual(fromSuccs) &&
             from.Start == fromStart && from.End == fromEnd && to.Start == toStart && to.End == toEnd &&
@@ -85,7 +86,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             !Reference(source.Variable.Type) || source.Type != null && !ReferenceEquals(source.Type, source.Variable.Type) ||
             owner.Phis.Count(n => !n.Dead) != 1 || !owner.Phis.Contains(phi) ||
             owner.Preds.Count != 2 || owner.Preds.Distinct().Count() != 2 ||
-            !hirBlocks.TryGetValue(owner, out HBlock? ownerHir) || ownerHir.Statements.Count == 0 ||
+            !hirBlocks.TryGetValue(owner, out HBlock? ownerHir) || ownerHir.Scope != owner.Scope ||
+            ownerHir.Statements.Count == 0 ||
             !ReferenceEquals(ownerHir.Statements[^1], assignment)) return null;
         Block[] incoming = function.Blocks.Where(b => b.Succs.Contains(owner)).ToArray();
         if (incoming.Length != 2 || !incoming.All(owner.Preds.Contains)) return null;
@@ -126,8 +128,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
 
         bool Complete(PhiCopyObservation copy)
         {
-            if (!function.Blocks.Contains(copy.From) || copy.From.Scope != -1 || owner.Scope != -1 ||
-                function.TryRegions.Count != 0 || copy.From.Phis.Any(n => !n.Dead) ||
+            if (!function.Blocks.Contains(copy.From) || copy.From.Scope != owner.Scope ||
+                ownerHir.Scope != owner.Scope || !ValidScope(function, owner.Scope) || copy.From.Phis.Any(n => !n.Dead) ||
                 copy.From.Succs.Count != 1 || !ReferenceEquals(copy.From.Succs[0], owner) ||
                 copy.From.Terminator is not { Op: Op.Jump, Type: VT.None, Dead: false, Aux: null,
                     In.Length: 0, Addr: > 0 } jump ||

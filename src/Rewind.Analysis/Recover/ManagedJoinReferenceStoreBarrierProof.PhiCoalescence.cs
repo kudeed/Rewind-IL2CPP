@@ -17,7 +17,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
     {
         if (input is not { Op: Op.Select, Type: VT.I64, Dead: false, Aux: null, In.Length: 3,
                 Addr: > 0, Block: { } from } || !function.Blocks.Contains(from) || !from.Nodes.Contains(input) ||
-            from.Scope != -1 || hir.Scope != -1 || function.TryRegions.Count != 0 || from.Succs.Count != 1 ||
+            hir.Scope != from.Scope || !ValidScope(function, from.Scope) || from.Succs.Count != 1 ||
             !Reference(temporary.Type) || temporary.AddressTaken || !ReferenceEquals(read.Variable, temporary) ||
             !ReferenceEquals(read.Type, temporary.Type) ||
             assignment.Target is not HLocal target || !ReferenceEquals(target.Variable, temporary) ||
@@ -36,19 +36,20 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         if (!CaptureExpression(target, caller, checks, 0) || !CaptureExpression(read, caller, checks, 0) ||
             !CaptureExpression(value, caller, checks, 0)) return null;
         Func<bool>? native = NativeEpoch(function, input, phi, receiver);
+        Func<bool>? scope = CapturePhiScope(function, from, to);
         TypeSig type = temporary.Type;
         TypeSig[] types = ExpressionTypes(value).Append(type).Distinct().ToArray();
         Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
             layouts, caller, caller, caller.DeclaringType.Sig, type);
         Func<bool>? sourceMetadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, types);
         Func<bool>? extents = ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, types);
-        if (native == null || metadata == null || sourceMetadata == null || extents == null) return null;
+        if (native == null || scope == null || metadata == null || sourceMetadata == null || extents == null) return null;
         int position = hir.Statements.Count - 1;
         Block[] blocks = function.Blocks.ToArray(); Node[] nodes = from.Nodes.ToArray();
         ulong start = from.Start, end = from.End, pc = input.Addr;
         Func<bool> current = () => checks.All(check => check()) && native() && metadata() && sourceMetadata() && extents() &&
             function.Blocks.SequenceEqual(blocks) && from.Nodes.SequenceEqual(nodes) &&
-            from.Start == start && from.End == end && from.Scope == -1 && hir.Scope == -1 && function.TryRegions.Count == 0 &&
+            from.Start == start && from.End == end && hir.Scope == from.Scope && scope() &&
             ReferenceEquals(assignment.Target, target) && ReferenceEquals(assignment.Value, value) && assignment.Address == pc &&
             ReferenceEquals(temporary.Type, type) && !temporary.AddressTaken && ReferenceEquals(read.Variable, temporary) &&
             ReferenceEquals(read.Type, type) && NativeUsers() is { Length: 1 } currentUsers && ReferenceEquals(currentUsers[0], phi) &&
