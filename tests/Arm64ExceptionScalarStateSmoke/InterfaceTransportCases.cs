@@ -204,10 +204,15 @@ internal static class InterfaceTransportCases
             name + ": five retained per-call captures remain, without a physical frame alias");
     }
 
+    internal static void DumpClrFailure(InterfaceNativeCase fixture, HMethod body, object runtimeEvidence) =>
+        DumpFailure(fixture, Cell(fixture), "after-existing-clr-comparison-before-assertion",
+            body: body, runtimeEvidence: runtimeEvidence);
+
     // Read-only snapshot of this same synthetic input at its existing failure
     // boundary. It performs no Find/Current, Lift, Build or recovery of its own.
     private static void DumpFailure(InterfaceNativeCase fixture, object cell, string phase,
-        bool? legacyMatched = null, bool? ownerMatched = null, string? currentReason = null, HMethod? body = null)
+        bool? legacyMatched = null, bool? ownerMatched = null, string? currentReason = null, HMethod? body = null,
+        object? runtimeEvidence = null)
     {
         Function function = fixture.Lifted!.Function;
         const int nodeLimit = 4096, blockLimit = 128;
@@ -227,6 +232,7 @@ internal static class InterfaceTransportCases
             additional_lift_build_model_recover_calls = 0,
             capped = pending.Count != 0 || function.Blocks.Count > blockLimit, node_limit = nodeLimit, block_limit = blockLimit,
             problems = function.Problems, hir = body == null ? null : HirPrinter.Print(body),
+            runtime_evidence = runtimeEvidence,
             notes = fixture.Lifted.Normalization.ReceiverNotes,
             pipeline_observations = fixture.PipelineObservations,
             pipeline_observation_limit = InterfaceNativeCase.ObservationLimit,

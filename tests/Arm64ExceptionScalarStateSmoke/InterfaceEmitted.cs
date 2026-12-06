@@ -83,7 +83,8 @@ internal static class InterfaceEmitted
             method.DeclaringType.Name == "__Rewind"), "no diagnostic placeholder is executed in a positive");
 
         using var bytes = new MemoryStream(); assembly.Write(bytes);
-        var loaded = System.Reflection.Assembly.Load(bytes.ToArray());
+        byte[] emittedBytes = bytes.ToArray();
+        var loaded = System.Reflection.Assembly.Load(emittedBytes);
         System.Type packetType = loaded.GetType(packet.FullName, true)!;
         MethodInfo execute = loaded.GetType(host.FullName, true)!.GetMethod(run.Name)!;
         int cases = 0;
@@ -95,8 +96,42 @@ internal static class InterfaceEmitted
             int actual = (int)execute.Invoke(null, [value, fail])!;
             var expected = Expected(initial, fail);
             int finalState = (int)packetType.GetField(state.Name)!.GetValue(value)!;
-            Program.Check(actual == expected.Answer && finalState == expected.State &&
-                InterfaceScalarRuntime.Events.SequenceEqual(expected.Events),
+            bool matched = actual == expected.Answer && finalState == expected.State &&
+                InterfaceScalarRuntime.Events.SequenceEqual(expected.Events);
+            if (!matched)
+            {
+                const int instructionLimit = 2048, localLimit = 256, handlerLimit = 128, eventLimit = 256;
+                InterfaceTransportCases.DumpClrFailure(fixture, body, new {
+                    initial, fail,
+                    actual = new { answer = actual, state = finalState,
+                        events = InterfaceScalarRuntime.Events.Take(eventLimit).ToArray() },
+                    expected = new { answer = expected.Answer, state = expected.State,
+                        events = expected.Events.Take(eventLimit).ToArray() },
+                    emitted_pe_sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(emittedBytes)),
+                    additional_clr_invocations = 0,
+                    capped = run.Body.Instructions.Count > instructionLimit || run.Body.Variables.Count > localLimit ||
+                        run.Body.ExceptionHandlers.Count > handlerLimit || InterfaceScalarRuntime.Events.Count > eventLimit ||
+                        expected.Events.Count > eventLimit,
+                    instruction_limit = instructionLimit, local_limit = localLimit,
+                    handler_limit = handlerLimit, event_limit = eventLimit,
+                    cil = run.Body.Instructions.Take(instructionLimit).Select(instruction => new {
+                        offset = instruction.Offset, opcode = instruction.OpCode.Name,
+                        operand = instruction.Operand?.ToString() }).ToArray(),
+                    locals = run.Body.Variables.Take(localLimit).Select(variable => new {
+                        variable.Index, type = variable.VariableType.FullName }).ToArray(),
+                    handlers = run.Body.ExceptionHandlers.Take(handlerLimit).Select(handler => new {
+                        kind = handler.HandlerType.ToString(), catch_type = handler.CatchType?.FullName,
+                        try_start = handler.TryStart?.Offset, try_end = handler.TryEnd?.Offset,
+                        handler_start = handler.HandlerStart?.Offset, handler_end = handler.HandlerEnd?.Offset,
+                        filter_start = handler.FilterStart?.Offset }).ToArray(),
+                    oracle_native = new[] { f.Root + 8, f.Root + 0x240, f.Root + 0x244,
+                        f.Pad, f.Pad + 4, f.Pad + 8, f.Pad + 12, f.Pad + 16, f.Result, f.Result + 4 }
+                        .Concat(f.Pads.SelectMany(pad => new[] { pad, pad + 4 }))
+                        .Concat(f.Calls.Append(f.Cold)).Distinct().Order().Select(pc => new {
+                            pc = $"0x{pc:X}", word = $"0x{f.Image.U32(pc):X8}" }).ToArray()
+                });
+            }
+            Program.Check(matched,
                 $"native throw-point state/effects initial={initial}, fail={fail}: {actual}/{finalState}");
             cases++;
         }
