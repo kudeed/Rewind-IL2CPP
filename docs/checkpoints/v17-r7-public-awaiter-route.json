@@ -1,0 +1,92 @@
+{
+  "schema": "rewind.public-awaiter-route-source-review.v1",
+  "base_commit": "7f239e6f435dc0ec198402bfa9bba9101fc989ec",
+  "branch": "r7/public-awaiter-route",
+  "observed_candidate_original_ids": [
+    "Assembly-CSharp:0x06001A65"
+  ],
+  "original_methods_recovered": 0,
+  "runtime_semantic_credit": 0,
+  "author_execution": {
+    "build": 0,
+    "test": 0,
+    "model": 0,
+    "recover": 0,
+    "lift": 0
+  },
+  "expected_unexecuted_cases": {
+    "focused_positive": 6,
+    "focused_refusal": 23,
+    "freshness_refusal": 11,
+    "native_consumer_positive": 4,
+    "native_consumer_refusal": 7,
+    "clr_comparisons": 768
+  },
+  "test_entry": {
+    "project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
+    "flag": "--v17-public-read-route-only",
+    "marker": "PUBLIC_READ_ROUTE_V17_PASS"
+  },
+  "unchanged_existing_gates": [
+    "public-callee-discovery",
+    "exact-wrapper-layout",
+    "full-native-fde-code",
+    "metadata-current",
+    "closed-abi",
+    "complete-public-callee-hir",
+    "exact-short-token",
+    "original-source-receiver",
+    "complete-private-final-forwarder",
+    "accessibility",
+    "scope"
+  ],
+  "source_files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadRoutes.cs",
+      "bytes": 14514,
+      "sha256": "c58116fb824b55fe3d2db10fa4887bbc2da89c25d74d5b85a65038e723ad273a"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.cs",
+      "bytes": 36941,
+      "sha256": "76479310cf28f871e6f398090de1a374b79a8850108cb90acc0290fc014b9779"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
+      "bytes": 11622,
+      "sha256": "4f581d6f7d54ec06016769905f018576b89de530c92dd8983ee62b39e383c943"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
+      "bytes": 10872,
+      "sha256": "173ea020f8fdbc43835886bf68ff64ce7053e00717a3b82a4012cf65a6be9fa3"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
+      "bytes": 17013,
+      "sha256": "4ce50c058b2ed22ecb0af3d98ca1e0eb0bc21da058c4b52ee3c3efd95fc8e306"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
+      "bytes": 9040,
+      "sha256": "0f7aa00b40593994c4ed36cb8f570f1e4e1aea7e79847f930b8e58bec761c114"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/Program.cs",
+      "bytes": 32134,
+      "sha256": "6309764021de73a9adc3435d3839e4788673c6289d5449aeb3190820e349b90d"
+    },
+    {
+      "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
+      "bytes": 9309,
+      "sha256": "02b44c93c23b29fef46113c0311df9c1355f22b820debd79137016c84a57399b"
+    }
+  ],
+  "frozen_artifacts_modified": false,
+  "generic_0189_actual_template_eligibility": "unknown; no behavior permission added",
+  "peer_closed_items": [
+    "constrained receiver implicit address",
+    "value-type method owner implicit address",
+    "HArg-only fixture source replaced by actual shared producer result"
+  ]
+}

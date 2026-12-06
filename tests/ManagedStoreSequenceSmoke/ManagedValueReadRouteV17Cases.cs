@@ -1,0 +1,219 @@
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Recover;
+using Rewind.Model;
+using Rewind.Runtime;
+
+internal static class ManagedValueReadRouteV17Cases
+{
+    private static int _checks, _positive, _negative, _current, _runtime;
+    internal static void Check(bool value,string why)
+    { if(!value)throw new InvalidOperationException(why);_checks++; }
+
+    // Focused route contracts share the same metadata as the full native cases.
+    // They do not inject a public BodyProof or manufacture a Fresh callback.
+    private sealed class RouteCase
+    {
+        internal readonly ManagedReadRouteFixture F=new(true,build:false);
+        internal readonly HMethod Method;
+        internal readonly HBlock Guard, Used, Left, Right, Join, Pending;
+        internal readonly HVar Wrapper, Source, From, To, Second;
+        internal readonly HAssign LeftCopy,RightCopy;
+        internal readonly bool Copies;
+        internal RouteCase(bool copies=true,bool reference=false)
+        {
+            Copies=copies;Method=new HMethod { Method=F.Caller };
+            Wrapper=Method.NewLocal(F.Wrapper.Sig);Source=Method.NewLocal(F.Source.Sig);
+            TypeSig type=reference?F.Source.Sig:F.Integer;
+            From=Method.NewLocal(type);To=Method.NewLocal(type);Second=Method.NewLocal(type);
+            Guard=new HBlock {Id=0};Used=new HBlock {Id=1};Left=new HBlock {Id=2};Right=new HBlock {Id=3};
+            Join=new HBlock {Id=4};Pending=new HBlock {Id=5};
+            HField Read(FieldDef field)=>new() {Field=field,Type=field.Type,
+                Object=new HField {Field=F.Task,Type=F.Value.Sig,Object=new HLocal(Wrapper)}};
+            Guard.Statements.Add(new HAssign(new HLocal(Source),Read(F.SourceField)) {Address=0x6000});
+            Guard.Statements.Add(new HBranch(new HCompare(HCompareOp.Eq,new HLocal(Source),new HConst(null,F.Source.Sig)),Left,Used) {Address=0x6004});
+            var call=new HCall { Method=copies?F.InterfaceStatus:F.Forwarder,This=new HLocal(Source),
+                Arguments=[Read(F.TokenField)],Virtual=true,Type=copies?F.Status.Sig:F.Void };
+            if(copies)Used.Statements.Add(new HBranch(new HCompare(HCompareOp.Ne,call,new HConst(0,F.Status.Sig)),Right,Pending) {Address=0x6010});
+            else Used.Statements.AddRange([new HEval(call) {Address=0x6010},new HJump(Right) {Address=0x6014}]);
+            LeftCopy=new HAssign(new HLocal(To),new HLocal(From)) {Address=0x6020};
+            RightCopy=new HAssign(new HLocal(To),new HLocal(From)) {Address=0x6030};
+            if(copies){Left.Statements.Add(LeftCopy);Right.Statements.Add(RightCopy);}
+            Left.Statements.Add(new HJump(Join) {Address=0x6024});Right.Statements.Add(new HJump(Join) {Address=0x6034});
+            Join.Statements.Add(new HReturn(new HLocal(To)) {Address=0x6040});
+            Pending.Statements.Add(new HReturn(new HConst(91,F.Integer)) {Address=0x6050});
+            Method.Blocks.AddRange([Guard,Used,Left,Right,Join,Pending]);
+        }
+        internal ManagedValueReadRoutes? Capture()=>ManagedValueReadRoutes.Capture(F.Model,Method,Guard,Used,Left,Right,Copies?Pending:null,Copies);
+        internal void AddBeforeReturn(HExpr expression)=>Join.Statements.Insert(0,new HEval(expression));
+    }
+
+    private static void RouteContracts()
+    {
+        foreach(bool copies in new[]{false,true})
+        {
+            var f=new RouteCase(copies);var proof=f.Capture();
+            Check(proof!=null&&proof.Current()&&ReferenceEquals(proof.RetainedEntry,f.Left)&&ReferenceEquals(proof.Join,f.Join)&&
+                proof.CopyCount==(copies?1:0)&&proof.RedundantBlocks.SequenceEqual(new[]{f.Right}),
+                "bounded original jump/copy routes share their exact continuation");_positive++;
+        }
+        var order=new RouteCase();order.Method.Blocks.Remove(order.Left);order.Method.Blocks.Add(order.Left);
+        Check(order.Capture()!=null,"block storage/predecessor enumeration order is not the semantic proof");_positive++;
+        var chain=new RouteCase();var left=new HBlock {Id=8,Statements=[new HJump(chain.Left)]};
+        var right=new HBlock {Id=9,Statements=[new HJump(chain.Right)]};
+        ((HBranch)chain.Guard.Statements[^1]).WhenTrue=left;((HBranch)chain.Used.Statements[^1]).WhenTrue=right;
+        chain.Method.Blocks.AddRange([left,right]);
+        Check(ManagedValueReadRoutes.Capture(chain.F.Model,chain.Method,chain.Guard,chain.Used,left,right,chain.Pending,true)!=null,
+            "finite empty edge prefixes do not depend on one particular split block");_positive++;
+        var scope=new RouteCase();foreach(HBlock block in scope.Method.Blocks)block.Scope=0;
+        var handler=new HBlock {Id=8,Scope=1,Statements=[new HReturn(new HConst(-1,scope.F.Integer))]};scope.Method.Blocks.Add(handler);
+        scope.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=scope.Guard,HandlerEntry=handler,Exception=scope.Method.NewLocal(scope.F.Object.Sig)});
+        Check(scope.Capture()!=null,"one exact original EH scope and handler remain unchanged");_positive++;
+
+        void Reject(string name,Action<RouteCase> mutation,bool reference=false)
+        {
+            var f=new RouteCase(reference:reference);mutation(f);string before=HirPrinter.Print(f.Method);
+            Check(f.Capture()==null&&HirPrinter.Print(f.Method)==before,name+": hold the entire unchanged graph");_negative++;
+        }
+        Reject("extra observable call",f=>f.Left.Statements.Insert(0,new HEval(new HCall {Method=f.F.Observe,
+            Arguments=[new HAddressOf(new HLocal(f.Wrapper)),new HConst(13,f.F.Integer)],Type=f.F.Integer})));
+        Reject("extra field write",f=>f.Right.Statements.Insert(0,new HAssign(new HField {Field=f.F.TokenField,Object=new HConst(null,f.F.Value.Sig)},new HConst((short)8,f.F.Short))));
+        Reject("different copied destination",f=>((HLocal)f.RightCopy.Target).Variable=f.Second);
+        Reject("different copied source",f=>((HLocal)f.RightCopy.Value).Variable=f.Second);
+        Reject("changed source value on one arm",f=>f.Right.Statements.Insert(0,new HAssign(new HLocal(f.From),new HLocal(f.Second))));
+        Reject("different copy order",f=>
+        {
+            f.Left.Statements.Insert(1,new HAssign(new HLocal(f.Second),new HLocal(f.To)));
+            f.Right.Statements.Insert(0,new HAssign(new HLocal(f.Second),new HLocal(f.To)));
+        });
+        Reject("authoritative copy type mismatch",f=>f.From.Type=f.F.Short);
+        Reject("expression type mismatch",f=>f.RightCopy.Value.Type=f.F.Short);
+        Reject("unregistered copy local",f=>f.Method.Locals.Remove(f.From));
+        Reject("address-taken copy local",f=>f.From.AddressTaken=true);
+        Reject("explicit escaping slot address",f=>f.AddBeforeReturn(new HAddressOf(new HLocal(f.From))));
+        Reject("implicit byref call argument",f=>
+        {
+            var target=new MethodDef {Name="Alias",DeclaringType=f.F.Host,Flags=6|MethodDef.Static,ReturnType=f.F.Void,
+                Parameters=[new ParamDef {Position=0,Type=f.F.Model.Sigs.ByRef(f.From.Type)}]};
+            f.AddBeforeReturn(new HCall {Method=target,Arguments=[new HLocal(f.From)],Type=f.F.Void});
+        });
+        Reject("implicit constructor byref argument",f=>
+        {
+            var target=new MethodDef {Name=".ctor",DeclaringType=f.F.Host,Flags=6,ReturnType=f.F.Void,
+                Parameters=[new ParamDef {Position=0,Type=f.F.Model.Sigs.ByRef(f.From.Type)}]};
+            f.AddBeforeReturn(new HNewObject {Constructor=target,Arguments=[new HLocal(f.From)],Type=f.F.Host.Sig});
+        });
+        Reject("constrained reference receiver implicitly takes its slot address",f=>
+            f.AddBeforeReturn(new HCall {Method=f.F.InterfaceResult,This=new HLocal(f.From),Constrained=f.F.Source.Sig,
+                Arguments=[new HConst((short)1,f.F.Short)],Type=f.F.Void}),reference:true);
+        Reject("external entry into copied edge",f=>f.Method.Blocks.Add(new HBlock {Id=8,Statements=[new HJump(f.Right)]}));
+        Reject("an earlier control transfer cannot hide behind the terminal jump",f=>f.Left.Statements.Insert(0,new HReturn(new HConst(7,f.F.Integer))));
+        Reject("wrong common join",f=>((HJump)f.Right.Statements[^1]).Target=f.Pending);
+        Reject("cycle",f=>((HJump)f.Right.Statements[^1]).Target=f.Right);
+        Reject("changed EH scope",f=>f.Right.Scope=0);
+        Reject("missing enclosing EH contract",f=>{foreach(HBlock b in f.Method.Blocks)b.Scope=0;});
+        Reject("handler entry is not a private Phi edge",f=>f.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=f.Guard,HandlerEntry=f.Right}));
+        Reject("unknown expression cannot hide a local use",f=>f.AddBeforeReturn(new UnknownValue()));
+        Reject("opaque alias operand is not a pure value permission",f=>f.AddBeforeReturn(new HOpaque("unknown",new HLocal(f.From))));
+
+        void Stale(string name,Action<RouteCase> mutation,bool reference=false)
+        {
+            var f=new RouteCase(reference:reference);var proof=f.Capture();Check(proof!=null,name+": capture original proof");mutation(f);
+            Check(!proof!.Current(),name+": original route evidence is no longer current");_current++;
+        }
+        Stale("same target expression object changes variable",f=>((HLocal)f.RightCopy.Target).Variable=f.Second);
+        Stale("same value expression object changes variable",f=>((HLocal)f.RightCopy.Value).Variable=f.Second);
+        Stale("equivalent cloned expression loses original identity",f=>f.RightCopy.Value=new HLocal(f.From));
+        Stale("original copy PC changes",f=>f.RightCopy.Address+=4);
+        Stale("original guarded source PC changes",f=>f.Guard.Statements[^2].Address+=4);
+        Stale("original jump target changes",f=>((HJump)f.Right.Statements[^1]).Target=f.Pending);
+        Stale("copy reordered behind terminator",f=>{f.Right.Statements.Remove(f.RightCopy);f.Right.Statements.Add(f.RightCopy);});
+        Stale("new external incoming edge",f=>f.Method.Blocks.Add(new HBlock {Id=8,Statements=[new HJump(f.Left)]}));
+        Stale("same branch gains a new condition object",f=>((HBranch)f.Guard.Statements[^1]).Condition=new HConst(true,f.F.Boolean));
+        Stale("constrained call introduced after capture",f=>
+            f.AddBeforeReturn(new HCall {Method=f.F.InterfaceResult,This=new HLocal(f.From),Constrained=f.F.Source.Sig,
+                Arguments=[new HConst((short)1,f.F.Short)],Type=f.F.Void}),reference:true);
+        Stale("value-owner invocation cannot trust a reference receiver annotation",f=>
+            f.AddBeforeReturn(new HCall {Method=f.F.Result,This=new HLocal(f.From) {Type=f.F.Source.Sig},
+                Arguments=[],Type=f.F.Void}),reference:true);
+        var unchanged=new RouteCase();
+        var unused=new HVar {Type=unchanged.F.Integer};unchanged.Method.Locals.Insert(0,unused);
+        for(int i=0;i<unchanged.Method.Locals.Count;i++)unchanged.Method.Locals[i].Index=i;
+        int oldIndex=unchanged.From.Index;var current=unchanged.Capture();Check(current!=null,"capture before unrelated cleanup");
+        unchanged.Guard.Statements.Insert(0,new HEval(new HConst(19,unchanged.F.Integer)));
+        Check(current!.Current(),"unrelated pure prefix insertion does not freeze the whole HIR");
+        HirCleanup.Run(unchanged.Method);
+        Check(!unchanged.Method.Locals.Contains(unused)&&unchanged.From.Index!=oldIndex&&current.Current(),
+            "actual HIR cleanup may renumber the same owned local without changing its route proof");_positive++;
+    }
+
+    private sealed class UnknownValue:HExpr { }
+
+    private static void NativeConsumer()
+    {
+        foreach(bool status in new[]{false,true})
+        foreach(bool variant in new[]{false,true})
+        {
+            var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant);
+            var before=HirCopy.Of(f.Body);var original=f.Diamond();
+            Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
+            HBlock completed,pending;
+            if(status)
+            {
+                Check(original.Used.Statements is [HBranch {Condition:HCompare}],"actual status consumer has its original one-call branch\n"+HirPrinter.Print(f.Body));
+                var branch=(HBranch)original.Used.Statements[0];var test=(HCompare)branch.Condition;
+                completed=test.Op==HCompareOp.Ne?branch.WhenTrue:branch.WhenFalse;
+                pending=test.Op==HCompareOp.Ne?branch.WhenFalse:branch.WhenTrue;
+            }
+            else {completed=((HJump)original.Used.Statements[^1]).Target;pending=original.Used;}
+            var route=ManagedValueReadRoutes.Capture(f.Model,f.Body,original.Guard,original.Used,original.Empty,completed,status?pending:null,status);
+            Check(route!=null&&route.CopyCount==(status?1:0),"actual Builder reaches the newly proved trampoline/copy gate\n"+HirPrinter.Print(f.Body));
+            var copies=new List<HAssign>();
+            for(HBlock at=original.Empty;!ReferenceEquals(at,route!.Join);at=((HJump)at.Statements[^1]).Target)
+                copies.AddRange(at.Statements.OfType<HAssign>());
+            HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.Forwarder)).ToArray();
+            Check(old.Length==1,"the native caller reaches the exact status/final-forwarder consumer before folding\n"+HirPrinter.Print(f.Body));
+            Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1,
+                "the actual shared seed producer is evaluated once before the caller diamond");
+            int changed=f.Fold();
+            Check(changed==1,"actual Builder to FoldDiamonds consumes precisely one proved caller route\n"+HirPrinter.Print(f.Body));
+            Check(!f.Expressions().OfType<HField>().Any(x=>ReferenceEquals(x.Field,f.Task)||ReferenceEquals(x.Field,f.SourceField)||ReferenceEquals(x.Field,f.TokenField))&&
+                !f.Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.Forwarder)),
+                "the entire caller private source/task/token/forwarder boundary is replaced together");
+            Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,status?f.Completed:f.Result))==1&&
+                f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1&&
+                copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
+                "one original public invocation and the original retained copy objects remain");
+            Check(f.Fold()==0,"a consumed caller route cannot fold twice");
+            _runtime+=ManagedReadRouteRuntime.Compare(f,before,f.Body);_positive++;
+        }
+
+        // All mutations happen after a real native/Normalizer/Builder body. The
+        // existing callee, native/current, token and receiver gates are not mocked.
+        void Reject(string name,bool status,Action<ManagedReadRouteFixture> mutation,bool contract=false)
+        {
+            var f=new ManagedReadRouteFixture(status);if(contract)f.CaptureContract();mutation(f);
+            string before=HirPrinter.Print(f.Body);int changed=f.Fold();
+            Check(changed==0&&before==HirPrinter.Print(f.Body),name+": actual consumer keeps the complete original graph\n"+HirPrinter.Print(f.Body));_negative++;
+        }
+        Reject("extra null-arm effect",false,f=>f.Diamond().Empty.Statements.Insert(0,new HEval(new HOpaque("original effect"))));
+        Reject("extra entry into completed copy",true,f=>
+        {
+            var d=f.Diamond();var branch=(HBranch)d.Used.Statements[^1];
+            HBlock target=branch.Condition is HCompare {Op:HCompareOp.Eq}?branch.WhenFalse:branch.WhenTrue;
+            f.Body.Blocks.Add(new HBlock {Id=100,Scope=target.Scope,Statements=[new HJump(target)]});
+        });
+        Reject("wrong result token",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.Forwarder)).Arguments[0]=new HConst((short)9,f.Short));
+        Reject("wrong result receiver",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.Forwarder)).This=new HConst(null,f.Source.Sig));
+        Reject("native public reader bytes changed after capture",false,f=>f.Native.Word(ManagedReadRouteElf.Result+8,0xD503201F),contract:true);
+        Reject("original public declaration changed after capture",true,f=>f.Completed.Flags^=MethodDef.Virtual,contract:true);
+        Reject("caller guard moved before original source read",false,f=>
+        {var d=f.Diamond();d.Guard.Statements.Remove(d.Branch);d.Guard.Statements.Insert(0,d.Branch);});
+    }
+
+    internal static void Run()
+    {
+        _checks=_positive=_negative=_current=_runtime=0;
+        RouteContracts();NativeConsumer();
+        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; original_methods=0");
+    }
+}

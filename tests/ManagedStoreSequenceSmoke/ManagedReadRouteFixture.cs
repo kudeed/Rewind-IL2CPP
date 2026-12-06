@@ -1,0 +1,147 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using Rewind.Analysis;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Recover;
+using Rewind.Analysis.Runtime;
+using Rewind.Binary;
+using Rewind.Metadata;
+using Rewind.Model;
+using Rewind.Runtime;
+
+internal sealed class ManagedReadRouteFixture
+{
+    internal const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+    internal readonly ManagedReadRouteElf Native;
+    internal readonly Il2CppModel Model;
+    internal readonly ProgramAnalysis Analysis;
+    internal readonly MethodPipeline Pipeline;
+    internal readonly TypeDef Object, ValueType, EnumType, Source, Value, Wrapper, Status, Host;
+    internal readonly FieldDef Task, SourceField, TokenField;
+    internal readonly MethodDef InterfaceStatus, InterfaceResult, Forwarder, Completed, Result, Caller, Observe;
+    internal readonly TypeSig Integer, Short, Boolean, Void;
+    internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Body = null!;
+    internal ManagedValueReadBoundary Boundary = null!;
+    internal readonly bool IsStatus;
+
+    internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false)
+    {
+        IsStatus = status; Native = new(status,sourceRegister,reverse);
+        var md = typeof(MetadataFile).GetConstructor(Hidden, null, [typeof(byte[]),typeof(int),typeof(int)],null)!;
+        var bin = typeof(Il2CppBinary).GetConstructor(Hidden,null,[typeof(NativeImage),typeof(int)],null)!;
+        Model = new Il2CppModel(Native.Image,(MetadataFile)md.Invoke([Array.Empty<byte>(),31,MetaVersion.V31_1]),
+            (Il2CppBinary)bin.Invoke([Native.Image,MetaVersion.V31_1]));
+        Integer=Model.Sigs.Primitive(Il2CppTypeEnum.I4);Short=Model.Sigs.Primitive(Il2CppTypeEnum.I2);
+        Boolean=Model.Sigs.Primitive(Il2CppTypeEnum.Boolean);Void=Model.Sigs.Primitive(Il2CppTypeEnum.Void);
+        var core=new AssemblyModel { Name="System.Private.CoreLib",ImageName="System.Private.CoreLib.dll" };
+        var own=new AssemblyModel { Name="PublicReadRouteFixture",ImageName="PublicReadRouteFixture.dll" };
+        var types=new List<TypeDef>();
+        TypeDef Type(string space,string name,AssemblyModel assembly,uint flags,bool value=false)
+        {
+            var t=new TypeDef { Index=types.Count,Token=(uint)(0x02000001+types.Count),Namespace=space,Name=name,
+                Assembly=assembly,Flags=flags,IsValueType=value };
+            t.Sig=Model.Sigs.TypeDef(t);types.Add(t);assembly.Types.Add(t);return t;
+        }
+        Object=Type("System","Object",core,1);
+        ValueType=Type("System","ValueType",core,1);ValueType.BaseType=Object.Sig;
+        EnumType=Type("System","Enum",core,1);EnumType.BaseType=ValueType.Sig;
+        Source=Type("RouteFixture","Source",own,1|TypeDef.Interface|TypeDef.Abstract);
+        uint structure=1|TypeDef.SequentialLayout|TypeDef.Sealed|TypeDef.BeforeFieldInit;
+        Value=Type("RouteFixture","Value",own,structure,true);Value.BaseType=ValueType.Sig;
+        Wrapper=Type("RouteFixture","Wrapper",own,structure,true);Wrapper.BaseType=ValueType.Sig;
+        Value.Sizes=Wrapper.Sizes=new RawTypeSizes(32,16,0,0);
+        Status=Type("RouteFixture","Status",own,structure,true);Status.BaseType=EnumType.Sig;
+        Status.IsEnum=true;Status.EnumUnderlyingType=Integer;Status.Sizes=new RawTypeSizes(20,4,0,0);
+        Host=Type("RouteFixture","Host",own,1|TypeDef.Sealed);Host.BaseType=Object.Sig;
+        SourceField=new FieldDef { Index=0,Token=0x04000001,Name="source",DeclaringType=Value,Type=Source.Sig,Offset=16,Attrs=33 };
+        TokenField=new FieldDef { Index=1,Token=0x04000002,Name="token",DeclaringType=Value,Type=Short,Offset=24,Attrs=33 };
+        Task=new FieldDef { Index=2,Token=0x04000003,Name="task",DeclaringType=Wrapper,Type=Value.Sig,Offset=16,Attrs=33 };
+        var underlying=new FieldDef { Index=3,Token=0x04000004,Name="value__",DeclaringType=Status,Type=Integer,Offset=16,Attrs=6 };
+        Value.Fields=[SourceField,TokenField];Wrapper.Fields=[Task];Status.Fields=[underlying];
+        var methods=new List<MethodDef>();
+        MethodDef Method(TypeDef owner,string name,TypeSig result,ushort flags,ulong address=0,ushort slot=MethodDef.InvalidSlot,params TypeSig[] parameters)
+        {
+            var method=new MethodDef { Index=methods.Count,Token=(uint)(0x06000001+methods.Count),Name=name,DeclaringType=owner,
+                ReturnType=result,Flags=flags,Address=address,Slot=slot,Parameters=parameters.Select((t,i)=>new ParamDef { Position=i,Type=t,Name="p"+i }).ToArray() };
+            methods.Add(method);return method;
+        }
+        ushort declaration=6|MethodDef.Virtual|MethodDef.Abstract|MethodDef.NewSlot|128;
+        InterfaceStatus=Method(Source,"ReadStatus",Status.Sig,declaration,slot:0,parameters:[Short]);
+        InterfaceResult=Method(Source,"ReadResult",Void,declaration,slot:1,parameters:[Short]);
+        Forwarder=Method(Source,"FinalForwarder",Void,225,ManagedReadRouteElf.Forwarder,2,Short);
+        Completed=Method(Wrapper,"get_Finished",Boolean,2182,ManagedReadRouteElf.Completed);
+        Result=Method(Wrapper,"Finish",Void,134,ManagedReadRouteElf.Result);
+        Caller=Method(Host,"Run",Integer,6|MethodDef.Static,ManagedReadRouteElf.Caller,parameters:[Wrapper.Sig,Integer,Boolean]);
+        Observe=Method(Host,"Observe",Integer,6|MethodDef.Static,ManagedReadRouteElf.Observe,parameters:[Model.Sigs.ByRef(Wrapper.Sig),Integer]);
+        Source.Methods=[InterfaceStatus,InterfaceResult,Forwarder];Wrapper.Methods=[Completed,Result];Host.Methods=[Caller,Observe];
+        Wrapper.Properties=[new PropertyDef { DeclaringType=Wrapper,Getter=Completed }];
+        Source.VTable=[..Source.Methods.Select(m=>((uint)UsageKind.MethodDef<<29)|((uint)m.Index<<1))];
+        Model.Types=types.ToArray();Model.Methods=methods.ToArray();Model.Fields=[SourceField,TokenField,Task,underlying];Model.Assemblies=[core,own];
+        foreach (MethodDef method in methods.Where(m=>m.Address!=0)) Model.MethodsByAddress.Add(method.Address,[method]);
+        var names=(Dictionary<string,TypeDef>)typeof(Il2CppModel).GetField("_typesByName",Hidden)!.GetValue(Model)!;
+        foreach (TypeDef type in types) names.Add(type.FullName,type);
+        var usages=(ConcurrentDictionary<ulong,MetadataUsage?>)typeof(Il2CppModel).GetField("_usageCache",Hidden)!.GetValue(Model)!;
+        usages[ManagedReadRouteElf.InterfaceSlot]=new MetadataUsage(UsageKind.TypeInfo,Source.Index) { Type=Source.Sig };
+        var helpers=new RuntimeHelpers();
+        helpers.Add(ManagedReadRouteElf.Lookup,new HelperInfo(HelperKind.InterfaceInvokeDataEntry,3,false,true,"synthetic registered original entry contract"));
+        Analysis=new ProgramAnalysis(Model,helpers);Pipeline=new MethodPipeline(Analysis);Boundary=new(Pipeline,Analysis);
+        if (build) Build();
+    }
+
+    internal void Build()
+    {
+        HMethod Core(MethodDef method)
+        {
+            HMethod? body=Pipeline.CoreBody(method);
+            if (body==null)
+            {
+                // Failure-only diagnostic on this synthetic fixture: preserve
+                // the refusal and expose its actual Builder graph. No alternate
+                // success path, cache replacement or original-method run exists.
+                LiftedMethod lifted=Pipeline.Lift(method);
+                HMethod? failed=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",Hidden)!.Invoke(Pipeline,[lifted]);
+                throw new InvalidOperationException("actual native Lift/Normalizer/Builder CoreBody failed for "+method.FullName+
+                    "\n"+(failed==null?string.Join("; ",lifted.Function.Problems):HirPrinter.Print(failed)));
+            }
+            ManagedValueReadRouteV17Cases.Check(body.Problems.Count==0&&body.UnidentifiedNativeCalls.Count==0,
+                "complete real synthetic core: "+method.FullName+"\n"+HirPrinter.Print(body));
+            return body;
+        }
+        CompletedBody=Core(Completed);ResultBody=Core(Result);ForwarderBody=Core(Forwarder);
+        ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.Match(CompletedBody,Task,SourceField,TokenField,
+            ManagedValueReadBoundaryProof.Kind.IsCompleted,out MethodDef? status)&&ReferenceEquals(status,InterfaceStatus),
+            "actual native completed reader proves every path\n"+HirPrinter.Print(CompletedBody));
+        ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.Match(ResultBody,Task,SourceField,TokenField,
+            ManagedValueReadBoundaryProof.Kind.GetResult,out MethodDef? result)&&ReferenceEquals(result,InterfaceResult),
+            "actual native result reader proves every path\n"+HirPrinter.Print(ResultBody));
+        ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.MatchFinalForwarder(ForwarderBody,InterfaceResult,Source.Sig,Short),
+            "actual native final forwarder proves exact this/token and one invocation\n"+HirPrinter.Print(ForwarderBody));
+        foreach (MethodDef method in new[]{Completed,Result,Forwarder})
+            ManagedValueReadRouteV17Cases.Check(UnusedMethodInfoInput.CaptureReadBoundaryNative(Analysis,method)?.Invoke()==true,
+                "parsed ELF/FDE/code snapshot is live for "+method.Name);
+        Body=Core(Caller);
+        ManagedValueReadRouteV17Cases.Check(Body.FrameTypes.Values.Any(t=>ReferenceEquals(t,Wrapper.Sig)),
+            "actual Builder frame typing retains the wrapper from the declared byref argument\n"+HirPrinter.Print(Body));
+    }
+
+    internal object CaptureContract()
+    {
+        object? result=typeof(ManagedValueReadBoundary).GetMethod("ContractOf",Hidden)!.Invoke(Boundary,[Wrapper]);
+        ManagedValueReadRouteV17Cases.Check(result!=null,"entire existing native/ABI/metadata/public body contract succeeds before mutation");
+        return result!;
+    }
+    internal int Fold()=>Boundary.Run(Body);
+    internal IEnumerable<HExpr> Expressions()
+    {
+        var values=new List<HExpr>();if(!InlineProofTraversal.TryVisit(Body,values.Add))throw new InvalidOperationException("unknown fixture HIR");return values;
+    }
+    internal (HBlock Guard,HAssign Assign,HBranch Branch,HBlock Empty,HBlock Used) Diamond()
+    {
+        foreach(HBlock block in Body.Blocks)
+            if(block.Statements is [..,HAssign {Target:HLocal local} assign,HBranch branch]&&
+               assign.Value is HField field&&ReferenceEquals(field.Field,SourceField)&&
+               ManagedValueReadBoundaryProof.NullCondition(branch.Condition,local.Variable,out bool whenNull))
+                return(block,assign,branch,whenNull?branch.WhenTrue:branch.WhenFalse,whenNull?branch.WhenFalse:branch.WhenTrue);
+        throw new InvalidOperationException("actual Builder retained source-null diamond missing\n"+HirPrinter.Print(Body));
+    }
+}

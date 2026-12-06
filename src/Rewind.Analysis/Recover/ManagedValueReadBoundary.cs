@@ -344,8 +344,15 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
     private static bool IsolatedSource(HMethod method, HVar source, HStmt assign, HStmt branch, HStmt use)
     {
         if (source.AddressTaken || !method.Locals.Contains(source)) return false;
-        HStmt[] mentioning = method.Blocks.SelectMany(b => b.Statements).Where(s => ConstructorFolding.Mentions(s, source)).ToArray();
-        return mentioning.Length == 3 && mentioning.Contains(assign) && mentioning.Contains(branch) && mentioning.Contains(use);
+        var mentioning = new List<HStmt>();
+        foreach (HStmt statement in method.Blocks.SelectMany(b => b.Statements))
+        {
+            bool found = false;
+            if (!InlineProofTraversal.TryVisit(statement,
+                    expression => found |= expression is HLocal local && ReferenceEquals(local.Variable, source))) return false;
+            if (found) mentioning.Add(statement);
+        }
+        return mentioning.Count == 3 && mentioning.Contains(assign) && mentioning.Contains(branch) && mentioning.Contains(use);
     }
 
 
@@ -467,19 +474,26 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
             if (ReferenceEquals(empty, used) || ReferenceEquals(empty, guard) ||
                 !method.Blocks.Contains(empty) || !SingleEntrySameScope(method, guard, used)) continue;
 
+            ManagedValueReadRoutes? resultRoutes = null;
             if (used.Statements is [HEval { Expression: HCall result } effect, HJump exit] &&
-                ReferenceEquals(exit.Target, empty) &&
+                (ReferenceEquals(exit.Target, empty) ||
+                 (resultRoutes = ManagedValueReadRoutes.Capture(program.Model, method, guard, used,
+                     empty, exit.Target, null, allowCopies: false)) != null) &&
                 InterfaceSite(result, source.Variable, local, contract, true) &&
                 IsolatedSource(method, source.Variable, assign, branch, effect) &&
-                InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh())
+                InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh() &&
+                (resultRoutes == null || resultRoutes.Current()))
             {
                 guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
                 guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = assign.Address });
                 guard.Statements.Add(new HJump(empty) { Address = branch.Address });
                 method.Blocks.Remove(used); method.Locals.Remove(source.Variable);
+                if (resultRoutes != null)
+                    foreach (HBlock redundant in resultRoutes.RedundantBlocks) method.Blocks.Remove(redundant);
                 (method.PutBack ??= []).Add(contract.Result.Method);
                 method.Notes.Add("restored original public readonly GetResult boundary at 0x" + assign.Address.ToString("X") +
-                    ": complete source-null/token/interface diamond, same EH scope, one source use");
+                    ": complete source-null/token/interface diamond, same EH scope, one source use" +
+                    (resultRoutes == null ? "" : "; original private jump paths share one continuation"));
                 changed++; continue;
             }
             if (SplitTokenResult(method, guard, used, empty, source.Variable, assign, branch,
@@ -510,16 +524,23 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                 !IsolatedSource(method, source.Variable, assign, branch, statusBranch)) continue;
             HBlock completed = test.Op == HCompareOp.Ne ? statusBranch.WhenTrue : statusBranch.WhenFalse;
             HBlock pending = test.Op == HCompareOp.Ne ? statusBranch.WhenFalse : statusBranch.WhenTrue;
-            if (!ReferenceEquals(completed, empty) || ReferenceEquals(pending, used) ||
+            ManagedValueReadRoutes? completedRoutes = null;
+            if ((!ReferenceEquals(completed, empty) &&
+                 (completedRoutes = ManagedValueReadRoutes.Capture(program.Model, method, guard, used,
+                     empty, completed, pending, allowCopies: true)) == null) || ReferenceEquals(pending, used) ||
                 ReferenceEquals(pending, guard) || !method.Blocks.Contains(pending) ||
-                !InlineFolding.IsAccessible(contract.Completed.Method, method.Method) || !contract.Fresh()) continue;
+                !InlineFolding.IsAccessible(contract.Completed.Method, method.Method) || !contract.Fresh() ||
+                completedRoutes != null && !completedRoutes.Current()) continue;
             guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
-            guard.Statements.Add(new HBranch(PublicCall(contract.Completed.Method, local), completed, pending)
+            guard.Statements.Add(new HBranch(PublicCall(contract.Completed.Method, local), empty, pending)
                 { Address = assign.Address });
             method.Blocks.Remove(used); method.Locals.Remove(source.Variable);
+            if (completedRoutes != null)
+                foreach (HBlock redundant in completedRoutes.RedundantBlocks) method.Blocks.Remove(redundant);
             (method.PutBack ??= []).Add(contract.Completed.Method);
             method.Notes.Add("restored original public readonly completion boundary at 0x" + assign.Address.ToString("X") +
-                ": complete source-null/status diamond, same EH scope, one interface call");
+                ": complete source-null/status diamond, same EH scope, one interface call" +
+                (completedRoutes == null ? "" : "; retained original equivalent local-copy path (" + completedRoutes.CopyCount + " copies)"));
             changed++;
         }
         return changed;

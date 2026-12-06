@@ -1,0 +1,79 @@
+# v17 r7 public awaiter caller routes
+
+## Evidence and scope
+
+This source change is grounded in the frozen N6 original method `Assembly-CSharp:0x06001A65`. It does not claim that the method is recovered or that the fifteen generic awaiter candidates reached this rule.
+
+N6 source: `7f239e6f435dc0ec198402bfa9bba9101fc989ec`.
+N6 request SHA-256: `9294d47397a1158e85275f9af4ca9ef9f3cce0152191976d257b348c853f97fa`.
+Saved final HIR SHA-256: `661fc8dd8b18eccd3a01476f8fcdb875fafa2f235bd39d128db26e6d0b96fc64`.
+Saved observation SHA-256: `bb93d08b71dc64f9ba7a832d0beab6d0d06852b319eb07fe7038f3ed2adbaeab`.
+Saved complete CIL/locals/EH JSON SHA-256: `131186bb609ec9a3be8df0fd7bfb215b0a74746d1cfa03801d4721bde3bb0d9f`.
+
+These files are under `checkpoint-v17/central-recovery-batch-r6/audits/central475-continuation-r6`. The original native range is `0x21916F8..0x21928B8`. The original public readonly GetResult boundary already appears at `0x219188C` and `0x2191F6C`; this proves that the existing nongeneric public contract has an active route in this method. It does not prove that any new route below has executed.
+
+The final HIR contains these remaining caller paths:
+
+| Guard | Null arm | Non-null/completed arm | Common continuation |
+|---|---|---|---|
+| B3 | B4: jump B5 | B56: original private final forwarder, jump B5 | B5 |
+| B11 | B12: x13 = x11 | B40 status branch, B43: x13 = x11 | B13 |
+| B44 | B45: x29 = x8 | B52 status branch, B53: x29 = x8 | B46 |
+| B68 | B69: x6 = x4 | B70 status branch, B71: x6 = x4 | B3 |
+
+The old direct result rule requires the call exit to equal the null arm itself. The old completion rule requires the completed target to equal the null target itself. The saved graphs violate those exact predicates while retaining a common continuation. This is a source-level necessary rejection on the saved final graph, not a claimed recorded earliest runtime gate.
+
+Four original private contracts remain in N6: Awaiter.task `0400007F`, UniTask.source `0400007A`, UniTask.token `0400007B`, and the private final interface forwarder `0600003B`. The patch targets the complete caller boundary; it does not rewrite isolated fields or rename private calls.
+
+## Production proof
+
+`ManagedValueReadRoutes` captures two bounded current paths to their first common continuation. Only terminal jumps and ordinary HLocal-to-HLocal assignments are admitted. All copied destination/source variable identities, closed authoritative types, order, statement objects and operation addresses are recorded. The two copy sequences must be exactly the same. Unknown expression shapes are rejected through the existing closed `InlineProofTraversal` contract.
+
+Every private route block has one exact incoming edge, remains in the original scope, and is not a method, try or handler entry. Earlier hidden terminators, extra incoming edges, loops, wrong continuations and missing/cyclic scope metadata reject the proof. The original common continuation is retained. Completion redirects to the original null-arm copy sequence; every retained assignment executes once after the proved public predicate, in its existing order. Only the proved duplicate completed-arm prefix is removed. Result routes admit no copies and retain the original null jump path.
+
+Capture/current validation includes exact local expression identities, original PCs, current graph entry ownership, enclosing region identity/entry/handler/exception/finally fields and closed signature epochs. It does not freeze unrelated statements or local numeric indices. The consumer rechecks the proof immediately before mutation.
+
+The whole caller is traversed to rule out unknown hidden uses and address aliases of the copied locals. Explicit address-taking, ref/out/pointer arguments, constructor byref arguments, value-type receiver addressing, constrained receiver addressing, typed-reference/unknown operations and incomplete trees remain held. The peer review found the constrained/reference receiver and value-owner/receiver-annotation cases; both have dedicated current-proof negatives. The general HIR visitor and global purity rules were not changed.
+
+Existing public method discovery, unique wrapper layout, complete callee body matching, native/FDE/metadata snapshots, physical ABI, exact source/token, private final forwarder, accessibility and same-scope checks remain necessary. No generic-template eligibility or aggregate-return rule is widened.
+
+## Source validation entry
+
+Project: `tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj`.
+
+Command for the root's centralized source gate:
+
+```text
+/opt/dotnet10/dotnet run -c Release --project tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj -- --v17-public-read-route-only
+```
+
+Success marker: `PUBLIC_READ_ROUTE_V17_PASS`.
+
+Prepared source cases, **not executed at author handoff**:
+
+- 6 focused positive route/current cases, including original copies, pure jumps, extra private jump prefixes, predecessor storage order, exact EH scope, and actual HirCleanup local renumbering.
+- 23 focused refusal cases, including effects, wrong variable/type/order, alias/implicit-ref paths, external entry, wrong join/scope, hidden terminators and unknown expression shapes.
+- 11 captured-witness invalidation cases.
+- 4 complete native consumer variants: result/status times source register 19/24 and reversed native branch polarity.
+- 7 complete-consumer refusal cases after actual native/Normalizer/Builder construction.
+- 768 planned CLR comparisons across null/non-null, normal/resume entry, all four status values, throwing/nonthrowing invocation, and three signed short token values. Each compares effects and outcome before/after and against the explicit expected trace.
+
+`ManagedReadRouteElf` constructs a parsed synthetic ELF with real FDE rows and complete original interface-search/BLR bodies for the public Boolean reader, void reader and private final forwarder. `ManagedReadRouteFixture` asks the unchanged `MethodPipeline.CoreBody` for each actual native method, asserts the full existing body/native contracts, and then obtains the caller through the same real Lift/Normalizer/Builder route. It does not inject a Contract, an always-true freshness callback, a successful Kept body, or a replacement public body.
+
+The source gate checks that the caller actually reaches the newly added route gate and then `ManagedValueReadBoundary.Run/FoldDiamonds`, that the entire private task/source/token/forwarder access boundary disappears together, that the original retained copy objects remain, and that a second application does nothing. The executable public reader bodies come from the original native-derived HIR. No recovered body containing `__Rewind.Note` is used as an oracle. The synthetic runtime provider is a virtual managed stand-in and the fields are exposed in the executable baseline; these comparisons do not grant foreign-member accessibility or native execution credit. Native fixtures have ordinary non-LSDA FDEs; EH scope checks in this source gate are structural, and throwing CLR comparisons establish same exception order/propagation rather than native LSDA execution.
+
+The shared copy source is the result of one actual native `Observe(ref Wrapper, int seed) -> int` call, whose synthetic original body computes `seed + 5`. It has multiple actual consumers and therefore requires one materialized HLocal. A plain incoming HArg/MOV is deliberately not asserted to satisfy the new local-to-local contract. The CLR provider records the original observation and returns that same value; normal/resume results for seed 13 are explicitly 18/19. Peer review identified and corrected the earlier HArg-only fixture premise; the production permission remains unchanged.
+
+On a synthetic CoreBody failure only, the fixture prints a fresh failed Builder graph and preserves the failure. It does not substitute another success path or run any original method.
+
+## Generic boundary kept separate
+
+The frozen N6 inline observer has no event for UniTask `06000189`. Its event for `0600017F` is SuppressCancellationThrow; BinarySearch projection events cannot be attributed to GetResult. Root's independent original registration map now establishes Boolean MethodSpec 25985, classInst 86, methodInst -1, native pointer `0x32DC788`, FDE end `0x32DC83C` (180 bytes). That closes the missing-original-registration/oversized-original-body hypotheses, but does not establish actual InstanceFor/template/CoreBody selection. The r7 caller-route patch does not act on that unobserved route.
+
+Map evidence: `checkpoint-v17/nonvoid-discard-r7/original-methodspec-map-r1.json`, SHA-256 `4d0457cfbc7aa4a7711d40a564ea12bccd5533187791c2e8f8c259ffcd586226`.
+
+## Execution and credit
+
+Author execution: 0 builds, 0 tests, 0 Model, 0 Recover, 0 Lift of original or synthetic fixture code. Only source inspection/writing and bounded file/hash/git operations were performed. All source validation is delegated to the root's central gate. N2/N3/N4/N5/N6 artifacts and root's frozen source are unchanged.
+
+Original-method recovery credit: **0**. Runtime semantic credit: **0** until the central source gate actually runs. Candidate original IDs: exactly one distinct saved original, `Assembly-CSharp:0x06001A65`; this is not an estimate of final cleared methods.
