@@ -70,8 +70,8 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 21020,
-      "sha256": "502c3f650855d8871f20413d1395d103c68f2dae0604572e2913a566377ef611"
+      "bytes": 22623,
+      "sha256": "29814625c986f689baaea6be39c40df551d891f0f0c304225ee57253a9df8e6b"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -85,8 +85,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 15126,
-      "sha256": "9d9aeda2563e42b0fe76513bb391afbc57bc5e68ae2d552d3f5b8b5e4d4c3ca4"
+      "bytes": 15944,
+      "sha256": "b04cc75b8f019e41fdbdfc0f1a752622c466d979d4e332cba3908b8ddbb0cd7a"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -131,6 +131,15 @@
       "bytes": 24109,
       "sha256": "27cfffd3bddee9bb34443018d1ef60700feade4e3ea77996efd43bdc0b804438"
     },
-    "author_execution": 0
+    "author_execution": 0,
+    "held_observer_contract": {
+      "prior_sink": "forward once for every original event; propagate prior exceptions",
+      "own_filter": "exact lifted Function identity and original dispatch PC",
+      "bounded_detail": "at most 32 unique gate strings, length at most 128, plus last rejected call/load identity",
+      "failure": "own observer error, cap or foreign hook replacement rejects the fixture outside callback",
+      "restore": "only if current sink is this test wrapper; foreign replacement is not overwritten",
+      "execution_order": "full eight native consumer matrix before mandatory join-read held case",
+      "complete_traversal": "InlineProofTraversal explicitly visits HOpaque operands; no production visitor changed"
+    }
   }
 }

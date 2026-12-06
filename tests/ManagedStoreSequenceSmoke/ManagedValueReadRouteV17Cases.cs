@@ -158,16 +158,40 @@ internal static class ManagedValueReadRouteV17Cases
         var f=new ManagedReadRouteFixture(false,build:false,joinTokenRead:true);
         ulong tokenPc=f.Native.CompletedLabels.Single(p=>p.Key.EndsWith("token",StringComparison.Ordinal)).Value;
         ulong callPc=f.Native.CompletedLabels.Single(p=>p.Key.EndsWith("dispatch",StringComparison.Ordinal)).Value;
-        var gates=new List<string>();var refusals=new List<(Node Call,Node? Load)>();
+        var gates=new List<string>();Node? refusedCall=null,refusedLoad=null;
+        int ownFailures=0,oldFailures=0,selectedEvents=0,cappedGates=0;
+        bool hookChanged=false,ownedAtEnd=false,restored=false;
         Action<HirBuilder,Node,string>? old=HirBuilder.InterfaceDispatchDiagnosticSink;
         LiftedMethod lifted=f.Pipeline.Lift(f.Completed);
+        var ownerField=typeof(HirBuilder).GetField("_fn",ManagedReadRouteFixture.Hidden);
+        Check(ownerField!=null,"the passive native-refusal hook can bind its exact existing function owner");
         HMethod? held=null;
-        HirBuilder.InterfaceDispatchDiagnosticSink=(_,call,gate)=>
+        Action<HirBuilder,Node,string>? observe=null;
+        observe=(builder,call,gate)=>
         {
-            if(call.Addr!=callPc)return;
-            gates.Add(gate);
-            if(gate=="join-loads")refusals.Add((call,call.Block?.Nodes.FirstOrDefault(n=>n.Addr==tokenPc&&n.Op==Op.Load)));
+            // Preserve every prior observer event exactly once, including other
+            // methods. Its exception propagates unchanged after finally restores
+            // our hook; only this test's own bounded recording is caught.
+            try { old?.Invoke(builder,call,gate); }
+            catch { oldFailures++;throw; }
+            try
+            {
+                if(!ReferenceEquals(HirBuilder.InterfaceDispatchDiagnosticSink,observe))hookChanged=true;
+                if(!ReferenceEquals(ownerField!.GetValue(builder),lifted.Function)||call.Addr!=callPc)return;
+                selectedEvents++;
+                if(!gates.Contains(gate))
+                {
+                    if(gates.Count<32&&gate.Length<=128)gates.Add(gate);else cappedGates++;
+                }
+                if(gate=="join-loads")
+                {
+                    refusedCall=call;
+                    refusedLoad=call.Block?.Nodes.FirstOrDefault(n=>n.Addr==tokenPc&&n.Op==Op.Load);
+                }
+            }
+            catch { ownFailures++; }
         };
+        HirBuilder.InterfaceDispatchDiagnosticSink=observe;
         try
         {
             held=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",ManagedReadRouteFixture.Hidden)!
@@ -175,10 +199,13 @@ internal static class ManagedValueReadRouteV17Cases
         }
         finally
         {
-            HirBuilder.InterfaceDispatchDiagnosticSink=old;
-            Check(ReferenceEquals(HirBuilder.InterfaceDispatchDiagnosticSink,old),
-                "join-read negative restores the existing passive refusal hook");
+            ownedAtEnd=ReferenceEquals(HirBuilder.InterfaceDispatchDiagnosticSink,observe);
+            if(ownedAtEnd)HirBuilder.InterfaceDispatchDiagnosticSink=old;
+            restored=ReferenceEquals(HirBuilder.InterfaceDispatchDiagnosticSink,old);
         }
+        Check(ownedAtEnd&&restored&&!hookChanged&&ownFailures==0&&oldFailures==0&&selectedEvents>0&&cappedGates==0,
+            "join-read negative forwards the prior hook, records only its exact function/PC without loss, " +
+            "and restores only its owned hook; a foreign replacement remains untouched");
         Node[] nodes=lifted.Function.Blocks.SelectMany(b=>b.Nodes).Where(n=>!n.Dead).ToArray();
         Node dispatch=nodes.Single(n=>n.Addr==callPc&&n.Op==Op.Call&&n.Aux is CallInfo {Indirect:true});
         Node token=nodes.Single(n=>n.Addr==tokenPc&&n.Op==Op.Load&&n.Type==VT.I16);
@@ -186,7 +213,7 @@ internal static class ManagedValueReadRouteV17Cases
         Check(search!=null&&ReferenceEquals(token.Block,dispatch.Block)&&
             token.Block!.Nodes.IndexOf(token)<token.Block.Nodes.IndexOf(dispatch)&&
             !ReferenceEquals(token,search.FunctionPointer)&&
-            refusals.Any(r=>ReferenceEquals(r.Call,dispatch)&&ReferenceEquals(r.Load,token)),
+            ReferenceEquals(refusedCall,dispatch)&&ReferenceEquals(refusedLoad,token),
             "original R5 join read reaches the actual join-loads refusal with the same live read/call; gates="+string.Join(',',gates));
         Check(held!=null&&held.Problems.Count>0&&
             nodes.Any(n=>n.Op==Op.Call&&n.Aux is CallInfo {Indirect:false,Target:ManagedReadRouteElf.Lookup})&&
@@ -274,7 +301,7 @@ internal static class ManagedValueReadRouteV17Cases
     internal static void Run()
     {
         _checks=_positive=_negative=_current=_runtime=_joinReadHeld=0;
-        RouteContracts();JoinTokenReadRemainsHeld();NativeConsumer();
+        RouteContracts();NativeConsumer();JoinTokenReadRemainsHeld();
         Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_join_read_held={_joinReadHeld} original_methods=0");
     }
 }
