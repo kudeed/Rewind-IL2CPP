@@ -280,6 +280,11 @@ public static partial class Decompiler
             // Keep explicit delegate constructions; a method-group cast can
             // be ill-typed on C# 9 and may introduce caching on newer compilers.
             UseImplicitMethodGroupConversion = false,
+            // Preserve backing-field identity. A write through a field must not be
+            // replaced by a property getter/setter with different effects or aliasing.
+            AutomaticProperties = false,
+            GetterOnlyAutomaticProperties = false,
+            AutomaticEvents = false,
         };
         if (stateMachines)
         {
@@ -389,6 +394,7 @@ public static partial class Decompiler
                             Interlocked.Increment(ref closuresKept);
                         }
                         machinesUsed = false;
+                        SanitizeIdentifiers(tree);
                         var writer = new StringWriter();
                         tree.AcceptVisitor(new CSharpOutputVisitor(writer, format));
                         text = writer.ToString();
@@ -399,8 +405,8 @@ public static partial class Decompiler
                         text = DecompileMemberwise(decompiler, item.Name, e);
                     }
                     if (MarkFailedMembers(ref text)) failed = true;
-                    SanitizeIdentifiers(ref text);
-                    SourceCleanup(ref text);
+                    // Semantic repairs belong in typed recovery passes. Text replacement
+                    // cannot prove receiver types, exception order, aliases or side effects.
                     if (text.Contains("__Rewind.", StringComparison.Ordinal)) Interlocked.Exchange(ref markersUsed, 1);
                     if (sourceImage.Calls != 0 && text.Contains(SourceFloatBoundaries.HelperName, StringComparison.Ordinal))
                         Interlocked.Exchange(ref precisionUsed, 1);
