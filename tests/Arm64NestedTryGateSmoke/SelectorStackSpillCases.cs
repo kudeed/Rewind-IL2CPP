@@ -50,7 +50,10 @@ internal static partial class Program
             var f = new SelectorScenario(stackSpill: true);
             ulong pc = f.Raw[f.Primary].Instructions.Single(i => i.Op == A64Op.Str).Address;
             Check(f.Proven(), name + ": baseline complete prefix passes");
-            mutate(f, pc); Check(!f.Proven(), name + ": changed native effects remain unproved"); negative++;
+            mutate(f, pc);
+            Check(!f.Proven(), name + ": changed native effects remain unproved");
+            Check(!f.F.Plan(), name + ": the actual planner cannot drop the changed effectful prefix");
+            negative++;
         }
         Console.WriteLine($"LANDING_PAD_STACK_SPILL_PASS positive={positive} negative={negative} value_vectors={vectors} checks={_checks - before}");
     }

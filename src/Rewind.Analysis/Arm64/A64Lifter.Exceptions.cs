@@ -238,16 +238,31 @@ public sealed partial class A64Lifter
                         });
                         return Fail("a secondary landing pad prefix is also reached by retained control flow");
                     }
-                    // Every secondary block placed in dropped must have this
-                    // effect proof. A call may itself make the shared selector
-                    // unknown, leaving zero folded branches; that cannot grant
-                    // permission to erase the call or its memory/cleanup effects.
+                    // A complete existing setup proof may replace this whole
+                    // private prefix by the retained primary prefix: it compares
+                    // every GP definition and the exact ordered STR X0,[SP,#imm]
+                    // stream on both paths. A matching store word alone is not
+                    // that proof, nor permission for arbitrary memory effects.
+                    bool EquivalentCompletePrefix()
+                    {
+                        foreach (A64Instruction instruction in rawOf[b].Instructions)
+                            foreach (int variable in WrittenVariables(instruction))
+                                if (mainWrites.TryGetValue(variable, out uint expected) && expected != instruction.Word &&
+                                    Arm64LandingPadSelectorSetup.Equivalent(
+                                        _image, _fn, selector[t], variable, expected, instruction,
+                                        blockAt[pads[primary[t]]], mainOwn, blockAt[pads[other]],
+                                        reach[other], main, landingPadEntries, rawOf)) return true;
+                        return false;
+                    }
+                    // Every secondary block placed in dropped must have an
+                    // effect proof. A call can make the selector unknown and
+                    // leave zero folded branches; it still cannot be erased.
                     if (rawOf[b].Instructions.Any(i =>
                         i.Op is not (A64Op.Nop or A64Op.B) &&
                         !(i.Op == A64Op.Orr && !i.SetFlags && i.Rn == A64Instruction.Zr &&
                           i.Amount == 0 && i.Rd < 31) &&
                         !(i.Op == A64Op.AddImm && !i.SetFlags && i.Imm == 0 && i.Rd < 31) &&
-                        !(i.Op == A64Op.MovZ && i.Rd < 31)))
+                        !(i.Op == A64Op.MovZ && i.Rd < 31)) && !EquivalentCompletePrefix())
                         return Fail("secondary landing pad prefix has unproved effects after selector folding");
                     dropped.Add(b);
                     foreach (A64Instruction ins in rawOf[b].Instructions)
