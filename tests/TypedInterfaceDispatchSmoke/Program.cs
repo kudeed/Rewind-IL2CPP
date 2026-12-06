@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--count-zero-guard-only"]) { CountZeroGuardCases.Run(); return; }
         if (args is ["--class-init-provenance-only"]) { FrameReceiverInterfaceCases.RunClassInitializationProvenance(); return; }
         if (args is ["--forwarded-byref-interface-only"]) { ForwardedByRefInterfaceCases.Run(); return; }
         if (args is ["--mixed-register-interface-only"]) { MixedRegisterInterfaceCases.Run(); return; }

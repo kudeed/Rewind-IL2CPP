@@ -88,11 +88,11 @@ internal static class RetainedInterfaceSearchProof
             // Accept exactly that single-entry, single-successor preheader; do not walk
             // through arbitrary blocks or move either load across the count branch.
             Block start = preheader;
-            if (!NotEqualBranch(start, count, 0, header, slow))
+            if (!CountNotZeroBranch(start, count, preheader, header, slow))
             {
                 if (preheader.Preds.Count != 1 || !JumpTo(preheader, header)) continue;
                 start = preheader.Preds[0];
-                if (!NotEqualBranch(start, count, 0, preheader, slow)) continue;
+                if (!CountNotZeroBranch(start, count, preheader, preheader, slow)) continue;
             }
             bool split = !ReferenceEquals(start, preheader);
             if (!SameSet(slow.Preds, [start, check]) ||
@@ -288,6 +288,57 @@ internal static class RetainedInterfaceSearchProof
         equal = block.Succs[condition.Op == Op.CmpEq ? 0 : 1];
         unequal = block.Succs[condition.Op == Op.CmpEq ? 1 : 0];
         return true;
+    }
+
+    // A W/X count test and the loop's initial value may materialize two distinct
+    // zero extensions of the very same original halfword read. Only their zero
+    // predicate is shared here: do not equate other expressions, repeat a load,
+    // strip a signed/narrowing conversion, or replace either original node.
+    private static bool CountNotZeroBranch(Block block, Node count, Block preheader,
+        Block nonzero, Block zero)
+    {
+        if (NotEqualBranch(block, count, 0, nonzero, zero)) return true;
+        if (!EqualBranch(block, out Node a, out Node b, out Block equal, out Block unequal) ||
+            !ReferenceEquals(equal, zero) || !ReferenceEquals(unequal, nonzero) ||
+            block.Terminator is not { Dead: false, Type: VT.None, Imm: 0, Aux: null } branch ||
+            branch.In[0] is not { Dead: false, Type: VT.I1, Imm: 0, Aux: null } condition)
+            return false;
+        if (a.IsConstValue(0)) (a, b) = (b, a);
+        if (b is not { Dead: false, Op: Op.Const, Imm: 0, Aux: null, In.Length: 0 } || b.Type != a.Type ||
+            a is not { Dead: false, Op: Op.ZExt, Type: VT.I32 or VT.I64, Imm: 0, Aux: null, In.Length: 1 } ||
+            count is not { Dead: false, Op: Op.ZExt, Type: VT.I32 or VT.I64, Imm: 0, Aux: null, In.Length: 1 } ||
+            count.In[0] is not { Dead: false, Op: Op.Load, Type: VT.I16, Imm: 0, Aux: null, In.Length: 1 } leaf ||
+            !ReferenceEquals(a.In[0], leaf) || !ReferenceEquals(a.Block, block) ||
+            count.Block is not { } countBlock ||
+            !ReferenceEquals(countBlock, block) && !ReferenceEquals(countBlock, preheader) ||
+            countBlock.Scope != block.Scope)
+            return false;
+
+        // The original load belongs to the guard block. The second extension
+        // stays either there or on its sole nonzero preheader edge, after that
+        // already-evaluated load. Its later field/layout and effect obligations
+        // are still checked by UnsignedCount and the unchanged search slices.
+        if (!ReferenceEquals(countBlock, block) &&
+            (!ReferenceEquals(nonzero, preheader) || preheader.Preds is not [var from] ||
+             !ReferenceEquals(from, block) || preheader.Succs.Count != 1 ||
+             preheader.Terminator?.Op != Op.Jump)) return false;
+        static int Position(Block owner, Node node)
+        {
+            int at = owner.Nodes.IndexOf(node);
+            return at >= 0 && ReferenceEquals(node.Block, owner) &&
+                owner.Nodes.Count(n => ReferenceEquals(n, node)) == 1 ? at : -1;
+        }
+        int leafAt = Position(block, leaf), guardAt = Position(block, a),
+            conditionAt = Position(block, condition), branchAt = Position(block, branch),
+            countAt = Position(countBlock, count);
+        if (countBlock.Terminator is not { Dead: false } countEnd) return false;
+        int countEndAt = Position(countBlock, countEnd);
+        return leafAt >= 0 && guardAt > leafAt && conditionAt > guardAt && branchAt > conditionAt &&
+            branchAt == block.Nodes.Count - 1 && countAt >= 0 && countAt < countEndAt &&
+            countEndAt == countBlock.Nodes.Count - 1 &&
+            (!ReferenceEquals(countBlock, block) || leafAt < countAt) &&
+            !block.Nodes.Take(branchAt).Any(n => !n.Dead && n.IsTerminator) &&
+            !countBlock.Nodes.Take(countEndAt).Any(n => !n.Dead && n.IsTerminator);
     }
 
     private static bool NotEqualBranch(Block block, Node value, long constant, Block unequal, Block equal) =>
