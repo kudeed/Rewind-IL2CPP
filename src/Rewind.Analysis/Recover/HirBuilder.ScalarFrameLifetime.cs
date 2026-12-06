@@ -25,7 +25,7 @@ public sealed partial class HirBuilder
             if (!IsStructType(owner) || Open(owner) || layout.Size <= 0 ||
                 at + 8L > (long)start + layout.Size || !ScalarOnlyFrameLayout(owner, 0))
                 return;
-            TypeSig? source = Eval(value) switch
+            TypeSig? source = FrameVoteSource(value) switch
             {
                 SVal { Expr: not Rewind.Analysis.Hir.HConst } v => v.Type,
                 SNewObject o => o.Type,
@@ -33,7 +33,7 @@ public sealed partial class HirBuilder
             };
             // "object" is also the unresolved memory fallback; null and raw register
             // annotations are not proof that these bytes contain a managed reference.
-            if (source == null || Open(source) || !IsReference(source) || source.Key == _object.Key)
+            if (source == null || source.ContainsGenericParameter || Open(source) || !IsReference(source) || source.Key == _object.Key)
                 return;
             FrameConflicts.Add(start);
             Problem("a reference stored in a scalar-only stack object");
@@ -43,7 +43,8 @@ public sealed partial class HirBuilder
 
     private bool ScalarOnlyFrameLayout(TypeSig type, int depth)
     {
-        if (depth >= 12 || Open(type)) return false;
+        if (depth >= 12 || type.ContainsGenericParameter || Open(type) ||
+            type is TypeDefSig { Definition.IsGenericDefinition: true }) return false;
         if (type is PrimitiveSig primitive)
             return primitive.Element is Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or
                 Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or

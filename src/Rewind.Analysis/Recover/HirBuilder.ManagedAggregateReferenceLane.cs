@@ -47,8 +47,11 @@ public sealed partial class HirBuilder
         Sem source = Eval(value);
         // Keep the same part expression and the same ordinary voting path. The
         // proof only supplies the complete reference word the retained call produced.
-        return source is SParts && _node is { Op: Op.Store, In.Length: 2 } store &&
-            ReferenceEquals(store.In[1], value) && ManagedAggregateReferenceLane(store) != null
+        if (source is not SParts || _node is not { Op: Op.Store, In.Length: 2 } store ||
+            !ReferenceEquals(store.In[1], value)) return source;
+        if (PairedFrameReferenceValue(store, value, source) is { } retained)
+            return new SVal(retained);
+        return ManagedAggregateReferenceLane(store) != null
             ? AggregateReferenceAddressBase(value, source) : source;
     }
 }

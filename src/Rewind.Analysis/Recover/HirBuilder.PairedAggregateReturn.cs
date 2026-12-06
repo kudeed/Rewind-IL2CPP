@@ -11,6 +11,7 @@ public sealed partial class HirBuilder
 {
     private sealed record PairedAggregateResult(Node Call, HBlock Block, HVar Value, HAssign Assignment, TypeSig Type);
     private readonly Dictionary<(Node Low, Node High), PairedAggregateResult> _pairedAggregateResults = [];
+    private readonly Dictionary<Node, PairedAggregateResult> _pairedFrameResults = [];
 
     // The rule deliberately covers one closed layout: a complete reference in x0,
     // a 16-bit payload at the start of x1, and six bytes of unobserved tail padding.
@@ -37,7 +38,7 @@ public sealed partial class HirBuilder
     private void RecordPairedAggregateResult(Node call, HExpr expression, TypeSig type, HVar value,
         HAssign assignment, Dictionary<int, Node> projections)
     {
-        if (!PairedAggregateLayout(type, out _, out _) || expression is not HCall invoked ||
+        if (!PairedFrameReturnLayout(type) || expression is not HCall invoked ||
             expression.Type?.Key != type.Key ||
             !projections.TryGetValue(CallResult.IntReturn, out Node? low) ||
             !projections.TryGetValue(CallResult.IntReturn2, out Node? high) ||
@@ -50,8 +51,10 @@ public sealed partial class HirBuilder
         if (declared.Key != type.Key || !abi.Known || abi.Return != ReturnKind.StructInRegisterPair ||
             abi.ReturnSize != 16 || abi.ReturnType.Key != type.Key ||
             abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer) return;
-        _pairedAggregateResults[(low, high)] = new(call, _cur, value, assignment, type);
+        _pairedFrameResults[low] = new(call, _cur, value, assignment, type);
         MarkPairedAggregateFrameConflict(call, type, low, high);
+        if (PairedAggregateLayout(type, out _, out _))
+            _pairedAggregateResults[(low, high)] = new(call, _cur, value, assignment, type);
     }
 
     /// <summary>

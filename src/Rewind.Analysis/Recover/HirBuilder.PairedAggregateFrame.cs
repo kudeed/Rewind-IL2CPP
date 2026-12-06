@@ -11,26 +11,22 @@ public sealed partial class HirBuilder
     // change a store, or convert the returned reference/token into numeric fields of that older struct.
     private void MarkPairedAggregateFrameConflict(Node call, TypeSig returned, Node low, Node high)
     {
-        if (call.Block is not { } block || !_position.TryGetValue(call, out int calledAt) ||
-            !_uses.TryGetValue(low, out List<Node>? lowUses) ||
+        if (!_uses.TryGetValue(low, out List<Node>? lowUses) ||
             !_uses.TryGetValue(high, out List<Node>? highUses)) return;
         foreach (Node first in lowUses)
         {
             if (first is not { Op: Op.Store, Dead: false, In.Length: 2, Addr: > 0 } ||
-                !ReferenceEquals(first.Block, block) || !ReferenceEquals(first.In[1], low) ||
-                !IsFrameAddress(first.In[0], out int start) || start >= 0 ||
-                !_position.TryGetValue(first, out int firstAt) || firstAt <= calledAt) continue;
+                !ReferenceEquals(first.In[1], low) ||
+                !IsFrameAddress(first.In[0], out int start) || start >= 0) continue;
             foreach (Node second in highUses)
             {
                 if (second is not { Op: Op.Store, Dead: false, In.Length: 2 } ||
-                    !ReferenceEquals(second.Block, block) || !ReferenceEquals(second.In[1], high) ||
-                    second.Addr != first.Addr || !IsFrameAddress(second.In[0], out int upper) ||
-                    upper != start + 8 || !_position.TryGetValue(second, out int secondAt) || secondAt <= firstAt) continue;
-                // Both words must be the two effects of the same original native pair store.
-                bool separated = false;
-                for (int i = firstAt + 1; i < secondAt; i++)
-                    if (!block.Nodes[i].Dead && block.Nodes[i].IsEffect) { separated = true; break; }
-                if (separated) continue;
+                    !ReferenceEquals(second.In[1], high) || !IsFrameAddress(second.In[0], out int upper) ||
+                    upper != start + 8 ||
+                    !PairedStoreProvenance.TryProducer(_fn, _cfg, first, second,
+                        out Node producer, out Node firstValue, out Node secondValue) ||
+                    !ReferenceEquals(producer, call) || !ReferenceEquals(firstValue, low) ||
+                    !ReferenceEquals(secondValue, high)) continue;
                 foreach (var (ownerAt, ownerType) in _frameTypes.OrderByDescending(p => p.Key))
                 {
                     if (ownerAt > start) continue;
@@ -49,6 +45,42 @@ public sealed partial class HirBuilder
                 }
             }
         }
+    }
+
+    // Lifetime ownership is broader than the specialized whole-return rewrite:
+    // a closed ref + scalar payload (including a substituted generic payload) is
+    // still one exact ABI return. It must not inherit another aggregate's fields.
+    // Numeric-only, pointer-bearing, open, overlapping and unknown layouts remain
+    // outside this witness; the return-folding layout check is unchanged.
+    private bool PairedFrameReturnLayout(TypeSig type)
+    {
+        if (_m.Image.Arch != Rewind.Binary.CpuArch.Arm64 || _ptr != 8 ||
+            !IsStructType(type) || type.ContainsGenericParameter || Open(type) ||
+            type is TypeDefSig { Definition.IsGenericDefinition: true })
+            return false;
+        TypeSig[] arguments = type is GenericInstSig generic ? generic.Arguments : [];
+        if (type.Definition is not { } definition || arguments.Length != definition.GenericParameters.Length)
+            return false;
+        TypeLayout layout = _p.Layouts.Of(type);
+        if (!layout.Known || layout.Size != 16 || layout.Align != 8 || layout.Fields.Length < 2)
+            return false;
+        FieldSlot[] fields = layout.Fields.OrderBy(f => f.Offset).ToArray();
+        if (fields[0].Offset != 0 || fields[0].Size != 8 || !IsReference(fields[0].Type) ||
+            fields[0].Type.ContainsGenericParameter || Open(fields[0].Type))
+            return false;
+        int end = 0;
+        for (int i = 0; i < fields.Length; i++)
+        {
+            FieldSlot field = fields[i];
+            if (field.Field.IsStatic || !ReferenceEquals(field.Field.DeclaringType, definition) ||
+                field.Offset < end || field.Size <= 0 || (long)field.Offset + field.Size > 16 ||
+                _p.Layouts.SizeOf(field.Type) is not { Known: true } size || size.Size != field.Size ||
+                _m.Sigs.Substitute(field.Field.Type, arguments, []).Key != field.Type.Key ||
+                (i > 0 && !ScalarOnlyFrameLayout(field.Type, 0)))
+                return false;
+            end = field.Offset + field.Size;
+        }
+        return true;
     }
 
     private bool? ContainsPairedAggregate(TypeSig container, int offset, TypeSig returned, int depth)
