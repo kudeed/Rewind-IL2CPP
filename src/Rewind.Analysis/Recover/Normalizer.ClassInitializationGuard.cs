@@ -150,7 +150,7 @@ public sealed partial class Normalizer
         // canonical SlotValue is already scheduled to replace it.
         Node rawSlot = klass;
         bool methodClass = klass is { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null };
-        int klassOffset = (program.Model.Version >= MetaVersion.V29 ? 4 : 3) * 8;
+        int klassOffset = (program.Model.Version >= MetaVersion.V29_0 ? 4 : 3) * 8;
         if (methodClass)
         {
             Node address = Read(klass.In[0]);
