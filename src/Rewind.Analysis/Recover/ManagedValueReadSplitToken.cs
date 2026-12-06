@@ -5,7 +5,7 @@ namespace Rewind.Analysis.Recover;
 
 /// <summary>
 /// Compose one exact source-null/token-read/invocation prefix with the existing
-/// private jump-route proof. The token load is not a pure jump and is never
+/// private jump/equivalent-copy route proof. The token load is not a pure jump and is never
 /// authorized by the route proof. The public callee/ABI/native/forwarder contract
 /// remains a separate, mandatory ManagedValueReadBoundary obligation.
 /// </summary>
@@ -23,14 +23,16 @@ internal sealed class ManagedValueReadSplitToken
 
     internal static ManagedValueReadSplitToken? Capture(Il2CppModel model, HMethod method,
         HBlock guard, HBlock used, HBlock empty, HVar source, HAssign sourceAssign,
-        HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField)
+        HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField, bool status = false)
     {
         ManagedValueReadBoundary.SplitTokenResultPath? Read() =>
             ManagedValueReadBoundary.SplitTokenPrefix(method, guard, used, empty, source,
-                sourceAssign, branch, wrapper, field, tokenField);
-        if (Read() is not { } prefix || prefix.CallBlock.Statements[^1] is not HJump exit ||
+                sourceAssign, branch, wrapper, field, tokenField, status);
+        if (Read() is not { } prefix) return null;
+        HBlock? continuation = status ? prefix.Completed : (prefix.CallBlock.Statements[^1] as HJump)?.Target;
+        if (continuation == null ||
             ManagedValueReadRoutes.CaptureAfterSplitToken(model, method, guard, used,
-                prefix.CallBlock, empty, exit.Target) is not { } routes) return null;
+                prefix.CallBlock, empty, continuation, prefix.Pending) is not { } routes) return null;
 
         // Snapshot only actual permission dependencies, not unrelated statements
         // or local indices. Re-reading the prefix also repeats the complete use
@@ -79,9 +81,11 @@ internal sealed class ManagedValueReadSplitToken
                 }
                 case HConst constant:
                 {
-                    // The only literal in this prefix is the null-test operand.
-                    if (constant.Value != null) valid = false;
-                    checks.Add(() => constant.Value == null); break;
+                    // Only the null guard and the exact status-zero comparison
+                    // may contain literals; Read has already proved their roles.
+                    object? value = constant.Value;
+                    if (value != null && (!status || !ManagedValueReadBoundaryProof.Zero(constant))) valid = false;
+                    checks.Add(() => Equals(constant.Value, value)); break;
                 }
                 case HCompare compare:
                 {
@@ -125,13 +129,20 @@ internal sealed class ManagedValueReadSplitToken
                 {
                     HExpr value = effect.Expression; checks.Add(() => ReferenceEquals(effect.Expression, value)); break;
                 }
+                case HBranch conditional:
+                {
+                    HExpr condition = conditional.Condition;
+                    checks.Add(() => ReferenceEquals(conditional.Condition, condition)); break;
+                }
             }
         }
         if (!valid || BooleanInvokerSignatureEpoch.Capture(model, types) is not { } signatures) return null;
         bool Current() => signatures.Unchanged() && checks.All(check => check()) &&
             Read() is { } now && ReferenceEquals(now.Token, prefix.Token) &&
             ReferenceEquals(now.TokenAssign, prefix.TokenAssign) && ReferenceEquals(now.CallBlock, prefix.CallBlock) &&
-            ReferenceEquals(now.Effect, prefix.Effect) && ReferenceEquals(now.Call, prefix.Call) && routes.Current();
+            ReferenceEquals(now.Effect, prefix.Effect) && ReferenceEquals(now.Call, prefix.Call) &&
+            ReferenceEquals(now.StatusBranch, prefix.StatusBranch) && ReferenceEquals(now.Completed, prefix.Completed) &&
+            ReferenceEquals(now.Pending, prefix.Pending) && routes.Current();
         return Current() ? new ManagedValueReadSplitToken(prefix, routes, Current) : null;
     }
 }

@@ -46,8 +46,8 @@ internal sealed class ManagedValueReadRoutes
     // Only the CFG suffix is proved here. ManagedValueReadSplitToken owns the
     // exact token read and the uniquely consuming invocation in endBlock.
     internal static ManagedValueReadRoutes? CaptureAfterSplitToken(Il2CppModel model, HMethod method,
-        HBlock guard, HBlock used, HBlock endBlock, HBlock left, HBlock right) =>
-        CaptureCore(model, method, guard, used, endBlock, left, right, null, allowCopies: false);
+        HBlock guard, HBlock used, HBlock endBlock, HBlock left, HBlock right, HBlock? pending = null) =>
+        CaptureCore(model, method, guard, used, endBlock, left, right, pending, allowCopies: pending != null);
 
     private static ManagedValueReadRoutes? CaptureCore(Il2CppModel model, HMethod method,
         HBlock guard, HBlock used, HBlock endBlock, HBlock left, HBlock right, HBlock? pending, bool allowCopies)
@@ -102,7 +102,8 @@ internal sealed class ManagedValueReadRoutes
         if (blocks.Count != method.Blocks.Count || !blocks.Contains(guard) || !blocks.Contains(used) ||
             !blocks.Contains(left) || !blocks.Contains(right) || !blocks.Contains(endBlock) ||
             used.Scope != guard.Scope || endBlock.Scope != guard.Scope ||
-            pending != null && (!blocks.Contains(pending) || ReferenceEquals(pending, guard) || ReferenceEquals(pending, used)))
+            pending != null && (!blocks.Contains(pending) || ReferenceEquals(pending, guard) ||
+                ReferenceEquals(pending, used) || ReferenceEquals(pending, endBlock)))
             return null;
 
         // Count actual current incoming edges. A misplaced earlier terminator must
@@ -124,7 +125,8 @@ internal sealed class ManagedValueReadRoutes
              incoming[endBlock] is not [var before] || !ReferenceEquals(before, used) ||
              method.TryRegions.Values.Any(r => ReferenceEquals(r.Entry, endBlock) || ReferenceEquals(r.HandlerEntry, endBlock)) ||
              used.Statements is not [HAssign, HJump prefixExit] || !ReferenceEquals(prefixExit.Target, endBlock) ||
-             endBlock.Statements is not [HEval { Expression: HCall }, HJump])) return null;
+             (pending == null ? endBlock.Statements is not [HEval { Expression: HCall }, HJump] :
+                 endBlock.Statements is not [HBranch { Condition: HCompare { Op: HCompareOp.Eq or HCompareOp.Ne } }]))) return null;
 
         var regions = new List<Region>(); var scopes = new HashSet<int>();
         for (int scope = guard.Scope; scope >= 0;)

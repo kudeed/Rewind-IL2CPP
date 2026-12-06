@@ -15,11 +15,11 @@
     "lift": 0
   },
   "expected_unexecuted_cases": {
-    "focused_positive": 8,
-    "focused_refusal": 34,
-    "freshness_refusal": 20,
+    "focused_positive": 10,
+    "focused_refusal": 41,
+    "freshness_refusal": 23,
     "native_consumer_positive": 8,
-    "native_consumer_refusal": 10,
+    "native_consumer_refusal": 11,
     "clr_comparison_groups": 768,
     "clr_calls_before_plus_after": 1536,
     "clr_marker_unit": "comparison groups",
@@ -32,8 +32,9 @@
     "native_private_forwarder_current_refusal": 4,
     "private_bridge_caller_transition": "not observed or claimed; complete native caller matrix uses the actual public declaration",
     "native_split_result_prefixes": 4,
-    "marker_positive": 16,
-    "marker_negative": 45
+    "marker_positive": 18,
+    "marker_negative": 53,
+    "native_split_status_prefixes": 4
   },
   "test_entry": {
     "project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
@@ -56,18 +57,18 @@
   "source_files": [
     {
       "path": "src/Rewind.Analysis/Recover/ManagedValueReadRoutes.cs",
-      "bytes": 16400,
-      "sha256": "738e9104f9f531ce67b2c38a5c68da6835693fde5c61df939c03eca749656e75"
+      "bytes": 16630,
+      "sha256": "97b373621d53e7d5053d8ec910db29427ae875937a11f6b20d2ba9c3967410e8"
     },
     {
       "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.cs",
-      "bytes": 38706,
-      "sha256": "f73de86dc1ac7c2914a040eccf94da2bede895a6d3c893a4a71e0c9fa538dbf5"
+      "bytes": 41493,
+      "sha256": "cf45649c51e5c44efe10ce63636b1c28db369e771f20b8167c153e1ae9efd479"
     },
     {
       "path": "src/Rewind.Analysis/Recover/ManagedValueReadSplitToken.cs",
-      "bytes": 8189,
-      "sha256": "09d3a6aab7254fea63b9d068ab20a7b423f947b8be2e16be6f8a5679e20dfbde"
+      "bytes": 8966,
+      "sha256": "1c4d5e29c0028f337f5d09c67b3a2ea3afeec78607584bd3ed345b6a572cb782"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
@@ -81,8 +82,8 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 38672,
-      "sha256": "3a8c483dafc04c8d5b811b5604168efe1a5d8b939c3e5cb6795ad69ea009c2ca"
+      "bytes": 43135,
+      "sha256": "93be3c3fdb58c58f6de02ca54215f32201190817ac9a9758abba5f838d4eedb4"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -96,8 +97,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 27109,
-      "sha256": "c26d8c01c0465bb2b5ff8b1b8fdffdf5b0942d05e8afd671809941cc1c710fe5"
+      "bytes": 30767,
+      "sha256": "a5f8ce1001acbe353302841f3ed4cc8003ef29934c9b8e4fe1be74fc8d2b80ac"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -225,5 +226,42 @@
     "missing_hir_is_explicit": true,
     "partial_clr_groups_counted": false,
     "serialization_or_output_failure": "recorded in final AggregateException, retaining any original failure; no success marker"
-  }
+  },
+  "central_native_preflight_r8": {
+    "root_source": "6b5aaf7d34e9a9226641642aefeaac9edc9dab8c",
+    "status": "PREFLIGHT_FAILED",
+    "result_sha256": "064aa78f9d5684f49d30b31edcba47b31e6c9a72697b48ac65fac5f787bd5870",
+    "log_sha256": "dcbd4f7b634bb95816b912413f7da66bea99cb8b82515ea8ca60a6fe33d5e160",
+    "index_sha256": "985d625568474178640e69ff1bfd06620f96163eb0b85ef87c66c4091d03a717",
+    "saved_native_cases": 8,
+    "complete_wrapper_initializations": 8,
+    "result_cases_reached_clr_after_actual_boundary_and_private_reference_checks": 4,
+    "runtime_blocker": "separate fixture core-type mapping lacks System.ValueType; assigned to runtime fixture owner",
+    "status_cases_failed_before_consumption": 4,
+    "actual_status_shape": "exact token read in private block; next block has one HBranch comparing single HCall with zero; null/completed same copy; pending assignment retained",
+    "production_delta": "compose exact status-token prefix with the existing full equivalent-copy route proof and full public getter contract",
+    "native_or_runtime_files_modified_by_this_delta": false,
+    "author_execution": 0,
+    "original_credit": 0,
+    "full_source_gate_credit": 0,
+    "status_evidence": [
+      {
+        "id": "x-count/status/forward-x19",
+        "sha256": "ff386914daf3ca476f36708d855b6af9b7e23cc8e70abd5ae7b5b39eef89f22b"
+      },
+      {
+        "id": "x-count/status/reversed-x24",
+        "sha256": "083709ac3bee18b6c401939f5e804cff5135e8a1a188fdf2b43c323ceb14d1c6"
+      },
+      {
+        "id": "w-count/status/forward-x19",
+        "sha256": "c8ce99529637d7ebb9ecaf6f9897955defa247f3215e188d8f440c0e1bc7f940"
+      },
+      {
+        "id": "w-count/status/reversed-x24",
+        "sha256": "2de263e13e4be8d004340690dbbeb285ce89b360799ba6a15a15e70109e0a6a4"
+      }
+    ]
+  },
+  "source_file_hash_scope": "author branch only; root integrated validation source snapshot is authoritative for combined changes"
 }

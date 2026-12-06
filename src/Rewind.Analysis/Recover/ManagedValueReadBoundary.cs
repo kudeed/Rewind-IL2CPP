@@ -367,8 +367,10 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         internal required HAssign TokenAssign;
         internal required HBlock CallBlock;
         internal HBlock? JoinBlock;
-        internal required HEval Effect;
+        internal required HStmt Effect;
         internal required HCall Call;
+        internal HBranch? StatusBranch;
+        internal HBlock? Completed, Pending;
     }
 
     internal static SplitTokenResultPath? SplitTokenResult(
@@ -393,7 +395,7 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
     // A consumer must separately prove the invocation and every outgoing route.
     internal static SplitTokenResultPath? SplitTokenPrefix(
         HMethod method, HBlock guard, HBlock used, HBlock empty, HVar source,
-        HAssign sourceAssign, HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField)
+        HAssign sourceAssign, HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField, bool status = false)
     {
         if (!method.Blocks.Contains(guard) || !method.Blocks.Contains(empty) ||
             ReferenceEquals(guard, empty) || ReferenceEquals(used, empty) ||
@@ -408,9 +410,26 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
             return null;
         HBlock callBlock = next.Target;
         if (ReferenceEquals(callBlock, guard) || ReferenceEquals(callBlock, empty) ||
-            !SingleEntrySameScope(method, used, callBlock) ||
-            callBlock.Statements is not [HEval { Expression: HCall call } effect, HJump] ||
-            call.This is not HLocal receiver || !ReferenceEquals(receiver.Variable, source) ||
+            !SingleEntrySameScope(method, used, callBlock)) return null;
+        HStmt effect; HCall call; HBranch? statusBranch = null; HBlock? completed = null, pending = null;
+        if (!status)
+        {
+            if (callBlock.Statements is not [HEval { Expression: HCall invoked } evaluation, HJump]) return null;
+            effect = evaluation; call = invoked;
+        }
+        else
+        {
+            if (callBlock.Statements is not [HBranch { Condition: HCompare { Op: HCompareOp.Eq or HCompareOp.Ne } test } conditional])
+                return null;
+            HExpr? tested = ManagedValueReadBoundaryProof.Zero(test.Right) ? test.Left :
+                ManagedValueReadBoundaryProof.Zero(test.Left) ? test.Right : null;
+            if (tested is not HCall invoked) return null;
+            effect = conditional; call = invoked; statusBranch = conditional;
+            completed = test.Op == HCompareOp.Ne ? conditional.WhenTrue : conditional.WhenFalse;
+            pending = test.Op == HCompareOp.Ne ? conditional.WhenFalse : conditional.WhenTrue;
+            if (ReferenceEquals(completed, pending)) return null;
+        }
+        if (call.This is not HLocal receiver || !ReferenceEquals(receiver.Variable, source) ||
             !ManagedValueReadBoundaryProof.Typed(receiver, source.Type) ||
             call.Arguments is not [HLocal argument] || !ReferenceEquals(argument.Variable, saved.Variable) ||
             !ManagedValueReadBoundaryProof.Typed(argument, tokenField.Type))
@@ -428,7 +447,7 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         }
         if (tokenUses.Count != 2 || !tokenUses.Contains(tokenAssign) || !tokenUses.Contains(effect)) return null;
         return new() { Token = saved.Variable, TokenAssign = tokenAssign, CallBlock = callBlock,
-            Effect = effect, Call = call };
+            Effect = effect, Call = call, StatusBranch = statusBranch, Completed = completed, Pending = pending };
     }
 
     private Func<bool>? FinalForwarder(MethodDef method, Contract contract)
@@ -542,6 +561,24 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
 
             // The same full public bool contract also covers a source-null path
             // followed by one interface status branch. Keep exactly one call.
+            if (ManagedValueReadSplitToken.Capture(program.Model, method, guard, used, empty, source.Variable,
+                    assign, branch, local, contract.Field, contract.Token, status: true) is { } splitStatus &&
+                splitStatus.Prefix.Pending is { } splitPending &&
+                InterfaceSite(splitStatus.Prefix.Call, source.Variable, local, contract, false, splitStatus.Prefix.Token) &&
+                InlineFolding.IsAccessible(contract.Completed.Method, method.Method) && contract.Fresh() && splitStatus.Current())
+            {
+                guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
+                guard.Statements.Add(new HBranch(PublicCall(contract.Completed.Method, local), empty, splitPending)
+                    { Address = assign.Address });
+                method.Blocks.Remove(used); method.Blocks.Remove(splitStatus.Prefix.CallBlock);
+                foreach (HBlock redundant in splitStatus.Routes.RedundantBlocks) method.Blocks.Remove(redundant);
+                method.Locals.Remove(source.Variable); method.Locals.Remove(splitStatus.Prefix.Token);
+                (method.PutBack ??= []).Add(contract.Completed.Method);
+                method.Notes.Add("restored original public readonly completion boundary at 0x" + assign.Address.ToString("X") +
+                    ": complete source-null/isolated-short-token/status path, same EH scope, one interface call; retained original equivalent local-copy path (" +
+                    splitStatus.Routes.CopyCount + " copies) and pending continuation");
+                changed++; continue;
+            }
             if (used.Statements is not [HBranch statusBranch] ||
                 statusBranch.Condition is not HCompare { Op: HCompareOp.Eq or HCompareOp.Ne } test)
                 continue;
