@@ -309,6 +309,7 @@ internal static class RetainedInterfaceSearchProof
         if (first < 0 || last < first) return false;
         for (int i = first; i < last; i++)
             if (!block.Nodes[i].Dead && !SearchOperation(block.Nodes[i]) &&
+                !InterfaceRegisterParameters.TotalFloatingNode(block.Nodes[i]) &&
                 !(until != null && PromotedStackSnapshot(block.Nodes[i], until))) return false;
         return true;
     }

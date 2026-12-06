@@ -103,6 +103,7 @@ public sealed partial class HirBuilder
     {
         var locals = new HashSet<HVar>(roots);
         var captured = new HashSet<HVar>();
+        var owners = new HashSet<HBlock>();
         var checks = new List<Func<bool>>();
         HAssign[] Writes(HVar variable) => _h.Blocks.SelectMany(b => b.Statements)
             .OfType<HAssign>().Where(a => a.Target is HLocal l && ReferenceEquals(l.Variable, variable)).ToArray();
@@ -117,9 +118,10 @@ public sealed partial class HirBuilder
                 ReferenceEquals(variable.Type, type) && Writes(variable).SequenceEqual(writes));
             foreach (HAssign write in writes)
             {
-                HBlock[] owners = _h.Blocks.Where(b => b.Statements.Contains(write)).ToArray();
-                if (owners.Length != 1) return null;
-                HBlock owner = owners[0]; HExpr target = write.Target, value = write.Value;
+                HBlock[] matches = _h.Blocks.Where(b => b.Statements.Contains(write)).ToArray();
+                if (matches.Length != 1) return null;
+                HBlock owner = matches[0]; owners.Add(owner);
+                HExpr target = write.Target, value = write.Value;
                 ulong address = write.Address;
                 Func<bool>? shape = CaptureFloatingArgumentExpressions([target, value], true, locals);
                 if (shape == null) return null;
@@ -128,6 +130,24 @@ public sealed partial class HirBuilder
                     write.Address == address && shape());
             }
         }
+        // Freeze the relative order of dependency definitions and observable reads,
+        // calls, writes and control boundaries, not the entire Statements array.
+        // Pure unrelated statements can be inserted without moving a dependency
+        // across an effect; HIR-only scope/order changes cannot borrow the native epoch.
+        foreach (HBlock owner in owners)
+        {
+            int scope = owner.Scope;
+            HStmt[] anchors = owner.Statements.Where(OrderAnchor).ToArray();
+            checks.Add(() => _h.Blocks.Contains(owner) && owner.Scope == scope &&
+                owner.Statements.Where(OrderAnchor).SequenceEqual(anchors));
+        }
+        bool OrderAnchor(HStmt statement) => statement switch
+        {
+            HAssign assign => assign.Target is not HLocal local || locals.Contains(local.Variable) ||
+                !IsPure(assign.Value),
+            HEval evaluate => !IsPure(evaluate.Expression),
+            _ => true,
+        };
         return checks.All(check => check()) ? () => checks.All(check => check()) : null;
     }
 

@@ -143,6 +143,38 @@ internal static class MixedRegisterInterfaceCases
                 append ? "a new write to an FP dependency stales the proof" : "a changed FP dependency definition stales the proof");
             negative++;
         }
+        foreach (bool scopeChange in new[] { false, true })
+        {
+            Case c = Create(throughPhi: true); Built built = Build(c.Fixture);
+            HLocal used = (HLocal)Program.Expressions(built.Body).OfType<HCall>()
+                .Single(call => ReferenceEquals(call.Method, c.Fixture.Invoke)).Arguments[0];
+            var definitions = built.Body.Blocks.SelectMany(block => block.Statements.OfType<HAssign>()
+                .Where(a => a.Target is HLocal local && ReferenceEquals(local.Variable, used.Variable))
+                .Select(write => (block, write))).ToArray();
+            bool Effect(HStmt statement) => statement switch
+            {
+                HAssign assign => assign.Target is not HLocal || !HirBuilder.IsPure(assign.Value),
+                HEval evaluate => !HirBuilder.IsPure(evaluate.Expression),
+                _ => false,
+            };
+            var definition = definitions.First(pair => scopeChange ||
+                pair.block.Statements.Any(statement => !ReferenceEquals(statement, pair.write) && Effect(statement)));
+            if (scopeChange) definition.block.Scope = 3;
+            else
+            {
+                HStmt effect = definition.block.Statements.First(statement =>
+                    !ReferenceEquals(statement, definition.write) && Effect(statement));
+                bool before = definition.block.Statements.IndexOf(effect) < definition.block.Statements.IndexOf(definition.write);
+                definition.block.Statements.Remove(effect);
+                int at = definition.block.Statements.IndexOf(definition.write);
+                definition.block.Statements.Insert(before ? at + 1 : at, effect);
+            }
+            Program.Check(TypedInterfaceSearchCollapse.Fold(c.Fixture.Function, built.Builder.TypedInterfaceSearchCollapses,
+                c.Fixture.Analysis.Klass, c.Fixture.Analysis.Helpers.KindAt) == 0,
+                scopeChange ? "HIR-only dependency scope change stales the witness" :
+                    "an original observable helper effect cannot cross an FP dependency assignment");
+            negative++;
+        }
         Case unrelated = Create(throughPhi: true); Built original = Build(unrelated.Fixture);
         original.Body.Blocks[0].Statements.Add(new HEval(new HConst(1, unrelated.Fixture.Model.Sigs.Primitive(Il2CppTypeEnum.I4))));
         Program.Check(TypedInterfaceSearchCollapse.Fold(unrelated.Fixture.Function, original.Builder.TypedInterfaceSearchCollapses,

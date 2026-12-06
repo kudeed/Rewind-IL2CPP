@@ -97,7 +97,9 @@
     "Whole fold keeps permitted total FP computations at their original positions and preserves original effect/read gates. Equal join Phi inputs retain exact value identity.",
     "Floating argument semantic dependencies seal after actual Build cleanup. Only relevant expression fields, local types, metadata and local-definition sets are frozen; unrelated statements do not invalidate the witness.",
     "Legacy physical fixtures that treated all floating parameters as unsupported now reject a missing actual FP word. New positive physical-only fixture preserves unknown receiver status.",
-    "Original incoming HArg dependencies retain their exact registered GP/FP/stack Param identities and ABI metadata; detached or aliased native parameter annotations are not proof."
+    "Original incoming HArg dependencies retain their exact registered GP/FP/stack Param identities and ABI metadata; detached or aliased native parameter annotations are not proof.",
+    "The retained-search PureSlice entry admits the same proven total FP computations before dispatch; invocation and whole-fold remain responsible for actual typed arguments and original read/effect ordering.",
+    "HIR dependency freshness freezes owner.Scope and the relative sequence of relevant writes plus observable/control anchors; native epochs alone do not protect HIR-only reordering."
   ],
   "entry_order": [
     "TryEmitRetainedInterfaceDispatch: exact retained search -> declared closed slot -> independent return/context/read proof -> parameter-bank proof -> typed FP/GP/byref arguments -> snapshot safety -> original BuildCall.",
@@ -113,7 +115,7 @@
   ],
   "prepared_fixture_coverage": {
     "positive_shapes": 23,
-    "negative_or_stale_shapes": 25,
+    "negative_or_stale_shapes": 27,
     "whole_body_runtime_assertions": 6,
     "positive": [
       "real slot-two float + two original struct byrefs tail",
@@ -136,7 +138,8 @@
       "unsupported stack/HFA arguments",
       "independent return-lane misuse",
       "stale caller/callee/native/HIR metadata",
-      "changed dependency definition and added local redefinition"
+      "changed dependency definition and added local redefinition",
+      "HIR-only scope mutation and original helper effect crossing an FP dependency definition"
     ],
     "runtime": [
       "whole production HIR emission",
