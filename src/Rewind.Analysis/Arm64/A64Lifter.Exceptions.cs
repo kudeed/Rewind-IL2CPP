@@ -238,11 +238,11 @@ public sealed partial class A64Lifter
                         });
                         return Fail("a secondary landing pad prefix is also reached by retained control flow");
                     }
-                    // New selector reachability is not a proof that an old
-                    // secondary cleanup prefix can be erased. Preserve refusal
-                    // when regrouping would lose a call, memory effect or any
-                    // definition outside this narrow pure-register prefix.
-                    if (additionalSelectorFolds != 0 && rawOf[b].Instructions.Any(i =>
+                    // Every secondary block placed in dropped must have this
+                    // effect proof. A call may itself make the shared selector
+                    // unknown, leaving zero folded branches; that cannot grant
+                    // permission to erase the call or its memory/cleanup effects.
+                    if (rawOf[b].Instructions.Any(i =>
                         i.Op is not (A64Op.Nop or A64Op.B) &&
                         !(i.Op == A64Op.Orr && !i.SetFlags && i.Rn == A64Instruction.Zr &&
                           i.Amount == 0 && i.Rd < 31) &&

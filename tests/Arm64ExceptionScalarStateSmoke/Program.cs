@@ -56,7 +56,7 @@ internal static class Program
         NativeBoundary("secondary memory effect retained", f => f.Image.Put(f.Pads[0], NativeCase.Store(f.Register, 19)),
             plannerRefusal: true);
         NativeBoundary("secondary call effect retained", f => f.Image.Put(f.Pads[0], NativeCase.Branch(f.Pads[0], f.WorkTarget, true)),
-            plannerRefusal: true);
+            plannerRefusal: true, retainedSecondaryCall: true);
         NativeBoundary("secondary end-catch retained", f => f.Image.Put(f.Pads[0], NativeCase.Branch(f.Pads[0], f.EndCatch, true)),
             plannerRefusal: true);
         NativeBoundary("wrong catch selector is not a shared scalar region", f =>
@@ -138,12 +138,39 @@ internal static class Program
     }
 
     private static void NativeBoundary(string name, Action<NativeCase> change,
-        bool plannerRefusal = false, bool allowPlannerRefusal = false)
+        bool plannerRefusal = false, bool allowPlannerRefusal = false, bool retainedSecondaryCall = false)
     {
         var fixture = new NativeCase(); change(fixture);
         Function? function = fixture.Lift(); _lifts += fixture.FullLifts;
-        if (plannerRefusal || function == null && allowPlannerRefusal)
-            Check(function == null && !string.IsNullOrWhiteSpace(fixture.LiftFailure), name + ": native planner explicitly refuses");
+        if (retainedSecondaryCall && function != null)
+        {
+            object? cell = Cells(function).FirstOrDefault(c => Field<int>(c, "Register") == fixture.Register);
+            bool refused = cell == null || !Current(cell, out _);
+            bool held = cell != null || function.Blocks.SelectMany(b => b.Nodes).Any(n => !n.Dead && n.Op == Op.Idiom &&
+                n.Imm == (long)IdiomKind.LostRegister && n.Aux is int r && r == fixture.Register);
+            ulong pc = fixture.Pads[0];
+            Node[] effects = function.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead &&
+                n.Op == Op.Call && n.Addr == pc && n.Aux is CallInfo info && info.Target == fixture.WorkTarget).ToArray();
+            Node? protectedCall = function.Blocks.SelectMany(b => b.Nodes).SingleOrDefault(n =>
+                !n.Dead && n.Op == Op.Call && n.Addr == fixture.Calls[1]);
+            var reachable = new HashSet<Block>();
+            var pending = new Stack<Block>(); pending.Push(function.Entry);
+            while (pending.TryPop(out Block? block))
+                if (reachable.Add(block)) foreach (Block next in block.Succs) pending.Push(next);
+            bool retained = fixture.Image.U32(pc) == NativeCase.Branch(pc, fixture.WorkTarget, true) &&
+                effects.Length == 1 && effects[0].Block is { } handler && reachable.Contains(handler) &&
+                protectedCall?.Block is { Scope: >= 0 } body && (body.Scope & 1) == 0 &&
+                handler.Scope == body.Scope + 1;
+            if (!refused || !held || !retained) BoundaryEvidence(name, fixture, function);
+            Check(refused && held && retained,
+                name + ": original PC/target effect must remain reachable in its handler and scalar proof must refuse");
+        }
+        else if (plannerRefusal || function == null && allowPlannerRefusal)
+        {
+            bool refused = function == null && !string.IsNullOrWhiteSpace(fixture.LiftFailure);
+            if (!refused) BoundaryEvidence(name, fixture, function);
+            Check(refused, name + ": native planner explicitly refuses");
+        }
         else
         {
             Check(function != null, name + ": complete native graph remains available: " + fixture.LiftFailure);
@@ -154,6 +181,32 @@ internal static class Program
                 name + ": the unresolved original register remains represented");
         }
         _negative++;
+    }
+
+    private static void BoundaryEvidence(string name, NativeCase fixture, Function? function)
+    {
+        Console.WriteLine("EXCEPTION_SCALAR_BOUNDARY_EVIDENCE " + System.Text.Json.JsonSerializer.Serialize(new
+        {
+            name, planner_failure = fixture.LiftFailure, function_returned = function != null,
+            native_prefix_pc = $"0x{fixture.Pads[0]:X}", native_prefix_word = $"{fixture.Image.U32(fixture.Pads[0]):X8}",
+            expected_call_target = $"0x{fixture.WorkTarget:X}", original_call = $"0x{fixture.Calls[1]:X}",
+            problems = function?.Problems.ToArray(),
+            regions = function?.TryRegions.Select(r => new { r.Index, r.Outer, funclet = $"0x{r.Funclet:X}" }).ToArray(),
+            blocks = function?.Blocks.Select(b => new
+            {
+                b.Id, b.Scope, start = $"0x{b.Start:X}", end = $"0x{b.End:X}",
+                predecessors = b.Preds.Select(p => p.Id).ToArray(), successors = b.Succs.Select(s => s.Id).ToArray(),
+                calls = b.Nodes.Where(n => !n.Dead && n.Op is Op.Call or Op.TailCall).Select(n => new
+                { pc = $"0x{n.Addr:X}", op = n.Op.ToString(), target = n.Aux is CallInfo info ? $"0x{info.Target:X}" : null }).ToArray(),
+                lost = b.Nodes.Where(n => !n.Dead && n.Op == Op.Idiom && n.Imm == (long)IdiomKind.LostRegister)
+                    .Select(n => n.Aux).ToArray()
+            }).ToArray(),
+            cells = function == null ? null : Cells(function).Select(cell =>
+            {
+                bool current = Current(cell, out string why);
+                return new { register = Field<int>(cell, "Register"), current, why };
+            }).ToArray()
+        }));
     }
 
     private static void HirBoundary(string name, Action<NativeCase> change)
