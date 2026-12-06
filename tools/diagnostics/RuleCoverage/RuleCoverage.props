@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="RuleCoverage/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

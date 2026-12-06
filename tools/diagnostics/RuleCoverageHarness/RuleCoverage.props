@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <RuleCoverageSourceRoot Condition="'$(RuleCoverageSourceRoot)' == ''">/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier</RuleCoverageSourceRoot>
+  </PropertyGroup>
+  <Import Project="$(RuleCoverageSourceRoot)/tools/diagnostics/RuleCoverage/RuleCoverage.props" />
+</Project>

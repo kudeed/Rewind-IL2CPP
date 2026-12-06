@@ -1,0 +1,145 @@
+using System.Text.Json.Nodes;
+using static Rewind.Diagnostics.RuleCoverage.RuleCoverageJson;
+
+namespace Rewind.Diagnostics.RuleCoverage;
+
+public static class RuleCoverageSchema
+{
+    public const string Output = "rewind.bounded-rule-coverage.v1";
+    public const string Receipt = "rewind.bounded-rule-coverage.receipt.v1";
+    public const string Interface = "rewind.interface-search-collapse.first-gate.v1";
+    public const string JoinedStore = "rewind.join-store.first-gate.v1";
+    public static readonly string[] Families = ["interface", "joined-store"];
+    public static string? Family(string schema) => schema switch
+    {
+        Interface => Families[0],
+        JoinedStore => Families[1],
+        _ => null,
+    };
+
+    public static JsonObject? Leaf(JsonNode? value)
+    {
+        var node = Object(value);
+        if (node.Count == 0) return null;
+        var result = new JsonObject();
+        foreach (string key in new[] { "op", "type" })
+            if (node.ContainsKey(key)) result[key] = Copy(node[key]);
+        if (node.ContainsKey("immediate") || node.ContainsKey("Imm"))
+            result["immediate"] = Fallback(node, "immediate", "Imm");
+        if (node.ContainsKey("auxiliary_kind") || node.ContainsKey("auxiliary"))
+            result["auxiliary_kind"] = Fallback(node, "auxiliary_kind", "auxiliary");
+        result["pc"] = Pc(Get(node, "pc"));
+        return result;
+    }
+    public static JsonObject? Origin(JsonNode? value)
+    {
+        var node = Object(value); var result = Leaf(node);
+        if (result == null) return null;
+        JsonArray inputs;
+        if (!node.ContainsKey("inputs")) inputs = new();
+        else inputs = node["inputs"] as JsonArray ?? throw new FormatException("Node inputs must be an array.");
+        var leaves = inputs.Select(Leaf).ToList();
+        if (Get(node, "op")?.GetValue<string>() == "Phi")
+            leaves.Sort((a, b) => Encode(a).AsSpan().SequenceCompareTo(Encode(b)));
+        var origins = new JsonArray();
+        foreach (var leaf in leaves) origins.Add(leaf);
+        result["input_origins"] = Hash(origins);
+        return result;
+    }
+    public static JsonObject StableKey(string? nativeAddress, JsonObject value)
+    {
+        string schema = Label(Get(value, "schema"));
+        string family = Family(schema) ?? throw new FormatException("Unsupported producer schema.");
+        var detail = Object(Get(value, "detail")); var copied = Object(Get(value, "copied_receiver"));
+        var result = new JsonObject
+        {
+            ["native_address"] = Pc(nativeAddress),
+            ["schema"] = schema, ["phase"] = Label(Get(value, "phase")),
+            ["gate"] = Label(Get(value, "gate")), ["reported_pc"] = Pc(Get(value, "call_pc")),
+        };
+        if (result["reported_pc"] == null) throw new FormatException("Missing native call/mark PC.");
+        if (family == "joined-store") result["actual_node"] = Leaf(Get(detail, "node"));
+        else result["witness"] = Origin(Get(value, "witness"));
+        if (copied.Count != 0)
+        {
+            var direction = new JsonObject();
+            foreach (string name in new[] { "source_pc", "reload_pc", "hir_pc" })
+                direction[name] = Pc(Get(copied, name));
+            result["copied_direction"] = direction;
+            result["copied_expression"] = Pick(copied, "statement_kind", "expression_kind", "opaque_kind");
+        }
+        if (Encode(result).Length > 4096) throw new FormatException("Stable key exceeds its bounded index contract.");
+        return result;
+    }
+    public static JsonObject HirShape(JsonNode? value, int depth = 0)
+    {
+        var expression = Object(value); var annotation = Object(Get(expression, "annotation"));
+        var field = Object(Get(expression, "field")); var local = Object(Get(expression, "local"));
+        var result = new JsonObject
+        {
+            ["kind"] = Copy(Get(expression, "kind")),
+            ["type_key"] = Copy(Get(annotation, "key")),
+            ["argument"] = Copy(Get(expression, "argument")),
+            ["local_declared_type"] = Copy(Get(Get(local, "declared"), "key")),
+            ["address_taken"] = Copy(Get(local, "AddressTaken")),
+            ["field"] = field.Count == 0 ? new JsonObject() : new JsonObject
+            {
+                ["index"] = Fallback(field, "Index", "index"),
+                ["name"] = Fallback(field, "Name", "name"),
+                ["offset"] = Fallback(field, "Offset", "offset"),
+                ["owner"] = Copy(Get(field, "owner")),
+                ["type_key"] = Copy(Get(Get(field, "type"), "key")),
+                ["declaring_key"] = Copy(Get(Get(field, "declaring"), "key")),
+            },
+        };
+        if (Get(expression, "child") is { } child)
+        {
+            if (depth < 8) result["child"] = HirShape(child, depth + 1);
+            else result["child_semantic_depth_limited"] = true;
+        }
+        return result;
+    }
+    public static JsonObject SemanticShape(JsonObject value)
+    {
+        var detail = Object(Get(value, "detail")); var abi = Object(Get(value, "abi"));
+        JsonArray parameters = !abi.ContainsKey("parameters") ? new() :
+            abi["parameters"] as JsonArray ?? throw new FormatException("ABI parameters must be an array of objects.");
+        if (parameters.Any(p => p is not JsonObject))
+            throw new FormatException("ABI parameters must be an array of objects.");
+        var projected = new JsonArray();
+        foreach (JsonNode? parameter in parameters)
+            projected.Add(Pick(parameter, "role", "pass", "Position", "Count"));
+        return new JsonObject
+        {
+            ["call"] = Origin(Get(value, "call")),
+            ["witness"] = Origin(Get(value, "witness")),
+            ["call_abi"] = Pick(Get(value, "call_info"), "target", "Indirect", "NoReturn", "slots"),
+            ["abi"] = Pick(abi, "Known", "UsesFullySharedRuntime", "UsesFullySharedReturnBuffer",
+                "has_return_buffer", "return_kind", "ReturnSize", "ReturnCount"),
+            ["abi_parameters"] = projected,
+            ["actual_node"] = Origin(Get(detail, "node")),
+            ["source_semantic"] = Copy(Get(detail, "source_semantic")),
+            ["source"] = HirShape(Get(detail, "source")),
+            ["target"] = HirShape(Get(detail, "target")),
+            ["expression"] = HirShape(Get(detail, "semantic_expression")),
+        };
+    }
+    public static JsonObject Compact(JsonObject shape, int limit)
+    {
+        byte[] raw = Encode(shape);
+        if (raw.Length <= limit) return (JsonObject)shape.DeepClone();
+        var result = new JsonObject
+        {
+            ["semantic_sha256"] = Hash(raw), ["semantic_bytes"] = raw.Length,
+            ["semantic_details_compacted"] = true,
+            ["actual_node"] = Leaf(Get(shape, "actual_node")),
+            ["source_semantic"] = Copy(Get(shape, "source_semantic")),
+            ["source_kind"] = Copy(Get(Get(shape, "source"), "kind")),
+            ["target_kind"] = Copy(Get(Get(shape, "target"), "kind")),
+        };
+        if (Encode(result).Length > limit)
+            return new JsonObject { ["semantic_sha256"] = Hash(raw), ["semantic_bytes"] = raw.Length,
+                ["semantic_details_compacted"] = true };
+        return result;
+    }
+}
