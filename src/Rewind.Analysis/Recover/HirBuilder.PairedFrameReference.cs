@@ -22,7 +22,7 @@ public sealed partial class HirBuilder
             !ReferenceEquals(projection.In[0], result.Call) ||
             source is not SParts { Size: 8, Parts: [{ Offset: 0, Size: 8,
                 Value: HField { Object: HLocal snapshot, Type: { } reference } value }] } ||
-            !IsReference(reference) || reference.ContainsGenericParameter || reference.Key == _object.Key ||
+            !IsReference(reference) || reference.ContainsGenericParameter || UntypedFrameReference(reference) ||
             !ReferenceEquals(snapshot.Variable, result.Value) || snapshot.Type?.Key != result.Type.Key ||
             result.Value.Type.Key != result.Type.Key || !_h.Locals.Contains(result.Value) ||
             _frameVars.Values.Contains(result.Value) || !PairedFrameReturnLayout(result.Type) ||

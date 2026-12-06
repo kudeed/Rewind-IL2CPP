@@ -33,13 +33,20 @@ public sealed partial class HirBuilder
             };
             // "object" is also the unresolved memory fallback; null and raw register
             // annotations are not proof that these bytes contain a managed reference.
-            if (source == null || source.ContainsGenericParameter || Open(source) || !IsReference(source) || source.Key == _object.Key)
+            if (source == null || source.ContainsGenericParameter || Open(source) || !IsReference(source) || UntypedFrameReference(source))
                 return;
             FrameConflicts.Add(start);
             Problem("a reference stored in a scalar-only stack object");
             return;
         }
     }
+
+    // Object can be represented either by its CLI primitive signature or by the
+    // canonical metadata definition. Neither spelling supplies a concrete lane
+    // type for this lifetime proof; do not rely on their different signature keys.
+    private bool UntypedFrameReference(TypeSig type) =>
+        type is PrimitiveSig { Element: Il2CppTypeEnum.Object } ||
+        type.Definition is { } definition && ReferenceEquals(definition, _m.FindType("System.Object"));
 
     private bool ScalarOnlyFrameLayout(TypeSig type, int depth)
     {

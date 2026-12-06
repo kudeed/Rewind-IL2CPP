@@ -54,6 +54,10 @@ internal static class ScalarFrameLifetimeCases
             ("nonzero-integer-is-not-reference-evidence", g => g.UseConstant(17)),
             ("typed-number-is-not-reference-evidence", g => g.ReferenceStore.In[1] = g.Number),
             ("unknown-object-is-not-reference-evidence", g => g.F.PairFields[0].Type = g.F.Object.Sig),
+            ("primitive-object-is-not-reference-evidence", g => g.F.PairFields[0].Type =
+                g.F.Model.Sigs.Primitive(Il2CppTypeEnum.Object)),
+            ("primitive-object-with-definition-is-not-reference-evidence", g => g.F.PairFields[0].Type =
+                g.F.Model.Sigs.Primitive(Il2CppTypeEnum.Object, g.F.Object)),
             ("partial-register-width", g => g.ReferenceStore.In[1].Type = VT.I32),
             ("reference-containing-owner", g => g.MakeReferenceOwner()),
             ("overlapping-scalar-layout", g => g.Scalar.Fields[1].Offset = 16),
