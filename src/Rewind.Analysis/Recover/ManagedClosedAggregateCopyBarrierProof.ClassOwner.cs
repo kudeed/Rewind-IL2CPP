@@ -50,8 +50,9 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
         TypeSig? current = type;
         for (int depth = 0; current != null; depth++)
         {
-            if (depth >= 16 || current is not TypeDefSig { Definition: { IsValueType: false,
-                    IsInterface: false, IsEnum: false, GenericParameters.Length: 0 } original } ||
+            if (depth >= 16 || current.Definition is not { IsValueType: false,
+                    IsInterface: false, IsEnum: false, GenericParameters.Length: 0 } original ||
+                !OriginalClassSignature(model, current, original) ||
                 original.Index < 0 || original.Index >= model.Types.Length ||
                 !ReferenceEquals(model.Types[original.Index], original) ||
                 !ReferenceEquals(original.Sig, current) || !seen.Add(original) ||
@@ -81,6 +82,7 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             first.DataSize == second.DataSize && first.Fields.SequenceEqual(second.Fields);
         var fields = classes.Select(c => (Type: c, Signature: c.Sig, Fields: c.Fields.ToArray(),
             Parent: c.BaseType, Flags: c.Flags, Sizes: c.Sizes, Packing: c.PackingSize,
+            Assembly: c.Assembly, AssemblyName: c.Assembly?.Name,
             Index: c.Index, Layout: Copy(layouts.Of(c.Sig)))).ToArray();
         if (fields.Any(saved => !SameLayout(saved.Layout, fresh.Of(saved.Signature)))) return null;
         var members = classes.SelectMany(c => c.Fields).Select(f =>
@@ -105,7 +107,10 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             WholeAggregateCallArgumentProof.SameAbi(abi, freshAbi) &&
             fields.All(saved => saved.Type.Index == saved.Index && saved.Index < model.Types.Length &&
                 ReferenceEquals(model.Types[saved.Index], saved.Type) &&
-                ReferenceEquals(saved.Type.Sig, saved.Signature) && saved.Type.Fields.SequenceEqual(saved.Fields) &&
+                ReferenceEquals(saved.Type.Sig, saved.Signature) &&
+                OriginalClassSignature(model, saved.Signature, saved.Type) &&
+                ReferenceEquals(saved.Type.Assembly, saved.Assembly) && saved.Type.Assembly?.Name == saved.AssemblyName &&
+                saved.Type.Fields.SequenceEqual(saved.Fields) &&
                 ReferenceEquals(saved.Type.BaseType, saved.Parent) && saved.Type.Flags == saved.Flags &&
                 saved.Type.Sizes.Equals(saved.Sizes) && saved.Type.PackingSize == saved.Packing &&
                 SameLayout(layouts.Of(saved.Signature), saved.Layout)) &&
@@ -116,6 +121,22 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             ManagedObjectAggregateStoreBarrierProof.ObjectField(target, type, layouts, model.Sigs,
                 out int at, out int extent) && at == offset && extent == size;
         return Valid() ? new(owner, target, receiver, function, type, selected, Valid) : null;
+    }
+
+    // Il2CppModel resolves the canonical System.Object row as PrimitiveSig(Object).
+    // Admit that one terminal root with its original definition and interned signature;
+    // a primitive spelling alone cannot supply class identity or a replacement base.
+    private static bool OriginalClassSignature(Il2CppModel model, TypeSig signature, TypeDef definition)
+    {
+        if (!ReferenceEquals(signature.Definition, definition) || !ReferenceEquals(definition.Sig, signature))
+            return false;
+        if (signature is TypeDefSig) return true;
+        return signature is PrimitiveSig { Element: Il2CppTypeEnum.Object } &&
+            definition is { Namespace: "System", Name: "Object", BaseType: null,
+                IsValueType: false, IsInterface: false, IsEnum: false, GenericParameters.Length: 0 } &&
+            definition.Assembly?.Name is "mscorlib" or "System.Private.CoreLib" &&
+            ReferenceEquals(model.FindType("System.Object"), definition) &&
+            ReferenceEquals(model.Sigs.Primitive(Il2CppTypeEnum.Object, definition), signature);
     }
 
     private static bool ClassOwnerValid(Witness proof) => proof.ClassOwner is { } owner &&

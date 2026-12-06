@@ -17,7 +17,7 @@ using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 using Lane = Rewind.Analysis.Recover.ManagedAggregateCopyBarrierProof.Lane;
 using ModelType = Rewind.Model.TypeDef;
 
-internal static class ClassClosedAggregateCopyCases
+internal static partial class ClassClosedAggregateCopyCases
 {
     private static int _checks, _positive, _negative, _graphs;
     private static void Check(bool condition, string label)
@@ -163,9 +163,9 @@ internal static class ClassClosedAggregateCopyCases
         internal readonly FieldDef Current, Reference, Value;
         internal readonly MethodDef Caller;
         internal readonly int Size;
-        internal Data(NativeImage? image = null, bool narrow = false)
+        internal Data(NativeImage? image = null, bool narrow = false, bool canonicalObject = false)
         {
-            Base = new(false, image); Size = narrow ? 8 : 16;
+            Base = new(false, image, canonicalObject: canonicalObject); Size = narrow ? 8 : 16;
             String = Model.Sigs.Primitive(Il2CppTypeEnum.String);
             Integer = Model.Sigs.Primitive(Il2CppTypeEnum.I4);
             Aggregate = Model.Sigs.GenericInst(Base.Task, [Integer]);
@@ -215,9 +215,9 @@ internal static class ClassClosedAggregateCopyCases
         internal readonly int[] Order;
         internal Copy.Witness? Witness;
 
-        internal ProofFixture(bool reverse = false, bool whole = false, bool narrow = false)
+        internal ProofFixture(bool reverse = false, bool whole = false, bool narrow = false, bool canonicalObject = false)
         {
-            Data = new(narrow: narrow); Whole = whole;
+            Data = new(narrow: narrow, canonicalObject: canonicalObject); Whole = whole;
             Function.Blocks.Add(Block); Function.Params[0] = Receiver;
             Function.Params[Function.Regs.StackPointer] = Stack;
             Layouts = new(Data.Model); Abi = new Aapcs64Abi(Data.Model, Layouts).For(Data.Caller, [], []);
@@ -272,7 +272,8 @@ internal static class ClassClosedAggregateCopyCases
         internal readonly Function Function;
         internal readonly Node[] CopyLoads, CopyStores;
         internal readonly byte[] Fragment;
-        internal NativeFixture(bool renamed = false, bool split = false, bool proved = true, bool wrongMark = false)
+        internal NativeFixture(bool renamed = false, bool split = false, bool proved = true, bool wrongMark = false,
+            bool canonicalObject = false, bool constructor = false)
         {
             // These five instructions are saved from original 06001C8D. The setup
             // supplies an already typed stack value without running the original model.
@@ -283,7 +284,14 @@ internal static class ClassClosedAggregateCopyCases
             Fragment = new byte[copy.Length * 4];
             for (int i = 0; i < copy.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(Fragment.AsSpan(i * 4), copy[i]);
             uint[] setup = [0xD10083FFu, 0xAA0003E0u | (uint)register, 0xA9007FFFu, 0xF90003E1u, 0xB9000BE2u];
+            if (constructor) setup = [0xD10083FFu, 0xAA0003E0u | (uint)register, 0xA9007FFFu,
+                0x910003E0u, 0xAA1F03E3u, 0x943368D5u];
             if (split) setup = [.. setup, 0x14000001u];
+            if (constructor)
+            {
+                ulong pc = CopyPc - (ulong)(setup.Length * 4) + 20;
+                setup[5] = 0x94000000u | (uint)(((long)0x2EB984C - (long)pc) >> 2) & 0x03ffffffu;
+            }
             byte[] memory = new byte[setup.Length * 4 + Fragment.Length + 12];
             for (int i = 0; i < setup.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(i * 4), setup[i]);
             Fragment.CopyTo(memory, setup.Length * 4);
@@ -292,12 +300,23 @@ internal static class ClassClosedAggregateCopyCases
             BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after + 4), 0x910083FFu);
             BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after + 8), 0xD65F03C0u);
             var image = new ClosedAggregateCopyImage(memory, CopyPc - (ulong)(setup.Length * 4));
-            Data = new(image);
+            Data = new(image, canonicalObject: canonicalObject);
+            if (constructor)
+            {
+                var ctor = new MethodDef { Index = 1, Name = ".ctor", DeclaringType = Data.Base.Task,
+                    Flags = 6, ReturnType = Data.Model.Sigs.Primitive(Il2CppTypeEnum.Void),
+                    Parameters = [new ParamDef { Position = 0, Name = "text", Type = Data.String },
+                        new ParamDef { Position = 1, Name = "value", Type = Data.Model.Sigs.GenericParam(Data.Base.Task.GenericParameters[0]) }] };
+                var instance = new MethodInst { Method = ctor, SpecIndex = 0, Address = 0x2EB984C,
+                    ClassArguments = [Data.Integer] };
+                Data.Model.Methods = [Data.Caller, ctor]; Data.Base.Task.Methods = [ctor];
+                Data.Model.MethodInsts = [instance]; Data.Model.InstsByAddress[instance.Address] = [instance];
+            }
             var helpers = new Helpers();
             helpers.Add(Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "existing exact mark-only contract")
                 { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) });
             Analysis = new(Data.Model, helpers);
-            var lifter = new A64Lifter(new Context(image)); Function = lifter.Lift(image.MemoryStart);
+            var lifter = new A64Lifter(new Context(image, constructor)); Function = lifter.Lift(image.MemoryStart);
             if (lifter.UnsupportedCounts.Count != 0 || Function.Problems.Count != 0)
                 throw new InvalidOperationException("class-copy fragment lift: " + string.Join("; ", Function.Problems));
             foreach (Node ret in Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.Op == Op.Return)) ret.In = [ret.In[0]];
@@ -308,15 +327,18 @@ internal static class ClassClosedAggregateCopyCases
         internal HMethod Build() => new HirBuilder(Analysis, new LiftedMethod { Method = Data.Caller,
             Abi = Analysis.Abi.For(Data.Caller, [], []), Function = Function, Normalization = new NormalizeResult() },
             knownFrameTypes: new Dictionary<int, TypeSig> { [-32] = Data.Aggregate }).Build();
-        private sealed class Context(NativeImage image) : ILiftContext
+        private sealed class Context(NativeImage image, bool constructor) : ILiftContext
         {
             public NativeImage Image => image;
-            public bool IsFunctionStart(ulong address) => address == image.MemoryStart || address == Barrier;
+            public bool IsFunctionStart(ulong address) => address == image.MemoryStart || address == Barrier || constructor && address == 0x2EB984C;
             public ulong NextFunctionStart(ulong address) => image.MemoryEnd;
             public bool IsNoReturn(ulong target) => false;
             public CallShape? ShapeOf(ulong target) => target == Barrier ? new CallShape
             { Count = 1, Slots = [new(ArgSlotKind.IntReg, 0)], IsFloat = new bool[4], IsDouble = new bool[4],
-                Returns = CallReturn.Void, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) } : null;
+                Returns = CallReturn.Void, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) } :
+                constructor && target == 0x2EB984C ? new CallShape { Count = 4,
+                    Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1), new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)],
+                    IsFloat = new bool[4], IsDouble = new bool[4], Returns = CallReturn.Void } : null;
             public CallReturn ReturnOf(ulong target) => CallReturn.Void;
         }
     }

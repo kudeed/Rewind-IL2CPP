@@ -224,7 +224,7 @@ internal sealed class ClosedAggregateCopyMetadata
     internal readonly ModelType State, Awaiter, Task;
     internal readonly TypeSig AwaiterType, TaskType, ResultType;
     internal readonly int Size;
-    internal ClosedAggregateCopyMetadata(bool referenceResult, NativeImage? image = null, bool wideCopy = false)
+    internal ClosedAggregateCopyMetadata(bool referenceResult, NativeImage? image = null, bool wideCopy = false, bool canonicalObject = false)
     {
         image ??= new ClosedAggregateCopyImage([], 0);
         var metadata = typeof(MetadataFile).GetConstructor(ClosedAggregateCopyCases.Private, null, [typeof(byte[]), typeof(int), typeof(int)], null)!;
@@ -241,6 +241,9 @@ internal sealed class ClosedAggregateCopyMetadata
         var taskT = new Rewind.Model.GenericParam { Index = 0, Name = "T", Position = 0, OwnerType = Task };
         var awaiterT = new Rewind.Model.GenericParam { Index = 1, Name = "T", Position = 0, OwnerType = Awaiter };
         Task.GenericParameters = [taskT]; Awaiter.GenericParameters = [awaiterT];
+        var core = new AssemblyModel { Name = "mscorlib" };
+        var objectType = new ModelType { Index = 3, Name = "Object", Namespace = "System", Assembly = core, Flags = 1 };
+        objectType.Sig = canonicalObject ? Model.Sigs.Primitive(Il2CppTypeEnum.Object, objectType) : Model.Sigs.TypeDef(objectType);
         TypeSig obj = Model.Sigs.Primitive(Il2CppTypeEnum.Object), shortType = Model.Sigs.Primitive(Il2CppTypeEnum.I2);
         ResultType = Model.Sigs.Primitive(referenceResult ? Il2CppTypeEnum.Object : Il2CppTypeEnum.Boolean);
         TaskType = Model.Sigs.GenericInst(Task, [ResultType]); AwaiterType = Model.Sigs.GenericInst(Awaiter, [ResultType]);
@@ -259,9 +262,6 @@ internal sealed class ClosedAggregateCopyMetadata
         State.Fields = [.. Enumerable.Range(0, 4).Select(i => new FieldDef { Index = i, Name = "Pad" + i,
             DeclaringType = State, Type = Model.Sigs.Primitive(Il2CppTypeEnum.I8), Offset = 16 + i * 8, Attrs = 6 }),
             new FieldDef { Index = 4, Name = "Awaiter", DeclaringType = State, Type = AwaiterType, Offset = 48, Attrs = 6 }];
-        var core = new AssemblyModel { Name = "mscorlib" };
-        var objectType = new ModelType { Index = 3, Name = "Object", Namespace = "System", Assembly = core, Flags = 1 };
-        objectType.Sig = Model.Sigs.TypeDef(objectType);
         var valueType = new ModelType { Index = 4, Name = "ValueType", Namespace = "System", Assembly = core, Flags = 1, BaseType = objectType.Sig };
         valueType.Sig = Model.Sigs.TypeDef(valueType);
         var exceptionType = new ModelType { Index = 5, Name = "Exception", Namespace = "System", Assembly = core, Flags = 1, BaseType = objectType.Sig };
