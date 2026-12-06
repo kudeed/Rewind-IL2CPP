@@ -37,6 +37,7 @@ internal static class JoinReferenceLocalOwnerCases
             change(fixture); Check(!fixture.Match(), label); negative++;
         }
 
+        CheckReferenceWordContract(Check);
         Accept(new Fixture(valueHolder: false), "one original this-field load owns both stores");
         Accept(new Fixture(valueHolder: true), "state-machine this-field load owns class field stores");
 
@@ -121,15 +122,85 @@ internal static class JoinReferenceLocalOwnerCases
                 .Where(a => a.Target is HField field && ReferenceEquals(field.Field, graph.G.Target)).ToArray();
             Check(stores.Length == 2 && stores.All(a => a.Target is HField { Object: HLocal }) &&
                 stores.Any(a => a.Value is HConst { Value: null }), "both original managed branch stores remain");
-            Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
-                .Count(a => a.Value is HField field && ReferenceEquals(field.Field, graph.SourceField)) == 1,
-                "original owner load remains evaluated once");
+            HAssign[] ownerReads = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
+                .Where(a => a.Value is HField field && ReferenceEquals(field.Field, graph.SourceField)).ToArray();
+            Check(ownerReads.Length == 1 && ownerReads[0].Address == graph.OwnerLoad.Addr,
+                "original owner load remains evaluated once at its original PC");
+            HStmt[] entry = body.Blocks.Single(b => b.Id == graph.G.Entry.Id).Statements.ToArray();
+            int loadedAt = Array.IndexOf(entry, ownerReads[0]);
+            int producedAt = Array.FindIndex(entry, statement =>
+                statement is HAssign { Value: HCall call } && ReferenceEquals(call.Method, graph.G.Produce));
+            Check(loadedAt >= 0 && producedAt > loadedAt,
+                "owner snapshot precedes the original potentially mutating producer call");
             Check(text.Split('\n').Count(line => line.Contains("Produce", StringComparison.Ordinal)) == 1 &&
                 text.Split('\n').Count(line => line.Contains("Observe", StringComparison.Ordinal)) == 1,
                 "original producer and observer calls retain order and evaluation count");
             graphs++;
         }
         Console.WriteLine($"JOIN_REFERENCE_LOCAL_OWNER_PASS positive={positive} negative={negative} hir_graphs={graphs}");
+    }
+
+    private static void CheckReferenceWordContract(Action<bool, string> check)
+    {
+        int positive = 0, negative = 0;
+        HirBuilder Builder(Graph graph)
+        {
+            var g = graph.G;
+            var builder = new HirBuilder(g.Program, new LiftedMethod
+            {
+                Method = g.Caller, Abi = g.Program.Abi.For(g.Caller, [], []), Function = g.Function,
+                Normalization = new NormalizeResult(),
+            });
+            typeof(HirBuilder).GetMethod("BindParameters", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(builder, []);
+            return builder;
+        }
+        bool Place(Graph graph, int width = 8)
+        {
+            object?[] args = [graph.OwnerLoad.In[0], width, null];
+            bool accepted = (bool)typeof(HirBuilder).GetMethod("TryManagedThisReferenceWord",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Builder(graph), args)!;
+            return accepted && args[2] is HField { Object: HArg { Index: -1 } } field &&
+                ReferenceEquals(field.Field, graph.SourceField) && ReferenceEquals(field.Type, graph.G.Owner.Sig);
+        }
+        bool AddressUses(Graph graph) => (bool)typeof(HirBuilder).GetMethod("ManagedReferenceWordAddressUses",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Builder(graph), [graph.OwnerLoad])!;
+        void Refuse(string label, Action<Graph> change, bool uses = false)
+        {
+            var graph = new Graph(valueHolder: true); change(graph);
+            check(!(uses ? AddressUses(graph) : Place(graph)), "reference word: " + label); negative++;
+        }
+        var original = new Graph(valueHolder: true);
+        check(Place(original), "reference word: exact original value-this field"); positive++;
+        check(AddressUses(original), "reference word: all uses are original address consumers"); positive++;
+        check(!Place(new Graph(valueHolder: false)), "reference word: reference-class this is outside projection"); negative++;
+        check(!Place(original, 4), "reference word: narrow read is outside projection"); negative++;
+        Refuse("boxed header offset", g => g.OwnerLoad.In[0].In[1].Imm = 16);
+        Refuse("another native parameter", g => g.OwnerLoad.In[0].In[0] = g.G.Input);
+        Refuse("narrow original this", g => g.G.Receiver.Type = VT.I32);
+        Refuse("address carries unproved semantics", g => g.OwnerLoad.In[0].Aux = new object());
+        Refuse("source owner is not really a value type", g => g.Holder.IsValueType = false);
+        Refuse("source owner has the wrong original base", g =>
+            g.Holder.BaseType = g.G.Model.Types.Single(t => t.ReflectionName == "System.Object").Sig);
+        Refuse("byref-like this", g => g.Holder.IsByRefLike = true);
+        Refuse("misaligned source field", g => g.SourceField.Offset++);
+        Refuse("duplicate source field", g => g.Holder.Fields = [g.SourceField, g.SourceField]);
+        Refuse("source field belongs elsewhere", g => g.SourceField.DeclaringType = g.G.Owner);
+        Refuse("extra extent is not one reference word", g => g.Holder.Sizes = new RawTypeSizes(32, -1, 0, 0));
+        Refuse("an unknown call consumes the raw word", g =>
+        {
+            Node call = g.G.Add(g.G.Entry, Op.Call, VT.None, 0x100C, g.OwnerLoad);
+            call.Aux = new CallInfo { Target = 0x7777, Slots = [new(ArgSlotKind.IntReg, 0)] };
+        }, uses: true);
+        Refuse("a whole-word copy keeps its aggregate interpretation", g =>
+            g.G.Add(g.G.Entry, Op.Store, VT.None, 0x100C, g.G.Input, g.OwnerLoad), uses: true);
+        Refuse("a return keeps its aggregate interpretation", g =>
+            g.G.Add(g.G.Entry, Op.Return, VT.None, 0x100C, g.OwnerLoad), uses: true);
+        Refuse("a variable address term is not a constant field displacement", g =>
+            g.G.ReferenceStore.In[0].In[1] = g.G.Input, uses: true);
+        Refuse("an unproved marker is not an admitted address consumer", g =>
+            ((CallInfo)g.G.Mark.Aux!).Target = 0x7777, uses: true);
+        Console.WriteLine($"MANAGED_THIS_REFERENCE_WORD_PASS positive={positive} negative={negative}");
     }
 
     private sealed class Graph

@@ -1877,6 +1877,7 @@ public sealed partial class HirBuilder
     {
         if (TryCaptureAggregateTailLow(n)) return;
         if (TryAggregateTailWord(n, out _)) return;
+        if (TryMaterializeManagedThisReferenceWord(n)) return;
         if (_sem.ContainsKey(n)) return;
         // A value only merged values take is only looked at here, as what a way in gives a merged value is
         // (PhiCopies): an outgoing-argument slot keeps what the last call was handed, the slot is "merged" where
