@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)PassiveInlineDiscardSession.cs" />
+  </ItemGroup>
+</Project>
