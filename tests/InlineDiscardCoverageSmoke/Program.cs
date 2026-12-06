@@ -112,6 +112,31 @@ internal static class Program
                 selector.SetValue(null, null);
             }
             cases++;
+            using (var session = new PassiveInlineDiscardSession(Child(root, "wrong-thread"), new[] { A },
+                new[] { A.OriginalId }, "synthetic-source", "synthetic-production"))
+            {
+                var worker = new Thread(() => { session.Begin(A); session.End(A); });
+                worker.Start(); worker.Join(); session.Finish();
+                Check(!session.LastReceipt!["lifecycle_paired_once"]!.GetValue<bool>() &&
+                    Count(session.LastReceipt, "observer_error_count") == 2, "a worker cannot claim uninstalled hooks");
+                Check(session.LastReceipt!["hook_restoration"]!["hooks_restored"]!.GetValue<bool>(), "owner still restores after wrong-thread Begin/End");
+            }
+            cases++;
+            using (var session = new PassiveInlineDiscardSession(Child(root, "wrong-thread-finish"), new[] { A },
+                new[] { A.OriginalId }, "synthetic-source", "synthetic-production"))
+            {
+                session.Begin(A); session.End(A); int rejected = 0;
+                var worker = new Thread(() =>
+                {
+                    try { session.Finish(); } catch (InvalidOperationException) { rejected++; }
+                    try { session.Dispose(); } catch (InvalidOperationException) { rejected++; }
+                });
+                worker.Start(); worker.Join(); Check(rejected == 2, "wrong-thread finalization rejected");
+                session.Finish();
+                Check(Count(session.LastReceipt, "observer_error_count") == 2 &&
+                    session.LastReceipt!["hook_restoration"]!["hooks_restored"]!.GetValue<bool>(), "wrong thread cannot cache a failed restoration or prevent owner cleanup");
+            }
+            cases++;
             Check(observer.GetValue(null) == null && selector.GetValue(null) == null, "final hook cleanup");
             Console.WriteLine($"INLINE_DISCARD_COLLECTOR_PASS cases={cases} checks={checks} original_model_loads=0 Recover=0 Lift=0 scalar_callbacks_only=true actual_original_producer_callbacks_not_claimed=true");
             return 0;

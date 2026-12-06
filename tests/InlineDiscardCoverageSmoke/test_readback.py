@@ -18,7 +18,7 @@ def check(value, reason):
     if not value:
         raise AssertionError(reason)
 
-for name in ("scalars", "malformed", "capped", "no-events", "ownership", "bad-lifecycle", "invalid-selector", "foreign-hook"):
+for name in ("scalars", "malformed", "capped", "no-events", "ownership", "bad-lifecycle", "invalid-selector", "foreign-hook", "wrong-thread", "wrong-thread-finish"):
     report = reader.review_inline_discard(root / name)
     check(report["input_integrity_ok"] == (name in ("scalars", "capped", "no-events", "ownership")), name + " integrity")
     check(report["index_coverage_limited"] == (name == "capped"), name + " cap")

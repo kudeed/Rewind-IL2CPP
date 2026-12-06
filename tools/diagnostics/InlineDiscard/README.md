@@ -9,3 +9,5 @@ Select exact frozen original IDs. Keys retain target assembly/token/index, candi
 The source observer/selector fields must be the exact reviewed ThreadStatic signatures. Hook ownership, restoration, producer failure counter deltas, Begin/End pairing, malformed input, unknown anchors, no-events and overflow all remain visible. The session retains only detached scalar facts in the journal, not Model or HIR references.
 
 read_inline_discard.py independently revalidates the JSON bytes, source/context bindings, stable keys, budgets, callback sequence/accounting, lifecycle and hook receipts. The synthetic C# suite tests scalar retention and lifecycle; it explicitly does not claim actual original producer callbacks. The original batch supplies that evidence without a replay.
+
+The installation thread is immutable. Begin/End on another thread record lifecycle errors; Finish/Dispose require the owning thread, so a later owner-thread Finish cannot falsely report successful observation of a worker that had no ThreadStatic hooks. A failed foreign-thread finalization does not mark the session finished or cache a failed restoration.

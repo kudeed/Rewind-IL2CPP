@@ -139,6 +139,7 @@ public sealed class PassiveInlineDiscardSession : IDisposable
 {
     private static readonly object Ownership = new();
     private readonly object sync = new();
+    private readonly int installationThread = Environment.CurrentManagedThreadId;
     private readonly Dictionary<string, RuleCoverageTarget> frozen;
     private readonly Dictionary<string, Life> life;
     private readonly FieldInfo observerField, selectorField;
@@ -208,6 +209,8 @@ public sealed class PassiveInlineDiscardSession : IDisposable
     {
         lock (sync)
         {
+            if (Environment.CurrentManagedThreadId != installationThread)
+            { Error("begin_wrong_installation_thread", target.OriginalId); return; }
             try
             {
                 if (finished || disposed || current != null || !frozen.TryGetValue(target.OriginalId, out var expected) || expected != target)
@@ -217,7 +220,7 @@ public sealed class PassiveInlineDiscardSession : IDisposable
                     state.Begins = Add(state.Begins);
                     if (state.Begins != 1) { Error("repeated_begin", target.OriginalId); return; }
                 }
-                current = expected; thread = Environment.CurrentManagedThreadId; beforeFailures = Failures();
+                current = expected; thread = installationThread; beforeFailures = Failures();
             }
             catch (Exception error) { Error("begin_" + error.GetType().Name, target.OriginalId); current = null; }
         }
@@ -226,6 +229,8 @@ public sealed class PassiveInlineDiscardSession : IDisposable
     {
         lock (sync)
         {
+            if (Environment.CurrentManagedThreadId != installationThread)
+            { Error("end_wrong_installation_thread", target.OriginalId); return; }
             try
             {
                 if (life.TryGetValue(target.OriginalId, out var state)) state.Ends = Add(state.Ends);
@@ -300,6 +305,11 @@ public sealed class PassiveInlineDiscardSession : IDisposable
     {
         lock (sync)
         {
+            if (Environment.CurrentManagedThreadId != installationThread)
+            {
+                Error("finish_wrong_installation_thread", current?.OriginalId);
+                throw new InvalidOperationException("Inline session must finish on its hook installation thread.");
+            }
             if (finished) throw new InvalidOperationException("Inline session already finished.");
             if (current != null) { Error("finish_with_active_original", current.OriginalId); current = null; }
             finished = true;
@@ -343,6 +353,11 @@ public sealed class PassiveInlineDiscardSession : IDisposable
     { using var file = new FileStream(path, FileMode.CreateNew); file.Write(data); file.Flush(true); }
     public void Dispose()
     {
+        if (Environment.CurrentManagedThreadId != installationThread)
+        {
+            lock (sync) Error("dispose_wrong_installation_thread", current?.OriginalId);
+            throw new InvalidOperationException("Inline hooks must be restored by their installation thread.");
+        }
         if (disposed) return;
         try { if (!finished) Finish(); }
         finally { Restore(); disposed = true; }
