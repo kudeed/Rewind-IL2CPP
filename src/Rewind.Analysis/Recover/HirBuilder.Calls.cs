@@ -1715,6 +1715,7 @@ public sealed partial class HirBuilder
 
         HExpr? thisExpr = null;
         MethodDef? receiverIndependentTarget = null;
+        UnusedAddressReceiverProof? unusedAddressReceiver = null;
         var args = new HExpr[method.Parameters.Length];
         MethodDef? stringConstructor = null;
         HExpr? returnLocation = null;
@@ -1746,6 +1747,21 @@ public sealed partial class HirBuilder
                             Problem($"struct receiver location not recovered on {method.DeclaringType.Name}.{method.Name}");
                             thisExpr = Value(node);
                         }
+                    }
+                    else if (Environment.GetEnvironmentVariable("REWIND_NO_UNUSED_ADDRESS_RECEIVER") == null &&
+                             Eval(node) is SFrame &&
+                             CanBindExactUnusedReceiver(call, method, classArgs, methodArgs, isVirtual,
+                                 alternatives, receiverOverride, shift) &&
+                             UnusedAddressReceiverProof.Capture(_p, call, method) is { } frameProof &&
+                             LocationOf(node, null) is HLocal { Type: { } frameType } frameLocal)
+                    {
+                        // A proved unused frame address is a location, not the data
+                        // in that location. Reach this before Value(SFrame) diagnoses
+                        // a data use, and do not infer a callee-owner stack layout.
+                        thisExpr = new HAddressOf(frameLocal) { Type = _m.Sigs.ByRef(frameType) };
+                        unusedAddressReceiver = frameProof;
+                        receiverIndependentTarget = method;
+                        _h.Notes.Add($"receiver-independent retained frame x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
                     }
                     else if (Environment.GetEnvironmentVariable("REWIND_NO_GUARDED_ARGUMENT_RECEIVER") == null &&
                              (node.IsConstValue(0) ||
@@ -1958,7 +1974,20 @@ public sealed partial class HirBuilder
                                  IsAssignable(testedAs, p.Type) && !IsAssignable(thisExpr.Type, p.Type))
                             thisExpr = new HTypeExpr(HTypeOp.CastClass, testedAs, thisExpr) { Type = testedAs };
                     }
-                    thisExpr = RequireCompatibleInstanceReceiver(call, method, p.Type!, thisExpr);
+                    if (unusedAddressReceiver == null && UnusedAddressReceiverProof.CanEvaluate(thisExpr) &&
+                        Environment.GetEnvironmentVariable("REWIND_NO_UNUSED_ADDRESS_RECEIVER") == null &&
+                        CanBindExactUnusedReceiver(call, method, classArgs, methodArgs, isVirtual,
+                            alternatives, receiverOverride, shift) &&
+                        UnusedAddressReceiverProof.Capture(_p, call, method) is { } addressProof)
+                    {
+                        // Retain the original address as a real use. The emitter evaluates
+                        // it before the arguments, then discards only its unused value.
+                        unusedAddressReceiver = addressProof;
+                        receiverIndependentTarget = method;
+                        _h.Notes.Add($"receiver-independent retained address x0 at 0x{call.Addr:X} to 0x{method.Address:X}");
+                    }
+                    else if (unusedAddressReceiver == null)
+                        thisExpr = RequireCompatibleInstanceReceiver(call, method, p.Type!, thisExpr);
                     break;
                 }
                 case ParamRole.Argument:
@@ -2118,6 +2147,7 @@ public sealed partial class HirBuilder
             DeclaringType = declaring,
             MethodArguments = methodArgs,
             This = thisExpr,
+            UnusedAddressReceiver = unusedAddressReceiver,
             ReceiverIndependentTarget = receiverIndependentTarget ??
                 (thisExpr is HArg { Index: -1 } && !virtualCall &&
                  CanBindExactUnusedReceiver(call, method, classArgs, methodArgs, isVirtual,

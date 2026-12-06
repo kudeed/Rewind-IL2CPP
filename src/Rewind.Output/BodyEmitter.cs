@@ -1183,6 +1183,12 @@ public sealed class BodyEmitter
         private void Call(HCall call)
         {
             MethodDef m = call.Method;
+            bool unusedAddress = call.UnusedAddressReceiver != null;
+            if (unusedAddress && !call.UnusedAddressReceiver!.IsCurrent(call, _owner._model))
+                throw new CannotEmit("stale unused-address receiver certificate");
+            if (!m.IsStatic && !m.DeclaringType.IsValueType && call.Constrained == null &&
+                call.This?.Type is ByRefSig or PointerSig && !unusedAddress)
+                throw new CannotEmit("address receiver without exact unused-receiver certificate");
             MethodReference target = Instantiate(_e.ImportMethod(_module, m, call.DeclaringType), call.MethodArguments);
             if (call.Constrained != null)
             {
@@ -1211,7 +1217,17 @@ public sealed class BodyEmitter
             {
                 if (call.This == null) throw new CannotEmit("instance call without a receiver");
                 if (structReceiver) Address(call.This);
-                else Value(call.This);
+                else
+                {
+                    Value(call.This);
+                    if (unusedAddress)
+                    {
+                        // Do not turn this into HEval: HIR's IsPure includes reads
+                        // which can throw. Preserve receiver -> arguments -> call.
+                        _il.Emit(OpCodes.Pop);
+                        _il.Emit(OpCodes.Ldnull);
+                    }
+                }
             }
             Arguments(m, call.DeclaringType, call.Arguments);
 

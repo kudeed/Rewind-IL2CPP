@@ -608,6 +608,7 @@ internal static partial class ConstructorFolding
                     Method = call.Method, DeclaringType = call.DeclaringType, MethodArguments = call.MethodArguments, This = self,
                     Arguments = arguments, Virtual = call.Virtual, Constrained = call.Constrained, Type = call.Type,
                     ReceiverIndependentTarget = call.ReceiverIndependentTarget,
+                    UnusedAddressReceiver = call.UnusedAddressReceiver,
                 };
                 copy.Alternatives.AddRange(call.Alternatives);
                 return copy;

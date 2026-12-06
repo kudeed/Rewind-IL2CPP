@@ -7,8 +7,10 @@ internal static class Program
 {
     internal static int Checks;
     internal static void Check(bool pass,string why){Checks++;if(!pass)throw new Exception(why);}
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v17-address-receiver-only" })) { AddressCases.Run(); return; }
+        if (args.Length != 0) throw new ArgumentException("unknown test selection");
         IndexThrowCases.Run();
         int positive=0,negative=0,runtime=0;
         foreach(var mode in new[]{("chain",false,false),("direct",false,false),("chain",true,false),("chain",false,true),("void",false,false)})

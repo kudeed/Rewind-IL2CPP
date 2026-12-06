@@ -61,6 +61,9 @@ internal static class Arm64CallFieldGetter
             (call.DeclaringType != null && !ReferenceEquals(call.DeclaringType, owner.Sig)) ||
             !ReferenceEquals(receiver.Type ?? (receiver as HLocal)?.Variable.Type, owner.Sig) ||
             (outer.Type != null && !ReferenceEquals(outer.Type, outer.Field.Type)) ||
+            // A new callee needs its own address-discard certificate. Do not
+            // transfer the old exact native witness through this target rewrite.
+            call.UnusedAddressReceiver != null ||
             (call.ReceiverIndependentTarget != null && !ReferenceEquals(call.ReceiverIndependentTarget, call.Method)))
             return null;
         int width = ReadWidth(outer.Field.Type);
