@@ -2293,6 +2293,10 @@ public sealed partial class HirBuilder
 
     private Sem LoadSem(Node n)
     {
+        // ClassDataLoad decomposes its input through Eval. Recognize an exact
+        // selected storage read first, before that speculative probe interprets
+        // the frame-address arm as ordinary numeric data and records a problem.
+        if (SelectedFrameRead(n) is { } selectedFrameRead) return selectedFrameRead;
         if (MdArrayLoad(n) is { } multiArray) return multiArray;
         if (_spillLoads.TryGetValue(n, out int parked)) return new SFrame(parked);
         if (_refLoads.TryGetValue(n, out Node? reference)) return Eval(reference);
@@ -2311,7 +2315,6 @@ public sealed partial class HirBuilder
         // last slot-normalization pass. Recover only the exact original MethodRef.
         if (LateMethodRefSlot.Resolve(_m.Image, n, _m.ResolveUsageSlot) is { } descriptor)
             return UsageSem(descriptor);
-        if (SelectedFrameRead(n) is { } selectedFrameRead) return selectedFrameRead;
         Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
         switch (place)
         {

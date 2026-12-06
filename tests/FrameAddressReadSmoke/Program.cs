@@ -66,7 +66,9 @@ internal static class Program
             string selectedNative = selected.F.IrSnapshot(); HMethod selectedBody = selected.Build();
             Check(selectedNative == selected.F.IrSnapshot(), "selected read retains original native effects");
             Check(selectedBody.Problems.Count == 0 && !Expressions(selectedBody).OfType<HOpaque>().Any(),
-                "metadata string cell and out-local are selected at their original load");
+                "metadata string cell and out-local are selected at their original load: " +
+                string.Join("; ", selectedBody.Problems) + "; frames=" +
+                string.Join(", ", selectedBody.FrameTypes.Select(p => p.Key + ":" + p.Value.Key)));
             runtime += RuntimeChecks.Verify(selected, selectedBody);
             positive++;
         }
