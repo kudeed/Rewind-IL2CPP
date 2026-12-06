@@ -72,7 +72,7 @@ internal sealed class ManagedReadRouteElf
         a.Add(Move(20,0));
         if (forwarder) { a.Add(Move(19,0)); a.Add(Move(21,1,false)); }
         else { a.Add(Load(19,20,0,8)); a.Branch("null",19,true,false); }
-        Search(a, completed ? 0 : 1, forwarder, wideCount:wideCount, joinTokenRead:joinTokenRead);
+        Search(a, completed ? 0 : 2, forwarder, wideCount:wideCount, joinTokenRead:joinTokenRead);
         if (completed) { a.Add(0x7100001F); a.Add(0x1A9F07E0); }
         a.Jump("end");
         if (!forwarder) { a.Label("null"); if (completed) a.Add(Constant(0,1)); }

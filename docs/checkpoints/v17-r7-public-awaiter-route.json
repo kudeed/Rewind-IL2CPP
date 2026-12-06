@@ -16,7 +16,7 @@
   },
   "expected_unexecuted_cases": {
     "focused_positive": 6,
-    "focused_refusal": 23,
+    "focused_refusal": 25,
     "freshness_refusal": 11,
     "native_consumer_positive": 8,
     "native_consumer_refusal": 7,
@@ -27,7 +27,10 @@
       32,
       64
     ],
-    "native_prerequisite_refusal": 1
+    "native_prerequisite_refusal": 1,
+    "native_private_forwarder_contract": 1,
+    "native_private_forwarder_current_refusal": 4,
+    "private_bridge_caller_transition": "not observed or claimed; complete native caller matrix uses the actual public declaration"
   },
   "test_entry": {
     "project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
@@ -61,17 +64,17 @@
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
       "bytes": 13392,
-      "sha256": "4fb28d30dfedd15512b6214553b0950affe08d93da19ba95a6b375e971efcbf3"
+      "sha256": "3e307dc7ff0bbef3d2feff071ad39540fe769e8f11e43b8753e9661d116899c8"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
-      "bytes": 15217,
-      "sha256": "46e55d60763096b6c2be706a0d6577706757d68eef53b06113ea14d43f4a3cdd"
+      "bytes": 16503,
+      "sha256": "75ff10828e2ce6c2e976aa561eb19d29daf35d7e0d72f06ed5b15a9089537be1"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 22623,
-      "sha256": "29814625c986f689baaea6be39c40df551d891f0f0c304225ee57253a9df8e6b"
+      "bytes": 25758,
+      "sha256": "693eae4b59ffd05b96f9544d8e59b7bfc1779d79acad7b56575fa5fa0cddc9bd"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -85,8 +88,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 15944,
-      "sha256": "b04cc75b8f019e41fdbdfc0f1a752622c466d979d4e332cba3908b8ddbb0cd7a"
+      "bytes": 20286,
+      "sha256": "6f9fdc30b8bdfb1574fc848e88ce6d08333b79d89942e3014cae3e51ce5c5efa"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -141,5 +144,37 @@
       "execution_order": "full eight native consumer matrix before mandatory join-read held case",
       "complete_traversal": "InlineProofTraversal explicitly visits HOpaque operands; no production visitor changed"
     }
+  },
+  "central_native_preflight_r6": {
+    "root_source": "10c61e3",
+    "result": "compiled; three callee CoreBodies completed; first native caller CoreBody failed at 0x3000",
+    "mir_sha256": "63f3d385f4d66f9618dd11c14d1fd3671e728edc4bbcb2f1273948bf6c128b55",
+    "result_sha256": "916da897d106e4ba790ce41562af95b272cbedfd7de45a61ce23f4b157edf97e",
+    "observer_events": 0,
+    "blocks": 13,
+    "earliest_runtime_gate_observed": false,
+    "necessary_static_predicate": "SelectCore requires public abstract method; the old synthetic slot2 incorrectly selected private nonabstract bridge",
+    "corrected_original_declaration": {
+      "owner_index": 11243,
+      "method_index": 75221,
+      "token": "06000038",
+      "slot": 2,
+      "flags": 1478
+    },
+    "separate_private_bridge": {
+      "method_index": 75224,
+      "token": "0600003B",
+      "slot": 5,
+      "flags": 225
+    },
+    "original_raw_source_vtable_entries": 0,
+    "production_changes": false,
+    "synthetic_HCall_target_overwrites": 0,
+    "evidence": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/nonvoid-discard-r7/original-bridge-declaration-r6.json",
+      "sha256": "4ecd88ca2c5db0007420ee475e1f9df682e89c7751f0ce4bf9c4f5e335baf001"
+    },
+    "private_bridge_late_caller_transition": "unrecorded; no required/forced Inline.Run private target and no private caller end-to-end credit",
+    "author_execution": 0
   }
 }

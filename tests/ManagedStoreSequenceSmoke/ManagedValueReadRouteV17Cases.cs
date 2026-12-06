@@ -7,7 +7,8 @@ using Rewind.Runtime;
 
 internal static class ManagedValueReadRouteV17Cases
 {
-    private static int _checks, _positive, _negative, _current, _runtime, _joinReadHeld;
+    private static int _checks, _positive, _negative, _current, _runtime, _joinReadHeld,
+        _forwarderContracts, _forwarderCurrentRejections;
     internal static void Check(bool value,string why)
     { if(!value)throw new InvalidOperationException(why);_checks++; }
 
@@ -71,9 +72,9 @@ internal static class ManagedValueReadRouteV17Cases
         scope.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=scope.Guard,HandlerEntry=handler,Exception=scope.Method.NewLocal(scope.F.Object.Sig)});
         Check(scope.Capture()!=null,"one exact original EH scope and handler remain unchanged");_positive++;
 
-        void Reject(string name,Action<RouteCase> mutation,bool reference=false)
+        void Reject(string name,Action<RouteCase> mutation,bool reference=false,bool copies=true)
         {
-            var f=new RouteCase(reference:reference);mutation(f);string before=HirPrinter.Print(f.Method);
+            var f=new RouteCase(copies:copies,reference:reference);mutation(f);string before=HirPrinter.Print(f.Method);
             Check(f.Capture()==null&&HirPrinter.Print(f.Method)==before,name+": hold the entire unchanged graph");_negative++;
         }
         Reject("extra observable call",f=>f.Left.Statements.Insert(0,new HEval(new HCall {Method=f.F.Observe,
@@ -116,6 +117,10 @@ internal static class ManagedValueReadRouteV17Cases
         Reject("handler entry is not a private Phi edge",f=>f.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=f.Guard,HandlerEntry=f.Right,Exception=f.Method.NewLocal(f.F.Object.Sig)}));
         Reject("unknown expression cannot hide a local use",f=>f.AddBeforeReturn(new UnknownValue()));
         Reject("opaque alias operand is not a pure value permission",f=>f.AddBeforeReturn(new HOpaque("unknown",new HLocal(f.From))));
+        Reject("private forwarder null trampoline cannot add an effect",f=>
+            f.Left.Statements.Insert(0,new HEval(new HOpaque("original effect"))),copies:false);
+        Reject("private forwarder trampoline cannot acquire an outside entry",f=>
+            f.Method.Blocks.Add(new HBlock {Id=8,Statements=[new HJump(f.Right)]}),copies:false);
 
         void Stale(string name,Action<RouteCase> mutation,bool reference=false)
         {
@@ -149,6 +154,38 @@ internal static class ManagedValueReadRouteV17Cases
     }
 
     private sealed class UnknownValue:HExpr { }
+
+    private static void NativeForwarderContract()
+    {
+        // The saved original's native call is a public slot-2 BLR. Its final
+        // HIR later names the private slot-5 bridge, but that intermediate
+        // rewrite was not recorded. Prove the bridge separately with its real
+        // CoreBody and complete existing contract; never manufacture a caller
+        // HCall target or pretend this is the missing private-consumer chain.
+        var f=new ManagedReadRouteFixture(false);
+        object contract=f.CaptureContract();
+        Func<bool> proof=(Func<bool>?)typeof(ManagedValueReadBoundary).GetMethod("FinalForwarder",ManagedReadRouteFixture.Hidden)!
+            .Invoke(f.Boundary,[f.Forwarder,contract])??
+            throw new InvalidOperationException("actual native private bridge failed the complete existing forwarder contract");
+        Check(proof(),"actual native private bridge satisfies the complete existing forwarder contract");
+        _forwarderContracts++;
+        HCall dispatch=ProgramExpressions(f.ForwarderBody).OfType<HCall>()
+            .Single(c=>ReferenceEquals(c.Method,f.InterfaceResult));
+        string caller=HirPrinter.Print(f.Body);
+        HExpr token=dispatch.Arguments[0];dispatch.Arguments[0]=new HConst((short)9,f.Short);
+        Check(!proof(),"the same native-derived bridge cannot change its exact token");_forwarderCurrentRejections++;
+        dispatch.Arguments[0]=token;Check(proof(),"restoring the original bridge token restores the original proof");
+        HExpr? receiver=dispatch.This;dispatch.This=new HArg(0) {Type=f.Short};
+        Check(!proof(),"the same native-derived bridge cannot change its exact this");_forwarderCurrentRejections++;
+        dispatch.This=receiver;Check(proof(),"restoring the original bridge receiver restores the original proof");
+        ushort flags=f.Forwarder.Flags;f.Forwarder.Flags=(ushort)(flags&~MethodDef.Final);
+        Check(!proof(),"the private bridge's original final metadata is current evidence");_forwarderCurrentRejections++;
+        f.Forwarder.Flags=flags;Check(proof(),"restoring the original bridge metadata restores the original proof");
+        f.Native.Word(ManagedReadRouteElf.Forwarder+8,0xD503201F);
+        Check(!proof()&&HirPrinter.Print(f.Body)==caller,
+            "changing original private bridge native bytes invalidates the contract without rewriting the caller");
+        _forwarderCurrentRejections++;
+    }
 
     private static void JoinTokenReadRemainsHeld()
     {
@@ -257,15 +294,15 @@ internal static class ManagedValueReadRouteV17Cases
             var copies=new List<HAssign>();
             for(HBlock at=original.Empty;!ReferenceEquals(at,route!.Join);at=((HJump)at.Statements[^1]).Target)
                 copies.AddRange(at.Statements.OfType<HAssign>());
-            HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.Forwarder)).ToArray();
-            Check(old.Length==1,"the native caller reaches the exact status/final-forwarder consumer before folding\n"+HirPrinter.Print(f.Body));
+            HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)).ToArray();
+            Check(old.Length==1,"the native caller reaches the exact original public interface declaration before folding\n"+HirPrinter.Print(f.Body));
             Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1,
                 "the actual shared seed producer is evaluated once before the caller diamond");
             int changed=f.Fold();
             Check(changed==1,"actual Builder to FoldDiamonds consumes precisely one proved caller route\n"+HirPrinter.Print(f.Body));
             Check(!f.Expressions().OfType<HField>().Any(x=>ReferenceEquals(x.Field,f.Task)||ReferenceEquals(x.Field,f.SourceField)||ReferenceEquals(x.Field,f.TokenField))&&
-                !f.Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.Forwarder)),
-                "the entire caller private source/task/token/forwarder boundary is replaced together");
+                !f.Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)||ReferenceEquals(c.Method,f.Forwarder)),
+                "the complete caller source/task/token/interface boundary is replaced together");
             Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,status?f.Completed:f.Result))==1&&
                 f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1&&
                 copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
@@ -290,8 +327,8 @@ internal static class ManagedValueReadRouteV17Cases
             HBlock target=branch.Condition is HCompare {Op:HCompareOp.Eq}?branch.WhenFalse:branch.WhenTrue;
             f.Body.Blocks.Add(new HBlock {Id=100,Scope=target.Scope,Statements=[new HJump(target)]});
         });
-        Reject("wrong result token",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.Forwarder)).Arguments[0]=new HConst((short)9,f.Short));
-        Reject("wrong result receiver",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.Forwarder)).This=new HConst(null,f.Source.Sig));
+        Reject("wrong result token",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.InterfaceResult)).Arguments[0]=new HConst((short)9,f.Short));
+        Reject("wrong result receiver",false,f=>f.Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,f.InterfaceResult)).This=new HConst(null,f.Source.Sig));
         Reject("native public reader bytes changed after capture",false,f=>f.Native.Word(ManagedReadRouteElf.Result+8,0xD503201F),contract:true);
         Reject("original public declaration changed after capture",true,f=>f.Completed.Flags^=MethodDef.Virtual,contract:true);
         Reject("caller guard moved before original source read",false,f=>
@@ -300,8 +337,8 @@ internal static class ManagedValueReadRouteV17Cases
 
     internal static void Run()
     {
-        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=0;
-        RouteContracts();NativeConsumer();JoinTokenReadRemainsHeld();
-        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_join_read_held={_joinReadHeld} original_methods=0");
+        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=_forwarderContracts=_forwarderCurrentRejections=0;
+        RouteContracts();NativeConsumer();NativeForwarderContract();JoinTokenReadRemainsHeld();
+        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_forwarder_contracts={_forwarderContracts} forwarder_current_rejections={_forwarderCurrentRejections} native_join_read_held={_joinReadHeld} original_methods=0");
     }
 }

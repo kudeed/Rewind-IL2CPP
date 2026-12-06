@@ -70,15 +70,19 @@ internal sealed class ManagedReadRouteFixture
         }
         ushort declaration=6|MethodDef.Virtual|MethodDef.Abstract|MethodDef.NewSlot|128;
         InterfaceStatus=Method(Source,"ReadStatus",Status.Sig,declaration,slot:0,parameters:[Short]);
-        InterfaceResult=Method(Source,"ReadResult",Void,declaration,slot:1,parameters:[Short]);
-        Forwarder=Method(Source,"FinalForwarder",Void,225,ManagedReadRouteElf.Forwarder,2,Short);
+        // The original v31 metadata distinguishes the public result declaration
+        // (slot 2, abstract/public) from the private final bridge (slot 5).
+        // The bridge's own native body dispatches the public slot; it is not
+        // an abstract interface declaration or a concrete vtable entry.
+        InterfaceResult=Method(Source,"ReadResult",Void,declaration,slot:2,parameters:[Short]);
+        Forwarder=Method(Source,"FinalForwarder",Void,225,ManagedReadRouteElf.Forwarder,5,Short);
         Completed=Method(Wrapper,"get_Finished",Boolean,2182,ManagedReadRouteElf.Completed);
         Result=Method(Wrapper,"Finish",Void,134,ManagedReadRouteElf.Result);
         Caller=Method(Host,"Run",Integer,6|MethodDef.Static,ManagedReadRouteElf.Caller,parameters:[Wrapper.Sig,Integer,Boolean]);
         Observe=Method(Host,"Observe",Integer,6|MethodDef.Static,ManagedReadRouteElf.Observe,parameters:[Model.Sigs.ByRef(Wrapper.Sig),Integer]);
         Source.Methods=[InterfaceStatus,InterfaceResult,Forwarder];Wrapper.Methods=[Completed,Result];Host.Methods=[Caller,Observe];
         Wrapper.Properties=[new PropertyDef { DeclaringType=Wrapper,Getter=Completed }];
-        Source.VTable=[..Source.Methods.Select(m=>((uint)UsageKind.MethodDef<<29)|((uint)m.Index<<1))];
+        Source.VTable=[]; // The original IUniTaskSource declaration has no raw vtable.
         Model.Types=types.ToArray();Model.Methods=methods.ToArray();Model.Fields=[SourceField,TokenField,Task,underlying];Model.Assemblies=[core,own];
         foreach (MethodDef method in methods.Where(m=>m.Address!=0)) Model.MethodsByAddress.Add(method.Address,[method]);
         var names=(Dictionary<string,TypeDef>)typeof(Il2CppModel).GetField("_typesByName",Hidden)!.GetValue(Model)!;
@@ -88,6 +92,11 @@ internal sealed class ManagedReadRouteFixture
         var helpers=new RuntimeHelpers();
         helpers.Add(ManagedReadRouteElf.Lookup,new HelperInfo(HelperKind.InterfaceInvokeDataEntry,3,false,true,"synthetic registered original entry contract"));
         Analysis=new ProgramAnalysis(Model,helpers);Pipeline=new MethodPipeline(Analysis);Boundary=new(Pipeline,Analysis);
+        ManagedValueReadRouteV17Cases.Check(InterfaceResult.IsAbstract&&(InterfaceResult.Flags&MethodDef.AccessMask)==6&&
+            Forwarder.Flags==225&&!Forwarder.IsAbstract&&Forwarder.Slot==5&&Source.VTable.Length==0&&
+            ReferenceEquals(ClosedInterfaceDispatchContract.Select(Model,Source.Sig,Source.Sig,2)?.Method,InterfaceResult)&&
+            ClosedInterfaceDispatchContract.Select(Model,Source.Sig,Source.Sig,5)==null,
+            "original public declaration and private final bridge remain separate; private dispatch is not authorized as an abstract slot");
         if (build) Build();
     }
 
@@ -175,6 +184,10 @@ internal sealed class ManagedReadRouteFixture
             "fresh and shared native caller graphs are independent and initially identical\n"+HirPrinter.Print(Body));
         ManagedValueReadRouteV17Cases.Check(Body.FrameTypes.Values.Any(t=>ReferenceEquals(t,Wrapper.Sig)),
             "actual Builder frame typing retains the wrapper from the declared byref argument\n"+HirPrinter.Print(Body));
+        ManagedValueReadRouteV17Cases.Check(Expressions().OfType<HCall>().Count(c=>
+            ReferenceEquals(c.Method,IsStatus?InterfaceStatus:InterfaceResult)&&c.Virtual)==1&&
+            !Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,Forwarder)),
+            "native interface lookup selects the public declaration; CoreBody does not invent a private bridge target\n"+HirPrinter.Print(Body));
     }
 
     internal object CaptureContract()
