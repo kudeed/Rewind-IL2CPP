@@ -261,8 +261,119 @@ internal static class FrameReceiverInterfaceCases
                 name + ": stale source, native copy or frame metadata cannot reuse its prior witness");
             negative++;
         }
+        negative += CopiedCurrentDiagnosticCases();
         Console.WriteLine($"COPIED_FRAME_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; actual_game_hits_not_claimed");
+    }
+
+    private static int CopiedCurrentDiagnosticCases()
+    {
+        int cases = 0;
+        foreach (bool reverse in new[] { false, true })
+        {
+            CopiedCase c = CreateCopiedPhi(reverse);
+            Node branch = AddPreservedClassFlag(c);
+            string native = c.Original.F.IrSnapshot();
+            var observed = ObserveCopiedBuild(c, enabled: true, throwing: false);
+            Program.Check(observed.Builder.TypedInterfaceSearchCollapses.Count == 0 &&
+                c.Original.F.IrSnapshot() == native && Fold(c.Original, observed.Builder) == 0,
+                "preserved class metadata flag remains an unproved branch; passive observation never grants a receiver witness");
+            bool actual = observed.Lines.Any(line =>
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(line);
+                var value = json.RootElement;
+                if (value.GetProperty("phase").GetString() != "copied-frame-receiver-current" ||
+                    value.GetProperty("gate").GetString() != "hir-intervening-expression") return false;
+                var site = value.GetProperty("copied_receiver");
+                return value.GetProperty("call_pc").GetString() == $"0x{c.Original.F.Dispatch.Addr:X}" &&
+                    site.GetProperty("source_id").GetInt32() == c.Original.Receiver.Id &&
+                    site.GetProperty("reload_id").GetInt32() == c.Reload.Id &&
+                    site.GetProperty("hir_pc").GetString() == $"0x{branch.Addr:X}" &&
+                    site.GetProperty("statement_kind").GetString() == nameof(HBranch) &&
+                    site.GetProperty("expression_kind").GetString() == nameof(HOpaque) &&
+                    site.GetProperty("opaque_kind").GetString() == "undefined";
+            });
+            Program.Check(actual,
+                "fresh-copy subgate identifies the attempted source/reload direction and original class-flag branch PC");
+            cases++;
+        }
+        foreach (bool throwing in new[] { false, true })
+        {
+            CopiedCase c = CreateCopiedPhi();
+            AddPreservedClassFlag(c);
+            string native = c.Original.F.IrSnapshot();
+            int failures = InterfaceSearchCollapseDiagnostic.DiagnosticFailures;
+            var observed = ObserveCopiedBuild(c, enabled: throwing, throwing: throwing);
+            Program.Check(observed.Builder.TypedInterfaceSearchCollapses.Count == 0 &&
+                c.Original.F.IrSnapshot() == native && observed.Lines.Count == 0 &&
+                (throwing ? InterfaceSearchCollapseDiagnostic.DiagnosticFailures > failures :
+                    InterfaceSearchCollapseDiagnostic.DiagnosticFailures == failures),
+                throwing ? "a throwing passive collector cannot turn the class-flag refusal into acceptance" :
+                    "a disabled passive selector leaves the exact class-flag refusal and graph unchanged");
+            cases++;
+        }
+        return cases;
+    }
+
+    private static Node AddPreservedClassFlag(CopiedCase c)
+    {
+        Fixture f = c.Original.F;
+        // This is the saved post-normalization native chain: the known class-init
+        // helper has already gone, but method->klass byte flag #309 still controls
+        // direct versus reloaded receiver. Do not replace it with an arbitrary bool.
+        Usage(f)[0x6400] = new MetadataUsage(UsageKind.MethodDef, f.Stage.Index) { Method = f.Stage };
+        Node branch = c.Prefix.Terminator!;
+        Node method = f.Insert(branch, Op.SlotValue, VT.I64); method.Imm = 0x6400;
+        Node klassAt = f.Insert(branch, Op.Const, VT.I64); klassAt.Imm = 32;
+        Node klassAddress = f.Insert(branch, Op.Add, VT.I64, method, klassAt);
+        Node klass = f.Insert(branch, Op.Load, VT.I64, klassAddress);
+        Node flagAt = f.Insert(branch, Op.Const, VT.I64); flagAt.Imm = 309;
+        Node flagAddress = f.Insert(branch, Op.Add, VT.I64, klass, flagAt);
+        Node flag = f.Insert(branch, Op.Load, VT.I8, flagAddress);
+        Node value = f.Insert(branch, Op.ZExt, VT.I32, flag);
+        Node mask = f.Insert(branch, Op.Const, VT.I32); mask.Imm = 1;
+        Node bit = f.Insert(branch, Op.And, VT.I32, value, mask);
+        Node zero = f.Insert(branch, Op.Const, VT.I32);
+        branch.In = [f.Insert(branch, Op.CmpNe, VT.I1, bit, zero)];
+        for (int i = 0; i < c.Prefix.Nodes.Count; i++) c.Prefix.Nodes[i].Addr = c.Prefix.Start + (ulong)(4 * i);
+        return branch;
+    }
+
+    private static (HirBuilder Builder, List<string> Lines) ObserveCopiedBuild(CopiedCase c, bool enabled, bool throwing)
+    {
+        Action<string>? oldSink = InterfaceSearchCollapseDiagnostic.DiagnosticSink;
+        Func<ulong, ulong, bool>? oldSelection = InterfaceSearchCollapseDiagnostic.DiagnosticSelection;
+        var lines = new List<string>();
+        var forward = new Dictionary<(ulong, ulong), bool>();
+        try
+        {
+            InterfaceSearchCollapseDiagnostic.DiagnosticSelection = (function, pc) =>
+            {
+                bool prior = oldSink != null && oldSelection?.Invoke(function, pc) == true;
+                forward[(function, pc)] = prior;
+                return prior || enabled && function == c.Original.F.Function.Address &&
+                    pc == c.Original.F.Dispatch.Addr;
+            };
+            InterfaceSearchCollapseDiagnostic.DiagnosticSink = text =>
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(text);
+                var value = json.RootElement;
+                ulong function = Convert.ToUInt64(value.GetProperty("function").GetString()![2..], 16);
+                ulong pc = Convert.ToUInt64(value.GetProperty("call_pc").GetString()![2..], 16);
+                if (enabled && function == c.Original.F.Function.Address && pc == c.Original.F.Dispatch.Addr)
+                {
+                    if (throwing) throw new InvalidOperationException("passive-copy-collector-sentinel");
+                    lines.Add(text);
+                }
+                if (forward.TryGetValue((function, pc), out bool prior) && prior) oldSink!(text);
+            };
+            return (Build(c.Original).Builder, lines);
+        }
+        finally
+        {
+            InterfaceSearchCollapseDiagnostic.DiagnosticSink = oldSink;
+            InterfaceSearchCollapseDiagnostic.DiagnosticSelection = oldSelection;
+        }
     }
 
     private static GenericParam Parameter(TypeDef owner) => new()

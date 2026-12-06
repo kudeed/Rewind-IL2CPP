@@ -257,10 +257,22 @@ public sealed partial class HirBuilder
         declared = null!;
         witness = null;
         Block phiBlock = receiver.Block!;
+        // Later freshness checks can run after _node has advanced to another call.
+        // Attribute them to this actual invocation and preserve the attempted copy direction.
+        Node proofCall = _node ?? search.Lookup;
         bool Reject(string gate)
         {
-            InterfaceSearchCollapseDiagnostic.Record(_fn, _node ?? search.Lookup,
+            InterfaceSearchCollapseDiagnostic.Record(_fn, proofCall,
                 "copied-frame-receiver", gate, search, witness: receiver);
+            return false;
+        }
+        bool CurrentReject(string gate, HBlock? block = null, HStmt? statement = null, HExpr? expression = null)
+        {
+            InterfaceSearchCollapseDiagnostic.Record(_fn, proofCall,
+                "copied-frame-receiver-current", gate, search, witness: receiver,
+                copiedReceiver: new(first.Id, first.Addr, second.Id, second.Addr,
+                    block?.Id, block?.Scope, statement?.Address, statement?.GetType().Name,
+                    expression?.GetType().Name, (expression as HOpaque)?.Text));
             return false;
         }
         if (first is not { Op: Op.Load, Dead: false, Type: VT.I64, Aux: null, In.Length: 1, Block: { } firstBlock } ||
@@ -457,7 +469,7 @@ public sealed partial class HirBuilder
             {
                 Block block = pending.Pop();
                 if (!reverse.Add(block)) continue;
-                if (reverse.Count > 4096) return false;
+                if (reverse.Count > 4096) return CurrentReject("hir-reload-predecessor-limit");
                 foreach (Block predecessor in block.Preds) pending.Push(predecessor);
             }
             var visited = new HashSet<Block>(); pending.Push(copyBlock);
@@ -465,81 +477,122 @@ public sealed partial class HirBuilder
             {
                 Block block = pending.Pop();
                 if (!reverse.Contains(block) || !visited.Add(block)) continue;
-                if (visited.Count > 4096 || !_hblock.TryGetValue(block, out HBlock? emitted)) return false;
+                if (visited.Count > 4096 || !_hblock.TryGetValue(block, out HBlock? emitted))
+                    return CurrentReject("hir-reload-block-map");
                 int start = ReferenceEquals(block, copyBlock) ? emitted.Statements.IndexOf(copy) + 1 : 0;
                 int end = ReferenceEquals(block, secondBlock)
                     ? emitted.Statements.IndexOf(destinationWrites[0]) : emitted.Statements.Count;
-                if (start < 0 || end < start) return false;
+                if (start < 0 || end < start) return CurrentReject("hir-reload-statement-range", emitted);
                 foreach (HStmt statement in emitted.Statements.Skip(start).Take(end - start))
                 {
                     if (statement is HAssign write)
                     {
                         if (write.Target is HLocal local && ReferenceEquals(local.Variable, destinationPath.Variable))
-                            return false;
+                            return CurrentReject("hir-whole-frame-write", emitted, statement, write.Target);
                         if (write.Target is HField field)
                         {
                             InterfaceFramePath? path = InterfaceFrameArgumentPath(field, 1);
-                            if (path == null || path.Fields.Length == 0 ||
-                                (long)path.Start + path.Offset < (long)destinationAddress + 8 &&
+                            if (path == null || path.Fields.Length == 0)
+                                return CurrentReject("hir-frame-write-layout", emitted, statement, field);
+                            if ((long)path.Start + path.Offset < (long)destinationAddress + 8 &&
                                 destinationAddress < (long)path.Start + path.Offset + path.Fields[0].Size)
-                                return false;
+                                return CurrentReject("hir-overlapping-frame-write", emitted, statement, field);
                         }
                     }
-                    bool effect = false;
+                    HExpr? effect = null;
                     FinallyFolding.Visit(statement, expression =>
                     {
-                        if (expression is HCall or HNewObject or HOpaque or HCachedDelegate) effect = true;
+                        if (expression is HCall or HNewObject or HOpaque or HCachedDelegate) effect ??= expression;
                     });
-                    if (effect) return false;
+                    if (effect != null) return CurrentReject("hir-intervening-expression", emitted, statement, effect);
                 }
                 if (!ReferenceEquals(block, secondBlock))
                     foreach (Block next in block.Succs) pending.Push(next);
             }
-            return visited.Contains(secondBlock);
+            return visited.Contains(secondBlock) || CurrentReject("hir-reload-unreached");
         }
-        bool Current() =>
-            sourceLayout() && destinationLayout() &&
-            snapshots.All(node => node.Unchanged(_fn)) &&
-            _fn.Blocks.SequenceEqual(graph.Select(item => item.Block)) &&
-            !graph.Any(item => item.Block.Scope != item.Scope ||
-                !item.Block.Preds.SequenceEqual(item.Preds) || !item.Block.Succs.SequenceEqual(item.Succs)) &&
-            _hblock.TryGetValue(firstBlock, out HBlock? currentSourceBlock) && ReferenceEquals(currentSourceBlock, sourceHBlock) &&
-            _hblock.TryGetValue(secondBlock, out HBlock? currentDestinationBlock) && ReferenceEquals(currentDestinationBlock, destinationHBlock) &&
-            _hblock.TryGetValue(copyBlock, out HBlock? currentCopyBlock) && ReferenceEquals(currentCopyBlock, copyHBlock) &&
-            sourceHBlock.Statements.Contains(sourceWrites[0]) && destinationHBlock.Statements.Contains(destinationWrites[0]) &&
-            copyHBlock.Statements.Contains(copy) &&
-            LocalWrites(source).SequenceEqual(sourceWrites) &&
-            (coalesced == null ? LocalWrites(destination).SequenceEqual(destinationWrites) :
-                LocalWrites(destination).Length == 0 && CopiedInterfacePhiLoadCurrent(coalesced, destinationField)) &&
-            _h.Locals.Contains(source) && (coalesced != null || _h.Locals.Contains(destination)) &&
-            SameDispatchType(source.Type, sourceType) && SameDispatchType(destination.Type, destinationType) &&
-            !source.AddressTaken && !destination.AddressTaken &&
-            !_phiVar.Values.Contains(source) && !_phiVar.Values.Contains(destination) &&
-            ReferenceEquals(sourceWrites[0].Value, sourceField) && ReferenceEquals(destinationWrites[0].Value, destinationField) &&
-            sourceWrites[0].Address == first.Addr && destinationWrites[0].Address == second.Addr &&
-            sourceWrites[0].Target.Type != null && destinationWrites[0].Target.Type != null &&
-            SameDispatchType(sourceWrites[0].Target.Type!, sourceType) &&
-            SameDispatchType(destinationWrites[0].Target.Type!, destinationType) &&
-            _fieldTemps.TryGetValue(source, out HField? currentSource) && ReferenceEquals(currentSource, sourceField) &&
-            _fieldTemps.TryGetValue(destination, out HField? currentDestination) && ReferenceEquals(currentDestination, destinationField) &&
-            _sem.TryGetValue(first, out Sem? currentFirst) &&
-                currentFirst is SVal { Expr: HLocal currentFirstLocal } && ReferenceEquals(currentFirstLocal.Variable, source) &&
-                currentFirstLocal.Type != null && SameDispatchType(currentFirstLocal.Type, sourceType) &&
-            _sem.TryGetValue(second, out Sem? currentSecond) &&
-                currentSecond is SVal { Expr: HLocal currentSecondLocal } && ReferenceEquals(currentSecondLocal.Variable, destination) &&
-                currentSecondLocal.Type != null && SameDispatchType(currentSecondLocal.Type, destinationType) &&
-            SameFramePath(InterfaceFrameArgumentPath(sourceField, 8), sourcePath) &&
-            SameFramePath(InterfaceFrameArgumentPath(destinationField, 8), destinationPath) &&
-            ReferenceEquals(copy.Target, copyTarget) && SameFieldPath(copyTarget.Object, destinationField.Object) &&
-            ReferenceEquals(copyTarget.Field, destinationField.Field) && copy.Address == nativeCopy.Addr &&
-            copy.Value is HLocal copyValue && ReferenceEquals(copyValue.Variable, source) &&
-            copyTarget.Type != null && copy.Value.Type != null &&
-            SameDispatchType(copyTarget.Type, destinationType) && SameDispatchType(copy.Value.Type!, sourceType) &&
-            !FrameConflicts.Any(offset => offset >= sourcePath.Start && offset < (long)sourcePath.Start + sourcePath.Size ||
-                offset >= destinationPath.Start && offset < (long)destinationPath.Start + destinationPath.Size) &&
-            !Escaped(source) && !Escaped(destination) && CopyReachesReload() && HirCopyReachesReload() &&
-            Precedes(first, nativeCopy) && Precedes(nativeCopy, second) &&
-            _cfg.Dominates(copyBlock, phiBlock) && _cfg.Dominates(copyBlock, search.Start);
+        bool Current()
+        {
+            // Same guards and evaluation order as the original conjunction. These
+            // first-subgate events only explain an existing false result.
+            if (!sourceLayout()) return CurrentReject("source-layout");
+            if (!destinationLayout()) return CurrentReject("reload-layout");
+            if (!snapshots.All(node => node.Unchanged(_fn))) return CurrentReject("native-source-copy-shape");
+            if (!_fn.Blocks.SequenceEqual(graph.Select(item => item.Block))) return CurrentReject("native-block-set");
+            if (graph.Any(item => item.Block.Scope != item.Scope ||
+                !item.Block.Preds.SequenceEqual(item.Preds) || !item.Block.Succs.SequenceEqual(item.Succs)))
+                return CurrentReject("native-cfg-scope");
+            if (!_hblock.TryGetValue(firstBlock, out HBlock? currentSourceBlock) ||
+                !ReferenceEquals(currentSourceBlock, sourceHBlock)) return CurrentReject("source-owner-block");
+            if (!_hblock.TryGetValue(secondBlock, out HBlock? currentDestinationBlock) ||
+                !ReferenceEquals(currentDestinationBlock, destinationHBlock)) return CurrentReject("reload-owner-block");
+            if (!_hblock.TryGetValue(copyBlock, out HBlock? currentCopyBlock) ||
+                !ReferenceEquals(currentCopyBlock, copyHBlock)) return CurrentReject("copy-owner-block");
+            if (!sourceHBlock.Statements.Contains(sourceWrites[0]) ||
+                !destinationHBlock.Statements.Contains(destinationWrites[0]) || !copyHBlock.Statements.Contains(copy))
+                return CurrentReject("retained-hir-statements");
+            if (!LocalWrites(source).SequenceEqual(sourceWrites)) return CurrentReject("source-local-writes");
+            if (coalesced == null)
+            {
+                if (!LocalWrites(destination).SequenceEqual(destinationWrites)) return CurrentReject("reload-local-writes");
+            }
+            else if (LocalWrites(destination).Length != 0 || !CopiedInterfacePhiLoadCurrent(coalesced, destinationField))
+                return CurrentReject("coalesced-reload-provenance");
+            if (!_h.Locals.Contains(source) || coalesced == null && !_h.Locals.Contains(destination))
+                return CurrentReject("retained-local-owners");
+            if (!SameDispatchType(source.Type, sourceType) || !SameDispatchType(destination.Type, destinationType))
+                return CurrentReject("source-reload-local-types");
+            if (source.AddressTaken || destination.AddressTaken) return CurrentReject("source-reload-address-taken");
+            if (_phiVar.Values.Contains(source) || _phiVar.Values.Contains(destination))
+                return CurrentReject("source-reload-phi-identity");
+            if (!ReferenceEquals(sourceWrites[0].Value, sourceField) || !ReferenceEquals(destinationWrites[0].Value, destinationField))
+                return CurrentReject("source-reload-read-values");
+            if (sourceWrites[0].Address != first.Addr || destinationWrites[0].Address != second.Addr)
+                return CurrentReject("source-reload-read-pcs");
+            if (sourceWrites[0].Target.Type == null || destinationWrites[0].Target.Type == null ||
+                !SameDispatchType(sourceWrites[0].Target.Type!, sourceType) ||
+                !SameDispatchType(destinationWrites[0].Target.Type!, destinationType))
+                return CurrentReject("source-reload-target-types");
+            if (!_fieldTemps.TryGetValue(source, out HField? currentSource) || !ReferenceEquals(currentSource, sourceField))
+                return CurrentReject("source-field-temporary");
+            if (!_fieldTemps.TryGetValue(destination, out HField? currentDestination) ||
+                !ReferenceEquals(currentDestination, destinationField)) return CurrentReject("reload-field-temporary");
+            if (!_sem.TryGetValue(first, out Sem? currentFirst) ||
+                currentFirst is not SVal { Expr: HLocal currentFirstLocal } ||
+                !ReferenceEquals(currentFirstLocal.Variable, source) ||
+                currentFirstLocal.Type == null || !SameDispatchType(currentFirstLocal.Type, sourceType))
+                return CurrentReject("source-semantic-local");
+            if (!_sem.TryGetValue(second, out Sem? currentSecond) ||
+                currentSecond is not SVal { Expr: HLocal currentSecondLocal } ||
+                !ReferenceEquals(currentSecondLocal.Variable, destination) ||
+                currentSecondLocal.Type == null || !SameDispatchType(currentSecondLocal.Type, destinationType))
+                return CurrentReject("reload-semantic-local");
+            if (!SameFramePath(InterfaceFrameArgumentPath(sourceField, 8), sourcePath))
+                return CurrentReject("source-frame-path");
+            if (!SameFramePath(InterfaceFrameArgumentPath(destinationField, 8), destinationPath))
+                return CurrentReject("reload-frame-path");
+            if (!ReferenceEquals(copy.Target, copyTarget) || !SameFieldPath(copyTarget.Object, destinationField.Object))
+                return CurrentReject("copy-object-path");
+            if (!ReferenceEquals(copyTarget.Field, destinationField.Field) || copy.Address != nativeCopy.Addr)
+                return CurrentReject("copy-field-pc");
+            if (copy.Value is not HLocal copyValue || !ReferenceEquals(copyValue.Variable, source))
+                return CurrentReject("copy-source-value");
+            if (copyTarget.Type == null || copy.Value.Type == null ||
+                !SameDispatchType(copyTarget.Type, destinationType) || !SameDispatchType(copy.Value.Type!, sourceType))
+                return CurrentReject("copy-assignment-types");
+            if (FrameConflicts.Any(offset => offset >= sourcePath.Start && offset < (long)sourcePath.Start + sourcePath.Size ||
+                offset >= destinationPath.Start && offset < (long)destinationPath.Start + destinationPath.Size))
+                return CurrentReject("frame-conflict");
+            if (Escaped(source)) return CurrentReject("source-address-escape");
+            if (Escaped(destination)) return CurrentReject("reload-address-escape");
+            if (!CopyReachesReload()) return CurrentReject("native-intervening-effect");
+            if (!HirCopyReachesReload()) return false;
+            if (!Precedes(first, nativeCopy) || !Precedes(nativeCopy, second))
+                return CurrentReject("native-copy-reload-order");
+            if (!_cfg.Dominates(copyBlock, phiBlock) || !_cfg.Dominates(copyBlock, search.Start))
+                return CurrentReject("copy-dominance");
+            return true;
+        }
 
         var captured = new ExactFrameInterfaceReceiverWitness(sourceType, Current);
         if (!captured.Unchanged()) return Reject("fresh-copy-witness");

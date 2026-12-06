@@ -15,9 +15,14 @@ internal static class InterfaceSearchCollapseDiagnostic
     private static int _diagnosticFailures;
     internal static int DiagnosticFailures => Volatile.Read(ref _diagnosticFailures);
 
+    // Value-only provenance: no HIR/MIR object is exposed to a selector or sink.
+    internal readonly record struct CopiedReceiverSite(int SourceId, ulong SourcePc,
+        int ReloadId, ulong ReloadPc, int? HirBlock, int? HirScope, ulong? HirPc,
+        string? StatementKind, string? ExpressionKind, string? OpaqueKind);
+
     internal static void Record(Function function, Node call, string phase, string gate,
         RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null,
-        TypedInterfaceIntegerSnapshot.Epoch? epoch = null)
+        TypedInterfaceIntegerSnapshot.Epoch? epoch = null, CopiedReceiverSite? copiedReceiver = null)
     {
         Action<string>? sink = DiagnosticSink;
         Func<ulong, ulong, bool>? selection = DiagnosticSelection;
@@ -43,7 +48,20 @@ internal static class InterfaceSearchCollapseDiagnostic
                     : Array.Empty<object?>(),
                 witness = Describe(witness),
                 witness_users = Users(function, witness),
-                epoch = epoch?.DescribeChanges(function)
+                epoch = epoch?.DescribeChanges(function),
+                copied_receiver = copiedReceiver is { } copied ? new
+                {
+                    source_id = copied.SourceId,
+                    source_pc = Hex(copied.SourcePc),
+                    reload_id = copied.ReloadId,
+                    reload_pc = Hex(copied.ReloadPc),
+                    hir_block = copied.HirBlock,
+                    hir_scope = copied.HirScope,
+                    hir_pc = copied.HirPc is { } pc ? Hex(pc) : null,
+                    statement_kind = copied.StatementKind,
+                    expression_kind = copied.ExpressionKind,
+                    opaque_kind = copied.OpaqueKind
+                } : null
             });
             sink(snapshot);
         }

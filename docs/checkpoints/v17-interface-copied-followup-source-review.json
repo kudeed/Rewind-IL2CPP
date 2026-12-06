@@ -1,0 +1,112 @@
+{
+  "schema": "rewind.v17.interface-copied-followup-source-review.v1",
+  "machine": "mj0",
+  "logical_session_id": "s_5c4802ddbc91581c6e3c22a0",
+  "branch": "v17/interface-copied-followup",
+  "source_base": "45e6508793170f696c5de24cd3c90c90bda4046d",
+  "completed_minimum_batch": {
+    "commits": [
+      "6dc936ff712181cf1908fa144e39d15a3cdd3df5",
+      "d907cc8a634bec8cf7bd297e6c9ed1c4ddd6ebca",
+      "14e23f5cf711256c0e66572de4007d98d65b8c91"
+    ],
+    "root_reported_integrated_frozen_head": "39d6b22fb5666014ce2cb43ceb0e6ab099ea2b0f",
+    "root_reported_source_gate": "21 source groups passed; original501 now running separately",
+    "double_regression": "The old zero-stack-proof assertion predates scalar-return input ABI separation. Replace its malformed single-F64 Return with actual d0 low/high I32 words, and check exact independent stack/GP trims plus whole-body numeric, bit-pattern and exception behavior.",
+    "no_read_no_throw": "A proof-local total-value whitelist anchors HField, HDeref, HArrayLength, calls, unknown and checked expressions. Division requires floating result and both floating operand types. Global IsPure is unchanged.",
+    "focused_receipts": [
+      {
+        "head": "6dc936ff712181cf1908fa144e39d15a3cdd3df5",
+        "entry": "--whole-interface-search-only",
+        "configuration": "Debug",
+        "exit_code": 0,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/whole-interface-search-6dc936f.log",
+        "log_sha256": "e2aca82d0cda8ef293b1e538f37b4d6a132b45f02d42745b833645c55faee5b6"
+      },
+      {
+        "head": "d907cc8a634bec8cf7bd297e6c9ed1c4ddd6ebca",
+        "entry": "--mixed-register-interface-only",
+        "configuration": "Release",
+        "exit_code": 0,
+        "positive": 24,
+        "negative": 29,
+        "whole_body_runtime": 6,
+        "checks": 269,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-release-d907cc8.log",
+        "log_sha256": "1b3206844cf793f2cc682c431db2c1e1ec2a4f5f4556cb6180ec8b17a6974156"
+      }
+    ]
+  },
+  "copied_followup": {
+    "state": "passive_source_diagnostic_and_fixtures_prepared_not_built_or_run",
+    "decision_change": "none; every original acceptance/refusal predicate and its evaluation order are retained",
+    "source_family_original_ids": [
+      "Assembly-CSharp:0x06001D40",
+      "Assembly-CSharp:0x06000A32",
+      "Assembly-CSharp:0x0600219C",
+      "Assembly-CSharp:0x06000B28",
+      "Assembly-CSharp:0x06001791",
+      "Assembly-CSharp:0x0600033C",
+      "Assembly-CSharp:0x0600173D",
+      "Assembly-CSharp:0x0600193B",
+      "Assembly-CSharp:0x06002071"
+    ],
+    "unique_association_count": 9,
+    "actual_original_recovery_credit": 0,
+    "journal_limit": "The successful forward-copy orientation reached fresh-copy-witness; the later retained-load-assignments event is the reversed attempted orientation. The original journal does not identify which Current predicate fails first.",
+    "phase": "copied-frame-receiver-current",
+    "new_detail": "Named first-false predicate plus value-only source/reload IDs and PCs, HIR block/scope/statement PC, statement/expression/opaque kind. Callback failures remain passive and selectors precede serialization.",
+    "a32_evidence": {
+      "dispatch_pc": "0x22A1D24",
+      "source_load_pc": "0x22A1B9C",
+      "copy_pc": "0x22A1BA4",
+      "flag_load_pc": "0x22A1BB0",
+      "flag_branch_pc": "0x22A1BB4",
+      "removed_class_init_pc": "0x22A1BB8",
+      "reload_pc": "0x22A1BBC",
+      "hir": "Task source/result/token copy followed by an undefined-bit condition; direct edge uses the loaded source and the other edge reloads task.source.",
+      "limitation": "The saved final HIR exhibits the existing HOpaque effect refusal. Current may have rejected an earlier predicate at capture time; no unique first-cause claim before passive subgate evidence."
+    },
+    "existing_normalization_boundary": [
+      "AssumeClassesInitialized accepts I32 CctorFinished loads from named classes.",
+      "FoldOwnMethodKlass is limited to v39, own MethodInfo ABI parameter, I16 flag309 and its exact original native guard proof.",
+      "The saved A32 metadata-method-class I8 flag309 path is not covered by either existing proof. No general unknown branch or IsPure exemption is introduced."
+    ],
+    "fixtures": "Preserved metadata method->klass->byte flag309->bit0 branch on both predecessor orders; assert refusal, exact attempted direction and HBranch PC; disabled selector and throwing collector leave the refusal and native graph unchanged.",
+    "validation": "Not run while root original501 owns heavy validation lock. Pending root-authorized focused frame receiver source gate."
+  },
+  "one_d3c_saved_delta": {
+    "original_id": "Assembly-CSharp:0x06001D3C",
+    "old_diagnostics": 25,
+    "new_diagnostics": 37,
+    "actual_original_success_credit": 0,
+    "observed_hir_change": "Previously folded awaiter.GetResult and get_IsCompleted expand into typed source/token/null handling, GetResult/GetStatus and two retained interface searches. Both old and new original bodies were diagnostic-refused.",
+    "attribution_limit": "No 1D3C original passive first-gate rows. Saved HIR proves loss of two surface awaiter folds, but does not by itself identify a particular source guard or commit as the cause."
+  },
+  "saved_evidence": {
+    "06000A32/native-instructions.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06000A32/native-instructions.json",
+      "sha256": "812934646647d484d69346cb1f9c6f2c4934bd1969c7dc86f737a06b70ce5911"
+    },
+    "06000A32/primary.hir.txt": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06000A32/primary.hir.txt",
+      "sha256": "b5e6683e7a1b9a7400a9393d49746a0f83e96292930d8e828c0bd83a9784a951"
+    },
+    "06001D40/native-instructions.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06001D40/native-instructions.json",
+      "sha256": "e142e7fdd6912e6deb6b854a46c725167da052615fc4b7e4c586c24fec93ecb3"
+    },
+    "06001D40/primary.hir.txt": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06001D40/primary.hir.txt",
+      "sha256": "69f5fded5a66ba50b42aa4c65647fd74b76a8781ce965d72dc464dd479eb195e"
+    },
+    "06001D3C/native-instructions.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06001D3C/native-instructions.json",
+      "sha256": "3214e869cbd54847162e7829b155dc3996abda0fd4fd8f6d31dbf4bc4b24c19c"
+    },
+    "06001D3C/primary.hir.txt": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/Assembly-CSharp-06001D3C/primary.hir.txt",
+      "sha256": "cd97558440193f9cb75cdf236e26f50628e9ba0f971279cbcbb266c4411a9662"
+    }
+  }
+}
