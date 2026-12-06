@@ -17,13 +17,18 @@ public sealed partial class HirBuilder
         object? Auxiliary, ulong Address, Block? Block, int Position, Node[] Inputs)
     {
         internal static InterfaceFrameReceiverNode Capture(Node node) => new(node, node.Op, node.Type,
-            node.Imm, node.Aux, node.Addr, node.Block, node.Block?.Nodes.IndexOf(node) ?? -1, [.. node.In]);
+            node.Imm, node.Aux, node.Addr, node.Block,
+            node.Block == null ? -1 : node.Op == Op.Phi
+                ? node.Block.Phis.IndexOf(node) : node.Block.Nodes.IndexOf(node), [.. node.In]);
 
         internal bool Unchanged(Function function) => !Node.Dead && Node.Op == Operation && Node.Type == Type &&
             Node.Imm == Immediate && ReferenceEquals(Node.Aux, Auxiliary) && Node.Addr == Address &&
             ReferenceEquals(Node.Block, Block) && Node.In.SequenceEqual(Inputs) &&
             (Block == null ? Operation is Op.Param or Op.Const :
-                function.Blocks.Contains(Block) && Position >= 0 && Block.Nodes.IndexOf(Node) == Position);
+                function.Blocks.Contains(Block) && Position >= 0 &&
+                (Operation == Op.Phi
+                    ? Block.Phis.IndexOf(Node) == Position && !Block.Nodes.Contains(Node)
+                    : Block.Nodes.IndexOf(Node) == Position && !Block.Phis.Contains(Node)));
     }
 
     private ExactFrameInterfaceReceiverWitness? CaptureInterfaceFrameReceiver(Node receiver, HVar variable,

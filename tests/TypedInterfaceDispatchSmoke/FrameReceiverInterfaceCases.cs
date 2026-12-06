@@ -85,7 +85,139 @@ internal static class FrameReceiverInterfaceCases
                     pass + "/" + stale + ": source freshness also guards snapshot trimming"); negative++;
             }
         }
+        RunCopiedPhiCases();
         Console.WriteLine($"FRAME_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
+            $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; actual_game_hits_not_claimed");
+    }
+
+    private sealed record CopiedCase(Case Original, Node Phi, Node Reload, Node Copy,
+        Node DestinationAddress, Block Prefix, Block ReloadBlock);
+
+    private static CopiedCase CreateCopiedPhi(bool reverse = false)
+    {
+        Case original = Create(nested: true);
+        Fixture f = original.F;
+        f.Pair.Namespace = "Cysharp.Threading.Tasks";
+        f.Pair.Name = "UniTask`1";
+        f.PairFields[0].Name = "source";
+        Node sp = f.Function.Params[f.Function.Regs.StackPointer];
+        Node offset = f.Insert(original.Receiver, Op.Const, VT.I64); offset.Imm = -64;
+        Node destination = f.Insert(original.Receiver, Op.Add, VT.I64, sp, offset);
+        Node initialize = f.Insert(original.Receiver, Op.Call, VT.None, destination, f.Function.Params[3]);
+        initialize.Aux = new CallInfo { Target = Fixture.StageAddress,
+            Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+        Node copy = f.Insert(f.Klass, Op.Store, VT.None, destination, original.Receiver);
+
+        var prefix = new Block { Start = 0xF000, End = 0xF100, Scope = f.Start.Scope };
+        var direct = new Block { Start = 0xF100, End = 0xF200, Scope = f.Start.Scope };
+        var reloadBlock = new Block { Start = 0xF200, End = 0xF300, Scope = f.Start.Scope };
+        Node[] preparation = f.Start.Nodes.Take(f.Start.Nodes.IndexOf(f.Klass)).ToArray();
+        foreach (Node node in preparation)
+        {
+            f.Start.Nodes.Remove(node);
+            node.Block = prefix; node.Addr = prefix.Start + (ulong)(4 * prefix.Nodes.Count);
+            prefix.Nodes.Add(node);
+        }
+        Node condition = f.Add(prefix, Op.CmpNe, VT.I1, f.Function.Params[1], f.Constant(prefix, 0));
+        f.Add(prefix, Op.Branch, VT.None, condition);
+        prefix.Succs.Add(direct); direct.Preds.Add(prefix);
+        prefix.Succs.Add(reloadBlock); reloadBlock.Preds.Add(prefix);
+        f.Add(direct, Op.Jump, VT.None);
+        Node reload = f.Add(reloadBlock, Op.Load, VT.I64, destination);
+        f.Add(reloadBlock, Op.Jump, VT.None);
+        direct.Succs.Add(f.Start); reloadBlock.Succs.Add(f.Start);
+        f.Start.Preds.AddRange(reverse ? [reloadBlock, direct] : [direct, reloadBlock]);
+        Node phi = f.Function.NewNode(Op.Phi, VT.I64, f.Start,
+            reverse ? [reload, original.Receiver] : [original.Receiver, reload]);
+        f.Start.Phis.Add(phi);
+        f.Klass.In[0] = phi; f.Lookup.In[0] = phi; f.Dispatch.In[1] = phi;
+        f.Function.Blocks.InsertRange(0, [prefix, direct, reloadBlock]);
+        f.Function.Address = prefix.Start;
+        for (int i = 0; i < f.Function.Blocks.Count; i++) f.Function.Blocks[i].Id = i;
+        return new(original with { Mutation = initialize }, phi, reload, copy, destination, prefix, reloadBlock);
+    }
+
+    private static void RunCopiedPhiCases()
+    {
+        int before = Program.Checks, positive = 0, negative = 0, runtime = 0;
+        foreach (bool reverse in new[] { false, true })
+        {
+            CopiedCase c = CreateCopiedPhi(reverse);
+            var (builder, body) = Build(c.Original);
+            Program.Check(c.Phi.Block!.Phis.Contains(c.Phi) && !c.Phi.Block.Nodes.Contains(c.Phi) &&
+                builder.TypedInterfaceSearchCollapses.Count == 1,
+                "copied UniTask receiver in the real Phi list retains its full successful invocation witness");
+            var blocks = (Dictionary<Block, HBlock>)typeof(HirBuilder).GetField("_hblock", Fixture.Private)!.GetValue(builder)!;
+            blocks[c.Original.F.Join].Statements.Insert(0, new HEval(new HConst(7L, c.Original.F.Long)));
+            Program.Check(Fold(c.Original, builder) == 1 && !c.Copy.Dead && !c.Reload.Dead &&
+                c.Prefix.Nodes.Contains(c.Copy) && c.ReloadBlock.Nodes.Contains(c.Reload),
+                "normal HIR additions do not invalidate copied receiver proof; original copy and reload remain");
+            DeadCode.Run(c.Original.F.Function);
+            HMethod rebuilt = c.Original.F.Build();
+            Program.Check(rebuilt.Problems.Count == 0 && rebuilt.UnidentifiedNativeCalls.Count == 0 &&
+                !Program.Expressions(rebuilt).OfType<HOpaque>().Any(),
+                "both copied receiver paths rebuild without native gaps: " + string.Join("; ", rebuilt.Problems));
+            runtime += Runtime(c.Original, rebuilt, copied: true);
+            positive++;
+        }
+        foreach (var (name, change) in new (string, Action<CopiedCase>)[]
+        {
+            ("different-original-value", c => c.Copy.In[1] = c.Original.F.Function.Params[3]),
+            ("different-native-reload-slot", c => c.Reload.In[0] = c.Original.Address),
+            ("overwritten-destination", c => c.Original.F.Insert(c.Reload, Op.Store, VT.None,
+                c.DestinationAddress, c.Original.F.Function.Params[3])),
+            ("intervening-frame-call", c =>
+            {
+                Node call = c.Original.F.Insert(c.Reload, Op.Call, VT.None,
+                    c.DestinationAddress, c.Original.F.Function.Params[3]);
+                call.Aux = new CallInfo { Target = Fixture.StageAddress,
+                    Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+            }),
+            ("wrong-predecessor-value", c => (c.Phi.In[0], c.Phi.In[1]) = (c.Phi.In[1], c.Phi.In[0])),
+        })
+        {
+            CopiedCase c = CreateCopiedPhi(); change(c);
+            var (builder, _) = Build(c.Original);
+            string unchanged = c.Original.F.IrSnapshot();
+            Program.Check(Fold(c.Original, builder) == 0 && c.Original.F.IrSnapshot() == unchanged,
+                name + ": unequal or unproved receiver copy cannot authorize collapse");
+            negative++;
+        }
+        foreach (string name in new[] { "phi-storage", "phi-input", "native-copy", "field-offset",
+            "source-reassignment", "hir-destination-overwrite", "hir-copy-value" })
+        {
+            CopiedCase c = CreateCopiedPhi(); var (builder, body) = Build(c.Original);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
+                name + ": begins with an actual successful copied receiver proof");
+            var semantics = (Dictionary<Node, Sem>)typeof(HirBuilder).GetField("_sem", Fixture.Private)!.GetValue(builder)!;
+            var blocks = (Dictionary<Block, HBlock>)typeof(HirBuilder).GetField("_hblock", Fixture.Private)!.GetValue(builder)!;
+            HLocal source = (HLocal)((SVal)semantics[c.Original.Receiver]).Expr;
+            HAssign copied = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Single(a =>
+                a.Address == c.Copy.Addr && a.Target is HField field &&
+                ReferenceEquals(field.Field, c.Original.F.PairFields[0]) &&
+                a.Value is HLocal value && ReferenceEquals(value.Variable, source.Variable));
+            switch (name)
+            {
+                case "phi-storage":
+                    c.Phi.Block!.Phis.Remove(c.Phi); c.Phi.Block.Nodes.Add(c.Phi); break;
+                case "phi-input":
+                    (c.Phi.In[0], c.Phi.In[1]) = (c.Phi.In[1], c.Phi.In[0]); break;
+                case "native-copy": c.Copy.In[1] = c.Original.F.Function.Params[3]; break;
+                case "field-offset": c.Original.F.PairFields[0].Offset += 8; break;
+                case "source-reassignment":
+                    blocks[c.Prefix].Statements.Add(new HAssign(new HLocal(source.Variable) { Type = source.Type },
+                        new HConst(null, source.Type))); break;
+                case "hir-destination-overwrite":
+                    blocks[c.Prefix].Statements.Insert(blocks[c.Prefix].Statements.IndexOf(copied) + 1,
+                        new HAssign(copied.Target, new HConst(null, copied.Target.Type))); break;
+                case "hir-copy-value": copied.Value = new HConst(null, copied.Value.Type); break;
+            }
+            string unchanged = c.Original.F.IrSnapshot();
+            Program.Check(Fold(c.Original, builder) == 0 && c.Original.F.IrSnapshot() == unchanged,
+                name + ": stale source, native copy or frame metadata cannot reuse its prior witness");
+            negative++;
+        }
+        Console.WriteLine($"COPIED_FRAME_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; actual_game_hits_not_claimed");
     }
 
@@ -215,7 +347,7 @@ internal static class FrameReceiverInterfaceCases
         ((CallInfo)f.Dispatch.Aux).SpeculativeStackInputs = new() { [load] = (0, address) };
     }
 
-    private static int Runtime(Case c, HMethod body)
+    private static int Runtime(Case c, HMethod body, bool copied = false)
     {
         Fixture f = c.F;
         string name = "FrameReceiver_" + Guid.NewGuid().ToString("N");
@@ -258,7 +390,7 @@ internal static class FrameReceiverInterfaceCases
         DeclaredInterfaceRuntime.AddMarkerLibrary(f, core, types, methods);
         string? error = new BodyEmitter(emitter, f.Model).Emit(f.Caller, body);
         Program.Check(error == null && method.Body.Instructions.Count(i => i.OpCode.Code == Code.Callvirt) == 1 &&
-            method.Body.Instructions.Count(i => i.Operand is FieldReference field && field.Name == "Source") == 1 &&
+            method.Body.Instructions.Count(i => i.Operand is FieldReference field && field.Name == "Source") == (copied ? 3 : 1) &&
             !method.Body.Instructions.Any(i => i.Operand is MethodReference called && called.DeclaringType.Name == "__Rewind"),
             "actual whole generic frame body emits one captured source load and one callvirt: " + error);
         using var stream = new MemoryStream(); generated.Write(stream);
@@ -267,6 +399,7 @@ internal static class FrameReceiverInterfaceCases
         var replacement = new FrameOwnerRuntimeFixtures.SecondReceiver();
         string[] prefix = c.Mutation == null ? ["Stage"] : ["Stage", "Mutate"];
         foreach (long number in new[] { -7L, 19L })
+        foreach (long route in copied ? new[] { 0L, 1L } : new[] { 0L })
         foreach (var (receiver, multiplier, marker) in new (FrameOwnerRuntimeFixtures.IReceiver<long>, int, string)[]
         {
             (new FrameOwnerRuntimeFixtures.FirstReceiver(), 3, "First"),
@@ -274,7 +407,7 @@ internal static class FrameReceiverInterfaceCases
         })
         {
             FrameOwnerRuntimeFixtures.Probe.Reset(number);
-            long actual = (long)probe.Invoke(null, [receiver, 0L, payload, replacement])!;
+            long actual = (long)probe.Invoke(null, [receiver, route, payload, replacement])!;
             Program.Check(actual == number * multiplier + 7 && ReferenceEquals(FrameOwnerRuntimeFixtures.Probe.Receiver, receiver) &&
                 FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(prefix.Append(marker + ":" + number)),
                 "dynamic call uses the captured original receiver after any alias mutation of its frame");
@@ -291,7 +424,7 @@ internal static class FrameReceiverInterfaceCases
         FrameOwnerRuntimeFixtures.Probe.ThrowOnStage = 1;
         Program.Check(ReferenceEquals(Failure(first), stageFailure) &&
             FrameOwnerRuntimeFixtures.Probe.Events.SequenceEqual(new[] { "Stage" }), "source producer failure precedes the captured read");
-        int count = 7;
+        int count = copied ? 11 : 7;
         if (c.Mutation != null)
         {
             FrameOwnerRuntimeFixtures.Probe.Reset(-7); FrameOwnerRuntimeFixtures.Probe.StageFailure = stageFailure;

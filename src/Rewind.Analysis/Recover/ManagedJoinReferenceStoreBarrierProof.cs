@@ -8,22 +8,24 @@ using Rewind.Runtime;
 namespace Rewind.Analysis.Recover;
 
 /// <summary>
-/// A helper at a two-predecessor join may mark one exact ordinary this-reference field.
+/// A helper at a two-predecessor join may mark one exact ordinary reference field,
+/// rooted at this or one frozen materialized load of an original this-field.
 /// Each incoming edge must already retain its original complete managed field store.
 /// Only the known mark-only call is consumed; branch stores, casts and their order remain.
 /// </summary>
 internal static partial class ManagedJoinReferenceStoreBarrierProof
 {
     internal sealed record StoreWitness(Node Store, Node Address, Node Value, Node Receiver,
-        HAssign Assignment, HField Target, HArg Owner, HExpr Source, HExpr Binding,
+        HAssign Assignment, HField Target, HExpr Owner, HExpr Source, HExpr Binding,
         TypeSig OwnerType, TypeSig FieldType, FieldDef Field, int Offset, Block Native,
         HBlock Hir, int StatementIndex, Function Function, MethodDef Caller,
-        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current, Func<bool>? Fallthrough, PhiSourceWitness? PhiSource);
+        MethodAbi Abi, LayoutCalculator Layouts, SigFactory Sigs, Func<bool> Current, Func<bool>? Fallthrough,
+        PhiSourceWitness? PhiSource, HLocal? OwnerBinding = null);
 
     internal static StoreWitness? Record(Node store, HAssign assignment, HExpr binding,
         Node receiver, MethodDef caller, MethodAbi abi, Function function, HBlock hir,
         Il2CppModel model, LayoutCalculator layouts, Func<bool> bound, Action<string>? diagnostic = null,
-        PhiSourceWitness? phiSource = null)
+        PhiSourceWitness? phiSource = null, HLocal? ownerBinding = null)
     {
         StoreWitness? Reject(string gate) { diagnostic?.Invoke(gate); return null; }
         if (model.Image.Arch != CpuArch.Arm64 || model.Image.Os != TargetOs.Android ||
@@ -34,13 +36,13 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             !function.Blocks.Contains(native) || !native.Nodes.Contains(store) ||
             store.In[1] is not { Type: VT.I64, Dead: false, Op: not Op.Undef })
             return Reject("native-store");
-        if (assignment.Target is not HField { Object: HArg { Index: -1, Type: TypeDefSig owner } root,
-                Type: { } fieldType } field ||
+        if (assignment.Target is not HField { Object: { } root, Type: { } fieldType } field ||
+            ExpressionType(root) is not TypeDefSig owner ||
             owner.Definition is not { IsValueType: false, IsInterface: false, IsEnum: false,
                 GenericParameters.Length: 0 }) return Reject("target-owner-shape");
         if (caller.IsStatic || caller.GenericParameters.Length != 0 ||
-            !ReferenceEquals(caller.DeclaringType.Sig, owner) ||
-            !ReferenceEquals(caller.DeclaringType, owner.Definition)) return Reject("caller-owner");
+            root is HArg && (!ReferenceEquals(caller.DeclaringType.Sig, owner) ||
+                !ReferenceEquals(caller.DeclaringType, owner.Definition))) return Reject("caller-owner");
         if (hir.Scope != native.Scope || hir.Statements.Count == 0 ||
             !ReferenceEquals(hir.Statements[^1], assignment) || assignment.Address != store.Addr)
             return Reject("retained-hir");
@@ -50,7 +52,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             return Reject("field-layout-address");
         if (field.DeclaringType != null && !ReferenceEquals(field.DeclaringType,
                 ParametricReferenceFieldLayout.FieldOwner(owner, field.Field))) return Reject("field-declaring-annotation");
-        if (!CallerThis(caller, abi, function, receiver, owner)) return Reject("this-abi-native-param");
+        if (!ReceiverBinding(caller, abi, function, receiver, owner, root, ownerBinding))
+            return Reject("owner-native-binding");
         if (!Source(assignment.Value, caller, fieldType) || !SourceMatches(assignment.Value, binding))
             return Reject("source-reference-binding");
         if (assignment.Value is HConst { Value: null } &&
@@ -60,6 +63,9 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             ManagedSingleRegisterAggregateStoreBarrierProof.MethodUnchanged(caller) };
         if (!CaptureExpression(assignment.Value, caller, checks, 0) ||
             !CaptureExpression(binding, caller, checks, 0)) return Reject("source-expression-snapshot");
+        if (!CaptureExpression(root, caller, checks, 0) ||
+            ownerBinding != null && !CaptureExpression(ownerBinding, caller, checks, 0))
+            return Reject("owner-expression-snapshot");
         Func<bool>? nativeEpoch = NativeEpoch(function, store, receiver);
         Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
             layouts, caller, caller, owner, fieldType);
@@ -70,7 +76,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         // Fresh layout and ABI are necessary at capture, not just a post-capture raw epoch.
         TypeSig[] extents = classes.Append(fieldType).Concat(classes.SelectMany(t => layouts.Of(t).Fields.Select(f => f.Type)))
             .Concat(caller.Parameters.Select(p => p.Type)).Concat(sourceTypes)
-            .Append(caller.ReturnType).Where(t => t is not PrimitiveSig { Element: Il2CppTypeEnum.Void }).Distinct().ToArray();
+            .Append(caller.DeclaringType.Sig).Append(caller.ReturnType)
+            .Where(t => t is not PrimitiveSig { Element: Il2CppTypeEnum.Void }).Distinct().ToArray();
         Func<bool>? extentEpoch = ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, extents);
         var fresh = new LayoutCalculator(model) { ReuseBaseTailPadding = layouts.ReuseBaseTailPadding };
         MethodAbi freshAbi = new Aapcs64Abi(model, fresh).For(caller, [], []);
@@ -99,7 +106,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             ReferenceEquals(assignment.Target, field) && ReferenceEquals(assignment.Value, source) &&
             ReferenceEquals(field.Object, root) && ReferenceEquals(field.Field, savedField) &&
             ReferenceEquals(field.DeclaringType, annotation) && ReferenceEquals(field.Type, fieldType) &&
-            root.Index == -1 && ReferenceEquals(root.Type, owner) &&
+            ReceiverBinding(caller, abi, function, receiver, owner, root, ownerBinding) &&
             ReferenceEquals(store.Block, savedBlock) && savedBlock.Start == start && savedBlock.End == end &&
             savedBlock.Scope == scope && hir.Scope == scope &&
             ReferenceEquals(store.In[0], address) && ReferenceEquals(store.In[1], value) &&
@@ -108,7 +115,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         var result = new StoreWitness(store, address, value, receiver, assignment, field, root,
             source, binding, owner, fieldType, savedField, slot.Offset, native, hir, index,
             function, caller, abi, layouts, model.Sigs, current,
-            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image), phiSource);
+            ManagedJoinReferenceStoreFallthrough.Capture(store, function, model.Image), phiSource, ownerBinding);
         if (!Valid(result)) return Reject("record-current");
         diagnostic?.Invoke("record-accepted");
         return result;
@@ -157,6 +164,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
                 next.Address != jump.Addr) return false;
             if (first is { } prior && (!ReferenceEquals(proof.Caller, prior.Caller) ||
                 !ReferenceEquals(proof.Receiver, prior.Receiver) || !ReferenceEquals(proof.OwnerType, prior.OwnerType) ||
+                !SameOwner(proof.Owner, prior.Owner) ||
                 !ReferenceEquals(proof.FieldType, prior.FieldType) || !ReferenceEquals(proof.Field, prior.Field) ||
                 proof.Offset != prior.Offset)) return false;
             first ??= proof;
@@ -168,10 +176,37 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         p.Function.Blocks.Contains(p.Native) && p.Native.Nodes.Contains(p.Store) &&
         p.Store is { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2 } &&
         p.Value is { Type: VT.I64, Dead: false, Op: not Op.Undef } &&
-        CallerThis(p.Caller, p.Abi, p.Function, p.Receiver, p.OwnerType) &&
+        ReceiverBinding(p.Caller, p.Abi, p.Function, p.Receiver, p.OwnerType, p.Owner, p.OwnerBinding) &&
         ParametricReferenceFieldLayout.TryField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs, out FieldSlot field) &&
         field.Size == 8 && field.Offset == p.Offset && At(p.Address, p.Receiver, out long at) && at == p.Offset &&
         Source(p.Source, p.Caller, p.FieldType) && SourceMatches(p.Source, p.Binding);
+
+    // A local owner is admitted only with the builder's frozen binding of the
+    // exact native field load to this HIR local. It is not a type annotation
+    // on an arbitrary integer, a phi, or a recomputed object expression.
+    private static bool ReceiverBinding(MethodDef caller, MethodAbi abi, Function function,
+        Node receiver, TypeSig owner, HExpr expression, HLocal? binding)
+    {
+        if (expression is HArg argument)
+            return binding == null && argument.Index == -1 && ReferenceEquals(argument.Type, owner) &&
+                CallerThis(caller, abi, function, receiver, owner);
+        if (expression is not HLocal local || binding == null ||
+            !ReferenceEquals(local.Variable, binding.Variable) || local.Variable.AddressTaken ||
+            !ReferenceEquals(local.Variable.Type, owner) || !ReferenceEquals(ExpressionType(local), owner) ||
+            !ReferenceEquals(ExpressionType(binding), owner) || !Reference(owner) ||
+            !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
+            receiver is not { Dead: false, Type: VT.I64, Aux: null, Block: { } block } ||
+            !function.Blocks.Contains(block) || !block.Nodes.Contains(receiver)) return false;
+        return receiver is { Op: Op.Load, In.Length: 1 };
+    }
+
+    private static bool SameOwner(HExpr left, HExpr right) => (left, right) switch
+    {
+        (HArg a, HArg b) => a.Index == -1 && b.Index == -1 && ReferenceEquals(a.Type, b.Type),
+        (HLocal a, HLocal b) => ReferenceEquals(a.Variable, b.Variable) &&
+            ReferenceEquals(ExpressionType(a), ExpressionType(b)),
+        _ => false,
+    };
 
     private static bool CallerThis(MethodDef caller, MethodAbi abi, Function function, Node receiver, TypeSig owner) =>
         !caller.IsStatic && caller.GenericParameters.Length == 0 && ReferenceEquals(caller.DeclaringType.Sig, owner) &&
