@@ -12,17 +12,27 @@ internal static class ListAppendFolding
 {
     internal static bool TryFold(HMethod method, SigFactory sigs, HBlock block, NativeImage? image=null)
     {
-        if (method.TryRegions.Count != 0 ||
-            method.Blocks.Any(b => b.Scope != -1) || block.Statements.Count < 4) return false;
+        if (block.Statements.Count < 4) return false;
         var ss = block.Statements;
-        if (ss[^1] is not HBranch {Condition:HCompare {Op:HCompareOp.LeUn,Left:HArrayLength len,Right:HLocal compareCount}} branch)
+        if (!ListAppendRegionProof.Capacity(ss[^1], out HBranch branch,
+                out HArrayLength len, out HLocal compareCount, out HBlock slow, out HBlock fast) ||
+            !ListAppendRegionProof.SameScope(method, block, fast, slow))
             return false;
         // Optional integer local calculations scheduled between count and
         // capacity test. They neither access memory nor throw, and must not
         // use or overwrite any of the private implementation temporaries.
-        int start = ss.Count - 4;
-        while (start > 0 && ss.Count - start < 8 &&
-            ss[start] is not HAssign {Value:HField {Field.Name:"_items"}}) start--;
+        int start = -1;
+        for (int i = ss.Count - 2; i >= Math.Max(0, ss.Count - 8); i--)
+            if (ss[i] is HAssign { Value: HField { Field.Name: "_items" } })
+            { start = i; break; }
+        if (start < 0 || start + 2 >= ss.Count) return false;
+        // The old count may be a public Count read scheduled before _items.
+        // Keep that read (and its local) when later code still observes it.
+        int countAt = start + 2;
+        bool retainedCount = start > 0 &&
+            ss[start - 1] is HAssign { Target: HLocal priorCount, Value: HCall } &&
+            ReferenceEquals(priorCount.Variable, compareCount.Variable);
+        if (retainedCount) countAt = start - 1;
         if (ss[start] is not HAssign { Target: HLocal array,
                 Value: HField { Object: HLocal list, Field.Name: "_items" } items } ||
             list.Variable.Type is not GenericInstSig g || g.Definition.FullName != "System.Collections.Generic.List" ||
@@ -34,7 +44,7 @@ internal static class ListAppendFolding
             array.Variable.AddressTaken || list.Variable.AddressTaken ||
             array.Variable.Type is not SzArraySig arr || arr.ElementType.Key != g.Arguments[0].Key ||
             ss[start+1] is not HAssign {Target:HField version,Value:HBinary {Op:HBinaryOp.Add,Left:HField previous,Right:HConst one}} ||
-            ss[start+2] is not HAssign {Target:HLocal count,Value:var readCount} ||
+            ss[countAt] is not HAssign {Target:HLocal count,Value:var readCount} ||
             count.Variable.AddressTaken)
             return false;
         bool Local(HExpr? e,HVar v)=>e is HLocal l&&ReferenceEquals(l.Variable,v);
@@ -48,6 +58,15 @@ internal static class ListAppendFolding
             e is HCall c&&c.Method.Name=="get_Count"&&ReferenceEquals(c.Method.DeclaringType,g.Definition)&&
             Local(c.This,list.Variable)&&c.Arguments.Length==0;
         if(!CountRead(readCount))return false;
+        if (retainedCount && (readCount is not HCall getter || getter.Method.IsStatic ||
+            getter.Method.IsVirtual || getter.Method.IsAbstract || getter.Method.IsGenericDefinition ||
+            getter.Method.Parameters.Length != 0 || (getter.Method.Flags & MethodDef.AccessMask) != 6 ||
+            getter.Method.ReturnType is not PrimitiveSig { Element: Il2CppTypeEnum.I4 } ||
+            getter.MethodArguments.Length != 0 || getter.Alternatives.Count != 0 ||
+            getter.Constrained != null || getter.ReceiverIndependentTarget != null ||
+            getter.DeclaringType?.Key != g.Key || getter.Type?.Key != count.Variable.Type.Key ||
+            getter.Method.ReturnType.Key != count.Variable.Type.Key ||
+            !g.Definition.Methods.Contains(getter.Method))) return false;
         // A phi/merge local can lack its expression annotation after HIR
         // cleanup. Its declared HVar type is authoritative; conflicting
         // annotations are not accepted.
@@ -123,13 +142,14 @@ internal static class ListAppendFolding
             HBinary {Op:HBinaryOp.Add or HBinaryOp.Sub or HBinaryOp.And or HBinaryOp.Or or HBinaryOp.Xor} b=>Plain(b.Left)&&Plain(b.Right),
             _=>false
         });
-        var computations=ss.Skip(start+3).Take(ss.Count-start-4).ToArray();
+        int computationStart = retainedCount ? start + 2 : start + 3;
+        var computations=ss.Skip(computationStart).Take(ss.Count-computationStart-1).ToArray();
         if(computations.Length>4||computations.Any(s=>s is not HAssign {Target:HLocal dest,Value:var value} ||
             !Independent(dest.Variable)||
             !((Integer(dest.Variable.Type)&&Plain(value))||
                 ((Vector(dest.Variable.Type)||Float(dest.Variable.Type))&&
                  EffectiveType(value)?.Key==dest.Variable.Type.Key&&PlainVector(value)))))return false;
-        HBlock slow=branch.WhenTrue,fast=branch.WhenFalse;
+        if (block.Scope != -1 && computations.Length != 0) return false;
         if(slow==fast||slow==block||fast==block||slow==method.Blocks[0]||fast==method.Blocks[0]||
             !method.Blocks.Contains(slow)||!method.Blocks.Contains(fast))return false;
         if(fast.Statements is not [HAssign {Target:HField size,Value:HBinary {Op:HBinaryOp.Add,Left:HLocal sz,Right:HConst increment}},
@@ -145,14 +165,8 @@ internal static class ListAppendFolding
             (vectorElement&&EffectiveType(resize.Arguments[0])?.Key!=g.Arguments[0].Key)||
             ConstructorFolding.Mentions(item,array.Variable)||ConstructorFolding.Mentions(item,count.Variable))
             return false;
-        HStmt continuation;
-        if(fastEnd is HJump fj&&slowEnd is HJump sj&&fj.Target==sj.Target&&fj.Target!=fast&&fj.Target!=slow)
-            continuation=new HJump(fj.Target){Address=branch.Address};
-        else if(method.Method.ReturnType.IsVoid && IsVoidExit(fastEnd)&&IsVoidExit(slowEnd))
-            continuation=new HReturn(null){Address=branch.Address};
-        else return false;
-        bool IsVoidExit(HStmt end)=>end is HReturn {Value:null} ||
-            end is HJump j&&j.Target!=fast&&j.Target!=slow&&j.Target!=block&&j.Target.Statements is [HReturn{Value:null}];
+        if (!ListAppendRegionProof.Continuation(method, block, fast, slow,
+                fastEnd, slowEnd, branch.Address, out HStmt continuation)) return false;
         // No other edge or use of the private-array/count temps is allowed.
         foreach(var b in method.Blocks)
         foreach(var s in b.Statements)
@@ -162,7 +176,8 @@ internal static class ListAppendFolding
                s is HBranch br&&(br.WhenTrue==slow||br.WhenFalse==slow||br.WhenTrue==fast||br.WhenFalse==fast)||
                s is HSwitch sw&&(sw.Default==slow||sw.Default==fast||sw.Targets.Contains(slow)||sw.Targets.Contains(fast)))return false;
             if(b==slow||b==fast||b==block&&ss.IndexOf(s)>=start)continue;
-            if(ConstructorFolding.Mentions(s,array.Variable)||ConstructorFolding.Mentions(s,count.Variable))return false;
+            if(ConstructorFolding.Mentions(s,array.Variable)||
+                !retainedCount&&ConstructorFolding.Mentions(s,count.Variable))return false;
         }
         var add=g.Definition.Methods.Where(m=>m.Name=="Add"&&!m.IsStatic&&m.GenericParameters.Length==0&&m.ReturnType.IsVoid&&m.Parameters.Length==1&&
             sigs.Substitute(m.Parameters[0].Type,g.Arguments,[]).Key==g.Arguments[0].Key).ToArray();
@@ -172,7 +187,8 @@ internal static class ListAppendFolding
         ss.Add(new HEval(new HCall{Method=add[0],DeclaringType=g,This=list,Arguments=[item],Type=add[0].ReturnType}){Address=branch.Address});
         ss.Add(continuation);
         method.Blocks.Remove(fast);method.Blocks.Remove(slow);
-        method.Locals.Remove(array.Variable);method.Locals.Remove(count.Variable);
+        method.Locals.Remove(array.Variable);
+        if (!retainedCount) method.Locals.Remove(count.Variable);
         method.Notes.Add($"public List.Add restored from complete inlined capacity diamond at 0x{branch.Address:X}");
         return true;
     }
