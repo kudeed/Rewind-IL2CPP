@@ -325,8 +325,20 @@ internal static class MixedRegisterInterfaceCases
     }
     private static HMethod Complete(Case c, string name)
     {
-        Fixture f = c.Fixture; Built built = Build(f);
-        Program.Check(built.Builder.ChosenCalls.ContainsKey(f.Dispatch) && built.Builder.TypedInterfaceSearchCollapses.Count == 1,
+        Fixture f = c.Fixture;
+        var gates = new List<string>();
+        Action<HirBuilder, Node, string>? previous = HirBuilder.InterfaceDispatchDiagnosticSink;
+        HirBuilder.InterfaceDispatchDiagnosticSink = (_, call, gate) =>
+        { if (ReferenceEquals(call, f.Dispatch)) gates.Add(gate); };
+        Built built;
+        try { built = Build(f); }
+        finally { HirBuilder.InterfaceDispatchDiagnosticSink = previous; }
+        bool chosen = built.Builder.ChosenCalls.ContainsKey(f.Dispatch);
+        if (!chosen || built.Builder.TypedInterfaceSearchCollapses.Count != 1)
+            Console.Error.WriteLine($"MIXED_INTERFACE_GATE name={name}; chosen={chosen}; " +
+                $"collapse_witnesses={built.Builder.TypedInterfaceSearchCollapses.Count}; gates={string.Join(",", gates)}\n" +
+                HirPrinter.Print(built.Body));
+        Program.Check(chosen && built.Builder.TypedInterfaceSearchCollapses.Count == 1,
             name + ": native search and exact closed mixed-bank arguments produce a successful invocation witness");
         HCall invocation = Program.Expressions(built.Body).OfType<HCall>().Single(call => ReferenceEquals(call.Method, f.Invoke));
         Program.Check(invocation.Virtual && invocation.Arguments.Length == c.Order.Length &&
