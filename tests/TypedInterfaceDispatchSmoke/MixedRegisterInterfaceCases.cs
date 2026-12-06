@@ -284,8 +284,8 @@ internal static class MixedRegisterInterfaceCases
         {
             f.First.Type = f.Second.Type = VT.I32;
             f.First.Imm = CallResult.FloatLane0; f.Second.Imm = CallResult.FloatLane1;
-            Node bits = result == 'F' ? f.First : f.Insert(ret, Op.Concat, VT.I64, f.Second, f.First);
-            ret.In = [f.Insert(ret, Op.BitsToF, result == 'F' ? VT.F32 : VT.F64, bits)];
+            // Exact normalized native return: one s0 word or both d0 words.
+            ret.In = result == 'F' ? [f.First] : [f.First, f.Second];
         }
         else ret.In = result == 'V' ? [] : [f.First];
         return new(f, order, classArguments, actual, indices, tail);

@@ -132,8 +132,10 @@ internal static class ScalarFloatingPhysicalInterfaceCases
         f.First.Imm = CallResult.FloatLane0; f.First.Type = VT.I32;
         f.Second.Imm = CallResult.FloatLane1; f.Second.Type = VT.I32;
         Node ret = f.Join.Terminator!;
-        Node bits = single ? f.First : f.Insert(ret, Op.Concat, VT.I64, f.Second, f.First);
-        ret.In = [f.Insert(ret, Op.BitsToF, single ? VT.F32 : VT.F64, bits)];
+        // MethodPipeline selects the original A64 s0 word or d0 low/high words.
+        // A logical F64 expression in a single Return input would be only its low
+        // 32 bits, with an absent high word; that is not a native double return.
+        ret.In = single ? [f.First] : [f.First, f.Second];
         FullSnapshot(f, f.Dispatch, f.ReceiverNode, f.Descriptor);
         return f;
     }
@@ -156,7 +158,8 @@ internal static class ScalarFloatingPhysicalInterfaceCases
         Fixture f = Scalar(single, reverse, genericOwner);
         Fixture next = Scalar(single, !reverse, false);
         Node firstTerminator = f.Join.Terminator!;
-        Node firstValue = firstTerminator.In[0];
+        Node firstBits = single ? f.First : f.Insert(firstTerminator, Op.Concat, VT.I64, f.Second, f.First);
+        Node firstValue = f.Insert(firstTerminator, Op.BitsToF, single ? VT.F32 : VT.F64, firstBits);
         Node afterProjections = f.Join.Nodes[f.Join.Nodes.IndexOf(f.Second) + 1];
         Node ghost = f.Insert(afterProjections, Op.Proj, VT.I64, f.Dispatch);
         ghost.Imm = CallResult.IntReturn2; ghost.Addr = f.Dispatch.Addr;
@@ -175,7 +178,9 @@ internal static class ScalarFloatingPhysicalInterfaceCases
         FullSnapshot(next, next.Dispatch, next.ReceiverNode, next.Descriptor, captured, fp);
         Node stage = next.Argument.In[0];
         next.Start.Nodes.Remove(stage); next.Start.Nodes.Remove(next.Argument);
-        Node secondValue = next.Join.Terminator!.In[0];
+        Node nextTerminator = next.Join.Terminator!;
+        Node secondBits = single ? next.First : next.Insert(nextTerminator, Op.Concat, VT.I64, next.Second, next.First);
+        Node secondValue = next.Insert(nextTerminator, Op.BitsToF, single ? VT.F32 : VT.F64, secondBits);
 
         var blocks = next.Function.Blocks.ToDictionary(b => b, b => new Block
             { Id = b.Id + 6, Start = b.Start + 0x1000, End = b.End + 0x1000, Scope = b.Scope });
@@ -209,7 +214,17 @@ internal static class ScalarFloatingPhysicalInterfaceCases
         Node finalReturn = nodes[next.Join.Terminator!];
         Node difference = f.Insert(finalReturn, Op.FSub, single ? VT.F32 : VT.F64,
             firstValue, nodes[secondValue]);
-        finalReturn.In = [difference]; f.Function.End += 0x1000;
+        Node returnedBits = f.Insert(finalReturn, Op.FToBits, single ? VT.I32 : VT.I64, difference);
+        if (single) finalReturn.In = [returnedBits];
+        else
+        {
+            Node low = f.Insert(finalReturn, Op.Trunc, VT.I32, returnedBits);
+            Node shift = f.Insert(finalReturn, Op.Const, VT.I64); shift.Imm = 32;
+            Node high = f.Insert(finalReturn, Op.Trunc, VT.I32,
+                f.Insert(finalReturn, Op.ShrU, VT.I64, returnedBits, shift));
+            finalReturn.In = [low, high];
+        }
+        f.Function.End += 0x1000;
         return new(f, nodes[next.Dispatch], ghost, firstValue, nodes[secondValue], single);
     }
 
