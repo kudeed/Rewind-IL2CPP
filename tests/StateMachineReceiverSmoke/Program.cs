@@ -30,13 +30,18 @@ internal static class Program
             Console.WriteLine($"TRANSITIVE_RECEIVER_PASS checks={_checks}");
             return 0;
         }
+        if (args.Length == 1 && args[0] == "--v17-address-receiver-only")
+        {
+            AddressReceiverCases.Run();
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--compatibility-only")
         {
             ReceiverCompatibilityCases.Run();
             Console.WriteLine($"RECEIVER_COMPATIBILITY_PASS checks={_checks}");
             return 0;
         }
-        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --snapshot-only, --compatibility-only, --transitive-only or --native-evidence <path>");
+        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --snapshot-only, --compatibility-only, --v17-address-receiver-only, --transitive-only or --native-evidence <path>");
         ReceiverCompatibilityCases.Run();
         TransitiveReceiverCases.Run();
         ActualNativeProof.Check();
