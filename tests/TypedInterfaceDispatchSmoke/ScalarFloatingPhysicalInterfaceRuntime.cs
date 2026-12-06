@@ -62,7 +62,9 @@ internal static class ScalarFloatingPhysicalInterfaceRuntime
             double actual = Convert.ToDouble(probe.Invoke(null, [instance, 5L, new RuntimeFixtures.Payload()]));
             Program.Check(actual == expected &&
                 ScalarPhysicalRuntime.Probe.Events.SequenceEqual(new[] { "Stage:5", "Read:1", "Read:2" }),
-                "both floating results remain distinct and the first read occurs before the second");
+                "both floating results remain distinct and the first read occurs before the second; " +
+                $"single={single}; implementation={instance.GetType().Name}; actual={actual:R}; expected={expected:R}; " +
+                "events=" + string.Join(",", ScalarPhysicalRuntime.Probe.Events));
         }
         ScalarPhysicalRuntime.Probe.Events.Clear();
         try
