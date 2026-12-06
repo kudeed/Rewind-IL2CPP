@@ -53,6 +53,7 @@ internal static class Program
         if (args.SequenceEqual(new[] { "--v13-frame-reference-copy-only" })) { FrameReferenceCopyCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v13-frame-call-tail-only" })) { FrameCallTailCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v17-join-protected-phi-only" })) { JoinProtectedPhiCases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v17-class-copy-identity-only" })) { ClassClosedAggregateCopyCases.RunIdentity(); return; }
         if (args.SequenceEqual(new[] { "--v17-class-copy-wiring-only" })) { ClassClosedAggregateCopyCases.RunWiring(); return; }
         if (args.SequenceEqual(new[] { "--v17-class-closed-copy-only" })) { ClassClosedAggregateCopyCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v17-join-value-this-only" })) { JoinValueThisCases.Run(); return; }

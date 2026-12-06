@@ -65,7 +65,8 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             .Concat(classes.SelectMany(c => c.Fields).Where(f => !f.IsStatic).Select(f => f.Type))
             .Concat(new[] { aggregate, caller.ReturnType }).Concat(caller.Parameters.Select(p => p.Type))
             .Where(t => !t.IsVoid).Distinct().ToArray();
-        if (ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, roots) is not { } metadata ||
+        if (CaptureClassIdentities(model, layouts, roots) is not { } identities ||
+            ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, roots) is not { } metadata ||
             ManagedFrameSingleReferenceCopyBarrierProof.CaptureExtents(model, layouts, roots) is not { } extents)
             return null;
         var fresh = new LayoutCalculator(model) { ReuseBaseTailPadding = layouts.ReuseBaseTailPadding };
@@ -82,7 +83,6 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             first.DataSize == second.DataSize && first.Fields.SequenceEqual(second.Fields);
         var fields = classes.Select(c => (Type: c, Signature: c.Sig, Fields: c.Fields.ToArray(),
             Parent: c.BaseType, Flags: c.Flags, Sizes: c.Sizes, Packing: c.PackingSize,
-            Assembly: c.Assembly, AssemblyName: c.Assembly?.Name,
             Index: c.Index, Layout: Copy(layouts.Of(c.Sig)))).ToArray();
         if (fields.Any(saved => !SameLayout(saved.Layout, fresh.Of(saved.Signature)))) return null;
         var members = classes.SelectMany(c => c.Fields).Select(f =>
@@ -91,7 +91,7 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
         TypeSig? declaring = target.DeclaringType;
         int selectedIndex = selected.Index, callerIndex = caller.Index;
         Func<bool> callerCurrent = ManagedSingleRegisterAggregateStoreBarrierProof.MethodUnchanged(caller);
-        bool Valid() => callerCurrent() && metadata() && extents() &&
+        bool Valid() => identities() && callerCurrent() && metadata() && extents() &&
             model.Image.Arch == CpuArch.Arm64 && model.Image.Os == TargetOs.Android && model.Image.PointerSize == 8 &&
             ReferenceEquals(function.Regs, RegisterModel.Arm64) &&
             owner.Index == -1 && ReferenceEquals(owner.Type, type) &&
@@ -109,7 +109,6 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
                 ReferenceEquals(model.Types[saved.Index], saved.Type) &&
                 ReferenceEquals(saved.Type.Sig, saved.Signature) &&
                 OriginalClassSignature(model, saved.Signature, saved.Type) &&
-                ReferenceEquals(saved.Type.Assembly, saved.Assembly) && saved.Type.Assembly?.Name == saved.AssemblyName &&
                 saved.Type.Fields.SequenceEqual(saved.Fields) &&
                 ReferenceEquals(saved.Type.BaseType, saved.Parent) && saved.Type.Flags == saved.Flags &&
                 saved.Type.Sizes.Equals(saved.Sizes) && saved.Type.PackingSize == saved.Packing &&
@@ -132,11 +131,61 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             return false;
         if (signature is TypeDefSig) return true;
         return signature is PrimitiveSig { Element: Il2CppTypeEnum.Object } &&
-            definition is { Namespace: "System", Name: "Object", BaseType: null,
+            definition is { Namespace: "System", Name: "Object", BaseType: null, DeclaringType: null,
                 IsValueType: false, IsInterface: false, IsEnum: false, GenericParameters.Length: 0 } &&
             definition.Assembly?.Name is "mscorlib" or "System.Private.CoreLib" &&
             ReferenceEquals(model.FindType("System.Object"), definition) &&
             ReferenceEquals(model.Sigs.Primitive(Il2CppTypeEnum.Object, definition), signature);
+    }
+
+    // Layout equality does not freeze the identity emitted for a named type.
+    // Keep this local to the class-owner witness: its existing signature roots
+    // and finite declaring chains must still name the original metadata.
+    private static Func<bool>? CaptureClassIdentities(Il2CppModel model, LayoutCalculator layouts, TypeSig[] roots)
+    {
+        var signatures = new HashSet<TypeSig>();
+        var definitions = new HashSet<TypeDef>();
+        bool Visit(TypeSig signature, int depth)
+        {
+            if (depth >= 16 || signatures.Count >= 128) return false;
+            if (!signatures.Add(signature)) return true;
+            if (signature is GenericInstSig generic && !generic.Arguments.All(a => Visit(a, depth + 1)))
+                return false;
+            if (signature.ElementType is { } element && !Visit(element, depth + 1)) return false;
+            if (signature.Definition is not { } definition) return true;
+            var chain = new HashSet<TypeDef>();
+            for (TypeDef? named = definition; named != null; named = named.DeclaringType)
+            {
+                if (chain.Count >= 16 || !chain.Add(named) || definitions.Count >= 128 ||
+                    named.Index < 0 || named.Index >= model.Types.Length ||
+                    !ReferenceEquals(model.Types[named.Index], named) || named.Assembly == null ||
+                    !model.Assemblies.Contains(named.Assembly)) return false;
+                definitions.Add(named);
+            }
+            if (definition.BaseType is { } parent && !Visit(parent, depth + 1)) return false;
+            return !definition.IsValueType || signature is PrimitiveSig ||
+                layouts.Of(signature).Fields.All(field => Visit(field.Type, depth + 1));
+        }
+        if (!roots.All(root => Visit(root, 0))) return null;
+        var types = definitions.Select(t => (Type: t, t.Index, t.Token, t.Name, t.Namespace,
+            t.Flags, t.DeclaringType, t.Sig, t.Assembly)).ToArray();
+        AssemblyModel[] originalAssemblies = types.Select(t => t.Assembly).Distinct().ToArray();
+        if (originalAssemblies.Any(a => a.Version == null || a.PublicKey == null)) return null;
+        var assemblies = originalAssemblies.Select(a => (Assembly: a,
+            a.Index, a.Token, a.Name, a.ImageName, a.Version, a.Culture, a.Flags, a.HashAlg,
+            a.PublicKeyToken, PublicKey: a.PublicKey.ToArray())).ToArray();
+        return () => types.All(t => t.Type.Index == t.Index && t.Index >= 0 && t.Index < model.Types.Length &&
+                ReferenceEquals(model.Types[t.Index], t.Type) && t.Type.Token == t.Token &&
+                t.Type.Name == t.Name && t.Type.Namespace == t.Namespace && t.Type.Flags == t.Flags &&
+                ReferenceEquals(t.Type.DeclaringType, t.DeclaringType) && ReferenceEquals(t.Type.Sig, t.Sig) &&
+                ReferenceEquals(t.Type.Assembly, t.Assembly)) &&
+            assemblies.All(a => model.Assemblies.Contains(a.Assembly) &&
+                a.Assembly.Index == a.Index && a.Assembly.Token == a.Token &&
+                a.Assembly.Name == a.Name && a.Assembly.ImageName == a.ImageName &&
+                Equals(a.Assembly.Version, a.Version) && a.Assembly.Culture == a.Culture &&
+                a.Assembly.Flags == a.Flags && a.Assembly.HashAlg == a.HashAlg &&
+                a.Assembly.PublicKeyToken == a.PublicKeyToken &&
+                a.Assembly.PublicKey is { } key && key.SequenceEqual(a.PublicKey));
     }
 
     private static bool ClassOwnerValid(Witness proof) => proof.ClassOwner is { } owner &&
