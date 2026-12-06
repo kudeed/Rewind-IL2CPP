@@ -11,6 +11,7 @@ public sealed partial class HirBuilder
     // vote a frame type, evaluate a source again, or change the aggregate lowering.
     private bool CanElideManagedPairedReturnStoreBarrier(Node call, Node? address, bool managedVoid)
     {
+        if (CanElideManagedPairedReturnThisStoreBarrier(call, address, managedVoid)) return true;
         if (_m.Image.Arch != CpuArch.Arm64 || _ptr != 8 || address == null ||
             call.Block is not { } block || !ReferenceEquals(block, _block) ||
             _cur.Statements.Count < 3 ||

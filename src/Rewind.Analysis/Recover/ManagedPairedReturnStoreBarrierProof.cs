@@ -12,12 +12,19 @@ namespace Rewind.Analysis.Recover;
 /// reference and 16-bit payload. Only the following mark of that reference may be
 /// consumed. This rule neither creates a value nor changes native or managed stores.
 /// </summary>
-internal static class ManagedPairedReturnStoreBarrierProof
+internal static partial class ManagedPairedReturnStoreBarrierProof
 {
+    // The source and layout checks are common to the original frame rule and
+    // the separately proved original value-this field destination.
+    internal abstract record ValueEvidence(Node Producer, HAssign Produced, HCall Invocation,
+        HVar Snapshot, TypeSig Type, MethodAbi Abi, LayoutCalculator Layouts,
+        SigFactory Sigs, IReadOnlyList<Block> Blocks);
+
     internal sealed record Evidence(Node Producer, HAssign Produced, HCall Invocation,
         HVar Snapshot, TypeSig Type, MethodAbi Abi, Node LowStore, Node HighStore,
         HAssign LowWrite, HAssign HighWrite, HLocal Owner, Node Stack, int FrameOffset,
-        LayoutCalculator Layouts, SigFactory Sigs, IReadOnlyList<Block> Blocks);
+        LayoutCalculator Layouts, SigFactory Sigs, IReadOnlyList<Block> Blocks)
+        : ValueEvidence(Producer, Produced, Invocation, Snapshot, Type, Abi, Layouts, Sigs, Blocks);
 
     // This is a bounded lookup, not a search through intervening memory effects.
     // The full ordering and source checks are repeated by CanElide.
@@ -88,7 +95,7 @@ internal static class ManagedPairedReturnStoreBarrierProof
         return true;
     }
 
-    private static bool Producer(Evidence p, out Block? block)
+    private static bool Producer(ValueEvidence p, out Block? block)
     {
         block = null;
         if (p.Producer is not { Op: Op.Call, Type: VT.None, Dead: false, Block: { } native } ||
@@ -115,7 +122,7 @@ internal static class ManagedPairedReturnStoreBarrierProof
         ReferenceEquals(projection.Block, block) &&
         At(store.In[0], p.Stack, out long actual) && actual == at;
 
-    private static bool ValueLayout(Evidence p, out FieldSlot reference, out FieldSlot payload)
+    private static bool ValueLayout(ValueEvidence p, out FieldSlot reference, out FieldSlot payload)
     {
         reference = payload = default!;
         if (p.Type is not TypeDefSig || !Layout(p.Type, p, out TypeLayout? layout) ||
@@ -128,7 +135,7 @@ internal static class ManagedPairedReturnStoreBarrierProof
             payload.Type is PrimitiveSig { Element: Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 };
     }
 
-    private static bool Source(HExpr expression, FieldSlot slot, Evidence p, bool payload)
+    private static bool Source(HExpr expression, FieldSlot slot, ValueEvidence p, bool payload)
     {
         for (int depth = 0; payload && expression is HConv conversion && depth < 8; depth++)
         {
@@ -175,7 +182,7 @@ internal static class ManagedPairedReturnStoreBarrierProof
 
     // Validate each complete inline owner against the original field identities and
     // offsets. Explicit layouts, unknown layouts, overlaps and open types fail closed.
-    private static bool Layout(TypeSig type, Evidence p, out TypeLayout? result)
+    private static bool Layout(TypeSig type, ValueEvidence p, out TypeLayout? result)
     {
         result = null;
         TypeDef? definition = type.Definition;

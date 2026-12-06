@@ -8,7 +8,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
     // store. It may therefore stay inside one existing exception scope. Freeze the
     // region objects and graph relationships; a later region/SSA change must not
     // turn an earlier observation into evidence for a different protected path.
-    private static Func<bool>? CapturePhiScope(Function function, params Block[] participants)
+    internal static Func<bool>? CapturePhiScope(Function function, params Block[] participants)
     {
         if (participants.Length == 0 || function.Blocks.Count == 0 ||
             function.Blocks.Distinct().Count() != function.Blocks.Count)

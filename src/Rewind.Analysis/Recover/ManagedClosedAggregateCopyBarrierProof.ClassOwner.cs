@@ -139,9 +139,9 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
     }
 
     // Layout equality does not freeze the identity emitted for a named type.
-    // Keep this local to the class-owner witness: its existing signature roots
-    // and finite declaring chains must still name the original metadata.
-    private static Func<bool>? CaptureClassIdentities(Il2CppModel model, LayoutCalculator layouts, TypeSig[] roots)
+    // Closed owner witnesses share these bounded signature roots and declaring
+    // chains; both must still name the original metadata.
+    internal static Func<bool>? CaptureClassIdentities(Il2CppModel model, LayoutCalculator layouts, TypeSig[] roots)
     {
         var signatures = new HashSet<TypeSig>();
         var definitions = new HashSet<TypeDef>();
