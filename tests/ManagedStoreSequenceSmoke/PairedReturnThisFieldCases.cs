@@ -29,7 +29,8 @@ internal static class PairedReturnThisFieldCases
         foreach (string variant in new[] { "raw64-payload48", "renamed-offset16", "different-input-registers", "nested-address-arithmetic" })
         {
             var f = new Fixture(variant); bool checkedFreshness = false;
-            Node[] originalNodes = f.Block.Nodes.ToArray(); Node[] lowInputs = f.LowStore.In.ToArray(), highInputs = f.HighStore.In.ToArray();
+            List<Node> originalNodeList = f.Block.Nodes;
+            Node[] originalNodes = originalNodeList.ToArray(); Node[] lowInputs = f.LowStore.In.ToArray(), highInputs = f.HighStore.In.ToArray();
             HMethod body = Build(f, out string[] gates, (builder, gate) =>
             {
                 if (variant != "raw64-payload48" || checkedFreshness || gate != "paired-this-captured") return;
@@ -41,7 +42,7 @@ internal static class PairedReturnThisFieldCases
                 gates.Contains("paired-this-accepted"), variant + ": actual retained pair reaches final consumer");
             Check(body.Problems.Count == 0 && !text.Contains("WriteBarrier", StringComparison.Ordinal),
                 variant + ": complete builder consumes only the proved mark: " + string.Join("; ", body.Problems));
-            Check(f.Block.Nodes.SequenceEqual(originalNodes) && f.LowStore.In.SequenceEqual(lowInputs) &&
+            Check(ReferenceEquals(f.Block.Nodes, originalNodeList) && f.Block.Nodes.SequenceEqual(originalNodes) && f.LowStore.In.SequenceEqual(lowInputs) &&
                 f.HighStore.In.SequenceEqual(highInputs) && !f.LowStore.Dead && !f.HighStore.Dead,
                 variant + ": original call, two stores and their native order remain untouched");
             HAssign[] complete = body.Blocks.SelectMany(block => block.Statements).OfType<HAssign>()
@@ -77,8 +78,10 @@ internal static class PairedReturnThisFieldCases
                     case "lane": p.HighStore.In[1] = p.LowStore.In[1]; break;
                     case "store":
                         int at = f.Block.Nodes.IndexOf(p.HighStore);
-                        f.Block.Nodes[at] = new Node { Id = p.HighStore.Id, Op = p.HighStore.Op, Type = p.HighStore.Type,
+                        var replacementNodes = f.Block.Nodes.ToList();
+                        replacementNodes[at] = new Node { Id = p.HighStore.Id, Op = p.HighStore.Op, Type = p.HighStore.Type,
                             In = p.HighStore.In.ToArray(), Block = p.HighStore.Block, Addr = p.HighStore.Addr };
+                        f.Block.Nodes = replacementNodes;
                         break;
                     case "retained-effect": p.Hir.Statements.Add(new HEval(new HOpaque("unproved-late-effect")) { Address = f.Mark.Addr }); break;
                     case "marker-target": ((CallInfo)f.Mark.Aux!).Target += 4; break;
@@ -116,8 +119,10 @@ internal static class PairedReturnThisFieldCases
             "the observed initial lowering supplies the two actual typed word stores");
         void Mutate(string name, Action change, Action restore)
         {
-            change(); Check(!witness.Current(), name + ": captured certificate must become stale");
-            restore(); Check(witness.Current(), name + ": restoring exact original evidence restores currentness");
+            change();
+            try { Check(!witness.Current(), name + ": captured certificate must become stale"); }
+            finally { restore(); }
+            Check(witness.Current(), name + ": restoring exact original evidence restores currentness");
             _freshness++; _negative++;
         }
         foreach (var pair in new[] { (Name: "marker", Node: f.Mark), (Name: "producer", Node: p.Producer) })
@@ -154,10 +159,14 @@ internal static class PairedReturnThisFieldCases
         Mutate("return pair ABI", () => p.Abi.ReturnSize = 8, () => p.Abi.ReturnSize = returnSize);
         Node high = p.HighStore.In[1];
         Mutate("second lane", () => p.HighStore.In[1] = p.LowStore.In[1], () => p.HighStore.In[1] = high);
-        int storeAt = f.Block.Nodes.IndexOf(p.HighStore);
+        List<Node> nativeNodes = f.Block.Nodes;
+        int storeAt = nativeNodes.IndexOf(p.HighStore);
         var replacement = new Node { Id = p.HighStore.Id, Op = p.HighStore.Op, Type = p.HighStore.Type,
             In = p.HighStore.In.ToArray(), Block = p.HighStore.Block, Addr = p.HighStore.Addr };
-        Mutate("same-shaped store identity", () => f.Block.Nodes[storeAt] = replacement, () => f.Block.Nodes[storeAt] = p.HighStore);
+        // ProcessBlock is enumerating nativeNodes. Present the changed native
+        // evidence through a different list without invalidating that iterator.
+        var changedNodes = nativeNodes.ToList(); changedNodes[storeAt] = replacement;
+        Mutate("same-shaped store identity", () => f.Block.Nodes = changedNodes, () => f.Block.Nodes = nativeNodes);
         HExpr oldValue = p.Writes[1].Value;
         Mutate("typed payload copy", () => p.Writes[1].Value = p.Writes[0].Value, () => p.Writes[1].Value = oldValue);
         int scope = f.Block.Scope;
