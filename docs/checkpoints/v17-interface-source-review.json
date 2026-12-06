@@ -393,5 +393,13 @@
     "new_independent_batch_credit": 0,
     "source_tests_executed_by_agent": 0,
     "model_runs_executed_by_agent": 0
-  }
+  },
+  "successor_source_reviews": [
+    {
+      "path": "docs/checkpoints/v17-interface-scalar-fp-source-review.json",
+      "scope": "scalar FP return input ABI; separate next source commit",
+      "unique_additional_original_association_candidates": 4,
+      "not_validated": true
+    }
+  ]
 }

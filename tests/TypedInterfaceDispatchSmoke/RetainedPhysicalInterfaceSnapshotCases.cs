@@ -159,7 +159,6 @@ internal static class RetainedPhysicalInterfaceSnapshotCases
                 .Select(i => new ParamDef { Position = i, Type = f.Long }).ToArray()),
             ("floating-user-parameter", f => f.Invoke.Parameters =
                 [new ParamDef { Position = 0, Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.R4) }]),
-            ("floating-result", f => f.Invoke.ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.R8)),
             ("wrong-typeinfo-role", f => Usages(f)[0x6000] = new MetadataUsage(UsageKind.Il2CppType, 2) { Type = f.Interface.Sig }),
             ("reordered-fp-slots", f => ((CallInfo)f.Dispatch.Aux!).Slots[10] = new(ArgSlotKind.FloatReg, 1)),
             ("tail-transfer", f => f.Dispatch.Op = Op.TailCall)

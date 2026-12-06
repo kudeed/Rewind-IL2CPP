@@ -1,0 +1,370 @@
+{
+  "schema": "mj0-v17-interface-scalar-fp-source-review-v1",
+  "machine": "mj0",
+  "branch": "v17/interface-shared-roots",
+  "source_base": "b0a16025016a1481e8b8976d1f7251ad71210a80",
+  "state": "prepared_source_and_fixtures_no_build_no_model_no_tests",
+  "rule_kind": "IR_metadata_ABI_and_native_value_use_no_text_regex_repair",
+  "shared_cause": "Input snapshot authority unnecessarily required a Void/Integer result, although no FP input register is a parameter when a slot returns a scalar float/double.",
+  "source_gate_before_patch": {
+    "file": "src/Rewind.Analysis/Recover/TypedInterfaceFloatingSnapshot.cs",
+    "method": "IntegerInterfaceAbi",
+    "guard": "abi.Return is not (ReturnKind.Void or ReturnKind.Integer)",
+    "scope": "This is a definite static physical-ABI rejection for a valid scalar FP return. It is not claimed to be the observed first whole-method rejection for the old saved sample."
+  },
+  "source_change": "Add IntegerParameterScalarReturnAbi with the exact existing ScalarFloatingInterfaceReturn.SupportedAbi result guard; use it at FP/GP/speculative-stack input capture and freshness checks and retained physical binding. Preserve the legacy IntegerInterfaceAbi query and every actual return-projection check.",
+  "still_rejected": [
+    "FP user parameters",
+    "HFA or multi-register aggregate results",
+    "fully shared runtime/explicit return buffer",
+    "noncanonical/ambiguous/open interface contracts",
+    "wrong width/count/aggregate flags",
+    "wrong code/descriptor entry",
+    "actual extra GP/FP return uses",
+    "unknown managed receiver",
+    "impure or faulting unused-looking input producer"
+  ],
+  "entry_order": "Existing MethodPipeline FP trim/rebuild -> stack trim/rebuild -> GP trim/rebuild -> successful full-search fold/rebuild; no new loop or bypass.",
+  "prepared_tests": {
+    "entry": "TypedInterfaceDispatchSmoke --scalar-fp-physical-interface-only; also default suite",
+    "files": [
+      "tests/TypedInterfaceDispatchSmoke/ScalarFloatingPhysicalInterfaceCases.cs",
+      "tests/TypedInterfaceDispatchSmoke/ScalarFloatingPhysicalInterfaceRuntime.cs"
+    ],
+    "positive_variants": [
+      "two calls with real d0 results and downstream x1 capture",
+      "s0 variant with high physical lane capture",
+      "indexed and reversed-predecessor lookup variants",
+      "x1 capture across original slow/join Phis",
+      "closed owner generic result",
+      "unknown receiver remains unknown after physical trimming"
+    ],
+    "negative_variants": [
+      "real x1 store keeps lane live and strict return proof refuses",
+      "floating argument rejected",
+      "malformed return width/count/kind/shared buffer rejected",
+      "unknown helper/foreign descriptor rejected",
+      "stale metadata/ABI/call-input proof rejected"
+    ],
+    "whole_body_runtime_oracles": [
+      "two different implementations preserve two distinct scalar results and read order",
+      "null first receiver preserves prior producer and stops second invocation",
+      "original second invocation exception identity and prior effect preserved"
+    ],
+    "execution_status": "prepared_only_not_run_by_agent"
+  },
+  "sample_unique_count": 4,
+  "associated_originals": [
+    {
+      "original_id": "Assembly-CSharp:0x0600003A",
+      "status": "static_scalar_FP_interface_family_candidate_not_validated",
+      "owner": "TaskBarModel",
+      "method": "get_CD",
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-0600003A/primary.hir.txt",
+        "sha256": "82190e781e931267634afe6ed2bea220767f4beb8cd3bb4ba3e539f6ccf187e0"
+      },
+      "saved_native": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-0600003A/native-instructions.json",
+        "native_sha256": "baff8be7dbb93dbe77a9fc9a2877ae8d772bc2f946130c95a895b1cf5f37928a"
+      },
+      "original_indirect_call": {
+        "pc": "0x207D25C",
+        "word": "D63F0100",
+        "op": "Blr",
+        "Rd": 0,
+        "Rn": 8,
+        "Rm": 0,
+        "Ra": 0,
+        "Is64": false,
+        "SetFlags": false,
+        "Imm": 0,
+        "Imm2": 0,
+        "target": "0x0",
+        "Size": 0,
+        "Vector": false,
+        "mode": "Offset"
+      },
+      "original_FP_consumers": [
+        {
+          "pc": "0x207D264",
+          "word": "1E603900",
+          "op": "FSub",
+          "Rd": 0,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ],
+      "HIR_receiver_evidence": [
+        "x6: BusJam.Common.Time.IUtcTime"
+      ],
+      "saved_primary_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%1034 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%1034 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)"
+      ],
+      "attribution_note": "Saved r10 is older than inherited split-search repair. It establishes the real scalar-FP family, not that the new ABI gate is this method current first rejection or that the method is now recovered."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000041",
+      "status": "static_scalar_FP_interface_family_candidate_not_validated",
+      "owner": "TaskBarModel",
+      "method": "AfterRegister",
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000041/primary.hir.txt",
+        "sha256": "c2995d3fb45f009856c0028fc3ea0b9128d3e7be081e047b713fdfcaac9c1230"
+      },
+      "saved_native": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000041/native-instructions.json",
+        "native_sha256": "fdb2ee9398b1ffc22188db25f242834f6bce7785370446ed1d32d3d49542fc4a"
+      },
+      "original_indirect_call": {
+        "pc": "0x207D860",
+        "word": "D63F0100",
+        "op": "Blr",
+        "Rd": 0,
+        "Rn": 8,
+        "Rm": 0,
+        "Ra": 0,
+        "Is64": false,
+        "SetFlags": false,
+        "Imm": 0,
+        "Imm2": 0,
+        "target": "0x0",
+        "Size": 0,
+        "Vector": false,
+        "mode": "Offset"
+      },
+      "original_FP_consumers": [
+        {
+          "pc": "0x207D864",
+          "word": "1E602100",
+          "op": "FCmp",
+          "Rd": 0,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ],
+      "HIR_receiver_evidence": [
+        "x7: BusJam.Common.Time.IUtcTime"
+      ],
+      "saved_primary_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%2209 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%2209 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x207D860: used integer return lane x1 not recovered",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "attribution_note": "Saved r10 is older than inherited split-search repair. It establishes the real scalar-FP family, not that the new ABI gate is this method current first rejection or that the method is now recovered."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000044",
+      "status": "static_scalar_FP_interface_family_candidate_not_validated",
+      "owner": "TaskBarModel",
+      "method": "NextActivityCycle",
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000044/primary.hir.txt",
+        "sha256": "ce2b45e1dafd0e3ed49f1cdc235205794cabe3ebae444ce4482280b1ef49cde2"
+      },
+      "saved_native": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000044/native-instructions.json",
+        "native_sha256": "213c6d42ec711218695f069c19aaa46e959efc13d60524bbc05f8c2646ed4b0b"
+      },
+      "original_indirect_call": {
+        "pc": "0x207DD40",
+        "word": "D63F0100",
+        "op": "Blr",
+        "Rd": 0,
+        "Rn": 8,
+        "Rm": 0,
+        "Ra": 0,
+        "Is64": false,
+        "SetFlags": false,
+        "Imm": 0,
+        "Imm2": 0,
+        "target": "0x0",
+        "Size": 0,
+        "Vector": false,
+        "mode": "Offset"
+      },
+      "original_FP_consumers": [
+        {
+          "pc": "0x207DD44",
+          "word": "4EA01C08",
+          "op": "VMov",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 1,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ],
+      "HIR_receiver_evidence": [
+        "x8: BusJam.Common.Time.IUtcTime"
+      ],
+      "saved_primary_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%9912 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%9912 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x207DD40: used integer return lane x1 not recovered",
+        "runtime helper WriteBarrier not translated",
+        "Frame value used as data (%9126 Add)",
+        "Frame value used as data (%9126 Add)",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (frame)"
+      ],
+      "attribution_note": "Saved r10 is older than inherited split-search repair. It establishes the real scalar-FP family, not that the new ABI gate is this method current first rejection or that the method is now recovered."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000047",
+      "status": "static_scalar_FP_interface_family_candidate_not_validated",
+      "owner": "TaskBarModel",
+      "method": "AppendCollection",
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000047/primary.hir.txt",
+        "sha256": "1b8e311e008b725fa52ed0867aaef095abd2566587601cd200c4d149897ae314"
+      },
+      "saved_native": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000047/native-instructions.json",
+        "native_sha256": "afcb5c33d6021e681b876c703fbb7d45b2e0c897fafbd95afb3b08180efe7845"
+      },
+      "original_indirect_call": {
+        "pc": "0x207E4B0",
+        "word": "D63F0100",
+        "op": "Blr",
+        "Rd": 0,
+        "Rn": 8,
+        "Rm": 0,
+        "Ra": 0,
+        "Is64": false,
+        "SetFlags": false,
+        "Imm": 0,
+        "Imm2": 0,
+        "target": "0x0",
+        "Size": 0,
+        "Vector": false,
+        "mode": "Offset"
+      },
+      "original_FP_consumers": [
+        {
+          "pc": "0x207E4B4",
+          "word": "4EA01C08",
+          "op": "VMov",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 1,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x207E4C4",
+          "word": "1E602100",
+          "op": "FCmp",
+          "Rd": 0,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ],
+      "HIR_receiver_evidence": [
+        "x4: BusJam.Common.Time.IUtcTime"
+      ],
+      "saved_primary_problems": [
+        "load: address with several index terms",
+        "Klass value used as data (%1093 SlotValue)",
+        "call to unidentified native function 0x1F4D06C",
+        "Klass value used as data (%1093 SlotValue)",
+        "load: address without a typed base",
+        "indirect call through Val",
+        "load: address without a typed base",
+        "unidentified call at 0x207E4B0: used integer return lane x1 not recovered",
+        "native operation left in the code (undefined)",
+        "native operation left in the code (load8)",
+        "native operation left in the code (klass)",
+        "native operation left in the code (native_0x1F4D06C)",
+        "native operation left in the code (call_indirect)",
+        "native operation left in the code (unknown_call_return_x1)"
+      ],
+      "attribution_note": "Saved r10 is older than inherited split-search repair. It establishes the real scalar-FP family, not that the new ABI gate is this method current first rejection or that the method is now recovered."
+    }
+  ],
+  "sample_excluded_from_this_patch": {
+    "original_id": "Assembly-CSharp:0x06000118",
+    "reason": "Its saved remaining family is copied UniTask<bool> receiver/GetResult(short), owned by the separate copied-receiver/provenance repair, not scalar FP return input ABI."
+  },
+  "counting": {
+    "validated_game_recoveries": 0,
+    "new_independent_batch_credit": 0,
+    "source_tests_executed_by_agent": 0,
+    "model_runs_executed_by_agent": 0,
+    "candidate_not_equal_fixed": true
+  }
+}

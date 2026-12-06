@@ -75,7 +75,7 @@ internal sealed class TypedInterfaceStackSnapshot
         Function function,Node call,MethodDef method,MethodAbi abi,IReadOnlyCollection<Node> provenUnusedLoads,Func<Node,bool> stillUnused,ClosedInterfaceDispatchContract? binding=null)
     {
         if(stillUnused==null || !ReferenceEquals(function.Regs,RegisterModel.Arm64) ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(method,abi,binding) ||
+            !TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(method,abi,binding) ||
             !PhysicalSnapshot(call) || call.Block is not {} block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call) || call.Addr<function.Address || call.Addr>=function.End ||
             provenUnusedLoads.Count is <1 or >4 || provenUnusedLoads.Distinct().Count()!=provenUnusedLoads.Count)
@@ -205,7 +205,7 @@ internal sealed class TypedInterfaceStackSnapshot
             _method.Parameters.Length!=_methodParameterTypes.Length ||
             !_method.Parameters.Select(p=>p.Type).SequenceEqual(_methodParameterTypes) ||
             !_method.Parameters.Select(p=>p.Type.Key).SequenceEqual(_methodParameterKeys) ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(_method,_abi,_binding) ||
+            !TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(_method,_abi,_binding) ||
             !ReferenceEquals(_abi.Params,_parameterList) || !_abi.Params.SequenceEqual(_parameters) ||
             !ReferenceEquals(_abi.ReturnType,_returnType) || _abi.Return!=_return || _abi.ReturnSize!=_returnSize)
             return false;

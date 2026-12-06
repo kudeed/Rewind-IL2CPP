@@ -221,7 +221,7 @@ internal sealed class TypedInterfaceIntegerSnapshot
         Epoch? epoch = null, ClosedInterfaceDispatchContract? binding = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillSelected() ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(method, abi, binding) ||
+            !TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(method, abi, binding) ||
             !IntegerSnapshot(call) || call.Block is not { } block ||
             !function.Blocks.Contains(block) || !block.Nodes.Contains(call)) return null;
         epoch ??= Epoch.Capture(function);
@@ -330,7 +330,7 @@ internal sealed class TypedInterfaceIntegerSnapshot
         ReferenceEquals(_info.SpeculativeStackInputs, _stackOrigins) &&
         (_stackOrigins?.Count ?? 0) == _stackSnapshot.Length &&
         _stackSnapshot.All(p => _stackOrigins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
-        _stillSelected() && TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(_method, _abi, _binding) &&
+        _stillSelected() && TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(_method, _abi, _binding) &&
         _abi.Params.SequenceEqual(_parameters) && _abi.Return == _return &&
         ReferenceEquals(_abi.ReturnType, _returnType) && _abi.ReturnSize == _returnSize;
 

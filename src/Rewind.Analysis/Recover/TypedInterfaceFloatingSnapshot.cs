@@ -79,7 +79,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         Function function, Node call, MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
-            !IntegerInterfaceAbi(method, abi, binding) || !OriginalSnapshot(call) ||
+            !IntegerParameterScalarReturnAbi(method, abi, binding) || !OriginalSnapshot(call) ||
             call.Block is not { } block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call)) return null;
         return new(function, call, (CallInfo)call.Aux!, method, abi, binding);
@@ -99,23 +99,38 @@ internal sealed class TypedInterfaceFloatingSnapshot
     }
 
     internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi,
-        ClosedInterfaceDispatchContract? binding = null)
+        ClosedInterfaceDispatchContract? binding = null) =>
+        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: false);
+
+    /// <summary>
+    /// Input capture slots are determined by parameter registers, independently of
+    /// whether the scalar result is in x0 or s0/d0. This does not prove or remove
+    /// any return projection: ordinary DCE and the strict invocation guard do that.
+    /// </summary>
+    internal static bool IntegerParameterScalarReturnAbi(MethodDef method, MethodAbi abi,
+        ClosedInterfaceDispatchContract? binding = null) =>
+        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: true);
+
+    private static bool ScalarRegisterAbi(MethodDef method, MethodAbi abi,
+        ClosedInterfaceDispatchContract? binding, bool allowFloatingReturn)
     {
         TypeSig owner = binding?.Owner ?? method.DeclaringType.Sig;
         TypeSig result = binding?.ReturnType ?? method.ReturnType;
         TypeSig[] parameters = binding?.ParameterTypes ?? method.Parameters.Select(p => p.Type).ToArray();
+        bool floating = allowFloatingReturn && ScalarFloatingInterfaceReturn.SupportedAbi(abi);
+        int resultSize = floating ? (abi.Return == ReturnKind.Float ? 4 : 8) : ClosedIntegerSize(result);
         if (method.IsStatic || !method.IsVirtual || method.IsConstructor || method.IsGenericDefinition ||
             method.AdjustorThunk != 0 || !method.DeclaringType.IsInterface || method.DeclaringType.IsValueType ||
             (binding == null
                 ? method.DeclaringType.IsGenericDefinition || !Closed(result) || parameters.Any(p => !Closed(p))
-                : !binding.MatchesAbi(method, abi) || ClosedIntegerSize(result) < 0 ||
+                : !binding.MatchesAbi(method, abi) || resultSize < 0 ||
                     parameters.Any(p => ClosedIntegerSize(p) <= 0)) ||
             abi.ReturnType == null || !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
-            abi.ReturnBuffer != null || abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
+            abi.ReturnBuffer != null || !floating && abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
             abi.ReturnIsDouble || abi.ReturnCount != 1 || abi.ReturnType.Key != result.Key ||
             (abi.Return == ReturnKind.Void ? !result.IsVoid || abi.ReturnSize != 0
                 : result.IsVoid || abi.ReturnSize is < 1 or > 8) ||
-            binding != null && abi.ReturnSize != ClosedIntegerSize(result) ||
+            binding != null && abi.ReturnSize != resultSize ||
             abi.Params.Count != parameters.Length + 2 || abi.Params.Count > 8) return false;
         for (int i = 0; i < abi.Params.Count; i++)
         {
@@ -233,7 +248,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         ReferenceEquals(_info.SpeculativeStackInputs, _stackOrigins) &&
         (_stackOrigins?.Count ?? 0) == _stackSnapshot.Length &&
         _stackSnapshot.All(p => _stackOrigins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
-        IntegerInterfaceAbi(_method, _abi, _binding) && _abi.Params.SequenceEqual(_parameters) &&
+        IntegerParameterScalarReturnAbi(_method, _abi, _binding) && _abi.Params.SequenceEqual(_parameters) &&
         _abi.Return == _return && ReferenceEquals(_abi.ReturnType, _returnType) && _abi.ReturnSize == _returnSize;
 
     private static CopiedWord[] CaptureCopiedWords(Function function)

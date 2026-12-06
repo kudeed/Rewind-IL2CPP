@@ -9,7 +9,7 @@ public sealed partial class HirBuilder
 {
     /// <summary>
     /// Plan only after this builder has completed. A complete retained native search
-    /// can independently identify a closed, argument-free interface slot's
+    /// can independently identify a closed interface slot's integer-parameter
     /// physical ABI. This does not select a managed invocation or type its receiver.
     /// </summary>
     internal IReadOnlyList<TypedInterfaceFloatingSnapshot> PlanRetainedInterfaceFloatingSnapshots()
@@ -130,7 +130,7 @@ internal sealed class RetainedInterfacePhysicalAbi
             binding.Method.ImplFlags != 0 || (binding.Method.Flags & MethodDef.PInvokeImpl) != 0)
             return null;
         MethodAbi abi = convention.For(binding.Method, binding.ClassArguments, []);
-        if (!TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(binding.Method, abi, binding) ||
+        if (!TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(binding.Method, abi, binding) ||
             abi.Params.Count != binding.Method.Parameters.Length + 2 ||
             abi.Params[0] is not { Role: ParamRole.This, Position: 0, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } ||
             abi.Params[^1] is not { Role: ParamRole.MethodInfo, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } descriptorAbi)
@@ -174,5 +174,5 @@ internal sealed class RetainedInterfacePhysicalAbi
         RetainedInterfaceSearchProof.Find(Call, _layout, _kind) == _search &&
         ReferenceEquals(RetainedInterfaceSearchProof.Argument(Call, Abi.Params[^1].Position), _descriptor) &&
         RetainedInterfaceSearchProof.MethodInfo(_descriptor, _search.Entry) &&
-        TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(Method, Abi, Binding);
+        TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(Method, Abi, Binding);
 }

@@ -14,6 +14,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args is ["--forwarded-byref-interface-only"]) { ForwardedByRefInterfaceCases.Run(); return; }
+        if (args is ["--scalar-fp-physical-interface-only"]) { ScalarFloatingPhysicalInterfaceCases.Run(); return; }
         if (args is ["--v15-static-array-central"]) { ArrayGetterReceiverCases.Run(); ArrayGetterReceiverCases.RunStatic(); return; }
         if (args is ["--v15-interface-primary-bridge-only"]) { DeclaredInterfacePrimaryInputCases.Run(); return; }
         if (args is ["--v15-interface-hfa-central"])
@@ -60,6 +61,7 @@ if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
         if (args is ["--runtime-constrained-only"]) { RuntimeConstrainedCallCases.Run(); return; }
         ForwardedByRefInterfaceCases.Run();
+        ScalarFloatingPhysicalInterfaceCases.Run();
         WholeInterfaceSearchCases.Run();
         FrameArgumentInterfaceCases.Run();
         FrameReceiverInterfaceCases.Run();
