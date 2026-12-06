@@ -154,6 +154,13 @@ public sealed partial class HirBuilder
         frameSource = null;
         arrayElementSource = null;
         Node receiver = search.Receiver;
+        if (receiver.Op == Op.Phi && CaptureCopiedInterfaceFieldPhi(receiver, search,
+            out TypeSig copiedType, out ExactFrameInterfaceReceiverWitness? copiedWitness))
+        {
+            declared = copiedType;
+            frameSource = copiedWitness;
+            return true;
+        }
         // Inspect only an existing value. A deferred field/getter must not be evaluated
         // again after the search or its effectful miss helper.
         if (!DeclaredInterfaceDispatchProof.ImmutableSource(_fn, receiver) ||
@@ -223,6 +230,197 @@ public sealed partial class HirBuilder
             arrayField = field;
         }
         declared = type;
+        return true;
+    }
+
+    private bool CaptureCopiedInterfaceFieldPhi(Node receiver, RetainedInterfaceSearchProof.Match search,
+        out TypeSig declared, out ExactFrameInterfaceReceiverWitness? witness)
+    {
+        declared = null!;
+        witness = null;
+        if (_ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64 ||
+            receiver is not { Dead: false, Type: VT.I64, In.Length: 2, Block: { } phiBlock })
+            return false;
+
+        Node first = receiver.In[0], second = receiver.In[1];
+        if (first is not { Op: Op.Load, Dead: false, Type: VT.I64, Aux: null, In.Length: 1, Block: { } firstBlock } ||
+            second is not { Op: Op.Load, Dead: false, Type: VT.I64, Aux: null, In.Length: 1, Block: { } secondBlock } ||
+            !_materialize.Contains(first) || !_materialize.Contains(second) ||
+            _lookedAt.ContainsKey(first) || _lookedAt.ContainsKey(second) ||
+            !_sem.TryGetValue(first, out Sem? firstSem) || firstSem is not SVal { Expr: HLocal firstValue } ||
+            !_sem.TryGetValue(second, out Sem? secondSem) || secondSem is not SVal { Expr: HLocal secondValue })
+            return false;
+
+        HVar source = firstValue.Variable, destination = secondValue.Variable;
+        if (ReferenceEquals(source, destination) || !_h.Locals.Contains(source) || !_h.Locals.Contains(destination) ||
+            source.AddressTaken || destination.AddressTaken ||
+            _phiVar.Values.Contains(source) || _phiVar.Values.Contains(destination) ||
+            !_fieldTemps.TryGetValue(source, out HField? sourceField) ||
+            !_fieldTemps.TryGetValue(destination, out HField? destinationField) ||
+            !ReferenceEquals(sourceField.Field, destinationField.Field) ||
+            sourceField.Field.Index < 0 || sourceField.Field.Index >= _m.Fields.Length ||
+            !ReferenceEquals(_m.Fields[sourceField.Field.Index], sourceField.Field) ||
+            sourceField.Object == null || destinationField.Object == null ||
+            sourceField.Type == null || destinationField.Type == null ||
+            !SameDispatchType(sourceField.Type, destinationField.Type) ||
+            firstValue.Type == null || secondValue.Type == null ||
+            !SameDispatchType(firstValue.Type, sourceField.Type) ||
+            !SameDispatchType(secondValue.Type, destinationField.Type) ||
+            sourceField.DeclaringType == null || destinationField.DeclaringType == null ||
+            sourceField.Object.Type == null || destinationField.Object.Type == null ||
+            !SameDispatchType(sourceField.DeclaringType, sourceField.Object.Type) ||
+            !SameDispatchType(destinationField.DeclaringType, destinationField.Object.Type) ||
+            sourceField.Object.Type.Definition?.Namespace != "Cysharp.Threading.Tasks" ||
+            sourceField.Object.Type.Definition.Name != "UniTask" ||
+            !ClosedInterfaceDispatchContract.InflateMember(_m, sourceField.Field.DeclaringType,
+                sourceField.DeclaringType, sourceField.Field.Type, false, out TypeSig sourceType) ||
+            !ClosedInterfaceDispatchContract.InflateMember(_m, destinationField.Field.DeclaringType,
+                destinationField.DeclaringType, destinationField.Field.Type, false, out TypeSig destinationType) ||
+            !SameDispatchType(sourceField.Type, sourceType) ||
+            !SameDispatchType(destinationField.Type, destinationType) ||
+            !SameDispatchType(sourceType, destinationType) ||
+            !ClosedInterfaceDispatchContract.IsClosedInterface(_m, sourceType))
+            return false;
+
+        // Both nested UniTask<T>.source fields must be exact private value-type frame paths.
+        // Their roots must be the same state-machine local; matching only the interface type
+        // or the final FieldDef is insufficient to establish a copy.
+        InterfaceFramePath? sourcePath = InterfaceFrameArgumentPath(sourceField, 8);
+        InterfaceFramePath? destinationPath = InterfaceFrameArgumentPath(destinationField, 8);
+        if (sourcePath == null || destinationPath == null ||
+            !ReferenceEquals(sourcePath.Root, destinationPath.Root) ||
+            !ReferenceEquals(sourcePath.Variable, destinationPath.Variable) ||
+            !ReferenceEquals(sourcePath.Type, destinationPath.Type) ||
+            sourcePath.Start != destinationPath.Start ||
+            sourcePath.Offset == destinationPath.Offset ||
+            sourcePath.Size != destinationPath.Size ||
+            sourcePath.Fields.Length == 0 || destinationPath.Fields.Length == 0)
+            return false;
+
+        static bool SameFieldPath(HExpr? left, HExpr? right) => (left, right) switch
+        {
+            (HLocal a, HLocal b) => ReferenceEquals(a.Variable, b.Variable),
+            (HField a, HField b) => ReferenceEquals(a.Field, b.Field) && SameFieldPath(a.Object, b.Object),
+            _ => false,
+        };
+
+        HAssign[] sourceWrites = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
+            .Where(a => a.Target is HLocal local && ReferenceEquals(local.Variable, source)).ToArray();
+        if (sourceWrites.Length != 1 || sourceWrites[0].Value is not HField sourceRead ||
+            !ReferenceEquals(sourceRead.Field, sourceField.Field) ||
+            !SameFieldPath(sourceRead.Object, sourceField.Object) ||
+            sourceWrites[0].Address != first.Addr ||
+            !SameDispatchType(sourceRead.Type!, sourceType))
+            return false;
+
+        HAssign[] destinationWrites = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
+            .Where(a => a.Target is HField field && ReferenceEquals(field.Field, destinationField.Field) &&
+                SameFieldPath(field.Object, destinationField.Object)).ToArray();
+        HAssign[] copies = destinationWrites.Where(a => a.Value is HLocal value &&
+            ReferenceEquals(value.Variable, source)).ToArray();
+        if (copies.Length != 1 || copies[0].Target is not HField copyTarget ||
+            !SameFieldPath(copyTarget.Object, destinationField.Object) ||
+            !SameDispatchType(copyTarget.Type!, destinationType) ||
+            !SameDispatchType(copies[0].Value.Type!, sourceType) ||
+            copies[0].Address <= first.Addr || copies[0].Address >= second.Addr)
+            return false;
+
+        HAssign copy = copies[0];
+        bool NoInterveningDestinationWrite() => !_hblock.Values.SelectMany(b => b.Statements)
+            .OfType<HAssign>().Any(a => a.Target is HField field &&
+                ReferenceEquals(field.Field, destinationField.Field) &&
+                SameFieldPath(field.Object, destinationField.Object) &&
+                a.Address > copy.Address && a.Address < second.Addr);
+        if (!NoInterveningDestinationWrite()) return false;
+
+        HBlock? sourceHBlock = _hblock.Values.SingleOrDefault(b => b.Statements.Contains(sourceWrites[0]));
+        HBlock? copyHBlock = _hblock.Values.SingleOrDefault(b => b.Statements.Contains(copy));
+        if (sourceHBlock == null || copyHBlock == null) return false;
+        Block? copyBlock = _hblock.Where(pair => ReferenceEquals(pair.Value, copyHBlock))
+            .Select(pair => pair.Key).SingleOrDefault();
+        if (copyBlock == null || !_cfg.Dominates(firstBlock, copyBlock) ||
+            !_cfg.Dominates(copyBlock, secondBlock) || !_cfg.Dominates(copyBlock, phiBlock) ||
+            !_cfg.Dominates(copyBlock, search.Start))
+            return false;
+
+        Func<bool>? sourceLayout = CaptureInterfaceFrameLayoutMetadata(sourcePath.Type);
+        if (sourceLayout == null) return false;
+        Node[] nodes = [receiver, first, second];
+        InterfaceFrameReceiverNode[] snapshots = nodes.Select(InterfaceFrameReceiverNode.Capture).ToArray();
+        var graph = _fn.Blocks.Select(block =>
+            (Block: block, block.Scope, Preds: block.Preds.ToArray(), Succs: block.Succs.ToArray())).ToArray();
+        HStmt[] sourceStatements = [.. sourceHBlock.Statements];
+        HStmt[] copyStatements = [.. copyHBlock.Statements];
+        var allHirStatements = _hblock.Select(pair =>
+            (Native: pair.Key, Hir: pair.Value, Statements: pair.Value.Statements.ToArray())).ToArray();
+        TypeSig type = sourceType;
+
+        static bool SameFramePath(InterfaceFramePath? current, InterfaceFramePath original) =>
+            current != null && ReferenceEquals(current.Root, original.Root) &&
+            ReferenceEquals(current.Variable, original.Variable) &&
+            ReferenceEquals(current.Type, original.Type) && current.Start == original.Start &&
+            current.Offset == original.Offset && current.Size == original.Size &&
+            current.Fields.SequenceEqual(original.Fields);
+
+        bool Escaped(HVar variable) => _hblock.Values.SelectMany(b => b.Statements).Any(statement =>
+        {
+            bool found = false;
+            FinallyFolding.Visit(statement, expression =>
+            {
+                if (expression is HAddressOf { Target: HLocal local } &&
+                    ReferenceEquals(local.Variable, variable)) found = true;
+            });
+            return found;
+        });
+
+        bool Current() =>
+            sourceLayout() &&
+            snapshots.All(node => node.Unchanged(_fn)) &&
+            _fn.Blocks.SequenceEqual(graph.Select(item => item.Block)) &&
+            !graph.Any(item => item.Block.Scope != item.Scope ||
+                !item.Block.Preds.SequenceEqual(item.Preds) || !item.Block.Succs.SequenceEqual(item.Succs)) &&
+            sourceHBlock.Statements.SequenceEqual(sourceStatements) &&
+            copyHBlock.Statements.SequenceEqual(copyStatements) &&
+            _hblock.Count == allHirStatements.Length &&
+            allHirStatements.All(item => _hblock.TryGetValue(item.Native, out HBlock? currentBlock) &&
+                ReferenceEquals(currentBlock, item.Hir) && currentBlock.Statements.SequenceEqual(item.Statements)) &&
+            _h.Locals.Contains(source) && _h.Locals.Contains(destination) &&
+            !source.AddressTaken && !destination.AddressTaken &&
+            !_phiVar.Values.Contains(source) && !_phiVar.Values.Contains(destination) &&
+            ReferenceEquals(sourceField.Field, destinationField.Field) &&
+            sourceField.Field.Index >= 0 && sourceField.Field.Index < _m.Fields.Length &&
+            ReferenceEquals(_m.Fields[sourceField.Field.Index], sourceField.Field) &&
+            ReferenceEquals(sourceRead.Field, sourceField.Field) &&
+            ReferenceEquals(copyTarget.Field, destinationField.Field) &&
+            sourceRead.Type != null && copyTarget.Type != null &&
+            SameDispatchType(sourceRead.Type, sourceType) &&
+            SameDispatchType(copyTarget.Type, destinationType) &&
+            SameDispatchType(sourceField.Object.Type!, destinationField.Object.Type!) &&
+            _fieldTemps.TryGetValue(source, out HField? currentSource) && ReferenceEquals(currentSource, sourceField) &&
+            _fieldTemps.TryGetValue(destination, out HField? currentDestination) && ReferenceEquals(currentDestination, destinationField) &&
+            _sem.TryGetValue(first, out Sem? currentFirst) &&
+                currentFirst is SVal { Expr: HLocal currentFirstLocal } && ReferenceEquals(currentFirstLocal.Variable, source) &&
+            _sem.TryGetValue(second, out Sem? currentSecond) &&
+                currentSecond is SVal { Expr: HLocal currentSecondLocal } && ReferenceEquals(currentSecondLocal.Variable, destination) &&
+            SameFramePath(InterfaceFrameArgumentPath(sourceField, 8), sourcePath) &&
+            SameFramePath(InterfaceFrameArgumentPath(destinationField, 8), destinationPath) &&
+            SameFieldPath(sourceRead.Object, sourceField.Object) &&
+            SameFieldPath(copyTarget.Object, destinationField.Object) &&
+            ReferenceEquals(copy.Value, firstValue) &&
+            sourceWrites.Length == 1 &&
+            _hblock.Values.SelectMany(block => block.Statements).OfType<HAssign>().Count(a =>
+                a.Target is HField field && ReferenceEquals(field.Field, destinationField.Field) &&
+                SameFieldPath(field.Object, destinationField.Object) &&
+                a.Value is HLocal value && ReferenceEquals(value.Variable, source)) == 1 &&
+            NoInterveningDestinationWrite() &&
+            !Escaped(sourcePath.Variable) &&
+            _cfg.Dominates(copyBlock, secondBlock) && _cfg.Dominates(copyBlock, phiBlock) &&
+            _cfg.Dominates(copyBlock, search.Start);
+
+        var captured = new ExactFrameInterfaceReceiverWitness(type, Current);
+        if (!captured.Unchanged()) return false;
+        declared = type;
+        witness = captured;
         return true;
     }
 
