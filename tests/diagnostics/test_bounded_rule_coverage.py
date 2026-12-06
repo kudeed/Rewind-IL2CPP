@@ -211,6 +211,31 @@ class BoundedRuleCoverageTests(unittest.TestCase):
         collector.observe("original-a", "0x10", [])
         self.assertEqual(collector.summary()["malformed_events"], 1)
 
+    def test_nonobject_abi_parameters_are_malformed_without_callback_escape(self):
+        for parameters in ([None], [17], ["future"], [event()["abi"]["parameters"][0], None], None, {}):
+            with self.subTest(parameters=parameters):
+                collector = self.make()
+                value = event()
+                value["abi"]["parameters"] = parameters
+                collector.observe("original-a", "0x10", value)
+                self.assertEqual(collector.summary()["malformed_events"], 1)
+                self.assertEqual(collector.summary()["observed_callbacks"], 0)
+                collector.observe("original-a", "0x10", event())
+                self.assertEqual(collector.summary()["observed_callbacks"], 1)
+
+    def test_unknown_schema_is_explicit_and_never_defaulted_to_interface(self):
+        collector = self.make()
+        value = event(phase="joined-managed-store")
+        value["schema"] = "rewind.future-rule.first-gate.v2"
+        collector.observe("original-a", "0x10", value)
+        self.assertEqual(collector.summary()["unsupported_schema_events"], 1)
+        self.assertEqual(collector.summary()["malformed_events"], 0)
+        self.assertEqual(collector.summary()["observed_callbacks"], 0)
+        self.assertEqual(collector.method_record("original-a")["unsupported_schema_events"], 1)
+        self.assertTrue(all(not state.sites for state in collector.states["original-a"].values()))
+        collector.observe("original-a", "0x10", event())
+        self.assertEqual(collector.summary()["observed_callbacks"], 1)
+
     def test_too_small_total_budget_fails_before_observation(self):
         with self.assertRaises(ValueError):
             self.make(["a", "b", "c"], maximum_bytes=4096)

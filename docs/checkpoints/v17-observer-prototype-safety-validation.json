@@ -1,0 +1,57 @@
+{
+  "schema": "rewind.v17.bounded-observer-safety-validation.v1",
+  "base_commit": "9b69e5e233b3e3b5b32a557c3797446dd4ed3cac",
+  "scope": "Two reviewed prototype safety gaps only; no production C# adapter changes",
+  "changes": {
+    "abi_parameters": "Require an array whose every element is an object before reading any parameter field. Null/non-object elements and non-array containers count as malformed; later valid observations continue.",
+    "schema_support": [
+      "rewind.interface-search-collapse.first-gate.v1",
+      "rewind.join-store.first-gate.v1"
+    ],
+    "unknown_schema": "Count unsupported_schema_events per selected original and in summary, reject without entering either family. Missing/malformed labels remain malformed. A missing unsupported_schema_events field means zero, preserving existing supported-input output bytes."
+  },
+  "targeted_additional_test_methods": [
+    "test_nonobject_abi_parameters_are_malformed_without_callback_escape",
+    "test_unknown_schema_is_explicit_and_never_defaulted_to_interface"
+  ],
+  "validation": {
+    "scope": "standalone Python algorithm fixtures and saved-journal equivalence only; no new Recover/model load",
+    "command": [
+      "python3",
+      "-B",
+      "tests/diagnostics/test_bounded_rule_coverage.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "test_methods": 18,
+    "seconds": 0.854,
+    "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r2/synthetic-fixtures.log",
+    "log_sha256": "b63119a40dcd4d3b063e9ba7e49a330845b44c62a5b11157901c7aae90a4e69c",
+    "tested_source_sha256": {
+      "tools/diagnostics/bounded_rule_coverage.py": "de83a2b14defcfe550ca865a19170b5f7ac1db4a350e817f2934b76a8d2d298d",
+      "tests/diagnostics/test_bounded_rule_coverage.py": "011366fbdb7b41c48aab23a4f37e6925c00e13993e5a9860bdce1d463aa1e114"
+    },
+    "reuse_previous_replay": {
+      "saved_rows_rechecked": 3049,
+      "byte_equal": true,
+      "bytes": 1763269,
+      "sha256": "488e5b534ac1c535ea6b6b2bf12fbaaf0ec112c06d6c75db44eb923f3b1c3dc8",
+      "reused_artifact": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay/bounded-observations.jsonl",
+      "reused_receipt": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/validation-receipt.json",
+      "malformed_events": 0,
+      "unsupported_schema_events": 0
+    },
+    "new_Recover_calls": 0,
+    "new_model_loads": 0,
+    "historical501_unchanged": true,
+    "CSharp_production_adapter": "pending"
+  },
+  "receipt_pin": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r2/validation-receipt.json",
+    "bytes": 1485,
+    "sha256": "e20e25e6ea2f328b687b4cb73e3f539d1805033678c41792139bceb640615268"
+  },
+  "actual_original_recovery_credit": 0,
+  "historical501": "unchanged; not rerun; no new model load; supported saved journal checked in memory only",
+  "production_CSharp_integration": "pending"
+}

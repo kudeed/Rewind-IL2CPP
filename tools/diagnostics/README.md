@@ -12,13 +12,15 @@ The stable key uses original identity/source context, schema, phase/gate, report
 
 Semantic fingerprints are tracked within a stable site. First and latest compact semantic states remain in the bounded index. Full first/latest representatives are retained only while their separate detail budget permits. A failed latest replacement explicitly removes an older latest representative so it cannot be mistaken for the newest variant. Oversized details, full indexes, malformed events and unselected events have separate counters. Intentional detail bounds do not imply complete diagnostic coverage.
 
+Supported schemas are explicitly limited to rewind.interface-search-collapse.first-gate.v1 and rewind.join-store.first-gate.v1. Unknown nonempty schema labels increment unsupported_schema_events and do not enter either family. Missing/malformed labels and ABI parameters that are not arrays of objects increment malformed_events. These failures do not stop later valid events. An absent unsupported_schema_events field means zero; this preserves byte-equivalent output for the previously validated supported inputs.
+
 Current snapshots do not expose every semantic fact as a stable field. The semantic fingerprint is therefore a diagnostic whitelist, not a proof of semantic equivalence or recovery correctness. Full samples and their canonical hashes remain available when selected by the budget.
 
 ## Reproduce the synthetic tests
 
     python3 -B tests/diagnostics/test_bounded_rule_coverage.py -v
 
-The 16 cases cover identity churn, actual-PC distinction, copied direction, Phi predecessor order, semantic changes, late-method and cross-family fairness, oversized details, UTF8 byte accounting, mutable caller inputs, real producer field casing, malformed input, and truthful receipt-only identities.
+The 18 cases cover identity churn, actual-PC distinction, copied direction, Phi predecessor order, semantic changes, late-method and cross-family fairness, oversized details, UTF8 byte accounting, mutable caller inputs, real producer field casing, malformed input, non-object ABI parameter entries, explicit unknown-schema refusal, and truthful receipt-only identities.
 
 ## Replay saved input
 

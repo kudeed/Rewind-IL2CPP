@@ -16,6 +16,10 @@ from typing import Any
 
 MAX_COUNT = (1 << 63) - 1
 FAMILIES = ("interface", "joined-store")
+SUPPORTED_SCHEMAS = {
+    "rewind.interface-search-collapse.first-gate.v1": "interface",
+    "rewind.join-store.first-gate.v1": "joined-store",
+}
 METHOD_RESERVE = 4096
 FAMILY_RESERVE = 4096
 
@@ -80,9 +84,8 @@ def origin(value: Any) -> dict | None:
 
 
 def family(value: dict) -> str:
-    if value.get("schema") == "rewind.join-store.first-gate.v1" or value.get("phase") == "joined-managed-store":
-        return "joined-store"
-    return "interface"
+    # No phase-based or default-family fallback for an unreviewed schema.
+    return SUPPORTED_SCHEMAS[label(value.get("schema"))]
 
 
 def stable_key(native_address: str | None, value: dict) -> dict:
@@ -146,6 +149,9 @@ def semantic_shape(value: dict) -> dict:
     detail = mapping(value.get("detail"))
     abi = mapping(value.get("abi"))
     call_info = mapping(value.get("call_info"))
+    parameters = abi.get("parameters", [])
+    if not isinstance(parameters, list) or any(not isinstance(item, dict) for item in parameters):
+        raise ValueError("ABI parameters must be an array of objects")
     return {
         "call": origin(value.get("call")),
         "witness": origin(value.get("witness")),
@@ -158,7 +164,7 @@ def semantic_shape(value: dict) -> dict:
         },
         "abi_parameters": [
             {name: item.get(name) for name in ("role", "pass", "Position", "Count")}
-            for item in abi.get("parameters", [])
+            for item in parameters
         ],
         "actual_node": origin(detail.get("node")),
         "source_semantic": detail.get("source_semantic"),
@@ -242,6 +248,7 @@ class BoundedRuleCoverage:
             for identity in self.selected
         }
         self.malformed = dict.fromkeys(self.selected, 0)
+        self.unsupported_schema = dict.fromkeys(self.selected, 0)
         self.ignored_unselected = 0
         self.sequence = 0
 
@@ -271,6 +278,10 @@ class BoundedRuleCoverage:
         try:
             if not isinstance(observation, dict):
                 raise ValueError("producer payload is not an object")
+            schema = label(observation.get("schema"))
+            if schema not in SUPPORTED_SCHEMAS:
+                self.unsupported_schema[original_id] = add(self.unsupported_schema[original_id])
+                return
             raw = encode(observation)
             if len(raw) > self.budget.maximum_input_bytes:
                 raise ValueError("oversized producer payload")
@@ -382,6 +393,10 @@ class BoundedRuleCoverage:
             "missing_payload_does_not_mean_pass": True,
             "recovery_credit": 0,
         }
+        # Omit a zero counter to preserve the bytes of previously validated
+        # supported-input records; nonzero unsupported input is always explicit.
+        if self.unsupported_schema[identity]:
+            record["unsupported_schema_events"] = self.unsupported_schema[identity]
         if len(encode(record)) + 1 > self.original_limit:
             raise AssertionError("original reservation invariant failed")
         return record
@@ -395,7 +410,7 @@ class BoundedRuleCoverage:
 
     def summary(self) -> dict:
         data = self.render()
-        return {
+        result = {
             "source": self.source, "evidence_scope": self.scope,
             "selected_originals": len(self.selected),
             "originals_with_input_events": sum(
@@ -412,6 +427,9 @@ class BoundedRuleCoverage:
             "extra_recover_calls": 0, "recovery_credit": 0,
             "csharp_production_integration_validated": False,
         }
+        if sum(self.unsupported_schema.values()):
+            result["unsupported_schema_events"] = sum(self.unsupported_schema.values())
+        return result
 
 
 def receipt_identities(receipt: dict) -> list[dict]:

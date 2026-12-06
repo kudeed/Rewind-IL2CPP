@@ -112,5 +112,17 @@
   "new_Recover_calls": 0,
   "new_model_loads": 0,
   "actual_original_recovery_credit": 0,
-  "status": "Python component validated on saved journal subset and synthetic inputs only"
+  "status": "Python component validated on saved journal subset and synthetic inputs only",
+  "latest_safety_validation": {
+    "report": "docs/checkpoints/v17-observer-prototype-safety-validation.json",
+    "test_methods": 18,
+    "exit_code": 0,
+    "tested_source_sha256": {
+      "tools/diagnostics/bounded_rule_coverage.py": "de83a2b14defcfe550ca865a19170b5f7ac1db4a350e817f2934b76a8d2d298d",
+      "tests/diagnostics/test_bounded_rule_coverage.py": "011366fbdb7b41c48aab23a4f37e6925c00e13993e5a9860bdce1d463aa1e114"
+    },
+    "saved_journal_output_byte_equal": true,
+    "saved_journal_output_sha256": "488e5b534ac1c535ea6b6b2bf12fbaaf0ec112c06d6c75db44eb923f3b1c3dc8",
+    "scope": "two reviewed malformed/unsupported-schema guards; no new original recovery or C# adapter"
+  }
 }
