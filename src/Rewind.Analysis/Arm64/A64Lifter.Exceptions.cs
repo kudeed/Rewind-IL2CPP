@@ -236,7 +236,7 @@ public sealed partial class A64Lifter
                         ObserveExceptionPlan("secondary-pad-retained-entry", () => new {
                             region = t, pad = $"0x{pads[other]:X}", block = $"0x{b.Start:X}"
                         });
-                        return Fail("a secondary landing pad prefix is also reached by the function's own code");
+                        return Fail("a secondary landing pad prefix is also reached by retained control flow");
                     }
                     // New selector reachability is not a proof that an old
                     // secondary cleanup prefix can be erased. Preserve refusal
