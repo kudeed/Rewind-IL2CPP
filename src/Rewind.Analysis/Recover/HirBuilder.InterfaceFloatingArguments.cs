@@ -173,7 +173,9 @@ public sealed partial class HirBuilder
                 HBinary binary => (binary.Op is HBinaryOp.Add or HBinaryOp.Sub or HBinaryOp.Mul or
                     HBinaryOp.And or HBinaryOp.Or or HBinaryOp.Xor or HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn ||
                     binary.Op == HBinaryOp.Div && binary.Type is PrimitiveSig
-                        { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 }) &&
+                        { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 } &&
+                        binary.Left.Type is PrimitiveSig { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 } &&
+                        binary.Right.Type is PrimitiveSig { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 }) &&
                     Value(binary.Left) && Value(binary.Right),
                 HConv convert => (convert.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
                     HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.R4 or HConvKind.R8 or
