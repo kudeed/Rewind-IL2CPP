@@ -1546,7 +1546,21 @@ public sealed class MethodPipeline
             foreach (int saved in regs.CalleeSaved)
                 if (saved != regs.StackPointer)
                     Add(saved);
-        if (abi.Known)
+        if (abi.Known && !regs.SharedPositions)
+        {
+            // Use the same physical slots as call shaping and argument trimming.
+            // In particular, an IntegerPair owns both entry registers; its upper
+            // word is data, not an unclaimed register to erase from stack stores.
+            if (ProgramAnalysis.SlotsFrom(abi, regs).Slots is not { } slots ||
+                slots.Any(s => s.Kind == ArgSlotKind.IntReg && (uint)s.Index >= (uint)regs.IntArgs.Length))
+                return leftovers.Contains;
+            var taken = new HashSet<int>();
+            foreach (ArgSlot slot in slots)
+                if (slot.Kind == ArgSlotKind.IntReg) taken.Add(regs.IntArgs[slot.Index]);
+            foreach (int variable in regs.IntArgs)
+                if (!taken.Contains(variable)) Add(variable);
+        }
+        else if (abi.Known)
         {
             var taken = new HashSet<int>();
             foreach (AbiParam p in abi.Params)

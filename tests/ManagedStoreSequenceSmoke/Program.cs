@@ -35,7 +35,7 @@ internal static class Program
         }
         if (args.SequenceEqual(new[] { "--v15-typed-store-barriers-only" })) { TypedStoreBarrierV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v15-public-read-boundary-only" })) { ManagedValueReadBoundaryV15Cases.Run(); return; }
-        if (args.SequenceEqual(new[] { "--v17-public-read-route-only" })) { ManagedValueReadRouteV17Cases.Run(); return; }
+        if (args.SequenceEqual(new[] { "--v17-public-read-route-only" })) { PairEntryValuesCases.Run(); ManagedValueReadRouteV17Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v15-managed-value-wrapper-only" })) { ManagedValueWrapperV15Cases.Run(); CallFieldGetterV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-incoming-reference-static-only" })) { IncomingReferenceStaticStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v14-boolean-sibling-store-only" })) { BooleanSiblingStoreCases.Run(); ParametricReferenceStoreCases.Run(); ClosedSiblingStoreCases.Run(); ScalarSiblingStoreCases.Run(); return; }
