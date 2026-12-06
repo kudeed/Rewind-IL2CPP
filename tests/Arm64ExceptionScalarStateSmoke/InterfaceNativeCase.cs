@@ -28,7 +28,8 @@ internal sealed class InterfaceNativeCase
     internal LiftedMethod? Lifted;
     internal HMethod? Body;
     internal readonly List<JsonElement> PipelineObservations = [];
-    internal int ObservationCap, ObservationFailures, ObservationOwnershipFailures;
+    internal const int ObservationLimit = 64;
+    internal int ObservationDroppedEvents, ObservationFailures, ObservationOwnershipFailures;
     private readonly MethodPipeline _pipeline;
 
     internal InterfaceNativeCase(byte register = 23, ulong root = 0x1000, bool changeScalarInJoin = false,
@@ -173,9 +174,13 @@ internal sealed class InterfaceNativeCase
         {
             string Part(string name) => value.TryGetProperty(name, out JsonElement part) ? part.GetRawText() : "";
             string key = channel + "/" + Part("phase") + "/" + Part("gate") + "/" + Part("call_pc") + "/" +
-                Part("current") + "/" + Part("reason") + "/" + Part("original_capture_pc");
-            if (!seen.Add(key)) return;
-            if (PipelineObservations.Count >= 64) { ObservationCap++; return; }
+                Part("current") + "/" + Part("reason") + "/" + Part("original_capture_pc") + "/" +
+                Part("region") + "/" + Part("register") + "/" + Part("builder_identity") + "/" +
+                Part("passed_after_observed_refusal");
+            if (seen.Contains(key)) return;
+            // Count dropped events, not unique unseen keys; the deduplication set is bounded too.
+            if (PipelineObservations.Count >= ObservationLimit) { ObservationDroppedEvents++; return; }
+            seen.Add(key);
             var fields = new Dictionary<string, JsonElement>();
             foreach (string name in new[] { "function", "call_pc", "phase", "gate", "region", "register", "current", "reason",
                 "original_capture_pc", "call_live", "store_live", "same_original_aux", "call_info_projection_recorded",
