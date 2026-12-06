@@ -65,6 +65,14 @@ internal static class Program
 
     private static HCall Trail(Fixture fixture) => new() { Method = fixture.Trail, Type = fixture.Void };
 
+    private static HArg RuntimeSelector(Fixture fixture, TypeSig type)
+    {
+        int position = fixture.Caller.Method.Parameters.Length;
+        fixture.Caller.Method.Parameters = fixture.Caller.Method.Parameters.Append(
+            new ParamDef { Position = position, Name = "route", Type = type }).ToArray();
+        return new HArg(position) { Type = type };
+    }
+
     private static void Structural()
     {
         Accept("direct bool return", new Fixture());
@@ -113,6 +121,18 @@ internal static class Program
         Accept("caller remains in its existing protected scope", scope);
         Check(scope.Caller.TryRegions.Count == 1, "existing caller exception identity stays");
 
+        var sharedEntry = new Fixture();
+        HBlock alternate = sharedEntry.Block(sharedEntry.Caller);
+        alternate.Statements.Add(new HJump(sharedEntry.Entry));
+        sharedEntry.Caller.Blocks[0].Statements[^1] =
+            new HBranch(RuntimeSelector(sharedEntry, sharedEntry.Bool), sharedEntry.Entry, alternate);
+        Accept("several predecessors enter the complete implementation", sharedEntry);
+
+        var sharedContinuation = new Fixture();
+        sharedContinuation.Caller.Blocks[0].Statements[^1] = new HBranch(
+            RuntimeSelector(sharedContinuation, sharedContinuation.Bool), sharedContinuation.Entry, sharedContinuation.Join);
+        Accept("an independent path reaches only the public continuation", sharedContinuation);
+
         Reject("missing returned call effect", f => f.Nonempty.Statements.RemoveAt(0));
         Reject("extra call effect", f => f.Nonempty.Statements.Insert(1, new HEval(Trail(f))));
         Reject("call moved before the source condition", f =>
@@ -136,7 +156,21 @@ internal static class Program
         {
             HBlock prefix = f.Caller.Blocks[0];
             prefix.Statements[^1] = new HBranch(new HConst(true, f.Bool), f.Entry, f.Nonempty);
-        });
+        }, gate: "discarded-flow-has-external-entry");
+        Reject("runtime branch enters a consumed private arm", f =>
+        {
+            HBlock prefix = f.Caller.Blocks[0];
+            // Both runtime paths have a defined receiver. The bypass is a real entry into the
+            // consumed implementation, not a literal-false edge or an uninitialized-local case.
+            prefix.Statements.Insert(1, new HAssign(f.L(f.ActualSource), f.Read(f.Source, false)));
+            prefix.Statements[^1] = new HBranch(RuntimeSelector(f, f.Bool), f.Entry, f.Nonempty);
+        }, gate: "discarded-flow-has-external-entry");
+        Reject("runtime switch enters a consumed private arm", f =>
+        {
+            HBlock prefix = f.Caller.Blocks[0];
+            prefix.Statements.Insert(1, new HAssign(f.L(f.ActualSource), f.Read(f.Source, false)));
+            prefix.Statements[^1] = new HSwitch(RuntimeSelector(f, f.Integer), [f.Entry], f.Nonempty);
+        }, gate: "discarded-flow-has-external-entry");
         Reject("actual receiver address escapes", f => f.Join.Statements.Insert(0,
             new HEval(new HAddressOf(f.L(f.Receiver)) { Type = f.Model.Sigs.ByRef(f.SiteOwner) })), gate: "discarded-value-has-observable-read");
         Reject("constructor implicitly takes receiver by reference", f =>

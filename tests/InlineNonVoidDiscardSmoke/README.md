@@ -14,7 +14,7 @@ From the integrated source tree, with the normal central validation environment 
 
 Success marker: `INLINE_NONVOID_DISCARD_PASS`.
 
-The source author has not built or executed this entry. Its static expected categories are **13 positive**, **28 negative**, **4 traversal**, **6 observer**, and **64 runtime comparisons**; the last category invokes two independently emitted bodies per comparison, for 128 CLR calls. The printed `checks` count is obtained only when the central run completes. These expected counts are not a test receipt.
+The source author has not built or executed this entry. Its static expected categories are **15 positive**, **30 negative**, **4 traversal**, **6 observer**, and **64 runtime comparisons**; the last category invokes two independently emitted bodies per comparison, for 128 CLR calls. The printed `checks` count is obtained only when the central run completes. These expected counts are not a test receipt.
 
 The positive cases include direct and temporary returns, multiple return definitions, a whole alias chain, nested value fields, renamed locals and reordered non-entry blocks, reversed branch orientation, closed Boolean/reference generics, object-shared reference instantiation, floating return, and an existing caller protected scope. The ordinary still-used-result route is separately required to retain its result assignment without reporting a discarded-result acceptance.
 
@@ -33,6 +33,12 @@ Peer review found that the old general visitor does not traverse `HCachedDelegat
 Traversal completion grants no purity, no-throw or deletion permission. The separate return-value and bound-field gates retain those decisions. Tests require the known cache structure to be completely traversed, reject a live return-local hidden in its receiver, reject a hidden caller address, and reject unknown subtrees on both sides. `FinallyFolding.Visit` remains unchanged.
 
 The later whole-proof review also identified an implicit-address boundary: `BodyEmitter.Arguments` can take the address of a plain local for a byref constructor parameter. The shared argument scan now covers both `HCall` and `HNewObject`, with closed constructor-owner substitution and conservative rejection of incomplete/open constructor arguments involving the receiver. The added negative puts `new C(ref receiver)` in the unmatched continuation with an ordinary `HLocal` argument and requires `discarded-value-has-observable-read`. This closes the declared alias boundary; the review did not claim that this particular late alias had independently demonstrated a changed runtime result.
+
+## Closed consumption and external entries
+
+Central r17 exposed that `Finish` could accept a discarded-result projection while an independent incoming edge kept a consumed private arm reachable. Its existing `Renewed` check starts at the new call's continuation; it cannot prove closure of that other entry. The discarded-result route now requires every consumed block other than the rebuilt first block to become unreachable. A violation restores the original first statement list before any cleanup and reports `discarded-flow-has-external-entry`. Ordinary void and still-used-result routes retain their existing rules.
+
+The original literal-true branch negative remains a structural-closure case, not evidence of an executed runtime difference. Two additional negatives use actual Boolean/integer parameters for a branch and a switch into the private arm, with the source local defined on both incoming paths. They require the exact new rejection gate and unchanged caller/callee graphs and statement objects. Positive boundaries retain multiple predecessors into the complete implementation and an independent entry into only the common public continuation. This is a conservative whole-consumption boundary, not a claim that every partial fold would independently change runtime behavior.
 
 ## Passive observer contract
 
@@ -69,7 +75,7 @@ Projection gates:
 - `no-return-effect-to-consume`
 - `complete-return-projection`
 
-Consumption gates include `no-flow-match`, `anchor-not-consumed`, `discarded-return-call-contract`, `discarded-value-unknown-graph`, `discarded-value-has-observable-read`, `finish-not-authorized`, and `accepted`. The exact existing `Finish.Why(...)` text is also retained for its ordinary receiver, argument, continuation and graph-closure rejection reasons. The observer reports the deterministic terminal reason of this bounded flow attempt, not a fabricated first gate for the original template search.
+Consumption gates include `no-flow-match`, `anchor-not-consumed`, `discarded-return-call-contract`, `discarded-value-unknown-graph`, `discarded-value-has-observable-read`, `discarded-flow-has-external-entry`, `finish-not-authorized`, and `accepted`. The exact existing `Finish.Why(...)` text is also retained for its ordinary receiver, argument, continuation and graph-closure rejection reasons. The observer reports the deterministic terminal reason of this bounded flow attempt, not a fabricated first gate for the original template search.
 
 ## Original evidence and credit
 

@@ -3502,8 +3502,13 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
 
         // What can still be reached must not use what was the method's own; a block whose rest was taken over
         // must be gone.
-        bool holds = true;
         HashSet<HBlock> reached = Reachable(method);
+        // A discarded return consumes the whole matched implementation. Renewed only follows the
+        // continuation of this new call; it cannot justify an independent entry into a consumed arm.
+        // Such an arm must become unreachable, even if it still has the same private local names.
+        bool externalDiscardedEntry = template.DiscardedResult != null &&
+            match.Used.Any(used => !ReferenceEquals(used.Block, first) && reached.Contains(used.Block));
+        bool holds = !externalDiscardedEntry;
         if (inside && !ReferenceEquals(target, first) && reached.Contains(target)) holds = false;
         // A statement changed where it stands (the call written into it) must be reached from here only.
         if (holds && user2 != null && !inside)
@@ -3555,7 +3560,8 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
             if (user2 != null) EnumeratorLoops.Rewrite(user2, e => ReferenceEquals(e, call) ? replaced : null);
             first.Statements.Clear();
             first.Statements.AddRange(old);
-            return Why("what was its own is used further on, or a part of it can still be reached");
+            return Why(externalDiscardedEntry ? "discarded-flow-has-external-entry" :
+                "what was its own is used further on, or a part of it can still be reached");
         }
         HirCleanup.Run(method);
         return true;
