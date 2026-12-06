@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+
 source = Path(__file__).resolve().parents[2] / "tools/diagnostics/InlineDiscard/read_inline_discard.py"
 spec = importlib.util.spec_from_file_location("inline_independent", source)
 reader = importlib.util.module_from_spec(spec); spec.loader.exec_module(reader)
