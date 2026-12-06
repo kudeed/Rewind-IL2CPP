@@ -20,7 +20,7 @@ internal static class InterfaceTransportCases
         foreach (var (name, register, root, phi, projectLookup) in new[] {
             ("original-memory-state", (byte)23, 0x1000UL, false, false),
             ("different-register-and-pcs", (byte)24, 0x4000UL, false, false),
-            ("actual-all-equal-join-phi", (byte)23, 0x1000UL, true, false),
+            ("lifted-ir-equal-parameter-phi", (byte)23, 0x1000UL, true, false),
             ("already-projected-lookup-descriptor", (byte)23, 0x1000UL, false, true) })
         {
             var fixture = new InterfaceNativeCase(register, root);
@@ -28,7 +28,7 @@ internal static class InterfaceTransportCases
             Program.Check(Current(cell, out string initial), name + ": original native captures are current after Lift passes: " + initial);
             Program.Check(Captures(cell).Length == 7 && Captures(cell).Select(c => Field<ulong>(c, "Pc")).ToHashSet()
                 .SetEquals(fixture.F.Calls.Append(fixture.F.Cold)), name + ": all seven native throw edges are sealed once");
-            if (phi) AddEqualArgumentPhi(fixture);
+            ArgumentPhi? argumentPhi = phi ? AddEqualArgumentPhi(fixture) : null;
             if (projectLookup)
             {
                 // Identity projection changes no argument or slot. This proves
@@ -47,6 +47,12 @@ internal static class InterfaceTransportCases
             }
             HMethod body = fixture.Finish();
             CheckCompletedTransfer(fixture, cell, body, name);
+            if (argumentPhi is { } equal)
+                Program.Check(equal.Phi.Dead && !LiftedPhis(fixture).Contains(equal.Phi) &&
+                    equal.Physical.In.Length == 1 && ReferenceEquals(equal.Physical.In[0], equal.Narrow) &&
+                    equal.Narrow.In.Length == 1 && ReferenceEquals(equal.Narrow.In[0], equal.Source) &&
+                    fixture.Call(1).In.Contains(equal.Physical),
+                    name + ": the actual complete search substitutes the legal same-value Phi and retains its original W-to-X projection");
             _runtime += InterfaceEmitted.Verify(fixture, body);
             _lifts += fixture.F.FullLifts; _positive++;
         }
@@ -82,6 +88,10 @@ internal static class InterfaceTransportCases
         }, requireFirstLookup: false);
         Before("changed interface slot cannot transfer lookup", () => new(), fixture => fixture.Invoke.Slot = 1,
             requireCurrentRefusal: false, requireFirstLookup: true);
+        Before("unproved top-level wide Phi argument", () => new(), AddWideArgumentPhi,
+            requireCurrentRefusal: false, requireFirstLookup: true);
+        Before("argument projection precedes its input definition", () => new(), AddNonDominatingArgumentProjection,
+            requireCurrentRefusal: false, requireFirstLookup: true, requiredPlanGate: "argument-unavailable");
 
         After("fresh final CallInfo clone", (fixture, _) => fixture.Call(1).Aux = Clone((CallInfo)fixture.Call(1).Aux!));
         After("fresh equal slots container", (fixture, _) =>
@@ -159,7 +169,7 @@ internal static class InterfaceTransportCases
     }
 
     private static void Before(string name, Func<InterfaceNativeCase> create, Action<InterfaceNativeCase>? change,
-        bool requireCurrentRefusal = true, bool requireFirstLookup = true)
+        bool requireCurrentRefusal = true, bool requireFirstLookup = true, string? requiredPlanGate = null)
     {
         InterfaceNativeCase fixture = create(); fixture.Lift(); object cell = Cell(fixture);
         change?.Invoke(fixture); HMethod body = fixture.Finish();
@@ -169,6 +179,13 @@ internal static class InterfaceTransportCases
         if (requireFirstLookup) Program.Check(Nodes(fixture.Lifted!.Function).Any(node => node.Op == Op.Call &&
             node.Addr == fixture.F.Calls[0] && node.Aux is CallInfo info && info.Target == fixture.Helper),
             name + ": refusal preserves the effectful original lookup call");
+        if (requiredPlanGate != null) Program.Check(fixture.PipelineObservations.Any(record =>
+            record.GetProperty("channel").GetString() == "interface-search" &&
+            record.GetProperty("fields") is var fields &&
+            fields.GetProperty("call_pc").GetString() == $"0x{fixture.F.Calls[1]:X}" &&
+            fields.GetProperty("phase").GetString() == "plan" &&
+            fields.GetProperty("gate").GetString() == requiredPlanGate),
+            name + ": the same original BuildCore records the actual production refusal " + requiredPlanGate);
         _lifts += fixture.F.FullLifts; _negative++;
     }
 
@@ -264,15 +281,73 @@ internal static class InterfaceTransportCases
         Console.WriteLine("EXCEPTION_SCALAR_TRANSPORT_FAILURE_EVIDENCE " + JsonSerializer.Serialize(evidence));
     }
 
-    private static void AddEqualArgumentPhi(InterfaceNativeCase fixture)
+    private sealed record ArgumentPhi(Node Physical, Node Narrow, Node Source, Node Phi);
+
+    private static (Node Call, int Input, Node Physical, Node Source, Block Join) ArgumentShape(InterfaceNativeCase fixture)
     {
         Node call = fixture.Call(1); var info = (CallInfo)call.Aux!;
-        int input = info.Slots.IndexOf(new ArgSlot(ArgSlotKind.IntReg, 2)); Node original = call.In[input];
+        int input = info.Slots.IndexOf(new ArgSlot(ArgSlotKind.IntReg, 2));
+        Program.Check(input >= 0 && input < call.In.Length, "the actual dispatch retains physical argument W2");
+        Node physical = call.In[input];
+        Program.Check(physical is { Op: Op.ZExt, Type: VT.I64, Aux: null, In.Length: 1 } &&
+            physical.In[0] is { Op: Op.Trunc, Type: VT.I32, Aux: null, In.Length: 1 } source &&
+            source.In[0] is { Op: Op.Param, Type: VT.I64, Imm: 1 } parameter &&
+            fixture.Lifted!.Function.Params.TryGetValue(1, out Node? bound) && ReferenceEquals(parameter, bound),
+            "the original native W2 value is the zero extension of entry's failAt parameter projection");
         Block block = call.Block!;
         Program.Check(block.Preds.Count == 2, "native dispatch join supplies its actual two incoming edges");
-        Node phi = fixture.Lifted!.Function.NewNode(Op.Phi, original.Type, block, original, original);
-        block.Phis.Add(phi); call.In[input] = phi;
+        Function function = fixture.Lifted!.Function; Node value = physical.In[0]; var cfg = new Cfg(function);
+        Program.Check(ReferenceEquals(value.Block, function.Entry) && function.Entry.Nodes.Contains(value) &&
+            block.Preds.All(predecessor => cfg.IsReachable(predecessor) && cfg.Dominates(function.Entry, predecessor)) &&
+            ReferenceEquals(physical.Block, block) && block.Nodes.IndexOf(physical) < block.Nodes.IndexOf(call),
+            "the original I32 input is defined before and dominates both real join edges");
+        return (call, input, physical, value, block);
     }
+
+    // This is an explicit, valid post-Lift SSA representation variant. Native
+    // bytes do not naturally create this Phi. Its inputs are the original
+    // dominating parameter, whose Int32 declaration BindParameters already
+    // owns. Keep the native ZExt64 at its original position, and explicitly
+    // truncate the merged physical value to low 32 bits immediately before it.
+    private static ArgumentPhi AddEqualArgumentPhi(InterfaceNativeCase fixture)
+    {
+        var shape = ArgumentShape(fixture); Function function = fixture.Lifted!.Function;
+        Node parameter = shape.Source.In[0];
+        Node phi = function.NewNode(Op.Phi, VT.I64, shape.Join, parameter, parameter);
+        Node narrow = function.NewNode(Op.Trunc, VT.I32, shape.Join, phi); narrow.Addr = shape.Physical.Addr;
+        shape.Join.Phis.Add(phi);
+        shape.Join.Nodes.Insert(shape.Join.Nodes.IndexOf(shape.Physical), narrow);
+        shape.Physical.In[0] = narrow;
+        return new(shape.Physical, narrow, parameter, phi);
+    }
+
+    // A well-defined I64 Phi still has no existing narrow-argument certificate
+    // for this Int32 declaration. This is a production-pipeline held case, not
+    // a claim that the two identical values have different runtime bits.
+    private static void AddWideArgumentPhi(InterfaceNativeCase fixture)
+    {
+        var shape = ArgumentShape(fixture); Function function = fixture.Lifted!.Function;
+        Block entry = function.Entry;
+        Node wide = function.NewNode(Op.ZExt, VT.I64, entry, shape.Source); wide.Addr = shape.Source.Addr;
+        entry.Nodes.Insert(entry.Nodes.IndexOf(shape.Source) + 1, wide);
+        Node phi = function.NewNode(Op.Phi, VT.I64, shape.Join, wide, wide);
+        shape.Join.Phis.Add(phi); shape.Call.In[shape.Input] = phi;
+    }
+
+    // Keep the legal, typed parameter Phi, but move the required low-32-bit
+    // definition after its use. This isolates the production plan's actual
+    // availability gate instead of relying on an untyped Phi's earlier refusal.
+    private static void AddNonDominatingArgumentProjection(InterfaceNativeCase fixture)
+    {
+        ArgumentPhi value = AddEqualArgumentPhi(fixture); Block block = value.Physical.Block!;
+        block.Nodes.Remove(value.Narrow); block.Nodes.Insert(block.Nodes.IndexOf(value.Physical) + 1, value.Narrow);
+        Program.Check(block.Nodes.IndexOf(value.Narrow) > block.Nodes.IndexOf(value.Physical) &&
+            block.Nodes.IndexOf(value.Narrow) < block.Nodes.IndexOf(fixture.Call(1)),
+            "the typed negative's input is actually defined after its use, before the original dispatch");
+    }
+
+    private static IEnumerable<Node> LiftedPhis(InterfaceNativeCase fixture) =>
+        fixture.Lifted!.Function.Blocks.SelectMany(block => block.Phis);
 
     private static void IdentityProjection(InterfaceNativeCase fixture, Node call)
     {
