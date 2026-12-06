@@ -91,8 +91,30 @@ internal static class JoinReferenceLocalOwnerCases
         foreach (bool valueHolder in new[] { false, true })
         {
             var graph = new Graph(valueHolder);
-            HMethod body = graph.G.Build();
+            var observations = new List<string>();
+            Action<object>? previousObserver = HirBuilder.ManagedJoinReferenceStoreObserver;
+            Func<MethodDef, ulong, bool>? previousSite = HirBuilder.ManagedJoinReferenceStoreObserveSite;
+            HMethod body;
+            try
+            {
+                HirBuilder.ManagedJoinReferenceStoreObserveSite = (method, pc) =>
+                    ReferenceEquals(method, graph.G.Caller) && pc == graph.G.Mark.Addr;
+                HirBuilder.ManagedJoinReferenceStoreObserver = value =>
+                    observations.Add(System.Text.Json.JsonSerializer.Serialize(value));
+                body = graph.G.Build();
+            }
+            finally
+            {
+                HirBuilder.ManagedJoinReferenceStoreObserver = previousObserver;
+                HirBuilder.ManagedJoinReferenceStoreObserveSite = previousSite;
+            }
             string text = HirPrinter.Canonical(body);
+            if (body.Problems.Count != 0)
+            {
+                Console.Error.WriteLine("JOIN_LOCAL_OWNER_FAILURE valueHolder=" + valueHolder);
+                foreach (string observation in observations) Console.Error.WriteLine(observation);
+                Console.Error.WriteLine(text);
+            }
             Check(body.Problems.Count == 0, "actual builder local owner: " + string.Join("; ", body.Problems));
             Check(!text.Contains("WriteBarrier", StringComparison.Ordinal), "actual builder elides only proved marker");
             HAssign[] stores = body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
