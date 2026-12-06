@@ -257,7 +257,7 @@ internal static class MixedRegisterInterfaceCases
                 if (isDouble)
                 {
                     Node shift = f.Insert(before, Op.Const, VT.I64); shift.Imm = 32;
-                    high = f.Insert(before, Op.Trunc, VT.I32, f.Insert(before, Op.Shr, VT.I64, packed, shift));
+                    high = f.Insert(before, Op.Trunc, VT.I32, f.Insert(before, Op.ShrU, VT.I64, packed, shift));
                 }
             }
             actual.Add(new(ArgSlotKind.FloatReg, fp * 4), low);

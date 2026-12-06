@@ -133,7 +133,7 @@ internal static class InterfaceRegisterParameters
                  node.Type == VT.F64 && node.In[0].Type == VT.I64);
         if (node.Op == Op.Concat)
             return node.Type == VT.I64 && node.In is [{ Type: VT.I32 }, { Type: VT.I32 }];
-        return node.Op == Op.Shr && node.Type == VT.I64 &&
+        return node.Op == Op.ShrU && node.Type == VT.I64 &&
             node.In is [{ Type: VT.I64 }, { Op: Op.Const, Imm: 32 }];
     }
 }
