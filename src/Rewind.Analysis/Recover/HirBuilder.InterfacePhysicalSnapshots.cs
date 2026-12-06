@@ -21,7 +21,7 @@ public sealed partial class HirBuilder
         {
             // Existing successful invocations keep their original witness source.
             if (ChosenCalls.ContainsKey(call) || !TypedInterfaceFloatingSnapshot.OriginalSnapshot(call) ||
-                RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
+                RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt, _fn) is not { } search ||
                 !_cfg.Dominates(search.Start, call.Block!)) continue;
             if (RetainedInterfacePhysicalAbi.Bind(_m, _fn, call, search, _p.Klass,
                     _p.Helpers.KindAt, _p.Abi) is { } candidate) candidates.Add(candidate);
@@ -46,7 +46,7 @@ public sealed partial class HirBuilder
         foreach (Node call in _fn.Blocks.SelectMany(b => b.Nodes))
         {
             if (ChosenCalls.ContainsKey(call) ||
-                RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search ||
+                RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt, _fn) is not { } search ||
                 !_cfg.Dominates(search.Start, call.Block!)) continue;
             if (RetainedInterfacePhysicalAbi.Bind(_m, _fn, call, search, _p.Klass,
                     _p.Helpers.KindAt, _p.Abi) is { } candidate) candidates.Add(candidate);
@@ -160,7 +160,7 @@ internal sealed class RetainedInterfacePhysicalAbi
         ReferenceEquals(_usage.Type, _interface) &&
         _search.Interface is { Dead: false, Op: Op.SlotValue, Type: VT.I64, In.Length: 0, Aux: null } &&
         _search.Interface.UImm == _usageAddress &&
-        RetainedInterfaceSearchProof.Find(Call, _layout, _kind) == _search &&
+        RetainedInterfaceSearchProof.Find(Call, _layout, _kind, function) == _search &&
         ReferenceEquals(RetainedInterfaceSearchProof.Argument(Call, Abi.Params[^1].Position), _descriptor) &&
         RetainedInterfaceSearchProof.MethodInfo(_descriptor, _search.Entry) &&
         TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(Method, Abi, Binding) &&

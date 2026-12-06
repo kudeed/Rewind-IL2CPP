@@ -17,7 +17,7 @@ public sealed partial class HirBuilder
     {
         if (tail != (call.Op == Op.TailCall) || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64)
             return InterfaceDispatchRefused(call, "profile");
-        if (RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt) is not { } search)
+        if (RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt, _fn) is not { } search)
             return InterfaceDispatchRefused(call, "search");
         if (!_cfg.Dominates(search.Start, call.Block!)) return InterfaceDispatchRefused(call, "dominance");
         if (Peek(search.Interface) is not SKlass { Type: { } interfaceType } ||

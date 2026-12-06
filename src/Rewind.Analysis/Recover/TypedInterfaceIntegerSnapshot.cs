@@ -317,8 +317,10 @@ internal sealed class TypedInterfaceIntegerSnapshot
                 Slots = proof._slots.Where((_, i) => !cut.Contains(i)).ToList(),
                 SpeculativeStackInputs = proof._stackOrigins,
             };
-            proof._call.In = proof._inputs.Where((_, i) => !cut.Contains(i)).ToArray();
-            proof._call.Aux = info;
+            Node[] retainedInputs = proof._inputs.Where((_, i) => !cut.Contains(i)).ToArray();
+            var exceptionProjection = ExceptionScalarState.CallInfoProjection.Prepare(
+                function, proof._call, retainedInputs, info.Slots);
+            if (exceptionProjection == null || !exceptionProjection.TryApply(info)) continue;
             removed += cut.Count;
         }
         return removed;

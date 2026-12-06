@@ -98,7 +98,10 @@ internal sealed partial class TypedInterfaceSearchCollapse
 
     private sealed record Plan(TypedInterfaceSearchCollapse Proof, Block Join, HashSet<Block> Region,
         HashSet<Node> RemoveFromStart, HashSet<Node> RemoveFromJoin,
-        Dictionary<Node, Node> PhiReplacements, Node[] Inputs, ArgSlot[] Slots);
+        Dictionary<Node, Node> PhiReplacements, Node[] Inputs, ArgSlot[] Slots,
+        ExceptionScalarState.InterfaceSearchTransfer ExceptionTransfer,
+        ExceptionScalarState.CallInfoProjection CallProjection,
+        TypedInterfaceIntegerSnapshot.Epoch? ExceptionPrepareEpoch);
 
     internal static int Fold(Function function, IEnumerable<TypedInterfaceSearchCollapse> captures,
         KlassLayout layout, Func<ulong, HelperKind> kind, Action<ulong>? note = null)
@@ -123,8 +126,13 @@ internal sealed partial class TypedInterfaceSearchCollapse
                     proof._search, proof._abi);
                 continue;
             }
+            if (!Apply(function, plan))
+            {
+                InterfaceSearchCollapseDiagnostic.Record(function, proof._call, "fold", "exception-transfer-commit",
+                    proof._search, proof._abi);
+                continue;
+            }
             occupied.UnionWith(plan.Region); occupied.Add(proof._search.Start); occupied.Add(plan.Join);
-            Apply(function, plan);
             note?.Invoke(proof._call.Addr);
             changed++;
         }
@@ -144,7 +152,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         if (!_abi.Params.SequenceEqual(_parameters) || _abi.Return != _return ||
             !ReferenceEquals(_abi.ReturnType, _returnType) || _abi.ReturnSize != _returnSize ||
             _abi.ReturnCount != _returnCount) return Refused("abi-changed");
-        if (RetainedInterfaceSearchProof.Find(_call, layout, kind) is not { } current || current != _search)
+        if (RetainedInterfaceSearchProof.Find(_call, layout, kind, function) is not { } current || current != _search)
             return Refused("retained-search");
         if (_call.Block is not { } join || _call.Aux is not CallInfo info)
             return Refused("call-shape");
@@ -282,12 +290,23 @@ internal sealed partial class TypedInterfaceSearchCollapse
         reads.UnionWith(retainedFrameLoads);
         reads.UnionWith(retainedPrefixReads);
         reads.UnionWith(discardedStack);
+        // A removed lookup cannot be re-matched by Find later. Keep its exact
+        // target and the current helper role as part of the persistent transfer
+        // contract; that role remains effectful and is never a no-throw claim.
+        ulong lookupTarget = ((CallInfo)s.Lookup.Aux!).Target;
+        bool TransferContractCurrent() => ExceptionContractCurrent() &&
+            s.Lookup.Aux is CallInfo lookupInfo && lookupInfo.Target == lookupTarget &&
+            kind(lookupTarget) == HelperKind.InterfaceInvokeDataEntry;
+        var exceptionTransfer = ExceptionScalarState.InterfaceSearchTransfer.Prepare(function, s.Lookup, _call,
+            TransferContractCurrent);
+        if (exceptionTransfer == null) return Refused("exception-capture-transfer");
         IEnumerable<Node> inspected = region.SelectMany(b => b.Nodes).Concat(s.Start.Nodes.Skip(first))
             .Concat(join.Nodes.Take(stop));
         foreach (Node n in inspected.Where(n => !n.Dead))
         {
             if (n.Op == Op.Load && !reads.Contains(n) && !KeepPrefixRead(n)) return Refused("extra-read", n);
-            if (n.Op is Op.Store or Op.TailCall or Op.Return or Op.Switch or Op.Unreachable ||
+            if (n.Op == Op.Store && !exceptionTransfer.AllowsStore(n) ||
+                n.Op is Op.TailCall or Op.Return or Op.Switch or Op.Unreachable ||
                 n.Op == Op.Call && !ReferenceEquals(n, s.Lookup)) return Refused("extra-effect", n);
         }
 
@@ -358,8 +377,15 @@ internal sealed partial class TypedInterfaceSearchCollapse
             !PreservesCaptureProducers(function, s, _call, region, removedStart, removedJoin,
                 discardedPhis, discardedStack, retainedPrefixReads, replacements, keptInputs, out Node? lostProducer))
             return Refused("capture-producer", lostProducer);
+        Node[] finalInputs = keptInputs.Select(input => replacements.GetValueOrDefault(input, input)).ToArray();
+        var callProjection = ExceptionScalarState.CallInfoProjection.Prepare(function, _call,
+            finalInputs, slots, replacements);
+        if (callProjection == null) return Refused("exception-call-projection");
+        var exceptionPrepareEpoch = exceptionTransfer.HasCaptures ? TypedInterfaceIntegerSnapshot.Epoch.Capture(function) : null;
+        if (exceptionTransfer.HasCaptures && exceptionPrepareEpoch == null) return Refused("exception-prepare-epoch");
         InterfaceSearchCollapseDiagnostic.Record(function, _call, "plan", "accepted", _search, _abi);
-        return new(this, join, region, removedStart, removedJoin, replacements, keptInputs, slots.ToArray());
+        return new(this, join, region, removedStart, removedJoin, replacements, finalInputs, slots.ToArray(),
+            exceptionTransfer, callProjection, exceptionPrepareEpoch);
     }
 
     private static bool PreservesExceptionEntries(Function function, HashSet<Block> removed, int scope)
@@ -386,16 +412,21 @@ internal sealed partial class TypedInterfaceSearchCollapse
         return scope == -1;
     }
 
-    private static void Apply(Function function, Plan plan)
+    private static bool Apply(Function function, Plan plan)
     {
         var p = plan.Proof; var s = p._search; Block join = plan.Join;
+        if (plan.ExceptionPrepareEpoch is { } prepared && !prepared.Unchanged(function)) return false;
+        var rollback = new ExceptionSearchRollback(function);
+        bool committed = false, projected = false;
+        try
+        {
+        var finalInfo = new CallInfo { Target = 0, Indirect = true, NoReturn = false, Slots = plan.Slots.ToList() };
+        if (!plan.CallProjection.TryApply(finalInfo)) return false;
+        projected = true;
         Node slot = function.NewNode(Op.Const, VT.I64, join); slot.Imm = s.Slot; slot.Addr = p._call.Addr;
         Node entry = function.NewNode(Op.Idiom, VT.I64, join, s.Receiver, s.Interface, slot);
         entry.Imm = (long)IdiomKind.InterfaceEntry; entry.Addr = p._call.Addr;
         var replacements = new Dictionary<Node, Node>(plan.PhiReplacements) { [s.Entry] = entry };
-        p._call.In = plan.Inputs;
-        p._call.Aux = new CallInfo { Target = 0, Indirect = true, NoReturn = false,
-            Slots = plan.Slots.ToList() };
         foreach (Block b in function.Blocks)
             if (!plan.Region.Contains(b))
                 foreach (Node n in b.Phis.Concat(b.Nodes))
@@ -414,5 +445,21 @@ internal sealed partial class TypedInterfaceSearchCollapse
         s.Start.Succs.Clear(); s.Start.Succs.Add(join);
         join.Preds.Clear(); join.Preds.Add(s.Start);
         function.Blocks.RemoveAll(plan.Region.Contains);
+        if (plan.ExceptionTransfer.HasCaptures)
+        {
+            var replacement = new ExceptionSearchReplacement(function, plan, slot, entry, finalInfo);
+            if (!plan.ExceptionTransfer.Commit(replacement.Current)) return false;
+        }
+        committed = true;
+        return true;
+        }
+        finally
+        {
+            if (!committed)
+            {
+                rollback.Restore();
+                if (projected) plan.CallProjection.Rollback();
+            }
+        }
     }
 }

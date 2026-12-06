@@ -17,8 +17,13 @@ public sealed partial class HirBuilder
         address is { Op: Op.Idiom, Type: VT.I64, In.Length: 0, Aux: ExceptionScalarState state } &&
         address.Imm == (long)IdiomKind.ExceptionScalarAddress && ReferenceEquals(address, state.Address) ? state : null;
 
-    private bool ExceptionScalarCurrent(ExceptionScalarState state) =>
-        ReferenceEquals(state.Owner, _fn) && !_failedExceptionScalars.Contains(state) && state.Current(out _);
+    private bool ExceptionScalarCurrent(ExceptionScalarState state, string phase)
+    {
+        if (!ReferenceEquals(state.Owner, _fn) || _failedExceptionScalars.Contains(state)) return false;
+        bool current = state.Current(out string reason);
+        state.ObserveBuilderCurrent(phase, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_h), current, reason);
+        return current;
+    }
 
     private HVar ExceptionScalarLocal(ExceptionScalarState state)
     {
@@ -41,7 +46,7 @@ public sealed partial class HirBuilder
             // private cell. Likewise its original native loads keep their own
             // time even when later captures are their only remaining readers.
             _materialize.Add(state.Read);
-            if (!ExceptionScalarCurrent(state)) continue;
+            if (!ExceptionScalarCurrent(state, "plan-materialization")) continue;
             foreach (Node load in state.NativeLoads)
             {
                 _exceptionScalarInputLoads.Add(load);
@@ -83,7 +88,7 @@ public sealed partial class HirBuilder
     {
         value = SJunk.Instance;
         if (node.In.Length != 1 || ExceptionScalarAddress(node.In[0]) is not { } state) return false;
-        value = state.OwnsRead(node) && ExceptionScalarCurrent(state)
+        value = state.OwnsRead(node) && ExceptionScalarCurrent(state, "landing-read")
             ? new SVal(new HLocal(ExceptionScalarLocal(state)) { Type = _int }) : SLostRegister.Instance;
         return true;
     }
@@ -120,7 +125,7 @@ public sealed partial class HirBuilder
     {
         if (node.In.Length == 0 || ExceptionScalarAddress(node.In[0]) is not { } state) return false;
         if (!state.ReadNeeded) return true;
-        if (!state.OwnsStore(node, out bool active) || !ExceptionScalarCurrent(state))
+        if (!state.OwnsStore(node, out bool active) || !ExceptionScalarCurrent(state, "emit-capture"))
         {
             if (_failedExceptionScalars.Add(state)) Problem(LostRegisterUsed);
             return true;

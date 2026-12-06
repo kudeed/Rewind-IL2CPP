@@ -6,7 +6,7 @@ namespace Rewind.Analysis.Ir;
 /// Only the lifter can create one; only its exact ordered captures and landing
 /// load may use its address. A broken certificate leaves the register lost.
 /// </summary>
-internal sealed class ExceptionScalarState
+internal sealed partial class ExceptionScalarState
 {
     internal readonly Function Owner;
     internal readonly int Region, Register;
@@ -102,6 +102,15 @@ internal sealed class ExceptionScalarState
 
     internal bool Current(out string why)
     {
+        bool current = CurrentCore(out why, out Capture? failure);
+        _lastCurrentFailure = failure; _lastCurrentReason = why; _lastCurrentResult = current;
+        _currentCheckOrdinal++;
+        return current;
+    }
+
+    private bool CurrentCore(out string why, out Capture? failure)
+    {
+        failure = null;
         why = "unsealed-or-native-state-changed";
         if (!_sealed || _refused || !ReferenceEquals(Address.Aux, this) ||
             Address.Op != Op.Idiom || Address.Type != VT.I64 || Address.In.Length != 0 ||
@@ -116,6 +125,8 @@ internal sealed class ExceptionScalarState
                 _regions[i].Funclet != _regionValues[i].Funclet) return false;
         why = "landing-load-changed";
         if (Read == null || !OwnsRead(Read) || !Live(Read) || Read.Block!.Scope != 2 * Region + 1) return false;
+        why = "exception-search-transfer-changed";
+        if (_searchTransfers.Any(transfer => !transfer.Current())) return false;
 
         var liveCalls = new HashSet<Node>();
         foreach (Block block in Owner.Blocks)
@@ -133,10 +144,7 @@ internal sealed class ExceptionScalarState
         foreach (Capture capture in _captures)
         {
             Node call = capture.Call, store = capture.Store;
-            why = "capture-call-identity-changed";
-            if (call.Op != Op.Call || call.Addr != capture.Pc || !ReferenceEquals(call.Aux, capture.Info) ||
-                capture.Info.Target != capture.Target || capture.Info.Indirect != capture.Indirect ||
-                capture.Info.NoReturn != capture.NoReturn || capture.Info.Intrinsic != capture.Intrinsic) return false;
+            failure = capture;
             // Dead is not a no-throw certificate: normalizing a helper can
             // replace its call with a load, interface lookup or other throwing
             // expression. Until an exact replacement contract is recorded, a
@@ -144,8 +152,12 @@ internal sealed class ExceptionScalarState
             if (!Live(call))
             {
                 why = "original-throw-point-removed-without-contract";
+                if (_lookupTransfers.TryGetValue(capture, out InterfaceSearchTransfer? transfer) &&
+                    transfer.Current()) continue;
                 return false;
             }
+            why = "capture-call-identity-changed";
+            if (!CaptureInfoCurrent(capture)) return false;
             why = "capture-value-or-owner-changed";
             if (!liveCalls.Contains(call) || !Live(store) || !ReferenceEquals(store.Block, call.Block) ||
                 store.Op != Op.Store || store.Type != VT.None || store.Aux != null ||
@@ -169,6 +181,7 @@ internal sealed class ExceptionScalarState
                 return false;
             }
         }
+        failure = null;
         why = "exact-throw-point-state";
         return true;
     }
@@ -248,7 +261,13 @@ internal sealed class ExceptionScalarState
             return node.In.All(input => AddressCurrent(input, seen));
         }
 
-        internal bool Current(Node value) => Same(_root, value, new HashSet<(Node, Node)>(), 0);
+        internal bool Current(Node value) => Same(_root, value, new HashSet<(Node, Node)>(), 0, false);
+
+        // This is used only inside the already proved whole-search transaction.
+        // The caller must retain every original Load and its native address, and
+        // validate the exact permitted IR changes before freezing a new order.
+        internal bool SameValueForSearchTransfer(Node value) =>
+            Same(_root, value, new HashSet<(Node, Node)>(), 0, true);
 
         private static Node Strip(Node value)
         {
@@ -259,13 +278,13 @@ internal sealed class ExceptionScalarState
             return value;
         }
 
-        private bool Same(Node expected, Node current, HashSet<(Node, Node)> visiting, int depth)
+        private bool Same(Node expected, Node current, HashSet<(Node, Node)> visiting, int depth, bool transferringSearch)
         {
             if (depth > 128 || !_values.TryGetValue(expected, out Frozen? old) || current.Dead) return false;
             current = Strip(current);
             if (current.Dead) return false;
             if (old.Op is Op.ZExt or Op.SExt or Op.Trunc && old.Inputs.Length == 1)
-                return Same(old.Inputs[0], current, visiting, depth + 1);
+                return Same(old.Inputs[0], current, visiting, depth + 1, transferringSearch);
             if (!visiting.Add((expected, current))) return old.Op == Op.Phi && current.Op == Op.Phi;
             try
             {
@@ -280,19 +299,20 @@ internal sealed class ExceptionScalarState
                         current.Addr == old.Addr && current.In.Length == 1 && current.Aux == null &&
                         current.Block != null && _owner.Blocks.Contains(current.Block) && current.Block.Nodes.Contains(current) &&
                         ReferenceEquals(current.In[0], old.Inputs[0]) && AddressCurrent(current.In[0], []) &&
-                        _loadOrder.TryGetValue(expected, out LoadOrder? order) && order.Current();
+                        _loadOrder.TryGetValue(expected, out LoadOrder? order) &&
+                        (transferringSearch || order.Current());
                 if (old.Op == Op.Phi)
                 {
                     if (current.Op == Op.Phi && current.Block != null && _owner.Blocks.Contains(current.Block) &&
                         current.Block.Phis.Contains(current) &&
                         current.Block.Preds.SequenceEqual(old.Preds) && current.In.Length == old.Inputs.Length)
-                        return old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1));
+                        return old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1, transferringSearch));
                     Node[] nonSelf = old.Inputs.Where(input => !ReferenceEquals(input, expected)).ToArray();
-                    return nonSelf.Length != 0 && nonSelf.All(input => Same(input, current, visiting, depth + 1));
+                    return nonSelf.Length != 0 && nonSelf.All(input => Same(input, current, visiting, depth + 1, transferringSearch));
                 }
                 return current.Op == old.Op && current.Type == VT.I32 && current.Aux == null &&
                     current.In.Length == old.Inputs.Length &&
-                    old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1));
+                    old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1, transferringSearch));
             }
             finally { visiting.Remove((expected, current)); }
         }

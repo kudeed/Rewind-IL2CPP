@@ -126,12 +126,15 @@ internal sealed partial class UnusedMethodInfoInput
         {
             if (!ReferenceEquals(function, proof._function) || !epochs.Contains(proof._epoch) ||
                 !proof._bound()) continue;
-            proof._call.In = proof._inputs.Where((_, i) => i != proof._input).ToArray();
-            proof._call.Aux = new CallInfo
+            Node[] retainedInputs = proof._inputs.Where((_, i) => i != proof._input).ToArray();
+            var nextInfo = new CallInfo
             {
                 Target = proof._info.Target, Indirect = false, NoReturn = false,
                 Slots = proof._slots.Where((_, i) => i != proof._input).ToList(),
             };
+            var exceptionProjection = ExceptionScalarState.CallInfoProjection.Prepare(
+                function, proof._call, retainedInputs, nextInfo.Slots);
+            if (exceptionProjection == null || !exceptionProjection.TryApply(nextInfo)) continue;
             removed++;
         }
         return removed;

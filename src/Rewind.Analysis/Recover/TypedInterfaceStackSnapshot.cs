@@ -232,7 +232,9 @@ internal sealed class TypedInterfaceStackSnapshot
                 Intrinsic=proof._info.Intrinsic,Slots=keep.Select(p=>proof._slots[p.i]).ToList(),
                 SpeculativeStackInputs=proof._origins.Where(p=>!cut.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value)
             };
-            proof._call.In=keep.Select(p=>p.n).ToArray();proof._call.Aux=next;
+            var exceptionProjection=ExceptionScalarState.CallInfoProjection.Prepare(
+                function,proof._call,keep.Select(p=>p.n).ToArray(),next.Slots);
+            if(exceptionProjection==null||!exceptionProjection.TryApply(next)) continue;
             foreach(Captured item in proof._loads)
             {
                 // This is the sole exception for an effect-marked Load: the intact

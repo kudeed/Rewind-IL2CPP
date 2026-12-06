@@ -13,18 +13,25 @@ public sealed partial class A64Lifter
         Interlocked.Read(ref _exceptionPlanObservationFailures);
 
     private void ObserveExceptionPlan(string stage, Func<object> snapshot)
+        => TryObserveExceptionPlan(_fn.Address, stage, snapshot);
+
+    // HIR's existing scalar Current checks share this same passive sink and
+    // failure counter. No new lifter, model, graph replay or check is started.
+    internal static bool TryObserveExceptionPlan(ulong function, string stage, Func<object> snapshot)
     {
         Action<object>? observer = ExceptionPlanObserver;
         Func<ulong, bool>? filter = ExceptionPlanObserveFunction;
-        if (observer == null || filter == null) return;
+        if (observer == null || filter == null) return false;
         try
         {
-            if (filter(_fn.Address))
-                observer(new { function = $"0x{_fn.Address:X}", stage, data = snapshot() });
+            if (!filter(function)) return false;
+            observer(new { function = $"0x{function:X}", stage, data = snapshot() });
+            return true;
         }
         catch
         {
             Interlocked.Increment(ref _exceptionPlanObservationFailures);
+            return true;
         }
     }
 }

@@ -8,8 +8,9 @@ internal static class Program
     private static int _checks, _positive, _negative, _lifts, _runtime;
     private const string Lost = "a value kept in a callee-saved register is used after a caught exception";
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Contains("--interface-transport-only")) { InterfaceTransportCases.Run(); return; }
         foreach (var variant in new[] { (Register: (byte)23, Root: 0x1000UL, Split: false),
                      (Register: (byte)24, Root: 0x4000UL, Split: true), (Register: (byte)27, Root: 0x8000UL, Split: false) })
         {

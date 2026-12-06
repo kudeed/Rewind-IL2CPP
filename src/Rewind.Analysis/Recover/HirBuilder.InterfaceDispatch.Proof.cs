@@ -14,7 +14,8 @@ internal static class RetainedInterfaceSearchProof
         Node Lookup, Node FunctionPointer, Block Header, Block Start, Block Latch, Block Fast,
         Block Preheader, Node Klass, Node CountLoad, Node Table, Node Key, Node Offset);
 
-    internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind)
+    internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
+        Function? captureOwner = null)
     {
         if (dispatch is not { Dead: false, Op: Op.Call or Op.TailCall, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
             (dispatch.Op == Op.TailCall && (!ReferenceEquals(join.Terminator, dispatch) ||
@@ -109,8 +110,8 @@ internal static class RetainedInterfaceSearchProof
             // Keep an immutable search snapshot: no call, store or other effect is accepted
             // between the object's class read and dispatch, except the original miss helper.
             if (!OnlySearch(header) || !OnlySearch(check) || !OnlySearch(latch) || !OnlySearch(fast) ||
-                !OnlySearch(slow, lookup) || !PureSlice(start, klass, null) ||
-                (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch) ||
+                !OnlySearch(slow, lookup, captureOwner) || !PureSlice(start, klass, null) ||
+                (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch, captureOwner) ||
                 !ReferenceEquals(pointer.Block, join) || join.Nodes.IndexOf(pointer) < 0 ||
                 join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch)) continue;
             return new Match(receiver, iface, slot, entry, lookup, pointer, header, start, latch, fast,
@@ -300,17 +301,21 @@ internal static class RetainedInterfaceSearchProof
     private static bool SameSet(IReadOnlyCollection<Block> actual, Block[] wanted) =>
         actual.Count == wanted.Length && wanted.All(actual.Contains);
 
-    private static bool OnlySearch(Block block, Node? permittedCall = null) =>
-        block.Nodes.Where(n => !n.Dead).All(n => ReferenceEquals(n, permittedCall) || SearchOperation(n));
+    private static bool OnlySearch(Block block, Node? permittedCall = null, Function? captureOwner = null) =>
+        block.Nodes.Where(n => !n.Dead).All(n => ReferenceEquals(n, permittedCall) || SearchOperation(n) ||
+            captureOwner != null && permittedCall != null &&
+            ExceptionScalarState.RetainedCaptureCurrent(captureOwner, n, permittedCall));
 
-    private static bool PureSlice(Block block, Node? from, Node? until)
+    private static bool PureSlice(Block block, Node? from, Node? until, Function? captureOwner = null)
     {
         int first = from == null ? 0 : block.Nodes.IndexOf(from), last = until == null ? block.Nodes.Count : block.Nodes.IndexOf(until);
         if (first < 0 || last < first) return false;
         for (int i = first; i < last; i++)
             if (!block.Nodes[i].Dead && !SearchOperation(block.Nodes[i]) &&
                 !InterfaceRegisterParameters.TotalFloatingNode(block.Nodes[i]) &&
-                !(until != null && PromotedStackSnapshot(block.Nodes[i], until))) return false;
+                !(until != null && PromotedStackSnapshot(block.Nodes[i], until)) &&
+                !(captureOwner != null && until != null &&
+                    ExceptionScalarState.RetainedCaptureCurrent(captureOwner, block.Nodes[i], until))) return false;
         return true;
     }
 

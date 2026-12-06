@@ -71,14 +71,17 @@ internal sealed class UnusedNativeCleanupInput
         foreach (UnusedNativeCleanupInput proof in proofs)
         {
             if (!ReferenceEquals(function, proof._function) || !epochs.Contains(proof._epoch) || !proof._bound()) continue;
-            proof._call.In = proof._inputs.Where((_, i) => i != proof._input).ToArray();
-            proof._call.Aux = new CallInfo
+            Node[] retainedInputs = proof._inputs.Where((_, i) => i != proof._input).ToArray();
+            var nextInfo = new CallInfo
             {
                 Target = proof._info.Target, Indirect = proof._info.Indirect, NoReturn = proof._info.NoReturn,
                 Intrinsic = proof._info.Intrinsic,
                 Slots = proof._slots.Where((_, i) => i != proof._input).ToList(),
                 SpeculativeStackInputs = proof._info.SpeculativeStackInputs,
             };
+            var exceptionProjection = ExceptionScalarState.CallInfoProjection.Prepare(
+                function, proof._call, retainedInputs, nextInfo.Slots);
+            if (exceptionProjection == null || !exceptionProjection.TryApply(nextInfo)) continue;
             removed.Add(proof._address);
         }
         return removed;
