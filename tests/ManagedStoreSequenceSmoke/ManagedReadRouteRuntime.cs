@@ -42,6 +42,28 @@ internal static class ManagedReadRouteRuntime
         var types=Map<Dictionary<ModelType,TypeDefinition>>("_types");
         var methods=Map<Dictionary<ModelMethod,MethodDefinition>>("_methods");
         var fields=Map<Dictionary<ModelField,FieldDefinition>>("_fields");
+        // The executable oracle emits only its own synthetic assembly, but the
+        // production BodyEmitter can import model core types in post-processing.
+        // Bind those declarations to real CLR definitions, never same-named
+        // types fabricated inside this output module.
+        using var core=AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
+        foreach(var (modelType,runtimeType) in new[]{(fixture.Object,typeof(object)),
+            (fixture.ValueType,typeof(ValueType)),(fixture.EnumType,typeof(Enum))})
+        {
+            ManagedValueReadRouteV17Cases.Check(modelType.FullName==runtimeType.FullName&&
+                modelType.Assembly.Name==core.Name.Name&&runtimeType.Assembly.GetName().FullName==core.Name.FullName,
+                "synthetic external declaration has the exact current CLR core identity: "+modelType.FullName);
+            TypeDefinition definition=core.MainModule.GetType(runtimeType.FullName!)??
+                throw new InvalidOperationException("current CLR core type is missing: "+runtimeType.FullName);
+            types.Add(modelType,definition);
+            TypeReference imported=emitter.Import(module,modelType);
+            ManagedValueReadRouteV17Cases.Check(imported.FullName==runtimeType.FullName&&
+                imported.Scope is AssemblyNameReference scope&&scope.FullName==core.Name.FullName&&
+                !module.Types.Any(t=>t.FullName==modelType.FullName),
+                "external core type imports with its real assembly scope: "+modelType.FullName);
+        }
+        ManagedValueReadRouteV17Cases.Check(fixture.Model.Types.Where(t=>!ReferenceEquals(t.Assembly,fixture.Host.Assembly))
+            .All(types.ContainsKey),"every external model type has an explicit runtime mapping");
         foreach(ModelType original in fixture.Model.Types.Where(t=>ReferenceEquals(t.Assembly,fixture.Host.Assembly)))
         {
             // The dispatch source is a concrete synthetic virtual provider for
@@ -50,7 +72,7 @@ internal static class ManagedReadRouteRuntime
             // not a foreign-private-access or native machine execution claim.
             var definition=new TypeDefinition(original.Namespace,original.Name,
                 Mono.Cecil.TypeAttributes.Public|(original.IsValueType?Mono.Cecil.TypeAttributes.Sealed|Mono.Cecil.TypeAttributes.SequentialLayout:Mono.Cecil.TypeAttributes.Class),
-                original.IsEnum?module.ImportReference(typeof(Enum)):original.IsValueType?module.ImportReference(typeof(ValueType)):module.TypeSystem.Object);
+                emitter.Import(module,original.IsEnum?fixture.EnumType:original.IsValueType?fixture.ValueType:fixture.Object));
             module.Types.Add(definition);types.Add(original,definition);
         }
         foreach(ModelField original in fixture.Model.Fields)
