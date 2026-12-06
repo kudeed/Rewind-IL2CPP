@@ -93,15 +93,16 @@ internal static class FrameReceiverInterfaceCases
     private sealed record CopiedCase(Case Original, Node Phi, Node Reload, Node Copy,
         Node DestinationAddress, Block Prefix, Block ReloadBlock);
 
-    private static CopiedCase CreateCopiedPhi(bool reverse = false)
+    private static CopiedCase CreateCopiedPhi(bool reverse = false, int stackBias = 0)
     {
         Case original = Create(nested: true);
         Fixture f = original.F;
+        original.Address.In[1].Imm += stackBias;
         f.Pair.Namespace = "Cysharp.Threading.Tasks";
         f.Pair.Name = "UniTask`1";
         f.PairFields[0].Name = "source";
         Node sp = f.Function.Params[f.Function.Regs.StackPointer];
-        Node offset = f.Insert(original.Receiver, Op.Const, VT.I64); offset.Imm = -64;
+        Node offset = f.Insert(original.Receiver, Op.Const, VT.I64); offset.Imm = -64 + stackBias;
         Node destination = f.Insert(original.Receiver, Op.Add, VT.I64, sp, offset);
         Node initialize = f.Insert(original.Receiver, Op.Call, VT.None, destination, f.Function.Params[3]);
         initialize.Aux = new CallInfo { Target = Fixture.StageAddress,
@@ -141,9 +142,40 @@ internal static class FrameReceiverInterfaceCases
     {
         int before = Program.Checks, positive = 0, negative = 0, runtime = 0;
         foreach (bool reverse in new[] { false, true })
+        foreach (int stackBias in new[] { 0, -64 })
         {
-            CopiedCase c = CreateCopiedPhi(reverse);
-            var (builder, body) = Build(c.Original);
+            CopiedCase c = CreateCopiedPhi(reverse, stackBias);
+            var copyDiagnostics = new List<string>();
+            InterfaceSearchCollapseDiagnostic.DiagnosticSelection = (_, _) => true;
+            InterfaceSearchCollapseDiagnostic.DiagnosticSink = line =>
+            {
+                using var value = System.Text.Json.JsonDocument.Parse(line);
+                copyDiagnostics.Add(value.RootElement.GetProperty("phase").GetString() + ":" +
+                    value.RootElement.GetProperty("gate").GetString());
+            };
+            HirBuilder builder; HMethod body;
+            try { (builder, body) = Build(c.Original); }
+            finally
+            {
+                InterfaceSearchCollapseDiagnostic.DiagnosticSink = null;
+                InterfaceSearchCollapseDiagnostic.DiagnosticSelection = null;
+            }
+            if (builder.TypedInterfaceSearchCollapses.Count != 1)
+            {
+                Console.WriteLine("COPIED_RECEIVER_GATES " + string.Join(" | ", copyDiagnostics));
+                Console.WriteLine("COPIED_RECEIVER_FAILURE_HIR\n" + HirPrinter.Print(body));
+                Console.WriteLine("COPIED_RECEIVER_FAILURE_IR " + c.Original.F.IrSnapshot());
+                var search = RetainedInterfaceSearchProof.Find(c.Original.F.Dispatch,
+                    c.Original.F.Analysis.Klass, c.Original.F.Analysis.Helpers.KindAt);
+                Console.WriteLine("COPIED_RECEIVER_SEARCH_MATCH " + (search != null));
+                if (search != null)
+                {
+                    object?[] inputs = [c.Phi, search, null, null];
+                    object? captured = typeof(HirBuilder).GetMethod("CaptureCopiedInterfaceFieldPhi", Fixture.Private)!
+                        .Invoke(builder, inputs);
+                    Console.WriteLine("COPIED_RECEIVER_POST_BUILD_CAPTURE " + captured);
+                }
+            }
             Program.Check(c.Phi.Block!.Phis.Contains(c.Phi) && !c.Phi.Block.Nodes.Contains(c.Phi) &&
                 builder.TypedInterfaceSearchCollapses.Count == 1,
                 "copied UniTask receiver in the real Phi list retains its full successful invocation witness");
@@ -184,7 +216,8 @@ internal static class FrameReceiverInterfaceCases
             negative++;
         }
         foreach (string name in new[] { "phi-storage", "phi-input", "native-copy", "field-offset",
-            "source-reassignment", "hir-destination-overwrite", "hir-copy-value" })
+            "source-reassignment", "hir-destination-overwrite", "hir-copy-value",
+            "coalesced-load-value", "coalesced-load-target", "coalesced-new-native-use" })
         {
             CopiedCase c = CreateCopiedPhi(); var (builder, body) = Build(c.Original);
             Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
@@ -211,6 +244,17 @@ internal static class FrameReceiverInterfaceCases
                     blocks[c.Prefix].Statements.Insert(blocks[c.Prefix].Statements.IndexOf(copied) + 1,
                         new HAssign(copied.Target, new HConst(null, copied.Target.Type))); break;
                 case "hir-copy-value": copied.Value = new HConst(null, copied.Value.Type); break;
+                case "coalesced-load-value":
+                case "coalesced-load-target":
+                    HAssign retained = blocks[c.ReloadBlock].Statements.OfType<HAssign>()
+                        .Single(a => a.Address == c.Reload.Addr);
+                    if (name == "coalesced-load-value") retained.Value = new HConst(null, retained.Value.Type);
+                    else retained.Target = new HLocal(source.Variable) { Type = source.Type };
+                    break;
+                case "coalesced-new-native-use":
+                    Node zero = c.Original.F.Constant(c.ReloadBlock, 0);
+                    c.Original.F.Insert(c.ReloadBlock.Terminator!, Op.Add, VT.I64, c.Reload, zero);
+                    break;
             }
             string unchanged = c.Original.F.IrSnapshot();
             Program.Check(Fold(c.Original, builder) == 0 && c.Original.F.IrSnapshot() == unchanged,

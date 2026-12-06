@@ -257,13 +257,19 @@ public sealed partial class HirBuilder
         declared = null!;
         witness = null;
         Block phiBlock = receiver.Block!;
+        bool Reject(string gate)
+        {
+            InterfaceSearchCollapseDiagnostic.Record(_fn, _node ?? search.Lookup,
+                "copied-frame-receiver", gate, search, witness: receiver);
+            return false;
+        }
         if (first is not { Op: Op.Load, Dead: false, Type: VT.I64, Aux: null, In.Length: 1, Block: { } firstBlock } ||
             second is not { Op: Op.Load, Dead: false, Type: VT.I64, Aux: null, In.Length: 1, Block: { } secondBlock } ||
             !_materialize.Contains(first) || !_materialize.Contains(second) ||
             _lookedAt.ContainsKey(first) || _lookedAt.ContainsKey(second) ||
             !_sem.TryGetValue(first, out Sem? firstSem) || firstSem is not SVal { Expr: HLocal firstValue } ||
             !_sem.TryGetValue(second, out Sem? secondSem) || secondSem is not SVal { Expr: HLocal secondValue })
-            return false;
+            return Reject("materialized-source-and-reload");
 
         HVar source = firstValue.Variable, destination = secondValue.Variable;
         if (ReferenceEquals(source, destination) || !_h.Locals.Contains(source) || !_h.Locals.Contains(destination) ||
@@ -295,7 +301,7 @@ public sealed partial class HirBuilder
             !SameDispatchType(sourceType, destinationType) ||
             !SameDispatchType(source.Type, sourceType) || !SameDispatchType(destination.Type, destinationType) ||
             !ClosedInterfaceDispatchContract.IsClosedInterface(_m, sourceType))
-            return false;
+            return Reject("exact-closed-field-type");
 
         // The original compiler copies between distinct Awaiter frame locals. Prove each
         // private layout and the actual native copy; equal field names/types alone do not suffice.
@@ -312,7 +318,7 @@ public sealed partial class HirBuilder
             _phiVar.Values.Contains(sourcePath.Variable) || _phiVar.Values.Contains(destinationPath.Variable) ||
             FrameConflicts.Any(offset => offset >= sourcePath.Start && offset < (long)sourcePath.Start + sourcePath.Size ||
                 offset >= destinationPath.Start && offset < (long)destinationPath.Start + destinationPath.Size))
-            return false;
+            return Reject("disjoint-frame-paths");
 
         static bool SameFieldPath(HExpr? left, HExpr? right) => (left, right) switch
         {
@@ -323,12 +329,21 @@ public sealed partial class HirBuilder
         HAssign[] LocalWrites(HVar variable) => _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
             .Where(a => a.Target is HLocal local && ReferenceEquals(local.Variable, variable)).ToArray();
         HAssign[] sourceWrites = LocalWrites(source), destinationWrites = LocalWrites(destination);
+        CopiedInterfacePhiLoad? coalesced = null;
+        if (destinationWrites.Length == 0 &&
+            _copiedInterfacePhiLoads.TryGetValue((receiver, second), out var observed) &&
+            ReferenceEquals(observed.Temporary, destination) &&
+            CopiedInterfacePhiLoadCurrent(observed, destinationField))
+        {
+            coalesced = observed;
+            destinationWrites = [observed.Retained];
+        }
         if (sourceWrites.Length != 1 || destinationWrites.Length != 1 ||
             sourceWrites[0].Value is not HField sourceRead ||
             destinationWrites[0].Value is not HField destinationRead ||
             !ReferenceEquals(sourceRead, sourceField) || !ReferenceEquals(destinationRead, destinationField) ||
             sourceWrites[0].Address != first.Addr || destinationWrites[0].Address != second.Addr)
-            return false;
+            return Reject("retained-load-assignments");
 
         HAssign[] copies = _hblock.Values.SelectMany(b => b.Statements).OfType<HAssign>()
             .Where(a => a.Target is HField field && ReferenceEquals(field.Field, destinationField.Field) &&
@@ -338,7 +353,7 @@ public sealed partial class HirBuilder
             copyTarget.Type == null || copies[0].Value.Type == null ||
             !SameDispatchType(copyTarget.Type, destinationType) ||
             !SameDispatchType(copies[0].Value.Type!, sourceType))
-            return false;
+            return Reject("retained-copy-assignment");
         HAssign copy = copies[0];
         Node[] nativeCopies = _fn.Blocks.SelectMany(b => b.Nodes).Where(n =>
             n is { Dead: false, Op: Op.Store, Aux: null, In.Length: 2 } &&
@@ -347,9 +362,9 @@ public sealed partial class HirBuilder
         if (nativeCopies.Length != 1 || nativeCopies[0].Block is not { } copyBlock ||
             firstBlock.Scope != copyBlock.Scope || secondBlock.Scope != copyBlock.Scope ||
             phiBlock.Scope != copyBlock.Scope || search.Start.Scope != copyBlock.Scope)
-            return false;
+            return Reject("native-copy-and-exception-scope");
         Node nativeCopy = nativeCopies[0];
-        if (!TryInterfaceFrameAddress(nativeCopy.In[0], out _, out HashSet<Node> copyAddressNodes)) return false;
+        if (!TryInterfaceFrameAddress(nativeCopy.In[0], out _, out HashSet<Node> copyAddressNodes)) return Reject("native-copy-address");
         bool Precedes(Node a, Node b) => a.Block is { } ab && b.Block is { } bb &&
             (ReferenceEquals(ab, bb)
                 ? ab.Nodes.IndexOf(a) >= 0 && ab.Nodes.IndexOf(a) < ab.Nodes.IndexOf(b)
@@ -359,7 +374,7 @@ public sealed partial class HirBuilder
             !_cfg.Dominates(copyBlock, phiBlock) || !_cfg.Dominates(copyBlock, search.Start) ||
             !_cfg.Dominates(firstBlock, phiBlock.Preds[firstIndex]) ||
             !_cfg.Dominates(secondBlock, phiBlock.Preds[1 - firstIndex]))
-            return false;
+            return Reject("predecessor-dominance-and-order");
 
         // Inspect all native paths that can reach the reload. Other known frame stores
         // may initialize adjacent fields, but a call, unknown store or overlapping write
@@ -402,7 +417,7 @@ public sealed partial class HirBuilder
             }
             return visited.Contains(secondBlock);
         }
-        if (!CopyReachesReload()) return false;
+        if (!CopyReachesReload()) return Reject("intervening-native-effect");
 
         HBlock? sourceHBlock = _hblock.Values.SingleOrDefault(b => b.Statements.Contains(sourceWrites[0]));
         HBlock? destinationHBlock = _hblock.Values.SingleOrDefault(b => b.Statements.Contains(destinationWrites[0]));
@@ -410,7 +425,7 @@ public sealed partial class HirBuilder
         Func<bool>? sourceLayout = CaptureInterfaceFrameLayoutMetadata(sourcePath.Type);
         Func<bool>? destinationLayout = CaptureInterfaceFrameLayoutMetadata(destinationPath.Type);
         if (sourceHBlock == null || destinationHBlock == null || copyHBlock == null ||
-            sourceLayout == null || destinationLayout == null) return false;
+            sourceLayout == null || destinationLayout == null) return Reject("retained-blocks-and-layout");
         InterfaceFrameReceiverNode[] snapshots = sourceNodes.Concat(destinationNodes).Concat(copyAddressNodes)
             .Concat([receiver, first, second, nativeCopy]).Distinct().Select(InterfaceFrameReceiverNode.Capture).ToArray();
         var graph = _fn.Blocks.Select(block =>
@@ -493,8 +508,10 @@ public sealed partial class HirBuilder
             _hblock.TryGetValue(copyBlock, out HBlock? currentCopyBlock) && ReferenceEquals(currentCopyBlock, copyHBlock) &&
             sourceHBlock.Statements.Contains(sourceWrites[0]) && destinationHBlock.Statements.Contains(destinationWrites[0]) &&
             copyHBlock.Statements.Contains(copy) &&
-            LocalWrites(source).SequenceEqual(sourceWrites) && LocalWrites(destination).SequenceEqual(destinationWrites) &&
-            _h.Locals.Contains(source) && _h.Locals.Contains(destination) &&
+            LocalWrites(source).SequenceEqual(sourceWrites) &&
+            (coalesced == null ? LocalWrites(destination).SequenceEqual(destinationWrites) :
+                LocalWrites(destination).Length == 0 && CopiedInterfacePhiLoadCurrent(coalesced, destinationField)) &&
+            _h.Locals.Contains(source) && (coalesced != null || _h.Locals.Contains(destination)) &&
             SameDispatchType(source.Type, sourceType) && SameDispatchType(destination.Type, destinationType) &&
             !source.AddressTaken && !destination.AddressTaken &&
             !_phiVar.Values.Contains(source) && !_phiVar.Values.Contains(destination) &&
@@ -525,7 +542,7 @@ public sealed partial class HirBuilder
             _cfg.Dominates(copyBlock, phiBlock) && _cfg.Dominates(copyBlock, search.Start);
 
         var captured = new ExactFrameInterfaceReceiverWitness(sourceType, Current);
-        if (!captured.Unchanged()) return false;
+        if (!captured.Unchanged()) return Reject("fresh-copy-witness");
         declared = sourceType;
         witness = captured;
         return true;

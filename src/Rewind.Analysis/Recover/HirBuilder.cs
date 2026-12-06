@@ -1804,6 +1804,7 @@ public sealed partial class HirBuilder
             statements[at] = retained;
             remaining.Remove(copy);
             ObserveManagedJoinCoalescedPhi(copy, definition, retained, at);
+            ObserveCopiedInterfaceReceiverPhi(copy, definition, retained, at);
         }
         return remaining;
     }
