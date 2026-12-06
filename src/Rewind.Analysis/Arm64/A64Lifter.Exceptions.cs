@@ -248,16 +248,20 @@ public sealed partial class A64Lifter
                 !(i.Op == A64Op.AddImm && !i.SetFlags && i.Imm == 0 && i.Rd < 31) &&
                 !(i.Op == A64Op.MovZ && i.Rd < 31));
             foreach (int other in others)
-                foreach (Block b in reach[other])
+            {
+                Block[] otherPrivate = reach[other].Where(block => !main.Contains(block)).ToArray();
+                Block[] primaryPrivate = main.Where(block => !reach[other].Contains(block)).ToArray();
+                // Replacement is a relation between landing-pad entries, even
+                // when the other entry is already the shared suffix and has no
+                // private block to visit. A missing side is not an effect proof.
+                bool EquivalentCompletePrefix()
                 {
-                    if (main.Contains(b)) continue;
                     // A complete existing setup proof may replace this whole
                     // private prefix by the retained primary prefix: it compares
                     // every GP definition and the exact ordered STR X0,[SP,#imm]
                     // stream on both paths. A matching store word alone is not
                     // that proof, nor permission for arbitrary memory effects.
-                    bool EquivalentCompletePrefix()
-                    {
+                    foreach (Block b in otherPrivate)
                         foreach (A64Instruction instruction in rawOf[b].Instructions)
                             foreach (int variable in WrittenVariables(instruction))
                                 if (mainWrites.TryGetValue(variable, out uint expected) && expected != instruction.Word &&
@@ -265,17 +269,38 @@ public sealed partial class A64Lifter
                                         _image, _fn, selector[t], variable, expected, instruction,
                                         blockAt[pads[primary[t]]], mainOwn, blockAt[pads[other]],
                                         reach[other], main, landingPadEntries, rawOf)) return true;
-                        return false;
-                    }
-                    // Replacing a secondary route may also introduce effects
-                    // from the primary. Inspect both paths relative to this
-                    // other pad, including primary blocks shared with a third
-                    // pad. Same-width copies alone prove no store equivalence.
-                    // This gate never depends on the number of folded branches.
-                    if ((HasUnprovedEffects(b) || main.Any(primaryBlock =>
-                            !reach[other].Contains(primaryBlock) && HasUnprovedEffects(primaryBlock))) &&
-                        !EquivalentCompletePrefix())
-                        return Fail("secondary landing pad prefix has unproved effects after selector folding");
+                    return false;
+                }
+                // Replacing a secondary route may also introduce effects
+                // from the primary. Inspect both paths relative to this
+                // other pad, including primary blocks shared with a third
+                // pad. Same-width copies alone prove no store equivalence.
+                // This gate never depends on the number of folded branches.
+                if ((otherPrivate.Any(HasUnprovedEffects) || primaryPrivate.Any(HasUnprovedEffects)) &&
+                    !EquivalentCompletePrefix())
+                    return Fail("secondary landing pad prefix has unproved effects after selector folding");
+                // The old per-instruction check below only sees writes made by
+                // the secondary. A primary-only definition would overwrite an
+                // incoming value on that route; LostRegister at the landing is
+                // then overwritten too. No capture or liveness proof covers it.
+                HashSet<int> otherWrites = otherPrivate.SelectMany(block => rawOf[block].Instructions)
+                    .SelectMany(WrittenVariables).ToHashSet();
+                int[] unmatchedPrimaryWrites = primaryPrivate.SelectMany(block => rawOf[block].Instructions)
+                    .SelectMany(WrittenVariables).Where(variable => !otherWrites.Contains(variable)).Distinct().Order().ToArray();
+                if (unmatchedPrimaryWrites.Length != 0)
+                {
+                    ObserveExceptionPlan("pad-primary-register-setup-unmatched", () => new {
+                        region = t, selector = selector[t], primary_pad = $"0x{pads[primary[t]]:X}",
+                        other_pad = $"0x{pads[other]:X}", variables = unmatchedPrimaryWrites,
+                        primary_blocks = primaryPrivate.Select(block => new { block.Id,
+                            start = $"0x{block.Start:X}", end = $"0x{block.End:X}" }).ToArray(),
+                        other_blocks = otherPrivate.Select(block => new { block.Id,
+                            start = $"0x{block.Start:X}", end = $"0x{block.End:X}" }).ToArray()
+                    });
+                    return Fail("the landing pads of one try region set up registers differently");
+                }
+                foreach (Block b in otherPrivate)
+                {
                     dropped.Add(b);
                     foreach (A64Instruction ins in rawOf[b].Instructions)
                         foreach (int v in ins.IsCall ? [] : WrittenVariables(ins))
@@ -309,6 +334,7 @@ public sealed partial class A64Lifter
                             padLost[t].Add(v);
                         }
                 }
+            }
         }
 
         // Code reached neither from the entry nor from a landing pad - the ways the settled tests leave - is gone.

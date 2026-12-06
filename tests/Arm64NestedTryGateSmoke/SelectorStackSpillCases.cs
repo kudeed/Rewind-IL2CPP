@@ -83,6 +83,56 @@ internal static partial class Program
                 "refusal leaves both original prefixes and calls present without inserting or deleting a spill");
             negative++;
         }
+        foreach (bool primaryHasPrivate in new[] { true, false })
+        {
+            var suffix = new SelectorScenario(stackSpill: true);
+            ulong replacedPad = primaryHasPrivate ? suffix.Other.Start : suffix.Primary.Start;
+            ulong retainedSpill = primaryHasPrivate
+                ? suffix.Raw[suffix.Primary].Instructions.Single(i => i.Op == A64Op.Str).Address
+                : suffix.OtherExceptionPc;
+            for (int i = 0; i < suffix.F.Pads.Count; i++)
+                if (suffix.F.Pads[i] == replacedPad) suffix.F.Pads[i] = suffix.Exit.Start;
+            for (int i = 0; i < suffix.F.Table.CallSites.Count; i++)
+                if (suffix.F.Table.CallSites[i].LandingPad == replacedPad)
+                    suffix.F.Table.CallSites[i] = suffix.F.Table.CallSites[i] with { LandingPad = suffix.Exit.Start };
+            string relation = primaryHasPrivate ? "primary-only private prefix" : "secondary-only private prefix";
+            bool accepted = suffix.F.Plan();
+            ulong privateEntry = primaryHasPrivate ? suffix.Primary.Start : suffix.Other.Start;
+            Check(suffix.F.At[privateEntry].Succs.Count == 1 &&
+                  ReferenceEquals(suffix.F.At[privateEntry].Succs[0], suffix.F.At[suffix.Exit.Start]) &&
+                  suffix.F.Table.CallSites.Count(site => site.LandingPad == suffix.Exit.Start) == (primaryHasPrivate ? 1 : 2),
+                relation + ": exact LSDA roots select the shared suffix on only one side of the pair");
+            Check(!accepted, relation + ": entering the shared suffix cannot add or remove the other path's spill");
+            Check(suffix.F.Failure == "secondary landing pad prefix has unproved effects after selector folding",
+                relation + ": the pair-level effect gate runs even when one private set is empty; actual=" + suffix.F.Failure);
+            Check(suffix.F.Function.Blocks.Contains(suffix.F.At[suffix.Exit.Start]) &&
+                  suffix.F.Function.Blocks.Any(block => block.Start <= retainedSpill && retainedSpill < block.End) &&
+                  suffix.F.Image.U32(retainedSpill) == 0xF90007E0 &&
+                  suffix.CallPcs.All(pc => suffix.F.Function.Blocks.Any(block => block.Start <= pc && pc < block.End)),
+                relation + ": refusal preserves the exact spill, shared handler and original calls");
+            PrefixGraph(suffix.F.Function);
+            negative++;
+        }
+        var gpSuffix = new SelectorScenario(stackSpill: false);
+        gpSuffix.F.Pads[1] = gpSuffix.Exit.Start;
+        gpSuffix.F.Table.CallSites[1] = gpSuffix.F.Table.CallSites[1] with { LandingPad = gpSuffix.Exit.Start };
+        gpSuffix.F.Image.Put(Fixture.Root, 0x528000F3); // mov w19,#7 before the protected calls
+        gpSuffix.F.Image.Put(Fixture.Exit, 0x2A1303E0); // mov w0,w19 observes the original incoming state
+        gpSuffix.F.Image.Put(Fixture.Exit + 4, 0xD65F03C0);
+        Check(gpSuffix.F.Image.U32(gpSuffix.PrimarySelectorPc) == SelectorMove(19, 1, true) &&
+              gpSuffix.F.Image.U32(Fixture.Root) == 0x528000F3 &&
+              gpSuffix.F.Image.U32(Fixture.Exit) == 0x2A1303E0,
+            "GP suffix fixture keeps native primary selector 1 distinct from the direct suffix's incoming state 7");
+        bool gpAccepted = gpSuffix.F.Plan();
+        Check(!gpAccepted && gpSuffix.F.Failure == "the landing pads of one try region set up registers differently",
+            "an empty secondary prefix cannot silently acquire the primary's GP definitions; actual=" + gpSuffix.F.Failure);
+        Check(gpSuffix.F.At[gpSuffix.Primary.Start].Succs.Count == 1 &&
+              ReferenceEquals(gpSuffix.F.At[gpSuffix.Primary.Start].Succs[0], gpSuffix.F.At[gpSuffix.Exit.Start]) &&
+              gpSuffix.CallPcs.All(pc => gpSuffix.F.Function.Blocks.Any(block => block.Start <= pc && pc < block.End)) &&
+              gpSuffix.F.Function.Blocks.Any(block => block.Start <= Fixture.Exit && Fixture.Exit < block.End),
+            "GP refusal keeps the original primary copy, suffix root, protected calls and state read");
+        PrefixGraph(gpSuffix.F.Function);
+        negative++;
         Console.WriteLine($"LANDING_PAD_STACK_SPILL_PASS positive={positive} negative={negative} value_vectors={vectors} checks={_checks - before}");
     }
 
