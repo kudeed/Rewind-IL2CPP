@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -23,15 +24,92 @@ internal static class LateMoves
     public static bool Run(HMethod method)
     {
         if (Disabled) return false;
+        var blocks = method.Blocks.ToHashSet();
+        if (blocks.Count != method.Blocks.Count) return false;
+        var boundaries = method.Blocks.ToDictionary(b => b, b => BoundaryOf(method, blocks, b.Scope));
         bool any = false;
         for (int round = 0; round < 4; round++)
         {
-            bool changed = IntoJoins(method);
-            foreach (HBlock block in method.Blocks) changed |= Down(block);
+            bool changed = IntoJoins(method, boundaries);
+            foreach (HBlock block in method.Blocks)
+                if (boundaries[block] != Boundary.Unknown)
+                    changed |= Down(block, boundaries[block] == Boundary.Protected);
             if (!changed) break;
             any = true;
         }
         return any;
+    }
+
+    private enum Boundary { Outside, Protected, Unknown }
+
+    // A call in an inner catch can still enter an outer handler. Do not use
+    // OuterOf's unknown-region fallback, or inspect only the immediate scope.
+    private static Boundary BoundaryOf(HMethod method, HashSet<HBlock> blocks, int scope)
+    {
+        bool protectedCode = false;
+        var seen = new HashSet<int>();
+        while (scope != -1)
+        {
+            if (scope < 0 || seen.Count >= 64 || !seen.Add(scope) ||
+                !method.TryRegions.TryGetValue(scope >> 1, out HTryRegion? region) || region == null ||
+                region.Index != scope >> 1 || region.Outer < -1 ||
+                region.Entry == null || region.HandlerEntry == null ||
+                !blocks.Contains(region.Entry) || !blocks.Contains(region.HandlerEntry) ||
+                region.Entry.Scope != 2 * region.Index || region.HandlerEntry.Scope != 2 * region.Index + 1)
+                return Boundary.Unknown;
+            protectedCode |= (scope & 1) == 0;
+            scope = region.Outer;
+        }
+        return protectedCode ? Boundary.Protected : Boundary.Outside;
+    }
+
+    // Quiet answers an alias question, not whether evaluation can throw. A
+    // handler may read locals through its continuation outside the handler's
+    // own scope, so preserve all protected writes across unproved throw points.
+    // This deliberately small whitelist also excludes implicit boxing/casts on
+    // assignment, value-this dereferences, checked arithmetic and division.
+    private static bool NoThrow(HStmt statement)
+    {
+        int remaining = 256;
+        static bool Scalar(TypeSig? type) => type is PrimitiveSig { Element:
+            Il2CppTypeEnum.Boolean or Il2CppTypeEnum.Char or Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
+            Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
+            Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 or Il2CppTypeEnum.I or Il2CppTypeEnum.U or
+            Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 };
+        bool Value(HExpr value, int depth = 0)
+        {
+            if (--remaining < 0 || depth > 32) return false;
+            bool Child(HExpr child) => Value(child, depth + 1);
+            return value switch
+            {
+                HConst { Value: null or bool or char or sbyte or byte or short or ushort or int or uint or long or ulong or float or double } => true,
+                HLocal local => local.Type != null && ReferenceEquals(local.Type, local.Variable.Type),
+                HArg { Index: >= 0 } => true, // ldarg, never the value-this ldobj path
+                HUnary unary when Scalar(unary.Type) && Scalar(unary.Operand.Type) &&
+                    unary.Op is HUnaryOp.Neg or HUnaryOp.Not or HUnaryOp.LogicalNot => Child(unary.Operand),
+                HBinary binary when Scalar(binary.Type) && Scalar(binary.Left.Type) && Scalar(binary.Right.Type) &&
+                    binary.Op is HBinaryOp.Add or HBinaryOp.Sub or HBinaryOp.Mul or HBinaryOp.And or HBinaryOp.Or or
+                        HBinaryOp.Xor or HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn =>
+                    Child(binary.Left) && Child(binary.Right),
+                HCompare compare when Scalar(compare.Type) && Scalar(compare.Left.Type) && Scalar(compare.Right.Type) &&
+                    compare.Op is HCompareOp.Eq or HCompareOp.Ne or HCompareOp.Lt or HCompareOp.Le or
+                        HCompareOp.Gt or HCompareOp.Ge or HCompareOp.LtUn or HCompareOp.LeUn or HCompareOp.GtUn or HCompareOp.GeUn =>
+                    Child(compare.Left) && Child(compare.Right),
+                HConv conversion when Scalar(conversion.Type) && Scalar(conversion.Operand.Type) &&
+                    conversion.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
+                        HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.I or HConvKind.U or
+                        HConvKind.R4 or HConvKind.R8 or HConvKind.RUn => Child(conversion.Operand),
+                _ => false,
+            };
+        }
+        return statement switch
+        {
+            HAssign { Target: HLocal target } assign => Scalar(target.Type) &&
+                ReferenceEquals(target.Type, target.Variable.Type) && ReferenceEquals(assign.Value.Type, target.Variable.Type) &&
+                Value(assign.Value),
+            HEval evaluation => Value(evaluation.Expression),
+            _ => false,
+        };
     }
 
     /// <summary>A variable given a constant, a default value, or what another variable (one nothing points to) holds.</summary>
@@ -79,9 +157,10 @@ internal static class LateMoves
     }
 
     /// <summary>Whether the move does the same after the statement as before it.</summary>
-    private static bool Passes(HVar variable, HVar? from, HStmt over)
+    private static bool Passes(HVar variable, HVar? from, HStmt over, bool protectedCode)
     {
         if (over is not (HAssign or HEval)) return false;
+        if (protectedCode && !NoThrow(over)) return false;
         if (Touches(over, variable)) return false;
         // What the variable is given must be the same afterwards.
         if (from != null)
@@ -96,7 +175,7 @@ internal static class LateMoves
         return true;
     }
 
-    private static bool Down(HBlock block)
+    private static bool Down(HBlock block, bool protectedCode)
     {
         List<HStmt> s = block.Statements;
         if (s.Count < 3) return false;
@@ -105,11 +184,12 @@ internal static class LateMoves
         foreach (HStmt move in s.ToArray())
         {
             if (!Plain(move, out HVar variable, out HVar? from)) continue;
+            if (protectedCode && !NoThrow(move)) continue;
             int i = s.IndexOf(move);
             if (i < 0) continue;
             int j = i;
             bool pastSomething = false;
-            while (j + 1 < s.Count - 1 && Passes(variable, from, s[j + 1]))
+            while (j + 1 < s.Count - 1 && Passes(variable, from, s[j + 1], protectedCode))
             {
                 j++;
                 pastSomething |= !Plain(s[j], out _, out _);
@@ -127,22 +207,23 @@ internal static class LateMoves
         a is HAssign x && b is HAssign y && HirCleanup.Same(x.Target, y.Target) && HirCleanup.Same(x.Value, y.Value);
 
     /// <summary>Where a block has the move among its last statements, free to stand at its very end; -1 when it does not.</summary>
-    private static int Trailing(HBlock block, HStmt move, HVar variable, HVar? from)
+    private static int Trailing(HBlock block, HStmt move, HVar variable, HVar? from, bool protectedCode)
     {
         List<HStmt> s = block.Statements;
         for (int k = s.Count - 2; k >= 0 && k >= s.Count - 9; k--)
         {
             if (s[k] is not HAssign) return -1;
             if (!Same(s[k], move)) continue;
+            if (protectedCode && !NoThrow(s[k])) return -1;
             for (int after = k + 1; after < s.Count - 1; after++)
-                if (!Passes(variable, from, s[after]))
+                if (!Passes(variable, from, s[after], protectedCode))
                     return -1;
             return k;
         }
         return -1;
     }
 
-    private static bool IntoJoins(HMethod method)
+    private static bool IntoJoins(HMethod method, IReadOnlyDictionary<HBlock, Boundary> boundaries)
     {
         var ways = new Dictionary<HBlock, List<HBlock>>();
         var barred = new HashSet<HBlock>(); // entered other than by a plain jump
@@ -180,8 +261,10 @@ internal static class LateMoves
         bool changed = false;
         foreach (HBlock join in method.Blocks)
         {
-            if (barred.Contains(join) || !ways.TryGetValue(join, out List<HBlock>? from) || from.Count < 2) continue;
+            if (barred.Contains(join) || boundaries[join] == Boundary.Unknown ||
+                !ways.TryGetValue(join, out List<HBlock>? from) || from.Count < 2) continue;
             if (from.Any(p => ReferenceEquals(p, join) || p.Scope != join.Scope) || from.Distinct().Count() != from.Count) continue;
+            bool protectedCode = boundaries[join] == Boundary.Protected;
             for (int guard = 0; guard < 8; guard++)
             {
                 HBlock first = from[0];
@@ -192,12 +275,12 @@ internal static class LateMoves
                     HStmt candidate = first.Statements[k];
                     if (candidate is not HAssign) break;
                     if (!Plain(candidate, out HVar v, out HVar? w)) continue;
-                    if (!from.All(p => Trailing(p, candidate, v, w) >= 0)) continue;
+                    if (!from.All(p => Trailing(p, candidate, v, w, protectedCode) >= 0)) continue;
                     (chosen, variable, source) = (candidate, v, w);
                     break;
                 }
                 if (chosen == null) break;
-                foreach (HBlock p in from) p.Statements.RemoveAt(Trailing(p, chosen, variable!, source));
+                foreach (HBlock p in from) p.Statements.RemoveAt(Trailing(p, chosen, variable!, source, protectedCode));
                 join.Statements.Insert(0, chosen);
                 changed = true;
             }
