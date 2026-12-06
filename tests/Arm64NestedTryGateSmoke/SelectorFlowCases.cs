@@ -50,8 +50,17 @@ internal static partial class Program
         planned++;
         var ordinaryMerge = new SelectorFlowScenario();
         ordinaryMerge.Put(Fixture.Root + 4, B(Fixture.Root + 4, ordinaryMerge.ComparePc));
-        Check(!ordinaryMerge.F.Plan() && ordinaryMerge.F.At[ordinaryMerge.ComparePc].Succs.Count == 2,
-            "complete PlanRegions preserves both paths when ordinary incoming code has no selector fact");
+        Check(!ordinaryMerge.F.Plan() && ordinaryMerge.F.At[ordinaryMerge.ComparePc].Succs.Count == 2 &&
+              ordinaryMerge.F.Failure!.Contains("secondary landing pad prefix is also reached by retained control flow"),
+            "complete PlanRegions preserves the ordinary incoming edge before any secondary prefix is dropped");
+        negative++;
+        var handlerContinuation = new SelectorFlowScenario();
+        handlerContinuation.Put(handlerContinuation.Bad + 8,
+            B(handlerContinuation.Bad + 8, handlerContinuation.ComparePc));
+        Check(!handlerContinuation.F.Plan() &&
+              handlerContinuation.F.At[handlerContinuation.ComparePc].Succs.Count == 2 &&
+              handlerContinuation.F.Failure!.Contains("secondary landing pad prefix is also reached by retained control flow"),
+            "a retained primary handler continuation cannot be cut off by secondary-prefix deletion");
         negative++;
         foreach (var (word, op) in new (uint, A64Op)[]
         {

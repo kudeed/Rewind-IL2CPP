@@ -203,6 +203,16 @@ public sealed partial class A64Lifter
 
         // The other pads of a region: their own code is dropped (the region is entered through its main pad), and
         // what they set before joining it is lost - unless the main pad sets it alike.
+        // Use the same retained roots as the later live walk before dropping
+        // secondary code. Reach() above stops at end-catch, but a primary
+        // handler's normal continuation can still enter a secondary prefix.
+        var retainedReach = new HashSet<Block>();
+        var retainedWork = new Stack<Block>();
+        retainedWork.Push(_fn.Entry);
+        foreach (int mainPad in primary) retainedWork.Push(blockAt[pads[mainPad]]);
+        while (retainedWork.TryPop(out Block? retained))
+            if (retainedReach.Add(retained))
+                foreach (Block successor in retained.Succs) retainedWork.Push(successor);
         var dropped = new HashSet<Block>();
         var padLost = new SortedSet<int>[count];
         for (int t = 0; t < count; t++)
@@ -221,6 +231,13 @@ public sealed partial class A64Lifter
                 foreach (Block b in reach[other])
                 {
                     if (main.Contains(b)) continue;
+                    if (retainedReach.Contains(b))
+                    {
+                        ObserveExceptionPlan("secondary-pad-retained-entry", () => new {
+                            region = t, pad = $"0x{pads[other]:X}", block = $"0x{b.Start:X}"
+                        });
+                        return Fail("a secondary landing pad prefix is also reached by the function's own code");
+                    }
                     // New selector reachability is not a proof that an old
                     // secondary cleanup prefix can be erased. Preserve refusal
                     // when regrouping would lose a call, memory effect or any
