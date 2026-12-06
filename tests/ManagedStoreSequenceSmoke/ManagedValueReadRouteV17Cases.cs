@@ -111,7 +111,7 @@ internal static class ManagedValueReadRouteV17Cases
         Reject("cycle",f=>((HJump)f.Right.Statements[^1]).Target=f.Right);
         Reject("changed EH scope",f=>f.Right.Scope=0);
         Reject("missing enclosing EH contract",f=>{foreach(HBlock b in f.Method.Blocks)b.Scope=0;});
-        Reject("handler entry is not a private Phi edge",f=>f.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=f.Guard,HandlerEntry=f.Right}));
+        Reject("handler entry is not a private Phi edge",f=>f.Method.TryRegions.Add(0,new HTryRegion {Index=0,Entry=f.Guard,HandlerEntry=f.Right,Exception=f.Method.NewLocal(f.F.Object.Sig)}));
         Reject("unknown expression cannot hide a local use",f=>f.AddBeforeReturn(new UnknownValue()));
         Reject("opaque alias operand is not a pure value permission",f=>f.AddBeforeReturn(new HOpaque("unknown",new HLocal(f.From))));
 
