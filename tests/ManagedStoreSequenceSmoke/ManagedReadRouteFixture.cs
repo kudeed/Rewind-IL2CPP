@@ -26,9 +26,10 @@ internal sealed class ManagedReadRouteFixture
     internal ManagedValueReadBoundary Boundary = null!;
     internal readonly bool IsStatus;
 
-    internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false, bool wideCount = true)
+    internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
+        bool joinTokenRead = false)
     {
-        IsStatus = status; Native = new(status,sourceRegister,reverse,wideCount);
+        IsStatus = status; Native = new(status,sourceRegister,reverse,wideCount,joinTokenRead);
         var md = typeof(MetadataFile).GetConstructor(Hidden, null, [typeof(byte[]),typeof(int),typeof(int)],null)!;
         var bin = typeof(Il2CppBinary).GetConstructor(Hidden,null,[typeof(NativeImage),typeof(int)],null)!;
         Model = new Il2CppModel(Native.Image,(MetadataFile)md.Invoke([Array.Empty<byte>(),31,MetaVersion.V31_1]),

@@ -1,11 +1,13 @@
+using Rewind.Analysis;
 using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
 internal static class ManagedValueReadRouteV17Cases
 {
-    private static int _checks, _positive, _negative, _current, _runtime;
+    private static int _checks, _positive, _negative, _current, _runtime, _joinReadHeld;
     internal static void Check(bool value,string why)
     { if(!value)throw new InvalidOperationException(why);_checks++; }
 
@@ -148,6 +150,59 @@ internal static class ManagedValueReadRouteV17Cases
 
     private sealed class UnknownValue:HExpr { }
 
+    private static void JoinTokenReadRemainsHeld()
+    {
+        // Preserve the actual rejected R5 native instruction stream as a
+        // separate prerequisite counterexample. Nothing in this test moves or
+        // replaces its read, guesses a typed invocation, or relaxes a guard.
+        var f=new ManagedReadRouteFixture(false,build:false,joinTokenRead:true);
+        ulong tokenPc=f.Native.CompletedLabels.Single(p=>p.Key.EndsWith("token",StringComparison.Ordinal)).Value;
+        ulong callPc=f.Native.CompletedLabels.Single(p=>p.Key.EndsWith("dispatch",StringComparison.Ordinal)).Value;
+        var gates=new List<string>();var refusals=new List<(Node Call,Node? Load)>();
+        Action<HirBuilder,Node,string>? old=HirBuilder.InterfaceDispatchDiagnosticSink;
+        LiftedMethod lifted=f.Pipeline.Lift(f.Completed);
+        HMethod? held=null;
+        HirBuilder.InterfaceDispatchDiagnosticSink=(_,call,gate)=>
+        {
+            if(call.Addr!=callPc)return;
+            gates.Add(gate);
+            if(gate=="join-loads")refusals.Add((call,call.Block?.Nodes.FirstOrDefault(n=>n.Addr==tokenPc&&n.Op==Op.Load)));
+        };
+        try
+        {
+            held=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",ManagedReadRouteFixture.Hidden)!
+                .Invoke(f.Pipeline,[lifted]);
+        }
+        finally
+        {
+            HirBuilder.InterfaceDispatchDiagnosticSink=old;
+            Check(ReferenceEquals(HirBuilder.InterfaceDispatchDiagnosticSink,old),
+                "join-read negative restores the existing passive refusal hook");
+        }
+        Node[] nodes=lifted.Function.Blocks.SelectMany(b=>b.Nodes).Where(n=>!n.Dead).ToArray();
+        Node dispatch=nodes.Single(n=>n.Addr==callPc&&n.Op==Op.Call&&n.Aux is CallInfo {Indirect:true});
+        Node token=nodes.Single(n=>n.Addr==tokenPc&&n.Op==Op.Load&&n.Type==VT.I16);
+        var search=RetainedInterfaceSearchProof.Find(dispatch,f.Analysis.Klass,f.Analysis.Helpers.KindAt,lifted.Function);
+        Check(search!=null&&ReferenceEquals(token.Block,dispatch.Block)&&
+            token.Block!.Nodes.IndexOf(token)<token.Block.Nodes.IndexOf(dispatch)&&
+            !ReferenceEquals(token,search.FunctionPointer)&&
+            refusals.Any(r=>ReferenceEquals(r.Call,dispatch)&&ReferenceEquals(r.Load,token)),
+            "original R5 join read reaches the actual join-loads refusal with the same live read/call; gates="+string.Join(',',gates));
+        Check(held!=null&&held.Problems.Count>0&&
+            nodes.Any(n=>n.Op==Op.Call&&n.Aux is CallInfo {Indirect:false,Target:ManagedReadRouteElf.Lookup})&&
+            !ProgramExpressions(held).OfType<HCall>().Any(c=>ReferenceEquals(c.Method,f.InterfaceStatus)),
+            "unproved post-lookup token read keeps the original helper, indirect invocation and diagnostic gap\n"+
+            (held==null?"missing HIR":HirPrinter.Print(held)));
+        _negative++;_joinReadHeld++;
+    }
+
+    private static IEnumerable<HExpr> ProgramExpressions(HMethod body)
+    {
+        var expressions=new List<HExpr>();
+        Check(InlineProofTraversal.TryVisit(body,expressions.Add),"native held-body traversal is complete");
+        return expressions;
+    }
+
     private static void NativeConsumer()
     {
         foreach(bool wideCount in new[]{true,false})
@@ -155,6 +210,10 @@ internal static class ManagedValueReadRouteV17Cases
         foreach(bool variant in new[]{false,true})
         {
             var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant,wideCount:wideCount);
+            ulong Site(string suffix)=>f.Native.CompletedLabels.Single(p=>p.Key.EndsWith(suffix,StringComparison.Ordinal)).Value;
+            Check(Site("klass")<Site("token")&&Site("token")<Site("count")&&
+                Site("count")<Site("helper")&&Site("helper")<Site("dispatch"),
+                "positive native reader keeps the verified original class/token/count/helper/dispatch order");
             HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
             Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
             HBlock completed,pending;
@@ -214,8 +273,8 @@ internal static class ManagedValueReadRouteV17Cases
 
     internal static void Run()
     {
-        _checks=_positive=_negative=_current=_runtime=0;
-        RouteContracts();NativeConsumer();
-        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 original_methods=0");
+        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=0;
+        RouteContracts();JoinTokenReadRemainsHeld();NativeConsumer();
+        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_join_read_held={_joinReadHeld} original_methods=0");
     }
 }
