@@ -122,7 +122,11 @@ internal static class InterfaceTransportCases
     {
         var fixture = new InterfaceNativeCase(); LiftedMethod lifted = fixture.Lift(); object cell = Cell(fixture);
         Node dispatch = fixture.Call(1);
-        Program.Check(fixture.Search(dispatch, false) == null && fixture.Search(dispatch, true) != null,
+        bool legacyMatched = fixture.Search(dispatch, false) != null;
+        bool ownerMatched = !legacyMatched && fixture.Search(dispatch, true) != null;
+        if (legacyMatched || !ownerMatched)
+            DumpFailure(fixture, cell, "after-original-lift-before-first-find-assertion", legacyMatched, ownerMatched);
+        Program.Check(!legacyMatched && ownerMatched,
             "r6 source gate reproduction uses actual normalized native Find, not a hand-built search");
         dispatch.Aux = Clone((CallInfo)dispatch.Aux!);
         Program.Check(!Current(cell, out string reason) && reason == "capture-call-identity-changed",
@@ -181,7 +185,11 @@ internal static class InterfaceTransportCases
     {
         LiftedMethod lifted = fixture.Lifted!;
         if (body.Problems.Count != 0) Console.WriteLine(HirPrinter.Print(body));
-        Program.Check(Current(cell, out string final), name + ": final production BuildCore Current: " + final);
+        bool current = Current(cell, out string final);
+        if (!current || body.Problems.Count != 0 || body.UnidentifiedNativeCalls.Count != 0)
+            DumpFailure(fixture, cell, "after-original-buildcore-before-completed-transfer-assertion",
+                currentReason: final, body: body);
+        Program.Check(current, name + ": final production BuildCore Current: " + final);
         Program.Check(body.Problems.Count == 0 && body.UnidentifiedNativeCalls.Count == 0 && body.TryRegions.Count == 1 &&
             !HirPrinter.Print(body).Contains("__undefined", StringComparison.Ordinal),
             name + ": final catch consumes the original state without a diagnostic: " + string.Join(";", body.Problems));
@@ -194,6 +202,53 @@ internal static class InterfaceTransportCases
             Nodes(lifted.Function).Count(node => node.Op == Op.Store && node.In.Length == 2 &&
                 ReferenceEquals(node.In[0], address)) == 5,
             name + ": five retained per-call captures remain, without a physical frame alias");
+    }
+
+    // Read-only snapshot of this same synthetic input at its existing failure
+    // boundary. It performs no Find/Current, Lift, Build or recovery of its own.
+    private static void DumpFailure(InterfaceNativeCase fixture, object cell, string phase,
+        bool? legacyMatched = null, bool? ownerMatched = null, string? currentReason = null, HMethod? body = null)
+    {
+        Function function = fixture.Lifted!.Function;
+        const int nodeLimit = 4096, blockLimit = 128;
+        Block[] blocks = function.Blocks.Take(blockLimit).ToArray();
+        var nodes = new HashSet<Node>();
+        var pending = new Stack<Node>(blocks.SelectMany(block => block.Phis.Concat(block.Nodes))
+            .Concat(function.Params.Values).Concat(function.StackParams.Values));
+        while (pending.Count != 0 && nodes.Count < nodeLimit)
+        {
+            Node node = pending.Pop(); if (!nodes.Add(node)) continue;
+            foreach (Node input in node.In) pending.Push(input);
+        }
+        var evidence = new {
+            phase, function = $"0x{function.Address:X}", end = $"0x{function.End:X}",
+            legacy_matched = legacyMatched, owner_matched = ownerMatched, current_reason = currentReason,
+            observation_is_final_original_result = false, additional_find_or_current_calls = 0,
+            additional_lift_build_model_recover_calls = 0,
+            capped = pending.Count != 0 || function.Blocks.Count > blockLimit, node_limit = nodeLimit, block_limit = blockLimit,
+            problems = function.Problems, hir = body == null ? null : HirPrinter.Print(body),
+            notes = fixture.Lifted.Normalization.ReceiverNotes,
+            helper_target = $"0x{fixture.Helper:X}", helper = fixture.F.Analysis.Helpers.At(fixture.Helper),
+            klass = new { fixture.F.Analysis.Klass.InterfaceOffsets, fixture.F.Analysis.Klass.InterfaceOffsetsCount,
+                fixture.F.Analysis.Klass.VTable, fixture.F.Analysis.Klass.VTableEntrySize },
+            native_search = Enumerable.Range(0, checked((int)((fixture.Joins[0] + 32 - fixture.Starts[0]) / 4)))
+                .Select(index => new { pc = $"0x{fixture.Starts[0] + (ulong)index * 4:X}",
+                    word = $"0x{fixture.F.Image.U32(fixture.Starts[0] + (ulong)index * 4):X8}" }),
+            lsda = fixture.F.Table.CallSites.Select(site => new { start = $"0x{site.Start:X}", end = $"0x{site.End:X}",
+                landing = $"0x{site.LandingPad:X}", site.Action, site.Filter, site.CatchAll }),
+            captures = Captures(cell).Select(capture => new { pc = $"0x{Field<ulong>(capture, "Pc"):X}",
+                call = Field<Node>(capture, "Call").Id, store = Field<Node>(capture, "Store").Id }),
+            blocks = blocks.Select(block => new { block.Id, block.Scope, start = $"0x{block.Start:X}", end = $"0x{block.End:X}",
+                predecessors = block.Preds.Select(predecessor => predecessor.Id),
+                successors = block.Succs.Select(successor => successor.Id),
+                phis = block.Phis.Select(node => node.Id), nodes = block.Nodes.Select(node => node.Id) }),
+            nodes = nodes.OrderBy(node => node.Id).Select(node => new { node.Id, op = node.Op.ToString(), type = node.Type.ToString(),
+                pc = $"0x{node.Addr:X}", node.Imm, node.Dead, block = node.Block?.Id, inputs = node.In.Select(input => input.Id),
+                auxiliary = node.Aux?.GetType().Name,
+                call = node.Aux is CallInfo info ? new { target = $"0x{info.Target:X}", info.Indirect, info.NoReturn, info.Intrinsic,
+                    slots = info.Slots.Select(slot => new { kind = slot.Kind.ToString(), slot.Index }) } : null })
+        };
+        Console.WriteLine("EXCEPTION_SCALAR_TRANSPORT_FAILURE_EVIDENCE " + JsonSerializer.Serialize(evidence));
     }
 
     private static void AddEqualArgumentPhi(InterfaceNativeCase fixture)
