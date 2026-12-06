@@ -104,11 +104,17 @@ internal sealed class ManagedReadRouteElf
     {
         string prefix = "lookup" + a.Pc.ToString("X");
         a.Add(Load(8,sourceRegister,0,8)); a.Add(Adrp(a.Pc,InterfaceSlot,1)); a.Add(Load(1,1,0,8));
-        a.Add(Load(9,8,0x12E,2)); a.Branch(prefix+"slow",9,false,false);
+        // Keep the original count value at its actual X-register width across
+        // the split preheader. W-only consumers make narrowing create a second
+        // ZExt of the same LDRH at the Phi edge, which the existing strict search
+        // proof does not equate with the guard's different ZExt node. LDRH starts
+        // at 0..65535 and the loop decrements only a nonzero count, so this native
+        // width variant preserves the complete search and has no wraparound.
+        a.Add(Load(9,8,0x12E,2)); a.Branch(prefix+"slow",9,true,false);
         a.Add(Load(10,8,0xB0,8)); a.Add(Add(10,10,8));
         a.Label(prefix+"loop"); a.Add(0xF85F814Bu); // ldur x11,[x10,#-8]
         a.Add(0xEB01017Fu); a.Condition(prefix+"fast",0);
-        a.Add(0x51000529u); a.Add(Add(10,10,16)); a.Branch(prefix+"loop",9,false,true);
+        a.Add(0xD1000529u); a.Add(Add(10,10,16)); a.Branch(prefix+"loop",9,true,true);
         a.Label(prefix+"slow"); a.Add(Move(0,sourceRegister)); a.Add(Constant(2,slot)); a.Call(Lookup); a.Jump(prefix+"invoke");
         a.Label(prefix+"fast"); a.Add(Load(9,10,0,4)); a.Add(0x93407D29u);
         a.Add(0x8B091100u); a.Add(Add(0,0,0x138+slot*16));

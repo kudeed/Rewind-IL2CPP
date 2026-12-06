@@ -55,8 +55,8 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
-      "bytes": 11622,
-      "sha256": "4f581d6f7d54ec06016769905f018576b89de530c92dd8983ee62b39e383c943"
+      "bytes": 12107,
+      "sha256": "4ac3874374d7edbe69877c7277ddadff05d633787782cba39093fb479f7701a0"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
@@ -80,8 +80,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 10100,
-      "sha256": "8c6aeea8723d1345db0f4e50f8a6768bda24e6d4e53658815191bb73bcfea590"
+      "bytes": 11169,
+      "sha256": "e7aaa4183eccd632fd10af585932929cb63a368750f30184e29b95b730f79d12"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -102,8 +102,13 @@
   "central_native_preflight": {
     "result": "compilation and focused route contracts reached native CoreBody; first public reader incomplete",
     "log_sha256": "db79aa65bddc296628c1ff9379cf2fdfa6baf147cd969548c951b5edc924a441",
-    "remaining_gate": "unknown from final HIR; bounded passive original-attempt gates and actual failure MIR added",
+    "remaining_gate": "saved final MIR necessarily fails existing NotEqualBranch count identity: guard ZExt54 vs preheader ZExt539, both original Load52; not a recorded earliest runtime gate",
     "instrumentation_additional_core_body_or_recover_calls": 0,
-    "author_execution": 0
+    "author_execution": 0,
+    "saved_mir_sha256": "9d88780dc5746c89d8c26d41fa4fbc52949eb3c44f028fc2a234229b74ea41d7",
+    "observer_events": 0,
+    "fixture_change": "X9 count guard/subtract/backedge retain original LDRH and full search; bounded unsigned16 initial count decremented only while nonzero",
+    "production_change": false,
+    "new_variant_execution": "not executed by author"
   }
 }
