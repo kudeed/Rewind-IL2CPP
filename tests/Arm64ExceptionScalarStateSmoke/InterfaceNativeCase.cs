@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json;
+using System.Threading;
 using Rewind.Analysis;
 using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
@@ -25,6 +27,8 @@ internal sealed class InterfaceNativeCase
     internal readonly bool ExtraSlowStore;
     internal LiftedMethod? Lifted;
     internal HMethod? Body;
+    internal readonly List<JsonElement> PipelineObservations = [];
+    internal int ObservationCap, ObservationFailures, ObservationOwnershipFailures;
     private readonly MethodPipeline _pipeline;
 
     internal InterfaceNativeCase(byte register = 23, ulong root = 0x1000, bool changeScalarInJoin = false,
@@ -150,14 +154,99 @@ internal sealed class InterfaceNativeCase
     internal HMethod Finish()
     {
         if (Lifted == null) throw new InvalidOperationException("native fixture has not been lifted");
+        Type diagnostics = typeof(HirBuilder).Assembly.GetType("Rewind.Analysis.Recover.InterfaceSearchCollapseDiagnostic")!;
+        const BindingFlags hiddenStatic = BindingFlags.Static | BindingFlags.NonPublic;
+        PropertyInfo sinkProperty = diagnostics.GetProperty("DiagnosticSink", hiddenStatic)!;
+        PropertyInfo selectionProperty = diagnostics.GetProperty("DiagnosticSelection", hiddenStatic)!;
+        PropertyInfo failuresProperty = diagnostics.GetProperty("DiagnosticFailures", hiddenStatic)!;
+        Action<string>? oldSink = (Action<string>?)sinkProperty.GetValue(null);
+        Func<ulong, ulong, bool>? oldSelection = (Func<ulong, ulong, bool>?)selectionProperty.GetValue(null);
+        Action<object>? oldException = A64Lifter.ExceptionPlanObserver;
+        Func<ulong, bool>? oldExceptionSelection = A64Lifter.ExceptionPlanObserveFunction;
+        int oldFailures = (int)failuresProperty.GetValue(null)!;
+        long oldExceptionFailures = A64Lifter.ExceptionPlanObservationFailures;
+        int ownerThread = Environment.CurrentManagedThreadId;
+        using var interfaceRoutes = new ThreadLocal<Stack<(ulong Function, ulong Call, bool Own, bool External)>>(() => new(), true);
+        using var exceptionRoutes = new ThreadLocal<Stack<(ulong Function, bool Own, bool External)>>(() => new(), true);
+        var seen = new HashSet<string>();
+        void Record(string channel, JsonElement value)
+        {
+            string Part(string name) => value.TryGetProperty(name, out JsonElement part) ? part.GetRawText() : "";
+            string key = channel + "/" + Part("phase") + "/" + Part("gate") + "/" + Part("call_pc") + "/" +
+                Part("current") + "/" + Part("reason") + "/" + Part("original_capture_pc");
+            if (!seen.Add(key)) return;
+            if (PipelineObservations.Count >= 64) { ObservationCap++; return; }
+            var fields = new Dictionary<string, JsonElement>();
+            foreach (string name in new[] { "function", "call_pc", "phase", "gate", "region", "register", "current", "reason",
+                "original_capture_pc", "call_live", "store_live", "same_original_aux", "call_info_projection_recorded",
+                "search_transfer_recorded", "builder_identity", "check_ordinal", "passed_after_observed_refusal",
+                "observation_is_final_result", "builder_check_only" })
+                if (value.TryGetProperty(name, out JsonElement field)) fields.Add(name, field.Clone());
+            PipelineObservations.Add(JsonSerializer.SerializeToElement(new { channel, fields }));
+        }
+        bool OwnedThread()
+        {
+            if (Environment.CurrentManagedThreadId == ownerThread) return true;
+            Interlocked.Increment(ref ObservationOwnershipFailures); return false;
+        }
+        static ulong Address(JsonElement value, string name) => Convert.ToUInt64(value.GetProperty(name).GetString()![2..], 16);
+        Func<ulong, ulong, bool> selection = (function, call) =>
+        {
+            bool own = OwnedThread() && function == F.Root;
+            bool external = oldSink != null && oldSelection?.Invoke(function, call) == true;
+            if (own || external) interfaceRoutes.Value!.Push((function, call, own, external));
+            return own || external;
+        };
+        Action<string> sink = text =>
+        {
+            using JsonDocument document = JsonDocument.Parse(text); JsonElement item = document.RootElement;
+            var route = interfaceRoutes.Value!.Pop();
+            if (route.Function != Address(item, "function") || route.Call != Address(item, "call_pc"))
+                throw new InvalidOperationException("foreign interface observer route");
+            if (route.External) oldSink!(text);
+            if (route.Own) Record("interface-search", item);
+        };
+        Func<ulong, bool> exceptionSelection = function =>
+        {
+            bool own = OwnedThread() && function == F.Root;
+            bool external = oldException != null && oldExceptionSelection?.Invoke(function) == true;
+            if (own || external) exceptionRoutes.Value!.Push((function, own, external));
+            return own || external;
+        };
+        Action<object> exceptionSink = value =>
+        {
+            JsonElement item = JsonSerializer.SerializeToElement(value); var route = exceptionRoutes.Value!.Pop();
+            if (route.Function != Address(item, "function")) throw new InvalidOperationException("foreign exception observer route");
+            if (route.External) oldException!(value);
+            if (route.Own && item.GetProperty("stage").GetString() == "exception-scalar-current-check")
+                Record("exception-scalar", item.GetProperty("data"));
+        };
         try
         {
+            selectionProperty.SetValue(null, selection); sinkProperty.SetValue(null, sink);
+            A64Lifter.ExceptionPlanObserveFunction = exceptionSelection;
+            A64Lifter.ExceptionPlanObserver = exceptionSink;
             Body = (HMethod)typeof(MethodPipeline).GetMethod("BuildCore", NativeCase.Hidden)!
                 .Invoke(_pipeline, [Lifted])!;
-            return Body;
         }
         catch (TargetInvocationException error) when (error.InnerException != null)
         { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw(); throw; }
+        finally
+        {
+            if (!ReferenceEquals(sinkProperty.GetValue(null), sink) || !ReferenceEquals(selectionProperty.GetValue(null), selection) ||
+                !ReferenceEquals(A64Lifter.ExceptionPlanObserver, exceptionSink) ||
+                !ReferenceEquals(A64Lifter.ExceptionPlanObserveFunction, exceptionSelection) ||
+                interfaceRoutes.Values.Any(route => route.Count != 0) || exceptionRoutes.Values.Any(route => route.Count != 0))
+                ObservationOwnershipFailures++;
+            sinkProperty.SetValue(null, oldSink); selectionProperty.SetValue(null, oldSelection);
+            A64Lifter.ExceptionPlanObserver = oldException;
+            A64Lifter.ExceptionPlanObserveFunction = oldExceptionSelection;
+            ObservationFailures = (int)failuresProperty.GetValue(null)! - oldFailures +
+                checked((int)(A64Lifter.ExceptionPlanObservationFailures - oldExceptionFailures));
+        }
+        Program.Check(ObservationFailures == 0, "same original BuildCore passive observers report no callback failure");
+        Program.Check(ObservationOwnershipFailures == 0, "same original BuildCore retains and restores observer ownership");
+        return Body;
     }
 
     internal Node Call(int at) => Lifted!.Function.Blocks.SelectMany(block => block.Nodes)
