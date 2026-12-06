@@ -1,0 +1,196 @@
+{
+  "schema": "rewind.v17.nonvoid-discard-plan.r1",
+  "machine": "mj0",
+  "logical_session_id": "s_5c4802ddbc91581c6e3c22a0",
+  "status": "SOURCE_WORK_AUTHORIZED_NOT_VALIDATED",
+  "source_base": "d10f7be6311e10ff93c67bd6e2bb852b3c76a576",
+  "isolated_worktree": "/data/projects/rewind-v17-interface",
+  "branch": "r6/nonvoid-discard",
+  "scope": [
+    "InlineFolding discarded-result consumption route",
+    "dedicated synthetic fixtures"
+  ],
+  "old_awaiter_cohort": 31,
+  "n4_generic_private_task_methods": 23,
+  "n4_generic_public_getawaiter_absent_methods": 23,
+  "n4_discarded_result_candidate_method_count": 15,
+  "n4_discarded_result_site_count": 17,
+  "n4_candidate_original_ids": [
+    "Assembly-CSharp:0x06000031",
+    "Assembly-CSharp:0x06000590",
+    "Assembly-CSharp:0x06000CF5",
+    "Assembly-CSharp:0x06000D09",
+    "Assembly-CSharp:0x06000FF2",
+    "Assembly-CSharp:0x060012DA",
+    "Assembly-CSharp:0x06001535",
+    "Assembly-CSharp:0x06001537",
+    "Assembly-CSharp:0x0600155C",
+    "Assembly-CSharp:0x060015C9",
+    "Assembly-CSharp:0x0600193F",
+    "Assembly-CSharp:0x06001941",
+    "Assembly-CSharp:0x06001945",
+    "Assembly-CSharp:0x0600194B",
+    "Assembly-CSharp:0x06001D71"
+  ],
+  "candidates_are_not_predictions": true,
+  "actual_runtime_first_template_rejection": "NOT_OBSERVED",
+  "current_three_representatives": [
+    {
+      "original_id": "Assembly-CSharp:0x06000031",
+      "cil_call_offset": 263,
+      "cil_pop_offset": 268,
+      "native_call_pc": "0x207CDD0",
+      "reference": {
+        "original_assembly": "UniTask",
+        "original_member_token": "0x0600003D",
+        "closed_arguments": [
+          "Boolean"
+        ],
+        "parameter_types": [
+          "Int16"
+        ],
+        "substituted_return": "Boolean"
+      },
+      "n4_n5_hir_equal": true,
+      "n4_n5_canonical_cil_locals_eh_equal": true,
+      "n4_n5_native_json_equal": true,
+      "original_caller_abi_known": true,
+      "fully_shared_runtime": false,
+      "fully_shared_return_buffer": false,
+      "current_access_held": true,
+      "pins": [
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000031/primary.hir.txt",
+          "sha256": "2470e41bcde94db73e38f9701b1c7868be0035e7acda6241e48dd98fe79aba49"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000031/native-instructions.json",
+          "sha256": "3b755712bd395b1731cef37a8700d1473aa6492db8e509589555ad6306b0500c"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000031/metadata-before.json",
+          "sha256": "1ced2fd14f61c7595e20a6777893b6e4a5c45f854479a8f4d07662b34b146f09"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/independent-disk-il/Assembly-CSharp-06000031.json",
+          "sha256": "472a0fb5dd2cf5cdc57b15768c80bf7eb63785782d2a20265d576f9bbaaae509"
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000CF5",
+      "cil_call_offset": 393,
+      "cil_pop_offset": 398,
+      "native_call_pc": "0x22D2C80",
+      "reference": {
+        "original_assembly": "UniTask",
+        "original_member_token": "0x0600003D",
+        "closed_arguments": [
+          "Boolean"
+        ],
+        "parameter_types": [
+          "Int16"
+        ],
+        "substituted_return": "Boolean"
+      },
+      "n4_n5_hir_equal": true,
+      "n4_n5_canonical_cil_locals_eh_equal": true,
+      "n4_n5_native_json_equal": true,
+      "original_caller_abi_known": true,
+      "fully_shared_runtime": false,
+      "fully_shared_return_buffer": false,
+      "current_access_held": true,
+      "pins": [
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000CF5/primary.hir.txt",
+          "sha256": "eb894660d0ebd512290ec8f105d3d4f448f183213ec795d8bf5c13353f21a03a"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000CF5/native-instructions.json",
+          "sha256": "40d7089115a5a29d3817ef463a0f76f6d036e38e7a236c7b01d06d63b5b73192"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06000CF5/metadata-before.json",
+          "sha256": "81160792a9eac5a98f37fb196196ff5c8d7b1fa88d04185e48fb75591994dc22"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/independent-disk-il/Assembly-CSharp-06000CF5.json",
+          "sha256": "932011f1fac496da6329e8bbb1c7593f68ccc681ddfa9669082db33fcda1f384"
+        }
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001535",
+      "cil_call_offset": 166,
+      "cil_pop_offset": 171,
+      "native_call_pc": "0x2117FC8",
+      "reference": {
+        "original_assembly": "UniTask",
+        "original_member_token": "0x0600003D",
+        "closed_arguments": [
+          "Boolean"
+        ],
+        "parameter_types": [
+          "Int16"
+        ],
+        "substituted_return": "Boolean"
+      },
+      "n4_n5_hir_equal": true,
+      "n4_n5_canonical_cil_locals_eh_equal": true,
+      "n4_n5_native_json_equal": true,
+      "original_caller_abi_known": true,
+      "fully_shared_runtime": false,
+      "fully_shared_return_buffer": false,
+      "current_access_held": true,
+      "pins": [
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06001535/primary.hir.txt",
+          "sha256": "8b6a4904a51fc88e224f4eb50a6c908184224cbda85a289871b9353334fdd6d1"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06001535/native-instructions.json",
+          "sha256": "87fcd177ce3292213d6ebca338568e7ac0106318eb4d8c36993abdc1a362e831"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/Assembly-CSharp-06001535/metadata-before.json",
+          "sha256": "3cdddcd13f6f7ae4973419aa9801acf7b421c5eebff7a0f5ebbb5f9a06c1e34e"
+        },
+        {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/independent-disk-il/Assembly-CSharp-06001535.json",
+          "sha256": "225f0d4946fac39b3363d22f04956ee40af6c70fd29895238ca9f3aa28e616b8"
+        }
+      ]
+    }
+  ],
+  "source_pins": [
+    {
+      "path": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/src/Rewind.Analysis/Recover/InlineFolding.cs",
+      "sha256": "3d70b191aafeba559eb39bbcd97d1cd87ddd00335e8506116c22c74c4f0c56ac"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/candidates/assemblies/Assembly-CSharp.dll",
+      "sha256": "a9ead4685dec3cc58101cceb7891eed4e421c50b0d0f8b80693a09a67274be8e"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r5/audits/central476-continuation-r5/reference-access/emitted-reference-access-review-r1.json",
+      "sha256": "db8ee760aa9acdce8cc5a9e3d0f055006bb09e3e4097686a25d6dc73dcea2bb3"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/access-held-shared-roots-r3.json",
+      "sha256": "383da58b9154fa9451cb91d5de8e4fc2fe78b1dbefbe3e10a5152a8c83170a0f"
+    }
+  ],
+  "historical_unitask_pe_behavior_oracle": false,
+  "source_validation_owner": "root",
+  "minimum_central_original_validation": 300,
+  "additional_Model": 0,
+  "additional_Recover": 0,
+  "additional_Lift": 0,
+  "builds": 0,
+  "tests_run": 0,
+  "original_recovery_credit": 0,
+  "semantic_credit": 0,
+  "plan_markdown_sha256": "76188d40fa1ac4cf4cab59c2e582ec30fa3429757e5a44fbe7fc71d1ceb7a21b"
+}

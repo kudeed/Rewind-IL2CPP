@@ -21,7 +21,7 @@ namespace Rewind.Analysis.Recover;
 /// standing for whatever the place has there. What matches nothing stays as it is, which does the same thing
 /// either way.
 /// </summary>
-internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis program)
+internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnalysis program)
 {
     private Il2CppModel Model => program.Model;
     private static readonly bool Disabled = Environment.GetEnvironmentVariable("REWIND_NO_INLINE_FOLD") != null;
@@ -168,6 +168,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         public HExpr? Result;
         /// <summary>A method with branches: all of it.</summary>
         public HMethod? Flow;
+        /// <summary>A private effect projection of a complete non-void flow; never stored in the template cache.</summary>
+        public DiscardedResultProjection? DiscardedResult;
         /// <summary>The fields it touches and the methods it calls.</summary>
         public readonly HashSet<object> Members = [];
         public int Size;
@@ -750,6 +752,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                     return false;
             }
         }
+
+        public bool ReturnedEffect(HStmt expected, HStmt actual) => _owner.SameDiscardedEffect(expected, actual, this);
 
         private bool All(HExpr[] method, HExpr[] site)
         {
@@ -2507,6 +2511,8 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         public readonly List<(HBlock Block, int Index)> Kept = [];
         /// <summary>Whether a test of a parameter may be missing at the place, decided by a constant handed over.</summary>
         public bool Decides;
+        public string? Rejection;
+        public DiscardedResultProjection? Discarded;
 
         /// <summary>
         /// What the place has before its test that is not the method's: something of its own that the compiler
@@ -2629,6 +2635,9 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
                     (HBlock b, int i) = site[c];
                     Unifier trial = Trial(b, i);
                     bool fits = trial.Statement(statement, b.Statements[i]);
+                    if (fits && Discarded?.Effects.Contains(statement) == true &&
+                        !trial.ReturnedEffect(statement, b.Statements[i]))
+                    { Rejection = "discarded-return-call-contract"; fits = false; }
                     for (int u = cursor; u < c && fits; u++)
                     {
                         if (used[u] || (ReferenceEquals(site[u].Block, b) && trial.Consumed.Contains(site[u].Index))) continue;
@@ -3132,8 +3141,23 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
 
     private bool TryFoldFlow(HMethod method, HBlock block, int at, Template template, Counts counts)
     {
+        ulong anchorAddress = block.Statements[at].Address;
+        if (TryFoldFlowCore(method, block, at, template, counts, out _)) return true;
+        if (template.DiscardedResult != null || template.Method.ReturnType.IsVoid) return false;
+        Template? discarded = ProjectDiscardedResult(template, out string gate);
+        ObserveDiscardedResult(method, template, anchorAddress, "projection", gate);
+        if (discarded == null) return false;
+        bool accepted = TryFoldFlowCore(method, block, at, discarded, counts, out gate);
+        ObserveDiscardedResult(method, template, anchorAddress, "consumption", accepted ? "accepted" : gate);
+        return accepted;
+    }
+
+    private bool TryFoldFlowCore(HMethod method, HBlock block, int at, Template template, Counts counts, out string gate)
+    {
+        gate = "no-flow-match";
         HMethod flow = template.Flow!;
-        if (_decided && template.ClassArguments.Length == 0 &&
+        Template contract = template.DiscardedResult?.Original ?? template;
+        if (template.DiscardedResult == null && _decided && template.ClassArguments.Length == 0 &&
             InlineBooleanDispatch.TryFold(method, flow, block.Statements[at], out HCall? dispatch))
         {
             ((HEval)block.Statements[at]).Expression = dispatch!;
@@ -3152,15 +3176,17 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             int from = ReferenceEquals(first, block) ? at : first.Statements.Count - 1;
             for (int start = from; start >= 0; start--)
             {
-                var match = new FlowMatch(new Unifier(this, template, first.Statements, counts), first.Scope) { Decides = _decided };
+                var match = new FlowMatch(new Unifier(this, contract, first.Statements, counts), first.Scope)
+                { Decides = template.DiscardedResult == null && _decided, Discarded = template.DiscardedResult };
                 if (Tracing(template.Method)) (match.TracedFlow, match.TracedSite) = (flow, method);
                 bool walked = match.Walk(flow.Blocks[0], 0, first, start);
-                _partly |= !walked && match.Position != 0;
+                if (template.DiscardedResult == null) _partly |= !walked && match.Position != 0;
                 if (Tracing(template.Method) && (walked || match.Position != 0))
                     Console.Error.WriteLine($"[inline] {method.Method.Name}: {template.Method.Name}<{string.Join(",", template.ClassArguments.Select(a => a.ShortName))}> at {first}[{start}]: {(walked ? "compared" : "differs")} after {match.Position} statements, {match.Exits.Count} returns");
-                if (!walked) continue;
-                if (!match.Used.Contains((block, at))) continue;
+                if (!walked) { if (match.Rejection != null) gate = match.Rejection; continue; }
+                if (!match.Used.Contains((block, at))) { gate = "anchor-not-consumed"; continue; }
                 bool done = Finish(method, template, match, first, start);
+                gate = done ? "accepted" : match.Rejection ?? "finish-not-authorized";
                 if (Tracing(template.Method)) Console.Error.WriteLine($"[inline]   {(done ? "folded" : "not folded")}");
                 if (done) return true;
             }
@@ -3171,9 +3197,11 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
     /// <summary>The comparison held: where the place goes on, what it does with the result, whether a call there does the same - and then the call.</summary>
     private bool Finish(HMethod method, Template template, FlowMatch match, HBlock first, int start)
     {
+        Template contract = template.DiscardedResult?.Original ?? template;
         MethodDef m = template.Method;
         bool Why(string reason)
         {
+            match.Rejection = reason;
             if (Tracing(m)) Console.Error.WriteLine($"[inline]   {reason}");
             return false;
         }
@@ -3193,7 +3221,11 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             return true;
         }
 
-        if (m.ReturnType.IsVoid)
+        if (template.DiscardedResult is { } projection &&
+            !DiscardedValuesAreUnobserved(method, projection, match.U, out string discardGate))
+            return Why(discardGate);
+
+        if (m.ReturnType.IsVoid || template.DiscardedResult != null)
         {
             if (!OneWayOn()) return Why("its returns do not go on at one place");
         }
@@ -3377,7 +3409,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
 
         // The arguments are computed once, before the call: each must be worth the same there as wherever the
         // method uses it - nothing that may have run before a use can have changed it.
-        Dictionary<HStmt, Effects> before = template.Before ??= BeforeEach(template.Flow!);
+        Dictionary<HStmt, Effects> before = contract.Before ??= BeforeEach(contract.Flow!);
         bool Valid(HExpr? value, int parameter)
         {
             if (value == null) return true;
@@ -3398,7 +3430,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
             }
             var sensitivity = new Sensitivity();
             Scan(value, false, sensitivity);
-            foreach (HBlock b in template.Flow!.Blocks)
+            foreach (HBlock b in contract.Flow!.Blocks)
                 foreach (HStmt s in b.Statements)
                 {
                     bool uses = false;
@@ -3414,7 +3446,7 @@ internal sealed class InlineFolding(MethodPipeline pipeline, ProgramAnalysis pro
         for (int p = 0; p < unifier.Arguments.Length; p++)
             if (!Valid(unifier.Arguments[p], p))
                 return Why($"argument {p} is not worth the same before");
-        if (MakeCall(template, unifier) is not { } call) return Why("no call could be written");
+        if (MakeCall(contract, unifier) is not { } call) return Why("no call could be written");
         if (m.IsConstructor)
         {
             // These calls are synthesized from a field/flow summary. Check the actual
