@@ -319,6 +319,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         var proven = new HashSet<Block>();
         bool Visit(Block block)
         {
+            // Ordinary entry is an additional runtime seed even when backedges populate Preds.
+            if (ReferenceEquals(block, function.Entry)) return false;
             if (proven.Contains(block)) return true;
             if (visited.Count >= 24 || !active.Add(block) || !function.Blocks.Contains(block) ||
                 block.Scope != target.Scope || !ExactPathEdges(function, block) || block.Preds.Count == 0)
