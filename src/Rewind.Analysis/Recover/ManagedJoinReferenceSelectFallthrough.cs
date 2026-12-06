@@ -31,7 +31,12 @@ internal static class ManagedJoinReferenceSelectFallthrough
         if (selectIndex < 0 || jumpIndex <= selectIndex || jumpIndex != block.Nodes.Count - 1 ||
             block.Nodes.Skip(selectIndex + 1).Take(jumpIndex - selectIndex - 1).Any(n => !n.Dead && n.IsEffect))
             return null;
-        Block[] incoming = function.Blocks.Where(b => b.Succs.Contains(next)).ToArray();
+        // Count edges, not just predecessor blocks. A duplicate outgoing edge
+        // must have a matching cached predecessor occurrence; this Phi case
+        // additionally requires one occurrence per distinct predecessor.
+        Block[] Incoming() => function.Blocks.SelectMany(b => b.Succs
+            .Where(successor => ReferenceEquals(successor, next)).Select(_ => b)).ToArray();
+        Block[] incoming = Incoming();
         Block[] predecessors = next.Preds.ToArray(), fromPreds = block.Preds.ToArray();
         if (predecessors.Length == 0 || predecessors.Distinct().Count() != predecessors.Length ||
             incoming.Length != predecessors.Length || !incoming.All(predecessors.Contains) ||
@@ -43,13 +48,16 @@ internal static class ManagedJoinReferenceSelectFallthrough
         int scope = block.Scope;
         Node[] nodes = block.Nodes.ToArray(), inputs = select.In.ToArray();
         Block[] blocks = function.Blocks.ToArray();
+        var incomingEdges = incoming.Select(predecessor =>
+            (Block: predecessor, Successors: predecessor.Succs.ToArray())).ToArray();
         bool Current() =>
             ReferenceEquals(function.Regs, RegisterModel.Arm64) &&
             function.Address == functionStart && function.End == functionEnd && function.Blocks.SequenceEqual(blocks) &&
             block.Start == start && block.End == end && block.Scope == scope && block.Preds.SequenceEqual(fromPreds) &&
             next.Start == end && next.End == nextEnd && next.Scope == scope &&
             block.Succs.Count == 1 && ReferenceEquals(block.Succs[0], next) && next.Preds.SequenceEqual(predecessors) &&
-            function.Blocks.Where(b => b.Succs.Contains(next)).SequenceEqual(incoming) &&
+            Incoming().SequenceEqual(incoming) &&
+            incomingEdges.All(saved => saved.Block.Succs.SequenceEqual(saved.Successors)) &&
             block.Nodes.SequenceEqual(nodes) && ReferenceEquals(block.Terminator, jump) &&
             select is { Op: Op.Select, Type: VT.I64, Dead: false, Aux: null, In.Length: 3 } &&
             ReferenceEquals(select.Block, block) && select.Addr == pc && select.In.SequenceEqual(inputs) &&
@@ -65,9 +73,23 @@ internal static class ManagedJoinReferenceSelectFallthrough
     {
         word = 0;
         if (image.Arch != CpuArch.Arm64 || image.Os != TargetOs.Android || image.PointerSize != 8 ||
-            (pc & 3) != 0 || image.SectionAt(pc) is not { IsExecutable: true } section ||
-            section.End <= pc || section.End - pc < 4 || !image.IsMapped(pc, 4))
+            (pc & 3) != 0 || pc > ulong.MaxValue - 4 || !image.IsMapped(pc, 4))
             return false;
+        // Follow the immutable-code contract used by CleanupContextFrameExtent:
+        // every overlapping mapping must be readable executable file bytes,
+        // and one such mapping must cover the entire original instruction.
+        bool covered = false;
+        foreach (ImageSection section in image.Sections)
+        {
+            if (section.Size == 0) continue;
+            if (section.Va > ulong.MaxValue - section.Size) return false;
+            if (section.Va >= pc + 4 || section.End <= pc) continue;
+            if (!section.IsExecutable || (section.Flags & SectionFlags.Read) == 0 ||
+                (section.Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0)
+                return false;
+            covered |= section.Va <= pc && section.End >= pc + 4;
+        }
+        if (!covered) return false;
         word = image.U32(pc);
         A64Instruction instruction = A64Decoder.Decode(word, pc);
         return instruction.Op == A64Op.Csel && instruction.Is64 && !instruction.Vector &&

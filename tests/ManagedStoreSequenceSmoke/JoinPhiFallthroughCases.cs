@@ -76,10 +76,28 @@ internal static class JoinPhiFallthroughCases
         Before("CSEL is not the final physical instruction", f => f.Proof.From.End += 4);
         Before("successor lacks a physical extent", f => f.Proof.Base.G.Reference.End = f.Proof.Base.G.Reference.Start);
         Before("original section is not executable", f => f.NonExecutable());
+        foreach (SectionFlags forbidden in new[] { SectionFlags.Write, SectionFlags.ZeroFill })
+        {
+            Before("original executable section has " + forbidden, f => f.SectionFlag(forbidden));
+            Before("an overlapping executable section has " + forbidden, f => f.Overlap(forbidden));
+            After("original executable section gains " + forbidden, f => f.SectionFlag(forbidden));
+            After("an overlapping executable section gains " + forbidden, f => f.Overlap(forbidden));
+        }
+        Before("overlapping code mapping is not readable", f => f.Image.Sections.Add(
+            new ImageSection("unreadable", 0x1066, 1, SectionFlags.Execute)));
         Before("original section lacks the complete word", f => f.Image.Sections[0] =
             new ImageSection(".text", 0x1000, 0x66, SectionFlags.Read | SectionFlags.Execute));
         Before("an additional successor is not a fallthrough", f => f.Proof.From.Succs.Add(f.Proof.Base.G.Entry));
         Before("an uncached predecessor bypasses the definition", f => f.Proof.Base.G.Entry.Succs.Add(f.Proof.Base.G.Reference));
+        Before("other predecessor has an uncached duplicate edge", f =>
+            f.Proof.Base.Shape.NullFrom.Succs.Add(f.Proof.Base.G.Reference));
+        var duplicateEdge = new Fixture(0);
+        Func<bool>? edgeEpoch = ManagedJoinReferenceSelectFallthrough.Capture(duplicateEdge.Proof.Input,
+            duplicateEdge.Proof.Base.G.Function, duplicateEdge.Image);
+        Check(edgeEpoch?.Invoke() == true, "standalone physical-edge proof baseline");
+        duplicateEdge.Proof.Base.Shape.NullFrom.Succs.Add(duplicateEdge.Proof.Base.G.Reference);
+        Check(edgeEpoch != null && !edgeEpoch(), "standalone Current rejects other predecessor edge multiplicity change");
+        _negative++;
         Before("same-PC jump has a native operand", f => f.Proof.From.Terminator!.In = [f.Proof.Input]);
         foreach (Op effect in new[] { Op.Load, Op.Call, Op.Store })
             Before("original effect after Select: " + effect, f => f.Effect(effect));
@@ -228,6 +246,13 @@ internal static class JoinPhiFallthroughCases
             }
         }
         internal void Word(uint word) => BinaryPrimitives.WriteUInt32LittleEndian(Bytes.AsSpan(0x64), word);
+        internal void SectionFlag(SectionFlags flag)
+        {
+            ImageSection section = Image.Sections[0];
+            Image.Sections[0] = section with { Flags = section.Flags | flag };
+        }
+        internal void Overlap(SectionFlags flag) => Image.Sections.Add(
+            new ImageSection("overlapping-code", 0x1066, 1, SectionFlags.Read | SectionFlags.Execute | flag));
         internal void NonExecutable()
         {
             Image.Sections.Clear();
