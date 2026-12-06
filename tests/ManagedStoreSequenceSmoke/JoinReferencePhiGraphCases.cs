@@ -85,9 +85,9 @@ internal static class JoinReferencePhiGraphCases
                 throw new InvalidOperationException("source Phi fixture types did not settle");
             return result;
         }
-        internal Fixture(bool proved = true)
+        internal Fixture(bool proved = true, Rewind.Binary.NativeImage? image = null)
         {
-            G = new(proved, stringTarget: true);
+            G = new(proved, image, stringTarget: true);
             static void Move(Block block, ulong start, ulong end, Func<ulong, ulong> pc)
             { block.Start = start; block.End = end; foreach (Node n in block.Nodes) n.Addr = pc(n.Addr); }
             Move(G.Null, 0x1020, 0x1030, pc => pc == 0x1030 ? 0x1024UL : 0x1028UL);

@@ -79,8 +79,14 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             retained.Target is not HLocal replacement || !ReferenceEquals(replacement.Variable, variable) ||
             !ReferenceEquals(replacement.Type, variable.Type) || !ReferenceEquals(retained.Value, material.Value) ||
             retained.Address != material.Input.Addr || ReferenceEquals(retained, originalDefinition) || ReferenceEquals(retained, originalCopy) ||
-            from.Terminator is not { Op: Op.Jump, Addr: > 0 } jump || material.Input.Addr >= jump.Addr)
+            from.Terminator is not { Op: Op.Jump, Addr: > 0 } jump)
             return null;
+        Func<bool>? fallthrough = material.Input.Addr == jump.Addr
+            ? ManagedJoinReferenceSelectFallthrough.Capture(material.Input, function, model.Image) : null;
+        bool earlierDefinition = material.Input.Addr < jump.Addr;
+        bool OriginalOrder() => earlierDefinition ? material.Input.Addr < jump.Addr :
+            material.Input.Addr == jump.Addr && fallthrough?.Invoke() == true;
+        if (!OriginalOrder()) return null;
         var checks = new List<Func<bool>>();
         if (!CaptureExpression(originalCopy.Target, caller, checks, 0) ||
             !CaptureExpression(originalCopy.Value, caller, checks, 0)) return null;
@@ -92,7 +98,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             hir.Statements.Count > position && ReferenceEquals(hir.Statements[position], retained) &&
             ReferenceEquals(originalCopy.Target, target) && ReferenceEquals(originalCopy.Value, material.Read) && originalCopy.Address == 0 &&
             ReferenceEquals(retained.Target, replacement) && ReferenceEquals(retained.Value, material.Value) &&
-            retained.Address == material.Input.Addr && material.Input.Addr < jump.Addr &&
+            retained.Address == material.Input.Addr && OriginalOrder() &&
             NoTemporaryUse();
         var result = basis with { DefinitionAddress = material.Input.Addr, Current = current };
         return current() ? result : null;

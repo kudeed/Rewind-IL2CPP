@@ -189,7 +189,7 @@ internal static class JoinProtectedPhiCases
     private static void Insert(JoinReferencePhiCases.Fixture f, Block block, Node node, bool first = false)
     { node.Block = block; block.Nodes.Insert(first ? 0 : block.Nodes.Count - 1, node); }
 
-    private static void ValueThis(JoinReferenceStoreGraphCases.Fixture g)
+    internal static void ValueThis(JoinReferenceStoreGraphCases.Fixture g)
     {
         g.Owner.IsValueType = true;
         g.Owner.Flags = (g.Owner.Flags & ~TypeDef.LayoutMask) | TypeDef.SequentialLayout;
@@ -204,7 +204,7 @@ internal static class JoinProtectedPhiCases
                 node.In[1].IsConstValue(16)) node.In[1].Imm = 32;
     }
 
-    private static MethodDef Protect(JoinReferenceStoreGraphCases.Fixture g)
+    internal static MethodDef Protect(JoinReferenceStoreGraphCases.Fixture g)
     {
         TypeSig exception = g.Model.Types.Single(t => t.ReflectionName == "System.Exception").Sig;
         var caught = new MethodDef { Index = g.Model.Methods.Length, Name = "Caught", DeclaringType = g.Owner,

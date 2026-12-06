@@ -89,7 +89,7 @@ internal static class JoinReferencePhiCoalescenceCases
 
     internal sealed class Fixture
     {
-        internal readonly JoinReferencePhiCases.Fixture Base = new();
+        internal readonly JoinReferencePhiCases.Fixture Base;
         internal Node Input => Base.Shape.Selection;
         internal Block From => Base.Shape.CastFrom;
         internal TypeSig Type => Base.Shape.Type;
@@ -101,8 +101,9 @@ internal static class JoinReferencePhiCoalescenceCases
         internal Proof.PhiMaterialization? Material;
         internal Proof.PhiCopyObservation? Observation;
         internal bool MaterialBound = true, CoalescedBound = true;
-        internal Fixture()
+        internal Fixture(Rewind.Binary.NativeImage? image = null)
         {
+            Base = new(image);
             Temporary = new HVar { Index = 42, Name = "originalSelect", Type = Type };
             Read = new HLocal(Temporary) { Type = Type };
             Producer = new HAssign(new HLocal(Temporary) { Type = Type }, Base.Cast) { Address = Input.Addr };

@@ -103,7 +103,7 @@ internal static class JoinReferencePhiCases
 
     internal sealed class Fixture
     {
-        internal readonly JoinReferencePhiGraphCases.Fixture Shape = new();
+        internal readonly JoinReferencePhiGraphCases.Fixture Shape;
         internal JoinReferenceStoreGraphCases.Fixture G => Shape.G;
         internal readonly LayoutCalculator Layouts;
         internal readonly MethodAbi Abi;
@@ -120,8 +120,9 @@ internal static class JoinReferencePhiCases
         internal Proof.PhiSourceWitness? SourceProof;
         internal Proof.PhiCopyObservation? CoalescedObservation;
         internal bool Bound = true;
-        internal Fixture()
+        internal Fixture(Rewind.Binary.NativeImage? image = null)
         {
+            Shape = new(image: image);
             Object = G.Model.Sigs.Primitive(Il2CppTypeEnum.Object);
             Layouts = new(G.Model); Abi = new Aapcs64Abi(G.Model, Layouts).For(G.Caller, [], []);
             Variable = new HVar { Index = 40, Name = "originalPhi", Type = Shape.Type };
