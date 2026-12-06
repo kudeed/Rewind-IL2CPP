@@ -143,7 +143,7 @@ internal sealed class RetainedInterfacePhysicalAbi
             AbiParam parameter = abi.Params[i + 1];
             if (parameter is not { Role: ParamRole.Argument, Pass: PassKind.Integer, Count: 1 } ||
                 parameter.ArgumentIndex != i || parameter.Position != i + 1 ||
-                parameter.Type?.Key != binding.Method.Parameters[i].Type.Key ||
+                !ReferenceEquals(parameter.Type, binding.ParameterTypes[i]) ||
                 RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { Type: VT.I64 })
                 return null;
         }

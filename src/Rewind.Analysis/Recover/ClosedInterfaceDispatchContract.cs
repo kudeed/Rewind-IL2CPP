@@ -22,6 +22,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private readonly ExactArrayElementInterfaceReceiverWitness? _arrayElementReceiver;
     private ClosedInterfaceProducerReturn.Witness? _producerReturn;
     private TryEntryInterfaceReceiverWitness? _tryEntryReceiver;
+    private readonly List<Func<bool>> _forwardedByRefArguments = [];
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -36,7 +37,8 @@ internal sealed class ClosedInterfaceDispatchContract
         _model = model; Owner = searched; _declared = declared; _slot = slot; _arrayGetter = arrayGetter;
         _frameReceiver = frameReceiver; _arrayElementReceiver = arrayElementReceiver;
         Method = method; ClassArguments = [.. arguments]; ReturnType = result; ParameterTypes = parameters;
-        _signatureStamp = Stamp(searched) + "|" + Stamp(result) + "|" + string.Join(";", parameters.Select(Stamp));
+        _signatureStamp = Stamp(searched) + "|" + Stamp(result) + "|" + string.Join(";", parameters.Select(Stamp)) +
+            "|" + string.Join(";", method.Parameters.Select(p => $"{p.Position}/{p.Attrs}"));
     }
 
     internal static ClosedInterfaceDispatchContract? Select(Il2CppModel model,
@@ -86,24 +88,47 @@ internal sealed class ClosedInterfaceDispatchContract
             arrayGetter, frameReceiver, arrayElementReceiver);
     }
 
-    private static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
+    internal static bool InflateParameter(Il2CppModel model, TypeDef owner, TypeSig searched,
         ParamDef parameter, out TypeSig result)
     {
-        // The original Out flag and canonical owner substitution must identify a
-        // reference-sized pointee before the separate private-frame proof runs.
-        // Preserve the existing explicit out-string surface; extend only exact Out
-        // named classes, including an owner TValue inflated to a closed class.
-        if (parameter.IsOut && parameter.Type is ByRefSig { ElementType: { } element } reference &&
-            reference.Key == "&" + element.Key &&
-            InflateMember(model, owner, searched, element, false, out TypeSig held) &&
-            IsLocalOutReferenceElement(model, held) &&
-            (element is PrimitiveSig { Element: Il2CppTypeEnum.String } ||
-                parameter.Attrs == ParamDef.Out && held is TypeDefSig))
+        // Selecting a closed signature does not prove that an arbitrary native pointer
+        // is a managed byref. Invocation separately proves either the original incoming
+        // byref argument or the existing private out-reference slot.
+        if (parameter.Type is ByRefSig { ElementType: { } element } reference)
         {
+            result = null!;
+            if (parameter.Attrs is not (0 or ParamDef.In or ParamDef.Out) ||
+                reference.Key != "&" + element.Key || !ReferenceEquals(reference, model.Sigs.ByRef(element)) ||
+                !InflateMember(model, owner, searched, element, false, out TypeSig held) ||
+                !IsClosedByRefElement(model, held)) return false;
             result = model.Sigs.ByRef(held);
             return true;
         }
         return InflateMember(model, owner, searched, parameter.Type, false, out result);
+    }
+
+    internal static bool IsClosedByRefElement(Il2CppModel model, TypeSig type)
+    {
+        if (!Closed(model, type, false)) return false;
+        bool Canonical(TypeSig value) => value switch
+        {
+            PrimitiveSig p => ReferenceEquals(p, model.Sigs.Primitive(p.Element)),
+            TypeDefSig d => ReferenceEquals(d.Definition.Sig, d) &&
+                (d.Definition.Flags & (Import | WindowsRuntime)) == 0 &&
+                (!d.Definition.IsEnum || d.Definition.IsValueType && d.Definition.EnumUnderlyingType is PrimitiveSig
+                    { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or
+                        Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 }),
+            GenericInstSig g => (g.Definition.Flags & (Import | WindowsRuntime)) == 0 &&
+                ReferenceEquals(g.Definition.Sig, model.Sigs.TypeDef(g.Definition)) &&
+                ReferenceEquals(g, model.Sigs.GenericInst(g.Definition, g.Arguments)) &&
+                g.Arguments.All(Canonical),
+            SzArraySig array => ReferenceEquals(array, model.Sigs.SzArray(array.ElementType)) &&
+                Canonical(array.ElementType),
+            ArraySig array => ReferenceEquals(array, model.Sigs.Array(array.ElementType, array.Rank)) &&
+                Canonical(array.ElementType),
+            _ => false
+        };
+        return Canonical(type);
     }
 
     internal static bool IsLocalOutReferenceElement(Il2CppModel model, TypeSig type)
@@ -122,6 +147,7 @@ internal sealed class ClosedInterfaceDispatchContract
         if (_producerReturn is { } producer && !producer.Current) return false;
         if (_tryEntryReceiver is { } tryEntry && !tryEntry.Current) return false;
         if (_runtimeCastReceiver is { } runtimeCast && !runtimeCast.Current) return false;
+        if (_forwardedByRefArguments.Any(current => !current())) return false;
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
         ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver, _arrayElementReceiver);
@@ -130,6 +156,13 @@ internal sealed class ClosedInterfaceDispatchContract
             current.ClassArguments.SequenceEqual(ClassArguments) &&
             ReferenceEquals(current.ReturnType, ReturnType) &&
             current.ParameterTypes.SequenceEqual(ParameterTypes);
+    }
+
+    internal bool BindForwardedByRefArgument(Func<bool> current)
+    {
+        if (!current()) return false;
+        _forwardedByRefArguments.Add(current);
+        return true;
     }
 
     internal bool BindProducerReturn(ClosedInterfaceProducerReturn.Witness witness)

@@ -28,7 +28,6 @@ internal static class OutClassInterfaceCases
             ("in-and-out", c => c.Fixture.Invoke.Parameters[1].Attrs = ParamDef.In | ParamDef.Out),
             ("extra-parameter-flags", c => c.Fixture.Invoke.Parameters[1].Attrs = ParamDef.Out | ParamDef.Optional),
             ("primitive-object-pointee", c => SetPointee(c, c.Fixture.Model.Sigs.Primitive(Il2CppTypeEnum.Object))),
-            ("owner-TValue-string-not-expanded-by-class-rule", c => SetPointee(c, c.Fixture.Model.Sigs.Primitive(Il2CppTypeEnum.String))),
             ("integer-pointee", c => SetPointee(c, c.Fixture.Long)),
             ("aggregate-pointee", c => SetPointee(c, c.Fixture.Pair.Sig)),
             ("array-pointee", c => SetPointee(c, c.Fixture.Model.Sigs.SzArray(c.Pointee))),
@@ -54,7 +53,17 @@ internal static class OutClassInterfaceCases
         })
         {
             Case c = Create(); mutate(c);
-            Program.Check(Binding(c.Fixture) == null, name + ": preserve the declared-contract gap");
+            if (name is "ref-not-out" or "in-not-out" or "primitive-object-pointee" or
+                "integer-pointee" or "aggregate-pointee" or "array-pointee" or
+                "interface-pointee" or "constructed-generic-pointee")
+            {
+                Program.Check(Binding(c.Fixture) != null, name + ": closed signature is independently valid");
+                HMethod body = c.Fixture.Build();
+                Program.Check(!Program.Expressions(body).OfType<HCall>().Any(call =>
+                    ReferenceEquals(call.Method, c.Fixture.Invoke)),
+                    name + ": signature closure does not turn a local frame address into an incoming byref");
+            }
+            else Program.Check(Binding(c.Fixture) == null, name + ": preserve the declared-contract gap");
         }
 
         foreach (var (name, mutate) in new (string, Action<Case>)[]
@@ -217,7 +226,7 @@ internal static class OutClassInterfaceCases
             label + ": search miss helper remains effectful and visible");
         Program.Check(builder.TypedInterfaceFloatingSnapshots.Count == 0 &&
             builder.TypedInterfaceIntegerSnapshots.Count == 0 && builder.TypedInterfaceStackSnapshots.Count == 0,
-            label + ": no byref snapshot-trimming authority");
+            label + ": this compact fixture contains no complete physical snapshot");
         Program.Check(original == f.IrSnapshot(), label + ": native nodes and branches are unchanged");
     }
 }

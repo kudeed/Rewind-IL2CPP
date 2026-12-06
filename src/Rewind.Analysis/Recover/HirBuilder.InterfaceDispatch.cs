@@ -82,7 +82,8 @@ public sealed partial class HirBuilder
                 parameter.Type == null ||
                 RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { } argument ||
                 !(parameter.Type is ByRefSig
-                    ? binding != null && DispatchOutReferenceArgument(call, argument, parameter, binding)
+                    ? binding != null && (DispatchForwardedByRefArgument(call, argument, parameter, binding) ||
+                        DispatchOutReferenceArgument(call, argument, parameter, binding))
                     : TypedEnumDispatchArgument(call, argument, parameter, binding) ||
                         DispatchArgument(argument, parameter.Type))) return InterfaceDispatchRefused(call, "argument");
             consumed.Add(argument);

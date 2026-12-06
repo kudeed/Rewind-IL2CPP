@@ -1,0 +1,397 @@
+{
+  "schema": "mj0-v17-interface-source-review-v1",
+  "machine": "mj0",
+  "branch": "v17/interface-shared-roots",
+  "source_base": "9ab82b8fbe27a1ef6040862e3c7c0f62b0ef0fc1",
+  "state": "source_and_fixtures_prepared_no_build_no_model_no_tests",
+  "source_family": "canonical closed interface byrefs forwarded from the caller original ABI parameters",
+  "rule_kind": "IR_and_metadata_semantic_proof_no_text_regex",
+  "scope": {
+    "ledger": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r6/global-ledger-r7/latest-known-method-ledger-r7.json",
+      "sha256": "62e7ab71721918314696e6514817ecbc6cedf214015c98fbb22758ec98af53fe"
+    },
+    "sdk_queue": "/data/projects/bus-fever/sdk-scope-review-v8/queue-methods-v8.json",
+    "diagnostics_plus_access_held": 623,
+    "excluded_exact_SDK_ids": 8,
+    "remaining_unique_original_ids": 615,
+    "saved_HIR_read": 610,
+    "saved_HIR_unavailable": [
+      "SolitarySpark.Runtime:0x0600001E",
+      "SolitarySpark.Runtime:0x06000021",
+      "SolitarySpark.Runtime:0x0600002B",
+      "SolitarySpark.Runtime:0x0600002F",
+      "SolitarySpark.Runtime:0x06000030"
+    ],
+    "unreviewed32_separate": true
+  },
+  "changes": [
+    "Select a canonical closed managed-byref parameter signature, preserving caller and callee metadata/ABI identity, full owner substitution, and exact flag freshness.",
+    "Bind only the original integer-register or incoming stack Param to the exact SRef(HDeref(HArg)) storage location; revalidate metadata, ABI, native identity, semantics and parameter writes before consuming the witness.",
+    "Keep native byref argument edges and MethodInfo while allowing proven unused physical captures to be trimmed. Compare generic ABI parameters to their canonically inflated closed ParameterTypes.",
+    "Reuse the existing successful-invocation whole-search proof. The slow helper is folded only when that independent complete CFG/slot/receiver/effect proof succeeds."
+  ],
+  "entry_and_order_review": [
+    {
+      "entry": "HirBuilder.EmitIndirectCall",
+      "order": [
+        "TryEmitRuntimeInvoker for non-tail",
+        "TryEmitRetainedInterfaceDispatch for Call and TailCall",
+        "ordinary merged/virtual/opaque fallback"
+      ],
+      "new_hook": "DispatchForwardedByRefArgument before existing DispatchOutReferenceArgument"
+    },
+    {
+      "entry": "MethodPipeline.BuildRounds continuation",
+      "order": [
+        "unused direct MethodInfo input pruning/rebuild",
+        "typed and retained physical FP snapshots/rebuild",
+        "typed speculative stack snapshots/rebuild",
+        "typed and retained integer snapshots/rebuild",
+        "TypedInterfaceSearchCollapse.Fold/rebuild"
+      ],
+      "notes": "No new pipeline loop, no direct helper purity assumption, and no diagnostic deletion."
+    }
+  ],
+  "prepared_fixture_entry": "TypedInterfaceDispatchSmoke --forwarded-byref-interface-only; also normal default suite",
+  "prepared_fixture_files": [
+    "tests/TypedInterfaceDispatchSmoke/ForwardedByRefInterfaceCases.cs",
+    "tests/TypedInterfaceDispatchSmoke/ForwardedByRefInterfaceRuntime.cs"
+  ],
+  "fixture_coverage": [
+    "closed primitives/class/array/string/struct byrefs",
+    "ref, out, and in flags",
+    "incoming x7 and stack argument forwarded into x2",
+    "indexed and reversed-predecessor retained searches",
+    "closed owner T and nested generic pointees",
+    "normal and tail dispatch",
+    "real unary out-struct bool tail slot7",
+    "real integer key plus three out arguments bool tail slot11",
+    "two arguments aliasing one original pointer",
+    "unknown, wrong-type, unmanaged, offset and unregistered pointers refused",
+    "metadata/native/HIR stale proof refusal",
+    "unrelated HIR statement append does not stale the witness",
+    "physical ABI-only pruning retains unknown receiver gap",
+    "complete emitted-body pointer-write, dynamic implementation, null exception and write-before-throw oracle"
+  ],
+  "static_source_association_unique_count": 6,
+  "associated_originals": [
+    {
+      "original_id": "Assembly-CSharp:0x0600073B",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.PassengerColorManager",
+      "method": "TryPeekNextPassengerInfo",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 0,
+          "name": "info",
+          "attrs": 2,
+          "type": "ref BusJam.PassengerInfo",
+          "key": "&D1927"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-0600073B/primary.hir.txt",
+        "sha256": "b45926246d98d9f9aea9abe11245ca9e9b4e48623593377796e399a3b7708f9e",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "return __call_indirect(x4, x2, &*info, __load8((x1 + 8L)), x4);"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-0600073B/native-instructions.json",
+        "native_sha256": "48a9a54833ec4da3d59508fb546be51d075e11be28f39b0134a4c23cb3f12710",
+        "lookup_calls": [
+          "0x2274DA4"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x2274DD0",
+            "op": "Br",
+            "register": 3
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000740",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.PassengerColorManager",
+      "method": "TryGetVehicleInfo",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 1,
+          "name": "depth",
+          "attrs": 2,
+          "type": "ref int",
+          "key": "&P8"
+        },
+        {
+          "position": 2,
+          "name": "driveOutId",
+          "attrs": 2,
+          "type": "ref int",
+          "key": "&P8"
+        },
+        {
+          "position": 3,
+          "name": "selected",
+          "attrs": 2,
+          "type": "ref bool",
+          "key": "&P2"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000740/primary.hir.txt",
+        "sha256": "57db0d809f3ae2b2e82288317c35192e1b3f8764ad3fca997936e034c7cd777b",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "return __call_indirect(x4, x2, conv.u8(vid), &*depth, &*driveOutId);"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000740/native-instructions.json",
+        "native_sha256": "02c0fcd88c8298d5bb90ba153affbb3c3ea077d0af416c7aa7e95143af36a6ad",
+        "lookup_calls": [
+          "0x2275198"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x22751D8",
+            "op": "Br",
+            "register": 6
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000742",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.PassengerColorManager",
+      "method": "TryGetNextPassengerInfoByQueue",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 1,
+          "name": "info",
+          "attrs": 2,
+          "type": "ref BusJam.PassengerInfo",
+          "key": "&D1927"
+        },
+        {
+          "position": 2,
+          "name": "id",
+          "attrs": 2,
+          "type": "ref int",
+          "key": "&P8"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000742/primary.hir.txt",
+        "sha256": "e8b52ed318fc0bc28f0eacae28d4c582d00b7782d61eba57f4b1b94b5cdc1f97",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "x5 = __call_indirect(x4, x2, conv.u8(queueIndex), &*info, &*id);"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000742/native-instructions.json",
+        "native_sha256": "068b02b3b5290d7706cbcdc538ec003f78236a1f4135a263339b95fc6a1a849b",
+        "lookup_calls": [
+          "0x22752FC"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x2275328",
+            "op": "Blr",
+            "register": 8
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000743",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.PassengerColorManager",
+      "method": "TryGetPassengerInfoByColor",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 1,
+          "name": "info",
+          "attrs": 2,
+          "type": "ref BusJam.PassengerInfo",
+          "key": "&D1927"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000743/primary.hir.txt",
+        "sha256": "8c1310f8d50521a528ccc545773815051b3e607b64d43a35ab8143a0c123da02",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "x5 = __call_indirect(x4, x2, conv.u8(colorIndex), &*info, __load8((x1 + 8L)));"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000743/native-instructions.json",
+        "native_sha256": "3991855eff3c92f1c4dddf73fe1915765901129a7d6e602b9cc4a0352b97dfe0",
+        "lookup_calls": [
+          "0x2275494"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x22754BC",
+            "op": "Blr",
+            "register": 8
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000745",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.PassengerColorManager",
+      "method": "TryConsumePassengerInfoByColor",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 1,
+          "name": "info",
+          "attrs": 2,
+          "type": "ref BusJam.PassengerInfo",
+          "key": "&D1927"
+        },
+        {
+          "position": 2,
+          "name": "id",
+          "attrs": 2,
+          "type": "ref int",
+          "key": "&P8"
+        },
+        {
+          "position": 3,
+          "name": "queueIndex",
+          "attrs": 2,
+          "type": "ref int",
+          "key": "&P8"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000745/primary.hir.txt",
+        "sha256": "8fc5756383f7bfdfe88bd695994ded1e98cfb65156359e613cd18a980a0c632f",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "x5 = __call_indirect(x4, x2, conv.u8(colorIndex), &*info, &*id);"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06000745/native-instructions.json",
+        "native_sha256": "5e510ec7fb1f0b9ddfdf9c1fac44f08cba440770872d86a95d280ed9169a02fd",
+        "lookup_calls": [
+          "0x227568C"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x22756B8",
+            "op": "Blr",
+            "register": 8
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001EBC",
+      "status": "static_source_association_candidate_not_validated",
+      "owner": "BusJam.Common.MotionPath",
+      "method": "Evaluate",
+      "global_status": "diagnostics",
+      "caller_byref_parameters": [
+        {
+          "position": 1,
+          "name": "position",
+          "attrs": 2,
+          "type": "ref UnityEngine.Vector3",
+          "key": "&D6376"
+        },
+        {
+          "position": 2,
+          "name": "tangent",
+          "attrs": 2,
+          "type": "ref UnityEngine.Vector3",
+          "key": "&D6376"
+        }
+      ],
+      "saved_HIR": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06001EBC/primary.hir.txt",
+        "sha256": "a57406c6fcefab629e762ef724a53b12dd47035e6447f6a987e8db89ab89cab1",
+        "producer_source_head": "c762a4cde9d8a46a58f59776236e5004513e4235"
+      },
+      "HIR_indirect_forwarded_byref_evidence": [
+        "__call_indirect(x24, x17, &*position, &*tangent, __load8((x9 + 8L)));"
+      ],
+      "native_evidence": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06001EBC/native-instructions.json",
+        "native_sha256": "34c3f32260c28ab3076ff5fdc89368bd9cd442d42daa5ab09c5f08c98e3dc6bd",
+        "lookup_calls": [
+          "0x2201FBC",
+          "0x2202024",
+          "0x22020A8"
+        ],
+        "indirect_transfers": [
+          {
+            "pc": "0x2201FD8",
+            "op": "Blr",
+            "register": 8
+          },
+          {
+            "pc": "0x2202040",
+            "op": "Blr",
+            "register": 8
+          },
+          {
+            "pc": "0x22020EC",
+            "op": "Br",
+            "register": 4
+          }
+        ]
+      },
+      "scope_note": "The original incoming byref argument boundary is addressed. All matcher gates, full method diagnostics and emission remain to be checked by the centralized run. MotionPath has additional non-byref interface calls and possible floating argument/return lanes; no whole-method completion claim."
+    }
+  ],
+  "signature_only_candidates_rejected_after_saved_HIR_review": [
+    {
+      "original_id": "Assembly-CSharp:0x06000C6D",
+      "reason": "Interface call passes a local frame address; incoming byrefs are not the indirect arguments."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06000CC2",
+      "reason": "Saved interface calls do not forward incoming byrefs."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001BD1",
+      "reason": "Saved interface calls use array receiver/index arguments, not the method out parameter."
+    }
+  ],
+  "other_family_samples_not_counted_in_this_patch": [
+    "Assembly-CSharp:0x0600003A",
+    "Assembly-CSharp:0x06000041",
+    "Assembly-CSharp:0x06000044",
+    "Assembly-CSharp:0x06000047",
+    "Assembly-CSharp:0x06000118"
+  ],
+  "counting": {
+    "diagnostic_keywords_are_not_matcher_hits": true,
+    "candidate_is_not_fixed": true,
+    "validated_game_recoveries": 0,
+    "new_independent_batch_credit": 0,
+    "source_tests_executed_by_agent": 0,
+    "model_runs_executed_by_agent": 0
+  }
+}

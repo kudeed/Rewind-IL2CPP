@@ -141,6 +141,10 @@ internal sealed class TypedInterfaceFloatingSnapshot
 
     private static int ClosedIntegerSize(TypeSig type)
     {
+        // The closed contract has validated the pointee and the ABI independently
+        // fixes this managed pointer to one eight-byte integer argument. It does not
+        // authorize dereferencing, manufacturing, or dropping the byref argument.
+        if (type is ByRefSig) return 8;
         if (type is PrimitiveSig primitive)
             return primitive.Element is Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8
                 ? -1 : primitive.SizeOf(8);

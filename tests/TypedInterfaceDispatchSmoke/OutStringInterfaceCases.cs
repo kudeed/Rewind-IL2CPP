@@ -87,7 +87,15 @@ internal static class OutStringInterfaceCases
         })
         {
             Fixture f = Create().Fixture; mutate(f);
-            Program.Check(Binding(f) == null, name + ": declared metadata contract rejects");
+            if (name is "ref-string-is-not-out" or "out-object-not-admitted" or
+                "out-integer-not-admitted" or "out-struct-not-admitted")
+            {
+                Program.Check(Binding(f) != null, name + ": closed signature alone is not a storage proof");
+                HMethod body = f.Build();
+                Program.Check(!Program.Expressions(body).OfType<HCall>().Any(call => ReferenceEquals(call.Method, f.Invoke)),
+                    name + ": original local-frame rule remains narrower than incoming byref forwarding");
+            }
+            else Program.Check(Binding(f) == null, name + ": declared metadata contract rejects");
         }
         Fixture changed = Create().Fixture;
         ClosedInterfaceDispatchContract bound = Binding(changed) ??
@@ -178,7 +186,7 @@ internal static class OutStringInterfaceCases
             "original miss helper effect and unresolved gap stay present");
         Program.Check(builder.TypedInterfaceFloatingSnapshots.Count == 0 &&
             builder.TypedInterfaceIntegerSnapshots.Count == 0 && builder.TypedInterfaceStackSnapshots.Count == 0,
-            "byref arguments do not widen any snapshot-trimming contract");
+            "this compact fixture has no full physical snapshot to trim");
         Program.Check(original == f.IrSnapshot(), "source proof and HIR build do not modify native nodes");
     }
 }

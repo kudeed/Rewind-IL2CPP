@@ -55,14 +55,13 @@ internal static class ClosedInterfaceCases
                 TypeDef foreign = GenericType(f, "Foreign", isInterface: false);
                 f.Invoke.ReturnType = f.Model.Sigs.GenericParam(foreign.GenericParameters[0]);
             }),
-            ("byref-parameter-remains-outside-contract", f => f.Invoke.Parameters[0].Type = f.Model.Sigs.ByRef(f.Long)),
+            ("integer-value-does-not-prove-byref-storage", f => f.Invoke.Parameters[0].Type = f.Model.Sigs.ByRef(f.Long)),
             ("floating-return-retains-gap", f => f.Invoke.ReturnType = f.Model.Sigs.Primitive(Il2CppTypeEnum.R8)),
         })
         {
             Fixture f = Create(); mutate(f);
             if (name is "open-owner" or "wrong-owner-arity" or "unbound-owner-row" or
-                "method-variable-is-not-owner-variable" or "foreign-same-position-variable" or
-                "byref-parameter-remains-outside-contract")
+                "method-variable-is-not-owner-variable" or "foreign-same-position-variable")
                 Program.Check(Binding(f) == null, name + ": reject before HIR construction");
             else Rejected(f, name);
         }
