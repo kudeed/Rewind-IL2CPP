@@ -124,12 +124,13 @@ def review_inline_discard(directory, request=None):
             seen.add(fingerprint)
             hashes.append(fingerprint)
             require(set(key) == {"schema", "family", "phase", "gate", "target_assembly", "target_token",
-                                 "target_index", "closed_declaring_key", "anchor_state", "original_anchor_pc"},
+                                 "target_index", "candidate_declaring_key", "declaring_key_is_proof", "anchor_state", "original_anchor_pc"},
                     "unreviewed scalar key fields")
             require(key["schema"] == SCHEMA and key["family"] == "inline" and len(canonical(key)) <= 4096,
                     "site schema or size")
             label(key["phase"]); label(key["gate"]); label(key["target_assembly"])
-            label(key["closed_declaring_key"], 2048)
+            label(key["candidate_declaring_key"], 2048)
+            require(key["declaring_key_is_proof"] is False, "candidate key cannot claim a closure proof")
             require(type(key["target_token"]) is str and re.fullmatch(r"0x06[0-9A-F]{6}", key["target_token"]) is not None and
                     int(key["target_token"], 16) & 0xFFFFFF != 0, "invalid original target token")
             count(key, "target_index")

@@ -76,7 +76,8 @@ public sealed class BoundedInlineDiscardJournal
                 ["phase"] = Label(observation.Phase), ["gate"] = Label(observation.Gate),
                 ["target_assembly"] = Label(observation.TargetAssembly),
                 ["target_token"] = $"0x{observation.TargetToken:X8}", ["target_index"] = observation.TargetIndex,
-                ["closed_declaring_key"] = Label(observation.ClosedDeclaringKey, 2048),
+                ["candidate_declaring_key"] = Label(observation.ClosedDeclaringKey, 2048),
+                ["declaring_key_is_proof"] = false,
                 ["anchor_state"] = observation.Anchor.HasValue ? "known" : "unknown",
                 ["original_anchor_pc"] = observation.Anchor is { } known ? $"0x{known:X}" : null,
             };

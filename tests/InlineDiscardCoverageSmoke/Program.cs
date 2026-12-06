@@ -39,7 +39,7 @@ internal static class Program
                 journal.Observe(B.OriginalId, Event(anchor: 0x2010));
                 JsonObject row = journal.MethodRecord(A.OriginalId);
                 Check(Count(row, "input_callbacks") == 4 && Count(row, "observed_callbacks") == 4, "selected scalar counts");
-                Check(((JsonArray)row["sites"]!).Count == 3, "closed owner and unknown anchor remain distinct");
+                Check(((JsonArray)row["sites"]!).Count == 3, "candidate owner keys and unknown anchor remain distinct");
                 Check(Count(row, "unknown_anchor_observations") == 1, "unknown anchor explicit");
                 Check(Count(row, "malformed_events") == 0, "valid scalar input");
             });
