@@ -144,11 +144,50 @@ public sealed partial class HirBuilder
         bool OrderAnchor(HStmt statement) => statement switch
         {
             HAssign assign => assign.Target is not HLocal local || locals.Contains(local.Variable) ||
-                !IsPure(assign.Value),
-            HEval evaluate => !IsPure(evaluate.Expression),
+                !FloatingArgumentOrderIgnorableValue(assign.Value),
+            HEval evaluate => !FloatingArgumentOrderIgnorableValue(evaluate.Expression),
             _ => true,
         };
         return checks.All(check => check()) ? () => checks.All(check => check()) : null;
+    }
+
+    // IsPure is the builder's expression-materialization contract. It intentionally
+    // includes field/dereference/array reads and is not a no-read/no-throw contract.
+    // This local order proof may ignore only total value expressions. In particular
+    // every read, call, checked operation and unknown expression remains an anchor.
+    private static bool FloatingArgumentOrderIgnorableValue(HExpr expression)
+    {
+        var seen = new HashSet<HExpr>();
+        var safe = new HashSet<HExpr>();
+        bool Value(HExpr node)
+        {
+            if (safe.Contains(node)) return true;
+            if (seen.Count >= 512 || !seen.Add(node)) return false;
+            bool result = node switch
+            {
+                HConst constant => constant.Value is null or bool or char or sbyte or byte or short or ushort or
+                    int or uint or long or ulong or float or double,
+                HArg or HLocal => true,
+                HUnary unary => (unary.Op is HUnaryOp.Neg or HUnaryOp.Not or HUnaryOp.LogicalNot) &&
+                    Value(unary.Operand),
+                HBinary binary => (binary.Op is HBinaryOp.Add or HBinaryOp.Sub or HBinaryOp.Mul or
+                    HBinaryOp.And or HBinaryOp.Or or HBinaryOp.Xor or HBinaryOp.Shl or HBinaryOp.Shr or HBinaryOp.ShrUn ||
+                    binary.Op == HBinaryOp.Div && binary.Type is PrimitiveSig
+                        { Element: Il2CppTypeEnum.R4 or Il2CppTypeEnum.R8 }) &&
+                    Value(binary.Left) && Value(binary.Right),
+                HConv convert => (convert.Kind is HConvKind.I1 or HConvKind.U1 or HConvKind.I2 or HConvKind.U2 or
+                    HConvKind.I4 or HConvKind.U4 or HConvKind.I8 or HConvKind.U8 or HConvKind.R4 or HConvKind.R8 or
+                    HConvKind.RUn or HConvKind.I or HConvKind.U) && Value(convert.Operand),
+                HCompare compare => (compare.Op is HCompareOp.Eq or HCompareOp.Ne or HCompareOp.Lt or HCompareOp.Le or
+                    HCompareOp.Gt or HCompareOp.Ge or HCompareOp.LtUn or HCompareOp.LeUn or HCompareOp.GtUn or HCompareOp.GeUn) &&
+                    Value(compare.Left) && Value(compare.Right),
+                HSelect select => Value(select.Condition) && Value(select.WhenTrue) && Value(select.WhenFalse),
+                _ => false,
+            };
+            if (result) safe.Add(node);
+            return result;
+        }
+        return Value(expression);
     }
 
     private Func<bool>? CaptureFloatingArgumentNativeParameter(AbiParam parameter)

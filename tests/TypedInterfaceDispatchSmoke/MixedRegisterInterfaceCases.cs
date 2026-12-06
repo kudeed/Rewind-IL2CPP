@@ -175,6 +175,50 @@ internal static class MixedRegisterInterfaceCases
                     "an original observable helper effect cannot cross an FP dependency assignment");
             negative++;
         }
+        foreach (bool readPrecedes in new[] { false, true })
+        {
+            var (c, field) = FieldReadArguments(readPrecedes);
+            Built built = Build(c.Fixture);
+            Program.Check(built.Builder.TypedInterfaceSearchCollapses.Count == 1,
+                "real field inputs complete the mixed invocation before the HIR-only order mutation");
+            HCall call = Program.Expressions(built.Body).OfType<HCall>()
+                .Single(call => ReferenceEquals(call.Method, c.Fixture.Invoke));
+            HLocal fp = call.Arguments[0] as HLocal ??
+                throw new InvalidOperationException("the materialized float field input must retain a local");
+            HAssign read = built.Body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>()
+                .Single(a => a.Value is HField value && ReferenceEquals(value.Field, field));
+            HBlock owner = built.Body.Blocks.Single(b => b.Statements.Contains(read));
+            HAssign definition = owner.Statements.OfType<HAssign>()
+                .Single(a => a.Target is HLocal local && ReferenceEquals(local.Variable, fp.Variable));
+            Program.Check(HirBuilder.IsPure(read.Value) &&
+                (owner.Statements.IndexOf(read) < owner.Statements.IndexOf(definition)) == readPrecedes,
+                "the existing field read demonstrates why global IsPure cannot certify the order proof");
+            owner.Statements.Remove(read);
+            int at = owner.Statements.IndexOf(definition);
+            owner.Statements.Insert(readPrecedes ? at + 1 : at, read);
+            Program.Check(TypedInterfaceSearchCollapse.Fold(c.Fixture.Function, built.Builder.TypedInterfaceSearchCollapses,
+                c.Fixture.Analysis.Klass, c.Fixture.Analysis.Helpers.KindAt) == 0,
+                "a real mutable and potentially throwing field read cannot cross the unique FP dependency definition");
+            negative++;
+        }
+        {
+            var (c, _) = FieldReadArguments(readPrecedes: false);
+            Built built = Build(c.Fixture);
+            HCall call = Program.Expressions(built.Body).OfType<HCall>()
+                .Single(call => ReferenceEquals(call.Method, c.Fixture.Invoke));
+            HLocal fp = (HLocal)call.Arguments[0];
+            HBlock owner = built.Body.Blocks.Single(b => b.Statements.OfType<HAssign>()
+                .Any(a => a.Target is HLocal local && ReferenceEquals(local.Variable, fp.Variable)));
+            int at = owner.Statements.FindIndex(s => s is HAssign a &&
+                a.Target is HLocal local && ReferenceEquals(local.Variable, fp.Variable));
+            TypeSig integer = c.Fixture.Model.Sigs.Primitive(Il2CppTypeEnum.I4);
+            owner.Statements.Insert(at + 1, new HEval(new HBinary(HBinaryOp.Add,
+                new HConst(9, integer), new HConst(12, integer)) { Type = integer }));
+            Program.Check(TypedInterfaceSearchCollapse.Fold(c.Fixture.Function, built.Builder.TypedInterfaceSearchCollapses,
+                c.Fixture.Analysis.Klass, c.Fixture.Analysis.Helpers.KindAt) == 1,
+                "unrelated total numeric work between the FP definition and real field read does not stale their order proof");
+            positive++;
+        }
         Case unrelated = Create(throughPhi: true); Built original = Build(unrelated.Fixture);
         original.Body.Blocks[0].Statements.Add(new HEval(new HConst(1, unrelated.Fixture.Model.Sigs.Primitive(Il2CppTypeEnum.I4))));
         Program.Check(TypedInterfaceSearchCollapse.Fold(unrelated.Fixture.Function, original.Builder.TypedInterfaceSearchCollapses,
@@ -321,6 +365,37 @@ internal static class MixedRegisterInterfaceCases
         }
         else ret.In = result == 'V' ? [] : [f.First];
         return new(f, order, classArguments, actual, indices, tail);
+    }
+
+    private static (Case Case, FieldDef Observed) FieldReadArguments(bool readPrecedes)
+    {
+        Case c = Create("FOG");
+        Fixture f = c.Fixture;
+        TypeSig single = f.Model.Sigs.Primitive(Il2CppTypeEnum.R4);
+        var distance = new FieldDef { Index = f.Model.Fields.Length, DeclaringType = f.Payload,
+            Name = "Distance", Type = single, Offset = 16, Attrs = 6 };
+        var observed = new FieldDef { Index = distance.Index + 1, DeclaringType = f.Payload,
+            Name = "Observed", Type = f.Long, Offset = 24, Attrs = 6 };
+        f.Payload.Fields = [distance, observed];
+        f.Model.Fields = [.. f.Model.Fields, distance, observed];
+        Node Read(FieldDef field, VT type)
+        {
+            Node offset = f.Insert(f.Klass, Op.Const, VT.I64); offset.Imm = field.Offset;
+            Node address = f.Insert(f.Klass, Op.Add, VT.I64, f.Function.Params[1], offset);
+            return f.Insert(f.Klass, Op.Load, type, address);
+        }
+        Node? first = readPrecedes ? Read(observed, VT.I64) : null;
+        Node fp = Read(distance, VT.I32);
+        Node gp = first ?? Read(observed, VT.I64);
+        var info = (CallInfo)f.Dispatch.Aux!;
+        void Input(ArgSlot slot, Node node) => f.Dispatch.In[info.Slots.IndexOf(slot)] = node;
+        Input(new(ArgSlotKind.FloatReg, 0), fp);
+        Input(new(ArgSlotKind.IntReg, 2), gp);
+        // Each read has a genuine ABI use and an additional snapshot use. The normal
+        // materializer must keep both loads at their original read positions.
+        Input(new(ArgSlotKind.FloatReg, 4), fp);
+        Input(new(ArgSlotKind.IntReg, 4), gp);
+        return (c, observed);
     }
 
     private static MethodAbi Abi(Case c) => c.Fixture.Analysis.Abi.For(c.Fixture.Invoke, c.ClassArguments, []);
