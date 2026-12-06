@@ -60,6 +60,12 @@ internal static class ScalarFloatingPhysicalInterfaceRuntime
         {
             ScalarPhysicalRuntime.Probe.Events.Clear();
             double actual = Convert.ToDouble(probe.Invoke(null, [instance, 5L, new RuntimeFixtures.Payload()]));
+            if (actual != expected)
+            {
+                Console.Error.WriteLine("SCALAR_FP_RUNTIME_MISMATCH_HIR\n" + HirPrinter.Print(body));
+                Console.Error.WriteLine("SCALAR_FP_RUNTIME_MISMATCH_IL\n" +
+                    string.Join("\n", method.Body.Instructions.Select(instruction => instruction.ToString())));
+            }
             Program.Check(actual == expected &&
                 ScalarPhysicalRuntime.Probe.Events.SequenceEqual(new[] { "Stage:5", "Read:1", "Read:2" }),
                 "both floating results remain distinct and the first read occurs before the second; " +
