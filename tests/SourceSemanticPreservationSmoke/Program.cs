@@ -99,9 +99,15 @@ try
         a.Write(input);
     }
     string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(input)));
+    var referenceAssembly = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(input);
+    var referenceOwner = referenceAssembly.GetType("Fixture.Host", throwOnError: true)!;
+    string[] scenarios = ["SideEffects", "BusinessSize", "BackingField", "CustomMethod", "ByRefAlias", "DistinctNames", "Literal"];
+    var referenceResults = scenarios.ToDictionary(name => name, name =>
+        referenceOwner.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null));
     string output = Path.Combine(root, "source");
     var exported = Decompiler.ExportSource(input, output, new DecompileOptions {
-        Threads = 1, StateMachines = true, RawClosures = true, PreserveFloatBoundaries = false
+        Threads = 1, StateMachines = true, RawClosures = true, PreserveFloatBoundaries = false,
+        Language = ICSharpCode.Decompiler.CSharp.LanguageVersion.CSharp9
     });
     Check(exported.TypesWithErrors == 0, "source export reported a decompiler failure");
     Check(hash == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(input))), "source export changed original PE");
@@ -110,6 +116,7 @@ try
           <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
           <EnableDefaultCompileItems>true</EnableDefaultCompileItems><GenerateAssemblyInfo>false</GenerateAssemblyInfo>
           <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute><AssemblyName>Exported</AssemblyName>
+          <LangVersion>9.0</LangVersion>
           <UseSharedCompilation>false</UseSharedCompilation></PropertyGroup>
         </Project>
         """);
@@ -129,10 +136,14 @@ try
     object? Run(string name) => owner.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
     foreach (var (name, expected) in new[] { ("SideEffects", 701), ("BusinessSize", 19),
         ("BackingField", 11), ("CustomMethod", 23), ("ByRefAlias", 31), ("DistinctNames", 174) })
-        Check((int)Run(name)! == expected, name + ": exported runtime behavior changed");
-    Check((string)Run("Literal")! ==
-        "state._version <Run>d__7 state._bits holder.<Amount>k__BackingField", "literal text was rewritten as source code");
+    {
+        Check((int)referenceResults[name]! == expected, name + ": original PE fixture behavior changed");
+        Check(Equals(Run(name), referenceResults[name]), name + ": exported runtime behavior differs from original PE");
+    }
+    Check((string)referenceResults["Literal"]! ==
+        "state._version <Run>d__7 state._bits holder.<Amount>k__BackingField", "original literal changed");
+    Check(Equals(Run("Literal"), referenceResults["Literal"]), "literal text was rewritten as source code");
     Console.WriteLine("SOURCE_SEMANTIC_PRESERVATION_PASS runtime=7 source_compiled=1 original_pe_unchanged=1 " +
-        "distinct_generated_names=4 side_effects=1 byref_alias=1 literals=1");
+        "distinct_generated_names=4 side_effects=1 byref_alias=1 literals=1 original_pe_runtime=7 language=CSharp9");
 }
 finally { Directory.Delete(root, true); }
