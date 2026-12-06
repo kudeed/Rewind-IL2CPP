@@ -79,9 +79,9 @@ public sealed partial class A64Lifter : IMachineLifter
             .Select(c => c.LandingPad).Distinct().OrderBy(a => a).ToList() ?? [];
         List<ulong> pads = table?.CallSites.Where(c => c.Catches && ProtectsProgramCalls(c))
             .Select(c => CanonicalPad(c.LandingPad)).Distinct().OrderBy(a => a).ToList() ?? [];
-        // Decode every original LSDA entry as an exceptional root, not only its canonical shared handler.
-        // The short B-only landing-pad stubs can converge on one handler; the planner needs their identities
-        // to distinguish exceptional predecessors from ordinary control-flow entries.
+        // The managed graph keeps every catching LSDA entry, including B-only stubs.
+        // Selector proofs separately decode every native LSDA root, including cleanup-only
+        // entries; those proof-only blocks must not become managed catch owners.
         IEnumerable<ulong>? leaders = table?.CallSites.SelectMany(c => new[] { c.Start, c.End }).Append(PrologueEnd(start)).ToList();
         A64Cfg cfg = table == null
             ? A64Cfg.Build(_ctx, start)
@@ -110,6 +110,13 @@ public sealed partial class A64Lifter : IMachineLifter
                     from.Succs.Add(to);
                     to.Preds.Add(from);
                 }
+        }
+        if (table != null && !Arm64LandingPadSelectorFlow.CanPlanCompleteRoots(
+                _ctx, _fn, table, rawOf, blockAt, out string? rootFailure))
+        {
+            _ehFailure = rootFailure;
+            ObserveExceptionPlan("lsda-root-coverage-refused", () => new { reason = rootFailure });
+            return null;
         }
         if (table != null && !PlanRegions(table, pads, rawOf, blockAt)) return null;
         if (table == null) ExpandOutline(cfg, rawOf);

@@ -34,25 +34,113 @@ internal static class Arm64LandingPadSelectorFlow
         }
     }
 
+    private sealed class NativePlan
+    {
+        internal required Function Function;
+        internal required Dictionary<Block, A64Block> Raw;
+        internal required Dictionary<ulong, Block> At;
+        internal required Dictionary<Block, Block> OriginalTails;
+        internal readonly HashSet<Block> Decided = [];
+    }
+
+    // The managed graph intentionally has catching roots only. Prove that a
+    // missing native cleanup entry cannot be silently discarded on a path into
+    // retained program code. This check never changes an original IR edge.
+    internal static bool CanPlanCompleteRoots(ICodeContext context, Function function,
+        ItaniumExceptionTable table, IReadOnlyDictionary<Block, A64Block> rawOf,
+        IReadOnlyDictionary<ulong, Block> blockAt, out string? failure)
+    {
+        failure = null;
+        ulong[] missing = table.CallSites.Where(site => site.LandingPad != 0)
+            .Select(site => site.LandingPad).Distinct().Where(pc => !blockAt.ContainsKey(pc)).Order().ToArray();
+        if (missing.Length == 0) return true;
+        if (!Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan))
+        {
+            failure = "complete native LSDA root graph not proved for cleanup entries " +
+                string.Join(", ", missing.Select(pc => $"0x{pc:X}"));
+            return false;
+        }
+        return IsolatedMissingRoots(function, table, blockAt, plan!, out failure);
+    }
+
     internal static int Apply(ICodeContext context, Function function, ItaniumExceptionTable table,
         IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
         HashSet<Block> decided)
     {
-        NativeImage image = context.Image;
-        if (!CurrentGraph()) return 0;
-        var roots = new Dictionary<Block, State> { [function.Entry] = new State() };
-        foreach (var group in table.CallSites.Where(s => s.LandingPad != 0).GroupBy(s => s.LandingPad))
+        if (decided.Count != 0 || !Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan) ||
+            !IsolatedMissingRoots(function, table, blockAt, plan!, out _)) return 0;
+
+        // Native-only roots and their effects are proof inputs, never deletion
+        // candidates. Project only a decision at the last native sub-block of
+        // its exactly covered original block, with the same two original edges.
+        NativePlan graph = plan!;
+        var projected = new List<(Block Block, Block Keep, Block Drop)>();
+        foreach (var (original, tail) in graph.OriginalTails)
         {
-            if (!blockAt.TryGetValue(group.Key, out Block? block)) continue;
+            if (!graph.Decided.Contains(tail)) continue;
+            if (original.Succs.Count != 2 || ReferenceEquals(original.Succs[0], original.Succs[1]) ||
+                tail.Succs.Count != 1) return 0;
+            Block? keep = original.Succs.FirstOrDefault(block => block.Start == tail.Succs[0].Start);
+            if (keep == null) return 0;
+            projected.Add((original, keep, original.Succs.Single(block => !ReferenceEquals(block, keep))));
+        }
+        foreach (var (block, keep, drop) in projected)
+        {
+            block.Succs.Remove(drop);
+            drop.Preds.Remove(block);
+            decided.Add(block);
+        }
+        return projected.Count;
+    }
+
+    private static bool IsolatedMissingRoots(Function original, ItaniumExceptionTable table,
+        IReadOnlyDictionary<ulong, Block> originalAt, NativePlan plan, out string? failure)
+    {
+        failure = null;
+        HashSet<Block> Reach(IEnumerable<Block> roots)
+        {
+            var seen = new HashSet<Block>();
+            var work = new Stack<Block>(roots);
+            while (work.TryPop(out Block? block))
+                if (seen.Add(block))
+                    foreach (Block successor in block.Succs) work.Push(successor);
+            return seen;
+        }
+        // Use every ordinary/catching root, including runtime-only catching
+        // entries, after the complete native must-analysis settled its edges.
+        var retainedRoots = table.CallSites.Where(site => site.Catches)
+            .Select(site => plan.At[site.LandingPad]).Append(plan.At[original.Address]);
+        HashSet<Block> retained = Reach(retainedRoots);
+        foreach (ulong root in table.CallSites.Where(site => site.LandingPad != 0)
+                     .Select(site => site.LandingPad).Distinct().Order())
+        {
+            if (originalAt.ContainsKey(root)) continue;
+            Block? entered = Reach([plan.At[root]]).Where(retained.Contains).OrderBy(block => block.Start).FirstOrDefault();
+            if (entered == null) continue;
+            failure = $"an undecoded LSDA cleanup entry 0x{root:X} reaches retained native code at 0x{entered.Start:X}";
+            return false;
+        }
+        return true;
+    }
+
+    private static bool Analyze(ICodeContext context, Function original, ItaniumExceptionTable table,
+        IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
+        out NativePlan? plan)
+    {
+        if (!CompleteCurrentGraph(context, original, table, rawOf, blockAt, out plan)) return false;
+        NativePlan graph = plan!;
+        var roots = new Dictionary<Block, State> { [graph.Function.Entry] = new State() };
+        foreach (var group in table.CallSites.Where(site => site.LandingPad != 0).GroupBy(site => site.LandingPad))
+        {
+            if (!graph.At.TryGetValue(group.Key, out Block? block)) return false;
             var state = new State();
-            long[] filters = group.Where(s => s.Catches).Select(s => s.Filter).Distinct().ToArray();
-            if (group.All(s => s.Catches) && filters.Length == 1)
+            long[] filters = group.Where(site => site.Catches).Select(site => site.Filter).Distinct().ToArray();
+            if (group.All(site => site.Catches) && filters.Length == 1)
                 state.Registers[1] = new Constant(unchecked((ulong)filters[0]), true);
             if (roots.TryGetValue(block, out State? existing)) existing.Meet(state);
             else roots.Add(block, state);
         }
 
-        int folded = 0;
         for (int round = 0; round < 8; round++)
         {
             var inputs = roots.ToDictionary(pair => pair.Key, pair => pair.Value.Copy());
@@ -63,9 +151,9 @@ internal static class Arm64LandingPadSelectorFlow
             while (work.TryDequeue(out Block? block))
             {
                 pending.Remove(block);
-                if (++steps > 262144) return folded;
+                if (++steps > 262144) return false;
                 State state = inputs[block].Copy();
-                foreach (A64Instruction instruction in rawOf[block].Instructions) Transfer(state, instruction);
+                foreach (A64Instruction instruction in graph.Raw[block].Instructions) Transfer(state, instruction);
                 outputs[block] = state;
                 foreach (Block successor in block.Succs)
                 {
@@ -79,108 +167,152 @@ internal static class Arm64LandingPadSelectorFlow
             var proven = new List<(Block Block, Block Keep, Block Drop)>();
             foreach (var (block, state) in outputs)
             {
-                A64Instruction branch = rawOf[block].Instructions[^1];
+                A64Instruction branch = graph.Raw[block].Instructions[^1];
                 if (block.Succs.Count != 2 || ReferenceEquals(block.Succs[0], block.Succs[1]) ||
                     branch.Op != A64Op.BCond || branch.Cond is not (0 or 1) ||
                     state.Flags is not { Selector: true } flags) continue;
                 bool taken = branch.Cond == 0 ? flags.Equal : !flags.Equal;
                 ulong destination = taken ? branch.Target : branch.NextAddress;
-                Block? keep = block.Succs.FirstOrDefault(s => s.Start == destination);
+                Block? keep = block.Succs.FirstOrDefault(successor => successor.Start == destination);
                 if (keep == null) continue;
-                Block drop = block.Succs.Single(s => !ReferenceEquals(s, keep));
-                proven.Add((block, keep, drop));
+                proven.Add((block, keep, block.Succs.Single(successor => !ReferenceEquals(successor, keep))));
             }
             if (proven.Count == 0) break;
-            // Decisions are consumed only after the entire graph reaches a fixed
-            // point. A later predecessor, loop or conflicting LSDA seed cannot
-            // retrospectively invalidate a branch that was already removed.
+            // Complete every predecessor's fixed point before any edge is
+            // removed. All changes here belong to the independent native graph.
             foreach (var (block, keep, drop) in proven)
             {
                 block.Succs.Remove(drop);
                 drop.Preds.Remove(block);
-                decided.Add(block);
-                folded++;
+                graph.Decided.Add(block);
             }
         }
-        return folded;
+        return true;
+    }
 
-        bool CurrentGraph()
+    private static bool CompleteCurrentGraph(ICodeContext context, Function original, ItaniumExceptionTable table,
+        IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
+        out NativePlan? plan)
+    {
+        plan = null;
+        NativeImage image = context.Image;
+        if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8 ||
+            original.Blocks.Count is 0 or > 4096 || original.End <= original.Address ||
+            original.End - original.Address > 128 * 1024 ||
+            original.Blocks.Count != rawOf.Count || original.Blocks.Count != blockAt.Count ||
+            original.Blocks.Distinct().Count() != original.Blocks.Count) return false;
+        var originalWords = new HashSet<ulong>();
+        foreach (Block block in original.Blocks)
         {
-            if (decided.Count != 0 || image.Arch != CpuArch.Arm64 || image.PointerSize != 8 ||
-                function.Blocks.Count is 0 or > 4096 || function.End <= function.Address ||
-                function.End - function.Address > 128 * 1024 ||
-                function.Blocks.Count != rawOf.Count || function.Blocks.Count != blockAt.Count ||
-                function.Blocks.Distinct().Count() != function.Blocks.Count) return false;
-            int words = 0;
-            foreach (Block block in function.Blocks)
+            if (!rawOf.TryGetValue(block, out A64Block? raw) || !blockAt.TryGetValue(block.Start, out Block? exact) ||
+                !ReferenceEquals(block, exact) || raw.Start != block.Start || raw.EndAddress != block.End ||
+                block.Start < original.Address || block.End > original.End || block.End <= block.Start ||
+                ((block.Start | block.End) & 3) != 0 ||
+                raw.Instructions.Count != (int)((block.End - block.Start) / 4) || !ReadOnly(block.Start, block.End) ||
+                raw.Successors.Any(pc => !blockAt.ContainsKey(pc))) return false;
+            if (!block.Succs.SequenceEqual(raw.Successors.Select(pc => blockAt[pc]))) return false;
+            foreach (Block successor in block.Succs)
+                if (successor.Preds.Count(predecessor => ReferenceEquals(predecessor, block)) !=
+                    block.Succs.Count(next => ReferenceEquals(next, successor))) return false;
+            foreach (Block predecessor in block.Preds)
+                if (!rawOf.ContainsKey(predecessor) ||
+                    predecessor.Succs.Count(successor => ReferenceEquals(successor, block)) !=
+                    block.Preds.Count(previous => ReferenceEquals(previous, predecessor))) return false;
+            for (int i = 0; i < raw.Instructions.Count; i++)
             {
-                if (!rawOf.TryGetValue(block, out A64Block? raw) || !blockAt.TryGetValue(block.Start, out Block? exact) ||
-                    !ReferenceEquals(block, exact) || raw.Start != block.Start || raw.EndAddress != block.End ||
-                    block.Start < function.Address || block.End > function.End || block.End <= block.Start ||
-                    ((block.Start | block.End) & 3) != 0 ||
-                    raw.Instructions.Count != (int)((block.End - block.Start) / 4) || !ReadOnly(block.Start, block.End))
-                    return false;
-                var expected = raw.Successors.Where(blockAt.ContainsKey).Select(address => blockAt[address]).ToArray();
-                if (!block.Succs.SequenceEqual(expected)) return false;
-                foreach (Block successor in block.Succs)
-                    if (successor.Preds.Count(p => ReferenceEquals(p, block)) !=
-                        block.Succs.Count(s => ReferenceEquals(s, successor))) return false;
-                foreach (Block predecessor in block.Preds)
-                    if (!rawOf.ContainsKey(predecessor) ||
-                        predecessor.Succs.Count(s => ReferenceEquals(s, block)) !=
-                        block.Preds.Count(p => ReferenceEquals(p, predecessor))) return false;
-                for (int i = 0; i < raw.Instructions.Count; i++)
-                {
-                    ulong pc = block.Start + (ulong)i * 4;
-                    if (++words > 32768 || !image.IsMapped(pc, 4) ||
-                        !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc))) return false;
-                }
+                ulong pc = block.Start + (ulong)i * 4;
+                if (!originalWords.Add(pc) || originalWords.Count > 32768 || !image.IsMapped(pc, 4) ||
+                    !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc))) return false;
             }
-            // The raw and IR lists can agree with each other while both have lost
-            // an incoming native edge. Rebuild only this bounded native CFG from
-            // current bytes and the current code-context classification. Existing
-            // starts are leaders, never roots; every LSDA entry is a real root.
-            // This also re-proves switch targets and no-return/tail-call endings
-            // instead of silently trusting their cached raw successor lists.
-            ulong[] landingPads = table.CallSites.Where(site => site.LandingPad != 0)
-                .Select(site => site.LandingPad).Distinct().ToArray();
-            if (!blockAt.TryGetValue(function.Address, out Block? entry) ||
-                !ReferenceEquals(entry, function.Entry) ||
-                landingPads.Any(pc => pc < function.Address || pc >= function.End || !blockAt.ContainsKey(pc)))
-                return false;
-            ImageSection? startSection = image.SectionAt(function.Address);
-            if (startSection == null || !startSection.IsExecutable) return false;
-            ulong limit = context.NextFunctionStart(function.Address);
-            if (limit == 0 || limit > startSection.End) limit = startSection.End;
-            if (limit != function.End) return false;
-            A64Cfg current;
-            try { current = A64Cfg.Build(context, function.Address, landingPads, blockAt.Keys); }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException or
-                                          IndexOutOfRangeException or IOException)
-            { return false; }
-            if (current.Problems.Count != 0 || current.Limit != function.End ||
-                current.Blocks.Count != rawOf.Count) return false;
-            foreach (A64Block native in current.Blocks)
-            {
-                if (!blockAt.TryGetValue(native.Start, out Block? block)) return false;
-                A64Block captured = rawOf[block];
-                if (native.EndAddress != captured.EndAddress || native.End != captured.End ||
-                    !native.Successors.SequenceEqual(captured.Successors) ||
-                    !native.Instructions.SequenceEqual(captured.Instructions)) return false;
-            }
-            return true;
         }
+
+        ulong[] landingPads = table.CallSites.Where(site => site.LandingPad != 0)
+            .Select(site => site.LandingPad).Distinct().ToArray();
+        if (!blockAt.TryGetValue(original.Address, out Block? entry) || !ReferenceEquals(entry, original.Entry) ||
+            landingPads.Any(pc => pc < original.Address || pc >= original.End || (pc & 3) != 0)) return false;
+        ImageSection? section = image.SectionAt(original.Address);
+        if (section == null || !section.IsExecutable) return false;
+        ulong limit = context.NextFunctionStart(original.Address);
+        if (limit == 0 || limit > section.End) limit = section.End;
+        if (limit != original.End) return false;
+        A64Cfg complete;
+        try { complete = A64Cfg.Build(context, original.Address, landingPads, blockAt.Keys); }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or
+                                      IndexOutOfRangeException or IOException)
+        { return false; }
+        if (complete.Problems.Count != 0 || complete.Limit != original.End ||
+            complete.Blocks.Count is 0 or > 4096) return false;
+
+        var function = new Function { Address = original.Address, End = original.End, Regs = original.Regs };
+        var nativeAt = new Dictionary<ulong, Block>();
+        var nativeRaw = new Dictionary<Block, A64Block>();
+        int words = 0;
+        foreach (A64Block raw in complete.Blocks)
+        {
+            if (raw.Start < original.Address || raw.EndAddress > original.End || raw.EndAddress <= raw.Start ||
+                !ReadOnly(raw.Start, raw.EndAddress)) return false;
+            for (int i = 0; i < raw.Instructions.Count; i++)
+            {
+                ulong pc = raw.Start + (ulong)i * 4;
+                if (++words > 32768 || !image.IsMapped(pc, 4) ||
+                    !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc))) return false;
+            }
+            var block = new Block { Id = function.Blocks.Count, Start = raw.Start, End = raw.EndAddress };
+            if (!nativeAt.TryAdd(block.Start, block)) return false;
+            function.Blocks.Add(block);
+            nativeRaw.Add(block, raw);
+        }
+        if (landingPads.Any(pc => !nativeAt.ContainsKey(pc))) return false;
+        foreach (var (block, raw) in nativeRaw)
+            foreach (ulong pc in raw.Successors)
+            {
+                if (!nativeAt.TryGetValue(pc, out Block? successor)) return false;
+                block.Succs.Add(successor);
+                successor.Preds.Add(block);
+            }
+
+        // A new LSDA root may split an old block. Cover every old instruction
+        // once, in order. Interior pieces must be plain contiguous fall-through;
+        // the last piece must retain the old terminator kind and every successor.
+        var tails = new Dictionary<Block, Block>();
+        foreach (Block block in original.Blocks)
+        {
+            if (!nativeAt.TryGetValue(block.Start, out Block? part)) return false;
+            A64Block old = rawOf[block];
+            int covered = 0;
+            while (true)
+            {
+                A64Block raw = nativeRaw[part];
+                if (raw.Start != block.Start + (ulong)covered * 4 || raw.EndAddress > block.End ||
+                    !raw.Instructions.SequenceEqual(old.Instructions.Skip(covered).Take(raw.Instructions.Count)))
+                    return false;
+                covered += raw.Instructions.Count;
+                if (raw.EndAddress == block.End)
+                {
+                    if (covered != old.Instructions.Count || raw.End != old.End ||
+                        !raw.Successors.SequenceEqual(old.Successors)) return false;
+                    tails.Add(block, part);
+                    break;
+                }
+                if (raw.End != BlockEnd.FallThrough || raw.Successors.Count != 1 ||
+                    raw.Successors[0] != raw.EndAddress || !nativeAt.TryGetValue(raw.EndAddress, out part))
+                    return false;
+            }
+        }
+        plan = new NativePlan { Function = function, Raw = nativeRaw, At = nativeAt, OriginalTails = tails };
+        return true;
+
         bool ReadOnly(ulong start, ulong end)
         {
             bool covered = false;
-            foreach (ImageSection section in image.Sections)
+            foreach (ImageSection current in image.Sections)
             {
-                if (section.Size == 0) continue;
-                if (section.Va > ulong.MaxValue - section.Size) return false;
-                if (section.Va >= end || section.End <= start) continue;
-                if ((section.Flags & SectionFlags.Read) == 0 ||
-                    (section.Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0) return false;
-                covered |= section.IsExecutable && section.Va <= start && section.End >= end;
+                if (current.Size == 0) continue;
+                if (current.Va > ulong.MaxValue - current.Size) return false;
+                if (current.Va >= end || current.End <= start) continue;
+                if ((current.Flags & SectionFlags.Read) == 0 ||
+                    (current.Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0) return false;
+                covered |= current.IsExecutable && current.Va <= start && current.End >= end;
             }
             return covered;
         }
