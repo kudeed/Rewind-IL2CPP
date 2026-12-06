@@ -27,15 +27,22 @@ internal static partial class Program
             PrefixGraph(sample.F.Function);
             positive++; planned++;
         }
-        foreach (long selector in new[] { 2L, -1L, 0x100000001L })
+        foreach (long selector in new[] { 2L, 0xFFFFFFFFL, 0x100000001L })
         {
             var sample = new SelectorFlowScenario(selector: selector);
-            Check(sample.Fold() == 1, "equality uses architectural register width, including high bits");
+            Check(sample.Fold() == 1, $"positive clause 0x{selector:X} equality uses architectural W-register width");
             bool unequal = unchecked((uint)selector) != 1;
             Check(sample.At[sample.ComparePc].Succs.Single().Start == (unequal ? sample.Bad : sample.Good),
                 "independent W-register equality oracle selects the exact original successor");
             positive++;
         }
+        // An LSDA negative filter is an exception specification, not a known
+        // catch selector. Exercise the W sign bit with a positive 0xFFFFFFFF
+        // clause above; a real negative-filter root must remain unknown here.
+        var negativeSpecification = new SelectorFlowScenario(selector: -1);
+        Check(!negativeSpecification.F.Table.CallSites[1].Catches && negativeSpecification.Fold() == 0,
+            "negative LSDA exception specification cannot seed a catch-selector proof");
+        negative++;
         var wideClause = new SelectorFlowScenario(selector: 0x100000001L);
         Check(wideClause.F.Plan() && wideClause.F.At[wideClause.ComparePc].Succs.Single().Start == wideClause.Good &&
               wideClause.F.Function.TryRegions.Count == 2,
