@@ -106,7 +106,10 @@ public sealed partial class HirBuilder
             path.Steps[0].Role == "Il2CppClass.static_fields" &&
             path.Owner is TypeDefSig { Definition.IsGenericDefinition: false } &&
             !path.Owner.ContainsGenericParameter &&
-            ReadNodeBefore(path.Root, path.Steps[0].Load) &&
+            // Normalization can make TypeInfo a detached symbolic leaf.
+            // CaptureMetadataStaticPath has already proved its exact metadata role.
+            (path.Root is { Op: Op.SlotValue, Type: VT.I64, Dead: false,
+                Aux: null, In.Length: 0, Block: null } || ReadNodeBefore(path.Root, path.Steps[0].Load)) &&
             (ReferenceEquals(address, path.Steps[0].Load) || ReadNodeBefore(path.Steps[0].Load, address)))
         {
             FieldSlot[] touched = _p.Layouts.Statics(path.Owner).Where(f =>

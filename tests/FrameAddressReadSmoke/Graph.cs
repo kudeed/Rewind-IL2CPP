@@ -17,7 +17,7 @@ internal sealed class FrameReadGraph
     internal readonly bool MixedStatic, ChangeAfterMerge;
     private readonly Node _stack;
 
-    internal FrameReadGraph(bool mixedStatic, bool changeAfterMerge, int frameOffset = -80, bool reversePhi = false)
+    internal FrameReadGraph(bool mixedStatic, bool changeAfterMerge, int frameOffset = -80, bool reversePhi = false, bool globalMetadata = false)
     {
         MixedStatic = mixedStatic; ChangeAfterMerge = changeAfterMerge;
         var sigs = F.Model.Sigs;
@@ -57,7 +57,9 @@ internal sealed class FrameReadGraph
         Node? statics = null;
         if (mixedStatic)
         {
-            Node klass = N(Entry, Op.SlotValue, VT.I64); klass.Imm = 0x6100;
+            Node klass = globalMetadata ? F.Function.NewNode(Op.SlotValue, VT.I64, null) :
+                N(Entry, Op.SlotValue, VT.I64);
+            klass.Imm = 0x6100;
             Node pointer = N(Entry, Op.Add, VT.I64, klass, F.Constant(Entry, F.Analysis.Klass.StaticFields));
             statics = N(Entry, Op.Load, VT.I64, pointer);
         }

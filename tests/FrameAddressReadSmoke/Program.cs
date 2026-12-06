@@ -20,7 +20,7 @@ internal static class Program
         foreach (bool changeAfterMerge in new[] { false, true })
         {
             var graph = new FrameReadGraph(mixedStatic, changeAfterMerge,
-                reversedAndShifted ? -208 : -80, reversedAndShifted);
+                reversedAndShifted ? -208 : -80, reversedAndShifted, globalMetadata: reversedAndShifted);
             string native = graph.F.IrSnapshot(); HMethod body = graph.Build();
             Check(native == graph.F.IrSnapshot(), "typed address recovery must leave MIR unchanged");
             Check(body.Problems.Count == 0 && !Expressions(body).OfType<HOpaque>().Any(),

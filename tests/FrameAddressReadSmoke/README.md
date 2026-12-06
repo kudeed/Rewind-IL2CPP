@@ -6,7 +6,7 @@ A phi used exclusively by same-width loads remains a managed byref only when eve
 
 A single-use CSEL followed by an effect-free load may select between a typed frame location and a proved string-literal metadata cell. Only the selected value is evaluated at the original load. Raw integer addresses, null pointer arms, writes through merged addresses and ambiguous layouts remain unresolved.
 
-Metadata path loads and address definitions must dominate their uses in the same exception scope. Pure detached MIR constants are handled explicitly because IrBuilder.Const has no block; arbitrary integers do not become metadata.
+Metadata path loads and address definitions must dominate their uses in the same exception scope. Pure detached MIR constants and symbolic TypeInfo leaves are handled explicitly: IrBuilder.Const and normalized SlotValue can have no block. A SlotValue still needs the exact metadata-role proof; arbitrary integers do not become metadata.
 
 ## Coverage
 
