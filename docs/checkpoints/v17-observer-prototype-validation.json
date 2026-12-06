@@ -1,0 +1,116 @@
+{
+  "schema": "rewind.v17.bounded-observer-prototype-validation.v1",
+  "component": "tools/diagnostics/bounded_rule_coverage.py",
+  "fixtures": "tests/diagnostics/test_bounded_rule_coverage.py",
+  "tested_source_sha256": {
+    "tools/diagnostics/bounded_rule_coverage.py": "fc85d6d030d6bb4dc9036678ceca3825af78f9114de270f7718c95ba47f4b27b",
+    "tests/diagnostics/test_bounded_rule_coverage.py": "68609e3e82c69b2bb30ac988d1d1942d549ec7d45b29b2ee9964f81a3502d865"
+  },
+  "synthetic_tests": {
+    "count": 16,
+    "exit_code": 0,
+    "scope": "algorithm-only synthetic input"
+  },
+  "runs": [
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/diagnostics/test_bounded_rule_coverage.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 0.095,
+      "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/synthetic-fixtures.log",
+      "log_sha256": "aa69eab80a0b295c2160fb6881cdb523f3f6aac7e034c4224eca1aaadb0ef7c6"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tools/diagnostics/bounded_rule_coverage.py",
+        "--journal",
+        "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r2/audits/central501-continuation-r2/rule-coverage-samples/first-gates.jsonl",
+        "--receipt",
+        "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r2/audits/central501-continuation-r2/rule-coverage-samples/receipt.json",
+        "--output",
+        "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay"
+      ],
+      "exit_code": 0,
+      "seconds": 0.821,
+      "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay.log",
+      "log_sha256": "87ccbdfe4913b3ae0c2c902ae182c0e727ff47122267704685d973ed2086a084"
+    }
+  ],
+  "saved_journal_replay": {
+    "actual_receipt_callback_occurrences": 28267,
+    "csharp_production_integration_validated": false,
+    "detail_limited_occurrences": 758,
+    "evidence_scope": "saved-journal-subset-only",
+    "extra_recover_calls": 0,
+    "ignored_unselected": 0,
+    "index_overflow_occurrences": 1482,
+    "input_journal": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r2/audits/central501-continuation-r2/rule-coverage-samples/first-gates.jsonl",
+    "input_journal_sha256": "4f0b09045c1b27ed4305b69811d8c756bea97a91443066571e77c2e7cfa559dc",
+    "input_receipt": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r2/audits/central501-continuation-r2/rule-coverage-samples/receipt.json",
+    "input_receipt_sha256": "b68e243938ffb0b884113119e282aa4e7cca0ca28b76c5b0f75f7ee410ee2dc6",
+    "limits": [
+      "Saved rows are a truncated subset of the historical callback stream.",
+      "Receipt-only keys recover no missing witness, HIR, CFG or ordering.",
+      "This replay is neither a production observer run nor original-method recovery coverage."
+    ],
+    "malformed_events": 0,
+    "maximum_bytes": 33554432,
+    "observed_callbacks": 3049,
+    "originals_with_input_events": 5,
+    "receipt_only_event_identities": 1087,
+    "receipt_originals_with_events": 29,
+    "recovery_credit": 0,
+    "saved_rows_replayed": 3049,
+    "saved_stable_sites": 460,
+    "selected_originals": 32,
+    "semantic_repeats": 690,
+    "serialized_bytes": 1763269,
+    "serialized_sha256": "488e5b534ac1c535ea6b6b2bf12fbaaf0ec112c06d6c75db44eb923f3b1c3dc8",
+    "source": "39d6b22fb5666014ce2cb43ceb0e6ab099ea2b0f"
+  },
+  "artifact_directory": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1",
+  "artifacts": {
+    "validation-receipt.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/validation-receipt.json",
+      "bytes": 1956,
+      "sha256": "f597032e76750e00722bf20eb2295c42b9c469a62ddd6c6a27ad1afa476dc6a8"
+    },
+    "synthetic-fixtures.log": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/synthetic-fixtures.log",
+      "bytes": 2499,
+      "sha256": "aa69eab80a0b295c2160fb6881cdb523f3f6aac7e034c4224eca1aaadb0ef7c6"
+    },
+    "saved-journal-replay.log": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay.log",
+      "bytes": 1534,
+      "sha256": "87ccbdfe4913b3ae0c2c902ae182c0e727ff47122267704685d973ed2086a084"
+    },
+    "saved-journal-replay/replay-report.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay/replay-report.json",
+      "bytes": 1481,
+      "sha256": "0f5d3754e8c20fd905f0e2dc8900c4ae0139aa63834031ece8b4fce4dbbdabd8"
+    },
+    "saved-journal-replay/bounded-observations.jsonl": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay/bounded-observations.jsonl",
+      "bytes": 1763269,
+      "sha256": "488e5b534ac1c535ea6b6b2bf12fbaaf0ec112c06d6c75db44eb923f3b1c3dc8"
+    },
+    "saved-journal-replay/receipt-only-identities.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/observer-prototype-r1/saved-journal-replay/receipt-only-identities.json",
+      "bytes": 258610,
+      "sha256": "423f9db9258f5b8e27b8ad8fc93148e3528c68fafb069182059592da307c8bd5"
+    }
+  },
+  "production_CSharp_integration": "pending_not_implemented_built_or_executed",
+  "historical501": "unchanged source39d6b22; not rerun; prototype not applied",
+  "new_Recover_calls": 0,
+  "new_model_loads": 0,
+  "actual_original_recovery_credit": 0,
+  "status": "Python component validated on saved journal subset and synthetic inputs only"
+}
