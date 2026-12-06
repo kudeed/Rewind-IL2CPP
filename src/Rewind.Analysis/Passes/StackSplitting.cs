@@ -1,4 +1,5 @@
 using Rewind.Analysis.Ir;
+using Rewind.Analysis.Recover;
 using Rewind.Analysis.X64;
 
 namespace Rewind.Analysis.Passes;
@@ -199,6 +200,7 @@ public static partial class StackSplitting
         var untaken = new List<Access>();
         var escaped = new List<(int Start, int End, Node By)>();
         Dictionary<Node, List<(Node User, int Input)>>? uses = null;
+        Dictionary<Node, List<Node>>? physicalUses = null;
         foreach (Block b in fn.Blocks)
             foreach (Node n in b.Nodes)
             {
@@ -208,10 +210,26 @@ public static partial class StackSplitting
                     if (!IsStackAddress(n.In[i], out int at) || !Owned(at)) continue;
                     if (n.Op == Op.Load && i == 0)
                     {
-                        // What a call captures in its stack slots that it does not take (an outgoing slot used as
-                        // a temporary in between, read at each call): no read of what the memory holds.
                         var read = new Access(n, i, at, at + n.Type.Bytes(), true, false);
-                        if (!NoUntakenLoads && lenient is { Count: > 0 } && escapeExtent != null && OnlyUntaken(n, fn, escapeExtent, ref uses)) untaken.Add(read);
+                        bool notTaken = !NoUntakenLoads && escapeExtent != null &&
+                            OnlyUntaken(n, fn, escapeExtent, ref uses);
+                        // The same exact lifter-origin proof used before interface frame rewrites:
+                        // a sole, untaken physical snapshot is not a native read of this object.
+                        // This also holds for aggregate conflicts. Keep the Load, its original
+                        // address and call input intact; no call binding is authorized here.
+                        if (notTaken && uses is { } currentUses && currentUses[n] is [{ User: var call }])
+                        {
+                            physicalUses ??= currentUses.ToDictionary(p => p.Key, p => p.Value.Select(u => u.User).ToList());
+                            if (TypedInterfaceStackSnapshot.IsOriginalUnusedLoad(fn, call, n, physicalUses))
+                            {
+                                Trace?.Invoke($"    excluded untaken physical stack capture [{at}, {read.End}): [{TraceOrigin(n)}]");
+                                continue;
+                            }
+                        }
+                        // Preserve the pre-existing scalar-only policy for other untaken reads.
+                        // Real loads, stale origins and unknown/taken parameters of aggregates
+                        // continue to participate in complete-object and reaching-def analysis.
+                        if (notTaken && lenient is { Count: > 0 }) untaken.Add(read);
                         else all.Add(read);
                     }
                     else if (n.Op == Op.Store && i == 0) all.Add(new Access(n, i, at, at + n.In[1].Type.Bytes(), false, true));
