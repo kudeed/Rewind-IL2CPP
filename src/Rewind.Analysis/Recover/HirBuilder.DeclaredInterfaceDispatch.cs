@@ -438,6 +438,8 @@ public sealed partial class HirBuilder
         Func<bool>? destinationLayout = CaptureInterfaceFrameLayoutMetadata(destinationPath.Type);
         if (sourceHBlock == null || destinationHBlock == null || copyHBlock == null ||
             sourceLayout == null || destinationLayout == null) return Reject("retained-blocks-and-layout");
+        Func<bool>? hirRoute = CaptureCopiedInterfaceHirRoute(copyBlock, secondBlock);
+        if (hirRoute == null) return Reject("retained-hir-control-route");
         InterfaceFrameReceiverNode[] snapshots = sourceNodes.Concat(destinationNodes).Concat(copyAddressNodes)
             .Concat([receiver, first, second, nativeCopy]).Distinct().Select(InterfaceFrameReceiverNode.Capture).ToArray();
         var graph = _fn.Blocks.Select(block =>
@@ -532,6 +534,16 @@ public sealed partial class HirBuilder
             if (!sourceHBlock.Statements.Contains(sourceWrites[0]) ||
                 !destinationHBlock.Statements.Contains(destinationWrites[0]) || !copyHBlock.Statements.Contains(copy))
                 return CurrentReject("retained-hir-statements");
+            if (!InterfaceHirStatementReachable(sourceHBlock, sourceWrites[0]) ||
+                !InterfaceHirStatementReachable(copyHBlock, copy) ||
+                !InterfaceHirStatementReachable(destinationHBlock, destinationWrites[0]))
+                return CurrentReject("hir-dependency-after-terminator");
+            if (ReferenceEquals(sourceHBlock, copyHBlock) &&
+                sourceHBlock.Statements.IndexOf(sourceWrites[0]) >= copyHBlock.Statements.IndexOf(copy) ||
+                ReferenceEquals(copyHBlock, destinationHBlock) &&
+                copyHBlock.Statements.IndexOf(copy) >= destinationHBlock.Statements.IndexOf(destinationWrites[0]))
+                return CurrentReject("hir-source-copy-reload-order");
+            if (!hirRoute()) return CurrentReject("hir-control-route");
             if (!LocalWrites(source).SequenceEqual(sourceWrites)) return CurrentReject("source-local-writes");
             if (coalesced == null)
             {

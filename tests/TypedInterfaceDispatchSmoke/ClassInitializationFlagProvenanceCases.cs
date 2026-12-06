@@ -89,7 +89,8 @@ internal static partial class FrameReceiverInterfaceCases
             negative++;
         }
 
-        foreach (string mutation in new[] { "same-text-new-opaque", "cloned-branch", "moved-branch", "opaque-operand-call",
+        foreach (string mutation in new[] { "same-text-new-opaque", "cloned-branch", "moved-branch",
+            "removed-branch", "branch-after-reload", "redirected-branch-edge", "early-return-before-copy", "opaque-operand-call",
             "nearby-user-call", "nearby-throwing-call", "unrelated-undefined", "native-flag-word", "native-helper-body",
             "metadata-token", "metadata-owner", "metadata-assembly", "metadata-outer", "metadata-generic-argument",
             "slot-address-value", "slot-address-add-child", "helper-reclassified", "native-cfg", "native-scope",
@@ -111,6 +112,17 @@ internal static partial class FrameReceiverInterfaceCases
                 case "cloned-branch": block.Statements[block.Statements.IndexOf(branch)] =
                     new HBranch(branch.Condition, branch.WhenTrue, branch.WhenFalse) { Address = branch.Address }; break;
                 case "moved-branch": block.Statements.Remove(branch); block.Statements.Insert(0, branch); break;
+                case "removed-branch": block.Statements.Remove(branch); break;
+                case "branch-after-reload":
+                {
+                    var blocks = (Dictionary<Block, HBlock>)typeof(HirBuilder).GetField("_hblock", Fixture.Private)!.GetValue(builder)!;
+                    HBlock reload = blocks[c.Copy.ReloadBlock];
+                    HAssign read = reload.Statements.OfType<HAssign>().Single(a => a.Address == c.Copy.Reload.Addr);
+                    block.Statements.Remove(branch); reload.Statements.Insert(reload.Statements.IndexOf(read) + 1, branch);
+                    break;
+                }
+                case "redirected-branch-edge": branch.WhenTrue = branch.WhenFalse; break;
+                case "early-return-before-copy": block.Statements.Insert(0, new HReturn(new HConst(0L, f.Long))); break;
                 case "opaque-operand-call": leaf.Operands = [UserCall()]; break;
                 case "nearby-user-call": added = new HEval(UserCall()); break;
                 case "nearby-throwing-call": added = new HThrow(UserCall()); break;
@@ -152,7 +164,10 @@ internal static partial class FrameReceiverInterfaceCases
                 case "predicate-mask": c.Branch.In[0].In[0].In[1].Imm = 2; break;
             }
             if (added != null) block.Statements.Insert(block.Statements.IndexOf(branch), added);
-            if (mutation is not ("nearby-user-call" or "nearby-throwing-call" or "unrelated-undefined"))
+            if (mutation == "early-return-before-copy")
+                Program.Check(ClassFlagCurrent(builder, c.Branch.Block!, branch, leaf),
+                    "an intact metadata-value permission does not establish that the copy is still reached in HIR");
+            else if (mutation is not ("nearby-user-call" or "nearby-throwing-call" or "unrelated-undefined"))
                 Program.Check(!ClassFlagCurrent(builder, c.Branch.Block!,
                     mutation == "cloned-branch" ? block.Statements.OfType<HBranch>().Single(b => b.Address == branch.Address) : branch,
                     mutation == "same-text-new-opaque" ? ClassLeaf(branch) : leaf),
@@ -162,6 +177,35 @@ internal static partial class FrameReceiverInterfaceCases
                 (added == null || block.Statements.Contains(added)),
                 mutation + ": changed evidence/effect cannot authorize graph mutation");
             negative++;
+        }
+
+        // Both reads in one native block still feed distinct predecessor inputs.
+        // Prove the valid variant first, then reorder the same retained HAssign
+        // objects without changing any native node, owner, type or textual value.
+        foreach (string mutation in new[] { "none", "source-after-copy", "copy-after-reload" })
+        {
+            CopiedCase c = CreateCopiedPhi(); Fixture f = c.Original.F;
+            c.ReloadBlock.Nodes.Remove(c.Reload); c.Reload.Block = c.Prefix;
+            c.Prefix.Nodes.Insert(c.Prefix.Nodes.IndexOf(c.Copy) + 1, c.Reload);
+            for (int i = 0; i < c.Prefix.Nodes.Count; i++) c.Prefix.Nodes[i].Addr = c.Prefix.Start + (ulong)(4 * i);
+            var (builder, body) = Build(c.Original);
+            Program.Check(builder.TypedInterfaceSearchCollapses.Count == 1,
+                mutation + ": same-block native source/copy/reload begins with a live invocation witness");
+            var blocks = (Dictionary<Block, HBlock>)typeof(HirBuilder).GetField("_hblock", Fixture.Private)!.GetValue(builder)!;
+            HBlock block = blocks[c.Prefix];
+            HAssign source = block.Statements.OfType<HAssign>().Single(a => a.Address == c.Original.Receiver.Addr);
+            HAssign copy = block.Statements.OfType<HAssign>().Single(a => a.Address == c.Copy.Addr);
+            HAssign reload = block.Statements.OfType<HAssign>().Single(a => a.Address == c.Reload.Addr);
+            if (mutation == "source-after-copy")
+            { block.Statements.Remove(source); block.Statements.Insert(block.Statements.IndexOf(copy) + 1, source); }
+            else if (mutation == "copy-after-reload")
+            { block.Statements.Remove(copy); block.Statements.Insert(block.Statements.IndexOf(reload) + 1, copy); }
+            else block.Statements.Insert(block.Statements.IndexOf(copy), new HEval(new HConst(7L, f.Long)));
+            string unchanged = f.IrSnapshot();
+            int folded = Fold(c.Original, builder);
+            Program.Check(mutation == "none" ? folded == 1 : folded == 0 && f.IrSnapshot() == unchanged,
+                mutation + ": same-block semantic dependency order, not absolute statement positions, controls permission");
+            if (mutation == "none") positive++; else negative++;
         }
 
         // Identical post-normalization text without the pre-removal capture must
