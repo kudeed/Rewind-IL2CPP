@@ -150,10 +150,11 @@ internal static class ManagedValueReadRouteV17Cases
 
     private static void NativeConsumer()
     {
+        foreach(bool wideCount in new[]{true,false})
         foreach(bool status in new[]{false,true})
         foreach(bool variant in new[]{false,true})
         {
-            var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant);
+            var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant,wideCount:wideCount);
             HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
             Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
             HBlock completed,pending;
@@ -215,6 +216,6 @@ internal static class ManagedValueReadRouteV17Cases
     {
         _checks=_positive=_negative=_current=_runtime=0;
         RouteContracts();NativeConsumer();
-        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; original_methods=0");
+        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 original_methods=0");
     }
 }

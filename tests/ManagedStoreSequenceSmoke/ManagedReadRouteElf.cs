@@ -15,13 +15,13 @@ internal sealed class ManagedReadRouteElf
     internal readonly Dictionary<string, ulong> CallerLabels;
     internal readonly Dictionary<ulong, ulong> Fdes = [];
 
-    internal ManagedReadRouteElf(bool status, int sourceRegister = 19, bool reverse = false)
+    internal ManagedReadRouteElf(bool status, int sourceRegister = 19, bool reverse = false, bool wideCount = true)
     {
         var methods = new Dictionary<ulong, uint[]>();
-        methods[Completed] = Reader(Completed, completed: true, forwarder: false);
-        methods[Result] = Reader(Result, completed: false, forwarder: false);
-        methods[Forwarder] = Reader(Forwarder, completed: false, forwarder: true);
-        methods[Caller] = CallerCode(status, sourceRegister, reverse, out var labels); CallerLabels = labels;
+        methods[Completed] = Reader(Completed, completed: true, forwarder: false, wideCount);
+        methods[Result] = Reader(Result, completed: false, forwarder: false, wideCount);
+        methods[Forwarder] = Reader(Forwarder, completed: false, forwarder: true, wideCount);
+        methods[Caller] = CallerCode(status, sourceRegister, reverse, wideCount, out var labels); CallerLabels = labels;
         // The fixture explicitly registers the existing runtime entry contract.
         // Its opaque implementation is never used as a managed behavior oracle.
         methods[Lookup] = [0xD65F03C0]; methods[Observe] = [Add(0,1,5,false),0xD65F03C0];
@@ -62,20 +62,20 @@ internal sealed class ManagedReadRouteElf
         Image = (ElfImage)NativeImage.Load(file, "original-public-read-routes.so");
     }
 
-    private static uint[] Reader(ulong root, bool completed, bool forwarder)
+    private static uint[] Reader(ulong root, bool completed, bool forwarder, bool wideCount)
     {
         var a = new Code(root); Prologue(a, 64);
         a.Add(Move(20,0));
         if (forwarder) { a.Add(Move(19,0)); a.Add(Move(21,1,false)); }
         else { a.Add(Load(19,20,0,8)); a.Branch("null",19,true,false); }
-        Search(a, completed ? 0 : 1, forwarder);
+        Search(a, completed ? 0 : 1, forwarder, wideCount:wideCount);
         if (completed) { a.Add(0x7100001F); a.Add(0x1A9F07E0); }
         a.Jump("end");
         if (!forwarder) { a.Label("null"); if (completed) a.Add(Constant(0,1)); }
         a.Label("end"); Epilogue(a,64); return a.Finish();
     }
 
-    private static uint[] CallerCode(bool status, int sourceRegister, bool reverse, out Dictionary<string,ulong> labels)
+    private static uint[] CallerCode(bool status, int sourceRegister, bool reverse, bool wideCount, out Dictionary<string,ulong> labels)
     {
         var a = new Code(Caller); Prologue(a,128);
         a.Add(Pair(false,0,1,31,0)); a.Add(Move(21,2,false)); a.Add(Move(22,3,false));
@@ -85,7 +85,7 @@ internal sealed class ManagedReadRouteElf
         a.Label("guard"); a.Add(Load(sourceRegister,20,0,8));
         if (reverse) { a.Branch("used",sourceRegister,true,true); a.Jump("null"); }
         else a.Branch("null",sourceRegister,true,false);
-        a.Label("used"); Search(a,status ? 0 : 2,false,sourceRegister);
+        a.Label("used"); Search(a,status ? 0 : 2,false,sourceRegister,wideCount);
         if (status)
         {
             if (reverse) { a.Branch("complete",0,false,true); a.Jump("pending"); }
@@ -100,21 +100,21 @@ internal sealed class ManagedReadRouteElf
         labels = a.Labels; return a.Finish();
     }
 
-    private static void Search(Code a, int slot, bool savedToken, int sourceRegister=19)
+    private static void Search(Code a, int slot, bool savedToken, int sourceRegister=19, bool wideCount=true)
     {
         string prefix = "lookup" + a.Pc.ToString("X");
         a.Add(Load(8,sourceRegister,0,8)); a.Add(Adrp(a.Pc,InterfaceSlot,1)); a.Add(Load(1,1,0,8));
-        // Keep the original count value at its actual X-register width across
-        // the split preheader. W-only consumers make narrowing create a second
-        // ZExt of the same LDRH at the Phi edge, which the existing strict search
-        // proof does not equate with the guard's different ZExt node. LDRH starts
-        // at 0..65535 and the loop decrements only a nonzero count, so this native
-        // width variant preserves the complete search and has no wraparound.
-        a.Add(Load(9,8,0x12E,2)); a.Branch(prefix+"slow",9,true,false);
+        // Preserve both native count widths. W-only consumers make narrowing
+        // create a second ZExt of this same LDRH at the Phi edge; R4 exposed the
+        // strict count/zero-guard identity gap. That original W form remains a
+        // full CoreBody/consumer/CLR regression, alongside the X form. LDRH
+        // starts at 0..65535 and only a nonzero count is decremented, so neither
+        // variant wraps; both retain the complete search and its effects.
+        a.Add(Load(9,8,0x12E,2)); a.Branch(prefix+"slow",9,wideCount,false);
         a.Add(Load(10,8,0xB0,8)); a.Add(Add(10,10,8));
         a.Label(prefix+"loop"); a.Add(0xF85F814Bu); // ldur x11,[x10,#-8]
         a.Add(0xEB01017Fu); a.Condition(prefix+"fast",0);
-        a.Add(0xD1000529u); a.Add(Add(10,10,16)); a.Branch(prefix+"loop",9,true,true);
+        a.Add(wideCount?0xD1000529u:0x51000529u); a.Add(Add(10,10,16)); a.Branch(prefix+"loop",9,wideCount,true);
         a.Label(prefix+"slow"); a.Add(Move(0,sourceRegister)); a.Add(Constant(2,slot)); a.Call(Lookup); a.Jump(prefix+"invoke");
         a.Label(prefix+"fast"); a.Add(Load(9,10,0,4)); a.Add(0x93407D29u);
         a.Add(0x8B091100u); a.Add(Add(0,0,0x138+slot*16));

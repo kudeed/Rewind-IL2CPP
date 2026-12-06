@@ -18,11 +18,15 @@
     "focused_positive": 6,
     "focused_refusal": 23,
     "freshness_refusal": 11,
-    "native_consumer_positive": 4,
+    "native_consumer_positive": 8,
     "native_consumer_refusal": 7,
-    "clr_comparison_groups": 384,
-    "clr_calls_before_plus_after": 768,
-    "clr_marker_unit": "comparison groups"
+    "clr_comparison_groups": 768,
+    "clr_calls_before_plus_after": 1536,
+    "clr_marker_unit": "comparison groups",
+    "native_count_widths": [
+      32,
+      64
+    ]
   },
   "test_entry": {
     "project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
@@ -55,18 +59,18 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
-      "bytes": 12107,
-      "sha256": "4ac3874374d7edbe69877c7277ddadff05d633787782cba39093fb479f7701a0"
+      "bytes": 12277,
+      "sha256": "eac4c97e90f916a53753315d71e73506fb41669c84e66518ae85a142f4d729c3"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
-      "bytes": 15134,
-      "sha256": "9e99133118c83dca5bbe95a01b3173eecc0a32a85aee12c049cca60fb080af6a"
+      "bytes": 15167,
+      "sha256": "4088e6c8344a37e09e01c58166a213d3700267e04e780bbc9242ad70fd912d70"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 17183,
-      "sha256": "b9d095d3edf345e7058a19cce78ce3ee43f73db3a3f77d1001184af9a0c7e042"
+      "bytes": 17282,
+      "sha256": "fce72db8019c3c832a49e967c84cfe567754ff740738ed75bb1a2ecb6b1bb429"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -80,8 +84,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 11169,
-      "sha256": "e7aaa4183eccd632fd10af585932929cb63a368750f30184e29b95b730f79d12"
+      "bytes": 11574,
+      "sha256": "689d35a88039e37d9fb073b42b2585238a0c5d3b9b4b3926dcb9ca603cbedee8"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -107,7 +111,7 @@
     "author_execution": 0,
     "saved_mir_sha256": "9d88780dc5746c89d8c26d41fa4fbc52949eb3c44f028fc2a234229b74ea41d7",
     "observer_events": 0,
-    "fixture_change": "X9 count guard/subtract/backedge retain original LDRH and full search; bounded unsigned16 initial count decremented only while nonzero",
+    "fixture_change": "Both original W9 and X9 count widths retained, each through complete real CoreBody/consumer/CLR; W9 requires the separately owned narrow count-zero guard proof. No arbitrary node equivalence permission.",
     "production_change": false,
     "new_variant_execution": "not executed by author"
   }
