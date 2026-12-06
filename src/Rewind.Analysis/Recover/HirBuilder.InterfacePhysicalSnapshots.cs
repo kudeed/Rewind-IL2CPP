@@ -9,7 +9,7 @@ public sealed partial class HirBuilder
 {
     /// <summary>
     /// Plan only after this builder has completed. A complete retained native search
-    /// can independently identify a closed interface slot's integer-parameter
+    /// can independently identify a closed interface slot's register-parameter
     /// physical ABI. This does not select a managed invocation or type its receiver.
     /// </summary>
     internal IReadOnlyList<TypedInterfaceFloatingSnapshot> PlanRetainedInterfaceFloatingSnapshots()
@@ -126,28 +126,17 @@ internal sealed class RetainedInterfacePhysicalAbi
                 { Kind: UsageKind.TypeInfo, Type: { } iface } usage ||
             !ClosedInterfaceDispatchContract.IsClosedInterface(model, iface) ||
             ClosedInterfaceDispatchContract.Select(model, iface, iface, search.Slot) is not { } binding ||
-            binding.Method.Parameters.Length > 6 ||
             binding.Method.ImplFlags != 0 || (binding.Method.Flags & MethodDef.PInvokeImpl) != 0)
             return null;
         MethodAbi abi = convention.For(binding.Method, binding.ClassArguments, []);
-        if (!TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(binding.Method, abi, binding) ||
+        if (!TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(binding.Method, abi, binding) ||
             abi.Params.Count != binding.Method.Parameters.Length + 2 ||
             abi.Params[0] is not { Role: ParamRole.This, Position: 0, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } ||
             abi.Params[^1] is not { Role: ParamRole.MethodInfo, ArgumentIndex: -1, Pass: PassKind.Integer, Count: 1, Size: 8 } descriptorAbi)
             return null;
-        // Keep the original argument registers exactly as the declared interface ABI
-        // specifies. For UniTask source methods this is commonly x0=this, x1=token,
-        // x2=MethodInfo; no receiver type or invocation is inferred from the search.
-        for (int i = 0; i < binding.Method.Parameters.Length; i++)
-        {
-            AbiParam parameter = abi.Params[i + 1];
-            if (parameter is not { Role: ParamRole.Argument, Pass: PassKind.Integer, Count: 1 } ||
-                parameter.ArgumentIndex != i || parameter.Position != i + 1 ||
-                !ReferenceEquals(parameter.Type, binding.ParameterTypes[i]) ||
-                RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { Type: VT.I64 })
-                return null;
-        }
-        if (descriptorAbi.Position != binding.Method.Parameters.Length + 1 ||
+        // This proof owns both parameter banks. It cannot discard a real s0/d0
+        // argument merely because integer arguments occupy fewer metadata positions.
+        if (!InterfaceRegisterParameters.Captured(call, abi) ||
             RetainedInterfaceSearchProof.Argument(call, descriptorAbi.Position) is not { } descriptor ||
             !RetainedInterfaceSearchProof.MethodInfo(descriptor, search.Entry) ||
             !ReferenceEquals(descriptor.Block, block) || !block.Nodes.Contains(descriptor) ||
@@ -174,5 +163,6 @@ internal sealed class RetainedInterfacePhysicalAbi
         RetainedInterfaceSearchProof.Find(Call, _layout, _kind) == _search &&
         ReferenceEquals(RetainedInterfaceSearchProof.Argument(Call, Abi.Params[^1].Position), _descriptor) &&
         RetainedInterfaceSearchProof.MethodInfo(_descriptor, _search.Entry) &&
-        TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(Method, Abi, Binding);
+        TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(Method, Abi, Binding) &&
+        InterfaceRegisterParameters.Captured(Call, Abi);
 }

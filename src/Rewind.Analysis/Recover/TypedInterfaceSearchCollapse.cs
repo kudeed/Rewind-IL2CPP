@@ -73,7 +73,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         if (call is not { Dead: false, Op: Op.Call or Op.TailCall, Block: not null })
             return Refused("call-shape");
         if (binding.Method.Slot != search.Slot) return Refused("slot-binding");
-        if (abi.Params.Any(p => p.Pass != PassKind.Integer || p.Count != 1 || p.Position is < 0 or > 7))
+        if (!InterfaceRegisterParameters.Proves(binding.Method, abi, binding))
             return Refused("parameter-abi");
         var captured = new TypedInterfaceSearchCollapse(function, call, search, abi, binding,
             stillSelected, epoch, frameArguments ?? [], prefixControlFlowComplete, normalReturns ?? [], managedFieldReads ?? []);
@@ -195,7 +195,19 @@ internal sealed partial class TypedInterfaceSearchCollapse
                 bool inStart = ReferenceEquals(node.Block, s.Start) && at >= first &&
                     at < s.Start.Nodes.Count - 1;
                 bool inJoin = ReferenceEquals(node.Block, join) && at >= 0 && at < stop;
+                if (ReferenceEquals(node.Block, join) && node.Op == Op.Phi &&
+                    join.Phis.Contains(node) && node.In.Length == join.Preds.Count && node.In.Length == 2 &&
+                    ReferenceEquals(node.In[0], node.In[1]) && AvailableBeforeSearch(node.In[0]))
+                    return true;
                 if (!inStart && !inJoin) return false;
+                if (InterfaceRegisterParameters.TotalFloatingNode(node) &&
+                    node.In.All(input => (!ReferenceEquals(input.Block, node.Block) ||
+                        input.Op == Op.Const || node.Block!.Phis.Contains(input) ||
+                        node.Block.Nodes.IndexOf(input) < at) && AvailableArgument(input, active)))
+                {
+                    if (inStart) retainedStart.Add(node);
+                    return true;
+                }
                 // Native sign/zero extension and truncation cannot throw. Keep these exact
                 // nodes at their original positions, along with the original value they read.
                 if (node is { Op: Op.ZExt or Op.SExt or Op.Trunc, Aux: null, In.Length: 1 } &&
@@ -232,7 +244,7 @@ internal sealed partial class TypedInterfaceSearchCollapse
         // code pointer are the search's only outputs consumed by the invocation. Unknown-call capture
         // inputs have already passed the builder's no-deferred-producer proof; keeping only
         // exact ABI slots must never discard an argument or reevaluate its original producer.
-        var required = _parameters.Select(p => new ArgSlot(ArgSlotKind.IntReg, p.Position)).ToHashSet();
+        var required = _parameters.SelectMany(InterfaceRegisterParameters.Slots).ToHashSet();
         var inputs = new List<Node>(); var slots = new List<ArgSlot>();
         for (int i = 0; i < _call.In.Length; i++)
             if (info.Slots[i].Kind == ArgSlotKind.Target || required.Contains(info.Slots[i]))
@@ -249,9 +261,12 @@ internal sealed partial class TypedInterfaceSearchCollapse
         foreach (AbiParam p in _parameters)
         {
             if (p.Role == ParamRole.MethodInfo) continue;
-            if (RetainedInterfaceSearchProof.Argument(_call, p.Position) is not { } value)
-                return Refused("argument-missing");
-            if (!AvailableArgument(value, [])) return Refused("argument-unavailable", value);
+            foreach (ArgSlot slot in InterfaceRegisterParameters.Slots(p))
+            {
+                if (InterfaceRegisterParameters.Input(_call, slot) is not { } value)
+                    return Refused("argument-missing");
+                if (!AvailableArgument(value, [])) return Refused("argument-unavailable", value);
+            }
         }
 
         var usesByValue = DeadCode.Uses(function);

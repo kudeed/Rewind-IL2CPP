@@ -23,6 +23,7 @@ internal sealed class ClosedInterfaceDispatchContract
     private ClosedInterfaceProducerReturn.Witness? _producerReturn;
     private TryEntryInterfaceReceiverWitness? _tryEntryReceiver;
     private readonly List<Func<bool>> _forwardedByRefArguments = [];
+    private readonly List<Func<bool>> _floatingArguments = [];
     internal MethodDef Method { get; }
     internal TypeSig Owner { get; }
     internal TypeSig[] ClassArguments { get; }
@@ -147,7 +148,8 @@ internal sealed class ClosedInterfaceDispatchContract
         if (_producerReturn is { } producer && !producer.Current) return false;
         if (_tryEntryReceiver is { } tryEntry && !tryEntry.Current) return false;
         if (_runtimeCastReceiver is { } runtimeCast && !runtimeCast.Current) return false;
-        if (_forwardedByRefArguments.Any(current => !current())) return false;
+        if (_forwardedByRefArguments.Any(current => !current()) ||
+            _floatingArguments.Any(current => !current())) return false;
         // Revalidate canonical argument graphs as well as keys. GenericInstSig.Arguments is
         // mutable: a stale interned key alone cannot authorize later snapshot trimming.
         ClosedInterfaceDispatchContract? current = SelectCore(_model, Owner, _declared, _slot, _arrayGetter, _frameReceiver, _arrayElementReceiver);
@@ -156,6 +158,13 @@ internal sealed class ClosedInterfaceDispatchContract
             current.ClassArguments.SequenceEqual(ClassArguments) &&
             ReferenceEquals(current.ReturnType, ReturnType) &&
             current.ParameterTypes.SequenceEqual(ParameterTypes);
+    }
+
+    internal bool BindFloatingArgument(Func<bool> current)
+    {
+        if (!current()) return false;
+        _floatingArguments.Add(current);
+        return true;
     }
 
     internal bool BindForwardedByRefArgument(Func<bool> current)

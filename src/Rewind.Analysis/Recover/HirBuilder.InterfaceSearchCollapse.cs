@@ -16,6 +16,7 @@ public sealed partial class HirBuilder
         // Keep the original epoch here: no later operation may authorize another rebase.
         if (_interfaceSearchEpochFinalized) return;
         _interfaceSearchEpochFinalized = true;
+        CompleteInterfaceFloatingArgumentsAfterBuild();
         if (_interfaceSearchEpoch is { } captured)
             TypedInterfaceSearchCollapse.CompleteBuildEpoch(_fn, captured, TypedInterfaceSearchCollapses);
     }

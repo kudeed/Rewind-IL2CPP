@@ -44,8 +44,14 @@ internal static class ScalarFloatingPhysicalInterfaceCases
 
         foreach (var (name, mutate) in new (string, Action<Fixture>)[]
         {
-            ("floating-user-argument", f => f.Invoke.Parameters =
-                [new ParamDef { Position = 0, Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.R4) }]),
+            ("floating-signature-with-missing-input-lane", f =>
+            {
+                f.Invoke.Parameters = [new ParamDef { Position = 0, Type = f.Model.Sigs.Primitive(Il2CppTypeEnum.R4) }];
+                var info = (CallInfo)f.Dispatch.Aux!;
+                int at = info.Slots.IndexOf(new(ArgSlotKind.FloatReg, 0));
+                f.Dispatch.In = f.Dispatch.In.Where((_, i) => i != at).ToArray();
+                info.Slots.RemoveAt(at);
+            }),
             ("aggregate-return-count", f => f.Analysis.Abi.For(f.Invoke, [], []).ReturnCount = 2),
             ("wrong-double-width", f => f.Analysis.Abi.For(f.Invoke, [], []).ReturnSize = 4),
             ("floating-aggregate-flag", f => f.Analysis.Abi.For(f.Invoke, [], []).ReturnIsDouble = true),

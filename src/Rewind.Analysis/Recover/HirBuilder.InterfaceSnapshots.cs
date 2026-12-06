@@ -29,7 +29,7 @@ public sealed partial class HirBuilder
             chosen.Shift == 0 && ReferenceEquals(chosen.Method, method) &&
             ReferenceEquals(chosen.Abi, abi);
         if (!StillSelected() ||
-            !TypedInterfaceFloatingSnapshot.IntegerInterfaceAbi(method, abi, binding)) return;
+            !TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(method, abi, binding)) return;
         _typedInterfaceIntegerEpoch ??= TypedInterfaceIntegerSnapshot.Epoch.Capture(_fn);
         if (_typedInterfaceIntegerEpoch == null) return;
         if (TypedInterfaceIntegerSnapshot.CaptureSuccessfulInvocation(

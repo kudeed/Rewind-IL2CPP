@@ -79,7 +79,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         Function function, Node call, MethodDef method, MethodAbi abi, ClosedInterfaceDispatchContract? binding = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) ||
-            !IntegerParameterScalarReturnAbi(method, abi, binding) || !OriginalSnapshot(call) ||
+            !RegisterParameterScalarReturnAbi(method, abi, binding) || !OriginalSnapshot(call) ||
             call.Block is not { } block || !function.Blocks.Contains(block) ||
             !block.Nodes.Contains(call)) return null;
         return new(function, call, (CallInfo)call.Aux!, method, abi, binding);
@@ -100,7 +100,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
 
     internal static bool IntegerInterfaceAbi(MethodDef method, MethodAbi abi,
         ClosedInterfaceDispatchContract? binding = null) =>
-        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: false);
+        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: false, allowFloatingParameters: false);
 
     /// <summary>
     /// Input capture slots are determined by parameter registers, independently of
@@ -109,12 +109,15 @@ internal sealed class TypedInterfaceFloatingSnapshot
     /// </summary>
     internal static bool IntegerParameterScalarReturnAbi(MethodDef method, MethodAbi abi,
         ClosedInterfaceDispatchContract? binding = null) =>
-        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: true);
+        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: true, allowFloatingParameters: false);
+
+    internal static bool RegisterParameterScalarReturnAbi(MethodDef method, MethodAbi abi,
+        ClosedInterfaceDispatchContract? binding = null) =>
+        ScalarRegisterAbi(method, abi, binding, allowFloatingReturn: true, allowFloatingParameters: true);
 
     private static bool ScalarRegisterAbi(MethodDef method, MethodAbi abi,
-        ClosedInterfaceDispatchContract? binding, bool allowFloatingReturn)
+        ClosedInterfaceDispatchContract? binding, bool allowFloatingReturn, bool allowFloatingParameters)
     {
-        TypeSig owner = binding?.Owner ?? method.DeclaringType.Sig;
         TypeSig result = binding?.ReturnType ?? method.ReturnType;
         TypeSig[] parameters = binding?.ParameterTypes ?? method.Parameters.Select(p => p.Type).ToArray();
         bool floating = allowFloatingReturn && ScalarFloatingInterfaceReturn.SupportedAbi(abi);
@@ -124,52 +127,19 @@ internal sealed class TypedInterfaceFloatingSnapshot
             (binding == null
                 ? method.DeclaringType.IsGenericDefinition || !Closed(result) || parameters.Any(p => !Closed(p))
                 : !binding.MatchesAbi(method, abi) || resultSize < 0 ||
-                    parameters.Any(p => ClosedIntegerSize(p) <= 0)) ||
+                    parameters.Any(p => ClosedIntegerSize(p) <= 0 &&
+                        !(allowFloatingParameters && p is PrimitiveSig { Element: Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8 }))) ||
             abi.ReturnType == null || !abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
             abi.ReturnBuffer != null || !floating && abi.Return is not (ReturnKind.Void or ReturnKind.Integer) ||
             abi.ReturnIsDouble || abi.ReturnCount != 1 || abi.ReturnType.Key != result.Key ||
             (abi.Return == ReturnKind.Void ? !result.IsVoid || abi.ReturnSize != 0
                 : result.IsVoid || abi.ReturnSize is < 1 or > 8) ||
             binding != null && abi.ReturnSize != resultSize ||
-            abi.Params.Count != parameters.Length + 2 || abi.Params.Count > 8) return false;
-        for (int i = 0; i < abi.Params.Count; i++)
-        {
-            AbiParam p = abi.Params[i];
-            if (p.Pass != PassKind.Integer || p.Count != 1 || p.IsDouble ||
-                p.Position != i || p.Size is < 1 or > 8) return false;
-            if (i == 0)
-            {
-                if (p.Role != ParamRole.This || p.ArgumentIndex != -1 || p.Size != 8 ||
-                    p.Type?.Key != owner.Key) return false;
-            }
-            else if (i == abi.Params.Count - 1)
-            {
-                if (p.Role != ParamRole.MethodInfo || p.ArgumentIndex != -1 ||
-                    p.Type != null || p.Size != 8) return false;
-            }
-            else if (p.Role != ParamRole.Argument || p.ArgumentIndex != i - 1 ||
-                p.Type?.Key != parameters[i - 1].Key ||
-                binding != null && p.Size != ClosedIntegerSize(parameters[i - 1])) return false;
-        }
-        return true;
+            abi.Params.Count != parameters.Length + 2) return false;
+        return InterfaceRegisterParameters.Proves(method, abi, binding, allowFloatingParameters);
     }
 
-    private static int ClosedIntegerSize(TypeSig type)
-    {
-        // The closed contract has validated the pointee and the ABI independently
-        // fixes this managed pointer to one eight-byte integer argument. It does not
-        // authorize dereferencing, manufacturing, or dropping the byref argument.
-        if (type is ByRefSig) return 8;
-        if (type is PrimitiveSig primitive)
-            return primitive.Element is Rewind.Runtime.Il2CppTypeEnum.R4 or Rewind.Runtime.Il2CppTypeEnum.R8
-                ? -1 : primitive.SizeOf(8);
-        if (type.Definition is { IsValueType: true, IsEnum: true, EnumUnderlyingType: PrimitiveSig underlying })
-            return underlying.Element is Rewind.Runtime.Il2CppTypeEnum.I1 or Rewind.Runtime.Il2CppTypeEnum.U1 or
-                Rewind.Runtime.Il2CppTypeEnum.I2 or Rewind.Runtime.Il2CppTypeEnum.U2 or
-                Rewind.Runtime.Il2CppTypeEnum.I4 or Rewind.Runtime.Il2CppTypeEnum.U4 or
-                Rewind.Runtime.Il2CppTypeEnum.I8 or Rewind.Runtime.Il2CppTypeEnum.U8 ? underlying.SizeOf(8) : -1;
-        return type is SzArraySig or ArraySig || type.Definition is { IsValueType: false } ? 8 : -1;
-    }
+    private static int ClosedIntegerSize(TypeSig type) => InterfaceRegisterParameters.IntegerSize(type);
 
     private static bool Closed(TypeSig? type) => type != null && !type.ContainsGenericParameter &&
         type is PrimitiveSig or TypeDefSig { Definition.IsGenericDefinition: false };
@@ -214,9 +184,11 @@ internal sealed class TypedInterfaceFloatingSnapshot
             HashSet<Node> retainedWordLoads = proof._copiedWords.Where(p => p.Unchanged(function))
                 .Select(p => p.Load).ToHashSet();
             HashSet<Node> retainedInt32 = RetainedInt32StoreUse.Retained(function, proof._call, proof._retainedInt32);
+            var required = proof._parameters.SelectMany(InterfaceRegisterParameters.Slots).ToHashSet();
             var cut = new HashSet<int>();
             for (int i = 10; i < 26; i++)
-                if (PureCaptureGraph(function, proof._inputs[i], retainedWordLoads, retainedInt32)) cut.Add(i);
+                if (!required.Contains(proof._slots[i]) &&
+                    PureCaptureGraph(function, proof._inputs[i], retainedWordLoads, retainedInt32)) cut.Add(i);
             if (cut.Count == 0) continue;
             plans.Add((proof, cut)); plannedCalls.Add(proof._call);
         }
@@ -248,7 +220,7 @@ internal sealed class TypedInterfaceFloatingSnapshot
         ReferenceEquals(_info.SpeculativeStackInputs, _stackOrigins) &&
         (_stackOrigins?.Count ?? 0) == _stackSnapshot.Length &&
         _stackSnapshot.All(p => _stackOrigins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
-        IntegerParameterScalarReturnAbi(_method, _abi, _binding) && _abi.Params.SequenceEqual(_parameters) &&
+        RegisterParameterScalarReturnAbi(_method, _abi, _binding) && _abi.Params.SequenceEqual(_parameters) &&
         _abi.Return == _return && ReferenceEquals(_abi.ReturnType, _returnType) && _abi.ReturnSize == _returnSize;
 
     private static CopiedWord[] CaptureCopiedWords(Function function)

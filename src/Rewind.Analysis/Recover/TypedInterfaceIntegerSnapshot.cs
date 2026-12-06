@@ -221,7 +221,7 @@ internal sealed class TypedInterfaceIntegerSnapshot
         Epoch? epoch = null, ClosedInterfaceDispatchContract? binding = null)
     {
         if (!ReferenceEquals(function.Regs, RegisterModel.Arm64) || !stillSelected() ||
-            !TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(method, abi, binding) ||
+            !TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(method, abi, binding) ||
             !IntegerSnapshot(call) || call.Block is not { } block ||
             !function.Blocks.Contains(block) || !block.Nodes.Contains(call)) return null;
         epoch ??= Epoch.Capture(function);
@@ -294,11 +294,14 @@ internal sealed class TypedInterfaceIntegerSnapshot
         foreach (TypedInterfaceIntegerSnapshot proof in proofs)
         {
             if (!validEpochs.Contains(proof._epoch) || !proof.Unchanged(function)) continue;
-            var requiredRegisters = proof._parameters.Select(p => p.Position).ToHashSet();
+            var requiredRegisters = proof._parameters.Where(p => p.Pass == PassKind.Integer)
+                .Select(p => p.Position).ToHashSet();
+            var requiredSlots = proof._parameters.SelectMany(InterfaceRegisterParameters.Slots).ToHashSet();
             // Every exact ABI input and the target stay in this same call. Their
             // transitive producers remain live even if an extra register aliases one.
             var requiredValues = new HashSet<Node> { proof._inputs[0] };
-            foreach (int register in requiredRegisters) requiredValues.Add(proof._inputs[register + 1]);
+            for (int i = 1; i < proof._inputs.Length; i++)
+                if (requiredSlots.Contains(proof._slots[i])) requiredValues.Add(proof._inputs[i]);
             var cut = new HashSet<int>();
             for (int i = 1; i < 10; i++)
                 if (!requiredRegisters.Contains(proof._slots[i].Index) &&
@@ -330,7 +333,7 @@ internal sealed class TypedInterfaceIntegerSnapshot
         ReferenceEquals(_info.SpeculativeStackInputs, _stackOrigins) &&
         (_stackOrigins?.Count ?? 0) == _stackSnapshot.Length &&
         _stackSnapshot.All(p => _stackOrigins!.TryGetValue(p.Key, out var value) && value == p.Value) &&
-        _stillSelected() && TypedInterfaceFloatingSnapshot.IntegerParameterScalarReturnAbi(_method, _abi, _binding) &&
+        _stillSelected() && TypedInterfaceFloatingSnapshot.RegisterParameterScalarReturnAbi(_method, _abi, _binding) &&
         _abi.Params.SequenceEqual(_parameters) && _abi.Return == _return &&
         ReferenceEquals(_abi.ReturnType, _returnType) && _abi.ReturnSize == _returnSize;
 

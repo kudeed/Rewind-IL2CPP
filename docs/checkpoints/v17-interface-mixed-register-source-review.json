@@ -1,0 +1,164 @@
+{
+  "schema": "rewind.v17.interface-mixed-register-source-review.v1",
+  "machine": "mj0",
+  "branch": "v17/interface-shared-roots",
+  "source_base": "a3ad743ef288978328d5edc88abb58c6a9a8d464",
+  "state": "source_patch_and_full_chain_fixtures_prepared_not_compiled_or_executed_by_agent",
+  "rule_kind": "closed-metadata plus typed native IR and HIR dependency proofs; no text regex or method-name special case",
+  "mixed_argument_unique_candidate_count": 1,
+  "mixed_argument_original_ids": [
+    "Assembly-CSharp:0x06001EBC"
+  ],
+  "inherited_scalar_return_capture_entry_candidates": [
+    "Assembly-CSharp:0x0600003A",
+    "Assembly-CSharp:0x06000041",
+    "Assembly-CSharp:0x06000044",
+    "Assembly-CSharp:0x06000047"
+  ],
+  "association_union_unique_count": 5,
+  "association_state": "static candidates only; current matcher acceptance and recovery require root centralized validation",
+  "actual_original_recovery_credit": 0,
+  "original_evidence": {
+    "original_id": "Assembly-CSharp:0x06001EBC",
+    "owner": "BusJam.Common.MotionPath",
+    "method": "Evaluate",
+    "saved_producer_source": "c762a4cde9d8a46a58f59776236e5004513e4235",
+    "files": {
+      "metadata-before.json": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06001EBC/metadata-before.json",
+        "sha256": "29e4f6bdd7a69eda58f6902db8b518afa33eb805aef9ab883b271f5a8d6d660e"
+      },
+      "native-instructions.json": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06001EBC/native-instructions.json",
+        "sha256": "a31310edd1bec0cf4a1d88c58a09c285d1923f781869b8d0beea4cff1e16c9f6"
+      },
+      "primary.hir.txt": {
+        "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v16/central-recovery-batch-r10/audits/central300-eh-stub-chain-r1/Assembly-CSharp-06001EBC/primary.hir.txt",
+        "sha256": "a57406c6fcefab629e762ef724a53b12dd47035e6447f6a987e8db89ab89cab1"
+      }
+    },
+    "native_start": "0x2201E8C",
+    "native_end": "0x22020F0",
+    "native_sha256": "34c3f32260c28ab3076ff5fdc89368bd9cd442d42daa5ab09c5f08c98e3dc6bd",
+    "caller_signature": "instance void Evaluate(float distance, out UnityEngine.Vector3 position, out UnityEngine.Vector3 tangent)",
+    "slot_two_tail_chain": [
+      {
+        "pc": "0x22020A0",
+        "fact": "w2 = 2"
+      },
+      {
+        "pc": "0x22020A8",
+        "fact": "BL 0x1F4D06C"
+      },
+      {
+        "pc": "0x22020C0",
+        "fact": "LDP x4,x3,[x0]: function pointer and MethodInfo"
+      },
+      {
+        "pc": "0x22020C4",
+        "fact": "x0 = x22 receiver"
+      },
+      {
+        "pc": "0x22020C8",
+        "fact": "VMov s0,s8: actual floating argument, never an unused capture"
+      },
+      {
+        "pc": "0x22020CC",
+        "fact": "x1 = x20: original position byref"
+      },
+      {
+        "pc": "0x22020D0",
+        "fact": "x2 = x19: original tangent byref"
+      },
+      {
+        "pc": "0x22020EC",
+        "fact": "BR x4 tail transfer"
+      }
+    ],
+    "other_calls": {
+      "0x2201FD8": "slot-zero scalar single return",
+      "0x2202040": "slot-zero scalar single return; not the Evaluate tail"
+    },
+    "HIR_limit": "The old unknown-call printer omits the s0 argument; absence in printed text is not evidence of an unused lane.",
+    "latest_passive_sample_limit": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r1/audits/central300-continuation-r1/rule-coverage-samples/first-gates.jsonl",
+      "exact_original_id_rows_observed": 1,
+      "phase": "joined-managed-store",
+      "pc": "0x2202040",
+      "gate": "capture-single-jump",
+      "inference": "This observed event is not an interface argument gate. No claim of a current interface matcher hit is made."
+    }
+  },
+  "changes": [
+    "One canonical parameter-bank proof: GP cursor for this/integers/references/byrefs/MethodInfo, independent FP cursor for scalar R4/R8, exact metadata order, positions, counts, sizes and types.",
+    "Single consumes one original I32 FP word; double consumes two original I32 words of the same typed value. Missing, duplicated, mismatched, unknown, stack/HFA and malformed lanes refuse.",
+    "GP/FP physical captures and complete search fold use the same expanded ArgSlot set. Real s0/d0 input edges remain rooted.",
+    "Scalar result proof remains independent. The successful integer-snapshot recording entry now uses the scalar-return-aware parameter query; a3ad had changed the factories but this entry still used the legacy integer-return gate.",
+    "Whole fold keeps permitted total FP computations at their original positions and preserves original effect/read gates. Equal join Phi inputs retain exact value identity.",
+    "Floating argument semantic dependencies seal after actual Build cleanup. Only relevant expression fields, local types, metadata and local-definition sets are frozen; unrelated statements do not invalidate the witness.",
+    "Legacy physical fixtures that treated all floating parameters as unsupported now reject a missing actual FP word. New positive physical-only fixture preserves unknown receiver status.",
+    "Original incoming HArg dependencies retain their exact registered GP/FP/stack Param identities and ABI metadata; detached or aliased native parameter annotations are not proof."
+  ],
+  "entry_order": [
+    "TryEmitRetainedInterfaceDispatch: exact retained search -> declared closed slot -> independent return/context/read proof -> parameter-bank proof -> typed FP/GP/byref arguments -> snapshot safety -> original BuildCall.",
+    "CompleteTypedInterfaceSearchEpochAfterBuild: seal relevant FP semantic/local-definition dependencies after existing HIR cleanup, then finalize original native epoch.",
+    "RecordTypedInterfaceFloatingSnapshot / RecordTypedInterfaceIntegerSnapshot / RecordTypedInterfaceStackSnapshot: same register-parameter and scalar-return gate.",
+    "Physical retained-search ABI planning: exact TypeInfo/slot/descriptor plus captured GP and FP words, no receiver inference.",
+    "Trim FP captures -> normal DCE -> rebuild -> trim GP captures -> normal DCE -> rebuild -> full search fold -> normal DCE -> fresh whole HIR. Tail calls use full proof directly."
+  ],
+  "prepared_fixture_entry": "tests/TypedInterfaceDispatchSmoke --mixed-register-interface-only",
+  "prepared_fixture_files": [
+    "tests/TypedInterfaceDispatchSmoke/MixedRegisterInterfaceCases.cs",
+    "tests/TypedInterfaceDispatchSmoke/MixedRegisterInterfaceRuntime.cs"
+  ],
+  "prepared_fixture_coverage": {
+    "positive_shapes": 23,
+    "negative_or_stale_shapes": 25,
+    "whole_body_runtime_assertions": 6,
+    "positive": [
+      "real slot-two float + two original struct byrefs tail",
+      "void/integer/single/double returns independent of parameter bank",
+      "FP/GP metadata order permutations",
+      "incoming s7 and d5 forwarding",
+      "closed float/double owner substitution",
+      "nested generic out pointee",
+      "computed single/double",
+      "real Block.Phis and reversed predecessors",
+      "six GP + eight FP arguments",
+      "unknown-receiver physical trimming",
+      "actual I32 register Phi with canonical type feedback; no required incidental F32 annotation"
+    ],
+    "negative": [
+      "unknown/unregistered FP source",
+      "incorrect bank/position/size/double flag/MethodInfo slot",
+      "duplicate/missing FP slots",
+      "mismatched double words",
+      "unsupported stack/HFA arguments",
+      "independent return-lane misuse",
+      "stale caller/callee/native/HIR metadata",
+      "changed dependency definition and added local redefinition"
+    ],
+    "runtime": [
+      "whole production HIR emission",
+      "NaN payload and negative zero argument/result bits",
+      "mixed single/long/double/byref order",
+      "different implementations",
+      "null receiver",
+      "write-before-throw and original exception identity"
+    ]
+  },
+  "validation": {
+    "builds": 0,
+    "tests_executed": 0,
+    "original_models": 0,
+    "Recover_calls": 0,
+    "Unity_runs": 0,
+    "performed": "source review and git diff --check only"
+  },
+  "dependencies": {
+    "original_byref_source_commit": "b0a16025016a1481e8b8976d1f7251ad71210a80",
+    "independent_scalar_return_input_capture_commit": "a3ad743ef288978328d5edc88abb58c6a9a8d464",
+    "other_original_method_gates": "No claim that this argument family alone clears every MotionPath receiver, return, store or emission gate."
+  },
+  "counting": "IDs are deduplicated source associations from the existing cohort, not new independent methods, matcher hits, emitted successes or additional validation attempts."
+}

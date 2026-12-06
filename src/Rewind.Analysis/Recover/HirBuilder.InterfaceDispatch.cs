@@ -74,10 +74,25 @@ public sealed partial class HirBuilder
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
                 !UntakenSpeculativeStackInput(call, n, abi))) return InterfaceDispatchRefused(call, "join-loads");
 
+        // A scalar FP argument uses its own register bank. Bind the exact closed
+        // declaration before touching either bank; integer-only paths keep their
+        // existing receiver/argument proofs and aggregate-return support.
+        if (abi.Params.Any(p => p.Pass == PassKind.Float))
+        {
+            binding ??= ClosedInterfaceDispatchContract.Select(_m, interfaceType, interfaceType, search.Slot);
+            if (binding == null || !InterfaceRegisterParameters.Proves(method, abi, binding))
+                return InterfaceDispatchRefused(call, "parameter-banks");
+        }
         var consumed = new HashSet<Node> { call.In[0], search.Receiver, info };
         foreach (AbiParam parameter in abi.Params)
         {
             if (parameter.Role != ParamRole.Argument) continue;
+            if (parameter.Pass == PassKind.Float)
+            {
+                if (binding == null || !DispatchFloatingArgument(call, parameter, binding, consumed))
+                    return InterfaceDispatchRefused(call, "floating-argument");
+                continue;
+            }
             if (parameter.Pass != PassKind.Integer || parameter.Count != 1 || parameter.Position is < 1 or > 7 ||
                 parameter.Type == null ||
                 RetainedInterfaceSearchProof.Argument(call, parameter.Position) is not { } argument ||
