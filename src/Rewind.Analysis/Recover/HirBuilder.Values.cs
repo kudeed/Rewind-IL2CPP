@@ -78,6 +78,11 @@ public sealed partial class HirBuilder
             case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.LostRegister:
                 if (NoLazyLostRegisters) Problem(LostRegisterUsed);
                 return NoLazyLostRegisters ? SJunk.Instance : SLostRegister.Instance;
+            case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.ExceptionScalarAddress:
+                // Address/type probes may inspect this leaf. It has no ordinary
+                // value meaning; only the exact private load/store hooks consume
+                // its certificate, and Current rejects every escaping user.
+                return SJunk.Instance;
             case Op.Idiom when (IdiomKind)n.Imm == IdiomKind.CaughtWrapper:
                 // The catch object itself (not the exception read through it) means nothing to the program. It
                 // turns up where a call captured whatever the stack slots held; used for real, it shows as an
@@ -2293,6 +2298,7 @@ public sealed partial class HirBuilder
 
     private Sem LoadSem(Node n)
     {
+        if (TryExceptionScalarRead(n, out Sem exceptionScalar)) return exceptionScalar;
         // ClassDataLoad decomposes its input through Eval. Recognize an exact
         // selected storage read first, before that speculative probe interprets
         // the frame-address arm as ordinary numeric data and records a problem.
@@ -2465,6 +2471,7 @@ public sealed partial class HirBuilder
 
     private void EmitStore(Node n)
     {
+        if (TryEmitExceptionScalarCapture(n)) return;
         // These exact header stores were proved with their payload, stack mark and Enum.ToString use.
         if (_projectedEnumHeaders.Contains(n)) return;
         // The header of a value boxed in place (its class, and the "not a real object" mark) is not a store

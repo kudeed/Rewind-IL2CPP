@@ -99,6 +99,8 @@ public enum IdiomKind
     LostRegister,
     /// <summary>PInvokeTarget(cache slot): the native function a P/Invoke declaration imports, resolved on first use and cached in the slot.</summary>
     PInvokeTarget,
+    /// <summary>Private, non-escaping address of a proved low-word exception-state local. Aux is its internal certificate; never a physical frame address.</summary>
+    ExceptionScalarAddress,
 }
 
 public static class CallResult

@@ -72,6 +72,8 @@ public sealed partial class A64Lifter : IMachineLifter
         _outlineCalls.Clear();
         _outlineReturns.Clear();
         _landings.Clear();
+        _exceptionScalarStates.Clear();
+        _exceptionScalarCalls.Clear();
         _decided.Clear();
         _deferredConditions.Clear();
         _ehFailure = null;
@@ -174,6 +176,7 @@ public sealed partial class A64Lifter : IMachineLifter
         SettleDeferredConditions();
         FinishSpeculativeStackOrigins();
         _ssa.Finish();
+        foreach (ExceptionScalarState state in _exceptionScalarStates.Values) state.Seal();
         return _fn;
     }
 
@@ -825,8 +828,10 @@ public sealed partial class A64Lifter : IMachineLifter
             indirect = X(i.Rn);
         }
         Node[] inputs = CaptureArguments(info, shape, indirect);
+        var exceptionCaptures = CaptureExceptionScalars(i);
         Node call = _b.Raw(tail ? Op.TailCall : Op.Call, VT.None, inputs);
         call.Aux = info;
+        foreach (var (state, store) in exceptionCaptures) state.Record(store, call);
         if (!tail) AfterCall(call, shape, returns);
     }
 

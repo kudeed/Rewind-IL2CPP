@@ -533,6 +533,8 @@ public sealed partial class A64Lifter
                                 for (int lane = 0; lane < 2; lane++) lost.Add(LaneVar(v, lane));
                 }
 
+            PlanExceptionScalarStates(t, lost, table, pads, regionOfPad, primary, reach,
+                rawOf, blockAt, handlerOf, dropped, RegionOfCall);
             var gate = new Block { Id = _fn.Blocks.Count, Start = entry.Start, End = entry.Start, Scope = _fn.TryRegions[t].Outer };
             _fn.Blocks.Add(gate);
             var landing = new Block { Id = _fn.Blocks.Count, Start = pads[primary[t]], End = pads[primary[t]], Scope = 2 * t + 1 };
@@ -608,6 +610,7 @@ public sealed partial class A64Lifter
         SetVar(1, C(VT.I64, landing.Selector));
         foreach (int variable in landing.Lost)
         {
+            if (ReadExceptionScalar(landing.Region, variable)) continue;
             Node lost = _b.Raw(Op.Idiom, VarTypes[variable]);
             lost.Imm = (long)IdiomKind.LostRegister;
             lost.Aux = variable;

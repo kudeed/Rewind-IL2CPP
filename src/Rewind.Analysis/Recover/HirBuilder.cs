@@ -924,6 +924,7 @@ public sealed partial class HirBuilder
         PlanStackBuffers();
         PlanReferenceCompareExchangeProducers();
         DecideMaterialization();
+        PlanExceptionScalarMaterialization();
 
         var cfg = new Cfg(_fn);
         _cfg = cfg;
@@ -1880,6 +1881,7 @@ public sealed partial class HirBuilder
 
     private void Materialize(Node n)
     {
+        if (TryMaterializeExceptionScalar(n)) return;
         if (TryCaptureAggregateTailLow(n)) return;
         if (TryAggregateTailWord(n, out _)) return;
         if (TryMaterializeManagedThisReferenceWord(n)) return;
