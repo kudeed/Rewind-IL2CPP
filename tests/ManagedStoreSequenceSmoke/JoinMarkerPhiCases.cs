@@ -11,7 +11,7 @@ using Proof = Rewind.Analysis.Recover.ManagedJoinReferenceStoreBarrierProof;
 // Saved N4 10C9/1730/1A65: a live marker Phi after two stores and three paths.
 // Positives use the real builder. No semantic map, HIR copy or HVar type is
 // supplied. The byte image and metadata are synthetic.
-internal static class JoinMarkerPhiCases
+internal static partial class JoinMarkerPhiCases
 {
     private static int _checks, _positive, _negative, _graphs, _runtime;
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;

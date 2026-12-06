@@ -44,7 +44,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         if (join.Phis.Any(n => !n.Dead))
         {
             if (markerCopies == null) return Reject("live-marker-phi");
-            markerPhi = CaptureRetainedMarkerPhi(topology, function, hirBlocks, markerCopies, out string reason);
+            markerPhi = CaptureRetainedMarkerPhiWithUseDiagnostics(topology, function, hirBlocks, markerCopies, out string reason, diagnostic);
             if (markerPhi == null) return Reject(reason);
             diagnostic?.Invoke("marker-phi-captured");
         }

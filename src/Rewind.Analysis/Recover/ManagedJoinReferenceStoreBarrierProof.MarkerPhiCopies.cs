@@ -73,6 +73,12 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         IReadOnlyDictionary<Block, HBlock> hirBlocks,
         IReadOnlyDictionary<(Node Phi, Block From), PhiCopyObservation>? observations,
         out string refusal)
+        => CaptureRetainedMarkerPhiWithUseDiagnostics(topology, function, hirBlocks, observations, out refusal, null);
+
+    private static MarkerPhiWitness? CaptureRetainedMarkerPhiWithUseDiagnostics(PathTopology topology, Function function,
+        IReadOnlyDictionary<Block, HBlock> hirBlocks,
+        IReadOnlyDictionary<(Node Phi, Block From), PhiCopyObservation>? observations,
+        out string refusal, Action<string>? diagnostic)
     {
         refusal = "marker-phi-observation";
         Block join = topology.Join;
@@ -112,40 +118,76 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             (Call: call, call.Target, call.Indirect, call.NoReturn, call.Intrinsic, Slots: call.Slots.ToArray())).ToArray();
         var tails = retained.Select(copy => (Copy: copy, Hir: hirBlocks[copy.From],
             Statements: hirBlocks[copy.From].Statements.ToArray())).ToArray();
+        string? useRefusal = null;
+        bool RefuseUse(string reason) { useRefusal ??= reason; return false; }
+        bool MentionsDestination(HExpr expression)
+        {
+            bool mentioned = false;
+            bool complete = InlineProofTraversal.TryVisit(expression,
+                child => mentioned |= child is HLocal local && ReferenceEquals(local.Variable, variable));
+            return !complete || mentioned;
+        }
+        bool ArgumentsKeepValue(MethodDef? method, HExpr[] arguments)
+        {
+            for (int index = 0; index < arguments.Length; index++)
+            {
+                if (!MentionsDestination(arguments[index])) continue;
+                // BodyEmitter also takes the address of a plain HLocal for a
+                // ref/out parameter. An HAddressOf-only scan cannot exclude it.
+                // Open signatures remain unproved here; no type is guessed.
+                if (method == null || arguments.Length != method.Parameters.Length ||
+                    method.Parameters[index].Type is not { } parameter || parameter.ContainsGenericParameter ||
+                    parameter is ByRefSig or PointerSig or OpaqueSig)
+                    return false;
+            }
+            return true;
+        }
         bool NoAdditionalDestinationWrite()
         {
-            if (variable.AddressTaken) return false;
+            useRefusal = null;
+            if (variable.AddressTaken) return RefuseUse("address-taken");
             bool safe = true;
             int writes = 0;
             foreach (HBlock block in hirBlocks.Values.Distinct())
             foreach (HStmt statement in block.Statements)
             {
                 if (statement is not (HAssign or HEval or HReturn or HThrow or HBranch or HSwitch or HJump or HEndFinally))
-                    return false;
+                    return RefuseUse("unknown-statement");
                 if (statement is HAssign { Target: HLocal target } assignment &&
                     ReferenceEquals(target.Variable, variable))
                 {
-                    if (!retained.Any(copy => ReferenceEquals(copy.Copy, assignment))) return false;
+                    if (!retained.Any(copy => ReferenceEquals(copy.Copy, assignment))) return RefuseUse("additional-write");
                     writes++;
                 }
-                FinallyFolding.Visit(statement, expression =>
+                if (!InlineProofTraversal.TryVisit(statement, expression =>
                 {
-                    // Enumerate only leaves and composite kinds whose full executable
-                    // expression children the shared visitor covers. Opaque, method
-                    // pointer/token, and future expression kinds remain unproved.
+                    // Completion visits every known executable child, including
+                    // method-pointer VirtualOn and both cached-delegate children.
+                    // This proves only local use coverage: nothing is deleted,
+                    // moved, made pure, or allowed to change its exception behavior.
                     if (expression is not (HConst or HLocal or HArg or HField or HElement or HArrayLength or
                         HAddressOf or HDeref or HUnary or HBinary or HCompare or HConv or HCall or
-                        HNewObject or HNewArray or HTypeExpr or HSelect or HCachedDelegate))
-                        safe = false;
-                    // The shared visitor omits cached field receivers. Keep the
-                    // same conservative boundary as the original source-Phi proof.
+                        HNewObject or HNewArray or HTypeExpr or HSelect or HCachedDelegate or HMethodPointer or HMemberToken))
+                        safe = RefuseUse("unproved-expression");
+                    // Keep the existing conservative cached-field boundary even
+                    // though the complete traversal now sees its receiver.
                     if (expression is HCachedDelegate { Cache: { } cache } && (!cache.Field.IsStatic || cache.Object != null))
-                        safe = false;
+                        safe = RefuseUse("cached-receiver");
                     if (expression is HAddressOf { Target: HLocal local } &&
-                        ReferenceEquals(local.Variable, variable)) safe = false;
-                });
+                        ReferenceEquals(local.Variable, variable)) safe = RefuseUse("address-escape");
+                    if (expression is HCall call)
+                    {
+                        if (!ArgumentsKeepValue(call.Method, call.Arguments)) safe = RefuseUse("implicit-ref-argument");
+                        if (call.This is { } receiver && MentionsDestination(receiver) &&
+                            (call.Constrained != null || call.Method == null || call.Method.DeclaringType.IsValueType ||
+                             receiver.Type is ByRefSig or PointerSig or OpaqueSig || receiver.Type?.ContainsGenericParameter == true))
+                            safe = RefuseUse("implicit-ref-receiver");
+                    }
+                    if (expression is HNewObject creation && !ArgumentsKeepValue(creation.Constructor, creation.Arguments))
+                        safe = RefuseUse("implicit-ref-constructor");
+                })) return RefuseUse("unclosed-traversal");
             }
-            return safe && writes == 3;
+            return safe && (writes == 3 || RefuseUse("copy-write-count"));
         }
         bool Current() => topology.Current() && ExactPathEdges(function, join) &&
             join.Phis.Count(node => !node.Dead) == 1 && join.Phis.Contains(phi) &&
@@ -163,7 +205,11 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
                 call.Call.NoReturn == call.NoReturn && call.Call.Intrinsic == call.Intrinsic &&
                 call.Call.Slots.SequenceEqual(call.Slots)) && NoAdditionalDestinationWrite();
         refusal = "marker-phi-current";
-        return Current() ? new(phi, variable, type, retained, Current) : null;
+        bool current = Current();
+        // Report only after the factory has already refused. Revalidation has
+        // no observer callback, and the original broad refusal remains emitted.
+        if (!current && useRefusal != null) diagnostic?.Invoke("marker-phi-use-" + useRefusal);
+        return current ? new(phi, variable, type, retained, Current) : null;
 
         bool Complete(PhiCopyObservation copy)
         {
