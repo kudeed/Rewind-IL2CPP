@@ -56,7 +56,7 @@ Prepared source cases, **not executed at author handoff**:
 - 11 captured-witness invalidation cases.
 - 4 complete native consumer variants: result/status times source register 19/24 and reversed native branch polarity.
 - 7 complete-consumer refusal cases after actual native/Normalizer/Builder construction.
-- 768 planned CLR comparisons across null/non-null, normal/resume entry, all four status values, throwing/nonthrowing invocation, and three signed short token values. Each compares effects and outcome before/after and against the explicit expected trace.
+- 384 planned CLR comparison groups across null/non-null, normal/resume entry, all four status values, throwing/nonthrowing invocation, and three signed short token values: 96 groups per native variant. Each group makes two calls (before and after), for 768 total CLR calls, and compares effects and outcome against the explicit expected trace. The `CLR` marker counts comparison groups.
 
 `ManagedReadRouteElf` constructs a parsed synthetic ELF with real FDE rows and complete original interface-search/BLR bodies for the public Boolean reader, void reader and private final forwarder. `ManagedReadRouteFixture` asks the unchanged `MethodPipeline.CoreBody` for each actual native method, asserts the full existing body/native contracts, and then obtains the caller through the same real Lift/Normalizer/Builder route. It does not inject a Contract, an always-true freshness callback, a successful Kept body, or a replacement public body.
 
@@ -65,6 +65,8 @@ The source gate checks that the caller actually reaches the newly added route ga
 The shared copy source is the result of one actual native `Observe(ref Wrapper, int seed) -> int` call, whose synthetic original body computes `seed + 5`. It has multiple actual consumers and therefore requires one materialized HLocal. A plain incoming HArg/MOV is deliberately not asserted to satisfy the new local-to-local contract. The CLR provider records the original observation and returns that same value; normal/resume results for seed 13 are explicitly 18/19. Peer review identified and corrected the earlier HArg-only fixture premise; the production permission remains unchanged.
 
 On a synthetic CoreBody failure only, the fixture prints a fresh failed Builder graph and preserves the failure. It does not substitute another success path or run any original method.
+
+The first centralized preflight of commit `07cbba500b3f430172f41361a97efdeaf59ce32f` stopped at compilation: `HirCopy.Of` accepts an expression, not a complete method. The correction keeps the actual cached `CoreBody` as a read-only baseline and obtains a separate mutable caller through `FreshCoreBody`, followed by the same existing `InlineFolding.WholeParameters` step used by `CoreBody`. The fixture requires independent method/block/statement/local/expression objects, initially identical printed bodies, and an unchanged baseline after folding. No production proof or expected behavior was relaxed. This follow-up has not been executed by the author.
 
 ## Generic boundary kept separate
 

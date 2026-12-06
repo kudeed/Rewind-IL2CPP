@@ -20,7 +20,7 @@ internal sealed class ManagedReadRouteFixture
     internal readonly FieldDef Task, SourceField, TokenField;
     internal readonly MethodDef InterfaceStatus, InterfaceResult, Forwarder, Completed, Result, Caller, Observe;
     internal readonly TypeSig Integer, Short, Boolean, Void;
-    internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Body = null!;
+    internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Baseline = null!, Body = null!;
     internal ManagedValueReadBoundary Boundary = null!;
     internal readonly bool IsStatus;
 
@@ -119,7 +119,20 @@ internal sealed class ManagedReadRouteFixture
         foreach (MethodDef method in new[]{Completed,Result,Forwarder})
             ManagedValueReadRouteV17Cases.Check(UnusedMethodInfoInput.CaptureReadBoundaryNative(Analysis,method)?.Invoke()==true,
                 "parsed ELF/FDE/code snapshot is live for "+method.Name);
-        Body=Core(Caller);
+        // CoreBody is the shared read-only baseline. Rebuild the caller through
+        // the production fresh-body API before any consumer or negative mutates
+        // it; apply exactly the same parameter normalization as CoreBody.
+        Baseline=Core(Caller);
+        Body=Pipeline.FreshCoreBody(Caller)??throw new InvalidOperationException("actual fresh native caller CoreBody failed");
+        new InlineFolding(Pipeline,Analysis).WholeParameters(Body);
+        var baselineExpressions=new HashSet<HExpr>();var freshExpressions=new HashSet<HExpr>();
+        ManagedValueReadRouteV17Cases.Check(InlineProofTraversal.TryVisit(Baseline,e=>baselineExpressions.Add(e))&&
+            InlineProofTraversal.TryVisit(Body,e=>freshExpressions.Add(e))&&!ReferenceEquals(Baseline,Body)&&
+            !Baseline.Blocks.Intersect(Body.Blocks).Any()&&!Baseline.Locals.Intersect(Body.Locals).Any()&&
+            !Baseline.Blocks.SelectMany(b=>b.Statements).Intersect(Body.Blocks.SelectMany(b=>b.Statements)).Any()&&
+            !baselineExpressions.Overlaps(freshExpressions)&&HirPrinter.Print(Baseline)==HirPrinter.Print(Body)&&
+            Body.Problems.Count==0&&Body.UnidentifiedNativeCalls.Count==0,
+            "fresh and shared native caller graphs are independent and initially identical\n"+HirPrinter.Print(Body));
         ManagedValueReadRouteV17Cases.Check(Body.FrameTypes.Values.Any(t=>ReferenceEquals(t,Wrapper.Sig)),
             "actual Builder frame typing retains the wrapper from the declared byref argument\n"+HirPrinter.Print(Body));
     }

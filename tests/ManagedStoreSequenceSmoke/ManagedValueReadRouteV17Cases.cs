@@ -154,7 +154,7 @@ internal static class ManagedValueReadRouteV17Cases
         foreach(bool variant in new[]{false,true})
         {
             var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant);
-            var before=HirCopy.Of(f.Body);var original=f.Diamond();
+            HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
             Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
             HBlock completed,pending;
             if(status)
@@ -184,6 +184,7 @@ internal static class ManagedValueReadRouteV17Cases
                 copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
                 "one original public invocation and the original retained copy objects remain");
             Check(f.Fold()==0,"a consumed caller route cannot fold twice");
+            Check(HirPrinter.Print(before)==baselineText,"folding the independent caller leaves the shared baseline unchanged");
             _runtime+=ManagedReadRouteRuntime.Compare(f,before,f.Body);_positive++;
         }
 

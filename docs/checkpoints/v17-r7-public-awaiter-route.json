@@ -20,7 +20,9 @@
     "freshness_refusal": 11,
     "native_consumer_positive": 4,
     "native_consumer_refusal": 7,
-    "clr_comparisons": 768
+    "clr_comparison_groups": 384,
+    "clr_calls_before_plus_after": 768,
+    "clr_marker_unit": "comparison groups"
   },
   "test_entry": {
     "project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
@@ -58,13 +60,13 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
-      "bytes": 10872,
-      "sha256": "173ea020f8fdbc43835886bf68ff64ce7053e00717a3b82a4012cf65a6be9fa3"
+      "bytes": 12180,
+      "sha256": "39fc2b2a90b203c8d02ddbf6bc2e6bd32d72af78bd685205ed356756c8ab065e"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 17013,
-      "sha256": "4ce50c058b2ed22ecb0af3d98ca1e0eb0bc21da058c4b52ee3c3efd95fc8e306"
+      "bytes": 17183,
+      "sha256": "b9d095d3edf345e7058a19cce78ce3ee43f73db3a3f77d1001184af9a0c7e042"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -78,8 +80,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 9309,
-      "sha256": "02b44c93c23b29fef46113c0311df9c1355f22b820debd79137016c84a57399b"
+      "bytes": 10100,
+      "sha256": "8c6aeea8723d1345db0f4e50f8a6768bda24e6d4e53658815191bb73bcfea590"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -88,5 +90,13 @@
     "constrained receiver implicit address",
     "value-type method owner implicit address",
     "HArg-only fixture source replaced by actual shared producer result"
-  ]
+  ],
+  "central_preflight": {
+    "commit": "07cbba500b3f430172f41361a97efdeaf59ce32f",
+    "result": "compilation failed; no fixture executed",
+    "error": "CS1503 HirCopy.Of does not accept HMethod",
+    "result_sha256": "1d8a997bdbbabc68f105e4422f10d428266c7be7aca928a2dab0091f5d0d8d31",
+    "correction": "cached CoreBody baseline plus independent FreshCoreBody and the identical production WholeParameters step; no production changes",
+    "correction_execution": "not executed by author"
+  }
 }
