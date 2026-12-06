@@ -32,8 +32,11 @@ public sealed partial class HirBuilder
         if (index < 0 || index >= _fn.Regs.IntArgs.Length ||
             !_fn.Params.TryGetValue(_fn.Regs.IntArgs[index], out Node? nativeThis) ||
             !_fn.Params.TryGetValue(_fn.Regs.StackPointer, out Node? stack)) return;
+        var classOwner = thisType.IsValueType ? null : ManagedClosedAggregateCopyBarrierProof.CaptureClassOwner(
+            _m, _p.Layouts, _fn, _method, _abi, owner, target, nativeThis);
+        if (!thisType.IsValueType && classOwner == null) return;
         var proof = ManagedClosedAggregateCopyBarrierProof.RecordWhole(copy.Members, assignment,
-            nativeThis, stack, sourceOffset, target, owner, source, _p.Layouts, _m.Sigs, _ptr, _fn.Blocks);
+            nativeThis, stack, sourceOffset, target, owner, source, _p.Layouts, _m.Sigs, _ptr, _fn.Blocks, classOwner);
         if (proof == null) return;
         Node last = proof.Lanes[^1].Store;
         _managedStoreBarrier = new(last, last.In[0], last.In[1], assignment, target, source)
@@ -141,9 +144,12 @@ public sealed partial class HirBuilder
             {
                 if (parent is not HArg { Index: -1 } owner || owner.Type?.Key != thisType.Key ||
                     field.Type?.Key != frameType.Key) continue;
+                var classOwner = thisType.IsValueType ? null : ManagedClosedAggregateCopyBarrierProof.CaptureClassOwner(
+                    _m, _p.Layouts, _fn, _method, _abi, owner, field, nativeThis);
+                if (!thisType.IsValueType && classOwner == null) continue;
                 ManagedClosedAggregateCopyBarrierProof.Witness? proof =
                     ManagedClosedAggregateCopyBarrierProof.Record(lanes, nativeThis, stack, sourceOffset,
-                        field, owner, local, _p.Layouts, _m.Sigs, _ptr, _fn.Blocks);
+                        field, owner, local, _p.Layouts, _m.Sigs, _ptr, _fn.Blocks, classOwner);
                 if (proof == null) continue;
                 HAssign assignment = lane.Writes[^1].Assignment;
                 _managedStoreBarrier = new(store, store.In[0], store.In[1],

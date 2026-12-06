@@ -13,7 +13,7 @@ namespace Rewind.Analysis.Recover;
 /// and their original native load/store nodes; never create or retag a managed value.
 /// Generic fields use their exact instantiated signatures and known layouts.
 /// </summary>
-internal static class ManagedClosedAggregateCopyBarrierProof
+internal static partial class ManagedClosedAggregateCopyBarrierProof
 {
     internal sealed record Witness(Lane[] Lanes, Node Receiver, Node Stack, int SourceOffset,
         HField Target, HExpr Owner, HLocal Source, HVar Variable, TypeSig OwnerType, TypeSig Type,
@@ -22,6 +22,7 @@ internal static class ManagedClosedAggregateCopyBarrierProof
         // A pre-existing PieceCopy can already have emitted one complete typed value assignment.
         // Its native members and exact GC slots still need the same proof as separate leaf writes.
         internal HAssign? WholeAssignment { get; init; }
+        internal ClassOwnerWitness? ClassOwner { get; init; }
         internal int? DestinationFrameOffset { get; init; }
         internal HVar? DestinationVariable { get; init; }
         internal Function? NativeFunction { get; init; }
@@ -33,19 +34,21 @@ internal static class ManagedClosedAggregateCopyBarrierProof
 
     internal static Witness? Record(IReadOnlyList<Lane> lanes, Node receiver, Node stack, int sourceOffset,
         HField target, HArg owner, HLocal source, LayoutCalculator layouts, SigFactory sigs,
-        int pointerSize, IReadOnlyList<Block> nativeBlocks)
+        int pointerSize, IReadOnlyList<Block> nativeBlocks, ClassOwnerWitness? classOwner = null)
     {
         if (target.Type == null || owner.Type == null || lanes.Count is < 1 or > 4) return null;
         var proof = new Witness(lanes.ToArray(), receiver, stack, sourceOffset, target, owner, source,
-            source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks);
+            source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks)
+            { ClassOwner = classOwner };
         return Validate(proof, out _, out _) ? proof : null;
     }
 
     internal static Witness? RecordWhole(IReadOnlyList<Node> members, HAssign assignment,
         Node receiver, Node stack, int sourceOffset, HField target, HArg owner, HLocal source,
-        LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks) =>
+        LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks,
+        ClassOwnerWitness? classOwner = null) =>
         RecordWholeCore(members, assignment, receiver, stack, sourceOffset, target, owner, source,
-            layouts, sigs, pointerSize, nativeBlocks, null, null);
+            layouts, sigs, pointerSize, nativeBlocks, null, null, classOwner: classOwner);
 
     internal static Witness? RecordFrameWhole(IReadOnlyList<Node> members, HAssign assignment,
         Function function, Node stack, int sourceOffset, int destinationOffset,
@@ -57,7 +60,8 @@ internal static class ManagedClosedAggregateCopyBarrierProof
     private static Witness? RecordWholeCore(IReadOnlyList<Node> members, HAssign assignment,
         Node receiver, Node stack, int sourceOffset, HField target, HExpr owner, HLocal source,
         LayoutCalculator layouts, SigFactory sigs, int pointerSize, IReadOnlyList<Block> nativeBlocks,
-        int? destinationOffset, Function? function, IReadOnlyList<ScalarGap>? scalarGaps = null)
+        int? destinationOffset, Function? function, IReadOnlyList<ScalarGap>? scalarGaps = null,
+        ClassOwnerWitness? classOwner = null)
     {
         if (target.Type == null || owner.Type == null ||
             !ReferenceEquals(assignment.Target, target) || !ReferenceEquals(assignment.Value, source)) return null;
@@ -76,7 +80,7 @@ internal static class ManagedClosedAggregateCopyBarrierProof
             source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks)
             { WholeAssignment = assignment, DestinationFrameOffset = destinationOffset,
                 DestinationVariable = (owner as HLocal)?.Variable, NativeFunction = function,
-                ScalarGaps = scalarGaps?.ToArray() ?? [] };
+                ScalarGaps = scalarGaps?.ToArray() ?? [], ClassOwner = classOwner };
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -127,12 +131,13 @@ internal static class ManagedClosedAggregateCopyBarrierProof
                     p.NativeFunction is not { } fn || !ReferenceEquals(fn.Regs, RegisterModel.Arm64) ||
                     !fn.Params.TryGetValue(fn.Regs.StackPointer, out Node? nativeSp) ||
                     !ReferenceEquals(nativeSp, p.Stack)) ||
-            !ValueDefinition(p.OwnerType, out _) || !ValueDefinition(p.Type, out _) ||
+            (p.ClassOwner == null ? !ValueDefinition(p.OwnerType, out _) : !ClassOwnerValid(p)) ||
+            !ValueDefinition(p.Type, out _) ||
             !Same(p.Owner.Type, p.OwnerType) || !ReferenceEquals(p.Target.Object, p.Owner) ||
             !Same(p.Target.Type, p.Type) || !ReferenceEquals(p.Source.Variable, p.Variable) ||
             !Same(p.Source.Type, p.Type) || !Same(p.Variable.Type, p.Type) ||
             !p.Variable.AddressTaken || !ExactField(p.Target, p.OwnerType, p, out FieldSlot target) ||
-            target.Size != size || !CheckedLayout(p.OwnerType, p, out TypeLayout? ownerLayout) ||
+            target.Size != size || !CheckedOwnerLayout(p.OwnerType, p, out TypeLayout? ownerLayout) ||
             target.Offset < 0 || target.Offset > ownerLayout!.Size - size) return false;
 
         long targetAt = target.Offset;
@@ -289,6 +294,16 @@ internal static class ManagedClosedAggregateCopyBarrierProof
     private static bool ExactField(HField field, TypeSig owner, Witness p, out FieldSlot selected)
     {
         selected = default;
+        if (p.ClassOwner != null && ReferenceEquals(owner, p.OwnerType))
+        {
+            if (!ClassOwnerValid(p) || !ReferenceEquals(field, p.Target) || !ReferenceEquals(owner, p.OwnerType) ||
+                !ManagedObjectAggregateStoreBarrierProof.ObjectField(field, owner, p.Layouts, p.Sigs,
+                    out int offset, out int size)) return false;
+            FieldSlot[] slots = p.Layouts.Of(owner).Fields.Where(slot => ReferenceEquals(slot.Field, field.Field)).ToArray();
+            if (slots.Length != 1 || slots[0].Offset != offset || slots[0].Size != size || slots[0].Type != field.Type)
+                return false;
+            selected = slots[0]; return true;
+        }
         if (!ValueDefinition(owner, out TypeDef? definition) ||
             field.Field.IsStatic || !ReferenceEquals(field.Field.DeclaringType, definition) ||
             !definition!.Fields.Contains(field.Field) || field.Object == null || !Same(field.Object.Type, owner) ||
