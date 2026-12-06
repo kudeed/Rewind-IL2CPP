@@ -1,11 +1,14 @@
 using System.Reflection;
 using System.Text.Json;
 using Rewind.Analysis;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
+using Rewind.Analysis.Runtime;
 using Rewind.Model;
 using Rewind.Runtime;
+using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 using Proof = Rewind.Analysis.Recover.ManagedPairedReturnStoreBarrierProof;
 
 // Saved N5 1A65: a direct managed pair return, two original 8-byte writes
