@@ -15,6 +15,11 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--v17-scalar-frame-lifetimes-only"])
+        {
+            ScalarFrameLifetimeCases.Run();
+            return;
+        }
         if (args is ["--v14-paired-frames-only"])
         {
             PairedFrameLifetimeCases.Run();
@@ -72,6 +77,7 @@ internal static class Program
         PairedFrameLifetimeCases.Run();
         PairedObjectBoundaryCases.Run();
         MixedFrameRegressionCases.Run();
+        ScalarFrameLifetimeCases.Run();
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
         {
             suite = "paired-aggregate-return", pass = true, positive, negative, runtime_cases = runtime, checks = Checks,

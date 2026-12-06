@@ -2508,6 +2508,7 @@ public sealed partial class HirBuilder
         switch (place)
         {
             case PLocation loc:
+                MarkReferenceInScalarFrame(n, valueNode);
                 // (Bytes read at other widths as well are loose bits - unless a struct of all eight is stored whole:
                 // its fields are what the narrower reads take.)
                 if (size == 8 && ReferenceEquals(loc.Type, _long) && IsFrameAddress(n.In[0], out int slotAt) && !_frameTypes.ContainsKey(slotAt) &&
