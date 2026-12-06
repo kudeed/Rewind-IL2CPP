@@ -1,4 +1,5 @@
 using System.Reflection;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
@@ -72,7 +73,14 @@ internal static class AddressReceiverCases
 
     private static void Pipeline(bool incomingAddress)
     {
-        var f = new ReceiverFixture(Shape.NoGuard);
+        // The old NoGuard target killed x0 before use and is now correctly
+        // covered by the unused-address proof. Keep this negative's NoGuard
+        // caller graph, but make its native callee actually dereference x0.
+        var f = new ReceiverFixture(Shape.NoGuard, readReceiver: true);
+        var read = A64Decoder.Decode(f.Image.U32(ReceiverFixture.Target + 4), ReceiverFixture.Target + 4);
+        Program.Check(read.Op == A64Op.Ldr && read.Rn == 0 &&
+            !Arm64ReceiverProof.IsUnused(f.Image, ReceiverFixture.Target, ReceiverFixture.Target + 20),
+            "address-negative callee reads native x0 before any kill and cannot grant an unused-receiver proof");
         Node address;
         if (incomingAddress)
         {

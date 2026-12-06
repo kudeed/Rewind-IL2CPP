@@ -34,10 +34,10 @@ internal sealed class ReceiverFixture
     internal readonly Node Self, Snapshot, Call, Branch, Stale;
     internal NormalizeResult? Normalization;
 
-    internal ReceiverFixture(Shape kind)
+    internal ReceiverFixture(Shape kind, bool readReceiver = false)
     {
         Kind = kind;
-        Image = new ReceiverImage(kind);
+        Image = new ReceiverImage(kind, readReceiver);
         var metaCtor = typeof(MetadataFile).GetConstructor(Private, null, [typeof(byte[]), typeof(int), typeof(int)], null)!;
         var binCtor = typeof(Il2CppBinary).GetConstructor(Private, null, [typeof(NativeImage), typeof(int)], null)!;
         var metadata = (MetadataFile)metaCtor.Invoke([Array.Empty<byte>(), 31, MetaVersion.V31_1]);
@@ -157,7 +157,7 @@ internal sealed class ReceiverFixture
 internal sealed class ReceiverImage : NativeImage
 {
     public override ImageFormat Format => ImageFormat.Elf;
-    internal ReceiverImage(Shape kind)
+    internal ReceiverImage(Shape kind, bool readReceiver = false)
     {
         Arch = CpuArch.Arm64; Os = TargetOs.Android; PointerSize = 8;
         MemoryBase = ReceiverFixture.Start; Memory = new byte[0x2000];
@@ -167,7 +167,10 @@ internal sealed class ReceiverImage : NativeImage
         Put(ReceiverFixture.CallSite, Branch(ReceiverFixture.CallSite, target));
         // Valid frame, kill/read x0, unrelated effect, restore LR, return.
         Put(ReceiverFixture.Target, 0xA9BF7BFDu);
-        Put(ReceiverFixture.Target + 4, kind is Shape.CalleeReadsThis or Shape.AlreadyCorrect ? 0xAA0003E1u : 0xD2800000u);
+        // LDR x0,[x0] makes the explicit address-negative target depend on its
+        // incoming receiver; the established default kill/read fixtures stay intact.
+        Put(ReceiverFixture.Target + 4, readReceiver ? 0xF9400000u :
+            kind is Shape.CalleeReadsThis or Shape.AlreadyCorrect ? 0xAA0003E1u : 0xD2800000u);
         Put(ReceiverFixture.Target + 8, Branch(ReceiverFixture.Target + 8, 0x7000));
         Put(ReceiverFixture.Target + 12, 0xA8C17BFDu); Put(ReceiverFixture.Target + 16, 0xD65F03C0u);
         FunctionTable.Add(new FunctionRange(ReceiverFixture.Start, ReceiverFixture.Start + 0x100, 0));
