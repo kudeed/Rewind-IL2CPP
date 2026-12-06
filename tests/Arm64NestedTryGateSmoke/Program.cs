@@ -16,8 +16,13 @@ internal static partial class Program
         _checks++;
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args.Contains("--v17-all-lsda-roots-only"))
+        {
+            AllLsdaRootCoverage();
+            return;
+        }
         DiscardedPredecessors();
         VoidEndCatchTails();
         Shared(2, false);
@@ -49,6 +54,7 @@ internal static partial class Program
         SelectorLandingPadCases();
         SelectorStackSpillCases();
         SelectorFlowCases();
+        AllLsdaRootCoverage();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");
     }
 
