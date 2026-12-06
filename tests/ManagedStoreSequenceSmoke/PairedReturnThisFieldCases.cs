@@ -18,7 +18,7 @@ using Proof = Rewind.Analysis.Recover.ManagedPairedReturnStoreBarrierProof;
 internal static class PairedReturnThisFieldCases
 {
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-    private static int _checks, _positive, _negative, _graphs, _freshness;
+    private static int _checks, _positive, _negative, _graphs, _freshness, _knownNullControls;
     private static void Check(bool condition, string label)
     { if (!condition) throw new InvalidOperationException(label); _checks++; }
     private static T Field<T>(HirBuilder builder, string name) =>
@@ -113,15 +113,80 @@ internal static class PairedReturnThisFieldCases
         }
 
         foreach (string mutation in new[] { "helper-contract", "wrong-mark-slot", "other-owner", "wide-gap",
-            "swapped-lanes", "narrow-lane", "intervening-store", "intervening-call", "ambiguous-producer" })
+            "swapped-lanes", "narrow-lane", "intervening-store", "intervening-raw-store", "intervening-call", "ambiguous-producer" })
         {
             var f = new Fixture(mutation);
-            HMethod body = Build(f, out string[] gates);
-            Check(!gates.Contains("paired-this-accepted") && HirPrinter.Canonical(body).Contains("WriteBarrier", StringComparison.Ordinal),
-                mutation + ": unproved helper, alias, ABI lane or intervening effect remains opaque");
-            _negative++; _graphs++;
+            Node[] originalNodes = f.Block.Nodes.ToArray();
+            var storeInputs = originalNodes.Where(node => node.Op == Op.Store).ToDictionary(node => node, node => node.In.ToArray());
+            var storePcs = storeInputs.Keys.ToDictionary(node => node, node => node.Addr);
+            ManagedStoreBarrierProof.Witness? nullWitness = null;
+            HStmt[] retained = []; bool knownNullAccepted = false;
+            HMethod body = Build(f, out string[] gates, (builder, gate) =>
+            {
+                // Existing RecordManagedStoreBarrier records the scalar witness before
+                // this existing passive callback. Inspect the actual live HIR prefix;
+                // do not reconstruct, remove, or replace any emitted statement.
+                if (mutation != "intervening-store" || nullWitness != null || gate != "capture-single-jump" ||
+                    !ReferenceEquals(Field<Node>(builder, "_node"), f.InterveningStore)) return;
+                nullWitness = Field<ManagedStoreBarrierProof.Witness?>(builder, "_managedStoreBarrier");
+                HBlock current = Field<HBlock>(builder, "_cur"); retained = current.Statements.ToArray();
+                var used = (Func<Node, bool>)typeof(HirBuilder).GetMethod("IsUsed", Hidden, null, [typeof(Node)], null)!
+                    .CreateDelegate(typeof(Func<Node, bool>), builder);
+                knownNullAccepted = nullWitness != null && ReferenceEquals(nullWitness.Store, f.InterveningStore) &&
+                    nullWitness.InlineOwner is { Length: > 0 } && nullWitness.Value is HConst { Value: null } &&
+                    ReferenceEquals(nullWitness.Address, f.Mark.In[0]) &&
+                    ManagedStoreBarrierProof.CanElide(nullWitness, f.Mark, f.Mark.In[0], current, f.Caller.ReturnType.IsVoid, used);
+            });
+            string text = HirPrinter.Canonical(body);
+            Console.WriteLine("PAIRED_THIS_FIELD_INITIAL_GRAPH " + mutation + " gates=" + string.Join(",", gates.Distinct()) + "\n" + text);
+            if (f.InterveningStore is { } extra)
+            {
+                Console.WriteLine("PAIRED_THIS_FIELD_ORIGINAL_STORES " + mutation + " " + JsonSerializer.Serialize(
+                    originalNodes.Where(node => node.Op == Op.Store).Select(node => new {
+                        node.Id, original_pc = $"0x{storePcs[node]:X}", pc = $"0x{node.Addr:X}", retained = f.Block.Nodes.Any(now => ReferenceEquals(now, node)), node.Dead,
+                        role = ReferenceEquals(node, f.LowStore) ? "pair-low" : ReferenceEquals(node, f.HighStore) ? "pair-high" : "third",
+                        inputs = node.In.Select(input => new { input.Id, op = input.Op.ToString(), type = input.Type.ToString(), input.Imm }) })));
+                Check(f.Block.Nodes.SequenceEqual(originalNodes) && storeInputs.All(pair =>
+                    pair.Key is { Op: Op.Store, Type: VT.None, Dead: false } && pair.Key.Addr == storePcs[pair.Key] &&
+                    pair.Key.In.SequenceEqual(pair.Value) && pair.Key.In[1].Type == VT.I64),
+                    mutation + ": all three original native store identities, PCs, widths and inputs survive");
+                HAssign[] writes = body.Blocks.SelectMany(block => block.Statements).OfType<HAssign>()
+                    .Where(write => storeInputs.Keys.Any(store => store.Addr == write.Address)).ToArray();
+                Check(writes.Length == 3 && writes.Select(write => write.Address).SequenceEqual(new[] { storePcs[f.LowStore], storePcs[f.HighStore], storePcs[extra] }) &&
+                    writes.All(write => write.Target is HField { Object: HField owner } && ReferenceEquals(owner.Field, f.Stored)) &&
+                    writes[0].Target is HField first && ReferenceEquals(first.Field, f.Data.Token.Fields[0]) &&
+                    writes[1].Target is HField second && ReferenceEquals(second.Field, f.Data.Token.Fields[1]) &&
+                    writes[2].Target is HField third && ReferenceEquals(third.Field, f.Data.Token.Fields[0]),
+                    mutation + ": two original typed pair writes and the third field write remain in order");
+                int producerCalls = 0;
+                foreach (HStmt statement in body.Blocks.SelectMany(block => block.Statements))
+                    FinallyFolding.Visit(statement, expression => { if (expression is HCall call && ReferenceEquals(call.Method, f.Data.Caller)) producerCalls++; });
+                Check(producerCalls == 1, mutation + ": original producer is evaluated once");
+                Check(extra.In[1] is { Op: Op.Const, Type: VT.I64 } bits &&
+                    bits.Imm == (mutation == "intervening-store" ? 0 : 1) &&
+                    (mutation == "intervening-store" ? writes[2].Value is HConst { Value: null } : writes[2].Value is not HConst { Value: null }),
+                    mutation + ": known null and unproved nonzero raw pointer remain distinct");
+            }
+            if (mutation == "intervening-store")
+            {
+                Check(knownNullAccepted && nullWitness != null && retained.Length == 4 &&
+                    body.Blocks.Any(block => block.Statements.Take(retained.Length).SequenceEqual(retained)),
+                    "known-null control: existing scalar certificate proves the actual retained third store");
+                Check(!gates.Contains("paired-this-captured") && !gates.Contains("paired-this-accepted") &&
+                    !text.Contains("WriteBarrier", StringComparison.Ordinal) && body.Problems.Count == 0,
+                    "known-null control: earlier scalar route succeeds without the new pair certificate");
+                Console.WriteLine("PAIRED_THIS_FIELD_KNOWN_NULL_CONTROL store=0x1050 original_stores=3 existing_certificate=true");
+                _knownNullControls++;
+            }
+            else
+            {
+                Check(!gates.Contains("paired-this-accepted") && text.Contains("WriteBarrier", StringComparison.Ordinal),
+                    mutation + ": unproved helper, alias, ABI lane or intervening effect remains opaque");
+                _negative++;
+            }
+            _graphs++;
         }
-        Console.WriteLine($"PAIRED_THIS_FIELD_PASS positive={_positive} negative={_negative} hir_graphs={_graphs} freshness={_freshness} checks={_checks}");
+        Console.WriteLine($"PAIRED_THIS_FIELD_PASS positive={_positive} negative={_negative} hir_graphs={_graphs} freshness={_freshness} known_null_controls={_knownNullControls} checks={_checks}");
     }
 
     private static void CheckFreshness(Fixture f, HirBuilder builder)
@@ -276,6 +341,7 @@ internal static class PairedReturnThisFieldCases
         internal readonly Block Block = new() { Id = 0, Start = 0x1000, End = 0x1100 };
         internal readonly FieldDef Stored;
         internal readonly Node Receiver, LowStore, HighStore, Mark;
+        internal readonly Node? InterveningStore;
 
         internal Fixture(string variant = "raw64-payload48")
         {
@@ -329,7 +395,8 @@ internal static class PairedReturnThisFieldCases
             if (variant == "narrow-lane") high.Type = VT.I32;
             LowStore = Add(Op.Store, VT.None, 0x1048, baseAddress, variant == "swapped-lanes" ? high : low);
             HighStore = Add(Op.Store, VT.None, 0x104C, highAddress, variant == "swapped-lanes" ? low : high);
-            if (variant == "intervening-store") Add(Op.Store, VT.None, 0x1050, baseAddress, Constant(0));
+            if (variant is "intervening-store" or "intervening-raw-store")
+                InterveningStore = Add(Op.Store, VT.None, 0x1050, baseAddress, Constant(variant == "intervening-store" ? 0 : 1));
             if (variant == "intervening-call")
             {
                 Node effect = Add(Op.Call, VT.None, 0x1050, Function.Params[shifted ? 3 : 1], Function.Params[shifted ? 4 : 2], Constant(0));
