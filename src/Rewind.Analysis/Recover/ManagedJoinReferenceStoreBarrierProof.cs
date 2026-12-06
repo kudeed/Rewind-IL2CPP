@@ -38,8 +38,9 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             return Reject("native-store");
         if (assignment.Target is not HField { Object: { } root, Type: { } fieldType } field ||
             ExpressionType(root) is not TypeDefSig owner ||
-            owner.Definition is not { IsValueType: false, IsInterface: false, IsEnum: false,
-                GenericParameters.Length: 0 }) return Reject("target-owner-shape");
+            owner.Definition is not { IsInterface: false, IsEnum: false, GenericParameters.Length: 0 } ||
+            owner.IsValueType && (root is not HArg || !ValueThisOwner(owner)))
+            return Reject("target-owner-shape");
         if (caller.IsStatic || caller.GenericParameters.Length != 0 ||
             root is HArg && (!ReferenceEquals(caller.DeclaringType.Sig, owner) ||
                 !ReferenceEquals(caller.DeclaringType, owner.Definition))) return Reject("caller-owner");
@@ -47,7 +48,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             !ReferenceEquals(hir.Statements[^1], assignment) || assignment.Address != store.Addr)
             return Reject("retained-hir");
         if (!Reference(fieldType) ||
-            !ParametricReferenceFieldLayout.TryField(owner, field.Field, fieldType, layouts, model.Sigs, out FieldSlot slot) ||
+            !JoinedField(owner, field.Field, fieldType, layouts, model.Sigs, out FieldSlot slot) ||
             slot.Size != 8 || !At(store.In[0], receiver, out long offset) || offset != slot.Offset)
             return Reject("field-layout-address");
         if (field.DeclaringType != null && !ReferenceEquals(field.DeclaringType,
@@ -63,13 +64,16 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             ManagedSingleRegisterAggregateStoreBarrierProof.MethodUnchanged(caller) };
         if (!CaptureExpression(assignment.Value, caller, checks, 0) ||
             !CaptureExpression(binding, caller, checks, 0)) return Reject("source-expression-snapshot");
-        if (!CaptureExpression(root, caller, checks, 0) ||
+        if (!CaptureOwnerExpression(root, caller, owner, checks) ||
             ownerBinding != null && !CaptureExpression(ownerBinding, caller, checks, 0))
             return Reject("owner-expression-snapshot");
         Func<bool>? nativeEpoch = NativeEpoch(function, store, receiver);
         Func<bool>? metadata = ManagedSingleRegisterAggregateStoreBarrierProof.CaptureMetadata(
             layouts, caller, caller, owner, fieldType);
-        Func<bool>? classMetadata = CaptureClassMetadata(owner, layouts, model.Sigs, out TypeSig[] classes);
+        TypeSig[] classes;
+        Func<bool>? classMetadata = owner.IsValueType
+            ? CaptureValueOwnerMetadata(owner, layouts, model.Sigs, out classes)
+            : CaptureClassMetadata(owner, layouts, model.Sigs, out classes);
         if (classMetadata == null) return Reject("class-metadata");
         TypeSig[] sourceTypes = ExpressionTypes(assignment.Value).Concat(ExpressionTypes(binding)).Distinct().ToArray();
         Func<bool>? sourceMetadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(layouts, sourceTypes);
@@ -177,7 +181,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         p.Store is { Op: Op.Store, Type: VT.None, Dead: false, Aux: null, In.Length: 2 } &&
         p.Value is { Type: VT.I64, Dead: false, Op: not Op.Undef } &&
         ReceiverBinding(p.Caller, p.Abi, p.Function, p.Receiver, p.OwnerType, p.Owner, p.OwnerBinding) &&
-        ParametricReferenceFieldLayout.TryField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs, out FieldSlot field) &&
+        JoinedField(p.OwnerType, p.Field, p.FieldType, p.Layouts, p.Sigs, out FieldSlot field) &&
         field.Size == 8 && field.Offset == p.Offset && At(p.Address, p.Receiver, out long at) && at == p.Offset &&
         Source(p.Source, p.Caller, p.FieldType) && SourceMatches(p.Source, p.Binding);
 
