@@ -121,3 +121,26 @@ Map evidence: `checkpoint-v17/nonvoid-discard-r7/original-methodspec-map-r1.json
 Author execution: 0 builds, 0 tests, 0 Model, 0 Recover, 0 Lift of original or synthetic fixture code. Only source inspection/writing and bounded file/hash/git operations were performed. All source validation is delegated to the root's central gate. N2/N3/N4/N5/N6 artifacts and root's frozen source are unchanged.
 
 Original-method recovery credit: **0**. Runtime semantic credit: **0** until the central source gate actually runs. Candidate original IDs: exactly one distinct saved original, `Assembly-CSharp:0x06001A65`; this is not an estimate of final cleared methods.
+
+
+## Public r7 actual result: split-token prefix and common continuation
+
+The central preflight on root source `310924f26fde43ec1d342684c12389d50d8e6baf` compiled and completed the three real native callee CoreBodies and the first caller CoreBody. It then failed the caller-route assertion, before the eight-consumer matrix or CLR comparisons completed. Its result SHA256 is `d960273957518b11d92d03ab34d41c69037e715b830e378e1fa7a10bfecacc80`; the saved log SHA256 is `0deae9dcc75f8db09f094c8e3b5b39de64802c2a493ca8915341e876534d23b0`. This is a source-fixture result, not an original-method recovery.
+
+The actual caller has the source/null guard in L1, the exact short token field read in L2, the public interface invocation in L3, and an empty null arm L4. Both arms reach L6, whose `m0 = t2` remains observable before the final return. The earlier fixture passed L3 to the jump-route proof as though it were an empty completed path. The existing production split-token rule independently required the invocation to reach the null arm directly, or through one private jump. Neither rule could prove the actual composition: L6 is a shared continuation with a real assignment.
+
+### Production delta
+
+`SplitTokenPrefix` now exposes the existing exact token field/owner, original receiver, same-scope private entry, and unique source/token use obligations without authorizing its exit. The token use census uses the existing closed traversal, so an unknown child cannot conceal a live use. The legacy `SplitTokenResult` exit rule keeps its original bounded contract.
+
+The new `ManagedValueReadSplitToken` composes that explicit prefix with the existing jump-route proof. It captures original expressions, field declarations and owner membership, HVar identities and types, argument containers, operation addresses, both private prefix blocks, their incoming edges, and the enclosing EH identities. `Current` re-reads the actual prefix and route; it rejects in-place dependency changes, changed uses, unknown children, extra entries/effects, or changed scopes. It permits local renumbering and does not freeze unrelated statement indices. The suffix proof uses the actual invocation block as the right-path predecessor. It does not classify the token field read as pure or permit an arbitrary load to be crossed.
+
+The consumer still separately requires its complete public callee/native/FDE/ABI/metadata proof, exact original interface or final-forwarder identity, token and receiver, accessibility, and `contract.Fresh()`. The structural certificate is not a replacement for those contracts. Only the private token/invocation blocks and already proved redundant jump blocks can be removed. The null-arm path and the common continuation retain their actual objects and order.
+
+### Fixture delta and unexecuted counts
+
+The actual native result checkpoint now invokes this prefix-plus-route certificate on the Builder-produced graph; it does not reshape the success graph or alter a call target. The full eight W/X variants and 768 before/after CLR comparison groups remain required. The private bridge remains an independent real-native contract; its transition into the original private caller is still unobserved.
+
+Two focused split-prefix positives, nine refusal cases, and nine `Current` invalidation cases were added. Three additional negatives mutate a real native caller's prefix with an extra effect, an external entry, or a different scope. The actual result paths additionally require the shared continuation's HStmt identities and sequence to remain unchanged after folding. The expected, not executed, marker totals are: 16 positive, 45 negative, 20 current rejections, 768 CLR groups (1536 before/after invocations), four native split-result prefixes, one independent native private-forwarder contract, four private-forwarder current rejections, and one mandatory join-load-held control.
+
+The saved r7 caller also contains the original initialization `local1.task.source = p0.task.source` before the guarded read. This patch does not delete that effect, does not assert its aggregate-copy reconstruction has already succeeded, and does not weaken the existing final private-field assertion. A remaining failure there must be diagnosed from its actual native/Builder evidence separately. No full source-suite pass, original-method success, or runtime semantic credit is claimed by this unexecuted delta.

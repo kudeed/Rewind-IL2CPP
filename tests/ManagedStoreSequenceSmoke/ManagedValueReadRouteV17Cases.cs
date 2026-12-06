@@ -8,7 +8,7 @@ using Rewind.Runtime;
 internal static class ManagedValueReadRouteV17Cases
 {
     private static int _checks, _positive, _negative, _current, _runtime, _joinReadHeld,
-        _forwarderContracts, _forwarderCurrentRejections;
+        _forwarderContracts, _forwarderCurrentRejections, _splitNative;
     internal static void Check(bool value,string why)
     { if(!value)throw new InvalidOperationException(why);_checks++; }
 
@@ -155,6 +155,86 @@ internal static class ManagedValueReadRouteV17Cases
 
     private sealed class UnknownValue:HExpr { }
 
+    private sealed class SplitCase
+    {
+        internal readonly RouteCase R=new(copies:false);
+        internal readonly HVar Token;
+        internal readonly HAssign TokenAssign;
+        internal readonly HBlock CallBlock;
+        internal readonly HCall Call;
+        internal SplitCase()
+        {
+            Token=R.Method.NewLocal(R.F.Short);
+            Call=(HCall)((HEval)R.Used.Statements[0]).Expression;
+            TokenAssign=new HAssign(new HLocal(Token),Call.Arguments[0]) {Address=0x6008};
+            Call.Arguments=[new HLocal(Token)];
+            CallBlock=new HBlock {Id=8,Scope=R.Used.Scope,Statements=[..R.Used.Statements]};
+            R.Used.Statements.Clear();
+            R.Used.Statements.AddRange([TokenAssign,new HJump(CallBlock) {Address=0x600C}]);
+            R.Method.Blocks.Add(CallBlock);
+            // This shared continuation is observable and must never be included
+            // in the prefix or redundant jump blocks.
+            R.Join.Statements.Insert(0,new HAssign(new HLocal(R.To),new HLocal(R.From)) {Address=0x6038});
+        }
+        internal ManagedValueReadSplitToken? Capture()=>ManagedValueReadSplitToken.Capture(R.F.Model,R.Method,
+            R.Guard,R.Used,R.Left,R.Source,(HAssign)R.Guard.Statements[^2],(HBranch)R.Guard.Statements[^1],
+            new HLocal(R.Wrapper),R.F.Task,R.F.TokenField);
+    }
+
+    private static void SplitPrefixContracts()
+    {
+        foreach(bool reverse in new[]{false,true})
+        {
+            var f=new SplitCase();
+            if(reverse){f.R.Method.Blocks.Remove(f.CallBlock);f.R.Method.Blocks.Insert(1,f.CallBlock);}
+            string before=HirPrinter.Print(f.R.Method);var proof=f.Capture();
+            Check(proof!=null&&proof.Current()&&ReferenceEquals(proof.Prefix.TokenAssign,f.TokenAssign)&&
+                ReferenceEquals(proof.Prefix.CallBlock,f.CallBlock)&&ReferenceEquals(proof.Routes.Join,f.R.Join)&&
+                proof.Routes.RedundantBlocks.SequenceEqual(new[]{f.R.Right})&&
+                !proof.Routes.RedundantBlocks.Contains(f.R.Join)&&before==HirPrinter.Print(f.R.Method),
+                "exact split token prefix composes with jump paths without consuming the observable common continuation");_positive++;
+        }
+        void Reject(string name,Action<SplitCase> mutation)
+        {
+            var f=new SplitCase();mutation(f);string before=HirPrinter.Print(f.R.Method);
+            Check(f.Capture()==null&&HirPrinter.Print(f.R.Method)==before,name+": entire split graph remains held");_negative++;
+        }
+        Reject("extra effect in the token prefix",f=>f.R.Used.Statements.Insert(1,new HEval(new HOpaque("original effect"))));
+        Reject("outside entry into the token prefix",f=>f.R.Method.Blocks.Add(new HBlock {Id=9,Statements=[new HJump(f.R.Used)]}));
+        Reject("outside entry into the split invocation",f=>f.R.Method.Blocks.Add(new HBlock {Id=9,Statements=[new HJump(f.CallBlock)]}));
+        Reject("split invocation crosses original EH scope",f=>f.CallBlock.Scope=0);
+        Reject("different wrapper supplies the token",f=>((HField)((HField)f.TokenAssign.Value).Object!).Object=
+            new HLocal(f.R.Method.NewLocal(f.R.F.Wrapper.Sig)));
+        Reject("token has a live use after the common join",f=>f.R.Join.Statements.Insert(0,new HEval(new HLocal(f.Token))));
+        Reject("token address escapes after the common join",f=>f.R.Join.Statements.Insert(0,new HEval(new HAddressOf(new HLocal(f.Token)))));
+        Reject("split invocation reaches a different continuation",f=>((HJump)f.CallBlock.Statements[^1]).Target=f.R.Pending);
+        Reject("unknown subtree cannot conceal a consumed token",f=>f.R.Join.Statements.Insert(0,new HEval(new UnknownValue())));
+
+        void Stale(string name,Action<SplitCase> mutation)
+        {
+            var f=new SplitCase();var proof=f.Capture();Check(proof!=null,name+": capture exact original prefix");mutation(f);
+            Check(!proof!.Current(),name+": same top-level objects cannot preserve changed permission dependencies");_current++;
+        }
+        Stale("field node changes selected field",f=>((HField)f.TokenAssign.Value).Field=f.R.F.SourceField);
+        Stale("field metadata offset changes in place",f=>f.R.F.TokenField.Offset+=2);
+        Stale("same nested field replaces its receiver object",f=>((HField)((HField)f.TokenAssign.Value).Object!).Object=new HLocal(f.R.Wrapper));
+        Stale("call argument container is replaced",f=>f.Call.Arguments=[..f.Call.Arguments]);
+        Stale("original token operation PC changes",f=>f.TokenAssign.Address+=4);
+        Stale("private invocation acquires an outside entry",f=>f.R.Method.Blocks.Add(new HBlock {Id=9,Statements=[new HJump(f.CallBlock)]}));
+        Stale("call receiver changes variable in place",f=>((HLocal)f.Call.This!).Variable=f.R.Method.NewLocal(f.R.F.Source.Sig));
+        Stale("same branch changes its null operand",f=>((HConst)((HCompare)((HBranch)f.R.Guard.Statements[^1]).Condition).Right).Value=1);
+        Stale("invocation moves across its token definition",f=>
+        {HStmt token=f.R.Used.Statements[0];f.R.Used.Statements.RemoveAt(0);f.R.Used.Statements.Add(token);});
+    }
+
+    private static ManagedValueReadSplitToken? SplitNative(ManagedReadRouteFixture f)
+    {
+        var d=f.Diamond();
+        HLocal wrapper=(HLocal)((HField)((HField)d.Assign.Value).Object!).Object!;
+        return ManagedValueReadSplitToken.Capture(f.Model,f.Body,d.Guard,d.Used,d.Empty,
+            ((HLocal)d.Assign.Target).Variable,d.Assign,d.Branch,wrapper,f.Task,f.TokenField);
+    }
+
     private static void NativeForwarderContract()
     {
         // The saved original's native call is a public slot-2 BLR. Its final
@@ -280,20 +360,28 @@ internal static class ManagedValueReadRouteV17Cases
                 "positive native reader keeps the verified original class/token/count/helper/dispatch order");
             HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
             Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
-            HBlock completed,pending;
+            ManagedValueReadRoutes? route;
             if(status)
             {
                 Check(original.Used.Statements is [HBranch {Condition:HCompare}],"actual status consumer has its original one-call branch\n"+HirPrinter.Print(f.Body));
                 var branch=(HBranch)original.Used.Statements[0];var test=(HCompare)branch.Condition;
-                completed=test.Op==HCompareOp.Ne?branch.WhenTrue:branch.WhenFalse;
-                pending=test.Op==HCompareOp.Ne?branch.WhenFalse:branch.WhenTrue;
+                HBlock completed=test.Op==HCompareOp.Ne?branch.WhenTrue:branch.WhenFalse;
+                HBlock pending=test.Op==HCompareOp.Ne?branch.WhenFalse:branch.WhenTrue;
+                route=ManagedValueReadRoutes.Capture(f.Model,f.Body,original.Guard,original.Used,original.Empty,completed,pending,true);
             }
-            else {completed=((HJump)original.Used.Statements[^1]).Target;pending=original.Used;}
-            var route=ManagedValueReadRoutes.Capture(f.Model,f.Body,original.Guard,original.Used,original.Empty,completed,status?pending:null,status);
+            else
+            {
+                var split=SplitNative(f);
+                Check(split!=null&&split.Current()&&ReferenceEquals(split.Prefix.TokenAssign,original.Used.Statements[0])&&
+                    !ReferenceEquals(split.Prefix.CallBlock,original.Used),
+                    "actual Builder reaches the exact token-read prefix before the invocation and closed jump suffix\n"+HirPrinter.Print(f.Body));
+                route=split!.Routes;_splitNative++;
+            }
             Check(route!=null&&route.CopyCount==(status?1:0),"actual Builder reaches the newly proved trampoline/copy gate\n"+HirPrinter.Print(f.Body));
             var copies=new List<HAssign>();
             for(HBlock at=original.Empty;!ReferenceEquals(at,route!.Join);at=((HJump)at.Statements[^1]).Target)
                 copies.AddRange(at.Statements.OfType<HAssign>());
+            HBlock common=route!.Join;HStmt[] continuation=[..common.Statements];
             HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)).ToArray();
             Check(old.Length==1,"the native caller reaches the exact original public interface declaration before folding\n"+HirPrinter.Print(f.Body));
             Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1,
@@ -307,6 +395,8 @@ internal static class ManagedValueReadRouteV17Cases
                 f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1&&
                 copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
                 "one original public invocation and the original retained copy objects remain");
+            Check(f.Body.Blocks.Contains(common)&&common.Statements.SequenceEqual(continuation),
+                "the observable common continuation retains its original statement identities and order");
             Check(f.Fold()==0,"a consumed caller route cannot fold twice");
             Check(HirPrinter.Print(before)==baselineText,"folding the independent caller leaves the shared baseline unchanged");
             _runtime+=ManagedReadRouteRuntime.Compare(f,before,f.Body);_positive++;
@@ -321,6 +411,10 @@ internal static class ManagedValueReadRouteV17Cases
             Check(changed==0&&before==HirPrinter.Print(f.Body),name+": actual consumer keeps the complete original graph\n"+HirPrinter.Print(f.Body));_negative++;
         }
         Reject("extra null-arm effect",false,f=>f.Diamond().Empty.Statements.Insert(0,new HEval(new HOpaque("original effect"))));
+        Reject("extra effect in actual token prefix",false,f=>f.Diamond().Used.Statements.Insert(1,new HEval(new HOpaque("original effect"))));
+        Reject("outside entry into actual token prefix",false,f=>
+        {var d=f.Diamond();f.Body.Blocks.Add(new HBlock {Id=100,Scope=d.Used.Scope,Statements=[new HJump(d.Used)]});});
+        Reject("actual token prefix crosses EH scope",false,f=>f.Diamond().Used.Scope=0);
         Reject("extra entry into completed copy",true,f=>
         {
             var d=f.Diamond();var branch=(HBranch)d.Used.Statements[^1];
@@ -337,8 +431,8 @@ internal static class ManagedValueReadRouteV17Cases
 
     internal static void Run()
     {
-        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=_forwarderContracts=_forwarderCurrentRejections=0;
-        RouteContracts();NativeConsumer();NativeForwarderContract();JoinTokenReadRemainsHeld();
-        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_forwarder_contracts={_forwarderContracts} forwarder_current_rejections={_forwarderCurrentRejections} native_join_read_held={_joinReadHeld} original_methods=0");
+        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=_forwarderContracts=_forwarderCurrentRejections=_splitNative=0;
+        RouteContracts();SplitPrefixContracts();NativeConsumer();NativeForwarderContract();JoinTokenReadRemainsHeld();
+        Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_forwarder_contracts={_forwarderContracts} forwarder_current_rejections={_forwarderCurrentRejections} native_join_read_held={_joinReadHeld} native_split_result_prefixes={_splitNative} original_methods=0");
     }
 }
