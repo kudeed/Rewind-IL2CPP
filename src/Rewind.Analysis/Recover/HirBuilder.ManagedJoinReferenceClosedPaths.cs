@@ -53,9 +53,9 @@ public sealed partial class HirBuilder
         if (paths.Length == 0) return false;
         void Gate(string gate) => ObserveManagedJoinReferenceStore("path-" + gate, call, null);
         Gate("consume-candidate");
-        bool accepted = ManagedJoinReferenceStoreBarrierProof.CanElideClosedPaths(call, address, _cur,
+        bool accepted = ManagedJoinReferenceStoreBarrierProof.CanElideClosedPathsWithMarkerPhiCopies(call, address, _cur,
             _fn, _hblock, _managedJoinStores, _managedJoinPaths, _sem, managedVoid, IsUsed,
-            _p.Klass.TypeHierarchyDepth, _p.Klass.TypeHierarchy, Gate);
+            _p.Klass.TypeHierarchyDepth, _p.Klass.TypeHierarchy, _managedJoinMarkerPhiCopies, Gate);
         Gate(accepted ? "elide-accepted" : "elide-refused");
         return accepted;
     }

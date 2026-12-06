@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v17-joined-marker-phi-only" })) { JoinMarkerPhiCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v17-joined-path-stores-only" })) { JoinPathStoreCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v15-call-field-getter-only" })) { CallFieldGetterV15Cases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v15-central-store-wrapper" }))

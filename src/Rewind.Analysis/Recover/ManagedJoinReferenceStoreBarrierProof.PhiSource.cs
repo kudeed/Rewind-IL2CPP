@@ -16,10 +16,18 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
     internal static PhiCopyObservation? RecordPhiCopy(Node phi, Node input, Block from, Block to, int index,
         HVar variable, HAssign copy, HExpr beforeCoercion, MethodDef caller, Function function,
         Il2CppModel model, LayoutCalculator layouts, Func<bool> bound)
+        => RecordPhiCopyCore(phi, input, from, to, index, variable, copy, beforeCoercion,
+            caller, function, model, layouts, bound, 2);
+
+    private static PhiCopyObservation? RecordPhiCopyCore(Node phi, Node input, Block from, Block to, int index,
+        HVar variable, HAssign copy, HExpr beforeCoercion, MethodDef caller, Function function,
+        Il2CppModel model, LayoutCalculator layouts, Func<bool> bound, int inputCount)
     {
-        if (phi is not { Op: Op.Phi, Type: VT.I64, Dead: false, Aux: null, In.Length: 2 } ||
-            !ReferenceEquals(phi.Block, to) || !to.Phis.Contains(phi) || index is < 0 or > 1 ||
-            to.Preds.Count != 2 || to.Preds.Distinct().Count() != 2 || !ReferenceEquals(to.Preds[index], from) ||
+        if (inputCount is not (2 or 3) ||
+            phi is not { Op: Op.Phi, Type: VT.I64, Dead: false, Aux: null } || phi.In.Length != inputCount ||
+            !ReferenceEquals(phi.Block, to) || !to.Phis.Contains(phi) || index < 0 || index >= inputCount ||
+            to.Preds.Count != inputCount || to.Preds.Distinct().Count() != inputCount ||
+            !ReferenceEquals(to.Preds[index], from) ||
             !ReferenceEquals(phi.In[index], input) || !function.Blocks.Contains(from) || !function.Blocks.Contains(to) ||
             from.Succs.Count != 1 || !ReferenceEquals(from.Succs[0], to) ||
             from.Scope != to.Scope || !ValidScope(function, from.Scope) ||
@@ -27,7 +35,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             from.Terminator is not { Op: Op.Jump, Type: VT.None, Dead: false, Aux: null, In.Length: 0, Addr: > 0 } originalJump ||
             !Reference(variable.Type) || variable.AddressTaken ||
             copy.Target is not HLocal target || !ReferenceEquals(target.Variable, variable) ||
-            !ReferenceEquals(target.Type, variable.Type) || !Source(copy.Value, caller, variable.Type) ||
+            !ReferenceEquals(target.Type, variable.Type) ||
+            inputCount == 2 && !Source(copy.Value, caller, variable.Type) ||
             !function.Params.TryGetValue(0, out Node? receiver)) return null;
         bool zero = input is { Op: Op.Const, Type: VT.I64, Dead: false, Aux: null, In.Length: 0, UImm: 0 };
         if (zero)
@@ -42,7 +51,10 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
               copy.Value is HTypeExpr { Op: HTypeOp.CastClass } coercion &&
               ReferenceEquals(coercion.Operand, beforeCoercion) && ReferenceEquals(coercion.Target, variable.Type))) return null;
 
-        var checks = new List<Func<bool>> { bound };
+        Func<bool>? markerConversion = inputCount == 3
+            ? CaptureMarkerPhiConversion(copy.Value, caller, variable.Type, layouts) : () => true;
+        if (markerConversion == null) return null;
+        var checks = new List<Func<bool>> { bound, markerConversion };
         if (!CaptureExpression(copy.Target, caller, checks, 0) ||
             !CaptureExpression(copy.Value, caller, checks, 0) ||
             !zero && !CaptureExpression(beforeCoercion, caller, checks, 0)) return null;
@@ -67,10 +79,10 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             ReferenceEquals(from.Terminator, originalJump) &&
             ReferenceEquals(copy.Target, target) && ReferenceEquals(copy.Value, value) &&
             ReferenceEquals(variable.Type, type) && !variable.AddressTaken &&
-            phi is { Op: Op.Phi, Type: VT.I64, Dead: false, Aux: null, In.Length: 2 } &&
-            ReferenceEquals(phi.Block, to) && to.Phis.Contains(phi) && to.Preds.Count == 2 &&
+            phi is { Op: Op.Phi, Type: VT.I64, Dead: false, Aux: null } && phi.In.Length == inputCount &&
+            ReferenceEquals(phi.Block, to) && to.Phis.Contains(phi) && to.Preds.Count == inputCount &&
             ReferenceEquals(to.Preds[index], from) && ReferenceEquals(phi.In[index], input) &&
-            Source(value, caller, type);
+            (inputCount == 2 ? Source(value, caller, type) : markerConversion());
         var result = new PhiCopyObservation(phi, input, from, to, index, variable, copy, beforeCoercion, type, originalJump.Addr, current);
         return current() ? result : null;
     }

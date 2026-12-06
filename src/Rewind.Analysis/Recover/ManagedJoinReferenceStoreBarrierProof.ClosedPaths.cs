@@ -11,6 +11,14 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         IReadOnlyDictionary<Block, HBlock> hirBlocks, IReadOnlyDictionary<Node, StoreWitness> stores,
         IReadOnlyDictionary<Node, PathTopology> paths, IReadOnlyDictionary<Node, Sem> meanings,
         bool managedVoid, Func<Node, bool> used, int depthOffset, int hierarchyOffset, Action<string>? diagnostic = null)
+        => CanElideClosedPathsWithMarkerPhiCopies(call, address, current, function, hirBlocks, stores,
+            paths, meanings, managedVoid, used, depthOffset, hierarchyOffset, null, diagnostic);
+
+    internal static bool CanElideClosedPathsWithMarkerPhiCopies(Node call, Node? address, HBlock current, Function function,
+        IReadOnlyDictionary<Block, HBlock> hirBlocks, IReadOnlyDictionary<Node, StoreWitness> stores,
+        IReadOnlyDictionary<Node, PathTopology> paths, IReadOnlyDictionary<Node, Sem> meanings,
+        bool managedVoid, Func<Node, bool> used, int depthOffset, int hierarchyOffset,
+        IReadOnlyDictionary<(Node Phi, Block From), PhiCopyObservation>? markerCopies, Action<string>? diagnostic = null)
     {
         bool Reject(string gate) { diagnostic?.Invoke(gate); return false; }
         PathTopology[] candidates = paths.Values.Where(p => ReferenceEquals(p.Marker, call)).ToArray();
@@ -29,10 +37,17 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             current.Statements.Count != 0 || current.Scope != join.Scope ||
             !ReferenceEquals(join.Nodes.FirstOrDefault(n => !n.Dead && n.IsEffect), call))
             return Reject("marker-contract");
-        // This rule preserves all existing live Phi nodes by refusing them. In
-        // later BuildRounds an independently proven unused-input trim may make
-        // them dead; final HIR text or a prior round's snapshot is not that proof.
-        if (join.Phis.Any(n => !n.Dead)) return Reject("live-marker-phi");
+        // A live marker Phi is preserved only with its actual complete normal
+        // edge copies. The legacy entry still refuses it; no Phi or user is
+        // deleted, marked dead, or inferred unused from the final HIR.
+        MarkerPhiWitness? markerPhi = null;
+        if (join.Phis.Any(n => !n.Dead))
+        {
+            if (markerCopies == null) return Reject("live-marker-phi");
+            markerPhi = CaptureRetainedMarkerPhi(topology, function, hirBlocks, markerCopies, out string reason);
+            if (markerPhi == null) return Reject(reason);
+            diagnostic?.Invoke("marker-phi-captured");
+        }
         foreach (Node node in function.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)))
             if (!node.Dead && node.Op == Op.Proj && node.In.Length == 1 &&
                 ReferenceEquals(node.In[0], call) && used(node)) return Reject("used-marker-result");
@@ -85,9 +100,11 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             return Reject("retained-store-tail");
         foreach (Block arm in new[] { topology.FirstArm, topology.SecondArm })
         {
+            PhiCopyObservation? retainedCopy = MarkerCopyFrom(markerPhi, arm);
             if (arm.Phis.Any(n => !n.Dead) || !hirBlocks.TryGetValue(arm, out HBlock? hir) ||
-                hir.Scope != join.Scope || hir.Statements.Count != 1 ||
-                hir.Statements[0] is not HJump jump || !ReferenceEquals(jump.Target, current) ||
+                hir.Scope != join.Scope || hir.Statements.Count != (retainedCopy == null ? 1 : 2) ||
+                retainedCopy != null && !ReferenceEquals(hir.Statements[0], retainedCopy.Copy) ||
+                hir.Statements[^1] is not HJump jump || !ReferenceEquals(jump.Target, current) ||
                 arm.Terminator is not { Op: Op.Jump, Addr: > 0 } term || jump.Address != term.Addr)
                 return Reject("retained-arm");
             HStmt[] statements = hir.Statements.ToArray();
@@ -98,20 +115,25 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         }
         if (!TailEffects(topology.Null, nil.Store) || !TailEffects(topology.Source, source.Store))
             return Reject("store-effects");
+        if (markerPhi != null && !MarkerPhiMatches()) return Reject("marker-phi-binding");
         Func<bool>? native = NativeEpoch(function, call, obj);
         Func<bool>? metadata = ManagedRegisterAggregateCopyBarrierProof.CaptureMetadata(
             source.Layouts, source.OwnerType, source.FieldType, ExpressionType(originalObject)!);
         if (native == null || metadata == null) return Reject("path-epoch");
         if (!topology.Current() || !nullPath.Current() || !sourcePath.Current() ||
             !Valid(nil) || !Valid(source) || !PermittedSourcePhi(source) ||
-            !native() || !metadata() || !checks.All(check => check()))
+            !native() || !metadata() || !checks.All(check => check()) ||
+            markerPhi != null && !markerPhi.Current())
             return Reject("current");
+        if (markerPhi != null) diagnostic?.Invoke("marker-phi-preserved");
         return true;
 
         bool StoreTail(StoreWitness witness, bool branch)
         {
+            PhiCopyObservation? retainedCopy = branch ? null : MarkerCopyFrom(markerPhi, witness.Native);
             if (!hirBlocks.TryGetValue(witness.Native, out HBlock? hir) || !ReferenceEquals(hir, witness.Hir) ||
-                hir.Scope != join.Scope || hir.Statements.Count != witness.StatementIndex + 2 ||
+                hir.Scope != join.Scope || hir.Statements.Count != witness.StatementIndex + 2 + (retainedCopy == null ? 0 : 1) ||
+                retainedCopy != null && !ReferenceEquals(hir.Statements[witness.StatementIndex + 1], retainedCopy.Copy) ||
                 !ReferenceEquals(hir.Statements[witness.StatementIndex], witness.Assignment) ||
                 witness.Native.Terminator is not { Dead: false, Aux: null, Type: VT.None, Addr: > 0 } term)
                 return false;
@@ -138,6 +160,54 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             checks.Add(() => hirBlocks.TryGetValue(witness.Native, out HBlock? now) && ReferenceEquals(now, hir) &&
                 hir.Scope == join.Scope && hir.Statements.SequenceEqual(statements));
             return true;
+        }
+
+        bool MarkerPhiMatches()
+        {
+            if (markerPhi == null || deepArm == null || testedDepth == null ||
+                MarkerCopyFrom(markerPhi, topology.Null) is not { } nullCopy ||
+                MarkerCopyFrom(markerPhi, deepArm) is not { } selectedCopy)
+                return false;
+            Node depthWord = testedDepth;
+            Block successArm = deepArm;
+            Block shallow = ReferenceEquals(successArm, topology.FirstArm) ? topology.SecondArm : topology.FirstArm;
+            if (MarkerCopyFrom(markerPhi, shallow) is not { } zeroCopy ||
+                !nullCopy.Input.IsConstValue(0) || nullCopy.Copy.Value is not HConst { Value: null } ||
+                !zeroCopy.Input.IsConstValue(0) || zeroCopy.Copy.Value is not HConst { Value: null } ||
+                selectedCopy.Input is not { Op: Op.Select, Type: VT.I64, Dead: false, Aux: null, In.Length: 3, Addr: > 0 } selected ||
+                !ReferenceEquals(selected.Block, successArm) ||
+                selectedCopy.Copy.Value is not HTypeExpr { Op: HTypeOp.IsInst, Operand: { } operand } test ||
+                !ReferenceEquals(test.Target, source.FieldType) || !ReferenceEquals(test.Type, source.FieldType) ||
+                !SameOperand(operand, originalObject) || !NonThrowingMarkerOperand(operand) ||
+                selected.In[0] is not { Type: VT.I1, Dead: false, Aux: null, In.Length: 2 } compare ||
+                !ReferenceEquals(compare.Block, successArm) || !successArm.Nodes.Contains(compare))
+                return false;
+            if (!(compare.Op == Op.CmpEq && ReferenceEquals(selected.In[1], obj) && Zero(selected.In[2]) ||
+                  compare.Op == Op.CmpNe && Zero(selected.In[1]) && ReferenceEquals(selected.In[2], obj)))
+                return false;
+            return EntryAndTarget(compare.In[0], compare.In[1]) || EntryAndTarget(compare.In[1], compare.In[0]);
+
+            bool EntryAndTarget(Node entry, Node target)
+            {
+                if (entry is not { Op: Op.Load, Type: VT.I64, Dead: false, Aux: null, In.Length: 1 } ||
+                    !ReferenceEquals(entry.Block, successArm) || !HierarchyAddress(entry.In[0]) || !TypeRead(entry) ||
+                    depthWord.In.Length != 1 ||
+                    !ManagedRetainedReferenceStoreBarrierProof.TryAddress(depthWord.In[0], out Node klass, out long at) ||
+                    at != depthOffset || !ReferenceEquals(klass, target) ||
+                    !meanings.TryGetValue(target, out Sem? meaning) ||
+                    meaning is not SKlass known || !ReferenceEquals(known.Type, source.FieldType))
+                    return false;
+                return KeepMeaning(target, meaning);
+            }
+            static bool Zero(Node node) => node is
+                { Op: Op.Const, Type: VT.I64, Dead: false, Aux: null, In.Length: 0, UImm: 0 };
+            static bool SameOperand(HExpr first, HExpr second) => ReferenceEquals(first, second) || ((first, second) switch
+            {
+                (HLocal a, HLocal b) => ReferenceEquals(a.Variable, b.Variable) &&
+                    ReferenceEquals(ExpressionType(a), ExpressionType(b)),
+                (HArg a, HArg b) => a.Index == b.Index && ReferenceEquals(a.Type, b.Type),
+                _ => false,
+            });
         }
 
         bool TailEffects(Block block, Node? after)

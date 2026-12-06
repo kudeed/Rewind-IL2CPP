@@ -13,6 +13,7 @@ public sealed partial class HirBuilder
         HVar variable, HAssign copy, HExpr beforeCoercion)
     {
         ObserveObjectAggregatePhiCopy(phi, input, from, to, index, variable, copy, beforeCoercion);
+        ObserveManagedJoinMarkerPhiCopy(phi, input, from, to, index, variable, copy, beforeCoercion);
         if (!_building || _peeking != 0 || phi.Type != VT.I64 || !IsReference(variable.Type) ||
             !ManagedJoinSourcePhiConsumer(to, phi))
             return;

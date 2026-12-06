@@ -14,8 +14,15 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
     internal static PhiMaterialization? RecordPhiMaterialization(Node input, HVar temporary, HLocal read,
         HAssign assignment, HBlock hir, MethodDef caller, Function function, Il2CppModel model,
         LayoutCalculator layouts, Func<bool> bound)
+        => RecordPhiMaterializationCore(input, temporary, read, assignment, hir, caller, function,
+            model, layouts, bound, 2);
+
+    private static PhiMaterialization? RecordPhiMaterializationCore(Node input, HVar temporary, HLocal read,
+        HAssign assignment, HBlock hir, MethodDef caller, Function function, Il2CppModel model,
+        LayoutCalculator layouts, Func<bool> bound, int inputCount)
     {
-        if (input is not { Op: Op.Select, Type: VT.I64, Dead: false, Aux: null, In.Length: 3,
+        if (inputCount is not (2 or 3) ||
+            input is not { Op: Op.Select, Type: VT.I64, Dead: false, Aux: null, In.Length: 3,
                 Addr: > 0, Block: { } from } || !function.Blocks.Contains(from) || !from.Nodes.Contains(input) ||
             hir.Scope != from.Scope || !ValidScope(function, from.Scope) || from.Succs.Count != 1 ||
             !Reference(temporary.Type) || temporary.AddressTaken || !ReferenceEquals(read.Variable, temporary) ||
@@ -29,7 +36,7 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
             !function.Params.TryGetValue(0, out Node? receiver)) return null;
         Node[] users = NativeUsers();
         if (users.Length != 1 || users[0] is not { Op: Op.Phi, Type: VT.I64, Aux: null,
-                In.Length: 2, Block: { } to } phi ||
+                Block: { } to } phi || phi.In.Length != inputCount ||
             !ReferenceEquals(from.Succs[0], to) || !to.Phis.Contains(phi) ||
             phi.In.Count(n => ReferenceEquals(n, input)) != 1) return null;
         var checks = new List<Func<bool>> { bound };
@@ -67,9 +74,18 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         Block from, Block to, int index, HVar variable, HAssign originalCopy, HAssign originalDefinition,
         HAssign retained, int position, MethodDef caller, Function function, Il2CppModel model,
         LayoutCalculator layouts, IReadOnlyDictionary<Block, HBlock> hirBlocks, Func<bool> bound)
+        => RecordCoalescedPhiCopyCore(material, phi, from, to, index, variable, originalCopy,
+            originalDefinition, retained, position, caller, function, model, layouts, hirBlocks, bound, 2);
+
+    private static PhiCopyObservation? RecordCoalescedPhiCopyCore(PhiMaterialization material, Node phi,
+        Block from, Block to, int index, HVar variable, HAssign originalCopy, HAssign originalDefinition,
+        HAssign retained, int position, MethodDef caller, Function function, Il2CppModel model,
+        LayoutCalculator layouts, IReadOnlyDictionary<Block, HBlock> hirBlocks, Func<bool> bound, int inputCount)
     {
-        if (!material.Current() || !ReferenceEquals(material.Phi, phi) || !ReferenceEquals(material.Native, from) ||
-            !ReferenceEquals(material.Assignment, originalDefinition) || !ReferenceEquals(material.Type, variable.Type) ||
+        if (inputCount is not (2 or 3) || phi.In.Length != inputCount ||
+            !material.Current() || !ReferenceEquals(material.Phi, phi) || !ReferenceEquals(material.Native, from) ||
+            !ReferenceEquals(material.Assignment, originalDefinition) ||
+            inputCount == 2 && !ReferenceEquals(material.Type, variable.Type) ||
             ReferenceEquals(material.Temporary, variable) ||
             !hirBlocks.TryGetValue(from, out HBlock? hir) || !ReferenceEquals(hir, material.Hir) ||
             position != material.Position || position < 0 || hir.Statements.Count != position + 1 ||
@@ -90,8 +106,8 @@ internal static partial class ManagedJoinReferenceStoreBarrierProof
         var checks = new List<Func<bool>>();
         if (!CaptureExpression(originalCopy.Target, caller, checks, 0) ||
             !CaptureExpression(originalCopy.Value, caller, checks, 0)) return null;
-        var basis = RecordPhiCopy(phi, material.Input, from, to, index, variable, retained, material.Value,
-            caller, function, model, layouts, () => bound() && material.Current());
+        var basis = RecordPhiCopyCore(phi, material.Input, from, to, index, variable, retained, material.Value,
+            caller, function, model, layouts, () => bound() && material.Current(), inputCount);
         if (basis == null || !NoTemporaryUse()) return null;
         Func<bool> current = () => basis.Current() && checks.All(check => check()) &&
             hirBlocks.TryGetValue(from, out HBlock? held) && ReferenceEquals(held, hir) &&

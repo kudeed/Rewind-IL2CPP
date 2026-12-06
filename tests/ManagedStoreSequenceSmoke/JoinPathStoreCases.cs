@@ -106,7 +106,7 @@ internal static class JoinPathStoreCases
             Check(text.Contains("WriteBarrier", StringComparison.Ordinal), mutation + ": original marker retained");
             Check(!gates.Contains("path-elide-accepted"), mutation + ": no path acceptance");
             if (mutation == "live-marker-phi")
-                Check(gates.Contains("path-live-marker-phi"), "live marker Phi has a distinct actual refusal");
+                Check(gates.Contains("path-marker-phi-observation"), "uncertified live marker Phi has a distinct actual refusal");
             if (mutation == "missing-nonnull-guard")
                 Check(gates.Contains("path-object-not-proven-nonnull"), "non-null proof has a distinct actual refusal");
             if (mutation == "stale-source-phi")
@@ -213,7 +213,7 @@ internal static class JoinPathStoreCases
         }
     }
 
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         internal readonly byte[] Bytes = new byte[0x200];
         internal readonly JoinReferencePhiGraphCases.Fixture Base;
