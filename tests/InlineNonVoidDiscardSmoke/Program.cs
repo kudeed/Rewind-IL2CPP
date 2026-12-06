@@ -147,7 +147,7 @@ internal static class Program
                 Arguments = [f.L(f.Receiver)], Type = f.User.Sig }));
         }, gate: "discarded-value-has-observable-read");
         Reject("receiver local type changed", f => f.Receiver.Type = f.SiteProducer);
-        Reject("readonly leaf metadata changed", f => f.Result.Attrs &= ~FieldDef.InitOnly, gate: "unproved-return-value-effects");
+        Reject("readonly leaf metadata changed", f => f.Result.Attrs = (ushort)(f.Result.Attrs & ~FieldDef.InitOnly), gate: "unproved-return-value-effects");
         Reject("leaf declaration owner changed", f => f.Result.DeclaringType = f.User, gate: "unproved-return-value-effects");
         Reject("leaf metadata type disagrees with original expression", f => f.Result.Type = f.Integer,
             gate: "discarded-value-has-observable-read");
