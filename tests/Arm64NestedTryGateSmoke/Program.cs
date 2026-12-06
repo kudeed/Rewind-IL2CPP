@@ -48,6 +48,7 @@ internal static partial class Program
         ExceptionBranchPrefixCases();
         SelectorLandingPadCases();
         SelectorStackSpillCases();
+        SelectorFlowCases();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");
     }
 

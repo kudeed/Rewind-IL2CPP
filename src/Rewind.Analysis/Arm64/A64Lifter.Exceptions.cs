@@ -154,58 +154,21 @@ public sealed partial class A64Lifter
             if (filters.Count != 1) return Fail("a landing pad entered for different catch clauses");
             padSelector[i] = filters[0];
         }
-        // A landing pad first tests the clause it was entered for: known here, so only one way is taken. (The pad
-        // may copy the clause number elsewhere first, "mov x21, x1; ...; cmp w21, #1", and the test may come a
-        // block or two later.)
+        // Decide selector branches against all original predecessors at once.
+        // A path-local prefix pass would miss callee-saved copies across calls,
+        // register compares and W truncation, and could prune an unknown merge
+        // before the complete must-analysis ever sees that incoming edge.
         _decided.Clear();
-        for (int t = 0; t < pads.Count; t++)
-        {
-            Block b = blockAt[pads[t]];
-            var copies = new HashSet<byte> { 1 };
-            for (int hop = 0; hop < 8 && rawOf.TryGetValue(b, out A64Block? raw); hop++)
-            {
-                int test = -1;
-                for (int k = 0; k < raw.Instructions.Count - 1; k++)
-                {
-                    A64Instruction ins = raw.Instructions[k];
-                    if (ins.Op == A64Op.SubImm && ins.SetFlags && ins.Rd == A64Instruction.Zr && copies.Contains(ins.Rn))
-                    {
-                        test = k;
-                        continue;
-                    }
-                    if (ins.SetFlags || ins.Op is A64Op.FCmp or A64Op.FCmpe or A64Op.CcmpImm or A64Op.CcmpReg or A64Op.CcmnImm or A64Op.CcmnReg
-                            or A64Op.FCcmp or A64Op.FCcmpe)
-                        test = -1;
-                    bool copy = (ins.Op == A64Op.Orr && ins.Rn == A64Instruction.Zr && ins.Amount == 0 && copies.Contains(ins.Rm)) ||
-                                (ins.Op == A64Op.AddImm && !ins.SetFlags && ins.Imm == 0 && copies.Contains(ins.Rn));
-                    foreach (byte r in copies.ToList())
-                        if (A64Cfg.Writes(ins, r)) copies.Remove(r);
-                    if (copy) copies.Add(ins.Rd);
-                    if (ins.IsCall) copies.Clear();
-                }
-                if (raw.End == BlockEnd.Branch && b.Succs.Count == 2 && raw.Instructions[^1].Op == A64Op.BCond)
-                {
-                    A64Instruction branch = raw.Instructions[^1];
-                    if (test >= 0 && branch.Cond is 0 or 1)
-                    {
-                        bool equal = padSelector[t] == raw.Instructions[test].Imm;
-                        bool taken = branch.Cond == 0 ? equal : !equal;
-                        Block dead = b.Succs[taken ? 1 : 0];
-                        b.Succs.Remove(dead);
-                        dead.Preds.Remove(b);
-                        _decided.Add(b);
-                    }
-                    break;
-                }
-                // (A copy of the clause made in the last instruction of a block.)
-                A64Instruction last = raw.Instructions[^1];
-                if ((last.Op == A64Op.Orr && last.Rn == A64Instruction.Zr && last.Amount == 0 && copies.Contains(last.Rm)) ||
-                    (last.Op == A64Op.AddImm && !last.SetFlags && last.Imm == 0 && copies.Contains(last.Rn)))
-                    copies.Add(last.Rd);
-                if (b.Succs.Count != 1 || raw.End is not (BlockEnd.FallThrough or BlockEnd.Jump)) break;
-                b = b.Succs[0];
-            }
-        }
+        int additionalSelectorFolds = Arm64LandingPadSelectorFlow.Apply(
+            _ctx, _fn, table, rawOf, blockAt, _decided);
+        if (additionalSelectorFolds != 0)
+            ObserveExceptionPlan("landing-selector-constant-flow", () => new {
+                folded = additionalSelectorFolds,
+                branches = _decided.Select(block => new {
+                    pc = $"0x{rawOf[block].Instructions[^1].Address:X}",
+                    kept = $"0x{block.Succs.Single().Start:X}"
+                }).ToArray()
+            });
 
         // Pads whose code meets belong to one try region: clang gives calls pads of their own where the registers
         // need different fixing up before the shared handler.
@@ -258,6 +221,17 @@ public sealed partial class A64Lifter
                 foreach (Block b in reach[other])
                 {
                     if (main.Contains(b)) continue;
+                    // New selector reachability is not a proof that an old
+                    // secondary cleanup prefix can be erased. Preserve refusal
+                    // when regrouping would lose a call, memory effect or any
+                    // definition outside this narrow pure-register prefix.
+                    if (additionalSelectorFolds != 0 && rawOf[b].Instructions.Any(i =>
+                        i.Op is not (A64Op.Nop or A64Op.B) &&
+                        !(i.Op == A64Op.Orr && !i.SetFlags && i.Rn == A64Instruction.Zr &&
+                          i.Amount == 0 && i.Rd < 31) &&
+                        !(i.Op == A64Op.AddImm && !i.SetFlags && i.Imm == 0 && i.Rd < 31) &&
+                        !(i.Op == A64Op.MovZ && i.Rd < 31)))
+                        return Fail("secondary landing pad prefix has unproved effects after selector folding");
                     dropped.Add(b);
                     foreach (A64Instruction ins in rawOf[b].Instructions)
                         foreach (int v in ins.IsCall ? [] : WrittenVariables(ins))
