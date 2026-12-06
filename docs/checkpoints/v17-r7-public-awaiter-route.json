@@ -60,8 +60,8 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
-      "bytes": 12180,
-      "sha256": "39fc2b2a90b203c8d02ddbf6bc2e6bd32d72af78bd685205ed356756c8ab065e"
+      "bytes": 15134,
+      "sha256": "9e99133118c83dca5bbe95a01b3173eecc0a32a85aee12c049cca60fb080af6a"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
@@ -98,5 +98,12 @@
     "result_sha256": "1d8a997bdbbabc68f105e4422f10d428266c7be7aca928a2dab0091f5d0d8d31",
     "correction": "cached CoreBody baseline plus independent FreshCoreBody and the identical production WholeParameters step; no production changes",
     "correction_execution": "not executed by author"
+  },
+  "central_native_preflight": {
+    "result": "compilation and focused route contracts reached native CoreBody; first public reader incomplete",
+    "log_sha256": "db79aa65bddc296628c1ff9379cf2fdfa6baf147cd969548c951b5edc924a441",
+    "remaining_gate": "unknown from final HIR; bounded passive original-attempt gates and actual failure MIR added",
+    "instrumentation_additional_core_body_or_recover_calls": 0,
+    "author_execution": 0
   }
 }

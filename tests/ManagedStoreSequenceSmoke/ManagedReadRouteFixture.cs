@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json;
 using Rewind.Analysis;
 using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
 using Rewind.Analysis.Runtime;
 using Rewind.Binary;
@@ -92,20 +94,57 @@ internal sealed class ManagedReadRouteFixture
     {
         HMethod Core(MethodDef method)
         {
-            HMethod? body=Pipeline.CoreBody(method);
-            if (body==null)
+            var observations=new List<string>();var keys=new HashSet<string>();int capped=0;
+            Action<string>? oldSink=InterfaceSearchCollapseDiagnostic.DiagnosticSink;
+            Func<ulong,ulong,bool>? oldSelection=InterfaceSearchCollapseDiagnostic.DiagnosticSelection;
+            int oldFailures=InterfaceSearchCollapseDiagnostic.DiagnosticFailures;
+            string stage="original-core-body";
+            InterfaceSearchCollapseDiagnostic.DiagnosticSelection=(function,_)=>function==method.Address;
+            InterfaceSearchCollapseDiagnostic.DiagnosticSink=text=>
             {
-                // Failure-only diagnostic on this synthetic fixture: preserve
-                // the refusal and expose its actual Builder graph. No alternate
-                // success path, cache replacement or original-method run exists.
-                LiftedMethod lifted=Pipeline.Lift(method);
-                HMethod? failed=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",Hidden)!.Invoke(Pipeline,[lifted]);
-                throw new InvalidOperationException("actual native Lift/Normalizer/Builder CoreBody failed for "+method.FullName+
-                    "\n"+(failed==null?string.Join("; ",lifted.Function.Problems):HirPrinter.Print(failed)));
+                using JsonDocument item=JsonDocument.Parse(text);JsonElement root=item.RootElement;
+                string key=stage+"/"+root.GetProperty("call_pc").GetString()+"/"+
+                    root.GetProperty("phase").GetString()+"/"+root.GetProperty("gate").GetString();
+                if(!keys.Add(key))return;
+                if(observations.Count<48)observations.Add(stage+": "+text);else capped++;
+            };
+            try
+            {
+                HMethod? body=Pipeline.CoreBody(method);
+                if (body==null)
+                {
+                    // The existing failure-only synthetic rebuild remains a
+                    // failure. Record its actual MIR and the original attempt's
+                    // passive first gates; do not infer a gate from final HIR.
+                    stage="existing-failure-diagnostic-rebuild";
+                    LiftedMethod lifted=Pipeline.Lift(method);
+                    HMethod? failed=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",Hidden)!.Invoke(Pipeline,[lifted]);
+                    string evidence=JsonSerializer.Serialize(new {
+                        function=$"0x{method.Address:X}", observations, capped,
+                        klass=new {Analysis.Klass.InterfaceOffsets,Analysis.Klass.InterfaceOffsetsCount,
+                            Analysis.Klass.VTable,Analysis.Klass.VTableEntrySize},
+                        blocks=lifted.Function.Blocks.Select(b=>new {b.Id,b.Scope,start=$"0x{b.Start:X}",end=$"0x{b.End:X}",
+                            predecessors=b.Preds.Select(p=>p.Id),successors=b.Succs.Select(p=>p.Id),
+                            nodes=b.Phis.Concat(b.Nodes).Select(n=>new {n.Id,op=n.Op.ToString(),type=n.Type.ToString(),
+                                pc=$"0x{n.Addr:X}",n.Imm,n.Dead,inputs=n.In.Select(i=>i.Id),auxiliary=n.Aux?.GetType().Name,
+                                call=n.Aux is CallInfo ci?new {target=$"0x{ci.Target:X}",ci.Indirect,ci.NoReturn,ci.Intrinsic,
+                                    slots=ci.Slots.Select(s=>new {kind=s.Kind.ToString(),s.Index})}:null})})});
+                    throw new InvalidOperationException("actual native Lift/Normalizer/Builder CoreBody failed for "+method.FullName+
+                        "\n"+(failed==null?string.Join("; ",lifted.Function.Problems):HirPrinter.Print(failed))+"\nNATIVE_CORE_FAILURE_EVIDENCE "+evidence);
+                }
+                ManagedValueReadRouteV17Cases.Check(body.Problems.Count==0&&body.UnidentifiedNativeCalls.Count==0,
+                    "complete real synthetic core: "+method.FullName+"\n"+HirPrinter.Print(body));
+                return body;
             }
-            ManagedValueReadRouteV17Cases.Check(body.Problems.Count==0&&body.UnidentifiedNativeCalls.Count==0,
-                "complete real synthetic core: "+method.FullName+"\n"+HirPrinter.Print(body));
-            return body;
+            finally
+            {
+                InterfaceSearchCollapseDiagnostic.DiagnosticSink=oldSink;
+                InterfaceSearchCollapseDiagnostic.DiagnosticSelection=oldSelection;
+                ManagedValueReadRouteV17Cases.Check(ReferenceEquals(InterfaceSearchCollapseDiagnostic.DiagnosticSink,oldSink)&&
+                    ReferenceEquals(InterfaceSearchCollapseDiagnostic.DiagnosticSelection,oldSelection)&&
+                    InterfaceSearchCollapseDiagnostic.DiagnosticFailures==oldFailures,
+                    "synthetic native first-gate observation restores both hooks without swallowed failures");
+            }
         }
         CompletedBody=Core(Completed);ResultBody=Core(Result);ForwarderBody=Core(Forwarder);
         ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.Match(CompletedBody,Task,SourceField,TokenField,
