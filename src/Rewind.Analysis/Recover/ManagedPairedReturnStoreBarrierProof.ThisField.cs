@@ -16,7 +16,7 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
         HVar Snapshot, TypeSig Type, MethodAbi Abi, Node LowStore, Node HighStore,
         HAssign[] Writes, HField Target, HArg Owner, Node Receiver, MethodDef Caller,
         MethodAbi CallerAbi, Function Function, HMethod Body, HBlock Hir,
-        Il2CppModel Model, LayoutCalculator Layouts, Func<bool> Bound)
+        Il2CppModel Model, LayoutCalculator Layouts, ThisAddressSnapshot? AddressSnapshot, Func<bool> Bound)
         : ValueEvidence(Producer, Produced, Invocation, Snapshot, Type, Abi, Layouts,
             Model.Sigs, Function.Blocks);
 
@@ -46,12 +46,16 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
         HAssign[] writes = p.Writes.ToArray();
         checks.Add(() => p.Hir.Scope == hirScope && p.Hir.Statements.SequenceEqual(statements) &&
             p.Writes.SequenceEqual(writes) && p.Body.Locals.Contains(p.Snapshot));
-        foreach (HAssign assignment in new[] { p.Produced }.Concat(writes))
+        HAssign[] retained = p.AddressSnapshot is { } addressSnapshot
+            ? [p.Produced, addressSnapshot.Assignment, .. writes] : [p.Produced, .. writes];
+        foreach (HAssign assignment in retained)
         {
             HExpr target = assignment.Target, value = assignment.Value; ulong pc = assignment.Address;
             checks.Add(() => ReferenceEquals(assignment.Target, target) && ReferenceEquals(assignment.Value, value) &&
                 assignment.Address == pc);
-            if (!FreezeThisExpression(target, p.Model, checks) || !FreezeThisExpression(value, p.Model, checks))
+            if (!FreezeThisExpression(target, p.Model, checks) ||
+                !(ReferenceEquals(assignment, p.AddressSnapshot?.Assignment)
+                    ? FreezeThisAddressExpression(value, p.Model, checks) : FreezeThisExpression(value, p.Model, checks)))
             { refusal = "hir-capture"; return null; }
         }
         if (!FreezeThisExpression(p.Target, p.Model, checks) || !FreezeThisExpression(p.Owner, p.Model, checks))
@@ -157,10 +161,13 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
             SameThisField(container, p.Target) && Field(target, slot, container, p.Type) &&
             ReferenceEquals(target.Type, slot.Type) && ReferenceEquals(target.DeclaringType, p.Type) &&
             Source(write.Value, slot, p, token) && ExactThisPayloadConversions(write.Value, token, p.Sigs);
-        int first = p.Hir.Statements.Count - p.Writes.Length - 1;
-        if (first < 0 || !ReferenceEquals(p.Hir.Statements[first], p.Produced) ||
-            p.Produced.Address != p.Producer.Addr ||
-            !p.Hir.Statements.Skip(first + 1).SequenceEqual(p.Writes)) return false;
+        HAssign[] retained = p.AddressSnapshot is { } addressSnapshot
+            ? [p.Produced, addressSnapshot.Assignment, .. p.Writes] : [p.Produced, .. p.Writes];
+        int first = p.Hir.Statements.Count - retained.Length;
+        if (first < 0 || p.Produced.Address != p.Producer.Addr ||
+            !p.Hir.Statements.Skip(first).SequenceEqual(retained)) return false;
+        if (p.AddressSnapshot is { } materialized &&
+            !ThisAddressSnapshotValid(p, materialized, call, address, ownerLayout!, offset, out refusal)) return false;
 
         refusal = "marker";
         if (call is not { Dead: false, Type: VT.None, Addr: > 0,

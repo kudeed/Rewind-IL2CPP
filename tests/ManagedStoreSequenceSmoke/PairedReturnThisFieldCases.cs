@@ -28,13 +28,16 @@ internal static class PairedReturnThisFieldCases
     {
         foreach (string variant in new[] { "raw64-payload48", "renamed-offset16", "different-input-registers", "nested-address-arithmetic" })
         {
-            var f = new Fixture(variant); bool checkedFreshness = false;
+            var f = new Fixture(variant); bool checkedFreshness = false, checkedAddressFreshness = false;
             List<Node> originalNodeList = f.Block.Nodes;
             Node[] originalNodes = originalNodeList.ToArray(); Node[] lowInputs = f.LowStore.In.ToArray(), highInputs = f.HighStore.In.ToArray();
             HMethod body = Build(f, out string[] gates, (builder, gate) =>
             {
-                if (variant != "raw64-payload48" || checkedFreshness || gate != "paired-this-captured") return;
-                CheckFreshness(f, builder); checkedFreshness = true;
+                if (gate != "paired-this-captured") return;
+                if (variant == "raw64-payload48" && !checkedFreshness)
+                { CheckFreshness(f, builder); checkedFreshness = true; }
+                if (variant == "nested-address-arithmetic" && !checkedAddressFreshness)
+                { CheckAddressFreshness(f, builder); checkedAddressFreshness = true; }
             });
             string text = HirPrinter.Canonical(body);
             Console.WriteLine("PAIRED_THIS_FIELD_GRAPH " + variant + " gates=" + string.Join(",", gates.Distinct()) + "\n" + text);
@@ -55,13 +58,15 @@ internal static class PairedReturnThisFieldCases
                 { if (expression is HCall call && ReferenceEquals(call.Method, f.Data.Caller)) producerCalls++; });
             Check(producerCalls == 1, variant + ": managed producer is evaluated exactly once");
             if (variant == "raw64-payload48") Check(checkedFreshness, "freshness variants execute after production capture");
+            if (variant == "nested-address-arithmetic") Check(checkedAddressFreshness, "address variants execute after production capture");
             _positive++; _graphs++;
         }
 
         foreach (string mutation in new[] { "receiver", "field", "owner-type", "producer-abi", "lane", "store", "retained-effect",
-            "marker-target", "producer-target", "helper-contract-after-capture" })
+            "marker-target", "producer-target", "helper-contract-after-capture", "address-offset", "address-extra-use" })
         {
-            var f = new Fixture(); int captured = 0;
+            var f = new Fixture(mutation.StartsWith("address-", StringComparison.Ordinal) ? "nested-address-arithmetic" : "raw64-payload48");
+            int captured = 0;
             HMethod body = Build(f, out string[] gates, (builder, gate) =>
             {
                 if (gate != "paired-this-captured") return;
@@ -88,6 +93,15 @@ internal static class PairedReturnThisFieldCases
                     case "producer-target": ((CallInfo)p.Producer.Aux!).Target += 4; break;
                     case "helper-contract-after-capture":
                         f.Analysis.Helpers.Add(HirFixture.Barrier, f.Analysis.Helpers.At(HirFixture.Barrier)! with { ManagedStoreBarrierOnly = false });
+                        break;
+                    case "address-offset":
+                        var amount = (HConst)((HBinary)p.AddressSnapshot!.Assignment.Value).Right;
+                        amount.Value = (long)amount.Value! + 8;
+                        break;
+                    case "address-extra-use":
+                        var extra = new HBlock { Id = p.Body.Blocks.Count };
+                        extra.Statements.Add(new HEval(new HLocal(p.AddressSnapshot!.Variable) { Type = p.AddressSnapshot.Variable.Type }));
+                        p.Body.Blocks.Add(extra);
                         break;
                 }
             });
@@ -183,6 +197,57 @@ internal static class PairedReturnThisFieldCases
             Field = f.Stored, DeclaringType = f.Data.State.Sig, Type = p.Type },
             new HNewObject { Constructor = f.Data.Caller, Type = f.Data.Host.Sig })));
         Mutate("hidden cache receiver escape", () => p.Body.Blocks.Add(unrelated), () => p.Body.Blocks.Remove(unrelated));
+    }
+
+    private static void CheckAddressFreshness(Fixture f, HirBuilder builder)
+    {
+        var witness = Field<Proof.ThisFieldWitness>(builder, "_managedPairedReturnThisField");
+        Proof.ThisFieldEvidence p = witness.Evidence;
+        Proof.ThisAddressSnapshot address = p.AddressSnapshot ?? throw new InvalidOperationException("missing actual address materialization");
+        Check(witness.Current() && address.Assignment.Address == address.Native.Addr,
+            "actual nested native address and retained assignment are current");
+        void Mutate(string name, Action change, Action restore)
+        {
+            change();
+            try { Check(!witness.Current(), name + ": address certificate becomes stale"); }
+            finally { restore(); }
+            Check(witness.Current(), name + ": exact address evidence restores currentness");
+            _freshness++; _negative++;
+        }
+        HExpr target = address.Assignment.Target;
+        Mutate("address assignment target", () => address.Assignment.Target = new HLocal(p.Snapshot) { Type = p.Type },
+            () => address.Assignment.Target = target);
+        var arithmetic = (HBinary)address.Assignment.Value;
+        var amount = (HConst)arithmetic.Right;
+        object? value = amount.Value;
+        Mutate("address constant offset", () => amount.Value = (long)value! + 8, () => amount.Value = value);
+        var field = (HField)((HAddressOf)arithmetic.Left).Target;
+        HExpr? receiver = field.Object;
+        Mutate("address receiver identity", () => field.Object = new HArg(0) { Type = p.Owner.Type }, () => field.Object = receiver);
+        var redefine = new HBlock { Id = p.Body.Blocks.Count };
+        redefine.Statements.Add(new HAssign(new HLocal(address.Variable) { Type = address.Variable.Type }, new HConst(0L, address.Variable.Type)));
+        Mutate("address temporary redefinition", () => p.Body.Blocks.Add(redefine), () => p.Body.Blocks.Remove(redefine));
+        var use = new HBlock { Id = p.Body.Blocks.Count };
+        use.Statements.Add(new HEval(new HLocal(address.Variable) { Type = address.Variable.Type }));
+        Mutate("address temporary extra use", () => p.Body.Blocks.Add(use), () => p.Body.Blocks.Remove(use));
+        List<Node> nativeNodes = f.Block.Nodes;
+        var nativeUse = new Node { Id = nativeNodes.Max(node => node.Id) + 1, Op = Op.Add, Type = VT.I64,
+            In = [address.Native, address.Native], Block = f.Block, Addr = f.Mark.Addr };
+        var changedNodes = nativeNodes.ToList(); changedNodes.Add(nativeUse);
+        Mutate("address native extra use", () => f.Block.Nodes = changedNodes, () => f.Block.Nodes = nativeNodes);
+        var hidden = new HBlock { Id = p.Body.Blocks.Count };
+        hidden.Statements.Add(new HEval(new HCachedDelegate(new HField {
+            Object = new HLocal(address.Variable) { Type = address.Variable.Type }, Field = f.Stored,
+            DeclaringType = f.Data.State.Sig, Type = p.Type },
+            new HNewObject { Constructor = f.Data.Caller, Type = f.Data.Host.Sig })));
+        Mutate("address hidden cache read", () => p.Body.Blocks.Add(hidden), () => p.Body.Blocks.Remove(hidden));
+        var semantics = Field<System.Collections.IDictionary>(builder, "_sem");
+        object originalMeaning = semantics[address.Native]!;
+        object unrelatedMeaning = semantics[p.Receiver]!;
+        Mutate("address semantic binding", () => semantics[address.Native] = unrelatedMeaning,
+            () => semantics[address.Native] = originalMeaning);
+        int addressFieldOffset = field.Field.Offset;
+        Mutate("address field metadata offset", () => field.Field.Offset += 8, () => field.Field.Offset = addressFieldOffset);
     }
 
     private static HMethod Build(Fixture f, out string[] gates, Action<HirBuilder, string>? observe = null)

@@ -106,7 +106,10 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
     // include Cache.Object and method pointers include VirtualOn; the shared
     // FinallyFolding visitor omits those paths. Opaque/unknown syntax fails closed.
     // This does not admit either syntax to a different barrier/marker-Phi rule.
-    private static bool ThisSnapshotPrivate(ThisFieldEvidence p)
+    private static bool ThisSnapshotPrivate(ThisFieldEvidence p) =>
+        ThisTemporaryPrivate(p.Body, p.Snapshot, p.Produced, allowReads: true);
+
+    private static bool ThisTemporaryPrivate(HMethod body, HVar variable, HAssign definition, bool allowReads)
     {
         int definitions = 0, budget = 16384;
         var active = new HashSet<HExpr>();
@@ -117,7 +120,7 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
             if (depth >= 64 || --budget < 0 || !active.Add(expression)) return false;
             try
             {
-                if (expression is HLocal local) mentions = ReferenceEquals(local.Variable, p.Snapshot);
+                if (expression is HLocal local) mentions = ReferenceEquals(local.Variable, variable);
                 HExpr?[] children = expression switch
                 {
                     HConst or HLocal or HArg or HMemberToken => [],
@@ -149,26 +152,27 @@ internal static partial class ManagedPairedReturnStoreBarrierProof
             }
             finally { active.Remove(expression); }
         }
-        foreach (HStmt statement in p.Body.Blocks.SelectMany(block => block.Statements))
+        bool Read(HExpr? expression) => Inspect(expression, out bool mentions) && (allowReads || !mentions);
+        foreach (HStmt statement in body.Blocks.SelectMany(block => block.Statements))
         {
             switch (statement)
             {
                 case HAssign assignment:
-                    if (!Inspect(assignment.Target, out bool writes) || !Inspect(assignment.Value, out _)) return false;
+                    if (!Inspect(assignment.Target, out bool writes) || !Read(assignment.Value)) return false;
                     if (!writes) break;
-                    if (!ReferenceEquals(assignment, p.Produced) || assignment.Target is not HLocal target ||
-                        !ReferenceEquals(target.Variable, p.Snapshot)) return false;
+                    if (!ReferenceEquals(assignment, definition) || assignment.Target is not HLocal target ||
+                        !ReferenceEquals(target.Variable, variable)) return false;
                     definitions++;
                     break;
-                case HEval evaluation: if (!Inspect(evaluation.Expression, out _)) return false; break;
-                case HReturn returned: if (!Inspect(returned.Value, out _)) return false; break;
-                case HThrow thrown: if (!Inspect(thrown.Exception, out _)) return false; break;
-                case HBranch branch: if (!Inspect(branch.Condition, out _)) return false; break;
-                case HSwitch choice: if (!Inspect(choice.Value, out _)) return false; break;
+                case HEval evaluation: if (!Read(evaluation.Expression)) return false; break;
+                case HReturn returned: if (!Read(returned.Value)) return false; break;
+                case HThrow thrown: if (!Read(thrown.Exception)) return false; break;
+                case HBranch branch: if (!Read(branch.Condition)) return false; break;
+                case HSwitch choice: if (!Read(choice.Value)) return false; break;
                 case HJump or HEndFinally: break;
                 default: return false;
             }
         }
-        return definitions == 1 && p.Body.Locals.Count(variable => ReferenceEquals(variable, p.Snapshot)) == 1;
+        return definitions == 1 && body.Locals.Count(local => ReferenceEquals(local, variable)) == 1;
     }
 }

@@ -61,8 +61,26 @@ public sealed partial class HirBuilder
             return Refuse("selected-method");
         if (_cur.Statements.Count < 3 || _cur.Statements[^2] is not HAssign first) return Refuse("retained-writes");
         HAssign[] writes = [first, last];
+        PairProof.ThisAddressSnapshot? addressSnapshot = null;
+        Func<bool> addressBound = () => true;
+        int beforeWrites = _cur.Statements.Count - 3;
+        if (!ReferenceEquals(_cur.Statements[beforeWrites], result.Assignment))
+        {
+            if (beforeWrites == 0 || !ReferenceEquals(_cur.Statements[beforeWrites - 1], result.Assignment) ||
+                _cur.Statements[beforeWrites] is not HAssign { Target: HLocal targetLocal } addressAssignment ||
+                !_materialize.Contains(address) || !_sem.TryGetValue(address, out Sem? addressMeaning) ||
+                addressMeaning is not SVal { Expr: HLocal addressLocal } addressValue ||
+                !ReferenceEquals(targetLocal.Variable, addressLocal.Variable)) return Refuse("address-materialization-binding");
+            HVar variable = addressLocal.Variable;
+            addressSnapshot = new(address, addressAssignment, variable);
+            addressBound = () => _materialize.Contains(address) &&
+                _sem.TryGetValue(address, out Sem? currentMeaning) && ReferenceEquals(currentMeaning, addressMeaning) &&
+                ReferenceEquals(addressValue.Expr, addressLocal) && ReferenceEquals(addressLocal.Variable, variable) &&
+                ReferenceEquals(addressLocal.Type, variable.Type) && _h.Locals.Contains(variable) &&
+                !_phiVar.Values.Contains(variable) && !_frameVars.Values.Contains(variable);
+        }
         bool Bound() =>
-            MarkerBound() &&
+            MarkerBound() && addressBound() &&
             _hblock.TryGetValue(native, out HBlock? current) && ReferenceEquals(current, hir) && ReferenceEquals(_cur, hir) &&
             _pairedAggregateResults.TryGetValue((low, high), out var retained) && ReferenceEquals(retained, result) &&
             _h.Locals.Contains(result.Value) && !_frameVars.Values.Contains(result.Value) &&
@@ -78,7 +96,7 @@ public sealed partial class HirBuilder
             selected.Shift == 0 && methodBound();
         var evidence = new PairProof.ThisFieldEvidence(result.Call, result.Assignment, invocation, result.Value,
             result.Type, chosen.Abi, lowStore, highStore, writes, target, owner, receiver, _method, _abi,
-            _fn, _h, hir, _m, _p.Layouts, Bound);
+            _fn, _h, hir, _m, _p.Layouts, addressSnapshot, Bound);
         var proof = PairProof.RecordThisField(evidence, call, address, managedVoid, IsUsed, out string refusal);
         if (proof == null) return Refuse(refusal);
         _managedPairedReturnThisField = proof;
