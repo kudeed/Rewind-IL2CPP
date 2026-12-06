@@ -71,7 +71,8 @@ internal static class ManagedReadRouteRuntime
             // native/ABI proofs remain unchanged. This is a behavior comparison,
             // not a foreign-private-access or native machine execution claim.
             var definition=new TypeDefinition(original.Namespace,original.Name,
-                Mono.Cecil.TypeAttributes.Public|(original.IsValueType?Mono.Cecil.TypeAttributes.Sealed|Mono.Cecil.TypeAttributes.SequentialLayout:Mono.Cecil.TypeAttributes.Class),
+                Mono.Cecil.TypeAttributes.Public|(original.IsEnum?Mono.Cecil.TypeAttributes.Sealed|Mono.Cecil.TypeAttributes.AutoLayout:
+                    original.IsValueType?Mono.Cecil.TypeAttributes.Sealed|Mono.Cecil.TypeAttributes.SequentialLayout:Mono.Cecil.TypeAttributes.Class),
                 emitter.Import(module,original.IsEnum?fixture.EnumType:original.IsValueType?fixture.ValueType:fixture.Object));
             module.Types.Add(definition);types.Add(original,definition);
         }
@@ -118,6 +119,12 @@ internal static class ManagedReadRouteRuntime
         }
         using var bytes=new MemoryStream();assembly.Write(bytes);
         var loaded=System.Reflection.Assembly.Load(bytes.ToArray());
+        // Enums are auto-layout CLR declarations; sequential layout is only
+        // appropriate for the non-enum structs emitted by this oracle.
+        Type statusType=loaded.GetType(types[fixture.Status].FullName,true)!;
+        ManagedValueReadRouteV17Cases.Check(statusType.IsEnum&&statusType.IsSealed&&statusType.IsAutoLayout&&
+            statusType.BaseType==typeof(Enum)&&statusType.GetEnumUnderlyingType()==typeof(int),
+            "the emitted status is a valid automatic-layout Int32 enum with the real CLR base");
         Type sourceType=loaded.GetType(types[fixture.Source].FullName,true)!,valueType=loaded.GetType(types[fixture.Value].FullName,true)!,
             wrapperType=loaded.GetType(types[fixture.Wrapper].FullName,true)!;
         MethodInfo run=loaded.GetType(types[fixture.Host].FullName,true)!.GetMethod(fixture.Caller.Name)!;
