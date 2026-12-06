@@ -24,6 +24,7 @@ public sealed class NormalizeResult
     public List<string> ReceiverNotes = [];
     /// <summary>(operation, left, right) triples whose overflow is checked.</summary>
     public HashSet<(Op, Node, Node)> CheckedArithmetic = [];
+    internal Dictionary<Node, ClassInitializationFlagProof> ClassInitializationFlags = [];
     public int GuardsRemoved, HelpersRemoved, RegionsRemoved;
 }
 
@@ -52,6 +53,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
+        CaptureClassInitializationFlags();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();
@@ -72,6 +74,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
             changed |= CollapsePInvokeTargets();
         }
         RestoreArrayArgumentReceivers();
+        SealClassInitializationFlags();
         return _result;
     }
 

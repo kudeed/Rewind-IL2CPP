@@ -1377,7 +1377,7 @@ public sealed partial class HirBuilder
                 Problem(LostRegisterUsed);
                 return new HOpaque("undefined") { Type = TypeForBits(n.Type) };
             case SJunk:
-                return new HOpaque("undefined") { Type = TypeForBits(n.Type) };
+                return ClassInitializationValue(n, new HOpaque("undefined") { Type = TypeForBits(n.Type) });
             default:
                 // A piece of a stack struct that did not turn out to be part of a struct copy: the bytes are
                 // likely other data in a reused slot (see StackSplitting).
@@ -2064,7 +2064,7 @@ public sealed partial class HirBuilder
                     Emit(new HThrow(new HOpaque("bad_branch")), term.Addr);
                     break;
                 }
-                Emit(new HBranch(condition, Edge(0), Edge(1)), term.Addr);
+                Emit(ClassInitializationBranch(term, new HBranch(condition, Edge(0), Edge(1))), term.Addr);
                 break;
             }
             case Op.Switch:

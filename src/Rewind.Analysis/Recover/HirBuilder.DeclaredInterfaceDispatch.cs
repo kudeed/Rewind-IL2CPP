@@ -502,7 +502,8 @@ public sealed partial class HirBuilder
                     HExpr? effect = null;
                     FinallyFolding.Visit(statement, expression =>
                     {
-                        if (expression is HCall or HNewObject or HOpaque or HCachedDelegate) effect ??= expression;
+                        if (expression is HCall or HNewObject or HCachedDelegate ||
+                            expression is HOpaque opaque && !IsClassInitializationValue(block, statement, opaque)) effect ??= expression;
                     });
                     if (effect != null) return CurrentReject("hir-intervening-expression", emitted, statement, effect);
                 }
