@@ -3,7 +3,7 @@
   "machine": "mj0",
   "branch": "v17/interface-shared-roots",
   "source_base": "b0a16025016a1481e8b8976d1f7251ad71210a80",
-  "state": "prepared_source_and_fixtures_no_build_no_model_no_tests",
+  "state": "source_followup_and_focused_scalar_entry_validated_original_method_outcomes_pending",
   "rule_kind": "IR_metadata_ABI_and_native_value_use_no_text_regex_repair",
   "shared_cause": "Input snapshot authority unnecessarily required a Void/Integer result, although no FP input register is a parameter when a slot returns a scalar float/double.",
   "source_gate_before_patch": {
@@ -366,5 +366,37 @@
     "source_tests_executed_by_agent": 0,
     "model_runs_executed_by_agent": 0,
     "candidate_not_equal_fixed": true
+  },
+  "focused_followup_validation": {
+    "validated_source_head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+    "receipt": {
+      "state": "completed",
+      "head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+      "cwd": "/data/projects/rewind-v17-interface",
+      "command": [
+        "/opt/dotnet10/dotnet",
+        "run",
+        "--project",
+        "tests/TypedInterfaceDispatchSmoke",
+        "--",
+        "--scalar-fp-physical-interface-only"
+      ],
+      "exit_code": 0,
+      "seconds": 1.519,
+      "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-18adc15.log",
+      "log_sha256": "d0ac8fdef1083b9868245d321a6410aefc6aa4aba395f07c5425f419e11363bf",
+      "heavy_lock": "/data/projects/bus-fever/rewind-heavy-validation.lock",
+      "scope": "focused source fixture only; no original/model/Recover/Unity"
+    },
+    "summary": {
+      "positive": 7,
+      "negative_or_stale": 14,
+      "whole_body_runtime": 8,
+      "checks": 87
+    },
+    "followup_review": "docs/checkpoints/v17-interface-mixed-register-source-review.json",
+    "source_followup": "Successful GP capture recording entry now admits the exact scalar-FP result ABI.",
+    "fixture_followup": "Actual A64 double return low/high words replace the invalid single logical F64 Return input; numerical/event assertions retained.",
+    "actual_original_recovery_credit": 0
   }
 }

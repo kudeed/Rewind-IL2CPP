@@ -3,7 +3,7 @@
   "machine": "mj0",
   "branch": "v17/interface-shared-roots",
   "source_base": "a3ad743ef288978328d5edc88abb58c6a9a8d464",
-  "state": "source_patch_and_full_chain_fixtures_prepared_not_compiled_or_executed_by_agent",
+  "state": "source_and_two_focused_entries_validated_original_method_outcomes_pending",
   "rule_kind": "closed-metadata plus typed native IR and HIR dependency proofs; no text regex or method-name special case",
   "mixed_argument_unique_candidate_count": 1,
   "mixed_argument_original_ids": [
@@ -151,17 +151,264 @@
     ]
   },
   "validation": {
-    "builds": 0,
-    "tests_executed": 0,
-    "original_models": 0,
+    "authorized_by": "root: focused scalar-FP failed entry plus mixed independent source entry, shared heavy lock",
+    "validated_source_head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+    "passed_entries": [
+      {
+        "state": "completed",
+        "head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+        "cwd": "/data/projects/rewind-v17-interface",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 0,
+        "seconds": 1.519,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-18adc15.log",
+        "log_sha256": "d0ac8fdef1083b9868245d321a6410aefc6aa4aba395f07c5425f419e11363bf",
+        "heavy_lock": "/data/projects/bus-fever/rewind-heavy-validation.lock",
+        "scope": "focused source fixture only; no original/model/Recover/Unity"
+      },
+      {
+        "state": "completed",
+        "head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+        "cwd": "/data/projects/rewind-v17-interface",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--mixed-register-interface-only"
+        ],
+        "exit_code": 0,
+        "seconds": 6.701,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-18adc15.log",
+        "log_sha256": "c651597dea32736f99080b1a54e99ebd3d1b925deb34b67d5f391fb3ac5f04a0",
+        "heavy_lock": "/data/projects/bus-fever/rewind-heavy-validation.lock",
+        "scope": "focused source fixture only; no original/model/Recover/Unity"
+      }
+    ],
+    "source_and_fixture_sha256": {
+      "src/Rewind.Analysis/Recover/ClosedInterfaceDispatchContract.cs": "1c37699366dade8bda97a8559432c5677c076fdb7c2012549619870668eb4684",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.Proof.cs": "738cb7248d4fba06b37fa248f7751b385c3da339810f82b4de1ce1dd6e0feff7",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.cs": "a0c0da419a40ec36127e3f6894f66864c1c71db8f6a392edfdd7c5e4581d38c7",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfaceFloatingArguments.cs": "198e9a2294dbfb1417d368a72883c9ff859a30d1b965c1bffa923779d58bc024",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfacePhysicalSnapshots.cs": "843ad14dddbee77eebf57782e31c3a92847630967aee4e691c2684fe99c9eaf8",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfaceSearchCollapse.cs": "630e037038d29b125a4a14d5a1447ce624d32318829e56816f038a37c88dc380",
+      "src/Rewind.Analysis/Recover/HirBuilder.InterfaceSnapshots.cs": "46bd325ccd969f354f733a0c6c709100567e1e9411bf7fe3e27c0b17c857bbba",
+      "src/Rewind.Analysis/Recover/InterfaceRegisterParameters.cs": "76e70ad1a8969e52cec42a3e4a68ac52e7cf5d56f93011f41bd9715f3291dbb6",
+      "src/Rewind.Analysis/Recover/TypedInterfaceFloatingSnapshot.cs": "76399717cd67369f5ea6e1960f96cabed4efcd050144c980263cfe330d9022da",
+      "src/Rewind.Analysis/Recover/TypedInterfaceIntegerSnapshot.cs": "a521bce67ce615808a3e49a02af826f6433f3ef25d35fc32cb8f8e25caba71da",
+      "src/Rewind.Analysis/Recover/TypedInterfaceSearchCollapse.cs": "e2ea6d27908f9dbccdaffb6e98e398d3c66aaacbbf3c68e5fc98d8ed6bda1dfa",
+      "src/Rewind.Analysis/Recover/TypedInterfaceStackSnapshot.cs": "b12a630b5096ca39195b9ac5adcee1255a5727857e953b54acd74ba9adddf87a",
+      "tests/TypedInterfaceDispatchSmoke/MixedRegisterInterfaceCases.cs": "6cb46ff3d0686bcae6dc5b5041b69cac3630a9865ec04a8eadd34889ac5537ad",
+      "tests/TypedInterfaceDispatchSmoke/MixedRegisterInterfaceRuntime.cs": "cec6623216805a0468420e664ea716e66b52eee70421360500b12ca2e5f0fa36",
+      "tests/TypedInterfaceDispatchSmoke/Program.cs": "0c8b7f7acc0e7ea493cd61db548609c1a577ec7cf1752acff0950fac74fe0f2b",
+      "tests/TypedInterfaceDispatchSmoke/RetainedPhysicalInterfaceSnapshotCases.cs": "25b68374d51ed8a1c7ebbd38642e95345f17cfbfe6a508a21d39503fa26d4b76",
+      "tests/TypedInterfaceDispatchSmoke/ScalarFloatingPhysicalInterfaceCases.cs": "aba48b96c1631e9d850951cfca6a49410457b7554c5fed0ce80b807d8aeda2d6",
+      "tests/TypedInterfaceDispatchSmoke/ScalarFloatingPhysicalInterfaceRuntime.cs": "ab88a8cda0552a9d0b45f3354d49c24fc11aabcc1faa309017b1186869c17441"
+    },
+    "passed_checks": 349,
+    "whole_body_runtime_assertions": 14,
+    "mixed_summary": {
+      "positive": 23,
+      "negative_or_stale": 27,
+      "whole_body_runtime": 6,
+      "checks": 262
+    },
+    "scalar_summary": {
+      "positive": 7,
+      "negative_or_stale": 14,
+      "whole_body_runtime": 8,
+      "checks": 87
+    },
+    "focused_command_attempts": [
+      {
+        "head": "0d3e62d9d4b3e55fbe0c73a0885d78acde77da42",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--mixed-register-interface-only"
+        ],
+        "exit_code": 134,
+        "seconds": 6.454,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-0d3e62d.log",
+        "log_sha256": "7eafa493ea5c641d8d3ad42e8b8e156ac164ffa023ff6db3327032e51b3e75ad"
+      },
+      {
+        "head": "18a0edcd743fd8787e01bd8a4f9ba3f1717b5f0e",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--mixed-register-interface-only"
+        ],
+        "exit_code": 134,
+        "seconds": 1.469,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-18a0edc.log",
+        "log_sha256": "6aa5e67f61ae81808dcdb9f2823bf1db3faf5596733be057ba605af43b7ea65d"
+      },
+      {
+        "head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--mixed-register-interface-only"
+        ],
+        "exit_code": 0,
+        "seconds": 6.701,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-18adc15.log",
+        "log_sha256": "c651597dea32736f99080b1a54e99ebd3d1b925deb34b67d5f391fb3ac5f04a0"
+      },
+      {
+        "head": "65b4dce04184e9be6bf07eed87ded0bc74ef6d2e",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--mixed-register-interface-only"
+        ],
+        "exit_code": 1,
+        "seconds": 5.902,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-65b4dce.log",
+        "log_sha256": "fdca2432ddd75fdecef985d9e6eefafc74355953c99c7f6d0f862f1730f4a3d9"
+      },
+      {
+        "head": "0108e27d353d6b383837fc7edad97e79a40873cf",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 134,
+        "seconds": 6.652,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-0108e27.log",
+        "log_sha256": "e528215e9b0f350ca8436b950458f6efe4a8ad00b4ba99d085d442b49b9a86c1"
+      },
+      {
+        "head": "18a0edcd743fd8787e01bd8a4f9ba3f1717b5f0e",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 0,
+        "seconds": 6.742,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-18a0edc.log",
+        "log_sha256": "d0ac8fdef1083b9868245d321a6410aefc6aa4aba395f07c5425f419e11363bf"
+      },
+      {
+        "head": "18adc15d08cf6421c99c54ed3074741f6df68c55",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 0,
+        "seconds": 1.519,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-18adc15.log",
+        "log_sha256": "d0ac8fdef1083b9868245d321a6410aefc6aa4aba395f07c5425f419e11363bf"
+      },
+      {
+        "head": "3532d01824ccab525e88f186b1515dd35fde20ef",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 1,
+        "seconds": 5.692,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-3532d01.log",
+        "log_sha256": "265728c4a003f71176b32f6840c92012d10f61a9459cbf5cb35373f004f91bc7"
+      },
+      {
+        "head": "5f4acc83dcc01f212eb2933178e77e3d25881a93",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 134,
+        "seconds": 7.004,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-5f4acc8.log",
+        "log_sha256": "a2083deec99c02e49630bd45a4c4a169aa88bd9b29627caa06765f8c5513587d"
+      },
+      {
+        "head": "ac42d00626f02f4d494e3b713019a387ca00d0bf",
+        "command": [
+          "/opt/dotnet10/dotnet",
+          "run",
+          "--project",
+          "tests/TypedInterfaceDispatchSmoke",
+          "--",
+          "--scalar-fp-physical-interface-only"
+        ],
+        "exit_code": 134,
+        "seconds": 6.96,
+        "log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-ac42d00.log",
+        "log_sha256": "c035dfe369bcf53229a7cab9eb0db21a2e97eedac559598b19caea5f72dd4670"
+      }
+    ],
+    "build": "dotnet run compiled the authorized source project; no other suite or original method executed",
     "Recover_calls": 0,
+    "original_models": 0,
     "Unity_runs": 0,
-    "performed": "source review and git diff --check only"
+    "scope_note": "Synthetic whole-method source fixtures and emitted runtime oracles only. Static original-ID associations remain candidates."
   },
   "dependencies": {
     "original_byref_source_commit": "b0a16025016a1481e8b8976d1f7251ad71210a80",
     "independent_scalar_return_input_capture_commit": "a3ad743ef288978328d5edc88abb58c6a9a8d464",
     "other_original_method_gates": "No claim that this argument family alone clears every MotionPath receiver, return, store or emission gate."
   },
-  "counting": "IDs are deduplicated source associations from the existing cohort, not new independent methods, matcher hits, emitted successes or additional validation attempts."
+  "counting": "IDs are deduplicated source associations from the existing cohort, not new independent methods, matcher hits, emitted successes or additional validation attempts.",
+  "post_validation_change": "This report update changes documentation only; source and fixture bytes are pinned above.",
+  "fixture_corrections": [
+    {
+      "finding": "double runtime difference was 0 instead of 5.75 although Read1/Read2 and sub were distinct",
+      "evidence_log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/scalar-fp-ac42d00.log",
+      "cause": "Fixture supplied one logical F64 node as normalized Op.Return input, omitting the actual high32 word.",
+      "production_contract": [
+        "Arm64/A64Lifter.cs ReturnValues returns FP low/high words",
+        "Recover/MethodPipeline.cs keeps both words for ReturnKind.Double",
+        "Recover/HirBuilder.cs EmitReturn recombines the two actual words"
+      ],
+      "correction": "Fixture now splits the FSub result into FToBits/Trunc/ShrU low/high return words. Original 5.75/-3.25 values and event-order assertions are unchanged; both float and double runtime oracles passed."
+    },
+    {
+      "finding": "computed FP Phi failed at existing search entry before bank proof",
+      "evidence_log": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/interface-focused-r2/mixed-register-0d3e62d.log",
+      "cause": "RetainedInterfaceSearchProof.PureSlice did not admit the exact total FToBits node already supported by the fold proof.",
+      "correction": "Entry and fold use the shared TotalFloatingNode validation; no load/effect acceptance was widened."
+    }
+  ]
 }
