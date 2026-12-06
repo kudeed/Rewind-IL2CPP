@@ -16,6 +16,7 @@ internal static class InterfaceTransportCases
     internal static void Run()
     {
         ReproduceOriginalBoundaries();
+        LateMovesExceptionCases.Run();
         foreach (var (name, register, root, phi, projectLookup) in new[] {
             ("original-memory-state", (byte)23, 0x1000UL, false, false),
             ("different-register-and-pcs", (byte)24, 0x4000UL, false, false),
