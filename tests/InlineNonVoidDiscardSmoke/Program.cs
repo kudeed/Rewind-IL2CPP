@@ -139,6 +139,13 @@ internal static class Program
         });
         Reject("actual receiver address escapes", f => f.Join.Statements.Insert(0,
             new HEval(new HAddressOf(f.L(f.Receiver)) { Type = f.Model.Sigs.ByRef(f.SiteOwner) })), gate: "discarded-value-has-observable-read");
+        Reject("constructor implicitly takes receiver by reference", f =>
+        {
+            var constructor = new MethodDef { Name = ".ctor", DeclaringType = f.User, ReturnType = f.Void, Flags = 6,
+                Parameters = [new ParamDef { Position = 0, Type = f.Model.Sigs.ByRef(f.SiteOwner) }] };
+            f.Join.Statements.Insert(0, new HEval(new HNewObject { Constructor = constructor,
+                Arguments = [f.L(f.Receiver)], Type = f.User.Sig }));
+        }, gate: "discarded-value-has-observable-read");
         Reject("receiver local type changed", f => f.Receiver.Type = f.SiteProducer);
         Reject("readonly leaf metadata changed", f => f.Result.Attrs &= ~FieldDef.InitOnly, gate: "unproved-return-value-effects");
         Reject("leaf declaration owner changed", f => f.Result.DeclaringType = f.User, gate: "unproved-return-value-effects");

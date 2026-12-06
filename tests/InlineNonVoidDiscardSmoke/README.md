@@ -14,7 +14,7 @@ From the integrated source tree, with the normal central validation environment 
 
 Success marker: `INLINE_NONVOID_DISCARD_PASS`.
 
-The source author has not built or executed this entry. Its static expected categories are **13 positive**, **27 negative**, **4 traversal**, **6 observer**, and **64 runtime comparisons**; the last category invokes two independently emitted bodies per comparison, for 128 CLR calls. The printed `checks` count is obtained only when the central run completes. These expected counts are not a test receipt.
+The source author has not built or executed this entry. Its static expected categories are **13 positive**, **28 negative**, **4 traversal**, **6 observer**, and **64 runtime comparisons**; the last category invokes two independently emitted bodies per comparison, for 128 CLR calls. The printed `checks` count is obtained only when the central run completes. These expected counts are not a test receipt.
 
 The positive cases include direct and temporary returns, multiple return definitions, a whole alias chain, nested value fields, renamed locals and reordered non-entry blocks, reversed branch orientation, closed Boolean/reference generics, object-shared reference instantiation, floating return, and an existing caller protected scope. The ordinary still-used-result route is separately required to retain its result assignment without reporting a discarded-result acceptance.
 
@@ -31,6 +31,8 @@ The synthetic fields are public in the executable fixture so the original inline
 Peer review found that the old general visitor does not traverse `HCachedDelegate.Cache.Object` and cannot promise coverage of future expression subclasses. A return-only local or receiver address hidden there could evade the new proof. `InlineProofTraversal` is therefore a shared, bounded completion contract used by both return-use accounting and caller-alias accounting. It explicitly visits the cache and creation subtrees. Unknown statements/expressions and cycles fail completion.
 
 Traversal completion grants no purity, no-throw or deletion permission. The separate return-value and bound-field gates retain those decisions. Tests require the known cache structure to be completely traversed, reject a live return-local hidden in its receiver, reject a hidden caller address, and reject unknown subtrees on both sides. `FinallyFolding.Visit` remains unchanged.
+
+The later whole-proof review also identified an implicit-address boundary: `BodyEmitter.Arguments` can take the address of a plain local for a byref constructor parameter. The shared argument scan now covers both `HCall` and `HNewObject`, with closed constructor-owner substitution and conservative rejection of incomplete/open constructor arguments involving the receiver. The added negative puts `new C(ref receiver)` in the unmatched continuation with an ordinary `HLocal` argument and requires `discarded-value-has-observable-read`. This closes the declared alias boundary; the review did not claim that this particular late alias had independently demonstrated a changed runtime result.
 
 ## Passive observer contract
 

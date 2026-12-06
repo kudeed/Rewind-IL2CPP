@@ -276,18 +276,31 @@ internal sealed partial class InlineFolding
             // A stale historical AddressTaken bit alone does not manufacture an alias. Actual address
             // expressions remain a conservative boundary; calls taking a byref argument are also held.
             bool escaped = false;
+            void Arguments(MethodDef target, HExpr[] arguments, TypeSig? declaring,
+                TypeSig[] methodArguments, bool constructor)
+            {
+                TypeSig[] args = declaring is GenericInstSig closed ? closed.Arguments : [];
+                bool unprovedConstructor = constructor &&
+                    (arguments.Length != target.Parameters.Length || target.GenericParameters.Length != 0 ||
+                     declaring == null || declaring.ContainsGenericParameter ||
+                     !ReferenceEquals(declaring.Definition, target.DeclaringType) ||
+                     target.DeclaringType.GenericParameters.Length != args.Length);
+                for (int i = 0; i < arguments.Length; i++)
+                {
+                    if (!Mentions(arguments[i], local.Variable)) continue;
+                    if (unprovedConstructor || i >= target.Parameters.Length) { escaped = true; continue; }
+                    TypeSig parameter = program.Model.Sigs.Substitute(target.Parameters[i].Type, args, methodArguments);
+                    if (parameter is ByRefSig or PointerSig || parameter.ContainsGenericParameter) escaped = true;
+                }
+            }
             foreach (HExpr value in expressions)
             {
                 if (value is HAddressOf address && Mentions(address.Target, local.Variable)) escaped = true;
                 if (value is HCall call)
-                    for (int i = 0; i < call.Arguments.Length; i++)
-                    {
-                        if (!Mentions(call.Arguments[i], local.Variable)) continue;
-                        if (i >= call.Method.Parameters.Length) { escaped = true; continue; }
-                        TypeSig[] args = call.DeclaringType is GenericInstSig closed ? closed.Arguments : [];
-                        TypeSig parameter = program.Model.Sigs.Substitute(call.Method.Parameters[i].Type, args, call.MethodArguments);
-                        if (parameter is ByRefSig or PointerSig || parameter.ContainsGenericParameter) escaped = true;
-                    }
+                    Arguments(call.Method, call.Arguments, call.DeclaringType, call.MethodArguments, false);
+                else if (value is HNewObject creation)
+                    Arguments(creation.Constructor, creation.Arguments,
+                        creation.DeclaringType ?? creation.Type ?? creation.Constructor.DeclaringType.Sig, [], true);
             }
             return escaped ? null : local.Variable.Type;
         }

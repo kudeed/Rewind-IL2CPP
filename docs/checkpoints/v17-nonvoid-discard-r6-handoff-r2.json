@@ -1,0 +1,144 @@
+{
+  "schema": "rewind.v17.nonvoid-discard-source-handoff.r2",
+  "status": "SOURCE_READY_FOR_CENTRAL_REVIEW_NOT_EXECUTED",
+  "base": "d10f7be6311e10ff93c67bd6e2bb852b3c76a576",
+  "branch": "r6/nonvoid-discard",
+  "machine": "mj0",
+  "plan_sha256": "7b3d2e7a2308ae95a14876ab02289d4e91e3fbbfecf8b24549288ad772de3d36",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/InlineFolding.cs",
+      "bytes": 193105,
+      "sha256": "9b31165301c34f2009a65ef4c8f00d2da7e4ddfa360f19d073889fde79b56ec3"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/InlineFolding.DiscardedResult.cs",
+      "bytes": 19524,
+      "sha256": "255365dc2e2d980954182cd1bab68b6dadd2a77f966b6dd01e2dfb69b9577da1"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/InlineProofTraversal.cs",
+      "bytes": 3443,
+      "sha256": "91d5a26f9470d29a7ac4d6fedca79f2abaa0b5f011f83f44e9e97533e80d0f32"
+    },
+    {
+      "path": "tests/InlineNonVoidDiscardSmoke/InlineNonVoidDiscardSmoke.csproj",
+      "bytes": 439,
+      "sha256": "e9e7de7aacafcf601d70336ec0b4f1c724dc5f10fc4c5a6896a9ba622cd97c13"
+    },
+    {
+      "path": "tests/InlineNonVoidDiscardSmoke/Fixture.cs",
+      "bytes": 12708,
+      "sha256": "9ff88742b5e9d5e6c704fdcdfe13cca043715b442477022056ae59ef169efa79"
+    },
+    {
+      "path": "tests/InlineNonVoidDiscardSmoke/Program.cs",
+      "bytes": 20038,
+      "sha256": "00668fd233b3494c7043462b437575c4ad40f8193e7e47f5af1d9dc581a31472"
+    },
+    {
+      "path": "tests/InlineNonVoidDiscardSmoke/Emitted.cs",
+      "bytes": 7919,
+      "sha256": "2f485133e893abb504e00134d4f4320a726a6060b9beca87c01709fa297218b0"
+    },
+    {
+      "path": "tests/InlineNonVoidDiscardSmoke/README.md",
+      "bytes": 9132,
+      "sha256": "085ffd5a09539bcf1f561c8c5124afeb074d30501987412298b901f03051b8ed"
+    }
+  ],
+  "fixture": {
+    "project": "tests/InlineNonVoidDiscardSmoke/InlineNonVoidDiscardSmoke.csproj",
+    "configuration": "Release",
+    "marker": "INLINE_NONVOID_DISCARD_PASS",
+    "expected_unexecuted": {
+      "positive": 13,
+      "negative": 28,
+      "traversal": 4,
+      "observer": 6,
+      "runtime_comparisons": 64,
+      "clr_invocations": 128
+    },
+    "builds": 0,
+    "runs": 0
+  },
+  "observer": {
+    "schema": "rewind.inline-discarded-result-observation.v1",
+    "family": "inline",
+    "type": "Rewind.Analysis.Recover.InlineFolding",
+    "observer_field": "DiscardedResultObserver",
+    "observer_delegate": "Action<MethodDef, MethodDef, string, ulong?, string, string>",
+    "selector_field": "DiscardedResultSelector",
+    "selector_delegate": "Func<MethodDef, ulong?, bool>",
+    "failure_property": "DiscardedResultObservationFailures",
+    "callback_arguments": [
+      "caller",
+      "target",
+      "candidate_declaring_key",
+      "original_anchor_pc",
+      "phase",
+      "gate"
+    ],
+    "phases": [
+      "projection",
+      "consumption"
+    ],
+    "missing_anchor": null,
+    "closed_owner_guaranteed_only_after_complete_projection": true,
+    "actual_original_first_matcher_gate": "NOT_OBSERVED",
+    "separate_collector_from_existing_interface_joined_store": true,
+    "decode_or_recover_in_callback": false
+  },
+  "peer_fix": {
+    "finding": "General visitor omits cached delegate cache receiver and unknown subclasses; return-use and caller escape accounts were not complete",
+    "common_contract": "InlineProofTraversal.TryVisit",
+    "complete_traversal_is_not_purity_permission": true,
+    "finally_folding_unchanged": true,
+    "negative_cases": [
+      "return local hidden in cached delegate receiver",
+      "caller address hidden in cached delegate receiver",
+      "unknown source subtree",
+      "unknown caller subtree",
+      "cyclic expression"
+    ]
+  },
+  "original_candidates": [
+    "Assembly-CSharp:0x06000031",
+    "Assembly-CSharp:0x06000590",
+    "Assembly-CSharp:0x06000CF5",
+    "Assembly-CSharp:0x06000D09",
+    "Assembly-CSharp:0x06000FF2",
+    "Assembly-CSharp:0x060012DA",
+    "Assembly-CSharp:0x06001535",
+    "Assembly-CSharp:0x06001537",
+    "Assembly-CSharp:0x0600155C",
+    "Assembly-CSharp:0x060015C9",
+    "Assembly-CSharp:0x0600193F",
+    "Assembly-CSharp:0x06001941",
+    "Assembly-CSharp:0x06001945",
+    "Assembly-CSharp:0x0600194B",
+    "Assembly-CSharp:0x06001D71"
+  ],
+  "original_candidate_methods": 15,
+  "saved_candidate_cil_sites": 17,
+  "semantic_credit": 0,
+  "original_recovery_credit": 0,
+  "additional_Model": 0,
+  "additional_Recover": 0,
+  "additional_Lift": 0,
+  "previous_source_commit": "5c2cb98854f19ba26d7d700fa3b3cf98ca4ed665",
+  "previous_handoff_sha256": "012c986f6f2dc2ef226e363fe4012597bc5ec172d2d277c51011b3d2cf041052",
+  "delta_reason": "Whole-proof peer review: HNewObject byref parameters implicitly address a plain HLocal, which must be included in the existing escape boundary.",
+  "constructor_alias_delta": {
+    "reviewer": "diagnostic_roots",
+    "shared_argument_scan_for": [
+      "HCall",
+      "HNewObject"
+    ],
+    "closed_constructor_owner_and_parameter_substitution": true,
+    "incomplete_or_open_constructor_with_receiver_held": true,
+    "new_fixture": "constructor implicitly takes receiver by reference",
+    "expected_gate": "discarded-value-has-observable-read",
+    "actual_runtime_difference_claimed": false
+  }
+}
