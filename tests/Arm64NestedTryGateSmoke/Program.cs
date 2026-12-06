@@ -18,6 +18,11 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
+        if (args.Contains("--v17-lsda-switch-layout-only"))
+        {
+            AllLsdaSwitchLayoutCoverage();
+            return;
+        }
         if (args.Contains("--v17-all-lsda-roots-only"))
         {
             AllLsdaRootCoverage();
@@ -55,6 +60,7 @@ internal static partial class Program
         SelectorStackSpillCases();
         SelectorFlowCases();
         AllLsdaRootCoverage();
+        AllLsdaSwitchLayoutCoverage();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");
     }
 

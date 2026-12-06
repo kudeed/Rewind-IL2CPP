@@ -256,7 +256,13 @@ internal static class Arm64LandingPadSelectorFlow
         if (limit != original.End)
             return Reject(out failure, $"native-rebuild: current function limit 0x{limit:X} differs from original 0x{original.End:X}");
         A64Cfg complete;
-        try { complete = A64Cfg.Build(context, original.Address, landingPads, blockAt.Keys); }
+        // All genuine LSDA inputs still participate in the no-bypass proof.
+        // Original starts also include natural guard fall-throughs and cuts
+        // after end-catch calls; those only partition the current native graph.
+        // Treating them as new entries would reject every copied-index switch
+        // at its already proved unsigned guard's fall-through block.
+        ulong[] proofLeaders = table.CallSites.SelectMany(site => new[] { site.Start, site.End }).Distinct().ToArray();
+        try { complete = A64Cfg.BuildWithLayoutLeaders(context, original.Address, landingPads, proofLeaders, blockAt.Keys); }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or
                                       IndexOutOfRangeException or IOException)
         { return Reject(out failure, "native-rebuild: " + error.GetType().Name + ": " + error.Message); }

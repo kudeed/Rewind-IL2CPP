@@ -30,6 +30,19 @@ public sealed class A64Cfg
     /// <param name="splitAfter">Call targets after whose calls a block ends (the end of a catch handler).</param>
     public static A64Cfg Build(ICodeContext context, ulong start, IEnumerable<ulong>? extraRoots, IEnumerable<ulong>? extraLeaders = null,
         Func<ulong, bool>? splitAfter = null)
+        => BuildCore(context, start, extraRoots, extraLeaders, splitAfter, null);
+
+    // Only the complete-native/retained-IR mapper uses this entry. Its already
+    // checked block starts are partition boundaries, not additional ways to
+    // enter a guarded instruction sequence. Keep the actual LSDA roots and
+    // caller-supplied proof boundaries separate: they still invalidate a switch
+    // proof when they bypass its comparison. No old edge is supplied as input.
+    internal static A64Cfg BuildWithLayoutLeaders(ICodeContext context, ulong start,
+        IEnumerable<ulong> extraRoots, IEnumerable<ulong> proofLeaders, IEnumerable<ulong> layoutLeaders)
+        => BuildCore(context, start, extraRoots, proofLeaders, null, layoutLeaders);
+
+    private static A64Cfg BuildCore(ICodeContext context, ulong start, IEnumerable<ulong>? extraRoots,
+        IEnumerable<ulong>? extraLeaders, Func<ulong, bool>? splitAfter, IEnumerable<ulong>? layoutLeaders)
     {
         NativeImage image = context.Image;
         var cfg = new A64Cfg { Start = start };
@@ -59,6 +72,10 @@ public sealed class A64Cfg
         work.Push(start);
         if (capturedLeaders != null)
             foreach (ulong leader in capturedLeaders)
+                if (leader > start && leader < limit)
+                    leaders.Add(leader);
+        if (layoutLeaders != null)
+            foreach (ulong leader in layoutLeaders)
                 if (leader > start && leader < limit)
                     leaders.Add(leader);
 
@@ -117,7 +134,7 @@ public sealed class A64Cfg
                             // Some images move one instruction out of line, then jump back to the exact
                             // continuation. A direct B does not set LR: this is still the caller's control
                             // flow, not a tail call. Keep both original instructions and their addresses.
-                            if (extraRoots == null && extraLeaders == null && splitAfter == null &&
+                            if (extraRoots == null && extraLeaders == null && splitAfter == null && layoutLeaders == null &&
                                 TryReturningLoadIsland(context, ins, start, limit, out var load, out var back) &&
                                 !instructions.ContainsKey(load.Address) && !instructions.ContainsKey(back.Address))
                             {
