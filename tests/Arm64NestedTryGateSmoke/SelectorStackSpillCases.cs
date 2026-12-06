@@ -85,8 +85,14 @@ internal static partial class Program
         }
         foreach (bool primaryHasPrivate in new[] { true, false })
         {
-            var suffix = new SelectorScenario(stackSpill: true);
+            // With one call site per pad, the planner breaks ties by address.
+            // Put the shared suffix below the other prefix in the second case,
+            // so it really is the retained primary with no private block.
+            var suffix = new SelectorScenario(primaryFall: !primaryHasPrivate, stackSpill: true);
             ulong replacedPad = primaryHasPrivate ? suffix.Other.Start : suffix.Primary.Start;
+            var originalSites = suffix.F.Table.CallSites.ToArray();
+            var expectedSites = originalSites.Select(site => site.LandingPad == replacedPad
+                ? site with { LandingPad = suffix.Exit.Start } : site).ToArray();
             ulong retainedSpill = primaryHasPrivate
                 ? suffix.Raw[suffix.Primary].Instructions.Single(i => i.Op == A64Op.Str).Address
                 : suffix.OtherExceptionPc;
@@ -98,10 +104,15 @@ internal static partial class Program
             string relation = primaryHasPrivate ? "primary-only private prefix" : "secondary-only private prefix";
             bool accepted = suffix.F.Plan();
             ulong privateEntry = primaryHasPrivate ? suffix.Primary.Start : suffix.Other.Start;
+            ulong primaryEntry = primaryHasPrivate ? privateEntry : suffix.Exit.Start;
+            ulong otherEntry = primaryHasPrivate ? suffix.Exit.Start : privateEntry;
+            int primarySites = expectedSites.Count(site => site.LandingPad == primaryEntry);
+            int otherSites = expectedSites.Count(site => site.LandingPad == otherEntry);
             Check(suffix.F.At[privateEntry].Succs.Count == 1 &&
                   ReferenceEquals(suffix.F.At[privateEntry].Succs[0], suffix.F.At[suffix.Exit.Start]) &&
-                  suffix.F.Table.CallSites.Count(site => site.LandingPad == suffix.Exit.Start) == (primaryHasPrivate ? 1 : 2),
-                relation + ": exact LSDA roots select the shared suffix on only one side of the pair");
+                  suffix.F.Table.CallSites.SequenceEqual(expectedSites) && primarySites > 0 && otherSites > 0 &&
+                  (primarySites > otherSites || primarySites == otherSites && primaryEntry < otherEntry),
+                relation + ": the original LSDA mapping and address tie select the intended primary path");
             Check(!accepted, relation + ": entering the shared suffix cannot add or remove the other path's spill");
             Check(suffix.F.Failure == "secondary landing pad prefix has unproved effects after selector folding",
                 relation + ": the pair-level effect gate runs even when one private set is empty; actual=" + suffix.F.Failure);
