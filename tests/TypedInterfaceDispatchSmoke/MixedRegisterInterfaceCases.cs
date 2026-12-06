@@ -164,10 +164,10 @@ internal static class MixedRegisterInterfaceCases
             {
                 HStmt effect = definition.block.Statements.First(statement =>
                     !ReferenceEquals(statement, definition.write) && Effect(statement));
-                bool before = definition.block.Statements.IndexOf(effect) < definition.block.Statements.IndexOf(definition.write);
+                bool effectPrecedes = definition.block.Statements.IndexOf(effect) < definition.block.Statements.IndexOf(definition.write);
                 definition.block.Statements.Remove(effect);
                 int at = definition.block.Statements.IndexOf(definition.write);
-                definition.block.Statements.Insert(before ? at + 1 : at, effect);
+                definition.block.Statements.Insert(effectPrecedes ? at + 1 : at, effect);
             }
             Program.Check(TypedInterfaceSearchCollapse.Fold(c.Fixture.Function, built.Builder.TypedInterfaceSearchCollapses,
                 c.Fixture.Analysis.Klass, c.Fixture.Analysis.Helpers.KindAt) == 0,
