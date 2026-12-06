@@ -36,17 +36,28 @@ internal sealed class ManagedValueReadRoutes
     private sealed record State(MethodDef Owner, HBlock Left, HBlock Join, int Scope,
         HStmt SourceAssign, HExpr SourceValue, ulong SourceAddress, HBranch GuardBranch, HExpr GuardCondition, ulong GuardAddress,
         HBlock GuardTrue, HBlock GuardFalse, HStmt[] UsedStatements, ulong[] UsedAddresses, HExpr? UsedCondition,
-        HBlock[] UsedTargets, Part[] LeftPath, Part[] RightPath, Region[] Regions);
+        HBlock[] UsedTargets, HBlock EndBlock, HStmt[] EndStatements, ulong[] EndAddresses,
+        Part[] LeftPath, Part[] RightPath, Region[] Regions);
 
     internal static ManagedValueReadRoutes? Capture(Il2CppModel model, HMethod method,
-        HBlock guard, HBlock used, HBlock left, HBlock right, HBlock? pending, bool allowCopies)
+        HBlock guard, HBlock used, HBlock left, HBlock right, HBlock? pending, bool allowCopies) =>
+        CaptureCore(model, method, guard, used, used, left, right, pending, allowCopies);
+
+    // Only the CFG suffix is proved here. ManagedValueReadSplitToken owns the
+    // exact token read and the uniquely consuming invocation in endBlock.
+    internal static ManagedValueReadRoutes? CaptureAfterSplitToken(Il2CppModel model, HMethod method,
+        HBlock guard, HBlock used, HBlock endBlock, HBlock left, HBlock right) =>
+        CaptureCore(model, method, guard, used, endBlock, left, right, null, allowCopies: false);
+
+    private static ManagedValueReadRoutes? CaptureCore(Il2CppModel model, HMethod method,
+        HBlock guard, HBlock used, HBlock endBlock, HBlock left, HBlock right, HBlock? pending, bool allowCopies)
     {
-        if (Read(model, method, guard, used, left, right, pending, allowCopies) is not { } state)
+        if (Read(model, method, guard, used, endBlock, left, right, pending, allowCopies) is not { } state)
             return null;
         TypeSig[] types = state.LeftPath.SelectMany(p => p.Copies).Select(c => c.Type).Distinct().ToArray();
         if (BooleanInvokerSignatureEpoch.Capture(model, types) is not { } signatures) return null;
         bool Current() => signatures.Unchanged() &&
-            Read(model, method, guard, used, left, right, pending, allowCopies) is { } now && Same(state, now);
+            Read(model, method, guard, used, endBlock, left, right, pending, allowCopies) is { } now && Same(state, now);
         return Current() ? new ManagedValueReadRoutes(state, Current) : null;
     }
 
@@ -58,7 +69,9 @@ internal sealed class ManagedValueReadRoutes
         ReferenceEquals(a.GuardTrue, b.GuardTrue) && ReferenceEquals(a.GuardFalse, b.GuardFalse) &&
         a.UsedStatements.SequenceEqual(b.UsedStatements) && a.UsedAddresses.SequenceEqual(b.UsedAddresses) &&
         ReferenceEquals(a.UsedCondition, b.UsedCondition) &&
-        a.UsedTargets.SequenceEqual(b.UsedTargets) && a.Regions.SequenceEqual(b.Regions) &&
+        a.UsedTargets.SequenceEqual(b.UsedTargets) && ReferenceEquals(a.EndBlock, b.EndBlock) &&
+        a.EndStatements.SequenceEqual(b.EndStatements) && a.EndAddresses.SequenceEqual(b.EndAddresses) &&
+        a.Regions.SequenceEqual(b.Regions) &&
         Parts(a.LeftPath, b.LeftPath) && Parts(a.RightPath, b.RightPath);
 
     private static bool Parts(Part[] a, Part[] b) => a.Length == b.Length &&
@@ -78,7 +91,7 @@ internal sealed class ManagedValueReadRoutes
     private static bool Terminates(HStmt statement) =>
         statement is HJump or HBranch or HSwitch or HReturn or HThrow or HEndFinally;
 
-    private static State? Read(Il2CppModel model, HMethod method, HBlock guard, HBlock used,
+    private static State? Read(Il2CppModel model, HMethod method, HBlock guard, HBlock used, HBlock endBlock,
         HBlock left, HBlock right, HBlock? pending, bool allowCopies)
     {
         if (ReferenceEquals(left, right) || method.Blocks.Count is 0 or > 4096 ||
@@ -87,7 +100,8 @@ internal sealed class ManagedValueReadRoutes
             !ReferenceEquals(branch.WhenTrue, left) && !ReferenceEquals(branch.WhenFalse, left)) return null;
         var blocks = method.Blocks.ToHashSet();
         if (blocks.Count != method.Blocks.Count || !blocks.Contains(guard) || !blocks.Contains(used) ||
-            !blocks.Contains(left) || !blocks.Contains(right) || used.Scope != guard.Scope ||
+            !blocks.Contains(left) || !blocks.Contains(right) || !blocks.Contains(endBlock) ||
+            used.Scope != guard.Scope || endBlock.Scope != guard.Scope ||
             pending != null && (!blocks.Contains(pending) || ReferenceEquals(pending, guard) || ReferenceEquals(pending, used)))
             return null;
 
@@ -105,6 +119,12 @@ internal sealed class ManagedValueReadRoutes
             }
         }
         if (incoming[used] is not [var only] || !ReferenceEquals(only, guard)) return null;
+        if (!ReferenceEquals(endBlock, used) &&
+            (ReferenceEquals(endBlock, guard) || ReferenceEquals(endBlock, left) || ReferenceEquals(endBlock, method.Blocks[0]) ||
+             incoming[endBlock] is not [var before] || !ReferenceEquals(before, used) ||
+             method.TryRegions.Values.Any(r => ReferenceEquals(r.Entry, endBlock) || ReferenceEquals(r.HandlerEntry, endBlock)) ||
+             used.Statements is not [HAssign, HJump prefixExit] || !ReferenceEquals(prefixExit.Target, endBlock) ||
+             endBlock.Statements is not [HEval { Expression: HCall }, HJump])) return null;
 
         var regions = new List<Region>(); var scopes = new HashSet<int>();
         for (int scope = guard.Scope; scope >= 0;)
@@ -114,7 +134,7 @@ internal sealed class ManagedValueReadRoutes
             regions.Add(new(r, r.Index, r.Outer, r.Entry, r.HandlerEntry, r.Exception, r.Exception?.Type, r.Finally)); scope = r.Outer;
         }
         bool Private(HBlock block, HBlock predecessor) => !ReferenceEquals(block, method.Blocks[0]) &&
-            !ReferenceEquals(block, guard) && !ReferenceEquals(block, used) && !ReferenceEquals(block, pending) &&
+            !ReferenceEquals(block, guard) && !ReferenceEquals(block, used) && !ReferenceEquals(block, endBlock) && !ReferenceEquals(block, pending) &&
             block.Scope == guard.Scope && incoming[block] is [var from] && ReferenceEquals(from, predecessor) &&
             !method.TryRegions.Values.Any(r => ReferenceEquals(r.Entry, block) || ReferenceEquals(r.HandlerEntry, block));
 
@@ -123,7 +143,8 @@ internal sealed class ManagedValueReadRoutes
             var result = new List<HBlock>(); var seen = new HashSet<HBlock>();
             for (HBlock at = start; result.Count < 33;)
             {
-                if (!blocks.Contains(at) || !seen.Add(at) || ReferenceEquals(at, guard) || ReferenceEquals(at, used)) return null;
+                if (!blocks.Contains(at) || !seen.Add(at) || ReferenceEquals(at, guard) ||
+                    ReferenceEquals(at, used) || ReferenceEquals(at, endBlock)) return null;
                 result.Add(at);
                 if (at.Statements.Count == 0 || at.Statements[^1] is not HJump jump ||
                     at.Statements.Take(at.Statements.Count - 1).Any(s => s is not HAssign { Target: HLocal, Value: HLocal }))
@@ -162,7 +183,7 @@ internal sealed class ManagedValueReadRoutes
         bool Local(HLocal local) => method.Locals.Count(v => ReferenceEquals(v, local.Variable)) == 1 &&
             !local.Variable.AddressTaken && Closed(local.Variable.Type) &&
             (local.Type == null || ReferenceEquals(local.Type, local.Variable.Type));
-        Part[]? first = Path(leftBlocks, guard), second = Path(rightBlocks, used);
+        Part[]? first = Path(leftBlocks, guard), second = Path(rightBlocks, endBlock);
         if (first == null || second == null) return null;
         Copy[] firstCopies = first.SelectMany(p => p.Copies).ToArray(), secondCopies = second.SelectMany(p => p.Copies).ToArray();
         if (firstCopies.Length > 32 || firstCopies.Length != secondCopies.Length ||
@@ -170,11 +191,12 @@ internal sealed class ManagedValueReadRoutes
                 !ReferenceEquals(c.From, secondCopies[i].From) || !ReferenceEquals(c.Type, secondCopies[i].Type)).Any()) return null;
         var locals = firstCopies.SelectMany(c => new[] { c.To, c.From }).ToHashSet();
         if (!NoAliases(model, method, locals)) return null;
-        HStmt end = used.Statements[^1];
+        HStmt end = endBlock.Statements[^1];
         if (!Targets(end).Contains(right)) return null;
         return new(method.Method, left, join, guard.Scope, sourceAssign, sourceAssign.Value, sourceAssign.Address, branch, branch.Condition, branch.Address,
             branch.WhenTrue, branch.WhenFalse, used.Statements.ToArray(), used.Statements.Select(s => s.Address).ToArray(), (end as HBranch)?.Condition,
-            Targets(end), first, second, regions.ToArray());
+            Targets(end), endBlock, endBlock.Statements.ToArray(), endBlock.Statements.Select(s => s.Address).ToArray(),
+            first, second, regions.ToArray());
     }
 
     private static bool Closed(TypeSig type, int depth = 0) => depth < 24 && (type switch

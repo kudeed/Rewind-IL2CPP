@@ -375,6 +375,26 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         HMethod method, HBlock guard, HBlock used, HBlock empty, HVar source,
         HAssign sourceAssign, HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField)
     {
+        if (SplitTokenPrefix(method, guard, used, empty, source, sourceAssign, branch,
+                wrapper, field, tokenField) is not { } prefix) return null;
+        HBlock exit = ((HJump)prefix.CallBlock.Statements[^1]).Target;
+        if (!ReferenceEquals(exit, empty))
+        {
+            if (ReferenceEquals(exit, guard) || ReferenceEquals(exit, used) ||
+                !SingleEntrySameScope(method, prefix.CallBlock, exit) ||
+                exit.Statements is not [HJump end] || !ReferenceEquals(end.Target, empty))
+                return null;
+            prefix.JoinBlock = exit;
+        }
+        return prefix;
+    }
+
+    // Prefix only. Its field read is a real operation, never a pure trampoline.
+    // A consumer must separately prove the invocation and every outgoing route.
+    internal static SplitTokenResultPath? SplitTokenPrefix(
+        HMethod method, HBlock guard, HBlock used, HBlock empty, HVar source,
+        HAssign sourceAssign, HBranch branch, HLocal wrapper, FieldDef field, FieldDef tokenField)
+    {
         if (!method.Blocks.Contains(guard) || !method.Blocks.Contains(empty) ||
             ReferenceEquals(guard, empty) || ReferenceEquals(used, empty) ||
             guard.Statements.Count < 2 || !ReferenceEquals(guard.Statements[^2], sourceAssign) ||
@@ -389,28 +409,26 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         HBlock callBlock = next.Target;
         if (ReferenceEquals(callBlock, guard) || ReferenceEquals(callBlock, empty) ||
             !SingleEntrySameScope(method, used, callBlock) ||
-            callBlock.Statements is not [HEval { Expression: HCall call } effect, HJump exit] ||
+            callBlock.Statements is not [HEval { Expression: HCall call } effect, HJump] ||
             call.This is not HLocal receiver || !ReferenceEquals(receiver.Variable, source) ||
             !ManagedValueReadBoundaryProof.Typed(receiver, source.Type) ||
             call.Arguments is not [HLocal argument] || !ReferenceEquals(argument.Variable, saved.Variable) ||
             !ManagedValueReadBoundaryProof.Typed(argument, tokenField.Type))
             return null;
-        HBlock? join = null;
-        if (!ReferenceEquals(exit.Target, empty))
-        {
-            join = exit.Target;
-            if (ReferenceEquals(join, guard) || ReferenceEquals(join, used) ||
-                !SingleEntrySameScope(method, callBlock, join) ||
-                join.Statements is not [HJump end] || !ReferenceEquals(end.Target, empty))
-                return null;
-        }
         if (!IsolatedSource(method, source, sourceAssign, branch, effect)) return null;
-        HStmt[] tokenUses = method.Blocks.SelectMany(b => b.Statements)
-            .Where(s => ConstructorFolding.Mentions(s, saved.Variable)).ToArray();
-        if (tokenUses.Length != 2 || !tokenUses.Contains(tokenAssign) || !tokenUses.Contains(effect))
-            return null;
+        // Use the same closed traversal as the source check. Unknown children
+        // cannot conceal a live token use that deleting this prefix would lose.
+        var tokenUses = new List<HStmt>();
+        foreach (HStmt statement in method.Blocks.SelectMany(b => b.Statements))
+        {
+            bool found = false;
+            if (!InlineProofTraversal.TryVisit(statement,
+                    expression => found |= expression is HLocal local && ReferenceEquals(local.Variable, saved.Variable))) return null;
+            if (found) tokenUses.Add(statement);
+        }
+        if (tokenUses.Count != 2 || !tokenUses.Contains(tokenAssign) || !tokenUses.Contains(effect)) return null;
         return new() { Token = saved.Variable, TokenAssign = tokenAssign, CallBlock = callBlock,
-            JoinBlock = join, Effect = effect, Call = call };
+            Effect = effect, Call = call };
     }
 
     private Func<bool>? FinalForwarder(MethodDef method, Contract contract)
@@ -496,20 +514,29 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                     (resultRoutes == null ? "" : "; original private jump paths share one continuation"));
                 changed++; continue;
             }
-            if (SplitTokenResult(method, guard, used, empty, source.Variable, assign, branch,
-                    local, contract.Field, contract.Token) is { } split &&
+            SplitTokenResultPath? split = SplitTokenResult(method, guard, used, empty, source.Variable,
+                assign, branch, local, contract.Field, contract.Token);
+            ManagedValueReadSplitToken? splitRoutes = null;
+            if (split == null && (splitRoutes = ManagedValueReadSplitToken.Capture(program.Model, method,
+                    guard, used, empty, source.Variable, assign, branch, local, contract.Field, contract.Token)) != null)
+                split = splitRoutes.Prefix;
+            if (split != null &&
                 InterfaceSite(split.Call, source.Variable, local, contract, true, split.Token) &&
-                InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh())
+                InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh() &&
+                (splitRoutes == null || splitRoutes.Current()))
             {
                 guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
                 guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = assign.Address });
                 guard.Statements.Add(new HJump(empty) { Address = branch.Address });
                 method.Blocks.Remove(used); method.Blocks.Remove(split.CallBlock);
                 if (split.JoinBlock != null) method.Blocks.Remove(split.JoinBlock);
+                if (splitRoutes != null)
+                    foreach (HBlock redundant in splitRoutes.Routes.RedundantBlocks) method.Blocks.Remove(redundant);
                 method.Locals.Remove(source.Variable); method.Locals.Remove(split.Token);
                 (method.PutBack ??= []).Add(contract.Result.Method);
                 method.Notes.Add("restored original public readonly GetResult boundary at 0x" + assign.Address.ToString("X") +
-                    ": complete source-null/isolated-short-token/final-forwarder path, same EH scope, one interface call");
+                    ": complete source-null/isolated-short-token/final-forwarder path, same EH scope, one interface call" +
+                    (splitRoutes == null ? "" : "; original token prefix and private jump paths preserve their shared continuation"));
                 changed++; continue;
             }
 
