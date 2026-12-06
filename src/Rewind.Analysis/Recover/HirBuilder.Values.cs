@@ -2311,6 +2311,7 @@ public sealed partial class HirBuilder
         // last slot-normalization pass. Recover only the exact original MethodRef.
         if (LateMethodRefSlot.Resolve(_m.Image, n, _m.ResolveUsageSlot) is { } descriptor)
             return UsageSem(descriptor);
+        if (SelectedFrameRead(n) is { } selectedFrameRead) return selectedFrameRead;
         Place place = SelectedObjectFieldLoad(n) ?? ResolvePlace(n.In[0], n.Type.Bytes());
         switch (place)
         {

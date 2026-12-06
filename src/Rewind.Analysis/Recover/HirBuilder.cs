@@ -1515,6 +1515,11 @@ public sealed partial class HirBuilder
                 copies.Add(new HAssign(new HLocal(variable) { Type = variable.Type }, Coerce(new HConst(0L, _long), variable.Type)));
                 continue;
             }
+            if (ReadAddressPhiCopy(phi, input, variable) is { } readAddressCopy)
+            {
+                copies.Add(readAddressCopy);
+                continue;
+            }
             // A reference variable that on this way in refers to a static field at the very start of its class's
             // statics ("Vector3.zero" inlined to the address of Vector3.zeroVector): the field.
             if (!NoStaticRefs && variable.Type is ByRefSig { ElementType: var staticElement } && Peek(input) is SStatics &&

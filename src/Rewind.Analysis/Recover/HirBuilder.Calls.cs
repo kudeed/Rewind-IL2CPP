@@ -355,7 +355,8 @@ public sealed partial class HirBuilder
     /// <summary>The type a merged stack address points to, when every object it may be the address of is known as that.</summary>
     private TypeSig? MergedPointee(Node phi)
     {
-        if (!_addressPhis.TryGetValue(phi, out TypeSig? pointee) || pointee == null) return null;
+        if (!_addressPhis.TryGetValue(phi, out TypeSig? pointee)) return MergedReadAddressPointee(phi);
+        if (pointee == null) return null;
         foreach (Node input in phi.In)
             if (!IsFrameAddress(input, out int at) || MergedPlace(at, pointee) == null)
             {
