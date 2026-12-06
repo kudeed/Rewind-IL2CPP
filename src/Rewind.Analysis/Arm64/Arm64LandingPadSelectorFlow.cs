@@ -54,9 +54,9 @@ internal static class Arm64LandingPadSelectorFlow
         ulong[] missing = table.CallSites.Where(site => site.LandingPad != 0)
             .Select(site => site.LandingPad).Distinct().Where(pc => !blockAt.ContainsKey(pc)).Order().ToArray();
         if (missing.Length == 0) return true;
-        if (!Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan))
+        if (!Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan, out string? reason))
         {
-            failure = "complete native LSDA root graph not proved for cleanup entries " +
+            failure = "complete native LSDA root proof refused (" + reason + "); undecoded cleanup entries " +
                 string.Join(", ", missing.Select(pc => $"0x{pc:X}"));
             return false;
         }
@@ -67,7 +67,7 @@ internal static class Arm64LandingPadSelectorFlow
         IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
         HashSet<Block> decided)
     {
-        if (decided.Count != 0 || !Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan) ||
+        if (decided.Count != 0 || !Analyze(context, function, table, rawOf, blockAt, out NativePlan? plan, out _) ||
             !IsolatedMissingRoots(function, table, blockAt, plan!, out _)) return 0;
 
         // Native-only roots and their effects are proof inputs, never deletion
@@ -125,14 +125,15 @@ internal static class Arm64LandingPadSelectorFlow
 
     private static bool Analyze(ICodeContext context, Function original, ItaniumExceptionTable table,
         IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
-        out NativePlan? plan)
+        out NativePlan? plan, out string? failure)
     {
-        if (!CompleteCurrentGraph(context, original, table, rawOf, blockAt, out plan)) return false;
+        if (!CompleteCurrentGraph(context, original, table, rawOf, blockAt, out plan, out failure)) return false;
         NativePlan graph = plan!;
         var roots = new Dictionary<Block, State> { [graph.Function.Entry] = new State() };
         foreach (var group in table.CallSites.Where(site => site.LandingPad != 0).GroupBy(site => site.LandingPad))
         {
-            if (!graph.At.TryGetValue(group.Key, out Block? block)) return false;
+            if (!graph.At.TryGetValue(group.Key, out Block? block))
+                return Reject(out failure, $"native-rebuild: LSDA root 0x{group.Key:X} not decoded");
             var state = new State();
             long[] filters = group.Where(site => site.Catches).Select(site => site.Filter).Distinct().ToArray();
             if (group.All(site => site.Catches) && filters.Length == 1)
@@ -151,7 +152,8 @@ internal static class Arm64LandingPadSelectorFlow
             while (work.TryDequeue(out Block? block))
             {
                 pending.Remove(block);
-                if (++steps > 262144) return false;
+                if (++steps > 262144)
+                    return Reject(out failure, "selector-dataflow: fixed-point work limit exceeded");
                 State state = inputs[block].Copy();
                 foreach (A64Instruction instruction in graph.Raw[block].Instructions) Transfer(state, instruction);
                 outputs[block] = state;
@@ -187,20 +189,29 @@ internal static class Arm64LandingPadSelectorFlow
                 graph.Decided.Add(block);
             }
         }
+        failure = null;
         return true;
+    }
+
+    private static bool Reject(out string? failure, string reason)
+    {
+        failure = reason;
+        return false;
     }
 
     private static bool CompleteCurrentGraph(ICodeContext context, Function original, ItaniumExceptionTable table,
         IReadOnlyDictionary<Block, A64Block> rawOf, IReadOnlyDictionary<ulong, Block> blockAt,
-        out NativePlan? plan)
+        out NativePlan? plan, out string? failure)
     {
         plan = null;
+        failure = null;
         NativeImage image = context.Image;
         if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8 ||
             original.Blocks.Count is 0 or > 4096 || original.End <= original.Address ||
             original.End - original.Address > 128 * 1024 ||
             original.Blocks.Count != rawOf.Count || original.Blocks.Count != blockAt.Count ||
-            original.Blocks.Distinct().Count() != original.Blocks.Count) return false;
+            original.Blocks.Distinct().Count() != original.Blocks.Count)
+            return Reject(out failure, "original-graph: bounds, architecture, cardinality or unique-block contract");
         var originalWords = new HashSet<ulong>();
         foreach (Block block in original.Blocks)
         {
@@ -209,39 +220,50 @@ internal static class Arm64LandingPadSelectorFlow
                 block.Start < original.Address || block.End > original.End || block.End <= block.Start ||
                 ((block.Start | block.End) & 3) != 0 ||
                 raw.Instructions.Count != (int)((block.End - block.Start) / 4) || !ReadOnly(block.Start, block.End) ||
-                raw.Successors.Any(pc => !blockAt.ContainsKey(pc))) return false;
-            if (!block.Succs.SequenceEqual(raw.Successors.Select(pc => blockAt[pc]))) return false;
+                raw.Successors.Any(pc => !blockAt.ContainsKey(pc)))
+                return Reject(out failure, $"original-graph: block shape, bounds, read-only range or target at 0x{block.Start:X}");
+            if (!block.Succs.SequenceEqual(raw.Successors.Select(pc => blockAt[pc])))
+                return Reject(out failure, $"original-graph: raw/IR successors differ at 0x{block.Start:X}");
             foreach (Block successor in block.Succs)
                 if (successor.Preds.Count(predecessor => ReferenceEquals(predecessor, block)) !=
-                    block.Succs.Count(next => ReferenceEquals(next, successor))) return false;
+                    block.Succs.Count(next => ReferenceEquals(next, successor)))
+                    return Reject(out failure, $"original-graph: successor multiplicity differs at 0x{block.Start:X}");
             foreach (Block predecessor in block.Preds)
                 if (!rawOf.ContainsKey(predecessor) ||
                     predecessor.Succs.Count(successor => ReferenceEquals(successor, block)) !=
-                    block.Preds.Count(previous => ReferenceEquals(previous, predecessor))) return false;
+                    block.Preds.Count(previous => ReferenceEquals(previous, predecessor)))
+                    return Reject(out failure, $"original-graph: predecessor multiplicity differs at 0x{block.Start:X}");
             for (int i = 0; i < raw.Instructions.Count; i++)
             {
                 ulong pc = block.Start + (ulong)i * 4;
-                if (!originalWords.Add(pc) || originalWords.Count > 32768 || !image.IsMapped(pc, 4) ||
-                    !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc))) return false;
+                if (!originalWords.Add(pc) || originalWords.Count > 32768 || !image.IsMapped(pc, 4))
+                    return Reject(out failure, $"original-graph: duplicate, unmapped or over-budget word at 0x{pc:X}");
+                if (!raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc)))
+                    return Reject(out failure, $"original-bytes: captured decode differs from current word at 0x{pc:X}");
             }
         }
 
         ulong[] landingPads = table.CallSites.Where(site => site.LandingPad != 0)
             .Select(site => site.LandingPad).Distinct().ToArray();
         if (!blockAt.TryGetValue(original.Address, out Block? entry) || !ReferenceEquals(entry, original.Entry) ||
-            landingPads.Any(pc => pc < original.Address || pc >= original.End || (pc & 3) != 0)) return false;
+            landingPads.Any(pc => pc < original.Address || pc >= original.End || (pc & 3) != 0))
+            return Reject(out failure, "native-rebuild: original entry or LSDA root bounds/alignment");
         ImageSection? section = image.SectionAt(original.Address);
-        if (section == null || !section.IsExecutable) return false;
+        if (section == null || !section.IsExecutable)
+            return Reject(out failure, "native-rebuild: current executable section missing");
         ulong limit = context.NextFunctionStart(original.Address);
         if (limit == 0 || limit > section.End) limit = section.End;
-        if (limit != original.End) return false;
+        if (limit != original.End)
+            return Reject(out failure, $"native-rebuild: current function limit 0x{limit:X} differs from original 0x{original.End:X}");
         A64Cfg complete;
         try { complete = A64Cfg.Build(context, original.Address, landingPads, blockAt.Keys); }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or
                                       IndexOutOfRangeException or IOException)
-        { return false; }
+        { return Reject(out failure, "native-rebuild: " + error.GetType().Name + ": " + error.Message); }
         if (complete.Problems.Count != 0 || complete.Limit != original.End ||
-            complete.Blocks.Count is 0 or > 4096) return false;
+            complete.Blocks.Count is 0 or > 4096)
+            return Reject(out failure, "native-rebuild: complete graph limit/block count or decode problems: " +
+                string.Join("; ", complete.Problems.Take(3)));
 
         var function = new Function { Address = original.Address, End = original.End, Regs = original.Regs };
         var nativeAt = new Dictionary<ulong, Block>();
@@ -250,23 +272,30 @@ internal static class Arm64LandingPadSelectorFlow
         foreach (A64Block raw in complete.Blocks)
         {
             if (raw.Start < original.Address || raw.EndAddress > original.End || raw.EndAddress <= raw.Start ||
-                !ReadOnly(raw.Start, raw.EndAddress)) return false;
+                ((raw.Start | raw.EndAddress) & 3) != 0 ||
+                raw.Instructions.Count != (int)((raw.EndAddress - raw.Start) / 4) ||
+                !ReadOnly(raw.Start, raw.EndAddress))
+                return Reject(out failure, $"native-rebuild: extra block alignment/count/bounds/read-only contract at 0x{raw.Start:X}");
             for (int i = 0; i < raw.Instructions.Count; i++)
             {
                 ulong pc = raw.Start + (ulong)i * 4;
                 if (++words > 32768 || !image.IsMapped(pc, 4) ||
-                    !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc))) return false;
+                    !raw.Instructions[i].Equals(A64Decoder.Decode(image.U32(pc), pc)))
+                    return Reject(out failure, $"native-rebuild: extra block current word/decode/budget contract at 0x{pc:X}");
             }
             var block = new Block { Id = function.Blocks.Count, Start = raw.Start, End = raw.EndAddress };
-            if (!nativeAt.TryAdd(block.Start, block)) return false;
+            if (!nativeAt.TryAdd(block.Start, block))
+                return Reject(out failure, $"native-rebuild: duplicate block start 0x{block.Start:X}");
             function.Blocks.Add(block);
             nativeRaw.Add(block, raw);
         }
-        if (landingPads.Any(pc => !nativeAt.ContainsKey(pc))) return false;
+        if (landingPads.Any(pc => !nativeAt.ContainsKey(pc)))
+            return Reject(out failure, "native-rebuild: a required LSDA root is absent from the complete graph");
         foreach (var (block, raw) in nativeRaw)
             foreach (ulong pc in raw.Successors)
             {
-                if (!nativeAt.TryGetValue(pc, out Block? successor)) return false;
+                if (!nativeAt.TryGetValue(pc, out Block? successor))
+                    return Reject(out failure, $"native-rebuild: missing successor 0x{pc:X} from 0x{block.Start:X}");
                 block.Succs.Add(successor);
                 successor.Preds.Add(block);
             }
@@ -277,7 +306,8 @@ internal static class Arm64LandingPadSelectorFlow
         var tails = new Dictionary<Block, Block>();
         foreach (Block block in original.Blocks)
         {
-            if (!nativeAt.TryGetValue(block.Start, out Block? part)) return false;
+            if (!nativeAt.TryGetValue(block.Start, out Block? part))
+                return Reject(out failure, $"subdivision-map: original start 0x{block.Start:X} is absent");
             A64Block old = rawOf[block];
             int covered = 0;
             while (true)
@@ -285,18 +315,19 @@ internal static class Arm64LandingPadSelectorFlow
                 A64Block raw = nativeRaw[part];
                 if (raw.Start != block.Start + (ulong)covered * 4 || raw.EndAddress > block.End ||
                     !raw.Instructions.SequenceEqual(old.Instructions.Skip(covered).Take(raw.Instructions.Count)))
-                    return false;
+                    return Reject(out failure, $"subdivision-map: ordered original words differ at 0x{raw.Start:X} in 0x{block.Start:X}");
                 covered += raw.Instructions.Count;
                 if (raw.EndAddress == block.End)
                 {
                     if (covered != old.Instructions.Count || raw.End != old.End ||
-                        !raw.Successors.SequenceEqual(old.Successors)) return false;
+                        !raw.Successors.SequenceEqual(old.Successors))
+                        return Reject(out failure, $"subdivision-map: final count/End/successors differ at 0x{block.Start:X}");
                     tails.Add(block, part);
                     break;
                 }
                 if (raw.End != BlockEnd.FallThrough || raw.Successors.Count != 1 ||
                     raw.Successors[0] != raw.EndAddress || !nativeAt.TryGetValue(raw.EndAddress, out part))
-                    return false;
+                    return Reject(out failure, $"subdivision-map: interior piece at 0x{raw.Start:X} is not exact contiguous fall-through");
             }
         }
         plan = new NativePlan { Function = function, Raw = nativeRaw, At = nativeAt, OriginalTails = tails };
