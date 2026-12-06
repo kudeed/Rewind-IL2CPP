@@ -26,7 +26,7 @@ for name in ("scalars", "malformed", "capped", "no-events", "ownership", "bad-li
         check(report["observed_callbacks"] == 4 and report["saved_stable_sites"] == 3 and
               report["unknown_anchor_observations"] == 1, "scalar exact values")
     if name == "malformed":
-        check(report["malformed_events"] == 7 and report["observed_callbacks"] == 0, "malformed remains visible")
+        check(report["malformed_events"] == 8 and report["observed_callbacks"] == 0, "malformed remains visible")
     if name == "no-events":
         check(len(report["no_event_originals"]) == 1 and report["acceptance_or_fix_credit"] == 0, "no events never means pass")
     cases += 1
@@ -74,6 +74,29 @@ forged("false lifecycle", lambda d, r: r["per_original_state"][first_id].__setit
 forged("false restoration", lambda d, r: r["hook_restoration"].__setitem__("restored_owned_hooks", 1))
 forged("credit", lambda d, r: r.__setitem__("acceptance_or_fix_credit", 1))
 forged("recovery", lambda d, r: r.__setitem__("extra_Recover_calls", 1))
+
+
+def impossible_sequences(docs, rec, left, right):
+    row = docs[1]
+    row["sites"] = row["sites"][:2]
+    for site, interval in zip(row["sites"], (left, right)):
+        site.update(observations=5, first_sequence=interval[0], last_sequence=interval[1])
+    row.update(input_callbacks=10, observed_callbacks=10, malformed_events=0,
+               index_overflow_occurrences=0,
+               unknown_anchor_observations=sum(site["observations"] for site in row["sites"]
+                   if site["site"]["anchor_state"] == "unknown"),
+               index_reserved_bytes=sum(site["index_reservation_bytes"] for site in row["sites"]))
+
+forged("missing first callback", lambda d, r: impossible_sequences(d, r, (2, 10), (3, 9)))
+forged("overlapping required callback capacity", lambda d, r: impossible_sequences(d, r, (1, 5), (2, 10)))
+forged("unknown phase", lambda d, r: site_change(d, lambda k: k.__setitem__("phase", "future")))
+
+# Multiple interleaving valid sites and huge scalar intervals remain feasible;
+# counts do not trigger an iteration proportional to the callback total.
+reader.feasible_sequences([(1, 6, 1, "a"), (2, 5, 1, "b")], {1: "a", 6: "a", 2: "b", 5: "b"}, 6)
+reader.feasible_sequences([(1, (1 << 60), (1 << 60) - 2, "a")], {1: "a", (1 << 60): "a"}, (1 << 60))
+checks += 2
+cases += 2
 
 # Actual request bindings are independently checked; the original body is not loaded.
 context = lines[0]["selected_native_contexts"][0]

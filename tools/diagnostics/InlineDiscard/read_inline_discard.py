@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import hashlib
+import heapq
 import json
 import re
 
@@ -62,6 +63,40 @@ def no_credit(value):
     require(value["missing_event_does_not_mean_pass"] is True, "missing-event qualification absent")
 
 
+def feasible_sequences(jobs, fixed, total):
+    """Exact interval-demand feasibility without iterating callback counts."""
+    require(total <= MAX_COUNT, "global callback counter overflow")
+    releases = {}
+    points = {1, total + 1}
+    for position in fixed:
+        require(1 <= position <= total, "fixed callback outside extent")
+        points.update((position, position + 1))
+    for first, last, amount, owner in jobs:
+        require(amount >= 0, "fewer observations than owned endpoints")
+        if not amount:
+            continue
+        release, deadline = first + 1, last - 1
+        require(release <= deadline, "no room for interior observations")
+        releases.setdefault(release, []).append((deadline, owner, amount))
+        points.update((release, deadline + 1))
+    events = sorted(points)
+    ready = []
+    for left, right in zip(events, events[1:]):
+        for job in releases.get(left, ()):
+            heapq.heappush(ready, job)
+        require(not ready or ready[0][0] >= left, "infeasible callback intervals")
+        available = 0 if left in fixed else right - left
+        while available and ready:
+            deadline, owner, remaining = heapq.heappop(ready)
+            require(deadline >= right - 1, "unpartitioned callback deadline")
+            assigned = min(remaining, available)
+            available -= assigned
+            remaining -= assigned
+            if remaining:
+                heapq.heappush(ready, (deadline, owner, remaining))
+    require(not ready, "callback interval demands cannot coexist")
+
+
 def review_inline_discard(directory, request=None):
     directory = Path(directory)
     data = (directory / "observations.jsonl").read_bytes()
@@ -104,7 +139,7 @@ def review_inline_discard(directory, request=None):
                     pc(context["native_end"]) == int(row["selected_native_end"], 16), "frozen original context differs")
     totals = dict(input_callbacks=0, observed_callbacks=0, malformed_events=0,
                   index_overflow_occurrences=0, unknown_anchor_observations=0, saved_stable_sites=0)
-    originals, sequences = {}, {}
+    originals, sequences, sequence_jobs = {}, {}, []
     max_sequence = 0
     for ordinal, identity in enumerate(selected):
         row = parse(lines[ordinal + 1])
@@ -128,7 +163,8 @@ def review_inline_discard(directory, request=None):
                     "unreviewed scalar key fields")
             require(key["schema"] == SCHEMA and key["family"] == "inline" and len(canonical(key)) <= 4096,
                     "site schema or size")
-            label(key["phase"]); label(key["gate"]); label(key["target_assembly"])
+            require(key["phase"] in ("projection", "consumption"), "unsupported observation phase")
+            label(key["gate"]); label(key["target_assembly"])
             label(key["candidate_declaring_key"], 2048)
             require(key["declaring_key_is_proof"] is False, "candidate key cannot claim a closure proof")
             require(type(key["target_token"]) is str and re.fullmatch(r"0x06[0-9A-F]{6}", key["target_token"]) is not None and
@@ -150,6 +186,7 @@ def review_inline_discard(directory, request=None):
                 require(sequence not in sequences or sequences[sequence] == owner, "callback belongs to two sites")
                 sequences[sequence] = owner
             max_sequence = max(max_sequence, last)
+            sequence_jobs.append((first, last, observed - (1 if first == last else 2), owner))
             worst = dict(entry)
             for key_name in ("observations", "first_sequence", "last_sequence", "index_reservation_bytes"):
                 worst[key_name] = MAX_COUNT
@@ -174,6 +211,7 @@ def review_inline_discard(directory, request=None):
     require(max_sequence <= totals["observed_callbacks"] and
             (totals["index_overflow_occurrences"] != 0 or max_sequence == totals["observed_callbacks"]),
             "sequence extent mismatch")
+    feasible_sequences(sequence_jobs, sequences, totals["observed_callbacks"])
     receipt = parse((directory / "receipt.json").read_bytes())
     require(receipt["schema"] == RECEIPT and receipt["family"] == "inline" and
             receipt["source"] == source and receipt["production"] == production, "receipt identity")

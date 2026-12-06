@@ -14,7 +14,7 @@ internal static class Program
     private static RuleCoverageTarget B => new("Assembly-CSharp:0x06000032", "Assembly-CSharp", 0x06000032, 0x20000, 0x21000);
     private static InlineDiscardObservation Event(string gate = "return-only-use", ulong? anchor = 0x1010,
         string key = "Fixture.Task<System.Boolean>", uint token = 0x0600003D) =>
-        new("Fixture", token, 61, key, anchor, "projection-after-ordinary", gate);
+        new("Fixture", token, 61, key, anchor, "projection", gate);
     private static string Child(string root, string name) => Path.Combine(root, name);
     private static void SavePure(string root, string name, Action<BoundedInlineDiscardJournal> action)
     {
@@ -46,10 +46,11 @@ internal static class Program
             SavePure(root, "malformed", journal =>
             {
                 foreach (var observation in new[] { Event(anchor: 0), Event(anchor: 0x1001), Event(anchor: 0x20000),
-                    Event(token: 0x04000001), Event(token: 0x06000000), Event(key: ""), Event(new string('x', 129)) })
+                    Event(token: 0x04000001), Event(token: 0x06000000), Event(key: ""), Event(new string('x', 129)),
+                    Event() with { Phase = "future-unknown-phase" } })
                     journal.Observe(A.OriginalId, observation);
                 JsonObject row = journal.MethodRecord(A.OriginalId);
-                Check(Count(row, "input_callbacks") == 7 && Count(row, "malformed_events") == 7 &&
+                Check(Count(row, "input_callbacks") == 8 && Count(row, "malformed_events") == 8 &&
                     Count(row, "observed_callbacks") == 0, "malformed inputs remain explicit failures");
             });
             SavePure(root, "capped", journal =>

@@ -66,7 +66,8 @@ public sealed class BoundedInlineDiscardJournal
         try
         {
             RuleCoverageTarget original = Selected.First(t => t.OriginalId == identity);
-            if (observation.TargetToken >> 24 != 6 || (observation.TargetToken & 0xFFFFFF) == 0 || observation.TargetIndex < 0 ||
+            if (observation.Phase is not ("projection" or "consumption") ||
+                observation.TargetToken >> 24 != 6 || (observation.TargetToken & 0xFFFFFF) == 0 || observation.TargetIndex < 0 ||
                 observation.Anchor is { } pc && (pc == 0 || (pc & 3) != 0 ||
                     pc < original.NativeAddress || pc >= original.NativeEnd))
                 throw new FormatException("Invalid target identity or original anchor.");
