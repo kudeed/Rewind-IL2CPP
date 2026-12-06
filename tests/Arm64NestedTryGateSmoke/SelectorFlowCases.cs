@@ -50,17 +50,12 @@ internal static partial class Program
         planned++;
         var ordinaryMerge = new SelectorFlowScenario();
         ordinaryMerge.Put(Fixture.Root + 4, B(Fixture.Root + 4, ordinaryMerge.ComparePc));
-        Check(!ordinaryMerge.F.Plan() && ordinaryMerge.F.At[ordinaryMerge.ComparePc].Succs.Count == 2 &&
-              ordinaryMerge.F.Failure!.Contains("secondary landing pad prefix is also reached by retained control flow"),
-            "complete PlanRegions preserves the ordinary incoming edge before any secondary prefix is dropped");
+        CheckRetainedSelectorEntry(ordinaryMerge, "ordinary incoming edge");
         negative++;
         var handlerContinuation = new SelectorFlowScenario();
         handlerContinuation.Put(handlerContinuation.Bad + 8,
             B(handlerContinuation.Bad + 8, handlerContinuation.ComparePc));
-        Check(!handlerContinuation.F.Plan() &&
-              handlerContinuation.F.At[handlerContinuation.ComparePc].Succs.Count == 2 &&
-              handlerContinuation.F.Failure!.Contains("secondary landing pad prefix is also reached by retained control flow"),
-            "a retained primary handler continuation cannot be cut off by secondary-prefix deletion");
+        CheckRetainedSelectorEntry(handlerContinuation, "retained primary handler continuation");
         negative++;
         foreach (var (word, op) in new (uint, A64Op)[]
         {
@@ -155,6 +150,23 @@ internal static partial class Program
             negative++;
         }
         Console.WriteLine($"LANDING_PAD_SELECTOR_FLOW_PASS positive={positive} negative={negative} planned={planned} checks={_checks - before}");
+    }
+
+    private static void CheckRetainedSelectorEntry(SelectorFlowScenario sample, string label)
+    {
+        bool accepted = sample.F.Plan();
+        Check(!accepted, label + ": PlanRegions must refuse secondary-prefix deletion; actual=" + sample.F.Failure);
+        Check(sample.F.At[sample.ComparePc].Succs.Count == 2 &&
+              sample.F.At[sample.ComparePc].Succs.Any(block => block.Start == sample.Good) &&
+              sample.F.At[sample.ComparePc].Succs.Any(block => block.Start == sample.Bad),
+            label + ": both original selector edges remain; actual=" + sample.F.Failure);
+        Check(sample.F.Failure == "a secondary landing pad prefix is also reached by retained control flow",
+            label + ": the complete retained-entry preflight must precede effect proof; actual=" + sample.F.Failure);
+        Check(sample.F.Function.Blocks.Any(block => block.Start <= sample.Cleanup && sample.Cleanup < block.End) &&
+              sample.F.Image.U32(sample.Cleanup) == Bl(sample.Cleanup, 0x3010) &&
+              sample.F.Image.U32(sample.Branch) == FlowBranch(sample.Branch, sample.Bad, 1),
+            label + ": the original cleanup call and conditional branch remain in the refused graph");
+        PrefixGraph(sample.F.Function);
     }
 
     private static uint FlowBranch(ulong pc, ulong to, byte condition) =>

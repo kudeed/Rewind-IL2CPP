@@ -55,6 +55,34 @@ internal static partial class Program
             Check(!f.F.Plan(), name + ": the actual planner cannot drop the changed effectful prefix");
             negative++;
         }
+        foreach (bool wide in new[] { false, true })
+        {
+            var pure = new SelectorScenario(primaryWide: wide);
+            pure.Patch(pure.OtherSelectorPc, SelectorMove(19, 1, wide));
+            Check(pure.F.Plan(), "same-width pure prefixes retain the original register-only path: " + pure.F.Failure);
+            WellFormed(pure.F);
+            positive++;
+
+            var missing = new SelectorScenario(primaryWide: wide, stackSpill: true);
+            missing.Patch(missing.OtherSelectorPc, SelectorMove(19, 1, wide));
+            missing.Patch(missing.OtherExceptionPc, 0xD503201F);
+            ulong primaryStore = missing.Raw[missing.Primary].Instructions.Single(i => i.Op == A64Op.Str).Address;
+            Check(missing.F.Image.U32(missing.PrimarySelectorPc) == missing.F.Image.U32(missing.OtherSelectorPc) &&
+                  missing.F.Image.U32(primaryStore) == 0xF90007E0 &&
+                  missing.F.Image.U32(missing.OtherExceptionPc) == 0xD503201F,
+                "same-width negative has identical GP writes but only the primary performs the spill");
+            bool accepted = missing.F.Plan();
+            Check(!accepted, "same-width missing spill cannot introduce the primary memory effect: " + missing.F.Failure);
+            Check(missing.F.Failure == "secondary landing pad prefix has unproved effects after selector folding",
+                "same-width missing spill reaches the bilateral effect gate: " + missing.F.Failure);
+            Check(missing.CallPcs.All(pc => missing.F.Function.Blocks.Any(block => block.Start <= pc && pc < block.End)) &&
+                  missing.F.Function.Blocks.Contains(missing.F.At[missing.Primary.Start]) &&
+                  missing.F.Function.Blocks.Contains(missing.F.At[missing.Other.Start]) &&
+                  missing.F.Image.U32(primaryStore) == 0xF90007E0 &&
+                  missing.F.Image.U32(missing.OtherExceptionPc) == 0xD503201F,
+                "refusal leaves both original prefixes and calls present without inserting or deleting a spill");
+            negative++;
+        }
         Console.WriteLine($"LANDING_PAD_STACK_SPILL_PASS positive={positive} negative={negative} value_vectors={vectors} checks={_checks - before}");
     }
 

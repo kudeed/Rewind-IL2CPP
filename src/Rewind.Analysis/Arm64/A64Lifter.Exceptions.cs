@@ -227,17 +227,30 @@ public sealed partial class A64Lifter
                 foreach (A64Instruction ins in rawOf[b].Instructions)
                     foreach (int v in WrittenVariables(ins))
                         mainWrites[v] = ins.Word;
+            // Inspect the complete secondary-private set before any effect or
+            // register proof. Its first block can contain an effect while a
+            // later block is still entered by retained ordinary control flow.
             foreach (int other in others)
                 foreach (Block b in reach[other])
                 {
-                    if (main.Contains(b)) continue;
-                    if (retainedReach.Contains(b))
+                    if (!main.Contains(b) && retainedReach.Contains(b))
                     {
                         ObserveExceptionPlan("secondary-pad-retained-entry", () => new {
                             region = t, pad = $"0x{pads[other]:X}", block = $"0x{b.Start:X}"
                         });
                         return Fail("a secondary landing pad prefix is also reached by retained control flow");
                     }
+                }
+            bool HasUnprovedEffects(Block prefix) => rawOf[prefix].Instructions.Any(i =>
+                i.Op is not (A64Op.Nop or A64Op.B) &&
+                !(i.Op == A64Op.Orr && !i.SetFlags && i.Rn == A64Instruction.Zr &&
+                  i.Amount == 0 && i.Rd < 31) &&
+                !(i.Op == A64Op.AddImm && !i.SetFlags && i.Imm == 0 && i.Rd < 31) &&
+                !(i.Op == A64Op.MovZ && i.Rd < 31));
+            foreach (int other in others)
+                foreach (Block b in reach[other])
+                {
+                    if (main.Contains(b)) continue;
                     // A complete existing setup proof may replace this whole
                     // private prefix by the retained primary prefix: it compares
                     // every GP definition and the exact ordered STR X0,[SP,#imm]
@@ -254,15 +267,14 @@ public sealed partial class A64Lifter
                                         reach[other], main, landingPadEntries, rawOf)) return true;
                         return false;
                     }
-                    // Every secondary block placed in dropped must have an
-                    // effect proof. A call can make the selector unknown and
-                    // leave zero folded branches; it still cannot be erased.
-                    if (rawOf[b].Instructions.Any(i =>
-                        i.Op is not (A64Op.Nop or A64Op.B) &&
-                        !(i.Op == A64Op.Orr && !i.SetFlags && i.Rn == A64Instruction.Zr &&
-                          i.Amount == 0 && i.Rd < 31) &&
-                        !(i.Op == A64Op.AddImm && !i.SetFlags && i.Imm == 0 && i.Rd < 31) &&
-                        !(i.Op == A64Op.MovZ && i.Rd < 31)) && !EquivalentCompletePrefix())
+                    // Replacing a secondary route may also introduce effects
+                    // from the primary. Inspect both paths relative to this
+                    // other pad, including primary blocks shared with a third
+                    // pad. Same-width copies alone prove no store equivalence.
+                    // This gate never depends on the number of folded branches.
+                    if ((HasUnprovedEffects(b) || main.Any(primaryBlock =>
+                            !reach[other].Contains(primaryBlock) && HasUnprovedEffects(primaryBlock))) &&
+                        !EquivalentCompletePrefix())
                         return Fail("secondary landing pad prefix has unproved effects after selector folding");
                     dropped.Add(b);
                     foreach (A64Instruction ins in rawOf[b].Instructions)
