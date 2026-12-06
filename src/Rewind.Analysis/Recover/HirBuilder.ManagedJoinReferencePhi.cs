@@ -14,11 +14,7 @@ public sealed partial class HirBuilder
     {
         ObserveObjectAggregatePhiCopy(phi, input, from, to, index, variable, copy, beforeCoercion);
         if (!_building || _peeking != 0 || phi.Type != VT.I64 || !IsReference(variable.Type) ||
-            to.Succs.Count != 1 || to.Succs[0].Nodes.FirstOrDefault(n => !n.Dead && n.IsEffect) is not
-                { Op: Op.Call or Op.TailCall, Aux: CallInfo { Indirect: false } call } ||
-            _p.Helpers.At(call.Target) is not { Kind: Rewind.Analysis.Runtime.HelperKind.WriteBarrier,
-                ManagedStoreBarrierOnly: true } ||
-            !to.Nodes.Any(n => !n.Dead && n.Op == Op.Store && n.In.Length == 2 && ReferenceEquals(n.In[1], phi)))
+            !ManagedJoinSourcePhiConsumer(to, phi))
             return;
         var key = (phi, from);
         _managedJoinPhiCopies.Remove(key);

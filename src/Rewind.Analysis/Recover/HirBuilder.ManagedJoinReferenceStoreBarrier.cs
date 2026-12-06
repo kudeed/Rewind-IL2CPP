@@ -16,19 +16,27 @@ public sealed partial class HirBuilder
     private void RecordManagedJoinReferenceStore(Node store, HAssign assignment, bool retained)
     {
         _managedJoinStores.Remove(store);
+        _managedJoinPaths.Remove(store);
         void Reject(string gate) => ObserveManagedJoinReferenceStore(gate, store, assignment);
         if (!retained || !_building || _peeking != 0) { Reject("capture-inactive"); return; }
         if (store.Block is not { Succs.Count: 1, Terminator.Op: Op.Jump } native)
-        { Reject("capture-single-jump"); return; }
+        { Reject("capture-single-jump"); RecordManagedJoinPathStore(store, assignment); return; }
         if (native.Succs[0] is not { Preds.Count: 2 } join)
-        { Reject("capture-pred-count"); return; }
+        { Reject("capture-pred-count"); RecordManagedJoinPathStore(store, assignment); return; }
         if (join.Nodes.FirstOrDefault(n => !n.Dead && n.IsEffect) is not
                 { Op: Op.Call or Op.TailCall, Aux: CallInfo { Indirect: false } marker })
         { Reject("capture-join-first-effect"); return; }
         if (_p.Helpers.At(marker.Target) is not { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true })
         { Reject("capture-mark-only-helper"); return; }
+        var proof = CaptureManagedJoinReferenceStoreWitness(store, assignment, native, Reject);
+        if (proof != null) _managedJoinStores[store] = proof;
+    }
+
+    private ManagedJoinReferenceStoreBarrierProof.StoreWitness? CaptureManagedJoinReferenceStoreWitness(
+        Node store, HAssign assignment, Block native, Action<string> Reject)
+    {
         if (store.In.Length != 2)
-        { Reject("capture-store-inputs"); return; }
+        { Reject("capture-store-inputs"); return null; }
         Node? receiver;
         HLocal? ownerBinding = null;
         Func<bool> ownerBound = () => true;
@@ -36,10 +44,10 @@ public sealed partial class HirBuilder
         {
             if (!CaptureManagedJoinLocalOwner(store, localOwner,
                     out receiver, out ownerBinding, out ownerBound))
-            { Reject("capture-local-owner-binding"); return; }
+            { Reject("capture-local-owner-binding"); return null; }
         }
         else if (!_fn.Params.TryGetValue(0, out receiver))
-        { Reject("capture-this-parameter"); return; }
+        { Reject("capture-this-parameter"); return null; }
         HExpr binding;
         Func<bool> sourceBound;
         if (assignment.Value is HConst { Value: null } &&
@@ -50,7 +58,7 @@ public sealed partial class HirBuilder
         else
         {
             if (!_sem.TryGetValue(store.In[1], out Sem? semantic) || semantic is not SVal value)
-            { Reject("capture-source-semantic"); return; }
+            { Reject("capture-source-semantic"); return null; }
             binding = value.Expr; Node original = store.In[1]; HExpr expression = value.Expr;
             sourceBound = () => _sem.TryGetValue(original, out Sem? current) &&
                 ReferenceEquals(current, semantic) && ReferenceEquals(value.Expr, expression);
@@ -62,7 +70,7 @@ public sealed partial class HirBuilder
                 _hblock.TryGetValue(native, out HBlock? current) && ReferenceEquals(current, hir),
             ManagedJoinReferenceStoreObserver == null ? null : Reject,
             CaptureManagedJoinSourcePhi(store, assignment), ownerBinding);
-        if (proof != null) _managedJoinStores[store] = proof;
+        return proof;
     }
 
     private bool CaptureManagedJoinLocalOwner(Node store, HLocal owner, out Node receiver,
@@ -205,6 +213,8 @@ public sealed partial class HirBuilder
         bool accepted = _building && _peeking == 0 &&
             ManagedJoinReferenceStoreBarrierProof.CanElide(call, address, _cur, _fn, _hblock,
                 _managedJoinStores, managedVoid, IsUsed);
+        if (!accepted && _building && _peeking == 0)
+            accepted = CanElideManagedJoinPathStoreBarrier(call, address, managedVoid);
         ObserveManagedJoinReferenceStore(accepted ? "elide-accepted" : "elide-refused", call, null);
         return accepted;
     }

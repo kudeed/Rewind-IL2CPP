@@ -13,10 +13,8 @@ public sealed partial class HirBuilder
         RecordObjectAggregatePhiMaterialization(input, temporary, assignment);
         if (!_building || _peeking != 0 || input.Op != Op.Select || !_singleUseTemps.Contains(temporary) ||
             _lookedAt.ContainsKey(input) || !_uses.TryGetValue(input, out List<Node>? users) || users.Count != 1 ||
-            users[0] is not { Op: Op.Phi, In.Length: 2, Block: { Succs.Count: 1 } to } ||
-            to.Succs[0].Nodes.FirstOrDefault(n => !n.Dead && n.IsEffect) is not
-                { Op: Op.Call or Op.TailCall, Aux: CallInfo { Indirect: false } marker } ||
-            _p.Helpers.At(marker.Target) is not { Kind: HelperKind.WriteBarrier, ManagedStoreBarrierOnly: true } ||
+            users[0] is not { Op: Op.Phi, In.Length: 2, Block: { } to } ||
+            !ManagedJoinSourcePhiConsumer(to, users[0]) ||
             !_sem.TryGetValue(input, out Sem? semantic) || semantic is not SVal { Expr: HLocal read } value ||
             !ReferenceEquals(read.Variable, temporary)) return;
         _managedJoinPhiMaterializations.Remove(input);
