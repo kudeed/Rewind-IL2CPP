@@ -71,18 +71,18 @@
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
-      "bytes": 13392,
-      "sha256": "3e307dc7ff0bbef3d2feff071ad39540fe769e8f11e43b8753e9661d116899c8"
+      "bytes": 14192,
+      "sha256": "a473f2eb6131e98e43102a03851de7e8f0ba2dd78037ac09b6c4736fc6dba32e"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
-      "bytes": 16503,
-      "sha256": "75ff10828e2ce6c2e976aa561eb19d29daf35d7e0d72f06ed5b15a9089537be1"
+      "bytes": 15796,
+      "sha256": "f8c109a32bb19c657a414060d807f98f80731cb452e25c15fef6227d69685e3b"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedValueReadRouteV17Cases.cs",
-      "bytes": 32529,
-      "sha256": "f32daf29c65bfaca96d25a06de382773a314f65da3489797260c2b1f6c16259a"
+      "bytes": 38672,
+      "sha256": "3a8c483dafc04c8d5b811b5604168efe1a5d8b939c3e5cb6795ad69ea009c2ca"
     },
     {
       "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
@@ -96,8 +96,8 @@
     },
     {
       "path": "docs/checkpoints/v17-r7-public-awaiter-route.md",
-      "bytes": 24697,
-      "sha256": "21e09e1df3e9a5be38dcc9033936879f063265d384eb6547e8e9e8715f575cd1"
+      "bytes": 27109,
+      "sha256": "c26d8c01c0465bb2b5ff8b1b8fdffdf5b0942d05e8afd671809941cc1c710fe5"
     }
   ],
   "frozen_artifacts_modified": false,
@@ -204,5 +204,26 @@
     "author_execution": 0,
     "full_gate_pass_claimed": false,
     "separate_remaining_boundary": "original pre-guard task.source initialization is preserved; aggregate-copy/private-reference outcome not claimed"
+  },
+  "split_prefix_commits": {
+    "production": "c5992758214dcf615d38e29d553bdc5eabc715ba",
+    "fixture": "3926a5e18fbc37688c281ca59a278ffc605f3899"
+  },
+  "native_case_journal": {
+    "production_changed": false,
+    "author_executed": false,
+    "expected_native_cases": 8,
+    "expected_groups_per_passed_case": 96,
+    "required_full_clr_groups": 768,
+    "line_prefix": "PUBLIC_READ_NATIVE_CASE ",
+    "schema": "rewind.public-read-native-case.v1",
+    "failure_marker": "PUBLIC_READ_ROUTE_V17_FAILED",
+    "success_marker": "PUBLIC_READ_ROUTE_V17_PASS",
+    "extra_build_or_lift": 0,
+    "removed_prior_failure_only_lift_and_buildcore": true,
+    "per_hir_and_native_pin_character_limit": 131072,
+    "missing_hir_is_explicit": true,
+    "partial_clr_groups_counted": false,
+    "serialization_or_output_failure": "recorded in final AggregateException, retaining any original failure; no success marker"
   }
 }

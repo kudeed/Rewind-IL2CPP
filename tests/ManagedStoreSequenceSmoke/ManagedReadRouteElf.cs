@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Rewind.Binary;
 
 // A real ELF/FDE fixture, parsed by NativeImage.Load. The complete public
@@ -15,6 +17,7 @@ internal sealed class ManagedReadRouteElf
     internal readonly Dictionary<string, ulong> CallerLabels;
     internal readonly Dictionary<string, ulong> CompletedLabels;
     internal readonly Dictionary<ulong, ulong> Fdes = [];
+    internal readonly string OriginalNativePins;
 
     internal ManagedReadRouteElf(bool status, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
         bool joinTokenRead = false)
@@ -62,6 +65,17 @@ internal sealed class ManagedReadRouteElf
         }
         Segment(file,64+4*56,0x6474E550,4,Header,(ulong)header.Length);
         names.ToArray().CopyTo(file,0xC000); Section(file,0xD000+5*64,offsets[".shstrtab"],3,0,0xC000,(ulong)names.Count);
+        OriginalNativePins=JsonSerializer.Serialize(new {
+            image_sha256=Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant(),
+            image_bytes=file.Length,
+            methods=methods.OrderBy(p=>p.Key).Select(p=>{
+                byte[] code=new byte[p.Value.Length*4];
+                for(int i=0;i<p.Value.Length;i++)U32(code,i*4,p.Value[i]);
+                return new {start=$"0x{p.Key:X}",bytes=code.Length,fde=$"0x{Fdes[p.Key]:X}",
+                    sha256=Convert.ToHexString(SHA256.HashData(code)).ToLowerInvariant(),
+                    words=p.Value.Select((word,i)=>new {pc=$"0x{p.Key+(ulong)i*4:X}",word=$"0x{word:X8}"})};
+            })
+        });
         Image = (ElfImage)NativeImage.Load(file, "original-public-read-routes.so");
     }
 

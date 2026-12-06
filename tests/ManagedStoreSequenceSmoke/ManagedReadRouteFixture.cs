@@ -25,6 +25,7 @@ internal sealed class ManagedReadRouteFixture
     internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Baseline = null!, Body = null!;
     internal ManagedValueReadBoundary Boundary = null!;
     internal readonly bool IsStatus;
+    internal string BuildStage { get; private set; } = "constructed";
 
     internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
         bool joinTokenRead = false)
@@ -104,6 +105,7 @@ internal sealed class ManagedReadRouteFixture
     {
         HMethod Core(MethodDef method)
         {
+            BuildStage="core-body:0x"+method.Address.ToString("X");
             var observations=new List<string>();var keys=new HashSet<string>();int capped=0;
             Action<string>? oldSink=InterfaceSearchCollapseDiagnostic.DiagnosticSink;
             Func<ulong,ulong,bool>? oldSelection=InterfaceSearchCollapseDiagnostic.DiagnosticSelection;
@@ -123,24 +125,16 @@ internal sealed class ManagedReadRouteFixture
                 HMethod? body=Pipeline.CoreBody(method);
                 if (body==null)
                 {
-                    // The existing failure-only synthetic rebuild remains a
-                    // failure. Record its actual MIR and the original attempt's
-                    // passive first gates; do not infer a gate from final HIR.
-                    stage="existing-failure-diagnostic-rebuild";
-                    LiftedMethod lifted=Pipeline.Lift(method);
-                    HMethod? failed=(HMethod?)typeof(MethodPipeline).GetMethod("BuildCore",Hidden)!.Invoke(Pipeline,[lifted]);
+                    // Each matrix case gets only its original Build. A failed
+                    // CoreBody is not rebuilt for diagnostics; absent HIR is
+                    // explicit in the per-case evidence emitted by the runner.
                     string evidence=JsonSerializer.Serialize(new {
                         function=$"0x{method.Address:X}", observations, capped,
                         klass=new {Analysis.Klass.InterfaceOffsets,Analysis.Klass.InterfaceOffsetsCount,
                             Analysis.Klass.VTable,Analysis.Klass.VTableEntrySize},
-                        blocks=lifted.Function.Blocks.Select(b=>new {b.Id,b.Scope,start=$"0x{b.Start:X}",end=$"0x{b.End:X}",
-                            predecessors=b.Preds.Select(p=>p.Id),successors=b.Succs.Select(p=>p.Id),
-                            nodes=b.Phis.Concat(b.Nodes).Select(n=>new {n.Id,op=n.Op.ToString(),type=n.Type.ToString(),
-                                pc=$"0x{n.Addr:X}",n.Imm,n.Dead,inputs=n.In.Select(i=>i.Id),auxiliary=n.Aux?.GetType().Name,
-                                call=n.Aux is CallInfo ci?new {target=$"0x{ci.Target:X}",ci.Indirect,ci.NoReturn,ci.Intrinsic,
-                                    slots=ci.Slots.Select(s=>new {kind=s.Kind.ToString(),s.Index})}:null})})});
+                        hir_available=false,diagnostic_rebuilds=0});
                     throw new InvalidOperationException("actual native Lift/Normalizer/Builder CoreBody failed for "+method.FullName+
-                        "\n"+(failed==null?string.Join("; ",lifted.Function.Problems):HirPrinter.Print(failed))+"\nNATIVE_CORE_FAILURE_EVIDENCE "+evidence);
+                        "\nNATIVE_CORE_FAILURE_EVIDENCE "+evidence);
                 }
                 ManagedValueReadRouteV17Cases.Check(body.Problems.Count==0&&body.UnidentifiedNativeCalls.Count==0,
                     "complete real synthetic core: "+method.FullName+"\n"+HirPrinter.Print(body));
@@ -172,7 +166,9 @@ internal sealed class ManagedReadRouteFixture
         // the production fresh-body API before any consumer or negative mutates
         // it; apply exactly the same parameter normalization as CoreBody.
         Baseline=Core(Caller);
+        BuildStage="fresh-core-body:0x"+Caller.Address.ToString("X");
         Body=Pipeline.FreshCoreBody(Caller)??throw new InvalidOperationException("actual fresh native caller CoreBody failed");
+        BuildStage="whole-parameters";
         new InlineFolding(Pipeline,Analysis).WholeParameters(Body);
         var baselineExpressions=new HashSet<HExpr>();var freshExpressions=new HashSet<HExpr>();
         ManagedValueReadRouteV17Cases.Check(InlineProofTraversal.TryVisit(Baseline,e=>baselineExpressions.Add(e))&&
@@ -188,6 +184,7 @@ internal sealed class ManagedReadRouteFixture
             ReferenceEquals(c.Method,IsStatus?InterfaceStatus:InterfaceResult)&&c.Virtual)==1&&
             !Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,Forwarder)),
             "native interface lookup selects the public declaration; CoreBody does not invent a private bridge target\n"+HirPrinter.Print(Body));
+        BuildStage="complete";
     }
 
     internal object CaptureContract()

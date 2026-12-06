@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Rewind.Analysis;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
@@ -8,7 +11,7 @@ using Rewind.Runtime;
 internal static class ManagedValueReadRouteV17Cases
 {
     private static int _checks, _positive, _negative, _current, _runtime, _joinReadHeld,
-        _forwarderContracts, _forwarderCurrentRejections, _splitNative;
+        _forwarderContracts, _forwarderCurrentRejections, _splitNative, _nativeCases, _nativePassed;
     internal static void Check(bool value,string why)
     { if(!value)throw new InvalidOperationException(why);_checks++; }
 
@@ -347,68 +350,135 @@ internal static class ManagedValueReadRouteV17Cases
         return expressions;
     }
 
-    private static void NativeConsumer()
+    private static void RecordNativeCase(ManagedReadRouteFixture? fixture,string id,string phase,
+        bool wideCount,bool status,bool variant,string? initial,Exception? failure,int groups)
+    {
+        object? Hir(HMethod? body)
+        {
+            if(body==null)return null;
+            string text=HirPrinter.Print(body);
+            if(text.Length>131072)throw new InvalidOperationException("native case evidence HIR exceeds explicit 128 Ki-character bound");
+            return new {text,sha256=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant(),
+                blocks=body.Blocks.Count,locals=body.Locals.Count,regions=body.TryRegions.Count};
+        }
+        if(initial!=null&&initial.Length>131072)throw new InvalidOperationException("native case initial HIR exceeds explicit bound");
+        if(fixture!=null&&fixture.Native.OriginalNativePins.Length>131072)throw new InvalidOperationException("native pins exceed explicit bound");
+        object? metadata=fixture==null?null:new {
+            caller_token=$"0x{fixture.Caller.Token:X8}",caller_address=$"0x{fixture.Caller.Address:X}",
+            caller_owner=fixture.Caller.DeclaringType.FullName,fixture.Caller.Flags,
+            parameters=fixture.Caller.Parameters.Select(p=>new {p.Position,p.Index,type=p.Type.Key,p.Attrs}),
+            wrapper_type=fixture.Wrapper.Sig.Key,wrapped_type=fixture.Value.Sig.Key,
+            task_offset=fixture.Task.Offset,source_offset=fixture.SourceField.Offset,token_offset=fixture.TokenField.Offset,
+            result_slot=fixture.InterfaceResult.Slot,bridge_slot=fixture.Forwarder.Slot};
+        Console.Error.WriteLine("PUBLIC_READ_NATIVE_CASE "+JsonSerializer.Serialize(new {
+            schema="rewind.public-read-native-case.v1",id,count_width=wideCount?64:32,
+            consumer=status?"status":"result",source_register=variant?24:19,reverse=variant,
+            phase,build_stage=fixture?.BuildStage,passed=failure==null,
+            failure=failure==null?null:new {type=failure.GetType().FullName,message=failure.Message},
+            fully_completed_variant_clr_groups=groups,partial_clr_groups_counted=false,expected_clr_comparison_groups=96,
+            metadata,fixture_native=fixture==null?(JsonElement?)null:JsonSerializer.Deserialize<JsonElement>(fixture.Native.OriginalNativePins),
+            initial_fresh_hir=initial,baseline=Hir(fixture?.Baseline),final=Hir(fixture?.Body),
+            core_completed=Hir(fixture?.CompletedBody),core_result=Hir(fixture?.ResultBody),core_bridge=Hir(fixture?.ForwarderBody),
+            diagnostic_rebuilds=0,original_methods=0}));
+    }
+
+    private static void CaseFailure(List<Exception> failures,string id,string phase,Exception failure)
+    {
+        failures.Add(new InvalidOperationException(id+" at "+phase+": "+failure.Message,failure));
+        try
+        {
+            Console.Error.WriteLine("PUBLIC_READ_CASE_FAILURE "+JsonSerializer.Serialize(new {
+                id,phase,type=failure.GetType().FullName,message=failure.Message}));
+        }
+        catch(Exception recording)
+        { failures.Add(new InvalidOperationException(id+" failure evidence could not be written; original exception is retained",recording)); }
+    }
+
+    private static void NativeConsumer(List<Exception> failures)
     {
         foreach(bool wideCount in new[]{true,false})
         foreach(bool status in new[]{false,true})
         foreach(bool variant in new[]{false,true})
         {
-            var f=new ManagedReadRouteFixture(status,sourceRegister:variant?24:19,reverse:variant,wideCount:wideCount);
-            ulong Site(string suffix)=>f.Native.CompletedLabels.Single(p=>p.Key.EndsWith(suffix,StringComparison.Ordinal)).Value;
-            Check(Site("klass")<Site("token")&&Site("token")<Site("count")&&
-                Site("count")<Site("helper")&&Site("helper")<Site("dispatch"),
-                "positive native reader keeps the verified original class/token/count/helper/dispatch order");
-            HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
-            Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
-            ManagedValueReadRoutes? route;
-            if(status)
+            string id=(wideCount?"x-count":"w-count")+"/"+(status?"status":"result")+"/"+(variant?"reversed-x24":"forward-x19");
+            string phase="construct";string? initial=null;Exception? failure=null;int groups=0;
+            ManagedReadRouteFixture? captured=null;_nativeCases++;
+            try
             {
-                Check(original.Used.Statements is [HBranch {Condition:HCompare}],"actual status consumer has its original one-call branch\n"+HirPrinter.Print(f.Body));
-                var branch=(HBranch)original.Used.Statements[0];var test=(HCompare)branch.Condition;
-                HBlock completed=test.Op==HCompareOp.Ne?branch.WhenTrue:branch.WhenFalse;
-                HBlock pending=test.Op==HCompareOp.Ne?branch.WhenFalse:branch.WhenTrue;
-                route=ManagedValueReadRoutes.Capture(f.Model,f.Body,original.Guard,original.Used,original.Empty,completed,pending,true);
+                var f=new ManagedReadRouteFixture(status,build:false,sourceRegister:variant?24:19,reverse:variant,wideCount:wideCount);
+                captured=f;
+                phase="build";f.Build();initial=HirPrinter.Print(f.Body);phase="native-read-order";
+                ulong Site(string suffix)=>f.Native.CompletedLabels.Single(p=>p.Key.EndsWith(suffix,StringComparison.Ordinal)).Value;
+                Check(Site("klass")<Site("token")&&Site("token")<Site("count")&&
+                    Site("count")<Site("helper")&&Site("helper")<Site("dispatch"),
+                    "positive native reader keeps the verified original class/token/count/helper/dispatch order");
+                phase="caller-diamond";
+                HMethod before=f.Baseline;string baselineText=HirPrinter.Print(before);var original=f.Diamond();
+                Check(!ReferenceEquals(original.Empty,original.Used),"actual Builder preserves the original guarded paths");
+                ManagedValueReadRoutes? route;
+                if(status)
+                {
+                    phase="status-route-shape";
+                    Check(original.Used.Statements is [HBranch {Condition:HCompare}],"actual status consumer has its original one-call branch\n"+HirPrinter.Print(f.Body));
+                    var branch=(HBranch)original.Used.Statements[0];var test=(HCompare)branch.Condition;
+                    HBlock completed=test.Op==HCompareOp.Ne?branch.WhenTrue:branch.WhenFalse;
+                    HBlock pending=test.Op==HCompareOp.Ne?branch.WhenFalse:branch.WhenTrue;
+                    route=ManagedValueReadRoutes.Capture(f.Model,f.Body,original.Guard,original.Used,original.Empty,completed,pending,true);
+                }
+                else
+                {
+                    phase="split-result-prefix";
+                    var split=SplitNative(f);
+                    Check(split!=null&&split.Current()&&ReferenceEquals(split.Prefix.TokenAssign,original.Used.Statements[0])&&
+                        !ReferenceEquals(split.Prefix.CallBlock,original.Used),
+                        "actual Builder reaches the exact token-read prefix before the invocation and closed jump suffix\n"+HirPrinter.Print(f.Body));
+                    route=split!.Routes;_splitNative++;
+                }
+                phase="closed-route";
+                Check(route!=null&&route.CopyCount==(status?1:0),"actual Builder reaches the newly proved trampoline/copy gate\n"+HirPrinter.Print(f.Body));
+                var copies=new List<HAssign>();
+                for(HBlock at=original.Empty;!ReferenceEquals(at,route!.Join);at=((HJump)at.Statements[^1]).Target)
+                    copies.AddRange(at.Statements.OfType<HAssign>());
+                HBlock common=route!.Join;HStmt[] continuation=[..common.Statements];
+                HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)).ToArray();
+                Check(old.Length==1,"the native caller reaches the exact original public interface declaration before folding\n"+HirPrinter.Print(f.Body));
+                Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1,
+                    "the actual shared seed producer is evaluated once before the caller diamond");
+                phase="boundary-consumer";int changed=f.Fold();
+                Check(changed==1,"actual Builder to FoldDiamonds consumes precisely one proved caller route\n"+HirPrinter.Print(f.Body));
+                phase="final-private-reference-contract";
+                Check(!f.Expressions().OfType<HField>().Any(x=>ReferenceEquals(x.Field,f.Task)||ReferenceEquals(x.Field,f.SourceField)||ReferenceEquals(x.Field,f.TokenField))&&
+                    !f.Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)||ReferenceEquals(c.Method,f.Forwarder)),
+                    "the complete caller source/task/token/interface boundary is replaced together");
+                Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,status?f.Completed:f.Result))==1&&
+                    f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1&&
+                    copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
+                    "one original public invocation and the original retained copy objects remain");
+                Check(f.Body.Blocks.Contains(common)&&common.Statements.SequenceEqual(continuation),
+                    "the observable common continuation retains its original statement identities and order");
+                Check(f.Fold()==0,"a consumed caller route cannot fold twice");
+                Check(HirPrinter.Print(before)==baselineText,"folding the independent caller leaves the shared baseline unchanged");
+                phase="clr-comparison";groups=ManagedReadRouteRuntime.Compare(f,before,f.Body);
+                Check(groups==96,"every native variant completes all 96 CLR comparison groups");
+                _runtime+=groups;_positive++;_nativePassed++;phase="complete";
             }
-            else
-            {
-                var split=SplitNative(f);
-                Check(split!=null&&split.Current()&&ReferenceEquals(split.Prefix.TokenAssign,original.Used.Statements[0])&&
-                    !ReferenceEquals(split.Prefix.CallBlock,original.Used),
-                    "actual Builder reaches the exact token-read prefix before the invocation and closed jump suffix\n"+HirPrinter.Print(f.Body));
-                route=split!.Routes;_splitNative++;
-            }
-            Check(route!=null&&route.CopyCount==(status?1:0),"actual Builder reaches the newly proved trampoline/copy gate\n"+HirPrinter.Print(f.Body));
-            var copies=new List<HAssign>();
-            for(HBlock at=original.Empty;!ReferenceEquals(at,route!.Join);at=((HJump)at.Statements[^1]).Target)
-                copies.AddRange(at.Statements.OfType<HAssign>());
-            HBlock common=route!.Join;HStmt[] continuation=[..common.Statements];
-            HCall[] old=f.Expressions().OfType<HCall>().Where(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)).ToArray();
-            Check(old.Length==1,"the native caller reaches the exact original public interface declaration before folding\n"+HirPrinter.Print(f.Body));
-            Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1,
-                "the actual shared seed producer is evaluated once before the caller diamond");
-            int changed=f.Fold();
-            Check(changed==1,"actual Builder to FoldDiamonds consumes precisely one proved caller route\n"+HirPrinter.Print(f.Body));
-            Check(!f.Expressions().OfType<HField>().Any(x=>ReferenceEquals(x.Field,f.Task)||ReferenceEquals(x.Field,f.SourceField)||ReferenceEquals(x.Field,f.TokenField))&&
-                !f.Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,status?f.InterfaceStatus:f.InterfaceResult)||ReferenceEquals(c.Method,f.Forwarder)),
-                "the complete caller source/task/token/interface boundary is replaced together");
-            Check(f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,status?f.Completed:f.Result))==1&&
-                f.Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,f.Observe))==1&&
-                copies.All(c=>f.Body.Blocks.Any(b=>b.Statements.Contains(c))),
-                "one original public invocation and the original retained copy objects remain");
-            Check(f.Body.Blocks.Contains(common)&&common.Statements.SequenceEqual(continuation),
-                "the observable common continuation retains its original statement identities and order");
-            Check(f.Fold()==0,"a consumed caller route cannot fold twice");
-            Check(HirPrinter.Print(before)==baselineText,"folding the independent caller leaves the shared baseline unchanged");
-            _runtime+=ManagedReadRouteRuntime.Compare(f,before,f.Body);_positive++;
+            catch(Exception error)
+            { failure=error;CaseFailure(failures,id,phase,error); }
+            try {RecordNativeCase(captured,id,phase,wideCount,status,variant,initial,failure,groups);}
+            catch(Exception error) {CaseFailure(failures,id,"case-evidence",error);}
         }
 
         // All mutations happen after a real native/Normalizer/Builder body. The
         // existing callee, native/current, token and receiver gates are not mocked.
         void Reject(string name,bool status,Action<ManagedReadRouteFixture> mutation,bool contract=false)
         {
-            var f=new ManagedReadRouteFixture(status);if(contract)f.CaptureContract();mutation(f);
-            string before=HirPrinter.Print(f.Body);int changed=f.Fold();
-            Check(changed==0&&before==HirPrinter.Print(f.Body),name+": actual consumer keeps the complete original graph\n"+HirPrinter.Print(f.Body));_negative++;
+            try
+            {
+                var f=new ManagedReadRouteFixture(status);if(contract)f.CaptureContract();mutation(f);
+                string before=HirPrinter.Print(f.Body);int changed=f.Fold();
+                Check(changed==0&&before==HirPrinter.Print(f.Body),name+": actual consumer keeps the complete original graph\n"+HirPrinter.Print(f.Body));_negative++;
+            }
+            catch(Exception error){CaseFailure(failures,name,"native-refusal",error);}
         }
         Reject("extra null-arm effect",false,f=>f.Diamond().Empty.Statements.Insert(0,new HEval(new HOpaque("original effect"))));
         Reject("extra effect in actual token prefix",false,f=>f.Diamond().Used.Statements.Insert(1,new HEval(new HOpaque("original effect"))));
@@ -431,8 +501,24 @@ internal static class ManagedValueReadRouteV17Cases
 
     internal static void Run()
     {
-        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=_forwarderContracts=_forwarderCurrentRejections=_splitNative=0;
-        RouteContracts();SplitPrefixContracts();NativeConsumer();NativeForwarderContract();JoinTokenReadRemainsHeld();
+        _checks=_positive=_negative=_current=_runtime=_joinReadHeld=_forwarderContracts=_forwarderCurrentRejections=_splitNative=_nativeCases=_nativePassed=0;
+        var failures=new List<Exception>();
+        void Group(string id,Action action)
+        {try{action();}catch(Exception error){CaseFailure(failures,id,"independent-group",error);}}
+        Group("focused-routes",RouteContracts);Group("focused-split-prefix",SplitPrefixContracts);
+        Group("native-matrix",()=>NativeConsumer(failures));
+        Group("native-private-forwarder-contract",NativeForwarderContract);
+        Group("native-join-read-held",JoinTokenReadRemainsHeld);
+        if(_nativeCases!=8||_nativePassed!=8||_runtime!=768)
+            failures.Add(new InvalidOperationException($"incomplete native matrix: attempted={_nativeCases}, passed={_nativePassed}, CLR={_runtime}; required=8/8/768"));
+        if(failures.Count!=0)
+        {
+            try
+            { Console.Error.WriteLine($"PUBLIC_READ_ROUTE_V17_FAILED failures={failures.Count} native_attempted={_nativeCases} native_passed={_nativePassed} CLR_fully_completed_variant_groups={_runtime} original_methods=0"); }
+            catch(Exception recording)
+            { failures.Add(new InvalidOperationException("final failure marker could not be written; original exceptions are retained",recording)); }
+            throw new AggregateException("Public read route cases failed; no complete source-gate credit",failures);
+        }
         Console.WriteLine($"PUBLIC_READ_ROUTE_V17_PASS positive={_positive} negative={_negative} current_rejections={_current} CLR={_runtime} checks={_checks}; native_count_widths=32,64 native_forwarder_contracts={_forwarderContracts} forwarder_current_rejections={_forwarderCurrentRejections} native_join_read_held={_joinReadHeld} native_split_result_prefixes={_splitNative} original_methods=0");
     }
 }
