@@ -63,7 +63,7 @@ internal static class LifecycleCasesRunner
         });
         Case("wrong End disables attribution and records both affected identities", () =>
         {
-            var a = Target(), b = Target(2);
+            var a = Target(); var b = Target(2);
             using var session = Session(output, "mismatched-end", [a, b]);
             session.Begin(a); Send(a); session.End(b);
             session.Finish();
@@ -74,7 +74,7 @@ internal static class LifecycleCasesRunner
         });
         Case("nested Begin cannot misattribute subsequent values", () =>
         {
-            var a = Target(), b = Target(2);
+            var a = Target(); var b = Target(2);
             using var session = Session(output, "nested-begin", [a, b]);
             session.Begin(a); session.Begin(b); Send(b); session.End(b); session.Finish();
             Program.Check(Count(session.LastReceipt, "observer_error_count") > 0 &&
