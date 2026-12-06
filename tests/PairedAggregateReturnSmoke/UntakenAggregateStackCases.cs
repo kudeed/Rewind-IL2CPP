@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 
@@ -17,7 +18,7 @@ internal static class UntakenAggregateStackCases
             Node[] effects = g.Effects(); ulong[] pcs = effects.Select(n => n.Addr).ToArray();
             Node[] inputs = g.Dispatch.In, values = [.. inputs];
             CallInfo info = g.Info;
-            var origins = info.SpeculativeStackInputs!;
+            var origins = g.Origins!;
             var savedOrigins = origins.ToArray();
             Node[] addresses = g.Captures.Select(n => n.In[0]).ToArray();
             int moved = g.Split(out string trace);
@@ -36,7 +37,7 @@ internal static class UntakenAggregateStackCases
             Program.Check(trace.Split('\n').Count(l => l.Contains("excluded untaken physical stack capture", StringComparison.Ordinal)) == bytes / 8,
                 "only the exact original captures are excluded from lifetime reads");
             Program.Check(ReferenceEquals(g.Dispatch.In, inputs) && inputs.SequenceEqual(values) &&
-                ReferenceEquals(g.Dispatch.Aux, info) && ReferenceEquals(info.SpeculativeStackInputs, origins) &&
+                ReferenceEquals(g.Dispatch.Aux, info) && ReferenceEquals(g.Origins, origins) &&
                 savedOrigins.All(p => origins.TryGetValue(p.Key, out var origin) && origin == p.Value) &&
                 g.Captures.Select(n => n.In[0]).SequenceEqual(addresses) && g.Captures.All(n => !n.Dead),
                 "the analysis preserves the call, physical inputs, capture loads and original provenance");
@@ -47,11 +48,11 @@ internal static class UntakenAggregateStackCases
 
         foreach (var (name, change) in new (string, Action<Graph>)[]
         {
-            ("no-lifter-origin", g => g.Info.SpeculativeStackInputs = null),
+            ("no-lifter-origin", g => g.Origins = null),
             ("origin-does-not-name-current-address", g =>
-                g.Info.SpeculativeStackInputs![g.Captures[0]] = (0, g.AlternateAddress())),
+                g.Origins![g.Captures[0]] = (0, g.AlternateAddress())),
             ("slot-is-not-the-origin-slot", g =>
-                g.Info.SpeculativeStackInputs![g.Captures[0]] = (1, g.Captures[0].In[0])),
+                g.Origins![g.Captures[0]] = (1, g.Captures[0].In[0])),
             ("actual-load-at-earlier-PC", g => g.Captures[0].Addr -= 4),
             ("extra-real-user", g => g.ObserveCapture()),
             ("same-value-used-in-two-physical-inputs", g => g.DuplicateCaptureInput()),
@@ -111,6 +112,16 @@ internal static class UntakenAggregateStackCases
         private readonly int _bytes, _offset;
         internal int CaptureExtent = StackPromotion.NotTaken;
         internal CallInfo Info => (CallInfo)Dispatch.Aux!;
+        // Fixture-only access to the existing internal lifter evidence: preserve
+        // the actual dictionary and Node/address identities used by production.
+        private static readonly FieldInfo OriginalStackInputs = typeof(CallInfo)
+            .GetField("SpeculativeStackInputs", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Missing original stack-capture evidence field.");
+        internal Dictionary<Node, (int Slot, Node Address)>? Origins
+        {
+            get => (Dictionary<Node, (int Slot, Node Address)>?)OriginalStackInputs.GetValue(Info);
+            set => OriginalStackInputs.SetValue(Info, value);
+        }
         internal int WideOffset => Offset(WideWriter);
         internal int NarrowOffset => Offset(_lowStore);
         private const ulong WideTarget = 0x4000, PairTarget = 0x4100, ReadTarget = 0x4200, ObserveTarget = 0x4300;
@@ -169,7 +180,8 @@ internal static class UntakenAggregateStackCases
                 origins.Add(Captures[i], (i, Captures[i].In[0]));
             }
             Dispatch = N(_join, Op.Call, VT.None, [.. inputs]);
-            Dispatch.Aux = new CallInfo { Indirect = true, Slots = slots, SpeculativeStackInputs = origins };
+            Dispatch.Aux = new CallInfo { Indirect = true, Slots = slots };
+            Origins = origins;
             foreach (Node capture in Captures) capture.Addr = Dispatch.Addr;
             N(_join, Op.Return, VT.None);
         }
