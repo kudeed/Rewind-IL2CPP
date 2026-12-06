@@ -107,7 +107,7 @@ try
     string output = Path.Combine(root, "source");
     var exported = Decompiler.ExportSource(input, output, new DecompileOptions {
         Threads = 1, StateMachines = true, RawClosures = true, PreserveFloatBoundaries = false,
-        Language = ICSharpCode.Decompiler.CSharp.LanguageVersion.CSharp9
+        Language = ICSharpCode.Decompiler.CSharp.LanguageVersion.CSharp9_0
     });
     Check(exported.TypesWithErrors == 0, "source export reported a decompiler failure");
     Check(hash == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(input))), "source export changed original PE");
