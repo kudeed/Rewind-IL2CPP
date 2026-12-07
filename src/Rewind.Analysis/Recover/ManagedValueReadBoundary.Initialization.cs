@@ -137,8 +137,8 @@ internal sealed partial class ManagedValueReadBoundary
             {
                 // Count individual edges, including duplicate branch/switch
                 // targets. An earlier terminator cannot be hidden by the last.
-                if (block.Statements.Take(Math.Max(0, block.Statements.Count - 1)).Any(Terminates)) return null;
-                if (block.Statements.Count == 0) continue;
+                if (block.Statements.Count == 0 || !Terminates(block.Statements[^1]) ||
+                    block.Statements.Take(block.Statements.Count - 1).Any(Terminates)) return null;
                 foreach (HBlock target in Targets(block.Statements[^1]))
                 {
                     if (!blocks.Contains(target)) return null;
@@ -149,7 +149,7 @@ internal sealed partial class ManagedValueReadBoundary
             for (int scope = guard.Scope; scope >= 0;)
             {
                 if (!scopes.Add(scope) || !body.TryRegions.TryGetValue(scope >> 1, out HTryRegion? r) ||
-                    r.Index != scope >> 1 || !blocks.Contains(r.Entry) || !blocks.Contains(r.HandlerEntry)) return null;
+                    r.Index != scope >> 1 || r.Outer < -1 || !blocks.Contains(r.Entry) || !blocks.Contains(r.HandlerEntry)) return null;
                 regions.Add(new(r, r.Index, r.Outer, r.Entry, r.HandlerEntry, r.Exception, r.Exception?.Type, r.Finally));
                 scope = r.Outer;
             }
