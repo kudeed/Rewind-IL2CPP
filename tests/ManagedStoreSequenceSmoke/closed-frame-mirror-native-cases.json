@@ -1,0 +1,660 @@
+{
+  "schema": "recovery_workbench.closed_frame_mirror.static_cases.v1",
+  "status": "SOURCE_ONLY_STATIC_CANDIDATES",
+  "execution_source_head": "bf73a037d1d1dbf0e6d042035e083d7292ce54d4",
+  "request": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/execution-request.json",
+    "bytes": 5197182,
+    "sha256": "de7e0f3d1122487e7afa8d3e5d9c4569206b71576b84d37b35befe2df5e0168c"
+  },
+  "frozen_input_pins_from_request": {
+    "native": {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+      "bytes": 83363552
+    },
+    "metadata": {
+      "path": "/data/projects/bus-fever/inputs/metadata/global-metadata.dat",
+      "sha256": "9a4e5c2610fa20d812398811757ebdfc4b70447c35c5a9e04db1ce3f22e930ec",
+      "bytes": 12193928
+    }
+  },
+  "candidate_original_count": 2,
+  "repaired_original_credit": 0,
+  "new_model_calls": 0,
+  "new_recover_calls": 0,
+  "new_test_or_build_calls": 0,
+  "fixture_semantics": {
+    "source": "tests/ManagedStoreSequenceSmoke/ClosedAggregateCopyCases.cs",
+    "reuse": "Existing ClosedAggregateCopyProofFixture and ClosedAggregateCopyNativeFixture.",
+    "native_cases": "Two exact saved 24-byte windows, surrounded by controlled setup/return instructions and the existing closed 32-byte fixture layout; not full original-method recovery or original metadata replay.",
+    "graph_cases": "Existing leaf and whole-copy witnesses with four native mirror effects; existing sequence assertions check that CanElide does not mutate native nodes or retained HIR statements. Prepared source only, not executed.",
+    "negative_boundaries": [
+      "source/destination alias",
+      "wrong value identity",
+      "missing mirror",
+      "fifth mirror",
+      "mirror crossing a target store",
+      "extra effect",
+      "captured address mutation",
+      "captured value mutation",
+      "captured removal",
+      "captured order mutation",
+      "dead mirror",
+      "nonnegative frame storage",
+      "unproved helper",
+      "scalar mark slot"
+    ],
+    "existing_project": "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
+    "existing_flag": "--b15-closed-aggregate-copy-only",
+    "expected_marker": "MANAGED_CLOSED_AGGREGATE_COPY_SMOKE_PASS"
+  },
+  "source_change": {
+    "file": "src/Rewind.Analysis/Recover/ManagedClosedAggregateCopyBarrierProof.FrameMirror.cs",
+    "scope": "Only the value-this closed four-lane copy proof, with negative adjacent source/mirror frame ranges, no class owner, no destination frame, and no scalar-gap witness.",
+    "effect_policy": "Capture and revalidate the exact four native mirror stores; permit only these effects in the original closed-copy effect window. No native node or HIR statement is removed or rewritten by this addition.",
+    "unchanged_gates": "Existing original receiver/stack binding, complete closed layout, lane source/destination coverage, HIR leaf/whole assignment identity, current statement suffix, exact known mark-only helper, GC mark slot, order and call-result guards remain required.",
+    "nullable_native_function": "The pre-existing value-this leaf entry can have no Function in its record. This change does not waive its original builder ABI/Param binding or Validate gates; register Imm fields are only additional restrictions."
+  },
+  "cases": [
+    {
+      "original_id": "Assembly-CSharp:0x060008C7",
+      "original_method_index": 13794,
+      "declaring_type": "BusJam.VehiclePool/<TrimAsync>d__31",
+      "method_name": "MoveNext",
+      "selected_native_address": "0x228B540",
+      "selected_native_end": "0x228C594",
+      "full_native_sha256": "2e9d1d1cbb7b980328c41a05aa9383fefc5aa06467acea87eab7f67a9df8f9d8",
+      "context_sha256": "8d1b094f02acbded8aae38e8077e5dbe0ba93d7aeabea67e653664c52a34c1a9",
+      "original_context": {
+        "original_id": "Assembly-CSharp:0x060008C7",
+        "owner_generic_arity": 0,
+        "method_generic_arity": 0,
+        "kind": "original_direct_definition",
+        "selected_native_address": "0x228B540",
+        "canonical_original_signature": {
+          "owner": {
+            "assembly": [
+              "Assembly-CSharp",
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              "",
+              "",
+              0
+            ],
+            "name": "BusJam.VehiclePool/<TrimAsync>d__31"
+          },
+          "name": "MoveNext",
+          "signature": {
+            "flags": 32,
+            "arity": 0,
+            "return": {
+              "kind": "primitive",
+              "element_type": 1
+            },
+            "parameters": []
+          }
+        }
+      },
+      "saved_files": {
+        "native-instructions.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/native-instructions.json",
+          "bytes": 326126,
+          "sha256": "eafe491643acec374710f83208d72fc6a7fe2a8240c21d03a40237aff48cee20"
+        },
+        "metadata-before.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/metadata-before.json",
+          "bytes": 36478,
+          "sha256": "d71387cebb48e9dec26156b10f7a8065e8c49b8b772394c0849800c282e48517"
+        },
+        "observation.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/observation.json",
+          "bytes": 4224,
+          "sha256": "d25bb6ee63fb1eb86476bf27add79d4b0769288a359870760a58441e3aeb5cde"
+        },
+        "primary.hir.txt": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/primary.hir.txt",
+          "bytes": 7484,
+          "sha256": "f1f3dc8d148a59bcd367c19fe92159eaa0c923298ae62cc342b2c4f83bdbc5e7"
+        },
+        "original-eh.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/original-eh.json",
+          "bytes": 16720,
+          "sha256": "c997373d4b3c7c5140d61b6fafcda3dba2863c1ec3a8a3e5583109c4bfeba740"
+        }
+      },
+      "fragment": {
+        "start": "0x228ba78",
+        "end": "0x228ba90",
+        "bytes": 24,
+        "hex": "e08740ad60020191e08701ad600602ade1031faa1b87f297",
+        "sha256": "a02ef9ec7ce5aa3f6ffc931e8bb5274d84841aba624c9db715c6cff2d8f1171d",
+        "instructions": [
+          {
+            "pc": "0x228BA78",
+            "word": "AD4087E0",
+            "op": "Ldp",
+            "Rd": 0,
+            "Rn": 32,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 16,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x228BA7C",
+            "word": "91010260",
+            "op": "AddImm",
+            "Rd": 0,
+            "Rn": 19,
+            "Rm": 0,
+            "Ra": 0,
+            "Is64": true,
+            "SetFlags": false,
+            "Imm": 64,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x228BA80",
+            "word": "AD0187E0",
+            "op": "Stp",
+            "Rd": 0,
+            "Rn": 32,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 48,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x228BA84",
+            "word": "AD020660",
+            "op": "Stp",
+            "Rd": 0,
+            "Rn": 19,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 64,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x228BA88",
+            "word": "AA1F03E1",
+            "op": "Orr",
+            "Rd": 1,
+            "Rn": 31,
+            "Rm": 31,
+            "Ra": 0,
+            "Is64": true,
+            "SetFlags": false,
+            "Imm": 0,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x228BA8C",
+            "word": "97F2871B",
+            "op": "Bl",
+            "Rd": 0,
+            "Rn": 0,
+            "Rm": 0,
+            "Ra": 0,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 0,
+            "Imm2": 0,
+            "target": "0x1F2D6F8",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          }
+        ]
+      },
+      "original_target_field_layout": {
+        "field": {
+          "Index": 9048,
+          "token": "0x04000912",
+          "Name": "<>7__wrap2",
+          "Attrs": 1,
+          "Offset": 80,
+          "IsStatic": false,
+          "IsLiteral": false,
+          "owner": "BusJam.VehiclePool/<TrimAsync>d__31",
+          "owner_index": 1979,
+          "type": {
+            "key": "G8206<D1976>",
+            "display_name": "System.Collections.Generic.HashSet<BusJam.VehiclePool.VehicleAssetId>.Enumerator",
+            "kind": "GenericInst",
+            "raw_signature_class": "GenericInstSig",
+            "IsValueType": true,
+            "ContainsGenericParameter": false,
+            "definition_index": 8206,
+            "assembly": "System.Core",
+            "definition_token": "0x02000275",
+            "primitive_element": null
+          }
+        },
+        "Offset": 64,
+        "Size": 32,
+        "type": {
+          "key": "G8206<D1976>",
+          "display_name": "System.Collections.Generic.HashSet<BusJam.VehiclePool.VehicleAssetId>.Enumerator",
+          "kind": "GenericInst",
+          "raw_signature_class": "GenericInstSig",
+          "IsValueType": true,
+          "ContainsGenericParameter": false,
+          "definition_index": 8206,
+          "assembly": "System.Core",
+          "definition_token": "0x02000275",
+          "primitive_element": null
+        }
+      },
+      "original_this_abi": {
+        "role": "This",
+        "ArgumentIndex": -1,
+        "type": {
+          "key": "D1979",
+          "display_name": "BusJam.VehiclePool.<TrimAsync>d__31",
+          "kind": "TypeDef",
+          "raw_signature_class": "TypeDefSig",
+          "IsValueType": true,
+          "ContainsGenericParameter": false,
+          "definition_index": 1979,
+          "assembly": "Assembly-CSharp",
+          "definition_token": "0x020001D8",
+          "primitive_element": null
+        },
+        "pass": "Integer",
+        "Position": 0,
+        "IsDouble": false,
+        "Size": 8,
+        "Count": 1
+      },
+      "final_hir_excerpt": [
+        {
+          "line": 215,
+          "text": "  x52.UnionWith(x5._instMap.get_Keys());"
+        },
+        {
+          "line": 216,
+          "text": "  x53 = Time.get_realtimeSinceStartup();"
+        },
+        {
+          "line": 217,
+          "text": "  x54 = x52.GetEnumerator();"
+        },
+        {
+          "line": 218,
+          "text": "  this.<>7__wrap2 = x54;"
+        },
+        {
+          "line": 219,
+          "text": "  __WriteBarrier(&this.<>7__wrap2);"
+        },
+        {
+          "line": 220,
+          "text": "  x0 = x52;"
+        },
+        {
+          "line": 221,
+          "text": "  x6 = x53;"
+        }
+      ],
+      "saved_status": "recovery_diagnostics_refused",
+      "saved_problems": [
+        "lift: exception handling not reconstructed: an undecoded LSDA cleanup entry 0x228BE2C reaches retained native code at 0x228BC40",
+        "runtime helper WriteBarrier not translated",
+        "a reference used as a number",
+        "native operation left in the code (WriteBarrier)",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "saved_site_problems": [
+        "a reference used as a number"
+      ],
+      "saved_barrier_notes": [
+        "managed wide array barrier refused [last-retained-statement-not-element-store]: 0x228BA8C"
+      ],
+      "remaining_non_barrier_problems": [
+        "lift: exception handling not reconstructed: an undecoded LSDA cleanup entry 0x228BE2C reaches retained native code at 0x228BC40",
+        "a reference used as a number",
+        "native operation left in the code (reference_arithmetic)"
+      ],
+      "static_conclusion": "The saved native window has an exact four-lane source+32 frame mirror between the source pair load and this+64 pair store. The old closed-copy effect window rejects such extra stores if its other prerequisites bind.",
+      "not_established": "The saved final HIR is not a current-source native/MIR replay. This record does not establish every current caller proof prerequisite or a recovered full original.",
+      "repaired_original_credit": 0
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001BE0",
+      "original_method_index": 18683,
+      "declaring_type": "BusJam.Game.Scripts.Props.PropBoardingUtils/<MoveFromQueuesAsync>d__4",
+      "method_name": "MoveNext",
+      "selected_native_address": "0x21B45F0",
+      "selected_native_end": "0x21B4E94",
+      "full_native_sha256": "f8d939210c7a2430e5cff3d4ea5c4a87d5f373852f6c0a4d925bd8d891395f20",
+      "context_sha256": "92de58f754096867cde3f9637a5afb3caf9e10665477cac6b1f6cf94d05d8296",
+      "original_context": {
+        "original_id": "Assembly-CSharp:0x06001BE0",
+        "owner_generic_arity": 0,
+        "method_generic_arity": 0,
+        "kind": "original_direct_definition",
+        "selected_native_address": "0x21B45F0",
+        "canonical_original_signature": {
+          "owner": {
+            "assembly": [
+              "Assembly-CSharp",
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              "",
+              "",
+              0
+            ],
+            "name": "BusJam.Game.Scripts.Props.PropBoardingUtils/<MoveFromQueuesAsync>d__4"
+          },
+          "name": "MoveNext",
+          "signature": {
+            "flags": 32,
+            "arity": 0,
+            "return": {
+              "kind": "primitive",
+              "element_type": 1
+            },
+            "parameters": []
+          }
+        }
+      },
+      "saved_files": {
+        "native-instructions.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-06001BE0/native-instructions.json",
+          "bytes": 172672,
+          "sha256": "ee2215596f8257b6c12da044dd8523ed8a98ff29ed4760788a62d35ff30eef48"
+        },
+        "metadata-before.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-06001BE0/metadata-before.json",
+          "bytes": 34158,
+          "sha256": "7e2309d00b40d8457d0aaf495f1e026b5a5cca3944afddffb0236b209c0dbcbe"
+        },
+        "observation.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-06001BE0/observation.json",
+          "bytes": 2846,
+          "sha256": "40c51a7f4108440dfb9d12aad4b0b844bad2f70887e18d4878332951a777889d"
+        },
+        "primary.hir.txt": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-06001BE0/primary.hir.txt",
+          "bytes": 4637,
+          "sha256": "d0152cf6660822f4b4a3168c9d94f7962bc5a2300b6343e1b5df5aebc75e4790"
+        },
+        "original-eh.json": {
+          "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-06001BE0/original-eh.json",
+          "bytes": 10773,
+          "sha256": "db15c84ba435c151cfcf36befde406cf7fef15d1054e34b71bb1d0c8a0615b75"
+        }
+      },
+      "fragment": {
+        "start": "0x21b472c",
+        "end": "0x21b4744",
+        "bytes": 24,
+        "hex": "e00740ad60020191e00701ad600602ade1031faaeee3f597",
+        "sha256": "6c4d05023e6f96b2c32b9daf8feb5abd2aa02f53cb9eb24cd840937b3b96b786",
+        "instructions": [
+          {
+            "pc": "0x21B472C",
+            "word": "AD4007E0",
+            "op": "Ldp",
+            "Rd": 0,
+            "Rn": 32,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 0,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x21B4730",
+            "word": "91010260",
+            "op": "AddImm",
+            "Rd": 0,
+            "Rn": 19,
+            "Rm": 0,
+            "Ra": 0,
+            "Is64": true,
+            "SetFlags": false,
+            "Imm": 64,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x21B4734",
+            "word": "AD0107E0",
+            "op": "Stp",
+            "Rd": 0,
+            "Rn": 32,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 32,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x21B4738",
+            "word": "AD020660",
+            "op": "Stp",
+            "Rd": 0,
+            "Rn": 19,
+            "Rm": 0,
+            "Ra": 1,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 64,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 16,
+            "Vector": true,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x21B473C",
+            "word": "AA1F03E1",
+            "op": "Orr",
+            "Rd": 1,
+            "Rn": 31,
+            "Rm": 31,
+            "Ra": 0,
+            "Is64": true,
+            "SetFlags": false,
+            "Imm": 0,
+            "Imm2": 0,
+            "target": "0x0",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          },
+          {
+            "pc": "0x21B4740",
+            "word": "97F5E3EE",
+            "op": "Bl",
+            "Rd": 0,
+            "Rn": 0,
+            "Rm": 0,
+            "Ra": 0,
+            "Is64": false,
+            "SetFlags": false,
+            "Imm": 0,
+            "Imm2": 0,
+            "target": "0x1F2D6F8",
+            "Size": 0,
+            "Vector": false,
+            "mode": "Offset"
+          }
+        ]
+      },
+      "original_target_field_layout": {
+        "field": {
+          "Index": 13759,
+          "token": "0x04001B79",
+          "Name": "<>7__wrap1",
+          "Attrs": 1,
+          "Offset": 80,
+          "IsStatic": false,
+          "IsLiteral": false,
+          "owner": "BusJam.Game.Scripts.Props.PropBoardingUtils/<MoveFromQueuesAsync>d__4",
+          "owner_index": 2977,
+          "type": {
+            "key": "G1385<G291<D2828,G1386<D1914>>>",
+            "display_name": "System.Collections.Generic.List<System.ValueTuple<BusJam.Game.PassengerQueue, System.Collections.Generic.List<BusJam.Passenger>>>.Enumerator",
+            "kind": "GenericInst",
+            "raw_signature_class": "GenericInstSig",
+            "IsValueType": true,
+            "ContainsGenericParameter": false,
+            "definition_index": 1385,
+            "assembly": "mscorlib",
+            "definition_token": "0x0200056B",
+            "primitive_element": null
+          }
+        },
+        "Offset": 64,
+        "Size": 32,
+        "type": {
+          "key": "G1385<G291<D2828,G1386<D1914>>>",
+          "display_name": "System.Collections.Generic.List<System.ValueTuple<BusJam.Game.PassengerQueue, System.Collections.Generic.List<BusJam.Passenger>>>.Enumerator",
+          "kind": "GenericInst",
+          "raw_signature_class": "GenericInstSig",
+          "IsValueType": true,
+          "ContainsGenericParameter": false,
+          "definition_index": 1385,
+          "assembly": "mscorlib",
+          "definition_token": "0x0200056B",
+          "primitive_element": null
+        }
+      },
+      "original_this_abi": {
+        "role": "This",
+        "ArgumentIndex": -1,
+        "type": {
+          "key": "D2977",
+          "display_name": "BusJam.Game.Scripts.Props.PropBoardingUtils.<MoveFromQueuesAsync>d__4",
+          "kind": "TypeDef",
+          "raw_signature_class": "TypeDefSig",
+          "IsValueType": true,
+          "ContainsGenericParameter": false,
+          "definition_index": 2977,
+          "assembly": "Assembly-CSharp",
+          "definition_token": "0x020005BE",
+          "primitive_element": null
+        },
+        "pass": "Integer",
+        "Position": 0,
+        "IsDouble": false,
+        "Size": 8,
+        "Count": 1
+      },
+      "final_hir_excerpt": [
+        {
+          "line": 132,
+          "text": "  this.<>7__wrap1._list = x21;"
+        },
+        {
+          "line": 133,
+          "text": "  this.<>7__wrap1._index = x22;"
+        },
+        {
+          "line": 134,
+          "text": "  this.<>7__wrap1._version = x23;"
+        },
+        {
+          "line": 135,
+          "text": "  this.<>7__wrap1._current = new ValueTuple<PassengerQueue, List<Passenger>>(x24, x25);"
+        },
+        {
+          "line": 136,
+          "text": "  __WriteBarrier(&this.<>7__wrap1);"
+        },
+        {
+          "line": 137,
+          "text": "  goto B7;"
+        },
+        {
+          "line": 138,
+          "text": "x0: Cysharp.Threading.Tasks.UniTask<bool>.Awaiter"
+        }
+      ],
+      "saved_status": "recovery_diagnostics_refused",
+      "saved_problems": [
+        "lift: exception handling not reconstructed: secondary landing pad prefix has unproved effects after selector folding",
+        "runtime helper WriteBarrier not translated",
+        "native operation left in the code (WriteBarrier)"
+      ],
+      "saved_site_problems": [],
+      "saved_barrier_notes": [
+        "managed wide array barrier refused [last-retained-statement-not-element-store]: 0x21B4740"
+      ],
+      "remaining_non_barrier_problems": [
+        "lift: exception handling not reconstructed: secondary landing pad prefix has unproved effects after selector folding"
+      ],
+      "static_conclusion": "The saved native window has an exact four-lane source+32 frame mirror between the source pair load and this+64 pair store. The old closed-copy effect window rejects such extra stores if its other prerequisites bind.",
+      "not_established": "The saved final HIR is not a current-source native/MIR replay. This record does not establish every current caller proof prerequisite or a recovered full original.",
+      "repaired_original_credit": 0
+    }
+  ],
+  "candidate_sources": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedClosedAggregateCopyBarrierProof.cs",
+      "bytes": 25515,
+      "sha256": "1124f3d13886ea76d99156ef7321ee23864c3efc494a83f9495e7a2ef9ff8d6e"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedClosedAggregateCopyBarrierProof.FrameMirror.cs",
+      "bytes": 4040,
+      "sha256": "bd619d6e1c4cc0963e7500e29ee0ee7b0b980c25b1f672a8f7d729592a02eafa"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ClosedAggregateCopyCases.cs",
+      "bytes": 41479,
+      "sha256": "01f5f8ae280da4d066675452c50f374a41f09d75446e0181980aac1f480d78d7"
+    }
+  ]
+}

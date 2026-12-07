@@ -27,6 +27,7 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
         internal HVar? DestinationVariable { get; init; }
         internal Function? NativeFunction { get; init; }
         internal ScalarGap[] ScalarGaps { get; init; } = [];
+        internal FrameMirror[] FrameMirrors { get; init; } = [];
     }
     internal sealed record ScalarGap(Node Store, Node Address, Node StoredValue,
         HAssign Assignment, HField Target, HExpr Value);
@@ -40,6 +41,7 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
         var proof = new Witness(lanes.ToArray(), receiver, stack, sourceOffset, target, owner, source,
             source.Variable, owner.Type, target.Type, layouts, sigs, pointerSize, nativeBlocks)
             { ClassOwner = classOwner };
+        proof = CaptureFrameMirrors(proof);
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -81,6 +83,7 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
             { WholeAssignment = assignment, DestinationFrameOffset = destinationOffset,
                 DestinationVariable = (owner as HLocal)?.Variable, NativeFunction = function,
                 ScalarGaps = scalarGaps?.ToArray() ?? [], ClassOwner = classOwner };
+        proof = CaptureFrameMirrors(proof);
         return Validate(proof, out _, out _) ? proof : null;
     }
 
@@ -190,6 +193,8 @@ internal static partial class ManagedClosedAggregateCopyBarrierProof
         // precede every destination write; the retained HIR writes remain in the native order.
         if (lastLoad >= firstStore || firstLoad < 0 || block == null) return false;
         if (!ScalarGaps(p, block, firstLoad, lastStore, targetAt, size, out HashSet<Node> independent)) return false;
+        if (!FrameMirrors(p, block, lastLoad, firstStore, out HashSet<Node> mirrors)) return false;
+        independent.UnionWith(mirrors);
         for (int index = firstLoad; index <= lastStore; index++)
             if (!block.Nodes[index].Dead && block.Nodes[index].IsEffect &&
                 !members.Contains(block.Nodes[index]) && !independent.Contains(block.Nodes[index]))

@@ -47,6 +47,51 @@ internal static class ClosedAggregateCopyCases
         Accept("32-byte four-lane pair copy retains all scalar and reference leaves", new(true, wideCopy: true));
         var whole32 = new ClosedAggregateCopyProofFixture(true, wideCopy: true); whole32.UseWholeAssignment();
         Accept("32-byte existing whole typed pair copy", whole32);
+        var mirrorLeaves = new ClosedAggregateCopyProofFixture(true, wideCopy: true);
+        mirrorLeaves.AddAdjacentFrameMirror();
+        Accept("complete adjacent frame mirror preserves all leaf stores", mirrorLeaves);
+        var mirrorWhole = new ClosedAggregateCopyProofFixture(true, wideCopy: true);
+        mirrorWhole.AddAdjacentFrameMirror(); mirrorWhole.UseWholeAssignment(originalMembersOnly: true);
+        Accept("existing whole copy tolerates its exact adjacent frame mirror", mirrorWhole);
+        void RejectMirror(string label, Action<ClosedAggregateCopyProofFixture, Node[]> change, bool recapture = false)
+        {
+            var fixture = new ClosedAggregateCopyProofFixture(true, wideCopy: true);
+            Node[] mirrors = fixture.AddAdjacentFrameMirror();
+            change(fixture, mirrors);
+            if (recapture) fixture.Rebuild();
+            Check(!fixture.Match(), label); _negative++;
+        }
+        RejectMirror("mirror cannot reuse another loaded lane", (f, m) => m[0].In[1] = f.Loads[1], true);
+        RejectMirror("mirror cannot overlap the source frame", (f, m) =>
+        { for (int i = 0; i < m.Length; i++) m[i].In[0] = f.At(f.Stack, f.SourceOffset + i * 8); }, true);
+        RejectMirror("mirror cannot write the receiver instead of the frame", (f, m) =>
+            m[0].In[0] = f.At(f.Receiver, f.SourceOffset + 32), true);
+        RejectMirror("partial frame mirror cannot hide an extra store", (f, m) =>
+            f.Block.Nodes.Remove(m[0]), true);
+        RejectMirror("frame mirror cannot cross a destination write", (f, m) =>
+        { f.Block.Nodes.Remove(m[0]); f.Block.Nodes.Insert(f.Block.Nodes.IndexOf(f.Stores[f.LaneOrder[0]]) + 1, m[0]); }, true);
+        RejectMirror("frame mirror cannot authorize a different effect", (f, m) =>
+            f.Block.Nodes.Insert(f.Block.Nodes.IndexOf(f.Stores[f.LaneOrder[0]]),
+                new Node { Op = Op.Call, Block = f.Block, Aux = new CallInfo { Target = 0x1234 } }), true);
+        RejectMirror("captured mirror address is immutable", (f, m) =>
+            m[0].In[0] = f.At(f.Stack, f.SourceOffset + 40));
+        RejectMirror("captured mirror cannot become dead", (f, m) => m[0].Dead = true);
+        RejectMirror("frame mirror cannot extend into nonnegative frame storage", (f, m) =>
+        {
+            f.SourceOffset = -56;
+            for (int i = 0; i < m.Length; i++)
+            {
+                f.Loads[i].In[0] = f.At(f.Stack, f.SourceOffset + i * 8);
+                m[i].In[0] = f.At(f.Stack, f.SourceOffset + 32 + i * 8);
+            }
+        }, true);
+        RejectMirror("a fifth mirror store cannot enlarge the captured effect set", (f, m) =>
+            f.Block.Nodes.Insert(f.Block.Nodes.IndexOf(f.Stores[f.LaneOrder[0]]),
+                new Node { Op = Op.Store, Block = f.Block, In = [m[0].In[0], m[0].In[1]] }), true);
+        RejectMirror("captured mirror cannot be removed", (f, m) => f.Block.Nodes.Remove(m[0]));
+        RejectMirror("captured mirror value identity is immutable", (f, m) => m[0].In[1] = f.Loads[1]);
+        RejectMirror("captured mirror order is immutable", (f, m) =>
+        { f.Block.Nodes.Remove(m[0]); f.Block.Nodes.Insert(f.Block.Nodes.IndexOf(m[2]), m[0]); });
         var partial32 = new ClosedAggregateCopyProofFixture(true, wideCopy: true); partial32.Stores[3].Dead = true; partial32.Rebuild();
         Check(!partial32.Match(), "fourth native lane cannot be absent"); _negative++;
         var otherSlot = new ClosedAggregateCopyProofFixture(true);
@@ -152,6 +197,31 @@ internal static class ClosedAggregateCopyCases
             var wrong = new ClosedAggregateCopyNativeFixture(referenceResult, wrongSlot: true); _graphs++;
             Check(wrong.Build().Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
                 "real helper outside all GC slots is retained"); _negative++;
+        }
+        for (int original = 1; original <= 2; original++)
+        {
+            // Exact saved 8C7/1BE0 instruction fragments, with a controlled closed
+            // 32-byte fixture layout. This is not a replay of either full original.
+            var actual = new ClosedAggregateCopyNativeFixture(true, mirroredOriginal: original);
+            Check(Convert.ToHexString(SHA256.HashData(Convert.FromHexString(actual.Fragment))).ToLowerInvariant() == actual.FragmentSha,
+                "original adjacent-frame fragment SHA " + original);
+            Node[] mirrors = actual.Function.Blocks.SelectMany(b => b.Nodes).Where(n =>
+                n.Op == Op.Store && n.Addr == actual.FragmentStart + 8).ToArray();
+            Check(actual.CopyLoads.Length == 4 && actual.CopyStores.Length == 4 && mirrors.Length == 4 &&
+                mirrors.All(n => n.In.Length == 2 && actual.CopyLoads.Contains(n.In[1])) &&
+                mirrors.Select(n => n.In[1]).Distinct().Count() == 4,
+                "actual LDP/STP mirror reuses all four original I64 loads " + original);
+            HMethod method = actual.Build(); _graphs++;
+            string shown = HirPrinter.Canonical(method);
+            Check(method.Problems.Count == 0 && !shown.Contains("__WriteBarrier", StringComparison.Ordinal),
+                "closed copy with retained frame mirror " + original + ": " + string.Join("; ", method.Problems) + "\n" + shown);
+            _positive++;
+            var unknown = new ClosedAggregateCopyNativeFixture(true, proved: false, mirroredOriginal: original); _graphs++;
+            Check(unknown.Build().Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
+                "mirrored native copy still requires the proved helper " + original); _negative++;
+            var wrong = new ClosedAggregateCopyNativeFixture(true, wrongSlot: true, mirroredOriginal: original); _graphs++;
+            Check(wrong.Build().Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
+                "mirrored native copy retains a scalar-slot barrier " + original); _negative++;
         }
         Console.WriteLine($"MANAGED_CLOSED_AGGREGATE_COPY_SMOKE_PASS checks={_checks} proof_positive={_positive} proof_negative={_negative} hir_graphs={_graphs} runtime_cases={_runtime}");
     }
@@ -299,6 +369,7 @@ internal sealed class ClosedAggregateCopyProofFixture
     internal readonly HashSet<Node> Used = [];
     internal ManagedClosedAggregateCopyBarrierProof.Witness? Witness;
     internal bool ManagedVoid = true;
+    internal int SourceOffset = -32;
     internal ClosedAggregateCopyProofFixture(bool referenceResult = false, bool wideCopy = false)
     {
         Data = new(referenceResult, wideCopy: wideCopy); Owner = new HArg(-1) { Type = Data.State.Sig };
@@ -309,7 +380,7 @@ internal sealed class ClosedAggregateCopyProofFixture
         LeafOffsets = wideCopy ? [0, 8, 16, 24] : referenceResult ? [0, 8, 16] : [0, 8, 10];
         LaneOrder = wideCopy ? [2, 3, 0, 1] : referenceResult ? [2, 0, 1] : [0, 1];
         Loads = Enumerable.Range(0, Data.Size / 8).Select(i => new Node
-            { Op = Op.Load, Type = VT.I64, Block = Block, In = [At(Stack, -32 + i * 8)] }).ToArray();
+            { Op = Op.Load, Type = VT.I64, Block = Block, In = [At(Stack, SourceOffset + i * 8)] }).ToArray();
         Stores = Enumerable.Range(0, Data.Size / 8).Select(i => new Node
             { Op = Op.Store, Block = Block, In = [At(Receiver, 32 + i * 8), Loads[i]] }).ToArray();
         foreach (int lane in LaneOrder)
@@ -337,16 +408,29 @@ internal sealed class ClosedAggregateCopyProofFixture
             if (lane == null) { Witness = null; return; }
             lanes.Add(lane);
         }
-        Witness = ManagedClosedAggregateCopyBarrierProof.Record(lanes, Receiver, Stack, -32, Target, Owner, Source,
+        Witness = ManagedClosedAggregateCopyBarrierProof.Record(lanes, Receiver, Stack, SourceOffset, Target, Owner, Source,
             new LayoutCalculator(Data.Model), Data.Model.Sigs, 8, [Block, OtherBlock]);
     }
-    internal void UseWholeAssignment(bool omitFirstLoad = false)
+    internal Node[] AddAdjacentFrameMirror()
+    {
+        if (Loads.Length != 4) throw new InvalidOperationException("mirror fixture requires four original lanes");
+        SourceOffset = -64;
+        for (int i = 0; i < Loads.Length; i++) Loads[i].In[0] = At(Stack, SourceOffset + i * 8);
+        Node[] mirrors = Enumerable.Range(0, 4).Select(i => new Node
+            { Op = Op.Store, Block = Block, In = [At(Stack, SourceOffset + 32 + i * 8), Loads[i]] }).ToArray();
+        Block.Nodes.InsertRange(Block.Nodes.IndexOf(Stores[LaneOrder[0]]), LaneOrder.Select(i => mirrors[i]));
+        Rebuild();
+        return mirrors;
+    }
+    internal void UseWholeAssignment(bool omitFirstLoad = false, bool originalMembersOnly = false)
     {
         var assignment = new HAssign(Target, Source); Hir.Statements.Clear(); Hir.Statements.Add(assignment);
-        Node[] members = Block.Nodes.Where(n => n.Op is Op.Load or Op.Store).ToArray();
+        Node[] members = originalMembersOnly
+            ? [.. LaneOrder.Select(i => Loads[i]), .. LaneOrder.Select(i => Stores[i])]
+            : Block.Nodes.Where(n => n.Op is Op.Load or Op.Store).ToArray();
         if (omitFirstLoad) members = members.Skip(1).ToArray();
         Witness = ManagedClosedAggregateCopyBarrierProof.RecordWhole(members, assignment,
-            Receiver, Stack, -32, Target, Owner, Source, new LayoutCalculator(Data.Model),
+            Receiver, Stack, SourceOffset, Target, Owner, Source, new LayoutCalculator(Data.Model),
             Data.Model.Sigs, 8, [Block, OtherBlock]);
     }
     internal bool Match() => Witness != null &&
@@ -364,34 +448,66 @@ internal sealed class ClosedAggregateCopyNativeFixture
     internal readonly Function Function;
     internal readonly Node[] CopyLoads, CopyStores;
     private readonly int _frameOffset;
-    internal ClosedAggregateCopyNativeFixture(bool referenceResult, bool proved = true, bool wrongSlot = false, bool noBarrier = false)
+    private readonly int? _mirrorFrameOffset;
+    internal ClosedAggregateCopyNativeFixture(bool referenceResult, bool proved = true, bool wrongSlot = false, bool noBarrier = false,
+        int mirroredOriginal = 0)
     {
+        if (mirroredOriginal is < 0 or > 2 || mirroredOriginal != 0 && !referenceResult)
+            throw new ArgumentException("mirrored fragment requires the closed 32-byte reference layout");
+        bool mirrored = mirroredOriginal != 0;
         ReferenceResult = referenceResult;
-        FragmentStart = referenceResult ? 0x21c0a10UL : 0x207ccf0UL;
-        Fragment = referenceResult ? "e83340f9e017c03d60820091681a00f9600a803de1031faa34b3f597" :
-            "e003c03d60820091600a803de1031faa7ec2fa97";
-        FragmentSha = referenceResult ? "57d8a8314cf70537bb1f779efa291f14c387e1eff1a406a404555e3fc7aa3fcc" :
-            "d6f3af95470d3b52f98a62683b1d2587ca7f3ac87f2d603a6db972e9a9aa2a10";
-        int stackSize = referenceResult ? 128 : 32, sourceAt = referenceResult ? 80 : 0;
+        FragmentStart = mirroredOriginal switch
+        {
+            1 => 0x228BA78UL, 2 => 0x21B472CUL,
+            _ => referenceResult ? 0x21c0a10UL : 0x207ccf0UL,
+        };
+        Fragment = mirroredOriginal switch
+        {
+            1 => "e08740ad60020191e08701ad600602ade1031faa1b87f297",
+            2 => "e00740ad60020191e00701ad600602ade1031faaeee3f597",
+            _ => referenceResult ? "e83340f9e017c03d60820091681a00f9600a803de1031faa34b3f597" :
+                "e003c03d60820091600a803de1031faa7ec2fa97",
+        };
+        FragmentSha = mirroredOriginal switch
+        {
+            1 => "a02ef9ec7ce5aa3f6ffc931e8bb5274d84841aba624c9db715c6cff2d8f1171d",
+            2 => "6c4d05023e6f96b2c32b9daf8feb5abd2aa02f53cb9eb24cd840937b3b96b786",
+            _ => referenceResult ? "57d8a8314cf70537bb1f779efa291f14c387e1eff1a406a404555e3fc7aa3fcc" :
+                "d6f3af95470d3b52f98a62683b1d2587ca7f3ac87f2d603a6db972e9a9aa2a10",
+        };
+        int stackSize = referenceResult ? 128 : 32;
+        int sourceAt = mirroredOriginal switch { 1 => 16, 2 => 0, _ => referenceResult ? 80 : 0 };
         _frameOffset = sourceAt - stackSize;
+        _mirrorFrameOffset = mirrored ? _frameOffset + 32 : null;
         uint[] setup = [
             0xD10003FFu | (uint)(stackSize << 10), 0xAA0003F3u,
             0xF90003E1u | (uint)((sourceAt / 8) << 10),
             referenceResult ? 0xF90003E2u | (uint)(((sourceAt + 8) / 8) << 10) : 0x390003E2u | (uint)((sourceAt + 8) << 10),
             0x790003E3u | (uint)(((sourceAt + (referenceResult ? 16 : 10)) / 2) << 10)];
+        if (mirrored) setup = [.. setup, 0xF90003E4u | (uint)(((sourceAt + 24) / 8) << 10)];
         byte[] original = Convert.FromHexString(Fragment);
         byte[] memory = new byte[setup.Length * 4 + original.Length + 12];
         for (int i = 0; i < setup.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(i * 4), setup[i]);
         original.CopyTo(memory, setup.Length * 4);
         if (wrongSlot)
-            BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(setup.Length * 4 + (referenceResult ? 8 : 4)),
-                referenceResult ? 0x9100C260u : 0x9100A260u); // scalar token (48 or 40), never a GC leaf
+            BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(setup.Length * 4 + (mirrored ? 4 : referenceResult ? 8 : 4)),
+                mirrored ? 0x91014260u : referenceResult ? 0x9100C260u : 0x9100A260u); // scalar token, never a GC leaf
         if (noBarrier) BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(setup.Length * 4 + original.Length - 4), 0xD503201Fu);
         int after = setup.Length * 4 + original.Length;
-        BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after), 0xF9401260u); // ldr x0,[x19,#32]
+        BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after), mirrored ? 0xF9402260u : 0xF9401260u); // copied source reference
         BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after + 4), 0x910003FFu | (uint)(stackSize << 10));
         BinaryPrimitives.WriteUInt32LittleEndian(memory.AsSpan(after + 8), 0xD65F03C0u);
-        var image = new ClosedAggregateCopyImage(memory, FragmentStart - (ulong)(setup.Length * 4)); Data = new(referenceResult, image);
+        var image = new ClosedAggregateCopyImage(memory, FragmentStart - (ulong)(setup.Length * 4));
+        Data = new(referenceResult, image, wideCopy: mirrored);
+        if (mirrored)
+        {
+            FieldDef target = Data.State.Fields[^1]; target.Offset = 80; // unboxed this + 64
+            Data.State.Fields = [.. Data.State.Fields[..^1],
+                .. Enumerable.Range(4, 4).Select(i => new FieldDef { Index = i + 6, Name = "Pad" + i,
+                    DeclaringType = Data.State, Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8),
+                    Offset = 16 + i * 8, Attrs = 6 }), target];
+            Data.Model.Fields = Data.State.Fields.Concat(Data.Awaiter.Fields).Concat(Data.Task.Fields).OrderBy(f => f.Index).ToArray();
+        }
         var helpers = new Helpers();
         helpers.Add(HirFixture.Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "existing full mark-only contract")
             { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) });
@@ -401,6 +517,8 @@ internal sealed class ClosedAggregateCopyNativeFixture
             Parameters = [new ParamDef { Position = 0, Name = "source", Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.Object) },
                 new ParamDef { Position = 1, Name = "result", Type = Data.ResultType },
                 new ParamDef { Position = 2, Name = "token", Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I2) }] };
+        if (mirrored) Caller.Parameters = [.. Caller.Parameters,
+            new ParamDef { Position = 3, Name = "tail", Type = Data.Model.Sigs.Primitive(Il2CppTypeEnum.I8) }];
         Data.Model.Methods = [Caller]; Data.State.Methods = [Caller];
         var lifter = new A64Lifter(new ClosedContext(image)); Function = lifter.Lift(image.MemoryStart);
         if (lifter.UnsupportedCounts.Count != 0 || Function.Problems.Count != 0)
@@ -408,13 +526,19 @@ internal sealed class ClosedAggregateCopyNativeFixture
         foreach (Node ret in Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.Op == Op.Return)) ret.In = [ret.In[0]];
         ParkedAddresses.Canonicalize(Function); DeadCode.Run(Function);
         CopyLoads = Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.Op == Op.Load &&
-            n.Addr >= FragmentStart && n.Addr <= FragmentStart + (referenceResult ? 4UL : 0)).ToArray();
+            n.Addr >= FragmentStart && n.Addr <= FragmentStart + (mirrored ? 0UL : referenceResult ? 4UL : 0)).ToArray();
         CopyStores = Function.Blocks.SelectMany(b => b.Nodes).Where(n => n.Op == Op.Store &&
-            n.Addr >= FragmentStart + (referenceResult ? 12UL : 8) && n.Addr <= FragmentStart + (referenceResult ? 16UL : 8)).ToArray();
+            n.Addr >= FragmentStart + (mirrored ? 12UL : referenceResult ? 12UL : 8) &&
+            n.Addr <= FragmentStart + (mirrored ? 12UL : referenceResult ? 16UL : 8)).ToArray();
     }
-    internal HMethod Build() => new HirBuilder(Analysis, new LiftedMethod { Method = Caller,
-        Abi = Analysis.Abi.For(Caller, [], []), Function = Function, Normalization = new NormalizeResult() },
-        knownFrameTypes: new Dictionary<int, TypeSig> { [_frameOffset] = Data.AwaiterType }).Build();
+    internal HMethod Build()
+    {
+        var frames = new Dictionary<int, TypeSig> { [_frameOffset] = Data.AwaiterType };
+        if (_mirrorFrameOffset is int mirror) frames.Add(mirror, Data.AwaiterType);
+        return new HirBuilder(Analysis, new LiftedMethod { Method = Caller,
+            Abi = Analysis.Abi.For(Caller, [], []), Function = Function, Normalization = new NormalizeResult() },
+            knownFrameTypes: frames).Build();
+    }
     private sealed class ClosedContext(NativeImage image) : ILiftContext
     {
         public NativeImage Image => image;
