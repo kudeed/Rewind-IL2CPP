@@ -102,11 +102,14 @@ public sealed partial class Normalizer
         }).ToArray();
         int foreignEdges = _fn.Blocks.Sum(block => block.Preds.Concat(block.Succs).Count(other => !blocks.ContainsKey(other)));
         int foreignOwners = nodes.Count(node => node.Block != null && !blocks.ContainsKey(node.Block));
+        int foreignSwitchTargets = nodes.Where(node => node.Aux is List<Block>)
+            .Sum(node => ((List<Block>)node.Aux!).Count(target => !blocks.ContainsKey(target)));
         object result = new
         {
             schema = "class-constructor-input-mir-v1", status = "OBSERVED",
-            complete = foreignEdges == 0 && foreignOwners == 0, truncated = false,
+            complete = foreignEdges == 0 && foreignOwners == 0 && foreignSwitchTargets == 0, truncated = false,
             foreign_edge_endpoints = foreignEdges, foreign_node_owners = foreignOwners,
+            foreign_switch_targets = foreignSwitchTargets,
             interpretation = "MIR identity/input/user graph only; not a semantic or native-equivalence proof",
             aux_semantics = "type-and-identity-only; no certificate Current invoked",
             metadata_resolution = "not-invoked; only existing canonical slots and Defaults entries",
