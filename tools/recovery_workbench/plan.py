@@ -174,11 +174,19 @@ def _recipe(request_path, request):
         "status": "PREPARATION_REQUIRED_NOT_EXECUTABLE",
         "reference_scripts": references,
         "preserve_existing_required_focused_tests": preserved,
-        "selection_policy": "Catalog is advisory; it cannot remove tests required by the frozen source gate.",
+        "selection_policy": "Catalog is advisory. Retain required proof obligations through valid reused passes and only affected, failed or unrun stage executions; do not interpret the obligation count as a full rerun requirement.",
+        "incremental_stage_policy": {
+            "reuse_passes_when_inputs_and_rules_unchanged": True,
+            "execute_only_affected_failed_or_unrun_stages": True,
+            "completed_originals_replayed_for_postprocessing_failure": False,
+            "required_obligation_count_is_not_new_test_execution_count": True,
+            "stage_plan_required_before_execution": True
+        },
         "preparation": [
             "Create a new batch directory and request; keep the supplied completed baseline immutable.",
             "Review source impact and current global ledger; freeze distinct unfinished and historical IDs separately.",
-            "Adapt and pin the existing source-validation recipe to the new exact scope and clean source head.",
+            "Compare changed production rules, fixture inputs and prior receipts; explicitly select affected/failed/unrun stages and bind reusable passed evidence.",
+            "Adapt and pin the source-validation recipe to that incremental stage plan, the new exact scope and clean source head; never blindly copy a full refresh recipe.",
             "Freeze production/source/native/dependency pins and a new request hash after centralized source proof."
         ],
         "template_steps": [

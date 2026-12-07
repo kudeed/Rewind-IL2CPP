@@ -1,0 +1,69 @@
+{
+  "schema": "mj0-v18-published-saved-stage-closeout-v1",
+  "validated_production_source": "bf73a037d1d1dbf0e6d042035e083d7292ce54d4",
+  "logical_session_id": "s_5c4802ddbc91581c6e3c22a0",
+  "original_batch": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/execution-request.json",
+    "bytes": 5197182,
+    "sha256": "de7e0f3d1122487e7afa8d3e5d9c4569206b71576b84d37b35befe2df5e0168c"
+  },
+  "original_runner": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/runner/result.json",
+    "bytes": 4437,
+    "sha256": "866a8d55e90296f771240612b18bed661491cdfeebccf70fc035d5a0e88fcb57"
+  },
+  "original_runner_status": "STOPPED_NO_RETRY",
+  "reason": "The original saved reference-access reader retained obsolete714/87 constants;801 original recoveries and independent readback had already finished.",
+  "completion_facts": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/closure-r14-resume-r2/completion-facts.json",
+    "bytes": 4883,
+    "sha256": "81e51da672e9f0c40d44d0c032514216e8c950f96e1a93d1e55c746c3f44ebf9"
+  },
+  "saved_reference_access_continuation": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/reference-access-r14-resume-r1/result.json",
+    "bytes": 2524,
+    "sha256": "4c62e9b29a7f8cf3d97e6d102c3eee215daf8bcd2b9444c100bae2f11d18a64e"
+  },
+  "saved_closure": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/closure-r14-resume-r2/closure-result.json",
+    "bytes": 6409,
+    "sha256": "f5febb40e210162cb7137d56988184b16bcf36a16996c2196823ec82e3370409"
+  },
+  "root_impact_review": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/closure-r14-resume-r2/root-impact-review.json",
+    "bytes": 2638,
+    "sha256": "1678297571a9b9249a48af6b8cdddf4debfc000c6673eb18092bbcdaeb2f1f0b"
+  },
+  "ledger_summary": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/global-ledger-r14/summary.json",
+    "bytes": 26623,
+    "sha256": "d9435239fb5d1395e627bf886d98e2e81ac5bfe7852e25e3087f9d61aa182085"
+  },
+  "new_static_candidates": [
+    "Assembly-CSharp:0x060008C2",
+    "Assembly-CSharp:0x060008C4"
+  ],
+  "known_nonSDK_blocked_before": 643,
+  "known_nonSDK_blocked_after": 641,
+  "unreviewed": 30,
+  "historical_static_revalidated": 260,
+  "historical_static_regressions": 0,
+  "outside_scope_rows_reused_unchanged": 329,
+  "static_candidates_total": 451,
+  "whole_method_semantics_credit": 0,
+  "source_validation_retained": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-validation-r6/result.json",
+    "bytes": 388649,
+    "sha256": "2997dce18d4bc3afc6e53d9e512e6593d018061ee67c54ef5adf69dd7057fbd0"
+  },
+  "new_tests_builds_or_original_recoveries_during_saved_closeout": 0,
+  "timing_report": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r3/recover-timings-r1.json",
+    "bytes": 8096,
+    "sha256": "fb4d96751d5ef9fda5906abd71506852a0df385731563709bc3fcf51a807693d"
+  },
+  "recover_total_seconds": 525.2820197,
+  "model_load_seconds": 0.4668956,
+  "materializer_stage_seconds": 553.965,
+  "source_change_contract": "This checkpoint adds workflow guidance, an already reviewed saved-log timing reader, and incremental planning guidance only; production recovery source remains at the validated commit. No new test suite was run for these documentation/planning additions."
+}
