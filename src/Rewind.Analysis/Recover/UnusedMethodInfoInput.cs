@@ -63,7 +63,7 @@ internal sealed partial class UnusedMethodInfoInput
         if (!Gate(stillSelected(), "selection-rejected") ||
             !Gate(Signature(), "signature-rejected") ||
             !Gate(ExactInputs(call, abi, out int input), "input-slots-rejected") ||
-            !Gate(CaptureInputSources(program.Model.Image, function, call, method, input,
+            !Gate(CaptureInputSources(program, function, call, method, input,
                 out Func<bool> sourceBound), "captured-phi-rejected") ||
             !Gate(Returns(), "return-lanes-rejected")) return null;
 

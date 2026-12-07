@@ -28,7 +28,16 @@ internal static class Program
             WiderGetterTypeCases.Run();
             return;
         }
+        if (args.Length == 1 && args[0] == "--v18-class-init-source-and-refusal-only")
+        {
+            ClassConstructorMethodInfoCaptureCases.Run();
+            ClassConstructorRefusalDiagnosticsCases.Run();
+            Console.WriteLine("V18_CLASS_INIT_SOURCE_AND_REFUSAL_PASS");
+            return;
+        }
         FrameworkReferenceCases.Run();
+        ClassConstructorMethodInfoCaptureCases.Run();
+        ClassConstructorRefusalDiagnosticsCases.Run();
         ClassConstructorRereadMergeCases.Run();
         if (args.Length == 1 && args[0] == "--direct-class-init-guard-only")
         {

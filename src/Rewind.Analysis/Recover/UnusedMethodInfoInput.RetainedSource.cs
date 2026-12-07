@@ -6,14 +6,24 @@ namespace Rewind.Analysis.Recover;
 
 internal sealed partial class UnusedMethodInfoInput
 {
-    private static bool CaptureInputSources(NativeImage image, Function function, Node call,
+    private static bool CaptureInputSources(ProgramAnalysis program, Function function, Node call,
         MethodDef method, int input, out Func<bool> unchanged)
     {
         unchanged = () => false;
+        NativeImage image = program.Model.Image;
         Node root = call.In[input];
         if (PureCapturedPhi(function, root))
         {
             unchanged = () => PureCapturedPhi(function, root);
+            return true;
+        }
+        // A known logical-void class initializer can leave a physical x0 value
+        // captured solely by this consumer's hidden MethodInfo lane. This source
+        // witness is not authority to ignore the consumer: Capture still requires
+        // the exact emitted invocation, full native unused-input proof and epoch.
+        if (RuntimeClassConstructorCapture(program, function, root))
+        {
+            unchanged = () => RuntimeClassConstructorCapture(program, function, root);
             return true;
         }
         // Keep the original scalar/closed-pair ABI and invocation contract. This
