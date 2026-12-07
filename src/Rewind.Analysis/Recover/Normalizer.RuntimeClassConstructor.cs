@@ -118,9 +118,13 @@ public sealed partial class Normalizer
         bool Instruction(ulong pc, out A64Instruction ins)
         {
             ins = default;
-            if (pc < _fn.Address || pc >= _fn.End || (pc & 3) != 0 ||
-                image.SectionAt(pc) is not { IsExecutable: true, IsWritable: false } ||
+            if (pc < _fn.Address || pc >= _fn.End || _fn.End - pc < 4 || (pc & 3) != 0 ||
                 !image.TrySpan(pc, 4, out _)) return false;
+            var sections = image.Sections.Where(s => s.Va < pc + 4 && pc < s.End).ToArray();
+            if (sections.Length != 1 || sections[0].Va > pc || sections[0].End < pc + 4 ||
+                (sections[0].Flags & (SectionFlags.Read | SectionFlags.Execute)) !=
+                    (SectionFlags.Read | SectionFlags.Execute) ||
+                (sections[0].Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0) return false;
             ins = A64Decoder.Decode(image.U32(pc), pc);
             return !ins.IsInvalid && ins.Op != A64Op.Unknown;
         }
