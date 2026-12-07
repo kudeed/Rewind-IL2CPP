@@ -1,0 +1,35 @@
+{
+  "schema": "mj0-v17-direct-frame-location-followup-v1",
+  "parent": "0b2a6949654d6324ad4163f8ab688c53409de4cc",
+  "file": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+  "old_sha256": "76b58d82df7e95f3140a119f239e445d6ff7853f1f9478e1096fe1a27e475dd6",
+  "new_sha256": "d8c2f4c5c560e68260bfdf06a9d5e99cfe6ff07d2f1dd6ebc02f98014b75a04c",
+  "actual_source_gate": {
+    "result": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/focused-public-direct-r1/result.json",
+    "sha256": "4c248b3b261458927851c62c03f5179aedb490d91899a0c36f52041660ad89ac",
+    "outcome": "old public/native/CLR gates passed; new first fixture failed before DirectCondition because actual Value method receiver remained Wrapper local"
+  },
+  "cause": "LocationOf applies exact existing AtStart projection to SRef and pointer/byref values, but its SFrame return omitted that same typed zero-offset selection. The fixture native ABI and offset-zero Value field address are unchanged.",
+  "change": "Use AtStart(loc.Location, loc.Type, expected) at the existing final SFrame PLocation return; AtStart implementation, type/layout/depth guards and NoFirstFields switch are unchanged.",
+  "coverage_boundary": {
+    "required": "known frame PLocation; known closed expected distinct from held type; exact zero-offset declared field chain reaching expected type",
+    "unchanged": "unknown/open expected, same type, no exact field chain, stackalloc and other existing branches",
+    "possible_callers": [
+      "value-type receiver",
+      "typed byref argument",
+      "indirect aggregate argument",
+      "return buffer"
+    ],
+    "saved_history_impact": "The existing saved evidence cannot exclude the 189 historical static methods omitted from the original N11 scope. Root conservatively expands N11 to 714 unfinished plus 276 historical methods, 990 exact original identities total; v16 owns the independent 189-ID source-map review. This author does not duplicate that inventory or claim any new recovery credit.",
+    "saved_history_inventory": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/marker-phi-r10/historical-static-request-source-map-r1.json.gz"
+  },
+  "tests": "existing new real native Direct Status compositions and full consumer/CLR gates remain unmodified; no successful HCall/This or native bytes are patched in the fixture",
+  "author_executed": {
+    "build": 0,
+    "test": 0,
+    "Model": 0,
+    "Recover": 0,
+    "Lift": 0,
+    "original_credit": 0
+  }
+}
