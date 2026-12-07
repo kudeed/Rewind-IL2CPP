@@ -7,7 +7,7 @@ using Rewind.Analysis.Recover;
 using Rewind.Model;
 using Rewind.Runtime;
 
-// PREPARED_NOT_EXECUTED. Central >=300 original-method gate still applies.
+// Source fixtures; execution is controlled by the current checkpoint stage plan.
 internal static class AggregateTailWordCases
 {
     private static int _checks, _nextType = 29500;
@@ -340,6 +340,117 @@ internal static class AggregateTailWordCases
                 "ordinary Build retains native node and call identity");
         }
 
+        AllocatedSources(model, program);
         Console.WriteLine($"Prepared aggregate tail word checks: {_checks}");
     }
+
+    private static void AllocatedSources(Il2CppModel model, ProgramAnalysis program)
+    {
+        foreach (string change in new[] { "plain", "closed", "shared-other-context", "unknown-allocator",
+            "wrong-klass", "wrong-projection", "unconstructed", "shared", "copied-early", "address-taken",
+            "missing-allocation", "allocation-pc", "missing-claim", "duplicate-claim", "wrong-constructor",
+            "constructor-receiver", "wrong-context", "duplicate-context", "redefined-local",
+            "no-independent-call", "different-native-source", "different-managed-local" })
+        {
+            bool generic = change is "closed" or "shared-other-context" or "wrong-context" or "duplicate-context";
+            bool expected = change is "plain" or "closed" or "shared-other-context";
+            TypeSig i4 = model.Sigs.Primitive(Il2CppTypeEnum.I4), i8 = model.Sigs.Primitive(Il2CppTypeEnum.I8);
+            TypeSig voidType = model.Sigs.Primitive(Il2CppTypeEnum.Void);
+            TypeDef owner = ValueHookSupport.Define(model, "AllocatedTail" + (++_nextType), false);
+            if (generic)
+                owner.GenericParameters = [new GenericParam { Index = ++_nextType, Name = "T", Position = 0, OwnerType = owner }];
+            TypeSig type = generic ? model.Sigs.GenericInst(owner, [i4]) : owner.Sig;
+            TypeDef otherOwner = ValueHookSupport.Define(model, "OtherAllocatedTail" + (++_nextType), false);
+            ulong allocatorAddress = _nextTarget += 4, constructorAddress = _nextTarget += 4;
+            program.Helpers.Add(allocatorAddress, new Rewind.Analysis.Runtime.HelperInfo(
+                Rewind.Analysis.Runtime.HelperKind.ObjectNew, 1, true, false, "retained tail allocation fixture"));
+            var constructor = new MethodDef { Name = ".ctor", DeclaringType = owner, Flags = 6,
+                Address = generic ? 0 : constructorAddress, ReturnType = voidType };
+            if (generic)
+            {
+                var instance = new MethodInst { Method = constructor, Address = constructorAddress,
+                    ClassArguments = [change == "wrong-context" ? i8 : i4] };
+                model.InstsByAddress[constructorAddress] = [instance];
+                if (change is "shared-other-context" or "duplicate-context")
+                    model.InstsByAddress[constructorAddress].Add(new MethodInst { Method = constructor,
+                        Address = constructorAddress, ClassArguments = [change == "duplicate-context" ? i4 : i8] });
+            }
+            else model.MethodsByAddress[constructorAddress] = [constructor];
+            var observe = new MethodDef { Name = "Observe", DeclaringType = owner, Flags = MethodDef.Static | 6,
+                Address = _nextTarget += 4, ReturnType = voidType,
+                Parameters = [new ParamDef { Position = 0, Type = type }] };
+
+            using var context = new BuilderHooks.Context(model, program, type, []);
+            HirBuilder builder = context.Builder;
+            Function function = BuilderHooks.Field<Function>(builder, "_fn");
+            Block native = BuilderHooks.Field<Block>(builder, "_block");
+            HMethod body = BuilderHooks.Field<HMethod>(builder, "_h");
+            BuilderHooks.Field<Dictionary<Block, HBlock>>(builder, "_hblock")[native] = context.Block;
+            typeof(HirBuilder).GetField("_cfg", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(builder, new Cfg(function));
+            HVar variable = body.NewLocal(type, "allocated"), otherVariable = body.NewLocal(type, "other");
+            var local = new HLocal(variable) { Type = type };
+            var klass = new Node { Id = 100, Op = Op.Param, Type = VT.I64, Imm = 0 };
+            function.Params[0] = klass;
+            var zero = new Node { Id = 101, Op = Op.Const, Type = VT.I64 };
+            var allocator = new Node { Id = 102, Op = Op.Call, Addr = 0x7200, Block = native, In = [klass],
+                Aux = new CallInfo { Target = allocatorAddress, Slots = [new(ArgSlotKind.IntReg, 0)] } };
+            var source = new Node { Id = 103, Op = Op.Proj, Type = VT.I64, Imm = CallResult.IntReturn,
+                Addr = allocator.Addr, Block = native, In = [allocator] };
+            var nativeConstructor = new Node { Id = 104, Op = Op.Call, Addr = 0x7204, Block = native, In = [source, zero],
+                Aux = new CallInfo { Target = constructorAddress,
+                    Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] } };
+            var consumer = new Node { Id = 105, Op = Op.Call, Addr = 0x7208, Block = native, In = [source],
+                Aux = new CallInfo { Target = observe.Address, Slots = [new(ArgSlotKind.IntReg, 0)] } };
+            native.Nodes.AddRange([allocator, source, nativeConstructor, consumer]);
+            var allocation = new HAssign(local, new HTypeExpr(HTypeOp.Allocate, type, null) { Type = type })
+                { Address = allocator.Addr };
+            HExpr[] arguments = [];
+            var made = new HAssign(new HLocal(variable) { Type = type }, new HNewObject {
+                Constructor = constructor, DeclaringType = generic ? type : null, Arguments = arguments, Type = type })
+                { Address = nativeConstructor.Addr };
+            var onRaw = new HCall { Method = constructor, DeclaringType = generic ? type : null,
+                This = local, Arguments = arguments, Type = voidType };
+            var fresh = new SNewObject(type, variable) { Constructed = true, Allocation = allocation };
+            fresh.Claims.Add((context.Block, made, onRaw));
+            fresh.ClaimSites.Add((native, 3));
+            BuilderHooks.Field<List<SNewObject>>(builder, "_freshObjects").Add(fresh);
+            context.Semantics[klass] = new SKlass(type); context.Semantics[source] = fresh;
+            var requiredCall = new HEval(new HCall { Method = observe, Arguments = [local], Type = voidType })
+                { Address = consumer.Addr };
+            context.Block.Statements.AddRange([allocation, made, requiredCall]);
+
+            switch (change)
+            {
+                case "unknown-allocator": ((CallInfo)allocator.Aux!).Target = _nextTarget += 4; break;
+                case "wrong-klass": context.Semantics[klass] = new SKlass(otherOwner.Sig); break;
+                case "wrong-projection": source.Imm = CallResult.IntReturn2; break;
+                case "unconstructed": fresh.Constructed = false; break;
+                case "shared": fresh.Shared = true; break;
+                case "copied-early": fresh.CopiedEarly = true; break;
+                case "address-taken": variable.AddressTaken = true; break;
+                case "missing-allocation": context.Block.Statements.Remove(allocation); break;
+                case "allocation-pc": allocation.Address += 4; break;
+                case "missing-claim": context.Block.Statements.Remove(made); break;
+                case "duplicate-claim": fresh.Claims.Add(fresh.Claims[0]); break;
+                case "wrong-constructor": ((CallInfo)nativeConstructor.Aux!).Target = allocatorAddress; break;
+                case "constructor-receiver": nativeConstructor.In[0] = zero; break;
+                case "redefined-local":
+                    context.Block.Statements.Add(new HAssign(local, new HConst(null, type)) { Address = 0x720C }); break;
+                case "no-independent-call": context.Block.Statements.Remove(requiredCall); break;
+                case "different-native-source": consumer.In[0] = zero; break;
+                case "different-managed-local":
+                    ((HCall)requiredCall.Expression).Arguments = [new HLocal(otherVariable) { Type = type }]; break;
+            }
+            var beforeNative = native.Nodes.Select(node => (Node: node, node.Op, node.Type, node.Addr, Inputs: node.In.ToArray())).ToArray();
+            HStmt[] beforeHir = context.Block.Statements.ToArray();
+            bool retained = (bool)BuilderHooks.Invoke(builder, "RetainedAggregateTailSource", source)!;
+            Require(retained == expected, change + ": a retained allocation needs exact source/claim/context and independent use");
+            Require(beforeNative.All(saved => saved.Node.Op == saved.Op && saved.Node.Type == saved.Type &&
+                    saved.Node.Addr == saved.Addr && saved.Node.In.SequenceEqual(saved.Inputs)) &&
+                beforeHir.SequenceEqual(context.Block.Statements) && ReferenceEquals(fresh.Allocation, allocation),
+                change + ": allocation, constructor and original MIR remain owned by their ordinary producer");
+        }
+    }
+
 }

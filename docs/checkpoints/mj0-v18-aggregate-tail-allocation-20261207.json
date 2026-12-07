@@ -1,0 +1,502 @@
+{
+  "schema": "recovery_workbench.aggregate_tail_allocation.static_case.v1",
+  "status": "SOURCE_ONLY_CONDITIONAL_CANDIDATE",
+  "original_id": "Assembly-CSharp:0x060008C7",
+  "original_method_index": 13794,
+  "execution_source_head": "bf73a037d1d1dbf0e6d042035e083d7292ce54d4",
+  "request": {
+    "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/execution-request.json",
+    "bytes": 5197182,
+    "sha256": "de7e0f3d1122487e7afa8d3e5d9c4569206b71576b84d37b35befe2df5e0168c"
+  },
+  "prior_exact_native_abi_evidence": {
+    "path": "/data/projects/rewind-v17-barrier-r3/docs/checkpoints/mj0-v12-aggregate-tail-original-20261202.json",
+    "bytes": 27889,
+    "sha256": "56099fe469035e6044cb9194edf5dff8c7fc501a91afab242301666523b9095e"
+  },
+  "prior_rule_handoff": {
+    "path": "/data/projects/rewind-v17-barrier-r3/docs/checkpoints/mj0-v12-aggregate-tail-handoff-20261202.md",
+    "bytes": 9401,
+    "sha256": "0e233e6f8808ebe6064d1157c3079730268e1b2c49b371fd49fc168dfbe77dcd"
+  },
+  "saved_files": {
+    "native-instructions.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/native-instructions.json",
+      "bytes": 326126,
+      "sha256": "eafe491643acec374710f83208d72fc6a7fe2a8240c21d03a40237aff48cee20"
+    },
+    "metadata-before.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/metadata-before.json",
+      "bytes": 36478,
+      "sha256": "d71387cebb48e9dec26156b10f7a8065e8c49b8b772394c0849800c282e48517"
+    },
+    "primary.hir.txt": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/primary.hir.txt",
+      "bytes": 7484,
+      "sha256": "f1f3dc8d148a59bcd367c19fe92159eaa0c923298ae62cc342b2c4f83bdbc5e7"
+    },
+    "observation.json": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/Assembly-CSharp-060008C7/observation.json",
+      "bytes": 4224,
+      "sha256": "d25bb6ee63fb1eb86476bf27add79d4b0769288a359870760a58441e3aeb5cde"
+    }
+  },
+  "native_sha256": "2e9d1d1cbb7b980328c41a05aa9383fefc5aa06467acea87eab7f67a9df8f9d8",
+  "native_windows": [
+    {
+      "role": "known allocation and constructor",
+      "start": "0x228ba00",
+      "end": "0x228ba20",
+      "hex": "000140f9f787f29708500190080942f9f50300aa020140f9e10316aae3a65894",
+      "sha256": "edf24f63e4aa82e48595c388a0161ce24e7807ac1cd9d91b4c83f1c527d2e3b3",
+      "instructions": [
+        {
+          "pc": "0x228BA00",
+          "word": "F9400100",
+          "op": "Ldr",
+          "Rd": 0,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 8,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA04",
+          "word": "97F287F7",
+          "op": "Bl",
+          "Rd": 0,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x1F2D9E0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA08",
+          "word": "90015008",
+          "op": "Adrp",
+          "Rd": 8,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 80261120,
+          "Imm2": 0,
+          "target": "0x4C8B000",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA0C",
+          "word": "F9420908",
+          "op": "Ldr",
+          "Rd": 8,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 1040,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 8,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA10",
+          "word": "AA0003F5",
+          "op": "Orr",
+          "Rd": 21,
+          "Rn": 31,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA14",
+          "word": "F9400102",
+          "op": "Ldr",
+          "Rd": 2,
+          "Rn": 8,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 8,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA18",
+          "word": "AA1603E1",
+          "op": "Orr",
+          "Rd": 1,
+          "Rn": 31,
+          "Rm": 22,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA1C",
+          "word": "9458A6E3",
+          "op": "Bl",
+          "Rd": 0,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x38B55A8",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ]
+    },
+    {
+      "role": "retained UnionWith receiver use",
+      "start": "0x228ba4c",
+      "end": "0x228ba54",
+      "hex": "e00315aa2dab5894",
+      "sha256": "c86f1f5aa9d1a9ea4fcb42dfd3a890e3fcbcaa7fb6d29e48b6be71be85bddc3f",
+      "instructions": [
+        {
+          "pc": "0x228BA4C",
+          "word": "AA1503E0",
+          "op": "Orr",
+          "Rd": 0,
+          "Rn": 31,
+          "Rm": 21,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA50",
+          "word": "9458AB2D",
+          "op": "Bl",
+          "Rd": 0,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x38B6704",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ]
+    },
+    {
+      "role": "retained GetEnumerator receiver use",
+      "start": "0x228ba70",
+      "end": "0x228ba78",
+      "hex": "e00315aa83a95894",
+      "sha256": "be5adbf51b36bbe336c7938cb476104cc8a92a05a48619bb1c1cb2bfcfdd74bc",
+      "instructions": [
+        {
+          "pc": "0x228BA70",
+          "word": "AA1503E0",
+          "op": "Orr",
+          "Rd": 0,
+          "Rn": 31,
+          "Rm": 21,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228BA74",
+          "word": "9458A983",
+          "op": "Bl",
+          "Rd": 0,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x38B6080",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ]
+    },
+    {
+      "role": "original field load, high-mask merge and 12-byte argument consumer",
+      "start": "0x228c090",
+      "end": "0x228c0b0",
+      "hex": "686a40b9613240f9a97e6092350108aae00314aae20315aae3031faa9af4ff97",
+      "sha256": "a623126059ee1e46167b624e5c42e4c75489ac85fbb197a1aaebb8078c3b88c4",
+      "instructions": [
+        {
+          "pc": "0x228C090",
+          "word": "B9406A68",
+          "op": "Ldr",
+          "Rd": 8,
+          "Rn": 19,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 104,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 4,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C094",
+          "word": "F9403261",
+          "op": "Ldr",
+          "Rd": 1,
+          "Rn": 19,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 96,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 8,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C098",
+          "word": "92607EA9",
+          "op": "AndImm",
+          "Rd": 9,
+          "Rn": 21,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": -4294967296,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C09C",
+          "word": "AA080135",
+          "op": "Orr",
+          "Rd": 21,
+          "Rn": 9,
+          "Rm": 8,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C0A0",
+          "word": "AA1403E0",
+          "op": "Orr",
+          "Rd": 0,
+          "Rn": 31,
+          "Rm": 20,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C0A4",
+          "word": "AA1503E2",
+          "op": "Orr",
+          "Rd": 2,
+          "Rn": 31,
+          "Rm": 21,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C0A8",
+          "word": "AA1F03E3",
+          "op": "Orr",
+          "Rd": 3,
+          "Rn": 31,
+          "Rm": 31,
+          "Ra": 0,
+          "Is64": true,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x0",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        },
+        {
+          "pc": "0x228C0AC",
+          "word": "97FFF49A",
+          "op": "Bl",
+          "Rd": 0,
+          "Rn": 0,
+          "Rm": 0,
+          "Ra": 0,
+          "Is64": false,
+          "SetFlags": false,
+          "Imm": 0,
+          "Imm2": 0,
+          "target": "0x2289314",
+          "Size": 0,
+          "Vector": false,
+          "mode": "Offset"
+        }
+      ]
+    }
+  ],
+  "saved_final_hir_excerpt": [
+    {
+      "line": 96,
+      "text": "  x29 = (__reference_arithmetic((x16 & -4294967296L)) | conv.u8(x28));"
+    },
+    {
+      "line": 100,
+      "text": "  if (x5.HasActiveInstance(x1)) goto B23; else goto B24;"
+    },
+    {
+      "line": 214,
+      "text": "  x52 = new HashSet<VehicleAssetId>(x51);"
+    },
+    {
+      "line": 215,
+      "text": "  x52.UnionWith(x5._instMap.get_Keys());"
+    },
+    {
+      "line": 217,
+      "text": "  x54 = x52.GetEnumerator();"
+    }
+  ],
+  "source_contract_difference": "ObjectNew caches the original integer-return projection as SNewObject, retaining its allocation and constructor claim until SettleNewObjects. AggregateTailSnapshot previously required SVal/HLocal and a single HCall/HField assignment. The new branch recognizes only the already retained exact allocation plus its unique original constructor claim; it returns that existing local.",
+  "unchanged_proofs": [
+    "AggregateTailWordProof complete high-bit use closure and effect-source walk",
+    "exact original 12-byte argument ABI/field layout",
+    "actual low producer snapshot and OR capture timing",
+    "current native/HIR identity and independent reachable non-pure managed-call use",
+    "ordinary allocation and constructor settlement ownership"
+  ],
+  "explicit_limits": [
+    "No saved mid-build MIR, SNewObject state or AggregateTailWordProof refusal trace is available in this N14 row.",
+    "The deterministic source contract difference is established; the first actual runtime refusal and all other original prerequisites are not observed.",
+    "No new whole-method acceptance, write-barrier success, EH reconstruction, emitted PE or runtime behavior is claimed.",
+    "The unchanged v12 metadata/callee ABI receipt is reused; no new metadata recovery, caller run or callee run was performed."
+  ],
+  "remaining_saved_problems": [
+    "lift: exception handling not reconstructed: an undecoded LSDA cleanup entry 0x228BE2C reaches retained native code at 0x228BC40",
+    "runtime helper WriteBarrier not translated",
+    "a reference used as a number",
+    "native operation left in the code (WriteBarrier)",
+    "native operation left in the code (reference_arithmetic)"
+  ],
+  "candidate_source_files": [
+    {
+      "relative_path": "src/Rewind.Analysis/Recover/AggregateTailWordProof.cs",
+      "bytes": 8986,
+      "sha256": "ea49e8c0e822da52902db8a2532d8eb9490da9d07979652c5a0047ea38cb009d"
+    },
+    {
+      "relative_path": "src/Rewind.Analysis/Recover/HirBuilder.AggregateTailWord.cs",
+      "bytes": 12250,
+      "sha256": "e778e93487aa3242e276b2a63c2ed0a2e1bbb02b156f683e1939b2ce69a345b8"
+    },
+    {
+      "relative_path": "src/Rewind.Analysis/Recover/HirBuilder.AggregateTailAllocation.cs",
+      "bytes": 5907,
+      "sha256": "9952e4e687843adbabf68c45e26cc3784abe7533c2969d8071fa34140948eb6f"
+    },
+    {
+      "relative_path": "tests/ScalarAggregateProjectionSmoke/AggregateTailWordCases.cs",
+      "bytes": 32062,
+      "sha256": "4c0cd4a6a846a54591b4f77b59944162c8b2c24864056634dd4a90a21c97a56b"
+    }
+  ],
+  "fixture": {
+    "project": "tests/ScalarAggregateProjectionSmoke/ScalarAggregateProjectionSmoke.csproj",
+    "existing_flag": "--v12-aggregate-tail-only",
+    "new_prepared_cases": {
+      "positive": 3,
+      "negative": 19
+    },
+    "scope": "existing retained-source hook with ordinary and closed generic allocations, shared-body distinct context, native/HIR identity mutation and missing independent-use negatives; prepared source only"
+  },
+  "new_model_calls": 0,
+  "new_recover_calls": 0,
+  "new_test_or_build_calls": 0,
+  "conditional_candidate_count": 1,
+  "repaired_original_credit": 0
+}

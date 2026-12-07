@@ -164,8 +164,10 @@ public sealed partial class HirBuilder
                 In.Length: 1, Block: { } nativeSource } ||
             !nativeSource.Nodes.Contains(source) || !_cfg.IsReachable(nativeSource) ||
             !_hblock.TryGetValue(nativeSource, out HBlock? sourceBlock) ||
-            !_sem.TryGetValue(source, out Sem? semantic) ||
-            semantic is not SVal { Expr: HLocal local } ||
+            !_sem.TryGetValue(source, out Sem? semantic)) return null;
+        if (semantic is SNewObject fresh)
+            return AggregateTailAllocationSnapshot(source, nativeSource, sourceBlock, fresh);
+        if (semantic is not SVal { Expr: HLocal local } ||
             local.Variable.AddressTaken || local.Type?.Key != local.Variable.Type.Key) return null;
         HExpr? originalRead = null;
         if (source.Op == Op.Load)
