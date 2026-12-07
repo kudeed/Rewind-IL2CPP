@@ -339,7 +339,18 @@ internal static partial class ManagedObjectAggregateStoreBarrierProof
     }
 
     internal static bool Layout(TypeSig type, LayoutCalculator layouts, SigFactory sigs,
-        out int size, out Leaf[] leaves)
+        out int size, out Leaf[] leaves) =>
+        CollectLayout(type, layouts, sigs, 1, out size, out leaves);
+
+    // Incoming pairs retain a complete typed assignment, so both original words
+    // may be references. Existing call-result witnesses still use Layout and its
+    // exactly-one-reference contract (including their Single reference lookup).
+    internal static bool IncomingPairLayout(TypeSig type, LayoutCalculator layouts, SigFactory sigs,
+        out int size, out Leaf[] leaves) =>
+        CollectLayout(type, layouts, sigs, 2, out size, out leaves) && size == 16;
+
+    private static bool CollectLayout(TypeSig type, LayoutCalculator layouts, SigFactory sigs,
+        int maximumReferenceLeaves, out int size, out Leaf[] leaves)
     {
         size = 0; leaves = [];
         if (!Value(type) || !ParametricReferenceFieldLayout.CompleteLayout(type, layouts, sigs) ||
@@ -368,7 +379,8 @@ internal static partial class ManagedObjectAggregateStoreBarrierProof
             return true;
         }
         if (!Visit(type, 0, [], 0) || result.Count is < 1 or > 16 ||
-            result.Count(l => l.Reference) != 1 ||
+            result.Count(l => l.Reference) < 1 ||
+            result.Count(l => l.Reference) > maximumReferenceLeaves ||
             result.Any(l => l.Offset < 0 || l.Offset > extent.Size - l.Size)) return false;
         size = extent.Size; leaves = result.ToArray(); return true;
     }

@@ -40,7 +40,7 @@ public sealed partial class HirBuilder
         for (HExpr? candidate = last.Target; candidate is HField field; candidate = field.Object)
             if (field.Object is HArg { Index: -1, Type: { IsValueType: false } ownerType } &&
                 field.Type is { } type &&
-                ObjectStoreProof.Layout(type, _p.Layouts, _m.Sigs, out int extent, out _) && extent == 16 &&
+                ObjectStoreProof.IncomingPairLayout(type, _p.Layouts, _m.Sigs, out int extent, out _) && extent == 16 &&
                 ObjectStoreProof.ObjectField(field, ownerType, _p.Layouts, _m.Sigs, out _, out _))
             { target = field; break; }
         HExpr sourceRoot = ObjectStoreProof.UnwrapIdentity(last.Value);
@@ -49,7 +49,7 @@ public sealed partial class HirBuilder
         if (target?.Type is not { } aggregate || target.Object is not HArg owner ||
             sourceRoot is not HArg { Index: >= 0 } source || source.Type != aggregate ||
             source.Index >= _method.Parameters.Length || _method.Parameters[source.Index].Type != aggregate ||
-            !ObjectStoreProof.Layout(aggregate, _p.Layouts, _m.Sigs, out int size, out var leaves) || size != 16 ||
+            !ObjectStoreProof.IncomingPairLayout(aggregate, _p.Layouts, _m.Sigs, out int size, out var leaves) || size != 16 ||
             !ObjectStoreProof.ObjectField(target, owner.Type!, _p.Layouts, _m.Sigs, out int fieldOffset, out _) ||
             !ObjectAggregateAddressRoot(address, out Node nativeOwner) ||
             !ObjectAggregateOwnerBinding(owner, nativeOwner, owner.Type!) ||

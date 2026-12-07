@@ -15,7 +15,12 @@ using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 internal static class IncomingObjectAggregateStoreCases
 {
-    // Complete saved N11 originals, not fragments fabricated from successful HIR.
+    // Complete saved N11 original instruction bodies. Their metadata also matters:
+    // BundleAssetHandle<T> has m_Asset:T and m_Lease:BundleReleaseLease, both
+    // references when T is GameObject. See ManagedAggregateZeroSmoke/native-case.json
+    // for the independently saved TypeDef 0200007E / FieldDefs 0400026A, 0400026B.
+    // The old reference/long model remains a separate valid shape, not an original
+    // metadata fixture; it missed the two-reference refusal in the real methods.
     // Assembly-CSharp:0x060008C2 / 13789, 0x228AEA0..0x228AEB0
     private const string SetterBytes = "010C01F8E1031FAA020400F9138AF217";
     private const string SetterSha = "b1601c2eb36bdad372469221e58e21e5116057e97d3f9a954aff31b9e8a5cfbe";
@@ -36,10 +41,19 @@ internal static class IncomingObjectAggregateStoreCases
             SetterSha, StringComparison.OrdinalIgnoreCase), "original setter byte pin");
         Check(Convert.ToHexString(SHA256.HashData(Convert.FromHexString(ConstructorBytes))).Equals(
             ConstructorSha, StringComparison.OrdinalIgnoreCase), "original constructor byte pin");
-        Accept(new Fixture(), "complete original setter");
-        Accept(new Fixture(constructor: true), "complete original constructor with saved x19/x20 lanes and base call");
-        Accept(new Fixture(reverse: true), "same two words in reversed store order");
-        Accept(new Fixture(referenceHigh: true), "GC reference in high word; mark identifies high leaf");
+        Accept(new Fixture(twoReferences: true), "original setter with closed asset/lease reference fields");
+        Accept(new Fixture(constructor: true, twoReferences: true),
+            "original constructor with closed asset/lease fields, saved x19/x20 lanes and base call");
+        Accept(new Fixture(twoReferences: true, reverse: true), "two references in reversed native store order");
+        Accept(new Fixture(twoReferences: true, markHigh: true), "whole two-reference assignment covers high-leaf mark");
+        Accept(new Fixture(), "separate reference/scalar setter control");
+        Accept(new Fixture(constructor: true), "separate reference/scalar constructor control");
+        Accept(new Fixture(reverse: true), "reference/scalar words in reversed store order");
+        Accept(new Fixture(referenceHigh: true), "separate scalar/reference shape with exact high-leaf mark");
+        Reject(new Fixture(twoReferences: true, wrongLane: true), "second reference cannot come from another entry register");
+        Reject(new Fixture(twoReferences: true, omitHighWord: true), "low reference store cannot cover an absent high reference store");
+        Reject(new Fixture(twoReferences: true, markOutside: true), "adjacent scalar field cannot stand for either reference leaf");
+        Reject(new Fixture(twoReferences: true, mismatchedClosedArgument: true), "different closed argument type cannot bind the original field");
         Reject(new Fixture(wrongMark: true), "scalar mark address cannot witness reference write");
         Reject(new Fixture(wrongLane: true), "different entry register cannot replace high argument word");
         Reject(new Fixture(gap: true), "intervening unwitnessed store cannot be crossed");
@@ -69,8 +83,19 @@ internal static class IncomingObjectAggregateStoreCases
         Check(!shown.Contains("__WriteBarrier", StringComparison.Ordinal), label + ": no residual mark");
         Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
             HasField(a.Target, fixture.Field)), label + ": managed target assignment is retained");
+        if (fixture.TwoReferences)
+            Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
+                a.Target is HField field && ReferenceEquals(field.Field, fixture.Field) &&
+                a.Target.Type == fixture.Payload && a.Value is HArg { Index: 0 } argument && argument.Type == fixture.Payload),
+                label + ": complete typed incoming assignment retains both distinct reference fields");
         if (fixture.Constructor)
-            Check(shown.Contains(".ctor", StringComparison.Ordinal), label + ": original base constructor effect is retained");
+        {
+            var statements = body.Blocks.SelectMany(b => b.Statements).ToArray();
+            int store = Array.FindIndex(statements, s => s is HAssign a && HasField(a.Target, fixture.Field));
+            int baseCall = Array.FindIndex(statements, s => s is HEval { Expression: HCall call } &&
+                call.Method.Name == ".ctor" && call.Method.Address == ObjectConstructor);
+            Check(baseCall >= 0 && store > baseCall, label + ": original base constructor remains before the field assignment");
+        }
         Check(body.Blocks.SelectMany(b => b.Statements).OfType<HReturn>().Any(), label + ": original void tail return");
         _positive++;
     }
@@ -103,23 +128,27 @@ internal static class IncomingObjectAggregateStoreCases
         internal readonly ProgramAnalysis Analysis;
         internal readonly Function Function;
         internal readonly FieldDef Field;
-        internal readonly bool Constructor;
+        internal readonly bool Constructor, TwoReferences;
+        internal readonly TypeSig Payload;
 
         internal Fixture(bool constructor = false, bool reverse = false, bool referenceHigh = false,
-            bool wrongMark = false, bool wrongLane = false, bool gap = false, bool proved = true, bool nonVoid = false)
+            bool wrongMark = false, bool wrongLane = false, bool gap = false, bool proved = true, bool nonVoid = false,
+            bool twoReferences = false, bool omitHighWord = false, bool markOutside = false,
+            bool mismatchedClosedArgument = false, bool markHigh = false)
         {
-            Constructor = constructor;
+            Constructor = constructor; TwoReferences = twoReferences;
             ulong start = constructor ? IncomingObjectAggregateStoreCases.Constructor : Setter;
             byte[] bytes = Convert.FromHexString(constructor ? ConstructorBytes : SetterBytes);
-            if (!constructor && (reverse || referenceHigh || wrongMark || wrongLane || gap))
+            if (!constructor && (reverse || referenceHigh || wrongMark || wrongLane || gap || omitHighWord || markOutside || markHigh))
             {
                 var words = new List<uint>();
                 if (reverse) words.Add(0xF9000C02u); // str x2,[x0,#24], before updating x0
                 words.Add(0xF8010C01u);              // str x1,[x0,#16]!
                 words.Add(0xAA1F03E1u);
-                if (!reverse) words.Add(wrongLane ? 0xF9000403u : 0xF9000402u);
+                if (!reverse) words.Add(omitHighWord ? 0xD503201Fu : wrongLane ? 0xF9000403u : 0xF9000402u);
                 if (gap) words.Add(0xF900081Fu);     // unrelated scalar store at this+32
-                if (referenceHigh || wrongMark) words.Add(0x91002000u);
+                if (markOutside) words.Add(0x91004000u); // address of this.Other, outside the aggregate
+                else if (referenceHigh || wrongMark || markHigh) words.Add(0x91002000u);
                 ulong branch = start + (ulong)words.Count * 4;
                 words.Add(0x14000000u | (uint)(((long)Barrier - (long)branch) >> 2) & 0x03ffffffu);
                 bytes = new byte[words.Count * 4];
@@ -132,10 +161,33 @@ internal static class IncomingObjectAggregateStoreCases
             FieldDef reference = Data.Token.Fields[0];
             reference.Type = Data.Model.Sigs.GenericParam(generic);
             reference.Offset = -1;
-            var scalar = new FieldDef { Index = 81, Name = "Generation", DeclaringType = Data.Token,
-                Type = Data.Long, Offset = -1, Attrs = 6 };
-            Data.Token.Fields = referenceHigh ? [scalar, reference] : [reference, scalar];
-            TypeSig payload = Data.Model.Sigs.GenericInst(Data.Token, [Data.Object]);
+            TypeSig argument = Data.Object, secondType = Data.Long;
+            if (twoReferences)
+            {
+                var assets = new AssemblyModel { Name = "SolitarySpark.AssetBundle" };
+                var engine = new AssemblyModel { Name = "UnityEngine.CoreModule" };
+                TypeDef ReferenceType(string name, string ns, AssemblyModel assembly, int index, uint token)
+                {
+                    var definition = new TypeDef { Name = name, Namespace = ns, Assembly = assembly,
+                        Index = index, Token = token, Flags = 1, BaseType = Data.Model.FindType("System.Object")!.Sig };
+                    definition.Sig = Data.Model.Sigs.TypeDef(definition);
+                    return definition;
+                }
+                var asset = ReferenceType("GameObject", "UnityEngine", engine, Data.Model.Types.Length, 0);
+                var lease = ReferenceType("BundleReleaseLease", "SolitarySpark.AssetBundle", assets,
+                    Data.Model.Types.Length + 1, 0x02000088);
+                Data.Model.Types = [.. Data.Model.Types, asset, lease];
+                Data.Model.Assemblies = [.. Data.Model.Assemblies, assets, engine];
+                Data.Token.Name = "BundleAssetHandle`1"; Data.Token.Namespace = "SolitarySpark.AssetBundle";
+                Data.Token.Assembly = assets; Data.Token.Token = 0x0200007E; Data.Token.Flags = 1048841;
+                reference.Name = "m_Asset"; reference.Token = 0x0400026A; reference.Attrs = 33;
+                argument = asset.Sig; secondType = lease.Sig;
+            }
+            var second = new FieldDef { Index = 81, Name = twoReferences ? "m_Lease" : "Generation",
+                Token = twoReferences ? 0x0400026Bu : 0u, DeclaringType = Data.Token,
+                Type = secondType, Offset = -1, Attrs = twoReferences ? 33u : 6u };
+            Data.Token.Fields = referenceHigh ? [second, reference] : [reference, second];
+            TypeSig payload = Payload = Data.Model.Sigs.GenericInst(Data.Token, [argument]);
             Field = new FieldDef { Index = 82, Name = "Handle", DeclaringType = Data.Host,
                 Type = payload, Offset = 16, Attrs = 6 };
             var tail = new FieldDef { Index = 83, Name = "Other", DeclaringType = Data.Host,
@@ -145,7 +197,8 @@ internal static class IncomingObjectAggregateStoreCases
             Data.Caller.Address = start;
             Data.Caller.Name = constructor ? ".ctor" : "set_Handle";
             Data.Caller.ReturnType = nonVoid ? Data.Long : Data.Model.Sigs.Primitive(Il2CppTypeEnum.Void);
-            Data.Caller.Parameters = [new ParamDef { Position = 0, Name = "value", Type = payload }];
+            TypeSig parameterType = mismatchedClosedArgument ? Data.Model.Sigs.GenericInst(Data.Token, [Data.Object]) : payload;
+            Data.Caller.Parameters = [new ParamDef { Position = 0, Name = "value", Type = parameterType }];
             Data.Model.MethodsByAddress.Add(start, [Data.Caller]);
             if (constructor)
             {

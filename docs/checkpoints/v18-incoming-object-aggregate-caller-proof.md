@@ -27,6 +27,40 @@ The original target is a closed 16-byte
 BundleAssetHandle<UnityEngine.GameObject> field. The exact source/input/address
 pins are references to saved evidence; no original method was rerun to obtain them.
 
+### N13 saved-row correction: the real value contains two references
+
+N13 execution source 666e621e56572982516eb6e5a784b62bb37eaca9 saved both
+original rows with the same native and HIR SHA256 as N11, two unresolved
+WriteBarrier problems, and no incoming-pair proof note. The two completed rows
+are under:
+/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r13/audits/central801-continuation-r13.
+This statement concerns those saved rows; it does not claim that the batch or
+independent PE readback has completed.
+
+The initial fixture used a reference plus a 64-bit scalar, although the original
+closed BundleAssetHandle type has **two reference fields**. Existing independently
+saved field metadata is already in tests/ManagedAggregateZeroSmoke/native-case.json:
+
+| Original declaration | Token | Signature | Closed field type |
+| --- | --- | --- | --- |
+| BundleAssetHandle`1 | 0x0200007E | value type with one class parameter | BundleAssetHandle<GameObject> |
+| m_Asset | 0x0400026A | 061300 (!0) | UnityEngine.GameObject reference |
+| m_Lease | 0x0400026B | 06128220 (class) | SolitarySpark.AssetBundle.BundleReleaseLease reference |
+
+That evidence pins the existing SolitarySpark.AssetBundle.dll metadata to
+8988ee9c82a463452c62714b330430d517879afd911360aaff86b22c6c4fa693 and records
+zero original method-body/model reads. Managed FieldLayout is absent; original
+native stores and the saved current ABI independently establish the 16-byte field
+and its two words. The fixture uses these field signatures and closed reference
+types; it remains a small synthetic descriptor graph, not a loaded game model.
+
+The incoming proof first calls ObjectStoreProof.Layout while finding its target.
+The original Layout rejects any reference-leaf count other than one, so this
+real layout cannot pass. This is a source-derived guaranteed rejection, not a
+recorded internal gate event; N13 did not collect that gate. The old reference/long
+positive was therefore a separate valid shape and did not validate the real
+methods' metadata boundary.
+
 ## Specific missing boundary
 
 The existing object-aggregate proof requires store inputs to be projections of a
@@ -46,14 +80,18 @@ gate. The proof observes existing native and HIR data only:
 
 - Android ARM64, original non-generic instance method, exact this identity,
   current original method address, and fresh matching AAPCS64 metadata ABI.
-- Closed 16-byte target layout with exactly one reference leaf, original
+- Closed 16-byte target layout with one or two reference leaves, original
   integer-pair parameter, both original Param objects/register identities, and
-  complete per-word managed field-leaf bindings.
+  complete per-word managed field-leaf bindings. IncomingPairLayout alone allows
+  two references; the pre-existing Layout API still requires exactly one, so all
+  existing call-result witnesses and their Single reference lookups retain their
+  prior contract.
 - Two complete original adjacent effect stores, exact target offsets and source
   lanes, preserving the original native order. No unrelated effect is crossed.
 - An already retained whole assignment or exact complete field-assignment
   suffix in the same order and at the original store PCs.
-- Marker address equal to the exact reference leaf; scalar slots are rejected.
+- Marker address equal to an exact reference leaf in that complete assignment;
+  scalar slots and neighboring fields are rejected.
 - Void-only tail marker, no live physical return projection, and no managed
   parameter mutation or byref escape.
 
@@ -63,21 +101,31 @@ conditions retain the existing unresolved helper.
 ## Reusable native fixtures
 
 IncomingObjectAggregateStoreCases.cs reuses SingleReferenceMetadata, the
-existing real native lifter and HirBuilder pipeline, and the existing mark-only
-helper contract. It embeds the complete two saved native bodies with SHA checks
-and supplies a closed generic reference-plus-scalar layout.
+existing real native lifter and HirBuilder, and the existing exact mark-only
+helper contract. It embeds the complete two saved native bodies with unchanged
+SHA checks. The original setter and constructor positives now use the saved
+m_Asset:T and m_Lease:class declaration, closed with GameObject; the reference/long
+metadata is explicitly retained as a separate valid control.
 
-Four positive cases are authored: original setter, original constructor with
-callee-saved lanes and base constructor effect, reversed word-store order, and
-reference in the high word.
+Eight positive cases are authored: original two-reference setter and constructor,
+two references stored in reverse native order, whole two-reference assignment
+with a high-reference marker, and four separate reference/scalar layout controls.
+Original-shaped positives require the full typed argument assignment. Constructor
+positives also require the exact original base-constructor call to precede the
+managed field assignment.
 
-Seven negative cases are authored: scalar mark alias, wrong entry source lane,
-unwitnessed intervening store, unproved helper, non-void tail, changed original
-parameter register identity, and changed caller native address.
+Eleven negative cases are authored. Four cover the new real layout: wrong second
+reference source lane, omitted high-reference native store, a marker at the
+neighboring scalar field, and a different closed generic argument type. The seven
+existing controls retain scalar mark alias, wrong entry source lane, unrelated
+intervening store, unproved helper, non-void tail, changed parameter register
+identity, and changed caller native address.
 
-The cases join the existing --v14-object-aggregate-store-only source-gate suite.
---v18-incoming-object-aggregate-only is available for a root-authorized phase
-diagnostic; its existence does not waive the centralized unfinished-method gate.
+The existing dedicated --v18-incoming-object-aggregate-only flag and
+INCOMING_OBJECT_AGGREGATE_STORE_PASS marker are unchanged. Root can include this
+source in the next centralized gate without creating another fixture project or
+performing another original discovery run. No new fixture, Model, Recover, reader,
+or CLR execution was performed while authoring this correction.
 
 These are source-level fixtures and two identified affected originals, not
 new accepted methods or a claim that all 152 observed WriteBarrier methods share
