@@ -53,8 +53,11 @@ public static class HelperShapes
                 found.Add($"{metadataFields} complete metadata field helpers with caller proof");
             if (Arm64RuntimeDispatchShapes.AddClassInitializers(model, context, helpers) is > 0 and var classInitializers)
                 found.Add($"{classInitializers} one-argument class metadata initializers");
-            if (Arm64ClassConstructorShape.Add(model, context, helpers) is > 0 and var constructors)
-                found.Add($"{constructors} retained runtime class-constructor wrappers with caller proof");
+            var classConstructorDiagnostics = new List<string>();
+            int constructors = Arm64ClassConstructorShape.Add(model, context, helpers, classConstructorDiagnostics);
+            if (constructors > 0 || classConstructorDiagnostics.Count > 0)
+                found.Add($"{constructors} retained runtime class-constructor wrappers with caller proof; " +
+                    string.Join("; ", classConstructorDiagnostics));
             if (!NoAccessors && AddArm64ArrayAccessors(model, context, helpers) is > 0 and var arrayStores)
                 found.Add($"{arrayStores} checked object-array stores");
             if (AddArm64MultiArrayAccessors(model, context, helpers) is > 0 and var rectangular)

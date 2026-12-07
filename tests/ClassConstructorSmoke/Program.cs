@@ -91,6 +91,22 @@ internal static class Program
         Check(wrongOffsetHelpers.At(Api)?.Kind == HelperKind.RuntimeClassConstructor &&
             wrongOffsetHelpers.At(Tail)?.Kind == HelperKind.RuntimeClassConstructor,
             "independent public aliases do not acquire the wrapper's wrong flag layout");
+        var aliasDiagnostics = new List<string>();
+        var diagnosticHelpers = new Helpers();
+        int diagnosticAdded = Arm64ClassConstructorShape.Add(image, Layout(), _ => false,
+            diagnosticHelpers, diagnostics: aliasDiagnostics);
+        Check(diagnosticAdded >= 2 && diagnosticHelpers.At(Tail)?.Kind == HelperKind.RuntimeClassConstructor &&
+            aliasDiagnostics.Any(x => x.Contains($"0x{Tail:X}", StringComparison.Ordinal) &&
+                x.Contains("direct public API branch alias", StringComparison.Ordinal)),
+            "direct 4-byte public class-init aliases are registered and reported by address");
+        var conflictHelpers = new Helpers();
+        conflictHelpers.Add(Tail, new HelperInfo(HelperKind.ObjectNew, 1, false, true, "intentional fixture conflict"));
+        var conflictDiagnostics = new List<string>();
+        Arm64ClassConstructorShape.Add(image, Layout(), _ => false, conflictHelpers,
+            diagnostics: conflictDiagnostics);
+        Check(conflictHelpers.At(Tail)?.Kind == HelperKind.ObjectNew &&
+            conflictDiagnostics.Any(x => x.Contains($"conflict at 0x{Tail:X}", StringComparison.Ordinal)),
+            "conflicting pre-seeded helper is preserved and its address/reason is reported");
         wrongLayout = Layout(); wrongLayout.InitializationExceptionGCHandleSize = 8;
         Check(Arm64ClassConstructorShape.Add(image, wrongLayout, _ => false, new Helpers()) == 0,
             "different runtime generation excluded"); nativeNegative++;

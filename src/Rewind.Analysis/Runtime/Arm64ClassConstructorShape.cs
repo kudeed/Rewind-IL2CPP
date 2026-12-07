@@ -13,22 +13,36 @@ internal static class Arm64ClassConstructorShape
 {
     internal sealed record Contract(ulong Entry);
 
-    internal static int Add(Il2CppModel model, ModelCodeContext context, RuntimeHelpers helpers)
+    internal static int Add(Il2CppModel model, ModelCodeContext context, RuntimeHelpers helpers,
+        ICollection<string>? diagnostics = null)
     {
         if (model.Image.Arch != CpuArch.Arm64 || model.Image.PointerSize != 8 ||
-            model.UnityVersion is not { Major: 2022, Minor: 3 }) return 0;
+            model.UnityVersion is not { Major: 2022, Minor: 3 })
+        {
+            diagnostics?.Add("class-constructor shape rejected: unsupported architecture or Unity version");
+            return 0;
+        }
         KlassLayout layout = KlassLayout.For(model.Version, 8, model.UnityVersion);
-        return Add(model.Image, layout, context.IsManaged, helpers, context.FunctionStarts);
+        return Add(model.Image, layout, context.IsManaged, helpers, context.FunctionStarts, diagnostics);
     }
 
     internal static int Add(NativeImage image, KlassLayout layout, Func<ulong, bool> isManaged,
-        RuntimeHelpers helpers, IEnumerable<ulong>? entries = null)
+        RuntimeHelpers helpers, IEnumerable<ulong>? entries = null, ICollection<string>? diagnostics = null)
     {
         if (image.Arch != CpuArch.Arm64 || image.PointerSize != 8 ||
-            layout.CctorFinished < 0 || layout.InitializationExceptionGCHandleSize != 4) return 0;
+            layout.CctorFinished < 0 || layout.InitializationExceptionGCHandleSize != 4)
+        {
+            diagnostics?.Add("class-constructor shape rejected: unsupported architecture or runtime layout");
+            return 0;
+        }
         var bodies = new Arm64CompleteHelperBodies(image, isManaged, entries);
         Contract? contract = FromExports(image.Exports, bodies.Body);
-        if (contract == null) return 0;
+        if (contract == null)
+        {
+            diagnostics?.Add("class-constructor shape rejected: public il2cpp_runtime_class_init contract unavailable");
+            return 0;
+        }
+        diagnostics?.Add($"class-constructor public API contract entry=0x{contract.Entry:X}; complete native bodies={bodies.Sizes.Count}");
         var roots = bodies.Sizes.Where(p => p.Value == 16 &&
             Matches(bodies.Body(p.Key), layout, contract, bodies.Body)).Select(p => p.Key).ToHashSet();
         int added = 0;
@@ -44,10 +58,15 @@ internal static class Arm64ClassConstructorShape
             if (!direct && !roots.Contains(resolved)) continue;
             HelperInfo? previous = helpers.At(start);
             if (previous != null && previous is not { Kind: HelperKind.ClassInit, IntArgs: 1,
-                    FloatArgs: 0, NoReturn: false, ReturnsValue: false }) continue;
+                    FloatArgs: 0, NoReturn: false, ReturnsValue: false })
+            {
+                diagnostics?.Add($"class-constructor alias conflict at 0x{start:X}: existing={previous.Kind}/{previous.IntArgs}i/{previous.FloatArgs}f/noreturn={previous.NoReturn}/returns={previous.ReturnsValue}; preserved existing helper");
+                continue;
+            }
             helpers.Add(start, new HelperInfo(HelperKind.RuntimeClassConstructor, 1, false, false,
                 direct ? "complete ARM64 public class-constructor alias (retained caller proof required)" :
                     "complete ARM64 class-constructor flag wrapper (retained caller proof required)"));
+            diagnostics?.Add($"class-constructor alias registered at 0x{start:X}: {(direct ? "direct public API branch alias" : "guarded class-init wrapper")}");
             added++;
         }
         return added;
