@@ -260,7 +260,7 @@ internal static partial class FrameReceiverInterfaceCases
                         Node source = c.Copied.Original.Receiver, reload = c.Copied.Reload, copy = c.Copied.Copy;
                         events.FirstPostMutationCurrentBound =
                             phase == "copied-frame-receiver-current" && gate == "native-source-copy-shape" &&
-                            value.GetProperty("detail").TryGetProperty("copied_receiver", out JsonElement provenance) &&
+                            value.TryGetProperty("copied_receiver", out JsonElement provenance) &&
                             provenance.ValueKind == JsonValueKind.Object &&
                             provenance.GetProperty("source_id").GetInt32() == source.Id &&
                             Convert.ToUInt64(provenance.GetProperty("source_pc").GetString()![2..], 16) == events.SourcePcAtMutation &&
