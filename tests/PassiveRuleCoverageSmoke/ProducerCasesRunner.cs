@@ -36,8 +36,19 @@ internal static class ProducerCasesRunner
         block.Nodes.Add(witness); block.Nodes.Add(call);
         Node[] before = block.Nodes.ToArray(); object auxiliary = call.Aux;
         MethodInfo record = HookType.GetMethod("Record", BindingFlags.Static | BindingFlags.NonPublic)!;
-        Program.Check(record.GetParameters().Length == 9, "actual reviewed producer entry includes copied receiver metadata");
-        record.Invoke(null, [function, call, "plan", "fixture-native-gate", null, null, witness, null, null]);
+        ParameterInfo[] parameters = record.GetParameters();
+        Program.Check(parameters.Length == 10, "actual reviewed producer entry includes copied receiver metadata");
+        Type? copiedReceiverType = HookType.GetNestedType("CopiedReceiverSite", BindingFlags.NonPublic);
+        Type? copiedFieldTypesType = HookType.GetNestedType("CopiedFieldTypeSite", BindingFlags.NonPublic);
+        Program.Check(copiedReceiverType != null && parameters[8].Name == "copiedReceiver" &&
+            Nullable.GetUnderlyingType(parameters[8].ParameterType) == copiedReceiverType &&
+            parameters[8].IsOptional && parameters[8].HasDefaultValue && parameters[8].DefaultValue == null,
+            "original copied receiver metadata remains optional and exactly nullable");
+        Program.Check(copiedFieldTypesType != null && parameters[9].Name == "copiedFieldTypes" &&
+            Nullable.GetUnderlyingType(parameters[9].ParameterType) == copiedFieldTypesType &&
+            parameters[9].IsOptional && parameters[9].HasDefaultValue && parameters[9].DefaultValue == null,
+            "copied field type metadata has the reviewed optional nullable contract");
+        record.Invoke(null, [function, call, "plan", "fixture-native-gate", null, null, witness, null, null, null]);
         Program.Check(block.Nodes.SequenceEqual(before) && ReferenceEquals(call.Aux, auxiliary) &&
             call.Op == Op.Call && !call.Dead && witness.Op == Op.Load && !witness.Dead &&
             call.In.Length == 0 && witness.In.Length == 0, "real diagnostic entry cannot mutate synthetic IR");
