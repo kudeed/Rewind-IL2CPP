@@ -14,7 +14,7 @@ using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 // The public export, the original 4-byte alias and the complete implementation
 // are read from the same hash-pinned native-bodies.json as the older wrapper
 // cases. No helper role is injected to make the new caller path succeed.
-internal static class DirectClassConstructorGuardCases
+internal static partial class DirectClassConstructorGuardCases
 {
     private static int _checks, _nativePositive, _nativeNegative, _hirPositive, _hirNegative,
         _guardPositive, _guardNegative, _runtime;
@@ -68,6 +68,7 @@ internal static class DirectClassConstructorGuardCases
         NativeAliasCases(frozen);
         DirectCallerCases(image, helpers);
         GuardCases(frozen);
+        PrefixGuardCases(frozen);
         Console.WriteLine($"CLASS_CONSTRUCTOR_ALIAS_GUARD_PASS native_positive={_nativePositive} " +
             $"native_negative={_nativeNegative} hir_positive={_hirPositive} hir_negative={_hirNegative} " +
             $"guard_positive={_guardPositive} guard_negative={_guardNegative} " +
@@ -268,7 +269,7 @@ internal static class DirectClassConstructorGuardCases
         Reject("different incoming join value", graph => graph.AddDifferentJoinValue());
     }
 
-    private sealed class GuardGraph
+    private sealed partial class GuardGraph
     {
         internal const ulong Start = 0x1C5A400;
         internal readonly ClassInitImage Image;
