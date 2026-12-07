@@ -14,6 +14,7 @@ public sealed partial class HirBuilder
     // new place, rebuild a return value, or move either original word store.
     private bool CanElideManagedObjectAggregateStoreBarrier(Node call, Node? address, bool managedVoid)
     {
+        if (CanElideManagedIncomingObjectAggregateStoreBarrier(call, address, managedVoid)) return true;
         if (_ptr != 8 || _header != 16 || _m.Image.Arch != CpuArch.Arm64 ||
             _m.Image.Os != TargetOs.Android || !_building || _peeking != 0 ||
             !ReferenceEquals(_node, call) || !ReferenceEquals(_block, call.Block) ||

@@ -1,0 +1,204 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using Rewind.Analysis;
+using Rewind.Analysis.Arm64;
+using Rewind.Analysis.Hir;
+using Rewind.Analysis.Ir;
+using Rewind.Analysis.Passes;
+using Rewind.Analysis.Recover;
+using Rewind.Analysis.Runtime;
+using Rewind.Analysis.X64;
+using Rewind.Binary;
+using Rewind.Model;
+using Rewind.Runtime;
+using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
+
+internal static class IncomingObjectAggregateStoreCases
+{
+    // Complete saved N11 originals, not fragments fabricated from successful HIR.
+    // Assembly-CSharp:0x060008C2 / 13789, 0x228AEA0..0x228AEB0
+    private const string SetterBytes = "010C01F8E1031FAA020400F9138AF217";
+    private const string SetterSha = "b1601c2eb36bdad372469221e58e21e5116057e97d3f9a954aff31b9e8a5cfbe";
+    // Assembly-CSharp:0x060008C4 / 13791, 0x228AEEC..0x228AF24
+    private const string ConstructorBytes =
+        "FE57BEA9F44F01A9F40301AAE1031FAAF30302AAF50300AAE0546994B40E01F8B30600F9" +
+        "F44F41A9E00315AAE1031FAAFE57C2A8F689F217";
+    private const string ConstructorSha = "f597f427cd4a1dcbd358d8e80cdc10b0132c5cf2203a6eef4fd06425cec6ab2a";
+    private const ulong Setter = 0x228AEA0, Constructor = 0x228AEEC;
+    private const ulong Barrier = 0x1F2D6F8, ObjectConstructor = 0x3CE0284;
+    private const string Note = "object aggregate store barrier (original incoming integer pair,";
+    private static int _checks, _positive, _negative;
+
+    internal static void Run()
+    {
+        _checks = _positive = _negative = 0;
+        Check(Convert.ToHexString(SHA256.HashData(Convert.FromHexString(SetterBytes))).Equals(
+            SetterSha, StringComparison.OrdinalIgnoreCase), "original setter byte pin");
+        Check(Convert.ToHexString(SHA256.HashData(Convert.FromHexString(ConstructorBytes))).Equals(
+            ConstructorSha, StringComparison.OrdinalIgnoreCase), "original constructor byte pin");
+        Accept(new Fixture(), "complete original setter");
+        Accept(new Fixture(constructor: true), "complete original constructor with saved x19/x20 lanes and base call");
+        Accept(new Fixture(reverse: true), "same two words in reversed store order");
+        Accept(new Fixture(referenceHigh: true), "GC reference in high word; mark identifies high leaf");
+        Reject(new Fixture(wrongMark: true), "scalar mark address cannot witness reference write");
+        Reject(new Fixture(wrongLane: true), "different entry register cannot replace high argument word");
+        Reject(new Fixture(gap: true), "intervening unwitnessed store cannot be crossed");
+        Reject(new Fixture(proved: false), "ordinary helper cannot authorize GC mark elision");
+        Reject(new Fixture(nonVoid: true), "tail mark cannot erase non-void native return");
+        var wrongParameter = new Fixture();
+        wrongParameter.Function.Params[2].Imm = 3;
+        Reject(wrongParameter, "original parameter register identity is required");
+        var wrongCaller = new Fixture();
+        wrongCaller.Data.Caller.Address += 4;
+        Reject(wrongCaller, "caller identity cannot be moved from original native start");
+        Console.WriteLine($"INCOMING_OBJECT_AGGREGATE_STORE_PASS positive={_positive} negative={_negative} checks={_checks}");
+    }
+
+    private static void Check(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException("incoming object aggregate: " + message);
+        _checks++;
+    }
+
+    private static void Accept(Fixture fixture, string label)
+    {
+        HMethod body = fixture.Build();
+        string shown = HirPrinter.Canonical(body);
+        Check(body.Problems.Count == 0, label + ": " + string.Join("; ", body.Problems));
+        Check(body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": caller proof selected");
+        Check(!shown.Contains("__WriteBarrier", StringComparison.Ordinal), label + ": no residual mark");
+        Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
+            HasField(a.Target, fixture.Field)), label + ": managed target assignment is retained");
+        if (fixture.Constructor)
+            Check(shown.Contains(".ctor", StringComparison.Ordinal), label + ": original base constructor effect is retained");
+        Check(body.Blocks.SelectMany(b => b.Statements).OfType<HReturn>().Any(), label + ": original void tail return");
+        _positive++;
+    }
+
+    private static void Reject(Fixture fixture, string label)
+    {
+        HMethod body = fixture.Build();
+        string shown = HirPrinter.Canonical(body);
+        Check(!body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": exact rule refuses");
+        Check(shown.Contains("__WriteBarrier", StringComparison.Ordinal) ||
+            body.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
+            label + ": unresolved helper is retained");
+        _negative++;
+    }
+
+    private static bool HasField(HExpr expression, FieldDef field)
+    {
+        for (int depth = 0; depth < 12 && expression is HField current; depth++)
+        {
+            if (ReferenceEquals(current.Field, field)) return true;
+            if (current.Object == null) break;
+            expression = current.Object;
+        }
+        return false;
+    }
+
+    private sealed class Fixture
+    {
+        internal readonly SingleReferenceMetadata Data;
+        internal readonly ProgramAnalysis Analysis;
+        internal readonly Function Function;
+        internal readonly FieldDef Field;
+        internal readonly bool Constructor;
+
+        internal Fixture(bool constructor = false, bool reverse = false, bool referenceHigh = false,
+            bool wrongMark = false, bool wrongLane = false, bool gap = false, bool proved = true, bool nonVoid = false)
+        {
+            Constructor = constructor;
+            ulong start = constructor ? IncomingObjectAggregateStoreCases.Constructor : Setter;
+            byte[] bytes = Convert.FromHexString(constructor ? ConstructorBytes : SetterBytes);
+            if (!constructor && (reverse || referenceHigh || wrongMark || wrongLane || gap))
+            {
+                var words = new List<uint>();
+                if (reverse) words.Add(0xF9000C02u); // str x2,[x0,#24], before updating x0
+                words.Add(0xF8010C01u);              // str x1,[x0,#16]!
+                words.Add(0xAA1F03E1u);
+                if (!reverse) words.Add(wrongLane ? 0xF9000403u : 0xF9000402u);
+                if (gap) words.Add(0xF900081Fu);     // unrelated scalar store at this+32
+                if (referenceHigh || wrongMark) words.Add(0x91002000u);
+                ulong branch = start + (ulong)words.Count * 4;
+                words.Add(0x14000000u | (uint)(((long)Barrier - (long)branch) >> 2) & 0x03ffffffu);
+                bytes = new byte[words.Count * 4];
+                for (int i = 0; i < words.Count; i++) BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * 4), words[i]);
+            }
+            var image = new Image(bytes, start);
+            Data = new SingleReferenceMetadata(image);
+            var generic = new GenericParam { Index = 80, Name = "T", Position = 0, OwnerType = Data.Token };
+            Data.Token.GenericParameters = [generic];
+            FieldDef reference = Data.Token.Fields[0];
+            reference.Type = Data.Model.Sigs.GenericParam(generic);
+            reference.Offset = -1;
+            var scalar = new FieldDef { Index = 81, Name = "Generation", DeclaringType = Data.Token,
+                Type = Data.Long, Offset = -1, Attrs = 6 };
+            Data.Token.Fields = referenceHigh ? [scalar, reference] : [reference, scalar];
+            TypeSig payload = Data.Model.Sigs.GenericInst(Data.Token, [Data.Object]);
+            Field = new FieldDef { Index = 82, Name = "Handle", DeclaringType = Data.Host,
+                Type = payload, Offset = 16, Attrs = 6 };
+            var tail = new FieldDef { Index = 83, Name = "Other", DeclaringType = Data.Host,
+                Type = Data.Long, Offset = 32, Attrs = 6 };
+            Data.Host.Fields = [Field, tail];
+            Data.Model.Fields = [.. Data.Host.Fields, .. Data.Token.Fields, .. Data.Wrapper.Fields, .. Data.State.Fields];
+            Data.Caller.Address = start;
+            Data.Caller.Name = constructor ? ".ctor" : "set_Handle";
+            Data.Caller.ReturnType = nonVoid ? Data.Long : Data.Model.Sigs.Primitive(Il2CppTypeEnum.Void);
+            Data.Caller.Parameters = [new ParamDef { Position = 0, Name = "value", Type = payload }];
+            Data.Model.MethodsByAddress.Add(start, [Data.Caller]);
+            if (constructor)
+            {
+                TypeDef root = Data.Model.FindType("System.Object")!;
+                var ctor = new MethodDef { Index = 1, Name = ".ctor", DeclaringType = root, Flags = 6,
+                    Address = ObjectConstructor, ReturnType = Data.Model.Sigs.Primitive(Il2CppTypeEnum.Void), Parameters = [] };
+                root.Methods = [ctor];
+                Data.Model.Methods = [Data.Caller, ctor];
+                Data.Model.MethodsByAddress.Add(ObjectConstructor, [ctor]);
+            }
+            var helpers = new Helpers();
+            helpers.Add(Barrier, new HelperInfo(HelperKind.WriteBarrier, 1, false, false, "existing exact mark-only contract")
+            { ManagedStoreBarrierOnly = proved, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) });
+            Analysis = new ProgramAnalysis(Data.Model, helpers);
+            var lifter = new A64Lifter(new Context(image));
+            Function = lifter.Lift(start);
+            Check(lifter.UnsupportedCounts.Count == 0 && Function.Problems.Count == 0,
+                "complete original fixture lifts: " + string.Join("; ", Function.Problems));
+            ParkedAddresses.Canonicalize(Function);
+            DeadCode.Run(Function);
+        }
+
+        internal HMethod Build() => new HirBuilder(Analysis, new LiftedMethod {
+            Method = Data.Caller, Abi = Analysis.Abi.For(Data.Caller, [], []),
+            Function = Function, Normalization = new NormalizeResult(),
+        }).Build();
+    }
+
+    private sealed class Image : NativeImage
+    {
+        public override ImageFormat Format => ImageFormat.Elf;
+        internal Image(byte[] bytes, ulong start)
+        {
+            Arch = CpuArch.Arm64; Os = TargetOs.Android; PointerSize = 8;
+            MemoryBase = start; Memory = bytes;
+            Sections.Add(new ImageSection(".text", start, (ulong)bytes.Length, SectionFlags.Read | SectionFlags.Execute));
+        }
+    }
+
+    private sealed class Context(NativeImage image) : ILiftContext
+    {
+        public NativeImage Image => image;
+        public bool IsFunctionStart(ulong address) =>
+            address == image.MemoryStart || address == Barrier || address == ObjectConstructor;
+        public ulong NextFunctionStart(ulong address) => image.MemoryEnd;
+        public bool IsNoReturn(ulong target) => false;
+        public CallShape? ShapeOf(ulong target) => target == Barrier
+            ? new CallShape { Count = 1, Slots = [new(ArgSlotKind.IntReg, 0)], IsFloat = new bool[4],
+                IsDouble = new bool[4], Returns = CallReturn.Void, Arm64Clobbers = new A64CallClobbers(0x1F00, 0, false) }
+            : target == ObjectConstructor
+            ? new CallShape { Count = 2, Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)],
+                IsFloat = new bool[4], IsDouble = new bool[4], Returns = CallReturn.Void }
+            : null;
+        public CallReturn ReturnOf(ulong target) => CallReturn.Void;
+    }
+}
