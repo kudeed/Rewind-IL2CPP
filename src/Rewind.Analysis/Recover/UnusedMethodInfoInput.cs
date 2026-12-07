@@ -36,7 +36,7 @@ internal sealed partial class UnusedMethodInfoInput
     internal static UnusedMethodInfoInput? Capture(ProgramAnalysis program, Function function,
         HMethod body, Node call, MethodDef method, MethodAbi abi, HStmt statement, HCall invocation,
         Func<bool> stillSelected, TypedInterfaceIntegerSnapshot.Epoch epoch, Action<string>? diagnostic = null,
-        DeclaredInterfacePrimaryInput? primary = null)
+        DeclaredInterfacePrimaryInput? primary = null, UnusedMethodInfoBranchInvocation? branch = null)
     {
         bool Gate(bool accepted, string reason)
         {
@@ -72,7 +72,7 @@ internal sealed partial class UnusedMethodInfoInput
                 pairReturn ? "pair-return-layout-rejected" : "hfa-return-layout-rejected")) return null;
         if (!Gate(aggregateReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
                 CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
-            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks, primary),
+            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks, primary, branch),
                 "emitted-invocation-rejected")) return null;
         ulong address = call.Addr, target = info.Target;
         if (!Gate(target == method.Address && program.Helpers.At(target) == null &&
@@ -330,11 +330,15 @@ internal sealed partial class UnusedMethodInfoInput
     }
 
     private static bool CaptureInvocation(Il2CppModel model, HMethod body, Node call, MethodDef method,
-        HStmt statement, HCall invocation, List<Func<bool>> checks, DeclaredInterfacePrimaryInput? primary)
+        HStmt statement, HCall invocation, List<Func<bool>> checks, DeclaredInterfacePrimaryInput? primary,
+        UnusedMethodInfoBranchInvocation? branch)
     {
         HCall? At(HStmt s) => s switch { HEval e => e.Expression as HCall, HAssign a => a.Value as HCall, _ => null };
+        bool Position() => branch == null
+            ? statement.Address == call.Addr && ReferenceEquals(At(statement), invocation)
+            : branch.Current(body, call, statement, invocation);
         HBlock[] blocks = body.Blocks.ToArray();
-        if (statement.Address != call.Addr || !ReferenceEquals(At(statement), invocation) ||
+        if (!Position() ||
             blocks.SelectMany(b => b.Statements).Count(s => ReferenceEquals(s, statement)) != 1 ||
             !ReferenceEquals(invocation.Method, method) || invocation.Virtual || invocation.Constrained != null ||
             invocation.ReceiverIndependentTarget != null || invocation.Alternatives.Count != 0 ||
@@ -347,7 +351,7 @@ internal sealed partial class UnusedMethodInfoInput
         List<MethodDef> alternatives = invocation.Alternatives;
         checks.Add(() => body.Blocks.SequenceEqual(blocks) && statements.All(b => b.Block.Id == b.Id &&
             b.Block.Scope == b.Scope && b.Block.Statements.SequenceEqual(b.Statements)) &&
-            statement.Address == call.Addr && ReferenceEquals(At(statement), invocation) &&
+            Position() &&
             ReferenceEquals(invocation.Method, method) && !invocation.Virtual && invocation.Constrained == null &&
             invocation.ReceiverIndependentTarget == null && ReferenceEquals(invocation.Type, method.ReturnType) &&
             ReferenceEquals(invocation.DeclaringType, owner) && ReferenceEquals(invocation.MethodArguments, methodArguments) &&

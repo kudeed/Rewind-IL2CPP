@@ -28,6 +28,12 @@ public sealed partial class HirBuilder
                     HAssign assignment => assignment.Value as HCall,
                     _ => null,
                 })).Where(p => p.Invocation != null && ReferenceEquals(p.Invocation.Method, selected.Method)).Take(2).ToArray();
+            UnusedMethodInfoBranchInvocation? branch = null;
+            if (matches.Length == 0 && PlanUnusedMethodInfoBranch(call, selected.Method, selected.Abi) is { } nested)
+            {
+                branch = nested;
+                matches = [(nested.Statement, nested.Invocation)];
+            }
             if (matches.Length != 1)
             {
                 UnusedMethodInfoInput.DiagnosticSink?.Invoke(_p, _fn, _h, call, selected.Method, selected.Abi,
@@ -51,7 +57,7 @@ public sealed partial class HirBuilder
                 selected.Method, selected.Abi, matches[0].Statement, matches[0].Invocation, stage);
             UnusedMethodInfoInput? proof = UnusedMethodInfoInput.Capture(_p, _fn, _h, call, selected.Method, selected.Abi,
                 matches[0].Statement, matches[0].Invocation!, StillSelected, epoch, diagnostic,
-                PlanDeclaredInterfacePrimaryInput(call, selected.Method, selected.Abi, matches[0].Invocation!));
+                PlanDeclaredInterfacePrimaryInput(call, selected.Method, selected.Abi, matches[0].Invocation!), branch);
             if (proof != null)
             {
                 result.Add(proof);
