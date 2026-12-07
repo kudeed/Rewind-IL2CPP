@@ -19,6 +19,10 @@ internal static partial class FrameReceiverInterfaceCases
         internal readonly List<string> Splits = [];
         internal int Failures, FreshCaptures, FreshPlans;
         internal bool ChangedCopy;
+        internal int MutationGateIndex = -1, FirstPostMutationGateIndex = -1;
+        internal Node? CopyAddressAtMutation, CopySourceAtMutation;
+        internal ulong CopyPcAtMutation, SourcePcAtMutation, ReloadPcAtMutation;
+        internal bool FirstPostMutationCurrentBound;
     }
 
     private static void RunPostRebuildInterfaceCases()
@@ -55,14 +59,30 @@ internal static partial class FrameReceiverInterfaceCases
                     Program.Expressions(observed.Body).OfType<HOpaque>().Any()),
                 "unproved or stale copied receiver remains held after the real rebuild; " + failureFacts);
             Program.Check(ReferenceEquals(c.Copied.Copy.In[1], f.Function.Params[3]) &&
-                (!late || observed.Events.FreshCaptures > 0 && observed.Events.ChangedCopy &&
-                    observed.Events.Gates.Any(g => g == "fold:epoch" || g == "plan:source-current")),
-                (late ? "mutation occurs after actual fresh capture and is rejected by a later consumer gate" :
+                (!late || RejectedAfterMutation(c, observed.Events)),
+                (late ? "fresh capture is followed by exact bound Current refusal and rebuilt copy refusal without acceptance" :
                     "different stored value is not accepted merely because stack types now agree") + "; " + failureFacts);
             negative++;
         }
         Console.WriteLine($"POST_REBUILD_INTERFACE_PASS positive={positive} negative={negative} " +
             $"build_core=4 initial_builds=4 checks={Program.Checks - before}; synthetic_ir_only; actual_game_hits_not_claimed");
+    }
+
+    private static bool RejectedAfterMutation(ReusedFrameCase c, RebuildEvents events)
+    {
+        // Capture occurs within BuildRounds, before its refinement rebuilds.
+        // The same binding is consumed immediately by floating/integer/stack
+        // snapshot guards; the later builder must then reject the changed copy.
+        // A discarded intermediate builder's epoch need not reach Fold.
+        int mutated = events.MutationGateIndex, current = events.FirstPostMutationGateIndex;
+        return events.FreshCaptures == 1 && events.FreshPlans == 0 && events.ChangedCopy &&
+            ReferenceEquals(events.CopySourceAtMutation, c.Copied.Original.Receiver) &&
+            mutated >= 0 && current == mutated + 1 && current < events.Gates.Count &&
+            events.Gates[mutated] == "capture:accepted" &&
+            events.Gates[current] == "copied-frame-receiver-current:native-source-copy-shape" &&
+            events.FirstPostMutationCurrentBound &&
+            events.Gates.FindIndex(current + 1, g => g == "copied-frame-receiver:retained-copy-assignment") > current &&
+            !events.Gates.Skip(mutated + 1).Any(g => g == "capture:accepted" || g == "plan:accepted");
     }
 
     private static string RebuildFailureFacts(ReusedFrameCase c, bool late, RebuildEvents events)
@@ -73,6 +93,12 @@ internal static partial class FrameReceiverInterfaceCases
         {
             stage = "after-full-build-core", late,
             events.FreshCaptures, events.FreshPlans, events.ChangedCopy, events.Failures,
+            events.MutationGateIndex, events.FirstPostMutationGateIndex, events.FirstPostMutationCurrentBound,
+            mutation_address_id = events.CopyAddressAtMutation?.Id,
+            mutation_original_source_id = events.CopySourceAtMutation?.Id,
+            mutation_copy_pc = $"0x{events.CopyPcAtMutation:X}",
+            mutation_source_pc = $"0x{events.SourcePcAtMutation:X}",
+            mutation_reload_pc = $"0x{events.ReloadPcAtMutation:X}",
             copy = new { copy.Id, pc = $"0x{copy.Addr:X}", op = copy.Op.ToString(), copy.Dead,
                 block = copy.Block?.Id,
                 inputs = copy.In.Select(n => new { n.Id, pc = $"0x{n.Addr:X}", op = n.Op.ToString() }).ToArray() },
@@ -223,10 +249,29 @@ internal static partial class FrameReceiverInterfaceCases
                     if (events.Gates.Count >= 256) throw new InvalidOperationException("fixture event budget exceeded");
                     string phase = value.GetProperty("phase").GetString()!;
                     string gate = value.GetProperty("gate").GetString()!;
+                    int eventIndex = events.Gates.Count;
                     events.Gates.Add(phase + ":" + gate);
                     if (value.TryGetProperty("detail", out JsonElement detail) && detail.ValueKind == JsonValueKind.Object &&
                         detail.TryGetProperty("source_semantic", out JsonElement semantic) && semantic.ValueKind == JsonValueKind.String)
                         events.Gates.Add(semantic.GetString()!);
+                    if (events.ChangedCopy && events.FirstPostMutationGateIndex < 0)
+                    {
+                        events.FirstPostMutationGateIndex = eventIndex;
+                        Node source = c.Copied.Original.Receiver, reload = c.Copied.Reload, copy = c.Copied.Copy;
+                        events.FirstPostMutationCurrentBound =
+                            phase == "copied-frame-receiver-current" && gate == "native-source-copy-shape" &&
+                            value.GetProperty("detail").TryGetProperty("copied_receiver", out JsonElement provenance) &&
+                            provenance.ValueKind == JsonValueKind.Object &&
+                            provenance.GetProperty("source_id").GetInt32() == source.Id &&
+                            Convert.ToUInt64(provenance.GetProperty("source_pc").GetString()![2..], 16) == events.SourcePcAtMutation &&
+                            provenance.GetProperty("reload_id").GetInt32() == reload.Id &&
+                            Convert.ToUInt64(provenance.GetProperty("reload_pc").GetString()![2..], 16) == events.ReloadPcAtMutation &&
+                            source.Addr == events.SourcePcAtMutation && reload.Addr == events.ReloadPcAtMutation &&
+                            copy is { Op: Op.Store, Dead: false, In.Length: 2 } &&
+                            copy.Addr == events.CopyPcAtMutation &&
+                            ReferenceEquals(copy.In[0], events.CopyAddressAtMutation) &&
+                            ReferenceEquals(copy.In[1], f.Function.Params[3]);
+                    }
                     bool separated = events.Splits.Count != 0 &&
                         RebuiltFrameOffset(f, c.EarlierCall.In[0]) is { } earlier &&
                         RebuiltFrameOffset(f, c.LaterCall.In[0]) is { } later && earlier != later;
@@ -235,6 +280,12 @@ internal static partial class FrameReceiverInterfaceCases
                         events.FreshCaptures++;
                         if (lateMutation && !events.ChangedCopy)
                         {
+                            events.MutationGateIndex = eventIndex;
+                            events.CopyAddressAtMutation = c.Copied.Copy.In[0];
+                            events.CopySourceAtMutation = c.Copied.Copy.In[1];
+                            events.CopyPcAtMutation = c.Copied.Copy.Addr;
+                            events.SourcePcAtMutation = c.Copied.Original.Receiver.Addr;
+                            events.ReloadPcAtMutation = c.Copied.Reload.Addr;
                             c.Copied.Copy.In[1] = f.Function.Params[3];
                             events.ChangedCopy = true;
                         }
