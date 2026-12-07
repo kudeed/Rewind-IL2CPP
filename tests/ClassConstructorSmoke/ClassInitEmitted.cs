@@ -8,7 +8,8 @@ using Rewind.Output;
 internal sealed class ClassInitEmitted : IDisposable
 {
     private readonly AssemblyDefinition _assembly;
-    private readonly AssemblyDefinition _core = AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
+    private readonly AssemblyDefinition _core = AssemblyDefinition.ReadAssembly(typeof(System.Runtime.CompilerServices.RuntimeHelpers).Assembly.Location);
+    private readonly ExternalFrameworkReferences _framework = FrameworkReferenceCases.HostCatalog;
     private readonly Dictionary<string, string> _cases = [];
 
     internal ClassInitEmitted()
@@ -31,7 +32,7 @@ internal sealed class ClassInitEmitted : IDisposable
         host.Fields.Add(trace); host.Fields.Add(attempts);
         var probe = new MethodDefinition("Probe", Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static, module.TypeSystem.Void);
         host.Methods.Add(probe);
-        var emitter = new AssemblyEmitter(f.Model);
+        var emitter = new AssemblyEmitter(f.Model, _framework);
         var types = (Dictionary<TypeDef, TypeDefinition>)typeof(AssemblyEmitter).GetField("_types", Program.Private)!.GetValue(emitter)!;
         types[f.Owner] = host; types[f.Target] = target;
         types[f.ObjectRoot] = _core.MainModule.GetType("System.Object");
