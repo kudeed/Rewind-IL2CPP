@@ -29,6 +29,7 @@ internal static class RetainedInterfaceSearchProof
         {
             current.Clause = clause; current.Witness = witness; current.Other = other;
             current.FailureBlock = block;
+            current.Capture = default;
             return false;
         }
         if (At("dispatch-shape", dispatch) ||
@@ -178,10 +179,10 @@ internal static class RetainedInterfaceSearchProof
                 At("check-purity", block: check) || !OnlySearch(check, out current.Witness) ||
                 At("latch-purity", block: latch) || !OnlySearch(latch, out current.Witness) ||
                 At("fast-purity", block: fast) || !OnlySearch(fast, out current.Witness) ||
-                At("slow-purity", lookup, block: slow) || !OnlySearch(slow, out current.Witness, lookup, captureOwner) ||
+                At("slow-purity", lookup, block: slow) || !OnlySearchObserved(slow, out current.Witness, out current.Capture, lookup, captureOwner) ||
                 At("start-purity", klass, block: start) || !PureSlice(start, klass, null, out current.Witness) ||
                 At("preheader-purity", block: preheader) || (split && !OnlySearch(preheader, out current.Witness)) ||
-                At("join-purity", dispatch, block: join) || !PureSlice(join, null, dispatch, out current.Witness, captureOwner) ||
+                At("join-purity", dispatch, block: join) || !PureSliceObserved(join, null, dispatch, out current.Witness, out current.Capture, captureOwner) ||
                 At("pointer-owner", pointer, block: join) || !ReferenceEquals(pointer.Block, join) ||
                 At("pointer-membership", pointer, block: join) || join.Nodes.IndexOf(pointer) < 0 ||
                 At("pointer-before-dispatch", pointer, dispatch, join) || join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch))
@@ -427,14 +428,19 @@ internal static class RetainedInterfaceSearchProof
 
     private static bool OnlySearch(Block block, out Node? refused,
         Node? permittedCall = null, Function? captureOwner = null)
+        => OnlySearchObserved(block, out refused, out _, permittedCall, captureOwner);
+
+    private static bool OnlySearchObserved(Block block, out Node? refused,
+        out ExceptionScalarState.RetainedCaptureObservation capture,
+        Node? permittedCall = null, Function? captureOwner = null)
     {
-        refused = null;
+        refused = null; capture = default;
         foreach (Node node in block.Nodes)
         {
             if (node.Dead) continue;
             if (ReferenceEquals(node, permittedCall) || SearchOperation(node) ||
                 captureOwner != null && permittedCall != null &&
-                ExceptionScalarState.RetainedCaptureCurrent(captureOwner, node, permittedCall)) continue;
+                ExceptionScalarState.RetainedCaptureObserved(captureOwner, node, permittedCall, out capture)) continue;
             refused = node;
             return false;
         }
@@ -443,8 +449,12 @@ internal static class RetainedInterfaceSearchProof
 
     private static bool PureSlice(Block block, Node? from, Node? until, out Node? refused,
         Function? captureOwner = null)
+        => PureSliceObserved(block, from, until, out refused, out _, captureOwner);
+
+    private static bool PureSliceObserved(Block block, Node? from, Node? until, out Node? refused,
+        out ExceptionScalarState.RetainedCaptureObservation capture, Function? captureOwner = null)
     {
-        refused = null;
+        refused = null; capture = default;
         int first = from == null ? 0 : block.Nodes.IndexOf(from), last = until == null ? block.Nodes.Count : block.Nodes.IndexOf(until);
         if (first < 0 || last < first) { refused = from ?? until; return false; }
         for (int i = first; i < last; i++)
@@ -452,7 +462,7 @@ internal static class RetainedInterfaceSearchProof
                 !InterfaceRegisterParameters.TotalFloatingNode(block.Nodes[i]) &&
                 !(until != null && PromotedStackSnapshot(block.Nodes[i], until)) &&
                 !(captureOwner != null && until != null &&
-                    ExceptionScalarState.RetainedCaptureCurrent(captureOwner, block.Nodes[i], until)))
+                    ExceptionScalarState.RetainedCaptureObserved(captureOwner, block.Nodes[i], until, out capture)))
             { refused = block.Nodes[i]; return false; }
         return true;
     }

@@ -123,6 +123,16 @@ public static class RuleCoverageSchema
             ["target"] = HirShape(Get(detail, "target")),
             ["expression"] = HirShape(Get(detail, "semantic_expression")),
         };
+        if (Get(detail, "retained_search_core") is { } searchCore)
+        {
+            string source = Label(Get(detail, "source_semantic"));
+            if (Label(Get(value, "schema")) != Interface || Label(Get(value, "phase")) != "dispatch" ||
+                !Label(Get(value, "gate")).StartsWith("search/", StringComparison.Ordinal) ||
+                !source.StartsWith("retained-search-core-v1:", StringComparison.Ordinal) ||
+                source.Length != 88 || source[24..].Any(c => c is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+                throw new FormatException("Retained search core must describe its original dispatch refusal.");
+            result["retained_search_core"] = RetainedSearchCore(searchCore, Label(Get(value, "gate")));
+        }
         if (Get(detail, "copied_field_context") is { } context)
         {
             string clause = Label(Get(detail, "source_semantic"));
@@ -135,6 +145,45 @@ public static class RuleCoverageSchema
             result["copied_field_context"] = CopiedFieldContext(context);
         }
         return result;
+    }
+
+    // [1, [[arm, predicate, witnessId, witnessOp, witnessPc,
+    //        exactOwnedCapture, captureClause, factId, factOp, factPc], ...]].
+    // This is a value-only producer contract, not a new proof. Maximum 320 UTF8
+    // bytes leaves room for hash/size accounting in the existing 512-byte budget.
+    private static JsonArray RetainedSearchCore(JsonNode value, string gate)
+    {
+        if (value is not JsonArray { Count: 2 } core ||
+            core[0] is not JsonValue version || !version.TryGetValue<int>(out int v) || v != 1 ||
+            core[1] is not JsonArray { Count: >= 1 and <= 2 } rows)
+            throw new FormatException("Unsupported retained search core contract.");
+        static bool LabelValue(JsonNode? node, int maximum) => node is JsonValue val &&
+            val.TryGetValue<string>(out string? s) && s is { Length: > 0 } && s.Length <= maximum &&
+            s.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
+        static bool NodeValue(JsonArray row, int offset) => row[offset] == null
+            ? row[offset + 1] == null && row[offset + 2] == null
+            : row[offset] is JsonValue id && id.TryGetValue<int>(out int number) && number >= 0 &&
+                LabelValue(row[offset + 1], 24) && row[offset + 2] is JsonValue pc && pc.TryGetValue<ulong>(out _);
+        var arms = new HashSet<int>();
+        foreach (JsonNode? item in rows)
+        {
+            if (item is not JsonArray { Count: 10 } row ||
+                row[0] is not JsonValue arm || !arm.TryGetValue<int>(out int a) || a is < -1 or > 1 || !arms.Add(a) ||
+                !LabelValue(row[1], 40) || !NodeValue(row, 2) || !NodeValue(row, 7) ||
+                row[5] != null && (row[5] is not JsonValue capture || !capture.TryGetValue<bool>(out _)) ||
+                (row[5] == null ? row[6] != null || row[7] != null : row[2] == null || !LabelValue(row[6], 32)))
+                throw new FormatException("Malformed retained search first-failure facts.");
+        }
+        if (arms.Contains(-1) ? rows.Count != 1 : !arms.SetEquals(new[] { 0, 1 }))
+            throw new FormatException("Retained search refusal must have its root or both actual arms.");
+        string Predicate(int arm) => ((JsonArray)rows.Single(row => row![0]!.GetValue<int>() == arm)!)[1]!.GetValue<string>();
+        string expectedGate = arms.Contains(-1) ? "search/root:" + Predicate(-1) :
+            "search/a0:" + Predicate(0) + "|a1:" + Predicate(1);
+        if (gate != expectedGate)
+            throw new FormatException("Retained search core labels differ from the original first gate.");
+        if (Encode(core).Length > 320)
+            throw new FormatException("Retained search core exceeds its bounded contract.");
+        return (JsonArray)core.DeepClone();
     }
 
     // The versioned tuple is documented at the producer. SHA256 describes the full
@@ -176,6 +225,18 @@ public static class RuleCoverageSchema
     {
         byte[] raw = Encode(shape);
         if (raw.Length <= limit) return (JsonObject)shape.DeepClone();
+        if (Get(shape, "retained_search_core") is { } searchCore)
+        {
+            var essential = new JsonObject
+            {
+                ["semantic_sha256"] = Hash(raw), ["semantic_bytes"] = raw.Length,
+                ["semantic_details_compacted"] = true,
+                ["retained_search_core"] = Copy(searchCore),
+            };
+            if (Encode(essential).Length > limit)
+                throw new FormatException("Compact budget cannot retain search first-failure facts.");
+            return essential;
+        }
         if (Get(shape, "copied_field_context") is { } context)
         {
             var essential = new JsonObject

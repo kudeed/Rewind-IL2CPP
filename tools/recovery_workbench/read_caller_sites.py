@@ -173,8 +173,14 @@ def last_dispatch_events(path, row, final_sites):
         # The new local-evidence fingerprint is already in the collector's
         # semantic projection. Preserve it; do not rehash .NET JSON in Python.
         semantic = representative.get("semantic") if representative else None
+        core_present = isinstance(semantic, dict) and "retained_search_core" in semantic
+        compact_core_bound = bool(core_present and representative and
+                                  semantic.get("semantic_sha256") == site["latest_variant"])
+        if core_present and not full_payload:
+            need(compact_core_bound, "compact search core is not bound to the selected latest variant")
         refusal = search_refusal_summary.extract_search_refusal_summary(
-            observation if full_payload else site["site"])
+            observation if full_payload else site["site"], retained_semantic=semantic,
+            semantic_bound=full_payload or compact_core_bound)
         result.append({"pc": address, "last_sequence": site["last_sequence"],
                        "gate": site["site"]["gate"], "site_sha256": site["site_sha256"],
                        "latest_variant": site["latest_variant"],

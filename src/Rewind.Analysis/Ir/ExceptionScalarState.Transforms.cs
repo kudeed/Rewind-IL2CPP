@@ -7,51 +7,116 @@ internal sealed partial class ExceptionScalarState
     // it does not authorize dropping an argument or a deferred evaluation.
     private readonly Dictionary<Capture, CallInfoProjection> _callInfoProjections = [];
 
+    internal struct RetainedCaptureObservation
+    {
+        internal bool? IsCapture;
+        internal string? Clause;
+        internal Node? Fact, ComparedWith;
+    }
+
+    // Always false: label the next original predicate, without re-running it.
+    private static bool CaptureAt(ref RetainedCaptureObservation observation, string clause,
+        Node? fact = null, Node? comparedWith = null)
+    {
+        observation.Clause = clause; observation.Fact = fact; observation.ComparedWith = comparedWith;
+        return false;
+    }
+
     private bool CaptureHeaderCurrent()
     {
-        if (!_sealed || _refused || !ReferenceEquals(Address.Aux, this) ||
-            Address.Op != Op.Idiom || Address.Type != VT.I64 || Address.In.Length != 0 ||
-            Address.Imm != (long)IdiomKind.ExceptionScalarAddress ||
-            Owner.TryRegions.Count != _regions.Length || Region < 0 || Region >= _regions.Length ||
-            Read == null || !OwnsRead(Read) || !Live(Read) || Read.Block!.Scope != 2 * Region + 1)
+        RetainedCaptureObservation observation = default;
+        return CaptureHeaderObserved(ref observation);
+    }
+
+    private bool CaptureHeaderObserved(ref RetainedCaptureObservation observation)
+    {
+        if (CaptureAt(ref observation, "header-unsealed", Address) || !_sealed ||
+            CaptureAt(ref observation, "header-refused", Address) || _refused ||
+            CaptureAt(ref observation, "header-address-owner", Address) || !ReferenceEquals(Address.Aux, this) ||
+            CaptureAt(ref observation, "header-address-op", Address) || Address.Op != Op.Idiom ||
+            CaptureAt(ref observation, "header-address-type", Address) || Address.Type != VT.I64 ||
+            CaptureAt(ref observation, "header-address-inputs", Address) || Address.In.Length != 0 ||
+            CaptureAt(ref observation, "header-address-kind", Address) || Address.Imm != (long)IdiomKind.ExceptionScalarAddress ||
+            CaptureAt(ref observation, "header-region-count") || Owner.TryRegions.Count != _regions.Length ||
+            CaptureAt(ref observation, "header-region-index") || Region < 0 || Region >= _regions.Length ||
+            CaptureAt(ref observation, "header-read-missing") || Read == null ||
+            CaptureAt(ref observation, "header-read-identity", Read) || !OwnsRead(Read) ||
+            CaptureAt(ref observation, "header-read-live", Read) || !Live(Read) ||
+            CaptureAt(ref observation, "header-read-scope", Read) || Read.Block!.Scope != 2 * Region + 1)
             return false;
+        CaptureAt(ref observation, "header-native");
         try { if (!_nativeCurrent()) return false; }
-        catch { return false; }
+        catch { CaptureAt(ref observation, "header-native-throw"); return false; }
         for (int i = 0; i < _regions.Length; i++)
-            if (!ReferenceEquals(Owner.TryRegions[i], _regions[i]) ||
-                _regions[i].Index != _regionValues[i].Index || _regions[i].Outer != _regionValues[i].Outer ||
-                _regions[i].Funclet != _regionValues[i].Funclet) return false;
-        if (_searchTransfers.Any(transfer => !transfer.Current())) return false;
+            if (CaptureAt(ref observation, "header-region-identity") || !ReferenceEquals(Owner.TryRegions[i], _regions[i]) ||
+                CaptureAt(ref observation, "header-region-number") || _regions[i].Index != _regionValues[i].Index ||
+                CaptureAt(ref observation, "header-region-outer") || _regions[i].Outer != _regionValues[i].Outer ||
+                CaptureAt(ref observation, "header-region-funclet") || _regions[i].Funclet != _regionValues[i].Funclet) return false;
+        if (CaptureAt(ref observation, "header-search-transfers") || _searchTransfers.Any(transfer => !transfer.Current())) return false;
         foreach (Block block in Owner.Blocks)
             foreach (Node node in block.Phis.Concat(block.Nodes).Where(n => !n.Dead))
                 if (node.In.Any(input => ReferenceEquals(input, Address)) && !ReferenceEquals(node, Read) &&
-                    !_captures.Any(c => ReferenceEquals(c.Store, node))) return false;
+                    !_captures.Any(c => ReferenceEquals(c.Store, node)))
+                { CaptureAt(ref observation, "header-address-escaped", node, Address); return false; }
         return true;
     }
 
     private bool CaptureInfoCurrent(Capture capture)
     {
+        RetainedCaptureObservation observation = default;
+        return CaptureInfoObserved(capture, ref observation);
+    }
+
+    private bool CaptureInfoObserved(Capture capture, ref RetainedCaptureObservation observation)
+    {
         Node call = capture.Call;
-        if (call.Op != Op.Call || call.Addr != capture.Pc || call.Aux is not CallInfo info ||
-            capture.Info.Target != capture.Target || capture.Info.Indirect != capture.Indirect ||
-            capture.Info.NoReturn != capture.NoReturn || capture.Info.Intrinsic != capture.Intrinsic)
+        if (CaptureAt(ref observation, "info-call-op", call) || call.Op != Op.Call ||
+            CaptureAt(ref observation, "info-call-pc", call) || call.Addr != capture.Pc ||
+            CaptureAt(ref observation, "info-call-descriptor", call) || call.Aux is not CallInfo info ||
+            CaptureAt(ref observation, "info-original-target", call) || capture.Info.Target != capture.Target ||
+            CaptureAt(ref observation, "info-original-indirect", call) || capture.Info.Indirect != capture.Indirect ||
+            CaptureAt(ref observation, "info-original-noreturn", call) || capture.Info.NoReturn != capture.NoReturn ||
+            CaptureAt(ref observation, "info-original-intrinsic", call) || capture.Info.Intrinsic != capture.Intrinsic)
             return false;
-        return ReferenceEquals(info, capture.Info) ||
-            _callInfoProjections.TryGetValue(capture, out CallInfoProjection? projection) && projection.Current();
+        if (ReferenceEquals(info, capture.Info)) return true;
+        if (CaptureAt(ref observation, "info-projection-missing", call) ||
+            !_callInfoProjections.TryGetValue(capture, out CallInfoProjection? projection)) return false;
+        CaptureAt(ref observation, "info-projection-current", call);
+        return projection.Current();
     }
 
     private bool LiveCaptureCurrent(Capture capture)
     {
+        RetainedCaptureObservation observation = default;
+        return LiveCaptureObserved(capture, ref observation);
+    }
+
+    private bool LiveCaptureObserved(Capture capture, ref RetainedCaptureObservation observation)
+    {
         Node call = capture.Call, store = capture.Store;
-        if (!CaptureInfoCurrent(capture) || !Live(call) || !Live(store) ||
-            CatchOwner(call.Block!.Scope) != Region || !ReferenceEquals(store.Block, call.Block) ||
-            store.Op != Op.Store || store.Type != VT.None || store.Aux != null ||
-            store.Addr != capture.Pc || store.In.Length != 2 ||
-            !ReferenceEquals(store.In[0], Address) || store.In[1].Type != VT.I32 ||
-            capture.Value == null || !capture.Value.Current(store.In[1])) return false;
+        if (!CaptureInfoObserved(capture, ref observation) ||
+            CaptureAt(ref observation, "live-call", call) || !Live(call) ||
+            CaptureAt(ref observation, "live-store", store) || !Live(store) ||
+            CaptureAt(ref observation, "live-catch-owner", call) || CatchOwner(call.Block!.Scope) != Region ||
+            CaptureAt(ref observation, "live-same-block", store, call) || !ReferenceEquals(store.Block, call.Block) ||
+            CaptureAt(ref observation, "store-op", store) || store.Op != Op.Store ||
+            CaptureAt(ref observation, "store-type", store) || store.Type != VT.None ||
+            CaptureAt(ref observation, "store-aux", store) || store.Aux != null ||
+            CaptureAt(ref observation, "store-pc", store) || store.Addr != capture.Pc ||
+            CaptureAt(ref observation, "store-inputs", store) || store.In.Length != 2 ||
+            CaptureAt(ref observation, "store-address", store.In[0], Address) || !ReferenceEquals(store.In[0], Address) ||
+            CaptureAt(ref observation, "store-value-width", store.In[1]) || store.In[1].Type != VT.I32 ||
+            CaptureAt(ref observation, "value-proof-missing", store.In[1]) || capture.Value == null) return false;
+        if (!capture.Value.CurrentObserved(store.In[1], out RetainedCaptureObservation scalar))
+        {
+            observation.Clause = scalar.Clause; observation.Fact = scalar.Fact;
+            observation.ComparedWith = scalar.ComparedWith;
+            return false;
+        }
         Block block = call.Block;
         int before = block.Nodes.IndexOf(store), at = block.Nodes.IndexOf(call);
-        if (before < 0 || at <= before) return false;
+        if (CaptureAt(ref observation, "store-membership", store) || before < 0 ||
+            CaptureAt(ref observation, "store-before-call", store, call) || at <= before) return false;
         for (int i = before + 1; i < at; i++)
         {
             Node between = block.Nodes[i];
@@ -62,7 +127,7 @@ internal sealed partial class ExceptionScalarState
                 between.In[0].Aux is ExceptionScalarState sibling &&
                 ReferenceEquals(sibling.Owner, Owner) && sibling._captures.Any(c =>
                     ReferenceEquals(c.Store, between) && ReferenceEquals(c.Call, call))) continue;
-            return false;
+            CaptureAt(ref observation, "store-intervening-effect", between, call); return false;
         }
         return true;
     }
@@ -74,13 +139,25 @@ internal sealed partial class ExceptionScalarState
     /// a separate complete exception-edge transfer has been committed.
     /// </summary>
     internal static bool RetainedCaptureCurrent(Function owner, Node store, Node call)
+        => RetainedCaptureObserved(owner, store, call, out _);
+
+    internal static bool RetainedCaptureObserved(Function owner, Node store, Node call,
+        out RetainedCaptureObservation observation)
     {
-        if (store is not { Dead: false, Op: Op.Store, In.Length: 2 } ||
-            store.In[0].Aux is not ExceptionScalarState state || !ReferenceEquals(state.Owner, owner) ||
+        observation = new() { IsCapture = false };
+        if (CaptureAt(ref observation, "capture-store-shape", store) ||
+            store is not { Dead: false, Op: Op.Store, In.Length: 2 } ||
+            CaptureAt(ref observation, "capture-address-state", store.In[0]) || store.In[0].Aux is not ExceptionScalarState state ||
+            CaptureAt(ref observation, "capture-function-owner", store) || !ReferenceEquals(state.Owner, owner) ||
+            CaptureAt(ref observation, "capture-address-identity", store.In[0], state.Address) ||
             !ReferenceEquals(store.In[0], state.Address)) return false;
         Capture? capture = state._captures.FirstOrDefault(c => ReferenceEquals(c.Store, store) &&
             ReferenceEquals(c.Call, call));
-        return capture != null && state.CaptureHeaderCurrent() && state.LiveCaptureCurrent(capture);
+        if (CaptureAt(ref observation, "capture-call-identity", store, call) || capture == null) return false;
+        observation.IsCapture = true;
+        if (!state.CaptureHeaderObserved(ref observation) || !state.LiveCaptureObserved(capture, ref observation)) return false;
+        observation.Clause = null; observation.Fact = null; observation.ComparedWith = null;
+        return true;
     }
 
     internal sealed class CallInfoProjection

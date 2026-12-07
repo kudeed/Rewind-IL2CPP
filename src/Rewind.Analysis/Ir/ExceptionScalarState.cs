@@ -261,7 +261,13 @@ internal sealed partial class ExceptionScalarState
             return node.In.All(input => AddressCurrent(input, seen));
         }
 
-        internal bool Current(Node value) => Same(_root, value, new HashSet<(Node, Node)>(), 0, false);
+        internal bool Current(Node value) => CurrentObserved(value, out _);
+
+        internal bool CurrentObserved(Node value, out RetainedCaptureObservation observation)
+        {
+            observation = default;
+            return SameObserved(_root, value, new HashSet<(Node, Node)>(), 0, false, ref observation);
+        }
 
         // This is used only inside the already proved whole-search transaction.
         // The caller must retain every original Load and its native address, and
@@ -280,39 +286,74 @@ internal sealed partial class ExceptionScalarState
 
         private bool Same(Node expected, Node current, HashSet<(Node, Node)> visiting, int depth, bool transferringSearch)
         {
-            if (depth > 128 || !_values.TryGetValue(expected, out Frozen? old) || current.Dead) return false;
+            RetainedCaptureObservation observation = default;
+            return SameObserved(expected, current, visiting, depth, transferringSearch, ref observation);
+        }
+
+        private static bool RefuseValue(ref RetainedCaptureObservation observation, string clause,
+            Node expected, Node current)
+        {
+            observation.Clause = clause; observation.Fact = current; observation.ComparedWith = expected;
+            return false;
+        }
+
+        private bool SameObserved(Node expected, Node current, HashSet<(Node, Node)> visiting, int depth,
+            bool transferringSearch, ref RetainedCaptureObservation observation)
+        {
+            if (depth > 128) return RefuseValue(ref observation, "value-depth", expected, current);
+            if (!_values.TryGetValue(expected, out Frozen? old)) return RefuseValue(ref observation, "value-frozen-missing", expected, current);
+            if (current.Dead) return RefuseValue(ref observation, "value-dead", expected, current);
             current = Strip(current);
-            if (current.Dead) return false;
+            if (current.Dead) return RefuseValue(ref observation, "value-stripped-dead", expected, current);
             if (old.Op is Op.ZExt or Op.SExt or Op.Trunc && old.Inputs.Length == 1)
-                return Same(old.Inputs[0], current, visiting, depth + 1, transferringSearch);
-            if (!visiting.Add((expected, current))) return old.Op == Op.Phi && current.Op == Op.Phi;
+                return SameObserved(old.Inputs[0], current, visiting, depth + 1, transferringSearch, ref observation);
+            if (!visiting.Add((expected, current)))
+                return old.Op == Op.Phi && current.Op == Op.Phi || RefuseValue(ref observation, "value-cycle", expected, current);
             try
             {
                 if (old.Op == Op.Const)
-                    return current.Op == Op.Const && current.Type.IsInt() && (uint)current.Imm == (uint)old.Imm;
+                    return current.Op == Op.Const && current.Type.IsInt() && (uint)current.Imm == (uint)old.Imm ||
+                        RefuseValue(ref observation, "value-constant", expected, current);
                 if (old.Op == Op.Param)
                     return ReferenceEquals(expected, current) && current.Op == old.Op && current.Type == old.Type &&
                         current.Imm == old.Imm && current.In.Length == 0 && current.Aux == null &&
-                        _owner.Params.TryGetValue((int)old.Imm, out Node? parameter) && ReferenceEquals(parameter, current);
+                        _owner.Params.TryGetValue((int)old.Imm, out Node? parameter) && ReferenceEquals(parameter, current) ||
+                        RefuseValue(ref observation, "value-parameter", expected, current);
                 if (old.Op == Op.Load)
-                    return ReferenceEquals(expected, current) && current.Op == Op.Load && current.Type == VT.I32 &&
+                {
+                    if (!(ReferenceEquals(expected, current) && current.Op == Op.Load && current.Type == VT.I32 &&
                         current.Addr == old.Addr && current.In.Length == 1 && current.Aux == null &&
-                        current.Block != null && _owner.Blocks.Contains(current.Block) && current.Block.Nodes.Contains(current) &&
-                        ReferenceEquals(current.In[0], old.Inputs[0]) && AddressCurrent(current.In[0], []) &&
-                        _loadOrder.TryGetValue(expected, out LoadOrder? order) &&
-                        (transferringSearch || order.Current());
+                        current.Block != null && _owner.Blocks.Contains(current.Block) && current.Block.Nodes.Contains(current)))
+                        return RefuseValue(ref observation, "value-load-identity", expected, current);
+                    if (!ReferenceEquals(current.In[0], old.Inputs[0]))
+                        return RefuseValue(ref observation, "value-load-address", old.Inputs[0], current.In[0]);
+                    if (!AddressCurrent(current.In[0], []))
+                        return RefuseValue(ref observation, "value-address-current", old.Inputs[0], current.In[0]);
+                    if (!_loadOrder.TryGetValue(expected, out LoadOrder? order))
+                        return RefuseValue(ref observation, "value-load-order-missing", expected, current);
+                    return transferringSearch || order.Current() || RefuseValue(ref observation, "value-load-order", expected, current);
+                }
                 if (old.Op == Op.Phi)
                 {
                     if (current.Op == Op.Phi && current.Block != null && _owner.Blocks.Contains(current.Block) &&
                         current.Block.Phis.Contains(current) &&
                         current.Block.Preds.SequenceEqual(old.Preds) && current.In.Length == old.Inputs.Length)
-                        return old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1, transferringSearch));
+                    {
+                        foreach (var pair in old.Inputs.Zip(current.In))
+                            if (!SameObserved(pair.First, pair.Second, visiting, depth + 1, transferringSearch, ref observation)) return false;
+                        return true;
+                    }
                     Node[] nonSelf = old.Inputs.Where(input => !ReferenceEquals(input, expected)).ToArray();
-                    return nonSelf.Length != 0 && nonSelf.All(input => Same(input, current, visiting, depth + 1, transferringSearch));
+                    if (nonSelf.Length == 0) return RefuseValue(ref observation, "value-phi-no-source", expected, current);
+                    foreach (Node input in nonSelf)
+                        if (!SameObserved(input, current, visiting, depth + 1, transferringSearch, ref observation)) return false;
+                    return true;
                 }
-                return current.Op == old.Op && current.Type == VT.I32 && current.Aux == null &&
-                    current.In.Length == old.Inputs.Length &&
-                    old.Inputs.Zip(current.In).All(pair => Same(pair.First, pair.Second, visiting, depth + 1, transferringSearch));
+                if (!(current.Op == old.Op && current.Type == VT.I32 && current.Aux == null &&
+                    current.In.Length == old.Inputs.Length)) return RefuseValue(ref observation, "value-operation", expected, current);
+                foreach (var pair in old.Inputs.Zip(current.In))
+                    if (!SameObserved(pair.First, pair.Second, visiting, depth + 1, transferringSearch, ref observation)) return false;
+                return true;
             }
             finally { visiting.Remove((expected, current)); }
         }

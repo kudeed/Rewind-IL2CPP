@@ -48,12 +48,33 @@ internal static class InterfaceSearchCollapseDiagnostic
             // Selection precedes every graph walk and snapshot allocation. It receives
             // only numeric identities and may not affect a recovery decision by throwing.
             if (!selection(function.Address, call.Addr)) return;
-            object? searchDetail = searchObservation?.Describe();
-            // Bind the collector's existing semantic variant to these new local facts.
-            // Describe visits the graph once; hashing only serializes that bounded value.
-            string? searchSemantic = searchDetail == null ? null : "retained-search-local-v1:" +
-                Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-                    JsonSerializer.Serialize(searchDetail)))).ToLowerInvariant();
+            if (searchObservation is { } refusedSearch)
+            {
+                // Search failures have their own small payload. The former snapshot also
+                // serialized every join phi plus 64 graph nodes and exceeded the collector's
+                // per-record limit on real callers. The core survives independent compaction.
+                object core = refusedSearch.CompactCore();
+                object searchDetail = refusedSearch.Describe();
+                string semantic = "retained-search-core-v1:" + Convert.ToHexString(SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(searchDetail)))).ToLowerInvariant();
+                CallInfo? info = call.Aux as CallInfo;
+                sink(JsonSerializer.Serialize(new {
+                    schema = "rewind.interface-search-collapse.first-gate.v1",
+                    function = Hex(function.Address), call_pc = Hex(call.Addr), phase,
+                    gate = refusedSearch.CompactGate, call = RetainedInterfaceSearchObservation.NodeFact(call),
+                    call_info = info == null ? null : new {
+                        target = Hex(info.Target), info.Indirect, info.NoReturn,
+                        slot_count = info.Slots.Count, input_count = call.In.Length,
+                        slots = info.Slots.Take(4).Select(s => new { kind = s.Kind.ToString(), s.Index }).ToArray(),
+                        inputs = call.In.Take(4).Select(n => new { n.Id }).ToArray(),
+                        truncated = info.Slots.Count > 4 || call.In.Length > 4
+                    },
+                    search = (object?)null, abi = (object?)null,
+                    search_refusal = searchDetail,
+                    detail = new { source_semantic = semantic, retained_search_core = core }
+                }));
+                return;
+            }
             string snapshot = JsonSerializer.Serialize(new
             {
                 schema = "rewind.interface-search-collapse.first-gate.v1",
@@ -61,8 +82,8 @@ internal static class InterfaceSearchCollapseDiagnostic
                 call_pc = Hex(call.Addr),
                 phase,
                 // Both actual phi-arm refusals survive a compact-only collector row.
-                gate = searchObservation is { } failedSearch ? failedSearch.CompactGate : gate,
-                search_refusal = searchDetail,
+                gate,
+                search_refusal = (object?)null,
                 call = Describe(call),
                 call_info = CallInputs(call),
                 abi = DescribeAbi(abi),
@@ -95,7 +116,7 @@ internal static class InterfaceSearchCollapseDiagnostic
                 {
                     source_semantic = "copied-field-type:" + failed.Clause,
                     copied_field_context = DescribeCompactFieldContext(failed)
-                } : searchSemantic != null ? new { source_semantic = searchSemantic } : null,
+                } : null,
                 copied_field_types = copiedFieldTypes is { } fieldTypes ? DescribeFieldTypes(fieldTypes) : null
             });
             sink(snapshot);

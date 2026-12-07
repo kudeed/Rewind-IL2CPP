@@ -20,6 +20,14 @@ internal static class DispatchRefusalDiagnosticCases
             {
                 var f = new Fixture(Result.Scalar);
                 f.Lookup.In[2].Imm = 65536;
+                // Reuse this refusal with a deliberately wide join. The old
+                // recursive join_phis snapshot grew with these unrelated phis.
+                for (int i = 0; i < 128; i++)
+                {
+                    Node extra = f.Function.NewNode(Op.Phi, VT.I64, f.Entry.Block,
+                        f.Entry.In[0], f.Entry.In[1]);
+                    f.Entry.Block!.Phis.Add(extra);
+                }
                 return f;
             }),
             ("search", "lookup-slot-range", () =>
@@ -38,6 +46,12 @@ internal static class DispatchRefusalDiagnosticCases
             {
                 var f = new Fixture(Result.Scalar);
                 f.Insert(f.Dispatch, Op.Store, VT.None, f.Entry, f.Argument);
+                return f;
+            }),
+            ("search", "slow-purity", () =>
+            {
+                var f = new Fixture(Result.Scalar);
+                f.Insert(f.Lookup, Op.Store, VT.None, f.ReceiverNode, f.Argument);
                 return f;
             }),
             ("descriptor", null, () =>
@@ -80,7 +94,7 @@ internal static class DispatchRefusalDiagnosticCases
             JsonElement info = value.GetProperty("call_info");
             Node expectedDispatchReceiver = searchClause == "receiver-identity" ? current.PayloadNode : current.ReceiverNode;
             Program.Check(info.GetProperty("Indirect").GetBoolean() &&
-                info.GetProperty("slots").GetArrayLength() ==
+                (gate == "search" ? info.GetProperty("slot_count").GetInt32() : info.GetProperty("slots").GetArrayLength()) ==
                 ((CallInfo)current.Dispatch.Aux!).Slots.Count &&
                 info.GetProperty("inputs").EnumerateArray().Any(n =>
                     n.GetProperty("Id").GetInt32() == expectedDispatchReceiver.Id),
@@ -105,11 +119,13 @@ internal static class DispatchRefusalDiagnosticCases
                 if (searchClause == "receiver-identity")
                     Program.Check(actual.GetProperty("receiver").GetInt32() != actual.GetProperty("dispatch_receiver").GetInt32(),
                         "receiver mismatch records both actual node identities without evaluating either");
-                if (searchClause == "join-purity")
+                if (searchClause is "join-purity" or "slow-purity")
                 {
                     int witness = actual.GetProperty("witness").GetInt32();
-                    Program.Check(detail.GetProperty("nodes").EnumerateArray().Any(n =>
-                        n.GetProperty("Id").GetInt32() == witness && n.GetProperty("op").GetString() == "Store"),
+                    Program.Check(actual.GetProperty("witness_node").GetProperty("Id").GetInt32() == witness &&
+                        actual.GetProperty("witness_node").GetProperty("op").GetString() == "Store" &&
+                        actual.GetProperty("capture").GetProperty("is_exact_owned_capture").GetBoolean() == false &&
+                        actual.GetProperty("capture").GetProperty("rejection_stage").GetString() == "capture-address-state",
                         "the failing purity walk returns its actual first store without a second walk");
                 }
                 Program.Check(value.GetProperty("gate").GetString()!.Contains(searchClause!, StringComparison.Ordinal) &&
@@ -117,7 +133,10 @@ internal static class DispatchRefusalDiagnosticCases
                     detail.GetProperty("extra_Find").GetInt32() == 0 && detail.GetProperty("extra_Eval").GetInt32() == 0,
                     "compact-only stable gate still identifies both alternatives; no proof or Eval is replayed");
                 Program.Check(value.GetProperty("detail").GetProperty("source_semantic").GetString()!
-                    .StartsWith("retained-search-local-v1:", StringComparison.Ordinal),
+                    .StartsWith("retained-search-core-v1:", StringComparison.Ordinal) &&
+                    value.GetProperty("detail").GetProperty("retained_search_core")[0].GetInt32() == 1 &&
+                    System.Text.Encoding.UTF8.GetByteCount(row.RootElement.GetRawText()) <= 8192 &&
+                    !value.TryGetProperty("join_phis", out _) && !detail.TryGetProperty("nodes", out _),
                     "the existing collector semantic variant includes all bounded local search facts");
                 searchDetails++;
             }

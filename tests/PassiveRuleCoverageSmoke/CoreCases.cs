@@ -148,6 +148,71 @@ internal static class CoreCases
                 "detail size loss is explicit while index remains");
             _ = RuleCoverageReader.Read(collector.Render());
         });
+        Case("retained search core survives oversized details and latest transitions", () =>
+        {
+            JsonArray core = (JsonArray)Parse("""
+                [1,[[0,"slow-purity",2970,"Store",34362344,true,"value-load-order",92,"Load",34362200],
+                    [1,"lookup-result",2951,"Add",34363016,null,null,null,null,null]]]
+                """);
+            var value = Event("0x20C5698", "search/a0:slow-purity|a1:lookup-result", "dispatch");
+            value["detail"] = new JsonObject {
+                ["source_semantic"] = "retained-search-core-v1:" + Hash(core),
+                ["retained_search_core"] = core.DeepClone()
+            };
+            value["unrelated_graph"] = new string('x', 20000);
+            var collector = Make(budget: new(MaximumFullSampleBytes: 1024));
+            Send(collector, value);
+            var first = ((JsonArray)Family(collector)["representatives"]!)[0]!;
+            Program.Check(first["detail_state"]!.GetValue<string>() == "compact_only_size" &&
+                first["observation"] == null && Encode(first["semantic"]).Length <= 512 &&
+                JsonNode.DeepEquals(first["semantic"]!["retained_search_core"], core),
+                "the original failed Store, capture clause and comparison node survive graph-size loss");
+            ((JsonArray)((JsonArray)core[1]!)[0]!)[6] = "header-read-live";
+            value["detail"]!["retained_search_core"] = core.DeepClone();
+            value["detail"]!["source_semantic"] = "retained-search-core-v1:" + Hash(core);
+            Send(collector, value); Send(collector, value);
+            var latest = ((JsonArray)Family(collector)["representatives"]!).Single(row =>
+                row!["position"]!.GetValue<string>() == "latest")!;
+            Program.Check(Count(Site(collector), "semantic_transitions") == 1 &&
+                Count(Site(collector), "last_sequence") > Count(latest, "sequence") &&
+                latest["variant"]!.GetValue<string>() == Site(collector)["latest_variant"]!.GetValue<string>() &&
+                latest["semantic"]!["semantic_sha256"]!.GetValue<string>() == latest["variant"]!.GetValue<string>() &&
+                JsonNode.DeepEquals(latest["semantic"]!["retained_search_core"], core),
+                "the latest actual capture clause remains bound to its semantic variant and last occurrence");
+            _ = RuleCoverageReader.Read(collector.Render());
+            bool refused = false;
+            try { _ = RuleCoverageSchema.Compact(RuleCoverageSchema.SemanticShape(value), 64); }
+            catch (FormatException) { refused = true; }
+            Program.Check(refused, "an impossible compact budget refuses instead of silently retaining only a hash");
+        });
+        Case("retained search core rejects false or incomplete capture facts", () =>
+        {
+            var collector = Make();
+            var value = Event("0x20C5698", "search/a0:slow-purity|a1:lookup-result", "dispatch");
+            value["detail"] = new JsonObject {
+                ["source_semantic"] = "retained-search-core-v1:" + new string('a', 64),
+                ["retained_search_core"] = Parse("""
+                    [1,[[0,"slow-purity",2970,"Store",34362344,true,null,null,null,null]]]
+                    """)
+            };
+            Send(collector, value);
+            value["detail"]!["retained_search_core"] = Parse("""
+                [1,[[0,"slow-purity",null,"Store",34362344,null,null,null,null,null]]]
+                """);
+            Send(collector, value);
+            value["detail"]!["retained_search_core"] = Parse("""
+                [1,[[0,"slow-purity",2970,"Store",34362344,null,null,92,"Load",34362200],
+                    [1,"lookup-result",2951,"Add",34363016,null,null,null,null,null]]]
+                """);
+            Send(collector, value);
+            value["detail"]!["retained_search_core"] = Parse("""
+                [1,[[0,"join-purity",2970,"Store",34362344,false,"capture-address-state",92,"Load",34362200],
+                    [1,"lookup-result",2951,"Add",34363016,null,null,null,null,null]]]
+                """);
+            Send(collector, value);
+            Program.Check(Count(collector.Summary(), "malformed_events") == 4,
+                "missing clauses, partial nodes, unexecuted capture facts and mismatched arm labels are never accepted");
+        });
         Case("UTF8 and counter-growth reservations remain within bytes", () =>
         {
             var collector = Make(["原方法甲", "原方法乙"], new(MaximumBytes: 256 * 1024, MaximumOriginalBytes: 128 * 1024));

@@ -28,6 +28,7 @@ internal static class InterfaceTransportCases
             Program.Check(Current(cell, out string initial), name + ": original native captures are current after Lift passes: " + initial);
             Program.Check(Captures(cell).Length == 7 && Captures(cell).Select(c => Field<ulong>(c, "Pc")).ToHashSet()
                 .SetEquals(fixture.F.Calls.Append(fixture.F.Cold)), name + ": all seven native throw edges are sealed once");
+            if (name == "original-memory-state") CheckCaptureDiagnosticClauses(fixture, cell);
             ArgumentPhi? argumentPhi = phi ? AddEqualArgumentPhi(fixture) : null;
             if (projectLookup)
             {
@@ -128,6 +129,46 @@ internal static class InterfaceTransportCases
         PrologueTransferCases.Run();
         Console.WriteLine($"EXCEPTION_SCALAR_INTERFACE_TRANSPORT_PASS positive={_positive} negative={_negative} " +
             $"full_lifts={_lifts} runtime={_runtime}; original_game_recovery_credit=0");
+    }
+
+    // Reuse this already lifted native graph. No extra Lift, BuildCore or runtime
+    // invocation: each assertion observes exactly one existing capture predicate.
+    private static void CheckCaptureDiagnosticClauses(InterfaceNativeCase fixture, object cell)
+    {
+        Type type = cell.GetType();
+        Program.Check(type.GetMethod("RetainedCaptureCurrent", StaticHidden)!.GetParameters().Length == 3,
+            "legacy capture entry remains unique and keeps its original three arguments");
+        MethodInfo observed = type.GetMethod("RetainedCaptureObserved", StaticHidden)!;
+        Node call = fixture.Call(0), store = CaptureStore(cell, call.Addr);
+        Node read = Property<Node>(cell, "Read");
+        object? descriptor = call.Aux; Node[] inputs = store.In;
+        bool Check(string? clause)
+        {
+            object?[] args = [fixture.Lifted!.Function, store, call, null];
+            bool accepted = (bool)observed.Invoke(null, args)!;
+            object detail = args[3]!;
+            Program.Check(accepted == (clause == null) && Field<string?>(detail, "Clause") == clause &&
+                Field<bool?>(detail, "IsCapture") == true && ReferenceEquals(call.Aux, descriptor) &&
+                ReferenceEquals(store.In, inputs), "single capture guard returns its actual first clause: " + (clause ?? "accepted"));
+            return accepted;
+        }
+        Check(null);
+        bool dead = read.Dead;
+        try { read.Dead = true; Check("header-read-identity"); }
+        finally { read.Dead = dead; }
+        Node value = store.In[1];
+        bool valueDead = value.Dead;
+        try { value.Dead = true; Check("value-dead"); }
+        finally { value.Dead = valueDead; }
+        Block block = call.Block!; int position = block.Nodes.IndexOf(store);
+        try
+        {
+            block.Nodes.Remove(store); block.Nodes.Insert(block.Nodes.IndexOf(call) + 1, store);
+            Check("store-before-call");
+        }
+        finally { block.Nodes.Remove(store); block.Nodes.Insert(position, store); }
+        Check(null);
+        Console.WriteLine("RETAINED_CAPTURE_FIRST_CLAUSE_PASS negative=3 reused_native_lift=true");
     }
 
     private static void ReproduceOriginalBoundaries()
