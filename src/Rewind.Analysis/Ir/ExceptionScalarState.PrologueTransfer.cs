@@ -50,6 +50,7 @@ internal sealed partial class ExceptionScalarState
         private readonly ulong _funclet;
         private readonly Node[] _moved, _ordered, _gateOrdered;
         private readonly HashSet<Node> _movedSet, _orderedSet;
+        private readonly HashSet<Node> _entryStackAddresses = [];
         private readonly Dictionary<Node, Pinned> _pins = [];
         private readonly List<ScalarValueWitness.LoadOrder> _orders = [];
         private bool _commitAttempted;
@@ -123,11 +124,34 @@ internal sealed partial class ExceptionScalarState
         private static Pinned Freeze(Node node) => new(node, node.Op, node.Type, node.Imm, node.Aux,
             node.Addr, node.In, [.. node.In], node.Block);
 
+        // A real SUB SP prologue can define this exact SP+constant expression
+        // before the try gate. TryPrologues reuses it without moving it. Only
+        // that original, effect-free entry definition may be an external Add;
+        // another block, another pointer root or a later definition is not a
+        // substitute. The usual pin still binds its inputs, offset and owner.
+        private bool EntryStackAddressCurrent(Node node)
+        {
+            Block entry = _owner.Entry;
+            if (!ReferenceEquals(node.Block, entry) || !_owner.Blocks.Contains(entry) ||
+                entry.Scope != -1 || entry.Preds.Count != 0 ||
+                _owner.Blocks.Any(block => block.Succs.Contains(entry)) ||
+                node is not { Op: Op.Add, Type: VT.I64, In.Length: 2, Aux: null } ||
+                !ReferenceEquals(node.In[0], _sp) || !node.In[1].IsConst) return false;
+            int at = entry.Nodes.IndexOf(node);
+            if (at < 0 || entry.Nodes.Take(at).Any(n => !n.Dead && ScalarValueWitness.LoadOrder.Ordered(n)))
+                return false;
+            // When the original gate has merged into entry, the definition
+            // must still precede each moved node that actually uses it.
+            return _moved.Where(n => n.In.Contains(node) && ReferenceEquals(n.Block, entry))
+                .All(n => entry.Nodes.IndexOf(n) > at);
+        }
+
         private bool Pin(Node node, int depth)
         {
             if (depth > 48 || _pins.Count >= 1024 || node.Dead || node.Aux != null) return false;
             if (_pins.ContainsKey(node)) return true;
-            if (!_movedSet.Contains(node) && node.Op is not (Op.Param or Op.Const)) return false;
+            bool entryAddress = !_movedSet.Contains(node) && node.Op == Op.Add && EntryStackAddressCurrent(node);
+            if (!_movedSet.Contains(node) && node.Op is not (Op.Param or Op.Const) && !entryAddress) return false;
             bool shape = node.Op switch
             {
                 Op.Const => node.In.Length == 0 && node.Type is VT.I32 or VT.I64,
@@ -141,6 +165,7 @@ internal sealed partial class ExceptionScalarState
             };
             if (!shape || _movedSet.Contains(node) && (!ReferenceEquals(node.Block, Body) || !Body.Nodes.Contains(node))) return false;
             _pins.Add(node, Freeze(node));
+            if (entryAddress) _entryStackAddresses.Add(node);
             return node.In.All(input => Pin(input, depth + 1));
         }
 
@@ -186,6 +211,7 @@ internal sealed partial class ExceptionScalarState
             if (!_owner.Blocks.SelectMany(block => block.Succs.Select(to => (From: block, To: to)))
                     .Where(edge => ReferenceEquals(edge.To, Body)).Select(edge => edge.From)
                     .SequenceEqual(new[] { gate })) return false;
+            if (_entryStackAddresses.Any(node => !EntryStackAddressCurrent(node))) return false;
 
             foreach (Pinned old in _pins.Values)
             {
