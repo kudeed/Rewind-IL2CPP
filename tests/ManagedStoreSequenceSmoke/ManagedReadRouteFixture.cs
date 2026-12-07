@@ -222,7 +222,45 @@ internal sealed class ManagedReadRouteFixture
 
     internal object CaptureContract()
     {
-        object? result=typeof(ManagedValueReadBoundary).GetMethod("ContractOf",Hidden)!.Invoke(Boundary,[Wrapper]);
+        const string trace="REWIND_TRACE_MANAGED_VALUE_READ_BOUNDARY";
+        string? previous=Environment.GetEnvironmentVariable(trace);
+        object? result;
+        // Observe the original single call. The three cores below already
+        // exist; failure diagnostics must not rebuild a callee or caller.
+        try
+        {
+            if(InitializationEnabled)Environment.SetEnvironmentVariable(trace,"1");
+            result=typeof(ManagedValueReadBoundary).GetMethod("ContractOf",Hidden)!.Invoke(Boundary,[Wrapper]);
+        }
+        finally
+        {
+            if(InitializationEnabled)Environment.SetEnvironmentVariable(trace,previous);
+        }
+        if(result==null)
+            Console.Error.WriteLine("PUBLIC_READ_CONTRACT_FAILURE "+JsonSerializer.Serialize(new {
+                schema="rewind.public-read-contract-failure.v1",status=IsStatus,class_initialization=InitializationEnabled,
+                stage=BuildStage,native_pins=Native.OriginalNativePins,diagnostic_rebuilds=0,
+                cores=new[]{CompletedBody,ResultBody,ForwarderBody}.Select(core=>new {
+                    method_index=core.Method.Index,method_token=$"0x{core.Method.Token:X8}",
+                    native_start=$"0x{core.Method.Address:X}",hir=HirPrinter.Print(core),
+                    evaluations=core.Blocks.SelectMany((block,index)=>block.Statements.OfType<HEval>()
+                        .Where(s=>s.Expression is HCall).Select(statement=> {
+                            var call=(HCall)statement.Expression;
+                            return new {block=index,scope=block.Scope,pc=$"0x{statement.Address:X}",
+                                method_index=call.Method.Index,method_token=$"0x{call.Method.Token:X8}",
+                                call.Method.Flags,call.Method.ImplFlags,call.Method.Slot,
+                                original_runtime_method=ReferenceEquals(call.Method,RuntimeInitialization),
+                                return_type_identity=ReferenceEquals(call.Type,call.Method.ReturnType),
+                                this_absent=call.This==null,call.Virtual,constrained=call.Constrained?.Key,
+                                declaring=call.DeclaringType?.Key,method_arguments=call.MethodArguments.Length,
+                                argument_types=call.Arguments.Select(a=>a.Type?.Key).ToArray(),
+                                formal_types=call.Method.Parameters.Select(p=>p.Type.Key).ToArray(),
+                                type_tokens=call.Arguments.OfType<HTypeExpr>().Select(t=>new {
+                                    op=t.Op.ToString(),target=t.Target.Key,type=t.Type?.Key,operand_absent=t.Operand==null,
+                                    original_target=ReferenceEquals(t.Target,InitializationTarget?.Sig)}).ToArray()};
+                        })).ToArray()
+                }).ToArray()
+            }));
         ManagedValueReadRouteV17Cases.Check(result!=null,"entire existing native/ABI/metadata/public body contract succeeds before mutation");
         return result!;
     }
