@@ -161,6 +161,14 @@ public sealed partial class HirBuilder
                 previousLane = lane;
             }
             if (written.Count != leaves.Length) return false;
+
+            // Every retained leaf now matches the same original argument and
+            // both native stores. Keep the managed operation as a whole value
+            // copy; exposing private/initonly leaves would change its contract.
+            // Only this proven suffix changes, after any original base call.
+            int first = _cur.Statements.Count - writes.Length;
+            _cur.Statements[first] = new HAssign(target, source) { Address = stores[^1].Addr };
+            _cur.Statements.RemoveRange(first + 1, writes.Length - 1);
         }
         _h.Notes.Add($"object aggregate store barrier (original incoming integer pair, {aggregate.DisplayName}): 0x{call.Addr:X}");
         return true;

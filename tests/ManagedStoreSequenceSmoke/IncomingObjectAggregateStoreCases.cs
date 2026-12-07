@@ -68,23 +68,59 @@ internal static class IncomingObjectAggregateStoreCases
         Console.WriteLine($"INCOMING_OBJECT_AGGREGATE_STORE_PASS positive={_positive} negative={_negative} checks={_checks}");
     }
 
-    private static void Check(bool value, string message)
+    private static void Check(bool value, string message, Fixture? fixture = null,
+        HMethod? body = null, string? shown = null)
     {
-        if (!value) throw new InvalidOperationException("incoming object aggregate: " + message);
+        if (!value)
+        {
+            if (fixture != null && body != null) DescribeFailure(fixture, body, shown, message);
+            throw new InvalidOperationException("incoming object aggregate: " + message);
+        }
         _checks++;
+    }
+
+    private static void DescribeFailure(Fixture fixture, HMethod body, string? shown, string message)
+    {
+        string Describe(HExpr expression, int depth = 0)
+        {
+            string type = expression.Type?.Key ?? "<null>";
+            if (depth >= 6) return $"{expression.GetType().Name}:{type}";
+            return expression switch
+            {
+                HArg argument => $"arg({argument.Index}):{type}",
+                HField field => $"field(index={field.Field.Index},token=0x{field.Field.Token:X8}," +
+                    $"name={field.Field.Name},type={type},declaring={field.DeclaringType?.Key ?? "<null>"}," +
+                    $"object={(field.Object == null ? "<null>" : Describe(field.Object, depth + 1))})",
+                HConv conversion => $"conv({conversion.Kind}):{type}<-{Describe(conversion.Operand, depth + 1)}",
+                _ => $"{expression.GetType().Name}:{type}",
+            };
+        }
+        Console.Error.WriteLine("INCOMING_OBJECT_AGGREGATE_FAILURE " + message);
+        Console.Error.WriteLine($"caller={fixture.Data.Caller.Name}@0x{fixture.Data.Caller.Address:X} " +
+            $"payload={fixture.Payload.Key} target={fixture.Field.Name}/{fixture.Field.Index}/0x{fixture.Field.Token:X8}");
+        foreach (FieldDef field in fixture.Data.Token.Fields)
+            Console.Error.WriteLine($"declared leaf={field.Name} index={field.Index} token=0x{field.Token:X8} " +
+                $"attrs=0x{field.Attrs:X4} raw_type={field.Type.Key}");
+        foreach (HAssign assignment in body.Blocks.SelectMany(block => block.Statements).OfType<HAssign>())
+            Console.Error.WriteLine($"assignment@0x{assignment.Address:X}: " +
+                Describe(assignment.Target) + " <- " + Describe(assignment.Value));
+        Console.Error.WriteLine("problems: " + string.Join("; ", body.Problems));
+        Console.Error.WriteLine("notes: " + string.Join("; ", body.Notes));
+        Console.Error.WriteLine(shown ?? HirPrinter.Canonical(body));
     }
 
     private static void Accept(Fixture fixture, string label)
     {
         HMethod body = fixture.Build();
         string shown = HirPrinter.Canonical(body);
-        Check(body.Problems.Count == 0, label + ": " + string.Join("; ", body.Problems));
-        Check(body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": caller proof selected");
-        Check(!shown.Contains("__WriteBarrier", StringComparison.Ordinal), label + ": no residual mark");
-        Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
+        void Require(bool value, string message) => Check(value, message, fixture, body, shown);
+        Require(body.Problems.Count == 0, label + ": " + string.Join("; ", body.Problems));
+        Require(body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": caller proof selected");
+        Require(!shown.Contains("__WriteBarrier", StringComparison.Ordinal), label + ": no residual mark");
+        Require(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
             HasField(a.Target, fixture.Field)), label + ": managed target assignment is retained");
         if (fixture.TwoReferences)
-            Check(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
+            Require(body.Blocks.SelectMany(b => b.Statements).OfType<HAssign>().Any(a =>
                 a.Target is HField field && ReferenceEquals(field.Field, fixture.Field) &&
                 a.Target.Type == fixture.Payload && a.Value is HArg { Index: 0 } argument && argument.Type == fixture.Payload),
                 label + ": complete typed incoming assignment retains both distinct reference fields");
@@ -94,9 +130,9 @@ internal static class IncomingObjectAggregateStoreCases
             int store = Array.FindIndex(statements, s => s is HAssign a && HasField(a.Target, fixture.Field));
             int baseCall = Array.FindIndex(statements, s => s is HEval { Expression: HCall call } &&
                 call.Method.Name == ".ctor" && call.Method.Address == ObjectConstructor);
-            Check(baseCall >= 0 && store > baseCall, label + ": original base constructor remains before the field assignment");
+            Require(baseCall >= 0 && store > baseCall, label + ": original base constructor remains before the field assignment");
         }
-        Check(body.Blocks.SelectMany(b => b.Statements).OfType<HReturn>().Any(), label + ": original void tail return");
+        Require(body.Blocks.SelectMany(b => b.Statements).OfType<HReturn>().Any(), label + ": original void tail return");
         _positive++;
     }
 
@@ -104,8 +140,9 @@ internal static class IncomingObjectAggregateStoreCases
     {
         HMethod body = fixture.Build();
         string shown = HirPrinter.Canonical(body);
-        Check(!body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": exact rule refuses");
-        Check(shown.Contains("__WriteBarrier", StringComparison.Ordinal) ||
+        void Require(bool value, string message) => Check(value, message, fixture, body, shown);
+        Require(!body.Notes.Any(n => n.StartsWith(Note, StringComparison.Ordinal)), label + ": exact rule refuses");
+        Require(shown.Contains("__WriteBarrier", StringComparison.Ordinal) ||
             body.Problems.Any(p => p.Contains("WriteBarrier", StringComparison.Ordinal)),
             label + ": unresolved helper is retained");
         _negative++;
