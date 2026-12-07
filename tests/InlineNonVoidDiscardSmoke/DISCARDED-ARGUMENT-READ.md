@@ -34,6 +34,15 @@ substitution and closed expression types are checked. The receiver and preceding
 arguments cannot read memory, convert, allocate, call or throw. A later argument may
 still throw; it remains after the field read.
 
+Peer review found that checking only an operand's HIR type did not establish this:
+`ValueAs` can insert `castclass` for an object operand passed to a string formal, and
+evaluating value-type `this` can insert `ldobj`. The successor requires the receiver
+and every earlier argument to have exactly the closed formal type on both comparison
+sides. Ordinary HArg operands are bound to their real non-byref declarations; value
+`this` is excluded from that no-read permission. The retained original field read can
+still name the callee's exact closed value-this, but that read is never classified as
+no-throw and a caller value-this/byref root receives no new permission.
+
 The private view retains the field read in the argument and never changes the cached
 callee or caller. Matching the actual call rechecks the field chain and parameter
 type. The full original returned-call contract and Finish checks still run, including
@@ -46,10 +55,13 @@ Use the existing `tests/InlineNonVoidDiscardSmoke/InlineNonVoidDiscardSmoke.cspr
 `Program.Main` invokes `DiscardedArgumentReadCases.Run`; its additional success marker
 is `INLINE_DISCARDED_ARGUMENT_READ_PASS`.
 
-The source declares 8 positive cases, 21 negative cases and 192 CLR comparison groups
+The source declares 8 positive cases, 23 negative cases and 192 CLR comparison groups
 (384 before/after invocations). These counts are planned and have not been executed
 by the author. The cases use the actual MakeFlow, projection, FlowMatch, Finish and
 BodyEmitter paths, plus an independent expected token/effect/exception sequence.
 They are synthetic HIR contracts, not a new original MethodSpec recovery or evidence
 that an original method is now complete. Author executions: zero Build, tests, Model,
 Recover and Lift. Original-method recovery credit remains zero pending root validation.
+Two of the negative cases inspect the actual BodyEmitter output for `castclass` and
+`ldobj` with their order relative to the original field read; those are emission
+checks, not additional CLR execution groups.

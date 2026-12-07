@@ -1,5 +1,6 @@
 using Rewind.Analysis.Hir;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -65,6 +66,8 @@ internal sealed partial class InlineFolding
         var removed = new HashSet<HAssign>();
         var locals = new HashSet<HVar>();
         var replacements = new Dictionary<HEval, (HEval Effect, DiscardedArgumentRead Read)>();
+        TypeSig nativeThis = projected.ClassArguments.Length == 0 ? flow.Method.DeclaringType.Sig :
+            Model.Sigs.GenericInst(flow.Method.DeclaringType, projected.ClassArguments);
         foreach (HBlock block in flow.Blocks)
             for (int index = 0; index < block.Statements.Count; index++)
             {
@@ -72,17 +75,16 @@ internal sealed partial class InlineFolding
                     local.Variable.AddressTaken || !flow.Locals.Contains(local.Variable) ||
                     local.Type == null || local.Type.Key != local.Variable.Type.Key ||
                     occurrences.GetValueOrDefault(local.Variable) != 2 ||
-                    !ReadonlyValueFieldRead(read, flow) || read.Type?.Key != local.Variable.Type.Key ||
+                    !ReadonlyValueFieldRead(read, flow, nativeThis) || read.Type?.Key != local.Variable.Type.Key ||
                     Next(block, index) is not { Expression: HCall call } effect ||
                     !originalProof.Effects.Contains(effect) || replacements.ContainsKey(effect) ||
                     call.Constrained != null || call.ReceiverIndependentTarget != null || call.UnusedAddressReceiver != null ||
                     call.Method.GenericParameters.Length != 0 || call.MethodArguments.Length != 0 ||
-                    call.Arguments.Length != call.Method.Parameters.Length ||
-                    call.This != null && !NonReadingOperand(call.This, flow)) continue;
+                    call.Arguments.Length != call.Method.Parameters.Length) continue;
                 int argument = Array.FindIndex(call.Arguments, value =>
                     value is HLocal use && ReferenceEquals(use.Variable, local.Variable) &&
                     use.Type?.Key == local.Variable.Type.Key);
-                if (argument < 0 || call.Arguments.Take(argument).Any(value => !NonReadingOperand(value, flow)) ||
+                if (argument < 0 || !NonReadingCallPrefix(call, flow, argument) ||
                     !ClosedInterfaceDispatchContract.InflateMember(Model, call.Method.DeclaringType,
                         call.DeclaringType, call.Method.Parameters[argument].Type, false, out TypeSig parameter) ||
                     parameter.Key != read.Type!.Key) continue;
@@ -130,19 +132,58 @@ internal sealed partial class InlineFolding
         return view;
     }
 
-    // Evaluating these operands cannot read mutable memory, dereference, convert, allocate, call or
-    // throw. This is deliberately not IsPure: reads must not move across another field/array read.
+    // Only the operand evaluation is described here. Its emission at a call additionally needs
+    // NonReadingCallPrefix's exact formal type: ValueAs may otherwise add a throwing castclass.
+    // Value-type this is not a plain HArg read (Value may emit ldobj), and is never admitted here.
     private static bool NonReadingOperand(HExpr expression, HMethod body) => expression switch
     {
-        HLocal local => body.Locals.Contains(local.Variable) && local.Type is { ContainsGenericParameter: false } and not (ByRefSig or PointerSig or OpaqueSig) &&
+        HLocal local => body.Locals.Contains(local.Variable) && local.Type is { ContainsGenericParameter: false, IsVoid: false } and not (ByRefSig or PointerSig or OpaqueSig) &&
             local.Type.Key == local.Variable.Type.Key,
-        HArg argument => argument.Type is { ContainsGenericParameter: false } and not (ByRefSig or PointerSig or OpaqueSig),
-        HConst constant => constant.Type is { ContainsGenericParameter: false, IsVoid: false } and not (ByRefSig or PointerSig or OpaqueSig) &&
-            constant.Value is null or bool or char or sbyte or byte or short or ushort or int or uint or long or ulong or float or double,
+        HArg argument => argument.Index >= 0 && argument.Index < body.Method.Parameters.Length &&
+            body.Method.Parameters[argument.Index].Position == argument.Index &&
+            body.Method.Parameters[argument.Index].Type is { ContainsGenericParameter: false, IsVoid: false } and not (ByRefSig or PointerSig or OpaqueSig) &&
+            argument.Type?.Key == body.Method.Parameters[argument.Index].Type.Key,
+        HConst constant => NonReadingConstant(constant),
         _ => false,
     };
 
-    private bool ReadonlyValueFieldRead(HField read, HMethod body)
+    private static bool NonReadingConstant(HConst constant)
+    {
+        if (constant.Type is not { ContainsGenericParameter: false, IsVoid: false } type ||
+            type is ByRefSig or PointerSig or OpaqueSig) return false;
+        if (!type.IsValueType && constant.Value == null) return true;
+        return (type, constant.Value) switch
+        {
+            (PrimitiveSig { Element: Il2CppTypeEnum.Boolean }, bool) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.Char }, char) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.I1 }, sbyte) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.U1 }, byte) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.I2 }, short) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.U2 }, ushort) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.I4 }, int) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.U4 }, uint) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.I8 }, long) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.U8 }, ulong) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.R4 }, float) => true,
+            (PrimitiveSig { Element: Il2CppTypeEnum.R8 }, double) => true,
+            _ => false,
+        };
+    }
+
+    private bool NonReadingCallPrefix(HCall call, HMethod body, int argument)
+    {
+        TypeSig owner = call.DeclaringType ?? call.Method.DeclaringType.Sig;
+        if (call.Method.IsStatic ? call.This != null : call.This == null ||
+            !NonReadingOperand(call.This, body) || call.This.Type!.Key != owner.Key) return false;
+        for (int index = 0; index < argument; index++)
+            if (!NonReadingOperand(call.Arguments[index], body) ||
+                !ClosedInterfaceDispatchContract.InflateMember(Model, call.Method.DeclaringType, owner,
+                    call.Method.Parameters[index].Type, false, out TypeSig formal) ||
+                call.Arguments[index].Type!.Key != formal.Key) return false;
+        return true;
+    }
+
+    private bool ReadonlyValueFieldRead(HField read, HMethod body, TypeSig? originalThis = null)
     {
         HExpr current = read;
         for (int depth = 0; depth < 8; depth++)
@@ -159,8 +200,16 @@ internal sealed partial class InlineFolding
                     field.Field.Type, false, out TypeSig type) || type.Key != field.Type.Key) return false;
             current = field.Object;
         }
-        return current is HLocal local && NonReadingOperand(local, body) && local.Variable.Type.IsValueType ||
-            current is HArg { Type: { IsValueType: true } } argument && NonReadingOperand(argument, body);
+        if (current is HLocal local) return NonReadingOperand(local, body) && local.Variable.Type.IsValueType;
+        if (current is not HArg { Type: { IsValueType: true } } argument) return false;
+        if (argument.Index >= 0) return NonReadingOperand(argument, body);
+        // This is part of the retained original field READ, not a no-read/no-throw operand.
+        // Only the complete callee's exact closed value-this is allowed here. The caller-side
+        // consumption below does not pass this permission, so a caller value-this/byref root
+        // cannot acquire a new no-throw assumption.
+        return argument.Index == -1 && originalThis != null && !body.Method.IsStatic &&
+            originalThis.IsValueType && argument.Type.Key == originalThis.Key &&
+            ReferenceEquals(originalThis.Definition, body.Method.DeclaringType);
     }
 
     private bool SameDiscardedArgumentRead(DiscardedArgumentRead proof, HStmt actual, Unifier unifier)
@@ -169,10 +218,9 @@ internal sealed partial class InlineFolding
             proof.Index < 0 || proof.Index >= call.Arguments.Length ||
             call.Arguments[proof.Index] is not HField read || !ReadonlyValueFieldRead(read, caller) ||
             call.Constrained != null || call.ReceiverIndependentTarget != null || call.UnusedAddressReceiver != null ||
-            call.This != null && !NonReadingOperand(call.This, caller) ||
-            call.Arguments.Take(proof.Index).Any(value => !NonReadingOperand(value, caller)) ||
             call.Method.GenericParameters.Length != 0 || call.MethodArguments.Length != 0 ||
             call.Arguments.Length != call.Method.Parameters.Length ||
+            !NonReadingCallPrefix(call, caller, proof.Index) ||
             !ClosedInterfaceDispatchContract.InflateMember(Model, call.Method.DeclaringType,
                 call.DeclaringType, call.Method.Parameters[proof.Index].Type, false, out TypeSig parameter) ||
             parameter.Key != read.Type!.Key) return false;

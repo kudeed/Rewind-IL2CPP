@@ -11,6 +11,13 @@ using ModelField = Rewind.Model.FieldDef;
 internal static class Emitted
 {
     internal static Func<bool, bool, short, bool, string> Build(Fixture fixture, bool folded)
+        => Create(fixture, folded, null)!;
+
+    internal static void Inspect(Fixture fixture, Action<MethodDefinition, MethodDefinition, FieldDefinition> inspect)
+        => _ = Create(fixture, false, inspect);
+
+    private static Func<bool, bool, short, bool, string>? Create(Fixture fixture, bool folded,
+        Action<MethodDefinition, MethodDefinition, FieldDefinition>? inspect)
     {
         Program.Check(!fixture.Generic && fixture.SiteResult == fixture.Bool, "bounded CLR fixture uses a concrete Boolean signature");
         string name = "DiscardedReturn_" + Guid.NewGuid().ToString("N");
@@ -61,7 +68,11 @@ internal static class Emitted
         }
         MethodDefinition consume = Method(fixture.Consume), trail = Method(fixture.Trail), wrapper = Method(fixture.Wrapper), run = Method(fixture.Caller.Method);
         cil = consume.Body.GetILProcessor();
-        cil.Emit(OpCodes.Ldarg_1); cil.Emit(OpCodes.Call, module.ImportReference(typeof(ProbeRuntime).GetMethod(nameof(ProbeRuntime.Consume))!));
+        int tokenIndex = Array.FindIndex(fixture.Consume.Parameters, p => p.Type.Key == fixture.Short.Key);
+        Program.Check(tokenIndex >= 0 && fixture.Consume.Parameters.Count(p => p.Type.Key == fixture.Short.Key) == 1,
+            "synthetic producer has one exact token parameter");
+        cil.Emit(OpCodes.Ldarg, consume.Parameters[tokenIndex]);
+        cil.Emit(OpCodes.Call, module.ImportReference(typeof(ProbeRuntime).GetMethod(nameof(ProbeRuntime.Consume))!));
         cil.Emit(OpCodes.Ldarg_0); cil.Emit(OpCodes.Ldfld, shouldThrow);
         Instruction success = Instruction.Create(OpCodes.Ldc_I4_1);
         cil.Emit(OpCodes.Brfalse, success); cil.Emit(OpCodes.Ldstr, "producer failure");
@@ -86,6 +97,12 @@ internal static class Emitted
         }
         else Program.Check(run.Body.Instructions.Any(i => i.OpCode == OpCodes.Callvirt && i.Operand is MethodReference m && m.FullName == consume.FullName),
             "baseline executes the original effectful return call");
+
+        if (inspect != null)
+        {
+            inspect(wrapper, run, fields[fixture.Token]);
+            return null; // Emission-only counterexample; no CLR invocation or comparison is claimed.
+        }
 
         using var bytes = new MemoryStream(); assembly.Write(bytes);
         var loaded = System.Reflection.Assembly.Load(bytes.ToArray());

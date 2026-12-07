@@ -1,4 +1,6 @@
 using System.Reflection;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Recover;
 using Rewind.Model;
@@ -7,7 +9,7 @@ using Rewind.Runtime;
 internal static class DiscardedArgumentReadCases
 {
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-    private static int _positive, _negative, _runtime, _checks;
+    private static int _positive, _negative, _runtime, _emittedConversions, _checks;
     private sealed record Sample(Fixture Fixture, HVar Temporary, HAssign Read, HBlock CallBlock);
 
     private static void Check(bool condition, string why)
@@ -143,6 +145,55 @@ internal static class DiscardedArgumentReadCases
         f.Consume.Parameters = f.Consume.Parameters.Append(new ParamDef { Position = 1, Type = small }).ToArray();
         f.ReturnedCall.Arguments = [f.ReturnedCall.Arguments[0], Convert()];
         f.ActualCall.Arguments = [f.ActualCall.Arguments[0], Convert()];
+    }
+
+    private static int TokenRead(MethodDefinition method, FieldDefinition token)
+    {
+        int[] positions = method.Body.Instructions.Select((instruction, index) => (instruction, index))
+            .Where(x => x.instruction.OpCode == OpCodes.Ldfld && x.instruction.Operand is FieldReference field &&
+                (ReferenceEquals(field, token) || ReferenceEquals(field.Resolve(), token)))
+            .Select(x => x.index).ToArray();
+        Check(positions.Length == 1, "emitted body has the one exact original token field read");
+        return positions[0];
+    }
+
+    private static void EmittedPrefixRejections()
+    {
+        Reject("plain object operand requires a real earlier castclass", sample =>
+        {
+            Fixture f = sample.Fixture;
+            TypeSig obj = f.Model.Sigs.Primitive(Il2CppTypeEnum.Object), text = f.Model.Sigs.Primitive(Il2CppTypeEnum.String);
+            f.Wrapper.Parameters = [new ParamDef { Position = 0, Name = "value", Type = obj }];
+            f.Caller.Method.Parameters = f.Caller.Method.Parameters.Append(new ParamDef { Position = 1, Name = "value", Type = obj }).ToArray();
+            f.Consume.Parameters = [new ParamDef { Position = 0, Name = "text", Type = text }, new ParamDef { Position = 1, Name = "token", Type = f.Short }];
+            f.ReturnedCall.Arguments = [new HArg(0) { Type = obj }, f.ReturnedCall.Arguments[0]];
+            f.ActualCall.Arguments = [new HArg(1) { Type = obj }, f.ActualCall.Arguments[0]];
+            Emitted.Inspect(f, (callee, caller, token) =>
+            {
+                int oldCast = callee.Body.Instructions.Select((instruction, index) => (instruction, index))
+                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type && type.FullName == "System.String").index;
+                int callerCast = caller.Body.Instructions.Select((instruction, index) => (instruction, index))
+                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type && type.FullName == "System.String").index;
+                Check(TokenRead(callee, token) < oldCast && callerCast < TokenRead(caller, token),
+                    "real ValueAs emits the conversion on opposite sides of the field read; the comparison cannot commute them");
+            });
+            _emittedConversions++;
+        });
+        Reject("value-this is a real ldobj read, not a plain operand", sample =>
+        {
+            Fixture f = sample.Fixture;
+            f.Consume.Parameters = [new ParamDef { Position = 0, Name = "whole", Type = f.SiteOwner }, new ParamDef { Position = 1, Name = "token", Type = f.Short }];
+            f.ReturnedCall.Arguments = [new HArg(-1) { Type = f.NativeOwner }, f.ReturnedCall.Arguments[0]];
+            f.ActualCall.Arguments = [f.L(f.Receiver), f.ActualCall.Arguments[0]];
+            Emitted.Inspect(f, (callee, _, token) =>
+            {
+                int[] loads = callee.Body.Instructions.Select((instruction, index) => (instruction, index))
+                    .Where(x => x.instruction.OpCode == OpCodes.Ldobj).Select(x => x.index).ToArray();
+                Check(loads.Length != 0 && loads.All(index => index > TokenRead(callee, token)),
+                    "real value-this evaluation emits ldobj after the materialized token read");
+            });
+            _emittedConversions++;
+        });
     }
 
     private static void Structural()
@@ -298,7 +349,8 @@ internal static class DiscardedArgumentReadCases
 
     internal static void Run()
     {
-        Structural(); Runtime();
-        Console.WriteLine($"INLINE_DISCARDED_ARGUMENT_READ_PASS positive={_positive} negative={_negative} runtime={_runtime} checks={_checks}");
+        Structural(); EmittedPrefixRejections(); Runtime();
+        Console.WriteLine($"INLINE_DISCARDED_ARGUMENT_READ_PASS positive={_positive} negative={_negative} runtime={_runtime} " +
+            $"emitted_conversion_cases={_emittedConversions} checks={_checks}");
     }
 }
