@@ -1,0 +1,237 @@
+{
+  "schema": "recovery_workbench.fixture_catalog.v1",
+  "reviewed_source_head": "b899dfde78ebbd86c30a2ea415949f1fd75098bc",
+  "status": "EXISTING_COVERAGE_MAP_NOT_A_TEST_RESULT",
+  "policy": "Family membership is a diagnostic co-occurrence hint. Existing source-gate requirements remain mandatory. No original method credit is generated.",
+  "entries": [
+    {
+      "id": "class_initialization",
+      "families": [
+        "undefined",
+        "native_helper:0x1F2D8CC"
+      ],
+      "lane": "native_metadata",
+      "priority": 1,
+      "source_files": [
+        "src/Rewind.Analysis/Runtime/HelperDiscovery.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.RuntimeClassConstructor.cs",
+        "src/Rewind.Analysis/Recover/Normalizer.RuntimeClassReadMerge.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.ReferenceCompareExchange.cs"
+      ],
+      "fixture_files": [
+        "tests/ClassConstructorSmoke/Program.cs",
+        "tests/ClassConstructorSmoke/DirectClassConstructorGuardCases.cs",
+        "tests/ClassConstructorSmoke/ClassConstructorRereadMergeCases.cs"
+      ],
+      "test_projects": [
+        "tests/ClassConstructorSmoke/ClassConstructorSmoke.csproj"
+      ],
+      "coverage_claim": "Existing native alias guards and reread-merge cases preserve explicit class-initialization effects, metadata/register identity, exceptions, and reject stale certificates. An undefined diagnostic alone does not prove this family is the cause.",
+      "remaining_gap": "An unknown diagnostic does not prove helper discovery failed. HirBuilder.Calls.cs RuntimeClassConstructor case invokes RetainReferenceCompareExchange when TryEmitRuntimeClassConstructor refuses the caller. That guard requires exact x0-only ABI, no live return lanes, a direct TypeInfo SlotValue, closed/nameable type and framework method. Tail 0x1F2D8CC already has an alias fixture; first identify which caller certificate is absent, preserving initialization/exception effects.",
+      "review_evidence": [
+        "tests/ClassConstructorSmoke/Program.cs: Wrapper/Api/Tail/Core constants",
+        "tests/ClassConstructorSmoke/DirectClassConstructorGuardCases.cs: Run and DirectCallerCases",
+        "tests/ClassConstructorSmoke/ClassConstructorRereadMergeCases.cs: Run and stale certificate refusals",
+        "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs: RuntimeClassConstructor case",
+        "src/Rewind.Analysis/Recover/HirBuilder.RuntimeClassConstructor.cs: TryEmitRuntimeClassConstructor guards",
+        "src/Rewind.Analysis/Recover/HirBuilder.ReferenceCompareExchange.cs: RetainReferenceCompareExchange fallback"
+      ]
+    },
+    {
+      "id": "interface_entry_and_typed_receiver",
+      "families": [
+        "native_helper:0x1F4D06C",
+        "typed_base",
+        "multi_index",
+        "indirect_call"
+      ],
+      "lane": "interface_receiver",
+      "priority": 2,
+      "source_files": [
+        "src/Rewind.Analysis/Runtime/Arm64InterfaceInvokeDataShape.cs",
+        "src/Rewind.Analysis/Runtime/HelperDiscovery.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.InterfaceSearchCollapse.cs",
+        "src/Rewind.Analysis/Recover/TypedInterfaceSearchCollapse.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.Proof.cs"
+      ],
+      "fixture_files": [
+        "tests/Arm64InterfaceInvokeDataSmoke/Program.cs",
+        "tests/Arm64InterfaceInvokeDataSmoke/native-bodies.json",
+        "tests/TypedInterfaceDispatchSmoke/CopiedFieldTypeDiagnosticCases.cs",
+        "tests/TypedInterfaceDispatchSmoke/WholeInterfaceSearchCases.cs"
+      ],
+      "test_projects": [
+        "tests/Arm64InterfaceInvokeDataSmoke/Arm64InterfaceInvokeDataSmoke.csproj",
+        "tests/TypedInterfaceDispatchSmoke/TypedInterfaceDispatchSmoke.csproj"
+      ],
+      "coverage_claim": "Existing native InterfaceInvokeData entry proof, real-binary public API contract, negative shape/layout/interior-entry tests, copied-field diagnostics, and whole-search collapse already exist. Co-occurring load/index errors are investigation hints, not proof of one root cause.",
+      "remaining_gap": "An unknown diagnostic does not prove helper discovery failed. HirBuilder.Calls.cs EmitCall explicitly excludes a recognized InterfaceInvokeDataEntry from standalone helper emission and retains it as unidentified until a whole lookup-to-dispatch proof exists. Reuse the native API fixture; prioritize RetainedInterfaceSearchProof.Find / TypedInterfaceSearchCollapse caller ownership, receiver identity, exact three arguments and entry-phi/CFG proof before adding a caller-chain fixture.",
+      "review_evidence": [
+        "tests/Arm64InterfaceInvokeDataSmoke/Program.cs: RunDiscovery, RunRealBinary, native mutation checks",
+        "tests/TypedInterfaceDispatchSmoke/CopiedFieldTypeDiagnosticCases.cs: exact refusal phases and successful collapse",
+        "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs: EmitCall intentional InterfaceInvokeDataEntry fallback",
+        "src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.Proof.cs: RetainedInterfaceSearchProof.Find"
+      ]
+    },
+    {
+      "id": "metadata_identity",
+      "families": [
+        "klass",
+        "rgctx"
+      ],
+      "lane": "native_metadata",
+      "priority": 4,
+      "source_files": [
+        "src/Rewind.Analysis/Recover/HirBuilder.Values.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.MetadataPhis.cs",
+        "src/Rewind.Analysis/Recover/MetadataPhiJoin.cs"
+      ],
+      "fixture_files": [
+        "tests/MetadataPhiJoinSmoke/Program.cs",
+        "tests/TypedInterfaceDispatchSmoke/ConstrainedRgctxCases.cs"
+      ],
+      "test_projects": [
+        "tests/MetadataPhiJoinSmoke/MetadataPhiJoinSmoke.csproj",
+        "tests/TypedInterfaceDispatchSmoke/TypedInterfaceDispatchSmoke.csproj"
+      ],
+      "coverage_claim": "Existing metadata-phi and constrained-rgctx cases test metadata provenance. They do not independently validate an arbitrary N11 method with a Klass value used as data.",
+      "remaining_gap": "Bind saved native definitions, merge operands, and closed generic context to the first lost metadata certificate; preserve unknown context rather than guessing an owner."
+    },
+    {
+      "id": "managed_store_barrier",
+      "families": [
+        "write_barrier"
+      ],
+      "lane": "stores_exception_abi",
+      "priority": 3,
+      "source_files": [
+        "src/Rewind.Analysis/Recover/HirBuilder.ManagedStoreBarrier.cs",
+        "src/Rewind.Analysis/Recover/ManagedStoreBarrierProof.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.ManagedFrameReferenceCopy.cs"
+      ],
+      "fixture_files": [
+        "tests/ManagedStoreSequenceSmoke/Program.cs",
+        "tests/ManagedStoreSequenceSmoke/JoinReferenceLocalOwnerCases.cs",
+        "tests/ManagedStoreSequenceSmoke/CallFieldGetterV15Cases.cs"
+      ],
+      "test_projects": [
+        "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj",
+        "tests/ManagedStoreBarrierSmoke/ManagedStoreBarrierSmoke.csproj"
+      ],
+      "coverage_claim": "Existing retained-store witnesses, actual HirBuilder cases, emitted store order/identity tests, and refusal cases cover barrier sequencing. Removing a barrier diagnostic is not evidence that the original effects were preserved.",
+      "remaining_gap": "Use the saved last-retained-statement refusal and exact owner/write phase to choose a caller-chain regression; do not add a duplicate generic store/barrier test."
+    },
+    {
+      "id": "secondary_return_lane",
+      "families": [
+        "unknown_return_lane"
+      ],
+      "lane": "stores_exception_abi",
+      "priority": 5,
+      "source_files": [
+        "src/Rewind.Analysis/Recover/HirBuilder.UnknownReturns.cs"
+      ],
+      "fixture_files": [
+        "tests/UnknownCallReturnLaneSmoke/Program.cs",
+        "tests/UnknownCallReturnLaneSmoke/Fixture.cs"
+      ],
+      "test_projects": [
+        "tests/UnknownCallReturnLaneSmoke/UnknownCallReturnLaneSmoke.csproj"
+      ],
+      "coverage_claim": "Existing cases assert one unknown call, ordered argument effects, consumed x1 only, exception paths, and proper known aggregate returns. They intentionally retain unresolved ABI lanes.",
+      "remaining_gap": "Establish the actual producer ABI and consumer lane from the saved original before extending typed return recovery; never alias x1 to x0 or use a default value."
+    },
+    {
+      "id": "receiver_location",
+      "families": [
+        "unproven_receiver",
+        "receiver_location"
+      ],
+      "lane": "interface_receiver",
+      "priority": 6,
+      "source_files": [
+        "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+        "src/Rewind.Analysis/Recover/HirBuilder.FrameAddressReads.cs"
+      ],
+      "fixture_files": [
+        "tests/Arm64ReceiverProofSmoke/Program.cs",
+        "tests/FrameAddressReadSmoke/Program.cs"
+      ],
+      "test_projects": [
+        "tests/Arm64ReceiverProofSmoke/Arm64ReceiverProofSmoke.csproj",
+        "tests/FrameAddressReadSmoke/FrameAddressReadSmoke.csproj"
+      ],
+      "coverage_claim": "Existing native receiver proofs and frame-address read fixtures test proven receiver/location boundaries. The final frame AtStart source change is not a cause unless the saved per-original evidence changed.",
+      "remaining_gap": "Use N10/N11 native/HIR equality first, then capture exact frame offset, expected type, first-field layout and producer lifetime for a new boundary case."
+    },
+    {
+      "id": "exception_regions",
+      "families": [
+        "exception_regions"
+      ],
+      "lane": "stores_exception_abi",
+      "priority": 7,
+      "source_files": [
+        "src/Rewind.Analysis/Arm64/A64Lifter.ExceptionRegionEntries.cs",
+        "src/Rewind.Analysis/Arm64/Arm64LandingPadSelectorFlow.cs",
+        "src/Rewind.Analysis/Arm64/Arm64LandingPadSelectorSetup.cs"
+      ],
+      "fixture_files": [
+        "tests/Arm64NestedTryGateSmoke/SelectorLandingPadCases.cs",
+        "tests/Arm64NestedTryGateSmoke/ExceptionBranchPrefixCases.cs"
+      ],
+      "test_projects": [
+        "tests/Arm64NestedTryGateSmoke/Arm64NestedTryGateSmoke.csproj"
+      ],
+      "coverage_claim": "Existing real A64 CFG/planner cases check complete landing prefixes, selector equivalence, region gates and mutation refusals.",
+      "remaining_gap": "Preserve original EH and prefix effects; replay a saved refusal as an evidence fixture until a complete native selector/entry proof exists."
+    },
+    {
+      "id": "public_read_boundary",
+      "families": [
+        "public_read_boundary"
+      ],
+      "lane": "interface_receiver",
+      "priority": 8,
+      "source_files": [
+        "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.cs",
+        "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.DirectInitialization.cs",
+        "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.Initialization.cs",
+        "src/Rewind.Analysis/Recover/Arm64CallFieldGetter.cs"
+      ],
+      "fixture_files": [
+        "tests/ManagedStoreSequenceSmoke/PublicReadDirectInitializationCases.cs",
+        "tests/ManagedStoreSequenceSmoke/PublicReadClassInitializationCases.cs"
+      ],
+      "test_projects": [
+        "tests/ManagedStoreSequenceSmoke/ManagedStoreSequenceSmoke.csproj"
+      ],
+      "coverage_claim": "Existing public read/class-initialization fixtures preserve initialization before reads and require actual recovered public boundary effects.",
+      "remaining_gap": "Missing readonly completion/GetResult notes must be explained by actual recovered semantics; writing a note cannot discharge the mandatory readback failure."
+    },
+    {
+      "id": "unclassified_native",
+      "families": [
+        "native_helper:*",
+        "other_diagnostic"
+      ],
+      "lane": "native_metadata",
+      "priority": 20,
+      "source_files": [
+        "src/Rewind.Analysis/Runtime/HelperDiscovery.cs",
+        "src/Rewind.Analysis/Runtime/Arm64RuntimeDispatchShapes.cs"
+      ],
+      "fixture_files": [
+        "tests/Arm64RuntimeDispatchShapeSmoke/Program.cs",
+        "tests/Arm64RuntimeDispatchShapeSmoke/native-bodies.json"
+      ],
+      "test_projects": [
+        "tests/Arm64RuntimeDispatchShapeSmoke/Arm64RuntimeDispatchShapeSmoke.csproj"
+      ],
+      "coverage_claim": "Existing native-shape fixture infrastructure can host a structurally proven helper contract. Selection is only an inspection route for unclassified diagnostics.",
+      "remaining_gap": "No semantic match is claimed. First establish complete native extent, aliases, callers, ABI, effects and negative near-misses; record a new unmapped family when needed."
+    }
+  ]
+}

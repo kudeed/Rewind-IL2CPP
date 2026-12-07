@@ -40,3 +40,7 @@ For the saved v17 501 journal, 3,049 rows were replayed from 5 originals into 1,
 6. Validate the actual C# port with source fixtures and the approved central pipeline. Do not relabel the historical 501 runner result or count replay as original-method coverage.
 
 Exact source-file hashes, commands, log hashes and evidence limits are recorded in docs/checkpoints/v17-observer-prototype-validation.json.
+
+## Completed-batch investigation
+
+Use the [recovery workbench](../recovery_workbench/README.md) to compare saved original-method evidence, extract pinned cases and locate existing fixtures before another centralized recovery.

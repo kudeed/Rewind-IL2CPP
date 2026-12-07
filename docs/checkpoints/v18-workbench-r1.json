@@ -1,0 +1,158 @@
+{
+  "schema": "mj0-v18-rewind-workbench-introduction-v1",
+  "recorded_utc": "2026-12-07T09:15:58.004541+00:00",
+  "machine": "mj0",
+  "logical_session_id": "s_5c4802ddbc91581c6e3c22a0",
+  "worktree": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier",
+  "authoring_branch": "v18/bus-fever-shared-root-repair",
+  "production_source_head": "b899dfde78ebbd86c30a2ea415949f1fd75098bc",
+  "authoring_base_head": "b899dfde78ebbd86c30a2ea415949f1fd75098bc",
+  "production_semantics_changed": false,
+  "report_directory": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1",
+  "tool_source_sha256": {
+    "casepack.py": "f0e3d3ced64003353fcf1def135094eb6bb5494e282e4929298959e462addc0c",
+    "evidence_index.py": "a1832ec7e46a623933c902e437cf106489a82901ddb9c0b718b92c781e02d6e7",
+    "fixture_catalog.json": "1be7668e781175886f634a692454422178a38c05a3055ee1c38780aa06c8284e",
+    "plan.py": "e220c97921d41627fbed4cd278da23caef91e7886a49c751d6ed718b7bc1e312",
+    "workbench.py": "bed912c0b87703c6f58335e91979b9b005d1b20425ea7f1159c483bf6e624148"
+  },
+  "validation": {
+    "python_contract_tests_passed": 53,
+    "first_analysis_seconds": 1.495605,
+    "expanded_analysis_seconds_warm_filesystem": 0.502228,
+    "originals_per_batch": 801,
+    "verified_cases": 44,
+    "covered_families": 60,
+    "total_families": 60,
+    "complete_observed_family_cover": true,
+    "Rewind_builds": 0,
+    "Recover_calls": 0,
+    "accepted_method_credit": 0
+  },
+  "delta": {
+    "family_count": 60,
+    "mandatory_error_entries_after": 98,
+    "mandatory_error_entries_before": 408,
+    "mandatory_failure_methods_after": 95,
+    "mandatory_failure_methods_with_unchanged_pipeline": 66,
+    "originals_after": 801,
+    "originals_before": 801,
+    "pipeline_delta_counts": {
+      "changed": 294,
+      "unchanged": 507
+    },
+    "readback_delta_counts": {
+      "changed": 75,
+      "removed": 184,
+      "unchanged": 542
+    },
+    "readback_error_entries_added": 0,
+    "readback_error_entries_removed": 310,
+    "shared_originals": 801
+  },
+  "primary_status_transitions": {
+    "refused_to_captured_candidate": 31,
+    "remained_refused": 500,
+    "remained_captured_candidate": 270,
+    "candidate_is_acceptance": false
+  },
+  "scope": {
+    "unfinished_originals": 714,
+    "historical_obligations": 87,
+    "minimum_unfinished": 300,
+    "source_impact_status": "PENDING_ROOT_IMPACT_REVIEW",
+    "next_batch_execution_allowed": false,
+    "required_source_tests": 46
+  },
+  "lanes": [
+    {
+      "lane": "native_metadata",
+      "original_count": 361
+    },
+    {
+      "lane": "interface_receiver",
+      "original_count": 154
+    },
+    {
+      "lane": "stores_exception_abi",
+      "original_count": 199
+    }
+  ],
+  "next_passive_observations": [
+    {
+      "original_id": "Assembly-CSharp:0x0600113C",
+      "helper": "0x1F4D06C",
+      "helper_call_pc": "0x20C53E8",
+      "merge_pc": "0x20C568C",
+      "dispatch_pc": "0x20C5698",
+      "missing": "First refused guard from existing InterfaceDispatchDiagnosticSink. Saved accepted capture/plan at later calls does not identify this refusal.",
+      "policy": "Observe the next single centralized Recover; never replay guards or Eval for diagnosis."
+    },
+    {
+      "original_id": "Assembly-CSharp:0x0600012F",
+      "helper": "0x1F2D8CC",
+      "helper_call_pc": "0x2083C90",
+      "missing": "Exact TryEmitRuntimeClassConstructor refusal: physical void lanes, direct SlotValue, closed/nameable resolved TypeInfo, framework target.",
+      "policy": "Retain call effects and exception order. No synthetic success note."
+    }
+  ],
+  "source_evidence": [
+    {
+      "path": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "bytes": 194960,
+      "sha256": "d8c2f4c5c560e68260bfdf06a9d5e99cfe6ff07d2f1dd6ebc02f98014b75a04c"
+    },
+    {
+      "path": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/src/Rewind.Analysis/Recover/HirBuilder.RuntimeClassConstructor.cs",
+      "bytes": 3450,
+      "sha256": "ce3fa7cf300a1f78b0f0d121af0914dcf510841a113ebeb1d574af641b5d08ae"
+    },
+    {
+      "path": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.cs",
+      "bytes": 29972,
+      "sha256": "09d44682de0529ff116b9c64ee5e00d203651aa243a24b68c630687bec2d9b62"
+    },
+    {
+      "path": "/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/src/Rewind.Analysis/Recover/HirBuilder.InterfaceDispatch.Diagnostic.cs",
+      "bytes": 549,
+      "sha256": "ae53a715b0a0da72a881256932583a774a4f7fb6c111a7122039fccf49a826c7"
+    }
+  ],
+  "report_pins": [
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/index.json",
+      "bytes": 2378179,
+      "sha256": "b08ed8f5ce9e9ea1bb62dea46273073dcf22cdbbea5fb1f971d458ea6c4c1afa"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/cases.json",
+      "bytes": 219527,
+      "sha256": "e6532536e3f6b15f203606cd94847e23916f7124b20c2c17e0d4d37e78c05ace"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/plan.json",
+      "bytes": 339249,
+      "sha256": "4edc89d13dde1856fd76eb4188099d6fbdeaaa9a255e05ddf3d657c62ab82f4d"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/run.json",
+      "bytes": 2016,
+      "sha256": "ec1c310df520662c374580c9516215488c117902001c31ae787b1cedb05ffe81"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/offline-validation-r1.json",
+      "bytes": 2588,
+      "sha256": "9ffc842ead114d81b90e908f97273b53f7a5b9509d753a5b29638e5215f87adf"
+    },
+    {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/rewind-workbench-r1/offline-validation-full-cover-r1.json",
+      "bytes": 1190,
+      "sha256": "62b33121570b6dbd66b67348489ea4e18084c2bf38a207fad4855283b0951642"
+    }
+  ],
+  "limitations": [
+    "Diagnostic families overlap and are not proved root causes.",
+    "Saved-evidence fixtures and Python tests are not current-source C# execution proofs.",
+    "N11 still has98 mandatory readback entries across95 originals; global closure/acceptance is pending."
+  ]
+}
