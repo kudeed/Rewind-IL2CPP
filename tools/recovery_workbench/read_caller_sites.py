@@ -116,7 +116,7 @@ def last_class_events(path, row, receipt):
             "earlier_events_excluded": discarded_earlier, "events_not_at_final_unknown_pcs": nonfinal,
             "nested_function_events_excluded": nested,
             "selected": row["original_id"] in receipt.get("exception_plan_originals", []),
-            "observer_capped": row["original_id"] in receipt.get("capped_originals", []),
+            "observer_capped": ("exception:" + row["original_id"]) in receipt.get("capped_originals", []),
             "observer_errors": receipt.get("observer_errors"),
             "producer_observer_failures": receipt.get("producer_exception_observer_failures"),
             "absence_means_pass": False}
