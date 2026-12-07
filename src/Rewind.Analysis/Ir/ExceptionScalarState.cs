@@ -192,7 +192,7 @@ internal sealed partial class ExceptionScalarState
     /// Unknown values, call results and memory-address substitutions do not
     /// acquire a scalar meaning from this certificate.
     /// </summary>
-    private sealed class ScalarValueWitness
+    internal sealed partial class ScalarValueWitness
     {
         private sealed record Frozen(Node Node, Op Op, VT Type, long Imm, object? Aux,
             ulong Addr, Node[] Inputs, Block? Block, Block[] Preds);
@@ -323,7 +323,7 @@ internal sealed partial class ExceptionScalarState
         /// In particular retaining a Node object does not authorize moving its
         /// memory read past a call, store, branch or newly introduced operation.
         /// </summary>
-        private sealed class LoadOrder
+        internal sealed partial class LoadOrder
         {
             private sealed record Part(Block Block, int Scope, Block[] Preds, Block[] Succs,
                 Node[] Ordered, Dictionary<Node, Op> Operations);
@@ -334,7 +334,7 @@ internal sealed partial class ExceptionScalarState
             private LoadOrder(Function owner, Node load, Part[] parts)
             { _owner = owner; _load = load; _parts = parts; }
 
-            private static bool Ordered(Node node) => node.Op is not
+            internal static bool Ordered(Node node) => node.Op is not
                 (Op.Const or Op.Param or Op.Undef or Op.SlotValue or Op.Phi or Op.Proj or
                  Op.Add or Op.Sub or Op.Mul or Op.MulHiS or Op.MulHiU or Op.And or Op.Or or Op.Xor or
                  Op.Shl or Op.ShrU or Op.ShrS or Op.Rol or Op.Ror or Op.Neg or Op.Not or
@@ -377,8 +377,12 @@ internal sealed partial class ExceptionScalarState
                 return true;
             }
 
-            internal bool Current()
+            internal bool Current() => CurrentWithPrologue(null);
+
+            private bool CurrentWithPrologue(PrologueTransfer? pending)
             {
+                PrologueTransfer[] moves = pending == null ? [.. _prologueTransfers] : [.. _prologueTransfers, pending];
+                if (moves.Any(move => !move.Current())) return false;
                 if (_load.Block is not { } current || !_owner.Blocks.Contains(current) ||
                     !current.Nodes.Contains(_load) || _load.Dead) return false;
                 int first = Array.FindIndex(_parts, part => ReferenceEquals(part.Block, current));
@@ -388,6 +392,8 @@ internal sealed partial class ExceptionScalarState
 
                 Block? Representative(Block block)
                 {
+                    foreach (PrologueTransfer move in moves)
+                        if (ReferenceEquals(block, move.OriginalGate)) return move.CurrentGate;
                     if (_owner.Blocks.Contains(block)) return block;
                     int position = Array.FindIndex(_parts, part => ReferenceEquals(part.Block, block));
                     return position >= first && position <= last ? current : null;
@@ -403,6 +409,7 @@ internal sealed partial class ExceptionScalarState
                     foreach (Node node in part.Ordered)
                     {
                         if (node.Dead) continue;
+                        if (moves.Any(move => move.WasMovedFrom(part.Block, node))) continue;
                         bool live = node.Block is { } block && _owner.Blocks.Contains(block) && block.Nodes.Contains(node);
                         // MergeLinearBlocks removes the intermediate original
                         // jump without marking it dead. No other absent live

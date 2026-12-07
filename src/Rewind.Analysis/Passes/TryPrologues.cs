@@ -38,6 +38,10 @@ public static class TryPrologues
                 moved.Add(n);
             }
             if (!moved.Any(n => n.Op == Op.Store)) continue;
+            // This pass already proves the complete ordered stack prefix. A
+            // scalar exception-value witness may retain that precise move;
+            // failure to certify it grants no exception to its ordering gate.
+            var scalarTransfer = ExceptionScalarState.PreparePrologueTransfer(fn, gate, body, moved);
             int at = gate.Nodes.Count - 1; // before the branch on the gate
             foreach (Node n in moved)
             {
@@ -45,6 +49,7 @@ public static class TryPrologues
                 n.Block = gate;
                 gate.Nodes.Insert(at++, n);
             }
+            scalarTransfer?.Commit();
             changed = true;
         }
         return changed;
