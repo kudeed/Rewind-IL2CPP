@@ -125,6 +125,7 @@ internal static class InterfaceTransportCases
         After("original lookup role reclassified", (fixture, _) => fixture.F.Analysis.Helpers.Add(fixture.Helper,
             new HelperInfo(HelperKind.None, 3, false, true, "changed original lookup role")));
         After("catch owner changed after transfer", (fixture, _) => fixture.Lifted!.Function.TryRegions[0].Outer = 1);
+        PrologueTransferCases.Run();
         Console.WriteLine($"EXCEPTION_SCALAR_INTERFACE_TRANSPORT_PASS positive={_positive} negative={_negative} " +
             $"full_lifts={_lifts} runtime={_runtime}; original_game_recovery_credit=0");
     }
