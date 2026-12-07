@@ -369,7 +369,8 @@ public static class Arm64ReceiverProof
             if (!seen.Add(pc)) continue;
             if (seen.Count > 256) return false;
             flow?.AddNode(pc);
-            A64Instruction i = A64Decoder.Decode(image.U32(pc),pc);
+            uint word = image.U32(pc);
+            A64Instruction i = A64Decoder.Decode(word,pc);
             bool kill = false;
             switch (i.Op)
             {
@@ -385,6 +386,12 @@ public static class Arm64ReceiverProof
                 case A64Op.AddReg or A64Op.SubReg or A64Op.AddExt or A64Op.SubExt or
                     A64Op.And or A64Op.Bic or A64Op.Orr or A64Op.Orn or A64Op.Eor or A64Op.Eon:
                     if (i.Rn == register || i.Rm == register) return false;
+                    kill = i.Rd == register; break;
+                // CSET is CSINC of two architectural zero registers. NZCV
+                // chooses 0 or 1, but neither source reads an incoming GP value.
+                // Wd clears the upper word; Xd writes the complete register.
+                // Keep general conditional selects and non-ZR inputs refused.
+                case A64Op.Csinc when ExactCset(word, i):
                     kill = i.Rd == register; break;
                 case A64Op.Ldr:
                 case A64Op.Ldp:
@@ -409,6 +416,12 @@ public static class Arm64ReceiverProof
                 // Keep scanning until an actual GP kill; do not allow the
                 // catch-all Vector operation or any unknown encoding here.
                 case A64Op.VMov or A64Op.Movi or A64Op.FMov or A64Op.FMovImm:
+                    break;
+                // The original collision helper uses scalar FABD S0,S0,S9
+                // before any GP x0 kill. Its zero register numbers belong to
+                // the FP bank. Admit this exact S/D encoding only, not VecOp
+                // in general, and keep looking for an actual GP overwrite.
+                case A64Op.VecOp when ExactScalarFabd(word, i):
                     break;
                 // These fully decoded scalar FP operations read and write only
                 // the FP bank (and, for compares/selects, NZCV). An s0/d0 operand
@@ -494,4 +507,15 @@ public static class Arm64ReceiverProof
         }
         return flow == null || flow.IsAcyclic(start);
     }
+
+    private static bool ExactCset(uint word, in A64Instruction instruction) =>
+        (word & 0x7FFF0FE0u) == 0x1A9F07E0u &&
+        instruction.Rn == 31 && instruction.Rm == 31 && instruction.Rd < 31 && instruction.Cond < 14 &&
+        instruction.Rd == (word & 31) && instruction.Cond == ((word >> 12) & 15) &&
+        instruction.Is64 == ((word & 0x80000000u) != 0);
+
+    private static bool ExactScalarFabd(uint word, in A64Instruction instruction) =>
+        (word & 0xFFA0FC00u) == 0x7EA0D400u &&
+        instruction.Imm == (long)VecKind.FAbd && instruction.Imm2 == 3 &&
+        instruction.ElemSize == ((word & 0x00400000u) == 0 ? 4 : 8);
 }
