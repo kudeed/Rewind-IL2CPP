@@ -92,3 +92,14 @@ passes; an early refusal record alone is not the final method outcome.
 Suggested source markers: `RuntimeClassConstructorCapture`,
 `runtime-class-constructor-refusal-v1`, and
 `V18_CLASS_INIT_SOURCE_AND_REFUSAL_PASS`.
+
+## Central gate r1 fixture correction
+
+The central production compilation passed, but the first source fixture could
+not capture its consumer proof. Static inspection identified the borrowed
+HIR-only template's omitted `MethodDef.Slot`: default zero denotes an actual
+vtable slot, and the existing exact-signature gate rightly rejects it. The new
+Case now declares its static Caller/Before/After with `InvalidSlot` (0xFFFF).
+No production gate was relaxed. The positive fixture records the existing
+unused-input diagnostic stages and asserts capture and transaction separately.
+The author did not rerun tests; central validation must check this correction.

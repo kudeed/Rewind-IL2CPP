@@ -6,6 +6,7 @@ using Rewind.Analysis.Ir;
 using Rewind.Analysis.Passes;
 using Rewind.Analysis.Recover;
 using Rewind.Analysis.Runtime;
+using Rewind.Model;
 using Helpers = Rewind.Analysis.Runtime.RuntimeHelpers;
 
 internal static class ClassConstructorMethodInfoCaptureCases
@@ -22,6 +23,10 @@ internal static class ClassConstructorMethodInfoCaptureCases
             Image = new ClassInitImage(frozen);
             var helpers = new Helpers(); Arm64ClassConstructorShape.Add(Image, Program.Layout(), _ => false, helpers);
             Fixture = new ClassInitFixture(Image, helpers, liveResult ? "live-x0" : "plain");
+            // The old HIR-only template did not need vtable-slot metadata.
+            // These direct static declarations enter the full exact-signature
+            // proof, where default ushort zero means a real slot, not no slot.
+            Fixture.Caller.Slot = Fixture.Before.Slot = Fixture.After.Slot = MethodDef.InvalidSlot;
             Function function = Fixture.Function; Block block = function.Blocks.Single();
             function.Address = Root; function.End = block.End = Root + (ulong)block.Nodes.Count * 4;
             block.Start = Root; Fixture.Caller.Address = Root;
@@ -85,9 +90,23 @@ internal static class ClassConstructorMethodInfoCaptureCases
         var good = new Case(frozen); var (builder, before) = good.Build();
         Program.Check(before.UnidentifiedNativeCalls.Count == 1,
             "class-init x0: retained metadata capture leaves the original helper refusal visible");
-        var proofs = builder.PlanUnusedMethodInfoInputs();
-        Program.Check(proofs.Count == 1 && UnusedMethodInfoInput.Trim(good.Fixture.Function, proofs) == 1,
-            "class-init x0: complete effectful native consumer proves one unused hidden input");
+        var stages = new List<string>();
+        var previousSink = UnusedMethodInfoInput.DiagnosticSink;
+        IReadOnlyList<UnusedMethodInfoInput> proofs;
+        try
+        {
+            UnusedMethodInfoInput.DiagnosticSink = (_, _, _, call, _, _, _, _, stage) =>
+            {
+                if (ReferenceEquals(call, good.Consumer)) stages.Add(stage);
+            };
+            proofs = builder.PlanUnusedMethodInfoInputs();
+        }
+        finally { UnusedMethodInfoInput.DiagnosticSink = previousSink; }
+        Program.Check(proofs.Count == 1,
+            "class-init x0: complete effectful native consumer proves one unused hidden input; capture=" +
+            string.Join(" -> ", stages));
+        Program.Check(UnusedMethodInfoInput.Trim(good.Fixture.Function, proofs) == 1,
+            "class-init x0: captured consumer proof commits its exact input transaction");
         Program.Check(!good.Producer.Dead && !good.Consumer.Dead && good.Consumer.In.Length == 0,
             "class-init x0: only the proved consumer input disappears; both effects survive");
         DeadCode.Run(good.Fixture.Function); var (_, after) = good.Build();
