@@ -284,36 +284,62 @@ public sealed partial class HirBuilder
             return Reject("materialized-source-and-reload");
 
         HVar source = firstValue.Variable, destination = secondValue.Variable;
-        if (ReferenceEquals(source, destination) || !_h.Locals.Contains(source) || !_h.Locals.Contains(destination) ||
-            source.AddressTaken || destination.AddressTaken ||
-            _phiVar.Values.Contains(source) || _phiVar.Values.Contains(destination) ||
-            !_fieldTemps.TryGetValue(source, out HField? sourceField) ||
-            !_fieldTemps.TryGetValue(destination, out HField? destinationField) ||
-            !ReferenceEquals(sourceField.Field, destinationField.Field) ||
-            sourceField.Field.Index < 0 || sourceField.Field.Index >= _m.Fields.Length ||
-            !ReferenceEquals(_m.Fields[sourceField.Field.Index], sourceField.Field) ||
-            sourceField.Object == null || destinationField.Object == null ||
-            sourceField.Type == null || destinationField.Type == null ||
-            !SameDispatchType(sourceField.Type, destinationField.Type) ||
-            firstValue.Type == null || secondValue.Type == null ||
-            !SameDispatchType(firstValue.Type, sourceField.Type) ||
-            !SameDispatchType(secondValue.Type, destinationField.Type) ||
-            sourceField.DeclaringType == null || destinationField.DeclaringType == null ||
-            sourceField.Object.Type == null || destinationField.Object.Type == null ||
-            !SameDispatchType(sourceField.DeclaringType, sourceField.Object.Type) ||
-            !SameDispatchType(destinationField.DeclaringType, destinationField.Object.Type) ||
-            sourceField.Object.Type.Definition is not { Namespace: "Cysharp.Threading.Tasks",
-                Name: "UniTask" or "UniTask`1" } ||
-            !ClosedInterfaceDispatchContract.InflateMember(_m, sourceField.Field.DeclaringType,
-                sourceField.DeclaringType, sourceField.Field.Type, false, out TypeSig sourceType) ||
-            !ClosedInterfaceDispatchContract.InflateMember(_m, destinationField.Field.DeclaringType,
-                destinationField.DeclaringType, destinationField.Field.Type, false, out TypeSig destinationType) ||
-            !SameDispatchType(sourceField.Type, sourceType) ||
-            !SameDispatchType(destinationField.Type, destinationType) ||
-            !SameDispatchType(sourceType, destinationType) ||
-            !SameDispatchType(source.Type, sourceType) || !SameDispatchType(destination.Type, destinationType) ||
-            !ClosedInterfaceDispatchContract.IsClosedInterface(_m, sourceType))
-            return Reject("exact-closed-field-type");
+        HField? sourceField = null, destinationField = null;
+        TypeSig sourceType = null!, destinationType = null!;
+        bool? sourceInflation = null, destinationInflation = null;
+        bool TypeReject(string clause)
+        {
+            InterfaceSearchCollapseDiagnostic.Record(_fn, proofCall,
+                "copied-frame-receiver", "exact-closed-field-type", search, witness: receiver,
+                copiedFieldTypes: new(first.Id, first.Addr, second.Id, second.Addr, clause,
+                    firstValue, secondValue, sourceField, destinationField,
+                    sourceInflation, sourceType, destinationInflation, destinationType));
+            return false;
+        }
+        // These are the original disjuncts, in their original short-circuit order.
+        // Do not recompute a failed predicate or inflate a later, unreached field for diagnostics.
+        if (ReferenceEquals(source, destination)) return TypeReject("same-local");
+        if (!_h.Locals.Contains(source)) return TypeReject("source-local-not-owned");
+        if (!_h.Locals.Contains(destination)) return TypeReject("reload-local-not-owned");
+        if (source.AddressTaken) return TypeReject("source-local-address-taken");
+        if (destination.AddressTaken) return TypeReject("reload-local-address-taken");
+        if (_phiVar.Values.Contains(source)) return TypeReject("source-local-is-phi");
+        if (_phiVar.Values.Contains(destination)) return TypeReject("reload-local-is-phi");
+        if (!_fieldTemps.TryGetValue(source, out sourceField)) return TypeReject("source-field-not-recorded");
+        if (!_fieldTemps.TryGetValue(destination, out destinationField)) return TypeReject("reload-field-not-recorded");
+        if (!ReferenceEquals(sourceField.Field, destinationField.Field)) return TypeReject("different-field-definition");
+        if (sourceField.Field.Index < 0) return TypeReject("field-index-negative");
+        if (sourceField.Field.Index >= _m.Fields.Length) return TypeReject("field-index-outside-model");
+        if (!ReferenceEquals(_m.Fields[sourceField.Field.Index], sourceField.Field)) return TypeReject("field-definition-not-owned");
+        if (sourceField.Object == null) return TypeReject("source-field-object-missing");
+        if (destinationField.Object == null) return TypeReject("reload-field-object-missing");
+        if (sourceField.Type == null) return TypeReject("source-field-type-missing");
+        if (destinationField.Type == null) return TypeReject("reload-field-type-missing");
+        if (!SameDispatchType(sourceField.Type, destinationField.Type)) return TypeReject("different-field-expression-types");
+        if (firstValue.Type == null) return TypeReject("source-value-type-missing");
+        if (secondValue.Type == null) return TypeReject("reload-value-type-missing");
+        if (!SameDispatchType(firstValue.Type, sourceField.Type)) return TypeReject("source-value-field-type");
+        if (!SameDispatchType(secondValue.Type, destinationField.Type)) return TypeReject("reload-value-field-type");
+        if (sourceField.DeclaringType == null) return TypeReject("source-declaring-type-missing");
+        if (destinationField.DeclaringType == null) return TypeReject("reload-declaring-type-missing");
+        if (sourceField.Object.Type == null) return TypeReject("source-object-type-missing");
+        if (destinationField.Object.Type == null) return TypeReject("reload-object-type-missing");
+        if (!SameDispatchType(sourceField.DeclaringType, sourceField.Object.Type)) return TypeReject("source-declaring-object-type");
+        if (!SameDispatchType(destinationField.DeclaringType, destinationField.Object.Type)) return TypeReject("reload-declaring-object-type");
+        if (sourceField.Object.Type.Definition is not { Namespace: "Cysharp.Threading.Tasks",
+                Name: "UniTask" or "UniTask`1" }) return TypeReject("source-owner-kind");
+        sourceInflation = ClosedInterfaceDispatchContract.InflateMember(_m, sourceField.Field.DeclaringType,
+            sourceField.DeclaringType, sourceField.Field.Type, false, out sourceType);
+        if (sourceInflation != true) return TypeReject("source-field-inflation");
+        destinationInflation = ClosedInterfaceDispatchContract.InflateMember(_m, destinationField.Field.DeclaringType,
+            destinationField.DeclaringType, destinationField.Field.Type, false, out destinationType);
+        if (destinationInflation != true) return TypeReject("reload-field-inflation");
+        if (!SameDispatchType(sourceField.Type, sourceType)) return TypeReject("source-field-inflated-type");
+        if (!SameDispatchType(destinationField.Type, destinationType)) return TypeReject("reload-field-inflated-type");
+        if (!SameDispatchType(sourceType, destinationType)) return TypeReject("different-inflated-types");
+        if (!SameDispatchType(source.Type, sourceType)) return TypeReject("source-local-inflated-type");
+        if (!SameDispatchType(destination.Type, destinationType)) return TypeReject("reload-local-inflated-type");
+        if (!ClosedInterfaceDispatchContract.IsClosedInterface(_m, sourceType)) return TypeReject("inflated-type-not-closed-interface");
 
         // The original compiler copies between distinct Awaiter frame locals. Prove each
         // private layout and the actual native copy; equal field names/types alone do not suffice.

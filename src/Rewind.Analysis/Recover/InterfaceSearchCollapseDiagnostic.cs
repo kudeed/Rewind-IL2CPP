@@ -2,7 +2,9 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using Rewind.Analysis.Abi;
+using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
+using Rewind.Model;
 
 namespace Rewind.Analysis.Recover;
 
@@ -20,9 +22,17 @@ internal static class InterfaceSearchCollapseDiagnostic
         int ReloadId, ulong ReloadPc, int? HirBlock, int? HirScope, ulong? HirPc,
         string? StatementKind, string? ExpressionKind, string? OpaqueKind);
 
+    // References are carried only inside Record and never escape to the selector/sink.
+    // A selected snapshot describes existing values; it does not inflate or validate them.
+    internal readonly record struct CopiedFieldTypeSite(int SourceId, ulong SourcePc,
+        int ReloadId, ulong ReloadPc, string Clause, HLocal Source, HLocal Reload,
+        HField? SourceField, HField? ReloadField, bool? SourceInflation, TypeSig? SourceInflated,
+        bool? ReloadInflation, TypeSig? ReloadInflated);
+
     internal static void Record(Function function, Node call, string phase, string gate,
         RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null,
-        TypedInterfaceIntegerSnapshot.Epoch? epoch = null, CopiedReceiverSite? copiedReceiver = null)
+        TypedInterfaceIntegerSnapshot.Epoch? epoch = null, CopiedReceiverSite? copiedReceiver = null,
+        CopiedFieldTypeSite? copiedFieldTypes = null)
     {
         Action<string>? sink = DiagnosticSink;
         Func<ulong, ulong, bool>? selection = DiagnosticSelection;
@@ -61,7 +71,16 @@ internal static class InterfaceSearchCollapseDiagnostic
                     statement_kind = copied.StatementKind,
                     expression_kind = copied.ExpressionKind,
                     opaque_kind = copied.OpaqueKind
-                } : null
+                } : null,
+                // This leaf previously had no detail/source_semantic. Other records retain null.
+                // The old stable key ignores detail; the existing semantic projection sees
+                // a changed first clause without adding a callback/site. Type changes within
+                // one clause remain full-representative evidence only.
+                detail = copiedFieldTypes is { } failed ? new
+                {
+                    source_semantic = "copied-field-type:" + failed.Clause
+                } : null,
+                copied_field_types = copiedFieldTypes is { } fieldTypes ? DescribeFieldTypes(fieldTypes) : null
             });
             sink(snapshot);
         }
@@ -75,6 +94,106 @@ internal static class InterfaceSearchCollapseDiagnostic
 
     private static string Hex(ulong address) => $"0x{address:X}";
     private static int Identity(object? value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
+
+    private static object DescribeFieldTypes(CopiedFieldTypeSite site)
+    {
+        const int typeLimit = 32, argumentLimit = 8, textLimit = 256;
+        var types = new List<TypeSig>();
+        var ids = new Dictionary<TypeSig, int>(ReferenceEqualityComparer.Instance);
+        bool typeLimitReached = false, textLimited = false, argumentsLimited = false;
+        object? Text(string? text)
+        {
+            if (text == null) return null;
+            int length = Math.Min(text.Length, textLimit);
+            if (length < text.Length && length > 0 && char.IsHighSurrogate(text[length - 1])) length--;
+            bool truncated = length < text.Length;
+            textLimited |= truncated;
+            return new { value = text[..length], input_characters = text.Length, truncated };
+        }
+        int? TypeId(TypeSig? type)
+        {
+            if (type == null) return null;
+            if (ids.TryGetValue(type, out int known)) return known;
+            if (types.Count == typeLimit) { typeLimitReached = true; return null; }
+            int id = types.Count; ids.Add(type, id); types.Add(type); return id;
+        }
+        object? Definition(TypeDef? definition) => definition == null ? null : new
+        {
+            identity = Identity(definition), definition.Index, token = Hex(definition.Token),
+            name = Text(definition.Name), @namespace = Text(definition.Namespace),
+            assembly_identity = Identity(definition.Assembly), assembly_name = Text(definition.Assembly?.Name),
+            generic_parameter_count = definition.GenericParameters.Length
+        };
+        object Local(HLocal value) => new
+        {
+            expression_identity = Identity(value), variable_identity = Identity(value.Variable),
+            value.Variable.Index, name = Text(value.Variable.Name), value.Variable.AddressTaken,
+            expression_type = TypeId(value.Type), variable_type = TypeId(value.Variable.Type)
+        };
+        object? Field(HField? field) => field == null ? null : new
+        {
+            expression_identity = Identity(field), field_identity = Identity(field.Field),
+            field.Field.Index, token = Hex(field.Field.Token), name = Text(field.Field.Name),
+            field.Field.Offset, owner = Definition(field.Field.DeclaringType),
+            raw_type = TypeId(field.Field.Type), expression_type = TypeId(field.Type),
+            declaring_type = TypeId(field.DeclaringType), object_type = TypeId(field.Object?.Type),
+            object_identity = Identity(field.Object), object_kind = field.Object?.GetType().Name,
+            object_local_identity = field.Object is HLocal local ? (int?)Identity(local.Variable) : null
+        };
+        object source = Local(site.Source), reload = Local(site.Reload);
+        object? sourceField = Field(site.SourceField), reloadField = Field(site.ReloadField);
+        int? sourceInflated = TypeId(site.SourceInflated), reloadInflated = TypeId(site.ReloadInflated);
+        var rows = new List<object>();
+        // Identity interning also bounds cycles. Do not call DisplayName,
+        // ContainsGenericParameter, a model resolver, or any proof from this walk.
+        for (int i = 0; i < types.Count; i++)
+        {
+            TypeSig type = types[i];
+            TypeDef? definition = type switch
+            {
+                PrimitiveSig p => p.Definition, TypeDefSig d => d.Definition,
+                GenericInstSig g => g.Definition, _ => null
+            };
+            int?[] arguments = type is GenericInstSig generic
+                ? generic.Arguments.Take(argumentLimit).Select(TypeId).ToArray() : [];
+            int argumentCount = type is GenericInstSig instance ? instance.Arguments.Length : 0;
+            argumentsLimited |= argumentCount > argumentLimit;
+            TypeSig? element = type switch
+            {
+                ByRefSig x => x.ElementType, PointerSig x => x.ElementType,
+                SzArraySig x => x.ElementType, ArraySig x => x.ElementType, _ => null
+            };
+            rows.Add(new
+            {
+                type_id = i, identity = Identity(type), kind = type.GetType().Name,
+                key = Text(type.Key), definition = Definition(definition),
+                primitive_element = type is PrimitiveSig primitive ? primitive.Element.ToString() : null,
+                argument_count = argumentCount, arguments, element_type = TypeId(element),
+                generic_parameter = type is GenericParamSig parameter ? new
+                {
+                    identity = Identity(parameter.Parameter), parameter.Parameter.Index,
+                    parameter.Parameter.Position, parameter.Parameter.IsMethodParameter,
+                    owner_type_identity = Identity(parameter.Parameter.OwnerType),
+                    owner_type_index = parameter.Parameter.OwnerType?.Index,
+                    owner_method_identity = Identity(parameter.Parameter.OwnerMethod)
+                } : null
+            });
+        }
+        return new
+        {
+            schema = "rewind.copied-interface-field-types.v1", first_unmet = site.Clause,
+            source_id = site.SourceId, source_pc = Hex(site.SourcePc),
+            reload_id = site.ReloadId, reload_pc = Hex(site.ReloadPc), source, reload,
+            source_field = sourceField, reload_field = reloadField,
+            source_inflation = site.SourceInflation, reload_inflation = site.ReloadInflation,
+            source_inflated_type = sourceInflated, reload_inflated_type = reloadInflated,
+            inflation_null_means = "not-reached", types = rows,
+            limits = new { types = typeLimit, arguments = argumentLimit, text_characters = textLimit },
+            type_limit_reached = typeLimitReached, arguments_limited = argumentsLimited, text_limited = textLimited,
+            type_identity_scope = "same serialized observation only",
+            no_additional_proof_evaluation = true
+        };
+    }
 
     private static object? Describe(Node? node) => node == null ? null : new
     {

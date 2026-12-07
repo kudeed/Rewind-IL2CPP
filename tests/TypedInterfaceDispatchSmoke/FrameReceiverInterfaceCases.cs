@@ -263,6 +263,7 @@ internal static partial class FrameReceiverInterfaceCases
             negative++;
         }
         negative += CopiedCurrentDiagnosticCases();
+        CopiedFieldTypeDiagnosticCases();
         Console.WriteLine($"COPIED_FRAME_INTERFACE_RECEIVER_PASS positive={positive} negative={negative} " +
             $"whole_emitted_body_runtime={runtime} checks={Program.Checks - before}; actual_game_hits_not_claimed");
     }
