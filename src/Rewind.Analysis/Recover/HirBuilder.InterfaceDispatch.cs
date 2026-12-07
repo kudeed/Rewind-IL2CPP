@@ -15,6 +15,14 @@ public sealed partial class HirBuilder
     /// </summary>
     private bool TryEmitRetainedInterfaceDispatch(Node call, bool tail)
     {
+        ClosedIncomingInterfaceUse? previous = _closedIncomingInterfaceUse;
+        _closedIncomingInterfaceUse = new();
+        try { return TryEmitRetainedInterfaceDispatchCore(call, tail); }
+        finally { _closedIncomingInterfaceUse = previous; }
+    }
+
+    private bool TryEmitRetainedInterfaceDispatchCore(Node call, bool tail)
+    {
         if (tail != (call.Op == Op.TailCall) || _ptr != 8 || _m.Image.Arch != Rewind.Binary.CpuArch.Arm64)
             return InterfaceDispatchRefused(call, "profile");
         if (RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt, _fn) is not { } search)
@@ -109,6 +117,8 @@ public sealed partial class HirBuilder
         foreach (Node snapshot in call.In)
             if (!consumed.Contains(snapshot) && !RetainedSnapshot(snapshot, []) &&
                 !UntakenSpeculativeStackInput(call, snapshot, abi)) return InterfaceDispatchRefused(call, "snapshot");
+        if (!BindClosedIncomingInterfaceArguments(binding))
+            return InterfaceDispatchRefused(call, "closed-incoming-argument");
 
         // Binding the invocation must not erase the original pointer/descriptor reads. Both
         // remain in native order; the proved join prefix contains no other native effect or read.
@@ -162,8 +172,7 @@ public sealed partial class HirBuilder
         return expression switch
         {
             HLocal local => local.Variable.Type,
-            HArg { Index: -1 } => _method.IsStatic ? null : _method.DeclaringType.Sig,
-            HArg arg => arg.Index >= 0 && arg.Index < _method.Parameters.Length ? _method.Parameters[arg.Index].Type : null,
+            HArg arg => DispatchIncomingArgumentType(arg),
             HField field => ExactDispatchFieldType(field, depth),
             HCall c when c.MethodArguments.Length == 0 && !c.Method.IsGenericDefinition &&
                 ClosedInterfaceDispatchContract.InflateMember(_m, c.Method.DeclaringType, c.DeclaringType,
@@ -180,6 +189,7 @@ public sealed partial class HirBuilder
             !ReferenceEquals(_m.Fields[field.Field.Index], field.Field)) return null;
         if (!ClosedInterfaceDispatchContract.InflateMember(_m, field.Field.DeclaringType, field.DeclaringType,
                 field.Field.Type, false, out TypeSig type)) return null;
+        _closedIncomingInterfaceUse?.Fields.Add(field);
         if (field.DeclaringType is GenericInstSig owner && field.Field.Type.ContainsGenericParameter)
         {
             // A raw !0 is owned by this exact field's declaring type. In addition to the
@@ -197,8 +207,7 @@ public sealed partial class HirBuilder
         if (depth >= 16) return null;
         TypeSig? type;
         if (expression is HArg argument)
-            type = argument.Index == -1 ? (_method.IsStatic ? null : _method.DeclaringType.Sig)
-                : argument.Index >= 0 && argument.Index < _method.Parameters.Length ? _method.Parameters[argument.Index].Type : null;
+            type = DispatchIncomingArgumentType(argument);
         else if (expression is HField field)
             type = ExactDispatchFieldType(field, depth + 1, active);
         else if (expression is HLocal local)

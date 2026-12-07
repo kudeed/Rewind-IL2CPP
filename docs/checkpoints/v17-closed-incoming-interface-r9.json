@@ -1,0 +1,451 @@
+{
+  "schema": "mj0-v17-r9-closed-incoming-interface-source-review-v1",
+  "logical_session_id": "s_5c4802ddbc91581c6e3c22a0",
+  "machine": "mj0",
+  "base_source": "68f1c8c68f9e9e74661de49b51e03a4e2f8d2347",
+  "frozen_batch": "central-recovery-batch-r8",
+  "input_pins": {
+    "request": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r8/execution-request.json",
+      "sha256": "b161e535f3ae5918ec9d1bc05d86d64a572a335236e3b1deae582295d9c28a4b",
+      "bytes": 2946280
+    },
+    "runner": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r8/runner/result.json",
+      "sha256": "b125433f5ed1c7762f5388c95963c3cfe04cab6f766f8d0739c130d1a9eff821",
+      "bytes": 5896
+    },
+    "observations": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/central-recovery-batch-r8/audits/central469-continuation-r8/observations.json",
+      "sha256": "ba1e6c4661bbc07b4d7be842fa31b89c1faa63ec79d28684dd9f00e5cff654f8",
+      "bytes": 1567555
+    },
+    "readback": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/nonvoid-discard-r8/n8-inline-eligibility-readback-r1.json",
+      "sha256": "32d1e3719efed8cc0bc1c9656f75fa01959e3a4e1d72abab3c344bee880ecbfa",
+      "bytes": 8573
+    },
+    "original_registration": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/nonvoid-discard-r7/original-methodspec-map-r1.json",
+      "sha256": "4d0457cfbc7aa4a7711d40a564ea12bccd5533187791c2e8f8c259ffcd586226"
+    },
+    "original_native": {
+      "path": "/data/projects/bus-fever/inputs/native/libil2cpp.so",
+      "sha256": "c14148fa2bca4e8d09d0f5422db1b288fdcdaab8bf98f12a59988bf1e8da00f6",
+      "bytes": 83363552
+    },
+    "original_declarations": {
+      "path": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/access-held-shared-roots-r3.json",
+      "sha256": "383da58b9154fa9451cb91d5de8e4fc2fe78b1dbefbe3e10a5152a8c83170a0f"
+    }
+  },
+  "observed": {
+    "selected_originals": 15,
+    "lifecycle_pairs": 15,
+    "callbacks": 366,
+    "stable_sites": 76,
+    "index_capped": 0,
+    "malformed": 0,
+    "observation_failures": 0,
+    "restored_hooks": 2,
+    "operation_pc_observed": false,
+    "gate_histogram": [
+      {
+        "phase": "cache",
+        "gate": "cache-hit",
+        "callbacks": 349
+      },
+      {
+        "phase": "body",
+        "gate": "core-body-unavailable",
+        "callbacks": 5
+      },
+      {
+        "phase": "cache",
+        "gate": "cache-not-reused",
+        "callbacks": 1
+      },
+      {
+        "phase": "instance",
+        "gate": "instance-selected",
+        "callbacks": 5
+      },
+      {
+        "phase": "template",
+        "gate": "no-complete-template",
+        "callbacks": 5
+      },
+      {
+        "phase": "method",
+        "gate": "method-declaration-excluded",
+        "callbacks": 1
+      }
+    ],
+    "exact_0189_events": [
+      {
+        "id": "Assembly-CSharp:0x06001941",
+        "seq": [
+          210,
+          210
+        ],
+        "n": 1,
+        "member": {
+          "index": 49205,
+          "kind": "field",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x040000F8"
+        },
+        "stmt": "0x21747A8",
+        "declaring": "G11333<D2891>",
+        "requested": "G11333<D2891>",
+        "phase": "instance",
+        "gate": "instance-selected",
+        "candidate": {
+          "index": 75558,
+          "kind": "method",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x06000189"
+        },
+        "instance": {
+          "class_arguments": [
+            "P28"
+          ],
+          "method": {
+            "index": 75558,
+            "kind": "method",
+            "owner": {
+              "assembly": "UniTask",
+              "index": 11333,
+              "token": "0x0200006A"
+            },
+            "token": "0x06000189"
+          },
+          "method_arguments": [],
+          "native_address": "0x32DD618",
+          "spec_index": 26003
+        },
+        "facts": [
+          {
+            "cache_hit": null,
+            "code_instructions": null,
+            "complete_template_count": null,
+            "template_shape": null
+          },
+          {
+            "cache_hit": null,
+            "code_instructions": null,
+            "complete_template_count": null,
+            "template_shape": null
+          }
+        ]
+      },
+      {
+        "id": "Assembly-CSharp:0x06001941",
+        "seq": [
+          211,
+          211
+        ],
+        "n": 1,
+        "member": {
+          "index": 49205,
+          "kind": "field",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x040000F8"
+        },
+        "stmt": "0x21747A8",
+        "declaring": "G11333<D2891>",
+        "requested": "G11333<D2891>",
+        "phase": "body",
+        "gate": "core-body-unavailable",
+        "candidate": {
+          "index": 75558,
+          "kind": "method",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x06000189"
+        },
+        "instance": {
+          "class_arguments": [
+            "P28"
+          ],
+          "method": {
+            "index": 75558,
+            "kind": "method",
+            "owner": {
+              "assembly": "UniTask",
+              "index": 11333,
+              "token": "0x0200006A"
+            },
+            "token": "0x06000189"
+          },
+          "method_arguments": [],
+          "native_address": "0x32DD618",
+          "spec_index": 26003
+        },
+        "facts": [
+          {
+            "cache_hit": null,
+            "code_instructions": 45,
+            "complete_template_count": null,
+            "template_shape": null
+          },
+          {
+            "cache_hit": null,
+            "code_instructions": 45,
+            "complete_template_count": null,
+            "template_shape": null
+          }
+        ]
+      },
+      {
+        "id": "Assembly-CSharp:0x06001941",
+        "seq": [
+          212,
+          212
+        ],
+        "n": 1,
+        "member": {
+          "index": 49205,
+          "kind": "field",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x040000F8"
+        },
+        "stmt": "0x21747A8",
+        "declaring": "G11333<D2891>",
+        "requested": "G11333<D2891>",
+        "phase": "template",
+        "gate": "no-complete-template",
+        "candidate": {
+          "index": 75558,
+          "kind": "method",
+          "owner": {
+            "assembly": "UniTask",
+            "index": 11333,
+            "token": "0x0200006A"
+          },
+          "token": "0x06000189"
+        },
+        "instance": {
+          "class_arguments": [
+            "P28"
+          ],
+          "method": {
+            "index": 75558,
+            "kind": "method",
+            "owner": {
+              "assembly": "UniTask",
+              "index": 11333,
+              "token": "0x0200006A"
+            },
+            "token": "0x06000189"
+          },
+          "method_arguments": [],
+          "native_address": "0x32DD618",
+          "spec_index": 26003
+        },
+        "facts": [
+          {
+            "cache_hit": null,
+            "code_instructions": 45,
+            "complete_template_count": null,
+            "template_shape": null
+          },
+          {
+            "cache_hit": null,
+            "code_instructions": 45,
+            "complete_template_count": null,
+            "template_shape": null
+          }
+        ]
+      }
+    ]
+  },
+  "unresolved": {
+    "boolean_first_selected_context": "G11333<P2> was already cached as an empty list in selected original 0031. No observed cold eligibility run establishes its reason.",
+    "actual_core_body_failure": "Selected 0189 spec26003 at0x32DD618 has45 code instructions but CoreBody returned null. Its first internal rejection, caught exception or prior cache cause is not in saved N8 output.",
+    "actual_first_matcher_gate": "UNKNOWN; source mismatch below is an independently demonstrated necessary condition, not a claim of the first runtime gate.",
+    "initialization_guards": "Current MethodInfo->klass->rgctx has class-initialization guards. This patch neither deletes them nor assumes ClassInitSlow cannot throw.",
+    "downstream_template_and_consumption": "Make/MakeFlow/nonvoid-discard eligibility is not established from a null CoreBody."
+  },
+  "cache_hypothesis": {
+    "status": "NOT_ESTABLISHED",
+    "reason": "Both Made and Keep require NothingUnderWay (_asking.Count==0); nested context lists are neither read nor stored globally. Ask restores depth and distinguishes Cut/Used. No cache bypass/retry policy was changed."
+  },
+  "native_slices": [
+    {
+      "start": "0x32dd618",
+      "end": "0x32dd6cc",
+      "file_offset": 53319192,
+      "sha256": "7798dc47d4a7c109b1b4efceba143a0beffdd29f36304aa690d07fa09150491d",
+      "words": [
+        "F81E0FFE",
+        "A9014FF4",
+        "F9400013",
+        "AA0003E8",
+        "B4000393",
+        "F9401020",
+        "79402114",
+        "3944D409",
+        "37000049",
+        "97B1BE4B",
+        "F9406008",
+        "F9401501",
+        "3944D428",
+        "37000088",
+        "AA0103E0",
+        "97B1BE45",
+        "AA0003E1",
+        "F9400268",
+        "79425D09",
+        "B4000129",
+        "F940590A",
+        "9100214A",
+        "F85F814B",
+        "EB01017F",
+        "54000180",
+        "F1000529",
+        "9100414A",
+        "54FFFF61",
+        "AA1303E0",
+        "2A1F03E2",
+        "97B1BE77",
+        "14000008",
+        "F9400500",
+        "A9414FF4",
+        "F84207FE",
+        "D65F03C0",
+        "B9800149",
+        "8B091108",
+        "9104E100",
+        "A9400803",
+        "AA1303E0",
+        "2A1403E1",
+        "A9414FF4",
+        "F84207FE",
+        "D61F0060"
+      ]
+    },
+    {
+      "start": "0x32dc788",
+      "end": "0x32dc83c",
+      "file_offset": 53315464,
+      "sha256": "fc6ceef531188383811dd2921da2498b9ba4b436316bb9930f2fd0015589441b",
+      "words": [
+        "F81E0FFE",
+        "A9014FF4",
+        "F9400013",
+        "AA0003E8",
+        "B4000393",
+        "F9401020",
+        "79401514",
+        "3944D409",
+        "37000049",
+        "97B1C1EF",
+        "F9406008",
+        "F9401501",
+        "3944D428",
+        "37000088",
+        "AA0103E0",
+        "97B1C1E9",
+        "AA0003E1",
+        "F9400268",
+        "79425D09",
+        "B4000129",
+        "F940590A",
+        "9100214A",
+        "F85F814B",
+        "EB01017F",
+        "54000180",
+        "F1000529",
+        "9100414A",
+        "54FFFF61",
+        "AA1303E0",
+        "2A1F03E2",
+        "97B1C21B",
+        "14000008",
+        "39402100",
+        "A9414FF4",
+        "F84207FE",
+        "D65F03C0",
+        "B9800149",
+        "8B091108",
+        "9104E100",
+        "A9400803",
+        "AA1303E0",
+        "2A1403E1",
+        "A9414FF4",
+        "F84207FE",
+        "D61F0060"
+      ]
+    }
+  ],
+  "source_necessary_condition": {
+    "exact_bound_parameter": "BindParameters uses instantiated _abi.This.Type or AbiParam.Type to create the original HArg/SRef.",
+    "old_rejection": "DispatchOperandType and DispatchOwnerSourceType used the uninstantiated MethodDef signature. ExactDispatchFieldType requires the actual owner type equal the closed field declaring type, rejecting a closed generic caller's original this/parameter.",
+    "original_link": "0189 is a nongeneric method of generic owner11333, returns owner !0. Actual spec26003 supplies P28. Native source load at0x32DD620 reads this+0 and token load at0x32DD630 reads this+16, consistent with readonly Awaiter.task/UniTask<T>.source/token declarations.",
+    "allowed_change": "A closed generic caller argument may be derived only from original MethodDef and owned class parameters, validated against the actual native Param and BindParameters HArg/SVal-or-value-this-SRef identity and matching ABI record.",
+    "unchanged_guards": "No changes to SelectCore, InflateMember, complete search, current helper classification, ABI lane validation, return/discard eligibility, template caching, initializer effects or access credit."
+  },
+  "current_dependencies": [
+    "original caller MethodDef/model row/declaring membership/signature",
+    "owned generic parameter records and original closed argument container/values",
+    "actual ABI record identities and return/known/shared flags",
+    "original native Param and semantic binding/HArg identity/type",
+    "nested field definitions/owners/offsets/layout/inventory/HIR objects",
+    "closed contract Unchanged before later Fold/Trim"
+  ],
+  "verification": {
+    "author_builds": 0,
+    "author_tests": 0,
+    "author_models": 0,
+    "author_recovers": 0,
+    "author_lifts": 0,
+    "saved_reader_runs": 1,
+    "source_status": "STATIC_DRAFT_PEER_REVIEWED_NOT_EXECUTED",
+    "fixture": {
+      "file": "tests/TypedInterfaceDispatchSmoke/ClosedIncomingInterfaceArgumentCases.cs",
+      "marker": "CLOSED_INCOMING_INTERFACE_ARGUMENT_PASS",
+      "expected_positive": 5,
+      "expected_entry_negative": 4,
+      "expected_current_negative": 24,
+      "counts_executed": false,
+      "chain": "actual HirBuilder Build -> successful typed retained invocation -> TypedInterfaceSearchCollapse.Fold -> DeadCode -> fresh HirBuilder Build",
+      "note": "Synthetic complete MIR/metadata source gates; no CLR or original method execution is claimed."
+    }
+  },
+  "ledger": {
+    "new_original_static_candidates": 0,
+    "runtime_semantic_credit": 0,
+    "frozen_batch_modified": false
+  },
+  "ownership": {
+    "own": [
+      "HirBuilder.InterfaceDispatch.cs",
+      "HirBuilder.ClosedIncomingInterfaceArguments.cs",
+      "ClosedIncomingInterfaceArgumentCases.cs"
+    ],
+    "shared_minimal_hunks": [
+      "ClosedInterfaceDispatchContract.cs current-dependency registration",
+      "Program.cs one existing-gate call"
+    ]
+  }
+}

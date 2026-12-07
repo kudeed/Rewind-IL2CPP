@@ -1,0 +1,10 @@
+--- a/tests/TypedInterfaceDispatchSmoke/Program.cs
++++ b/tests/TypedInterfaceDispatchSmoke/Program.cs
+@@ -83,6 +83,7 @@
+         ConstrainedRgctxCases.Run();
+         RuntimeConstrainedCallCases.Run();
+         ClosedInterfaceCases.Run();
++        ClosedIncomingInterfaceArgumentCases.Run();
+         ClosedProducerInterfaceCases.Run();
+         RetainedPhysicalInterfaceSnapshotCases.Run();
+         TryEntryInterfaceReceiverCases.Run();
