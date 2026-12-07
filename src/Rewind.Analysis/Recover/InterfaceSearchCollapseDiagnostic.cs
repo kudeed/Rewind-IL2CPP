@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using Rewind.Analysis.Abi;
@@ -27,7 +28,11 @@ internal static class InterfaceSearchCollapseDiagnostic
     internal readonly record struct CopiedFieldTypeSite(int SourceId, ulong SourcePc,
         int ReloadId, ulong ReloadPc, string Clause, HLocal Source, HLocal Reload,
         HField? SourceField, HField? ReloadField, bool? SourceInflation, TypeSig? SourceInflated,
-        bool? ReloadInflation, TypeSig? ReloadInflated);
+        bool? ReloadInflation, TypeSig? ReloadInflated)
+    {
+        // Existing model rows are consulted only after selection, never by a proof.
+        internal FieldDef[]? ModelFields { get; init; }
+    }
 
     internal static void Record(Function function, Node call, string phase, string gate,
         RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null,
@@ -74,11 +79,13 @@ internal static class InterfaceSearchCollapseDiagnostic
                 } : null,
                 // This leaf previously had no detail/source_semantic. Other records retain null.
                 // The old stable key ignores detail; the existing semantic projection sees
-                // a changed first clause without adding a callback/site. Type changes within
-                // one clause remain full-representative evidence only.
+                // a changed first clause without adding a callback/site. The compact field
+                // contract also exposes same-clause definition/stored-key changes. A key
+                // digest does not freeze the mutable TypeSig graph described separately below.
                 detail = copiedFieldTypes is { } failed ? new
                 {
-                    source_semantic = "copied-field-type:" + failed.Clause
+                    source_semantic = "copied-field-type:" + failed.Clause,
+                    copied_field_context = DescribeCompactFieldContext(failed)
                 } : null,
                 copied_field_types = copiedFieldTypes is { } fieldTypes ? DescribeFieldTypes(fieldTypes) : null
             });
@@ -94,6 +101,50 @@ internal static class InterfaceSearchCollapseDiagnostic
 
     private static string Hex(ulong address) => $"0x{address:X}";
     private static int Identity(object? value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
+
+    // Versioned compact contract: [1, same FieldDef reference or null, source, reload].
+    // Each side is [load PC, field index, field token, raw owner index,
+    // [base64url SHA256 of the complete stored key's UTF16LE code units, key length],
+    // equals the model row or null]. Null means the input was not available.
+    // No key prefix is used as identity. This is not a digest/proof of the TypeSig graph.
+    // Short tuple labels keep the entire worst-case contract inside the default 512 bytes.
+    private static object DescribeCompactFieldContext(CopiedFieldTypeSite site)
+    {
+        static object? Key(TypeSig? type)
+        {
+            if (type == null) return null;
+            string key = type.Key;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            Span<byte> buffer = stackalloc byte[512];
+            for (int at = 0; at < key.Length;)
+            {
+                int count = Math.Min(256, key.Length - at);
+                for (int i = 0; i < count; i++)
+                {
+                    char c = key[at + i];
+                    buffer[2 * i] = (byte)c;
+                    buffer[2 * i + 1] = (byte)(c >> 8);
+                }
+                hash.AppendData(buffer[..(2 * count)]);
+                at += count;
+            }
+            string encoded = Convert.ToBase64String(hash.GetHashAndReset())
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return new object[] { encoded, key.Length };
+        }
+        object? Field(HField? field, ulong pc) => field == null ? null : new object?[]
+        {
+            pc, field.Field.Index, field.Field.Token, field.Field.DeclaringType?.Index, Key(field.DeclaringType),
+            site.ModelFields is { } rows ? (bool?)(field.Field.Index >= 0 && field.Field.Index < rows.Length &&
+                ReferenceEquals(rows[field.Field.Index], field.Field)) : null
+        };
+        return new object?[]
+        {
+            1, site.SourceField != null && site.ReloadField != null
+                ? (bool?)ReferenceEquals(site.SourceField.Field, site.ReloadField.Field) : null,
+            Field(site.SourceField, site.SourcePc), Field(site.ReloadField, site.ReloadPc)
+        };
+    }
 
     private static object DescribeFieldTypes(CopiedFieldTypeSite site)
     {

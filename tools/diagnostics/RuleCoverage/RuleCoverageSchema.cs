@@ -109,7 +109,7 @@ public static class RuleCoverageSchema
         var projected = new JsonArray();
         foreach (JsonNode? parameter in parameters)
             projected.Add(Pick(parameter, "role", "pass", "Position", "Count"));
-        return new JsonObject
+        var result = new JsonObject
         {
             ["call"] = Origin(Get(value, "call")),
             ["witness"] = Origin(Get(value, "witness")),
@@ -123,11 +123,69 @@ public static class RuleCoverageSchema
             ["target"] = HirShape(Get(detail, "target")),
             ["expression"] = HirShape(Get(detail, "semantic_expression")),
         };
+        if (Get(detail, "copied_field_context") is { } context)
+        {
+            string clause = Label(Get(detail, "source_semantic"));
+            if (Label(Get(value, "schema")) != Interface ||
+                Label(Get(value, "phase")) != "copied-frame-receiver" ||
+                Label(Get(value, "gate")) != "exact-closed-field-type" ||
+                !clause.StartsWith("copied-field-type:", StringComparison.Ordinal) || clause.Length is <= 18 or > 52 ||
+                clause[18..].Any(c => c is not (>= 'a' and <= 'z') and not '-'))
+                throw new FormatException("Copied field context must describe the original exact-field refusal.");
+            result["copied_field_context"] = CopiedFieldContext(context);
+        }
+        return result;
+    }
+
+    // The versioned tuple is documented at the producer. SHA256 describes the full
+    // stored key, not the mutable TypeSig graph or a successful metadata proof.
+    private static JsonArray CopiedFieldContext(JsonNode value)
+    {
+        if (value is not JsonArray { Count: 4 } context ||
+            context[0] is not JsonValue version || !version.TryGetValue<int>(out int v) || v != 1 ||
+            context[1] != null && (context[1] is not JsonValue same || !same.TryGetValue<bool>(out _)))
+            throw new FormatException("Unsupported copied field context contract.");
+        foreach (int side in new[] { 2, 3 })
+        {
+            if (context[side] == null) continue;
+            if (context[side] is not JsonArray { Count: 6 } row ||
+                row[0] is not JsonValue pc || !pc.TryGetValue<ulong>(out _) ||
+                row[1] is not JsonValue index || !index.TryGetValue<int>(out _) ||
+                row[2] is not JsonValue token || !token.TryGetValue<uint>(out _) ||
+                row[3] != null && (row[3] is not JsonValue owner || !owner.TryGetValue<int>(out _)) ||
+                row[5] != null && (row[5] is not JsonValue canonical || !canonical.TryGetValue<bool>(out _)))
+                throw new FormatException("Invalid copied field identity tuple.");
+            if (row[4] == null) continue;
+            if (row[4] is not JsonArray { Count: 2 } key ||
+                key[0] is not JsonValue hashValue || !hashValue.TryGetValue<string>(out string? hash) || hash == null ||
+                hash.Length != 43 ||
+                hash.Any(c => c is not (>= 'A' and <= 'Z') and not (>= 'a' and <= 'z') and
+                    not (>= '0' and <= '9') and not '-' and not '_') ||
+                key[1] is not JsonValue length || !length.TryGetValue<int>(out int characters) || characters < 0)
+                throw new FormatException("Invalid complete stored-key digest context.");
+        }
+        return (JsonArray)context.DeepClone();
     }
     public static JsonObject Compact(JsonObject shape, int limit)
     {
         byte[] raw = Encode(shape);
         if (raw.Length <= limit) return (JsonObject)shape.DeepClone();
+        if (Get(shape, "copied_field_context") is { } context)
+        {
+            var essential = new JsonObject
+            {
+                ["semantic_sha256"] = Hash(raw), ["semantic_bytes"] = raw.Length,
+                ["semantic_details_compacted"] = true,
+                ["source_semantic"] = Copy(Get(shape, "source_semantic")),
+                ["copied_field_context"] = Copy(context),
+            };
+            // Default 512-byte compact samples retain this entire bounded contract.
+            // A deliberately smaller budget is an explicit malformed event, never
+            // a silently successful record containing only a hash of lost identities.
+            if (Encode(essential).Length > limit)
+                throw new FormatException("Compact budget cannot retain copied field identity context.");
+            return essential;
+        }
         var result = new JsonObject
         {
             ["semantic_sha256"] = Hash(raw), ["semantic_bytes"] = raw.Length,

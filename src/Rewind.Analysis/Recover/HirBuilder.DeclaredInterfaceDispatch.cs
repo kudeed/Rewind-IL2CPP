@@ -293,7 +293,7 @@ public sealed partial class HirBuilder
                 "copied-frame-receiver", "exact-closed-field-type", search, witness: receiver,
                 copiedFieldTypes: new(first.Id, first.Addr, second.Id, second.Addr, clause,
                     firstValue, secondValue, sourceField, destinationField,
-                    sourceInflation, sourceType, destinationInflation, destinationType));
+                    sourceInflation, sourceType, destinationInflation, destinationType) { ModelFields = _m.Fields });
             return false;
         }
         // These are the original disjuncts, in their original short-circuit order.

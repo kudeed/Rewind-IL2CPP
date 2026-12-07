@@ -144,6 +144,35 @@ def hir_shape(value: Any, depth: int = 0) -> dict:
             result["child_semantic_depth_limited"] = True
     return result
 
+def copied_field_context(value: object) -> list:
+    """V1 tuples, including full stored-key digests; no mutable type graph proof."""
+    if (not isinstance(value, list) or len(value) != 4 or type(value[0]) is not int or value[0] != 1 or
+            value[1] is not None and type(value[1]) is not bool):
+        raise ValueError("unsupported copied field context contract")
+    def integer(item: object, low: int, high: int) -> bool:
+        return type(item) is int and low <= item <= high
+    for side in (2, 3):
+        row = value[side]
+        if row is None:
+            continue
+        if (not isinstance(row, list) or len(row) != 6 or
+                not integer(row[0], 0, (1 << 64) - 1) or
+                not integer(row[1], -(1 << 31), (1 << 31) - 1) or
+                not integer(row[2], 0, (1 << 32) - 1) or
+                row[3] is not None and not integer(row[3], -(1 << 31), (1 << 31) - 1) or
+                row[5] is not None and type(row[5]) is not bool):
+            raise ValueError("invalid copied field identity tuple")
+        key = row[4]
+        if key is None:
+            continue
+        if (not isinstance(key, list) or len(key) != 2 or not isinstance(key[0], str) or
+                len(key[0]) != 43 or
+                any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" for c in key[0]) or
+                not integer(key[1], 0, (1 << 31) - 1)):
+            raise ValueError("invalid complete stored-key digest context")
+    return copy.deepcopy(value)
+
+
 def semantic_shape(value: dict) -> dict:
     """A bounded whitelist of semantic facts, never a full-snapshot hash."""
     detail = mapping(value.get("detail"))
@@ -152,7 +181,7 @@ def semantic_shape(value: dict) -> dict:
     parameters = abi.get("parameters", [])
     if not isinstance(parameters, list) or any(not isinstance(item, dict) for item in parameters):
         raise ValueError("ABI parameters must be an array of objects")
-    return {
+    result = {
         "call": origin(value.get("call")),
         "witness": origin(value.get("witness")),
         "call_abi": {name: call_info.get(name) for name in
@@ -172,6 +201,16 @@ def semantic_shape(value: dict) -> dict:
         "target": hir_shape(detail.get("target")),
         "expression": hir_shape(detail.get("semantic_expression")),
     }
+    if detail.get("copied_field_context") is not None:
+        clause = detail.get("source_semantic")
+        if (value.get("schema") != "rewind.interface-search-collapse.first-gate.v1" or
+                value.get("phase") != "copied-frame-receiver" or value.get("gate") != "exact-closed-field-type" or
+                not isinstance(clause, str) or not clause.startswith("copied-field-type:") or
+                not 18 < len(clause) <= 52 or
+                any(c not in "abcdefghijklmnopqrstuvwxyz-" for c in clause[18:])):
+            raise ValueError("copied field context must describe the original exact-field refusal")
+        result["copied_field_context"] = copied_field_context(detail["copied_field_context"])
+    return result
 
 
 @dataclass(frozen=True)
@@ -256,6 +295,16 @@ class BoundedRuleCoverage:
         raw = encode(shape)
         if len(raw) <= self.budget.maximum_compact_bytes:
             return shape
+        if shape.get("copied_field_context") is not None:
+            essential = {
+                "semantic_sha256": hashlib.sha256(raw).hexdigest(),
+                "semantic_bytes": len(raw), "semantic_details_compacted": True,
+                "source_semantic": shape.get("source_semantic"),
+                "copied_field_context": copy.deepcopy(shape["copied_field_context"]),
+            }
+            if len(encode(essential)) > self.budget.maximum_compact_bytes:
+                raise ValueError("compact budget cannot retain copied field identity context")
+            return essential
         # Digest preserves the change identity; bounded facts remain interpretable.
         smaller = {
             "semantic_sha256": hashlib.sha256(raw).hexdigest(),

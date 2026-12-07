@@ -113,5 +113,6 @@ internal static class ProducerCasesRunner
         Program.Check(Sink.GetValue(null) == null && Selection.GetValue(null) == null &&
             HirBuilder.ManagedJoinReferenceStoreObserver == null && HirBuilder.ManagedJoinReferenceStoreObserveSite == null,
             "production hooks restored after successful schema test");
+        CopiedFieldContextCases.Run(output);
     }
 }
