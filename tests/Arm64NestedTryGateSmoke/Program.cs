@@ -18,6 +18,11 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
+        if (args.Contains("--v18-catch-exit-prefix-only"))
+        {
+            CatchExitPrefixCases();
+            return;
+        }
         if (args.Contains("--v17-lsda-switch-layout-only"))
         {
             AllLsdaSwitchLayoutCoverage();
@@ -59,6 +64,7 @@ internal static partial class Program
         SelectorLandingPadCases();
         SelectorStackSpillCases();
         SelectorFlowCases();
+        CatchExitPrefixCases();
         AllLsdaRootCoverage();
         AllLsdaSwitchLayoutCoverage();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");

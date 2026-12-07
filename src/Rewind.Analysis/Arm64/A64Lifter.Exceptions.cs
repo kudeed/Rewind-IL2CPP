@@ -161,6 +161,10 @@ public sealed partial class A64Lifter
         _decided.Clear();
         int additionalSelectorFolds = Arm64LandingPadSelectorFlow.Apply(
             _ctx, _fn, table, rawOf, blockAt, _decided);
+        // Capture the actual must-analysis result before diagnostics can observe
+        // the graph. The catch-exit relation may reuse only these exact choices,
+        // never an arbitrary surviving successor of a native conditional.
+        var selectorFoldSuccessors = _decided.ToDictionary(block => block, block => block.Succs.Single());
         if (additionalSelectorFolds != 0)
             ObserveExceptionPlan("landing-selector-constant-flow", () => new {
                 folded = additionalSelectorFolds,
@@ -276,9 +280,24 @@ public sealed partial class A64Lifter
                 // other pad, including primary blocks shared with a third
                 // pad. Same-width copies alone prove no store equivalence.
                 // This gate never depends on the number of folded branches.
+                CatchExitPrefixRelation? catchExit = null;
                 if ((otherPrivate.Any(HasUnprovedEffects) || primaryPrivate.Any(HasUnprovedEffects)) &&
                     !EquivalentCompletePrefix())
-                    return Fail("secondary landing pad prefix has unproved effects after selector folding");
+                {
+                    catchExit = ProveCatchExitPrefix(t, selector[t], blockAt[pads[primary[t]]], blockAt[pads[other]],
+                        primaryPrivate, otherPrivate, table, sites, pads, regionOfPad, primary, reach,
+                        landingPadEntries, rawOf, blockAt, selectorFoldSuccessors);
+                    if (catchExit == null)
+                        return Fail("secondary landing pad prefix has unproved effects after selector folding");
+                    ObserveExceptionPlan("catch-exit-prefix-equivalent", () => new {
+                        schema = "managed-catch-exit-prefix-relation-v1", region = t, selector = selector[t],
+                        primary_pad = $"0x{pads[primary[t]]:X}", other_pad = $"0x{pads[other]:X}",
+                        inner_region = catchExit.InnerRegion, saved_selector_register = catchExit.SelectorRegister,
+                        passing_end_catch = $"0x{catchExit.PassingEnd:X}", normal_end_catch = $"0x{catchExit.NormalEnd:X}",
+                        common_begin_catch = $"0x{catchExit.CommonBegin:X}",
+                        interpretation = "Existing managed catch lowering; native clobbers are dead before observation. No helper purity claim."
+                    });
+                }
                 // The old per-instruction check below only sees writes made by
                 // the secondary. A primary-only definition would overwrite an
                 // incoming value on that route; LostRegister at the landing is
@@ -287,7 +306,8 @@ public sealed partial class A64Lifter
                     .SelectMany(WrittenVariables).ToHashSet();
                 int[] unmatchedPrimaryWrites = primaryPrivate.SelectMany(block => rawOf[block].Instructions)
                     .SelectMany(WrittenVariables).Where(variable => !otherWrites.Contains(variable)).Distinct().Order().ToArray();
-                if (unmatchedPrimaryWrites.Length != 0)
+                if (unmatchedPrimaryWrites.Length != 0 &&
+                    (catchExit == null || unmatchedPrimaryWrites.Any(variable => !catchExit.CoversPrimaryWrite(variable))))
                 {
                     ObserveExceptionPlan("pad-primary-register-setup-unmatched", () => new {
                         region = t, selector = selector[t], primary_pad = $"0x{pads[primary[t]]:X}",
