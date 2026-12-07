@@ -29,6 +29,7 @@ internal static class Program
             return;
         }
         FrameworkReferenceCases.Run();
+        ClassConstructorRereadMergeCases.Run();
         if (args.Length == 1 && args[0] == "--direct-class-init-guard-only")
         {
             DirectClassConstructorGuardCases.Run();

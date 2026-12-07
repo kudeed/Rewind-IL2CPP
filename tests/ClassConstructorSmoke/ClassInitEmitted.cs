@@ -38,6 +38,8 @@ internal sealed class ClassInitEmitted : IDisposable
         types[f.ObjectRoot] = _core.MainModule.GetType("System.Object");
         types[f.RuntimeOwner] = _core.MainModule.GetType("System.Runtime.CompilerServices.RuntimeHelpers");
         types[f.Handle] = _core.MainModule.GetType("System.RuntimeTypeHandle");
+        if (f.Model.FindType("System.Exception") is { } exception)
+            types[exception] = _core.MainModule.GetType("System.Exception");
         var methods = (Dictionary<MethodDef, MethodDefinition>)typeof(AssemblyEmitter).GetField("_methods", Program.Private)!.GetValue(emitter)!;
         methods[f.Caller] = probe;
         if (mode != "stripped-method")

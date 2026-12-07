@@ -2036,6 +2036,8 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 Block s = p.Succs[0];
                 if (ReferenceEquals(s, p) || ReferenceEquals(s, _fn.Entry) || s.Preds.Count != 1 || s.Scope != p.Scope) continue;
 
+                Action? retainClassReads = PrepareRuntimeClassReadMerge(p, s, jump);
+
                 foreach (Node phi in s.Phis)
                 {
                     if (phi.Dead) continue;
@@ -2074,6 +2076,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                 s.Succs.Clear();
                 s.Preds.Clear();
                 _fn.Blocks.Remove(s);
+                retainClassReads?.Invoke();
                 // A class check found in s is in p now, still from the same node (or past the end, s's end) on.
                 for (int c = 0; c < _result.Casts.Count; c++)
                 {

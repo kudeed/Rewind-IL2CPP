@@ -15,7 +15,8 @@ public sealed partial class Normalizer
     // successful immutable metadata-read replacement. It is not permission to
     // ignore a load discovered later in an arbitrary cold block.
     private readonly Dictionary<ulong, RuntimeClassSlotRead?> _runtimeClassSlotReads = [];
-    private sealed record RuntimeClassSlotRead(Node Value, Block Owner, Func<bool> Current);
+    private sealed record RuntimeClassSlotRead(Node Value, Block Owner,
+        Func<bool> OriginalCurrent, Func<bool> Current);
 
     private void RememberRuntimeClassSlotRead(Node read, Node canonical)
     {
@@ -53,15 +54,19 @@ public sealed partial class Normalizer
         else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out slot)) return;
         if (slot == 0 || (slot & 7) != 0 || slot != canonical.UImm || !IsMetadataSlot(slot)) return;
         Function ownerFunction = _fn;
+        Func<bool>? placement = RuntimeClassReadPlacement(ownerFunction, ownerBlock);
+        if (placement == null) return;
         Node[] originalInputs = read.In; ulong at = read.Addr; uint word = instruction.Word;
-        _runtimeClassSlotReads.Add(at, new(canonical, ownerBlock, () => ReferenceEquals(_fn, ownerFunction) &&
+        bool OriginalCurrent() => ReferenceEquals(_fn, ownerFunction) &&
             read.Dead && read.Op == Op.Load && read.Type == VT.I64 && read.Aux == null &&
             read.Addr == at && ReferenceEquals(read.Block, ownerBlock) &&
             ReferenceEquals(read.In, originalInputs) && read.In.Length == 1 && ReferenceEquals(read.In[0], address) &&
             checks.All(check => check()) && canonical is { Dead: false, Op: Op.SlotValue, Type: VT.I64,
                 Aux: null, In.Length: 0 } && canonical.UImm == slot &&
             ReferenceEquals(RuntimeClassGuardType(canonical), type) &&
-            RuntimeClassInstruction(at, out var current) && current.Word == word));
+            RuntimeClassInstruction(at, out var current) && current.Word == word;
+        _runtimeClassSlotReads.Add(at, new(canonical, ownerBlock, OriginalCurrent,
+            () => OriginalCurrent() && placement()));
     }
 
     private bool RuntimeClassInstruction(ulong pc, out A64Instruction instruction)
