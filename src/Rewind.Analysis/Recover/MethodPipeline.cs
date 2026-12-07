@@ -1034,7 +1034,9 @@ public sealed class MethodPipeline
         // A fully typed caller may transfer the whole compiler-generated lookup into its
         // managed callvirt. Rebuild, rather than edit problem lists, so all remaining native
         // observations are recomputed from the transformed IR.
-        if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_SEARCH_COLLAPSE") == null)
+        void CollapseTypedInterfaceSearch(bool mergedAddresses = true)
+        {
+            if (Environment.GetEnvironmentVariable("REWIND_NO_TYPED_INTERFACE_SEARCH_COLLAPSE") != null) return;
             for (int round = 0; round < 8; round++)
             {
                 int folded = TypedInterfaceSearchCollapse.Fold(lifted.Function,
@@ -1042,8 +1044,10 @@ public sealed class MethodPipeline
                     at => lifted.Normalization.ReceiverNotes.Add($"proven interface search collapsed at 0x{at:X}"));
                 if (folded == 0) break;
                 DeadCode.Run(lifted.Function);
-                (builder, result) = BuildRounds(lifted);
+                (builder, result) = BuildRounds(lifted, mergedAddresses);
             }
+        }
+        CollapseTypedInterfaceSearch();
         // Use the already typed call choices to prove array cursor recovery.
         // Rebuild from SSA only after a complete bounded shape was recognized.
         if(Environment.GetEnvironmentVariable("REWIND_NO_ARRAY_CURSOR_RECOVERY")==null&&
@@ -1065,7 +1069,10 @@ public sealed class MethodPipeline
             }
             if(ArrayCursorRecovery.Run(lifted.Function,4*_program.Model.Image.PointerSize,ProvenSize,
               (at,size)=>lifted.Normalization.ReceiverNotes.Add($"array cursor at 0x{at:X}, exact element stride {size}"))!=0)
+            {
                 (builder,result)=BuildRounds(lifted);
+                CollapseTypedInterfaceSearch();
+            }
         }
         // Code for two classes merged because their fields sit at the same offsets: un-merge and build again.
         for (int round = 0; round < 2 && builder.MergedObjects.Count != 0; round++)
@@ -1073,6 +1080,7 @@ public sealed class MethodPipeline
             if (!ClassMerges.SplitAt(lifted.Function, builder.MergedObjects)) break;
             _normalizer.Cleanup(lifted.Function);
             (builder, result) = BuildRounds(lifted);
+            CollapseTypedInterfaceSearch();
         }
         // Stack memory that reads as two different things is usually a slot the compiler reused: give each
         // lifetime its own memory and build again.
@@ -1126,6 +1134,10 @@ public sealed class MethodPipeline
             // A loop variable that was kept in the memory just separated is a merged value only now.
             if (!NoLoopValuesAgain && LoopValues.Run(fn, ArgumentBits)) _normalizer.Cleanup(fn);
             (builder, result) = BuildRounds(lifted);
+            // Splitting a reused slot can establish the exact field/receiver identity
+            // which an earlier builder could not prove. Consume only this rebuild's
+            // witnesses; the ordinary Current, native-use and EH gates still apply.
+            CollapseTypedInterfaceSearch();
         }
         // What the merged addresses could not be written as in C#: build without them.
         FieldOwners.Run(result, _program.Model);
@@ -1134,6 +1146,7 @@ public sealed class MethodPipeline
         if (builder.MergedAddressVariables.Count != 0 && !NoMergedFallback && StillReferences(result, builder.MergedAddressVariables))
         {
             (builder, result) = BuildRounds(lifted, mergedAddresses: false);
+            CollapseTypedInterfaceSearch(mergedAddresses: false);
             FieldOwners.Run(result, _program.Model);
             ConstantTyping.Run(result, _program);
             AddressMerges.Run(result);
