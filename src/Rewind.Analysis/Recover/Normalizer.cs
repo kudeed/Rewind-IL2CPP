@@ -54,6 +54,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
         CaptureClassInitializationFlags();
+        if (RetainRuntimeClassConstructorGuards()) ApplyReplacements();
         RemoveNoOpHelpers();
         RemoveInitFlagStores();
         AssumeClassesInitialized();
@@ -296,6 +297,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         }
         changed |= FoldStoredStackZeros();
         DeadCode.Run(_fn);
+        if (RetainRuntimeClassConstructorGuards())
+        {
+            ApplyReplacements();
+            changed = true;
+        }
         changed |= MergeFloatBranches();
         changed |= MergeReturnBlocks();
         changed |= CollapseEmptyConditionals();
@@ -646,6 +652,11 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     /// </summary>
     private void AssumeClassesInitialized()
     {
+        // An explicit constructor is still an effect. A failed exact guard
+        // proof must leave its condition intact, including a different class
+        // flag or an extra effect on the cold arm. Never erase that call by
+        // replacing a retained cctor flag with "already initialized".
+        if (_retainedRuntimeClassConstructors) return;
         int flag = program.Klass.CctorFinished;
         if (flag <= 0) return;
         foreach (Block b in _fn.Blocks)

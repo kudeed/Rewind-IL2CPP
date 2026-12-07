@@ -34,11 +34,20 @@ internal static class Arm64ClassConstructorShape
         int added = 0;
         foreach (ulong start in bodies.Sizes.Keys)
         {
-            // Only complete B-only aliases of a proved short wrapper. Arbitrary
-            // reachable-CFG thunks cannot inherit this effectful classification.
-            if (helpers.At(start) != null || !roots.Contains(bodies.ResolveBranch(start))) continue;
+            // The public API and its complete B-only aliases have the same
+            // effect as the checked flag wrapper. In particular a four-byte
+            // alias must not keep an older ClassInit role that deletes it.
+            // A bare prefix of a larger function is never an alias proof.
+            ulong resolved = bodies.ResolveBranch(start);
+            bool direct = bodies.Sizes[start] == 4 && resolved == contract.Entry &&
+                bodies.Body(start) is [var branch] && Arm64CompleteHelperBodies.TailBranch(branch);
+            if (!direct && !roots.Contains(resolved)) continue;
+            HelperInfo? previous = helpers.At(start);
+            if (previous != null && previous is not { Kind: HelperKind.ClassInit, IntArgs: 1,
+                    FloatArgs: 0, NoReturn: false, ReturnsValue: false }) continue;
             helpers.Add(start, new HelperInfo(HelperKind.RuntimeClassConstructor, 1, false, false,
-                "complete ARM64 class-constructor flag wrapper (retained caller proof required)"));
+                direct ? "complete ARM64 public class-constructor alias (retained caller proof required)" :
+                    "complete ARM64 class-constructor flag wrapper (retained caller proof required)"));
             added++;
         }
         return added;
