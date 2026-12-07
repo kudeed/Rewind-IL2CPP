@@ -714,8 +714,13 @@ public sealed partial class HirBuilder
             return;
         }
         // The anchored interface-entry role does not prove the complete slow-path behavior or
-        // an equivalent managed dispatch. Keep the original native observation, call effect and
-        // any live secondary lane until a whole lookup-to-dispatch proof exists.
+        // an equivalent managed dispatch. Capture the existing caller graph before retaining the
+        // native observation; do not erase generic/RCW/variance/initialization/failure effects.
+        if (target.Helper is { Kind: HelperKind.InterfaceInvokeDataEntry })
+        {
+            ObserveInterfaceInvokeDataEntry(call, info.Target);
+            _h.Notes.Add($"known effectful interface invoke-data entry at 0x{info.Target:X} retained; whole lookup-to-dispatch proof pending at 0x{call.Addr:X}");
+        }
         if (target.Helper != null && target.Helper.Kind != HelperKind.InterfaceInvokeDataEntry)
         {
             EmitHelperCall(call, target.Helper, tail);
