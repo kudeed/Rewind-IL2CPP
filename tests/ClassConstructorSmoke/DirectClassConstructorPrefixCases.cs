@@ -90,12 +90,15 @@ internal static partial class DirectClassConstructorGuardCases
         currentGraph.NativePrefix(8, reload: true, zeroBranch: false);
         var normalizer = new Normalizer(currentGraph.Fixture.Analysis);
         normalizer.Run(currentGraph.Fixture.Function);
-        Check(currentGraph.Flag.Dead && currentGraph.RawReload!.Dead,
+        Node read = currentGraph.RawReload ?? throw new InvalidOperationException("canonical reload is missing");
+        Check(currentGraph.Flag.Dead && read.Dead,
             "freshness mutations start after a real successful guard and canonical reload");
         var map = (IDictionary)typeof(Normalizer).GetField("_runtimeClassSlotReads", Program.Private)!.GetValue(normalizer)!;
-        object proof = map[currentGraph.RawReload!.Addr]!;
-        Check(proof != null, "the production pass recorded the exact reload native PC");
-        var current = (Func<bool>)proof.GetType().GetProperty("Current")!.GetValue(proof)!;
+        object? recordedProof = map[read.Addr];
+        Check(recordedProof != null, "the production pass recorded the exact reload native PC");
+        object proof = recordedProof ?? throw new InvalidOperationException("canonical reload proof is missing");
+        var current = proof.GetType().GetProperty("Current")?.GetValue(proof) as Func<bool>
+            ?? throw new InvalidOperationException("canonical reload proof has no Current callback");
         void Stale(string label, Action mutate, Action restore)
         {
             Check(current(), label + ": original production certificate is current");
@@ -105,7 +108,6 @@ internal static partial class DirectClassConstructorGuardCases
             Check(current(), label + ": exact original evidence restores the certificate");
             freshness++;
         }
-        Node read = currentGraph.RawReload;
         Node[] inputs = read.In;
         Stale("input container", () => read.In = inputs.ToArray(), () => read.In = inputs);
         Node address = read.In[0]; long offset = address.Imm;
