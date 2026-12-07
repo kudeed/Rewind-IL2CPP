@@ -15,110 +15,183 @@ internal static class RetainedInterfaceSearchProof
         Block Preheader, Node Klass, Node CountLoad, Node Table, Node Key, Node Offset);
 
     internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
-        Function? captureOwner = null)
+        Function? captureOwner = null) => Find(dispatch, layout, kind, captureOwner, out _);
+
+    internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
+        Function? captureOwner, out RetainedInterfaceSearchObservation observation)
     {
-        if (dispatch is not { Dead: false, Op: Op.Call or Op.TailCall, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
-            (dispatch.Op == Op.TailCall && (!ReferenceEquals(join.Terminator, dispatch) ||
-                join.Succs.Count != 0 || join.Scope != -1)) ||
-            dispatch.In.Length == 0 || ci.Slots.Count != dispatch.In.Length ||
-            ci.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
-            ci.Slots[0].Kind != ArgSlotKind.Target ||
+        observation = default;
+        observation.Dispatch = dispatch;
+        var current = new RetainedInterfaceSearchObservation.Attempt { Arm = -1 };
+        // Always false: this tags the next already-existing predicate without
+        // changing short-circuit order, replaying it, or invoking an observer.
+        bool At(string clause, Node? witness = null, Node? other = null, Block? block = null)
+        {
+            current.Clause = clause; current.Witness = witness; current.Other = other;
+            current.FailureBlock = block;
+            return false;
+        }
+        if (At("dispatch-shape", dispatch) ||
+            dispatch is not { Dead: false, Op: Op.Call or Op.TailCall, Block: { } join, Aux: CallInfo { Indirect: true, Intrinsic: null, NoReturn: false } ci } ||
+            At("tail-profile", dispatch, block: current.Join = join) ||
+            (dispatch.Op == Op.TailCall && (At("tail-terminator", dispatch, block: join) || !ReferenceEquals(join.Terminator, dispatch) ||
+                At("tail-successor-count", block: join) || join.Succs.Count != 0 ||
+                At("tail-scope", block: join) || join.Scope != -1)) ||
+            At("dispatch-input-count", dispatch) || dispatch.In.Length == 0 ||
+            At("dispatch-slot-count", dispatch) || ci.Slots.Count != dispatch.In.Length ||
+            At("target-slot-count", dispatch) || ci.Slots.Count(s => s.Kind == ArgSlotKind.Target) != 1 ||
+            At("target-slot-position", dispatch) || ci.Slots[0].Kind != ArgSlotKind.Target ||
+            At("function-pointer", current.Pointer = dispatch.In[0]) ||
             dispatch.In[0] is not { Dead: false, Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } pointer ||
+            At("entry-phi", current.Entry = pointer.In[0]) ||
             pointer.In[0] is not { Dead: false, Op: Op.Phi, Type: VT.I64, In.Length: 2, Block: { } owner } entry ||
-            !ReferenceEquals(owner, join) || !join.Phis.Contains(entry) || join.Preds.Count != 2 ||
-            layout.InterfaceOffsets != 0xB0 || layout.InterfaceOffsetsCount != 0x12E ||
-            layout.VTable != 0x138 || layout.VTableEntrySize != 16) return null;
+            At("entry-owner", entry, block: owner) || !ReferenceEquals(owner, join) ||
+            At("entry-membership", entry, block: join) || !join.Phis.Contains(entry) ||
+            At("join-predecessor-count", entry, block: join) || join.Preds.Count != 2 ||
+            At("layout-interface-offsets") || (observation.InterfaceOffsets = layout.InterfaceOffsets) != 0xB0 ||
+            At("layout-interface-count") || (observation.InterfaceOffsetsCount = layout.InterfaceOffsetsCount) != 0x12E ||
+            At("layout-vtable") || (observation.VTable = layout.VTable) != 0x138 ||
+            At("layout-entry-size") || (observation.VTableEntrySize = layout.VTableEntrySize) != 16)
+        { observation.Save(current); return null; }
 
         for (int arm = 0; arm < 2; arm++)
         {
             Node result = entry.In[arm];
-            if (result is not { Dead: false, Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
+            current = new() { Arm = arm, Join = join, Entry = entry, ArmValue = result, Pointer = pointer };
+            if (At("lookup-result", result) ||
+                result is not { Dead: false, Op: Op.Proj, Imm: CallResult.IntReturn, In.Length: 1 } ||
+                At("lookup-call", current.Lookup = result.In[0]) ||
                 result.In[0] is not { Dead: false, Op: Op.Call, Block: { } slow, Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } lookupInfo } lookup ||
-                kind(lookupInfo.Target) != HelperKind.InterfaceInvokeDataEntry ||
-                !ReferenceEquals(join.Preds[arm], slow) || !JumpTo(slow, join) ||
-                lookupInfo.Slots.Count != 3 || lookup.In.Length != 3 ||
-                lookupInfo.Slots.Distinct().Count() != 3 ||
-                Argument(lookup, 0) is not { } receiver || receiver.Type != VT.I64 ||
-                Argument(lookup, 1) is not { } iface || iface.Type != VT.I64 ||
-                Argument(lookup, 2) is not { IsConst: true } slotNode ||
-                slotNode.Type is not (VT.I32 or VT.I64) || slotNode.UImm > ushort.MaxValue ||
-                !ReferenceEquals(Argument(dispatch, 0), receiver)) continue;
+                At("lookup-helper-kind", lookup, block: current.Slow = slow) ||
+                (current.LookupKind = kind(lookupInfo.Target)) != HelperKind.InterfaceInvokeDataEntry ||
+                At("slow-arm-owner", result, block: slow) || !ReferenceEquals(join.Preds[arm], slow) ||
+                At("slow-join-edge", lookup, block: slow) || !JumpTo(slow, join) ||
+                At("lookup-slot-count", lookup) || lookupInfo.Slots.Count != 3 ||
+                At("lookup-input-count", lookup) || lookup.In.Length != 3 ||
+                At("lookup-distinct-slots", lookup) || lookupInfo.Slots.Distinct().Count() != 3 ||
+                At("lookup-receiver", lookup) || (current.Receiver = Argument(lookup, 0)) is not { } receiver ||
+                At("receiver-width", receiver) || receiver.Type != VT.I64 ||
+                At("lookup-interface", lookup) || (current.Interface = Argument(lookup, 1)) is not { } iface ||
+                At("interface-width", iface) || iface.Type != VT.I64 ||
+                At("lookup-slot-value", lookup) || (current.SlotNode = Argument(lookup, 2)) is not { IsConst: true } slotNode ||
+                At("lookup-slot-width", slotNode) || slotNode.Type is not (VT.I32 or VT.I64) ||
+                At("lookup-slot-range", slotNode) || slotNode.UImm > ushort.MaxValue ||
+                At("receiver-identity", receiver) ||
+                !ReferenceEquals(current.DispatchReceiver = Argument(dispatch, 0), receiver))
+            { observation.Save(current); continue; }
             int slot = (int)slotNode.UImm;
-            Block fast = join.Preds[1 - arm];
-            if (!JumpTo(fast, join) || fast.Preds.Count != 1 || slow.Preds.Count != 2 ||
+            Block fast = join.Preds[1 - arm]; current.Fast = fast;
+            if (At("fast-join-edge", block: fast) || !JumpTo(fast, join) ||
+                At("fast-predecessor-count", block: fast) || fast.Preds.Count != 1 ||
+                At("slow-predecessor-count", block: slow) || slow.Preds.Count != 2 ||
+                At("fast-address", entry.In[1 - arm], block: fast) ||
                 !FastAddress(entry.In[1 - arm], layout.VTable, slot, out Node klass, out Node offset) ||
-                klass is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
-                !ReferenceEquals(klass.In[0], receiver) ||
-                offset is not { Op: Op.Load, Type: VT.I32, In.Length: 1, Aux: null } ||
-                !ReferenceEquals(offset.Block, fast)) continue;
-            Node cursor = offset.In[0];
-            Block header = fast.Preds[0];
-            if (header.Preds.Count != 2 || header.Preds.Distinct().Count() != 2 || header.Succs.Count != 2 ||
+                At("klass-load", current.Klass = klass) || klass is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
+                At("klass-receiver", klass, receiver) || !ReferenceEquals(klass.In[0], receiver) ||
+                At("offset-load", current.Offset = offset) || offset is not { Op: Op.Load, Type: VT.I32, In.Length: 1, Aux: null } ||
+                At("offset-owner", offset, block: fast) || !ReferenceEquals(offset.Block, fast))
+            { observation.Save(current); continue; }
+            Node cursor = offset.In[0]; current.Cursor = cursor;
+            Block header = fast.Preds[0]; current.Header = header;
+            if (At("header-predecessor-count", block: header) || header.Preds.Count != 2 ||
+                At("header-distinct-predecessors", block: header) || header.Preds.Distinct().Count() != 2 ||
+                At("header-successor-count", block: header) || header.Succs.Count != 2 ||
+                At("header-equality-branch", header.Terminator, block: header) ||
                 !EqualBranch(header, out Node left, out Node right, out Block equal, out Block unequal) ||
-                !ReferenceEquals(equal, fast)) continue;
+                At("header-fast-edge", left, right, equal) || !ReferenceEquals(equal, fast))
+            { observation.Save(current); continue; }
             Node? key = ReferenceEquals(left, iface) ? right : ReferenceEquals(right, iface) ? left : null;
-            if (key is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
-                !ReferenceEquals(key.Block, header) || !OffsetFrom(key.In[0], cursor, -8)) continue;
-            // Most compiler versions put the loop decrement and cursor advance in
-            // the conditional latch itself. This game's generated search places the
-            // condition in one block and the exact decrement/advance in a separate
-            // single-successor backedge block. Accept only that one-block split form.
-            Block check = unequal;
+            current.Key = key;
+            if (At("interface-key-load", key, iface, header) || key is not { Op: Op.Load, Type: VT.I64, In.Length: 1, Aux: null } ||
+                At("interface-key-owner", key, block: header) || !ReferenceEquals(key.Block, header) ||
+                At("interface-key-address", key, cursor) || !OffsetFrom(key.In[0], cursor, -8))
+            { observation.Save(current); continue; }
+            // Keep the original single-block/split-latch alternatives and their order.
+            Block check = unequal; current.Check = check;
             Block latch = check;
             bool splitLatch = false;
-            if (check.Preds.Count != 1 || !ReferenceEquals(check.Preds[0], header)) continue;
+            if (At("check-predecessor-count", block: check) || check.Preds.Count != 1 ||
+                At("check-header-edge", block: check) || !ReferenceEquals(check.Preds[0], header))
+            { observation.Save(current); continue; }
             if (EqualBranch(check, out _, out _, out Block checkEqual, out Block checkUnequal) &&
                 ReferenceEquals(checkEqual, slow) && checkUnequal.Preds.Count == 1 &&
                 ReferenceEquals(checkUnequal.Preds[0], check) && JumpTo(checkUnequal, header))
-            {
-                latch = checkUnequal;
-                splitLatch = true;
-            }
-            if (!Remaining(check, splitLatch ? latch : header, slow, out Node remaining) ||
-                !ReferenceEquals(remaining.Block, header) || !header.Phis.Contains(remaining) ||
-                (splitLatch && (latch.Preds.Count != 1 || !ReferenceEquals(latch.Preds[0], check))) ||
-                (!splitLatch && !ReferenceEquals(latch, check))) continue;
-            Block preheader = header.Preds.Single(p => !ReferenceEquals(p, latch));
+            { latch = checkUnequal; splitLatch = true; }
+            current.Latch = latch; current.SplitLatch = splitLatch;
+            if (At("remaining-branch", check.Terminator, block: check) ||
+                !Remaining(check, splitLatch ? latch : header, slow, out Node remaining) ||
+                At("remaining-owner", current.Remaining = remaining, block: header) || !ReferenceEquals(remaining.Block, header) ||
+                At("remaining-membership", remaining, block: header) || !header.Phis.Contains(remaining) ||
+                At("split-latch-edges", block: latch) ||
+                (splitLatch && (At("split-latch-predecessor-count", block: latch) || latch.Preds.Count != 1 ||
+                    At("split-latch-predecessor", block: latch) || !ReferenceEquals(latch.Preds[0], check))) ||
+                At("unsplit-latch-identity", block: latch) || (!splitLatch && !ReferenceEquals(latch, check)))
+            { observation.Save(current); continue; }
+            Block preheader = header.Preds.Single(p => !ReferenceEquals(p, latch)); current.Preheader = preheader;
             Node? count = PhiInput(remaining, preheader), step = PhiInput(remaining, latch);
-            if (count == null || step == null || count.Type != remaining.Type ||
-                count.Type is not (VT.I32 or VT.I64) || !ReferenceEquals(step.Block, latch) ||
-                !Increment(step, remaining, -1)) continue;
+            current.Count = count; current.Step = step;
+            if (At("remaining-initial-input", remaining, block: preheader) || count == null ||
+                At("remaining-backedge-input", remaining, block: latch) || step == null ||
+                At("remaining-width", count, remaining) || count.Type != remaining.Type ||
+                At("count-width", count) || count.Type is not (VT.I32 or VT.I64) ||
+                At("decrement-owner", step, block: latch) || !ReferenceEquals(step.Block, latch) ||
+                At("decrement-value", step, remaining) || !Increment(step, remaining, -1))
+            { observation.Save(current); continue; }
 
-            // Some compilers defer the table load until the count is known nonzero.
-            // Accept exactly that single-entry, single-successor preheader; do not walk
-            // through arbitrary blocks or move either load across the count branch.
-            Block start = preheader;
-            if (!CountNotZeroBranch(start, count, preheader, header, slow))
+            Block start = preheader; current.Start = start;
+            bool directCount = CountNotZeroBranch(start, count, preheader, header, slow);
+            current.DirectCountGuard = directCount;
+            if (!directCount)
             {
-                if (preheader.Preds.Count != 1 || !JumpTo(preheader, header)) continue;
-                start = preheader.Preds[0];
-                if (!CountNotZeroBranch(start, count, preheader, preheader, slow)) continue;
+                if (At("split-preheader-predecessor-count", count, block: preheader) || preheader.Preds.Count != 1 ||
+                    At("split-preheader-header-edge", count, block: preheader) || !JumpTo(preheader, header))
+                { observation.Save(current); continue; }
+                start = preheader.Preds[0]; current.Start = start;
+                At("split-count-guard", start.Terminator, count, start);
+                bool splitCount = CountNotZeroBranch(start, count, preheader, preheader, slow);
+                current.SplitCountGuard = splitCount;
+                if (!splitCount) { observation.Save(current); continue; }
             }
             bool split = !ReferenceEquals(start, preheader);
-            if (!SameSet(slow.Preds, [start, check]) ||
+            if (At("slow-predecessor-set", block: slow) || !SameSet(slow.Preds, [start, check]) ||
+                At("unsigned-count-load", count, klass) ||
                 !UnsignedCount(count, klass, layout.InterfaceOffsetsCount, out Node countLoad) ||
-                !ReferenceEquals(countLoad.Block, start) || !ReferenceEquals(klass.Block, start) ||
+                At("count-load-owner", current.CountLoad = countLoad, block: start) || !ReferenceEquals(countLoad.Block, start) ||
+                At("klass-load-owner", klass, block: start) || !ReferenceEquals(klass.Block, start) ||
+                At("cursor-induction", cursor, klass, header) ||
                 !Cursor(cursor, header, preheader, latch, klass, layout.InterfaceOffsets, out Node table) ||
-                !ReferenceEquals(table.Block, preheader)) continue;
+                At("table-load-owner", current.Table = table, block: preheader) || !ReferenceEquals(table.Block, preheader))
+            { observation.Save(current); continue; }
             Block[] region = splitLatch
                 ? split ? [start, preheader, header, check, latch, fast, slow, join]
                     : [start, header, check, latch, fast, slow, join]
                 : split ? [start, preheader, header, latch, fast, slow, join]
                     : [start, header, latch, fast, slow, join];
-            if (region.Distinct().Count() != region.Length || region.Any(b => b.Scope != join.Scope)) continue;
+            current.Region = region;
+            if (At("region-distinct-blocks", block: join) || region.Distinct().Count() != region.Length ||
+                At("region-scope", block: join) || region.Any(b => b.Scope != join.Scope))
+            { observation.Save(current); continue; }
 
-            // Keep an immutable search snapshot: no call, store or other effect is accepted
-            // between the object's class read and dispatch, except the original miss helper.
-            if (!OnlySearch(header) || !OnlySearch(check) || !OnlySearch(latch) || !OnlySearch(fast) ||
-                !OnlySearch(slow, lookup, captureOwner) || !PureSlice(start, klass, null) ||
-                (split && !OnlySearch(preheader)) || !PureSlice(join, null, dispatch, captureOwner) ||
-                !ReferenceEquals(pointer.Block, join) || join.Nodes.IndexOf(pointer) < 0 ||
-                join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch)) continue;
+            // Each original purity predicate runs once. Its first offending node
+            // is returned from that same pass, never searched for a second time.
+            if (At("header-purity", block: header) || !OnlySearch(header, out current.Witness) ||
+                At("check-purity", block: check) || !OnlySearch(check, out current.Witness) ||
+                At("latch-purity", block: latch) || !OnlySearch(latch, out current.Witness) ||
+                At("fast-purity", block: fast) || !OnlySearch(fast, out current.Witness) ||
+                At("slow-purity", lookup, block: slow) || !OnlySearch(slow, out current.Witness, lookup, captureOwner) ||
+                At("start-purity", klass, block: start) || !PureSlice(start, klass, null, out current.Witness) ||
+                At("preheader-purity", block: preheader) || (split && !OnlySearch(preheader, out current.Witness)) ||
+                At("join-purity", dispatch, block: join) || !PureSlice(join, null, dispatch, out current.Witness, captureOwner) ||
+                At("pointer-owner", pointer, block: join) || !ReferenceEquals(pointer.Block, join) ||
+                At("pointer-membership", pointer, block: join) || join.Nodes.IndexOf(pointer) < 0 ||
+                At("pointer-before-dispatch", pointer, dispatch, join) || join.Nodes.IndexOf(pointer) >= join.Nodes.IndexOf(dispatch))
+            { observation.Save(current); continue; }
             return new Match(receiver, iface, slot, entry, lookup, pointer, header, start, latch, fast,
                 preheader, klass, countLoad, table, key, offset);
         }
         return null;
     }
+
 
     internal static Node? Argument(Node call, int register)
     {
@@ -352,21 +425,35 @@ internal static class RetainedInterfaceSearchProof
     private static bool SameSet(IReadOnlyCollection<Block> actual, Block[] wanted) =>
         actual.Count == wanted.Length && wanted.All(actual.Contains);
 
-    private static bool OnlySearch(Block block, Node? permittedCall = null, Function? captureOwner = null) =>
-        block.Nodes.Where(n => !n.Dead).All(n => ReferenceEquals(n, permittedCall) || SearchOperation(n) ||
-            captureOwner != null && permittedCall != null &&
-            ExceptionScalarState.RetainedCaptureCurrent(captureOwner, n, permittedCall));
-
-    private static bool PureSlice(Block block, Node? from, Node? until, Function? captureOwner = null)
+    private static bool OnlySearch(Block block, out Node? refused,
+        Node? permittedCall = null, Function? captureOwner = null)
     {
+        refused = null;
+        foreach (Node node in block.Nodes)
+        {
+            if (node.Dead) continue;
+            if (ReferenceEquals(node, permittedCall) || SearchOperation(node) ||
+                captureOwner != null && permittedCall != null &&
+                ExceptionScalarState.RetainedCaptureCurrent(captureOwner, node, permittedCall)) continue;
+            refused = node;
+            return false;
+        }
+        return true;
+    }
+
+    private static bool PureSlice(Block block, Node? from, Node? until, out Node? refused,
+        Function? captureOwner = null)
+    {
+        refused = null;
         int first = from == null ? 0 : block.Nodes.IndexOf(from), last = until == null ? block.Nodes.Count : block.Nodes.IndexOf(until);
-        if (first < 0 || last < first) return false;
+        if (first < 0 || last < first) { refused = from ?? until; return false; }
         for (int i = first; i < last; i++)
             if (!block.Nodes[i].Dead && !SearchOperation(block.Nodes[i]) &&
                 !InterfaceRegisterParameters.TotalFloatingNode(block.Nodes[i]) &&
                 !(until != null && PromotedStackSnapshot(block.Nodes[i], until)) &&
                 !(captureOwner != null && until != null &&
-                    ExceptionScalarState.RetainedCaptureCurrent(captureOwner, block.Nodes[i], until))) return false;
+                    ExceptionScalarState.RetainedCaptureCurrent(captureOwner, block.Nodes[i], until)))
+            { refused = block.Nodes[i]; return false; }
         return true;
     }
 

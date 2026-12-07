@@ -37,7 +37,8 @@ internal static class InterfaceSearchCollapseDiagnostic
     internal static void Record(Function function, Node call, string phase, string gate,
         RetainedInterfaceSearchProof.Match? search = null, MethodAbi? abi = null, Node? witness = null,
         TypedInterfaceIntegerSnapshot.Epoch? epoch = null, CopiedReceiverSite? copiedReceiver = null,
-        CopiedFieldTypeSite? copiedFieldTypes = null)
+        CopiedFieldTypeSite? copiedFieldTypes = null,
+        RetainedInterfaceSearchObservation? searchObservation = null)
     {
         Action<string>? sink = DiagnosticSink;
         Func<ulong, ulong, bool>? selection = DiagnosticSelection;
@@ -47,13 +48,21 @@ internal static class InterfaceSearchCollapseDiagnostic
             // Selection precedes every graph walk and snapshot allocation. It receives
             // only numeric identities and may not affect a recovery decision by throwing.
             if (!selection(function.Address, call.Addr)) return;
+            object? searchDetail = searchObservation?.Describe();
+            // Bind the collector's existing semantic variant to these new local facts.
+            // Describe visits the graph once; hashing only serializes that bounded value.
+            string? searchSemantic = searchDetail == null ? null : "retained-search-local-v1:" +
+                Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                    JsonSerializer.Serialize(searchDetail)))).ToLowerInvariant();
             string snapshot = JsonSerializer.Serialize(new
             {
                 schema = "rewind.interface-search-collapse.first-gate.v1",
                 function = Hex(function.Address),
                 call_pc = Hex(call.Addr),
                 phase,
-                gate,
+                // Both actual phi-arm refusals survive a compact-only collector row.
+                gate = searchObservation is { } failedSearch ? failedSearch.CompactGate : gate,
+                search_refusal = searchDetail,
                 call = Describe(call),
                 call_info = CallInputs(call),
                 abi = DescribeAbi(abi),
@@ -82,11 +91,11 @@ internal static class InterfaceSearchCollapseDiagnostic
                 // a changed first clause without adding a callback/site. The compact field
                 // contract also exposes same-clause definition/stored-key changes. A key
                 // digest does not freeze the mutable TypeSig graph described separately below.
-                detail = copiedFieldTypes is { } failed ? new
+                detail = copiedFieldTypes is { } failed ? (object)new
                 {
                     source_semantic = "copied-field-type:" + failed.Clause,
                     copied_field_context = DescribeCompactFieldContext(failed)
-                } : null,
+                } : searchSemantic != null ? new { source_semantic = searchSemantic } : null,
                 copied_field_types = copiedFieldTypes is { } fieldTypes ? DescribeFieldTypes(fieldTypes) : null
             });
             sink(snapshot);

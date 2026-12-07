@@ -82,3 +82,49 @@ These are graph/observer contract fixtures using the existing ARM64-profile
 fixture. They are not original-method recovery, native-byte replay, or a claim
 that the saved N11 caller is now recovered. The saved original first-gate
 result remains pending the next centralized batch.
+
+## Retained-search predicate observations (next centralized batch)
+
+N13 confirmed that all seven final unresolved indirect calls in 113C end at the
+outer `search` gate. Its first site at `0x20C5698` has last_sequence 33430 and a
+matching full representative at sequence 32870. That outer snapshot does not
+contain the lookup CallInfo and complete local search CFG. The saved whole-MIR
+attempt explicitly exceeded its byte budget, so no caller acceptance was
+inferred from the missing details.
+
+`RetainedInterfaceSearchProof.Find` now tags each actually evaluated failure
+predicate without changing its short-circuit order. Each real entry-phi arm
+records its own first failure. The original helper-kind calculation is captured
+once; the original purity traversals return their first offending node. No
+Find, helper recognition, predicate, exception-state check or Eval is replayed.
+The compatibility overload delegates to the same single proof body.
+
+A failed search uses compact gate `search/root:<predicate>` or
+`search/a0:<predicate>|a1:<predicate>`. Arm numbers are actual entry.In positions,
+including reversed phi order. They are alternative match attempts, not proof
+of a unique root cause. The legacy internal sink still receives stage `search`.
+
+The selected payload has `search_refusal` at the same level as call_info:
+`rewind.retained-interface-search-refusal.v1`, attempts, actual lookup kind and
+CallInfo, layout, role-node identities, local nodes and CFG ownership/edges.
+It is bounded to 64 nodes, depth 6, 8 inputs per node, 12 blocks, 4 edges per
+block direction and 16 raw CallInfo slots. Every limit is reported explicitly.
+No whole-function MIR is serialized. Description runs only after selection.
+Its deterministic value JSON SHA is placed in the existing
+`detail.source_semantic` field, so the collector's latest_variant also binds
+these new local facts. Match representatives by site_sha256/latest_variant;
+never assume that representative sequence equals the site's last_sequence.
+A compact-only result preserves both predicate labels but supplies no missing
+node/CFG details. The journal is saved at session Finish, not at per-method End.
+
+The default TypedInterfaceDispatchSmoke entrypoint and existing
+`--v18-dispatch-refusal-only` group retain the old PASS marker and add:
+
+`SEARCH_PROOF_REFUSAL_DETAILS_PASS`
+
+The expanded existing fixture checks slot range, reversed entry arms, actual
+receiver mismatch and the first join Store, plus disabled/filtered/throwing
+observer neutrality. A direct matcher check counts one helper classification
+for one actual lookup candidate. These remain graph/observer fixtures, not a
+new original recovery or acceptance claim. Root runs them once in the complete
+centralized source gate; no additional focused stage is required.

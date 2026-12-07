@@ -13,28 +13,47 @@ internal static class DispatchRefusalDiagnosticCases
     internal static void Run()
     {
         int before = Program.Checks, refused = 0, passive = 0;
-        var cases = new (string Gate, Func<Fixture> Make)[]
+        int searchDetails = 0;
+        var cases = new (string Gate, string? SearchClause, Func<Fixture> Make)[]
         {
-            ("search", () =>
+            ("search", "lookup-slot-range", () =>
             {
                 var f = new Fixture(Result.Scalar);
                 f.Lookup.In[2].Imm = 65536;
                 return f;
             }),
-            ("descriptor", () =>
+            ("search", "lookup-slot-range", () =>
+            {
+                var f = new Fixture(Result.Scalar, reversePhi: true);
+                f.Lookup.In[2].Imm = 65536;
+                return f;
+            }),
+            ("search", "receiver-identity", () =>
+            {
+                var f = new Fixture(Result.Scalar);
+                f.Dispatch.In[1] = f.PayloadNode;
+                return f;
+            }),
+            ("search", "join-purity", () =>
+            {
+                var f = new Fixture(Result.Scalar);
+                f.Insert(f.Dispatch, Op.Store, VT.None, f.Entry, f.Argument);
+                return f;
+            }),
+            ("descriptor", null, () =>
             {
                 var f = new Fixture(Result.Scalar);
                 f.Descriptor.In[0].In[1].Imm = 16;
                 return f;
             }),
-            ("return-lanes", () =>
+            ("return-lanes", null, () =>
             {
                 var f = new Fixture(Result.Scalar);
                 f.ConsumeSecond();
                 return f;
             })
         };
-        foreach (var (gate, make) in cases)
+        foreach (var (gate, searchClause, make) in cases)
         {
             var baseline = Observe(make(), "disabled");
             Program.Check(baseline.Lines.Length == 0 && baseline.SelectionCalls == 0,
@@ -49,7 +68,8 @@ internal static class DispatchRefusalDiagnosticCases
                 using var candidate = JsonDocument.Parse(line);
                 JsonElement root = candidate.RootElement;
                 return root.GetProperty("phase").GetString() == "dispatch" &&
-                    root.GetProperty("gate").GetString() == gate;
+                    (gate == "search" ? root.GetProperty("gate").GetString()!.StartsWith("search/", StringComparison.Ordinal)
+                        : root.GetProperty("gate").GetString() == gate);
             }));
             JsonElement value = row.RootElement;
             Program.Check(value.GetProperty("schema").GetString() ==
@@ -58,16 +78,49 @@ internal static class DispatchRefusalDiagnosticCases
                 value.GetProperty("call").GetProperty("Id").GetInt32() == current.Dispatch.Id,
                 "saved dispatch refusal carries the actual call and first unmet gate: " + gate);
             JsonElement info = value.GetProperty("call_info");
+            Node expectedDispatchReceiver = searchClause == "receiver-identity" ? current.PayloadNode : current.ReceiverNode;
             Program.Check(info.GetProperty("Indirect").GetBoolean() &&
                 info.GetProperty("slots").GetArrayLength() ==
                 ((CallInfo)current.Dispatch.Aux!).Slots.Count &&
                 info.GetProperty("inputs").EnumerateArray().Any(n =>
-                    n.GetProperty("Id").GetInt32() == current.ReceiverNode.Id),
+                    n.GetProperty("Id").GetInt32() == expectedDispatchReceiver.Id),
                 "observed physical receiver and register inputs are original nodes: " + gate);
             if (gate == "search")
+            {
                 Program.Check(value.GetProperty("search").ValueKind == JsonValueKind.Null &&
                     value.GetProperty("abi").ValueKind == JsonValueKind.Null,
                     "a failed search does not fabricate a search or later ABI witness");
+                JsonElement detail = value.GetProperty("search_refusal");
+                JsonElement[] attempts = detail.GetProperty("attempts").EnumerateArray().ToArray();
+                JsonElement actual = attempts.Single(a => a.GetProperty("first_failed_predicate").GetString() == searchClause);
+                JsonElement other = attempts.Single(a => a.GetProperty("first_failed_predicate").GetString() == "lookup-result");
+                int expectedArm = Array.FindIndex(current.Entry.In, n => ReferenceEquals(n.In.FirstOrDefault(), current.Lookup));
+                Program.Check(attempts.Length == 2 && actual.GetProperty("arm").GetInt32() == expectedArm &&
+                    other.GetProperty("arm").GetInt32() == 1 - expectedArm,
+                    "actual slow and fast alternatives retain separate first failures, including reversed phi order");
+                Program.Check(actual.GetProperty("lookup").GetInt32() == current.Lookup.Id &&
+                    actual.GetProperty("lookup_call_info").GetProperty("target").GetString() == $"0x{Fixture.Helper:X}" &&
+                    actual.GetProperty("lookup_kind_observed").GetString() == "InterfaceInvokeDataEntry",
+                    "the observed helper identity and existing CallInfo are carried from the one matcher attempt");
+                if (searchClause == "receiver-identity")
+                    Program.Check(actual.GetProperty("receiver").GetInt32() != actual.GetProperty("dispatch_receiver").GetInt32(),
+                        "receiver mismatch records both actual node identities without evaluating either");
+                if (searchClause == "join-purity")
+                {
+                    int witness = actual.GetProperty("witness").GetInt32();
+                    Program.Check(detail.GetProperty("nodes").EnumerateArray().Any(n =>
+                        n.GetProperty("Id").GetInt32() == witness && n.GetProperty("op").GetString() == "Store"),
+                        "the failing purity walk returns its actual first store without a second walk");
+                }
+                Program.Check(value.GetProperty("gate").GetString()!.Contains(searchClause!, StringComparison.Ordinal) &&
+                    value.GetProperty("gate").GetString()!.Contains("lookup-result", StringComparison.Ordinal) &&
+                    detail.GetProperty("extra_Find").GetInt32() == 0 && detail.GetProperty("extra_Eval").GetInt32() == 0,
+                    "compact-only stable gate still identifies both alternatives; no proof or Eval is replayed");
+                Program.Check(value.GetProperty("detail").GetProperty("source_semantic").GetString()!
+                    .StartsWith("retained-search-local-v1:", StringComparison.Ordinal),
+                    "the existing collector semantic variant includes all bounded local search facts");
+                searchDetails++;
+            }
             else
                 Program.Check(value.GetProperty("search").GetProperty("receiver").GetInt32() ==
                     current.ReceiverNode.Id &&
@@ -105,6 +158,17 @@ internal static class DispatchRefusalDiagnosticCases
                 "successful caller and reversed phi arm order gain no invented refusal");
             passive++;
         }
+        var onePass = new Fixture(Result.Scalar);
+        onePass.Lookup.In[2].Imm = 65536;
+        int classifications = 0;
+        string beforeOnePass = onePass.IrSnapshot();
+        var refusedProof = RetainedInterfaceSearchProof.Find(onePass.Dispatch, onePass.Analysis.Klass,
+            address => { classifications++; return onePass.Analysis.Helpers.KindAt(address); },
+            onePass.Function, out RetainedInterfaceSearchObservation onePassObservation);
+        Program.Check(refusedProof == null && classifications == 1 && beforeOnePass == onePass.IrSnapshot() &&
+            onePassObservation.CompactGate.Contains("lookup-slot-range", StringComparison.Ordinal),
+            "one actual lookup candidate classifies once; tracing does not replay a helper or mutate its graph");
+        Console.WriteLine($"SEARCH_PROOF_REFUSAL_DETAILS_PASS cases={searchDetails} alternatives=2 original_recover_calls=0");
         Console.WriteLine($"INTERFACE_DISPATCH_REFUSAL_DIAGNOSTICS_PASS refused={refused} " +
             $"passive={passive} original_recover_calls=0 checks={Program.Checks - before}");
     }
