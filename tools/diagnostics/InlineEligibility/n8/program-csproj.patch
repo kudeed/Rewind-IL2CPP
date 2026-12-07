@@ -1,0 +1,68 @@
+--- a/Program.cs
++++ b/Program.cs
+@@ -184,6 +184,7 @@
+             request.GetProperty("signature_pins").EnumerateArray().Select(AuditIO.CheckPin),
+             message => Console.WriteLine("helpers: " + message));
+         var analysis = new ProgramAnalysis(model, found.Helpers, found.Context);
++        using var inlineEligibility = new InlineEligibilityDiagnostics(output, model);
+         var pipeline = new MethodPipeline(analysis);
+         var diagnostics = new MetadataSnapshots(analysis);
+         GenericDictionaryContextObservation.Capture(analysis, diagnostics, output);
+@@ -203,7 +204,7 @@
+             };
+             rows.Add(row);
+             string directory = Path.Combine(output, target.Stem); Directory.CreateDirectory(directory);
+-            bool primaryStarted = false, ruleStarted = false, pipelineStarted = false;
++            bool primaryStarted = false, ruleStarted = false, pipelineStarted = false, eligibilityStarted = false;
+             try
+             {
+                 primaryStages.Begin(target); primaryStarted = true;
+@@ -211,6 +212,7 @@
+                 pipelineCoverage.Begin(target); pipelineStarted = true;
+                 MethodDef method = model.Methods.Single(m => m.Token == target.Token && m.DeclaringType.Assembly.Name == target.Assembly);
+                 AuditIO.RequireDefinition(method, target);
++                inlineEligibility.Begin(target, method); eligibilityStarted = true;
+                 target = target with { Index = method.Index, DefinitionAddress = method.Address, Address = target.SavedAddress, End = target.SavedEnd };
+                 AuditIO.Require(analysis.RangeOf(target.Address) is { } range && range.Start == target.Address && range.End == target.End,
+                     "The current original model range differs from the saved exact native body: " + target.Id);
+@@ -263,10 +265,13 @@
+             }
+             catch (Exception error) { row["status"] = "selection_or_recovery_refused"; row["error"] = error.ToString(); }
+             finally {
+-                try { if (pipelineStarted) pipelineCoverage.End(target); }
++                try { if (eligibilityStarted) inlineEligibility.End(target); }
+                 finally {
+-                    try { if (ruleStarted) ruleCoverage.End(target); }
+-                    finally { if (primaryStarted) primaryStages.End(target); }
++                    try { if (pipelineStarted) pipelineCoverage.End(target); }
++                    finally {
++                        try { if (ruleStarted) ruleCoverage.End(target); }
++                        finally { if (primaryStarted) primaryStages.End(target); }
++                    }
+                 }
+             }
+             AuditIO.SaveJson(Path.Combine(directory, "observation.json"), row);
+@@ -278,6 +283,7 @@
+         primaryStages.Finish();
+         ruleCoverage.Finish();
+         pipelineCoverage.Finish();
++        inlineEligibility.Finish();
+         AuditIO.SaveJson(Path.Combine(output, "observations.json"), new {
+             schema = "mj0-v15-bounded-captured-body-materialization-v1", source = AuditIO.Source, production = AuditIO.Producer,
+             logical_session_id = request.GetProperty("logical_session_id").GetString(), model_loads = 1,
+--- a/GameplayBodyMaterialization.csproj
++++ b/GameplayBodyMaterialization.csproj
+@@ -17,6 +17,7 @@
+     <Compile Include="PrimaryStageDiagnostics.cs" />
+     <Compile Include="RuleCoverageDiagnostics.cs" />
+     <Compile Include="PipelineCoverageDiagnostics.cs" />
++    <Compile Include="InlineEligibilityDiagnostics.cs" />
+     <Compile Include="FinalHirOrderSnapshot.cs" />
+     <Reference Include="Rewind.Output"><HintPath>$(BaselineBin)/Rewind.Output.dll</HintPath></Reference>
+     <Reference Include="Mono.Cecil"><HintPath>$(BaselineBin)/Mono.Cecil.dll</HintPath></Reference>
+@@ -28,4 +29,5 @@
+     <None Include="$(BaselineBin)/runtimes/linux-x64/native/*" Link="runtimes/linux-x64/native/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+   </ItemGroup>
+   <Import Project="RuleCoverage.props" />
++  <Import Project="/opt/mj0-recovery-worktrees/rewind-v15-stack-barrier/tools/diagnostics/InlineEligibility/InlineEligibility.props" />
+ </Project>

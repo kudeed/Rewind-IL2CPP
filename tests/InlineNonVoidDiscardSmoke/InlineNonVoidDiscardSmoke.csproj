@@ -6,4 +6,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Rewind.Output/Rewind.Output.csproj" /></ItemGroup>
+  <Import Project="../../tools/diagnostics/RuleCoverage/RuleCoverage.props" />
+  <Import Project="../../tools/diagnostics/InlineEligibility/InlineEligibility.props" />
 </Project>

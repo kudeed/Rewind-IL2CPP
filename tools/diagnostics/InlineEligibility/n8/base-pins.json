@@ -1,0 +1,12 @@
+[
+  {
+    "path": "Program.cs",
+    "base_sha256": "79f76372e0ddd23e802c36795f81876e4018eb849408375889a1655ebe9bed2d",
+    "proposed_sha256": "c4681ab6c2a58d1b10ab4da511e9d4118a8ee275841f6a9c9f6222e08a4a1c64"
+  },
+  {
+    "path": "GameplayBodyMaterialization.csproj",
+    "base_sha256": "7422925487aac2f7b173069619ff9646184460de81b5206a5d326cb56bcd6ae6",
+    "proposed_sha256": "b2c9f2b93cdaa79ac570096bd7f7d02d58a73ca8817c948682d60aab5472c020"
+  }
+]

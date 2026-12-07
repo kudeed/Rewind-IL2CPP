@@ -1,0 +1,25 @@
+{
+  "inline_eligibility_contract": {
+    "schema": "rewind.inline-outer-eligibility-observation.v1",
+    "receipt_schema": "rewind.inline-outer-eligibility.receipt.v1",
+    "family": "inline-outer",
+    "directory": "inline-eligibility-samples",
+    "maximum_bytes": 4194304,
+    "maximum_original_bytes": 262144,
+    "maximum_sites_per_original": 512,
+    "original_reserve_bytes": 4096,
+    "pc_source": "observed-hir-statement-address",
+    "anchor_operation_pc_observed": false,
+    "requested_owner_from_method": {"assembly": "UniTask", "token": "0x06000189", "index": 75558},
+    "selected_original_ids_source": "inline_discard_selected_original_ids",
+    "old_rule_and_discard_budgets_unchanged": true,
+    "extra_model_loads": 0,
+    "extra_Recover_calls": 0,
+    "DiagnosticLift_calls": 0,
+    "extra_Code_Get_calls": 0,
+    "extra_CoreBody_calls": 0,
+    "extra_template_enumerations": 0,
+    "candidate_absence_does_not_identify_gate": true,
+    "acceptance_or_fix_credit": 0
+  }
+}
