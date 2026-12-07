@@ -37,9 +37,10 @@ internal static class ProducerCasesRunner
         Node[] before = block.Nodes.ToArray(); object auxiliary = call.Aux;
         MethodInfo record = HookType.GetMethod("Record", BindingFlags.Static | BindingFlags.NonPublic)!;
         ParameterInfo[] parameters = record.GetParameters();
-        Program.Check(parameters.Length == 10, "actual reviewed producer entry includes copied receiver metadata");
+        Program.Check(parameters.Length == 11, "actual reviewed producer entry includes retained-search metadata");
         Type? copiedReceiverType = HookType.GetNestedType("CopiedReceiverSite", BindingFlags.NonPublic);
         Type? copiedFieldTypesType = HookType.GetNestedType("CopiedFieldTypeSite", BindingFlags.NonPublic);
+        Type? searchObservationType = HookType.Assembly.GetType("Rewind.Analysis.Recover.RetainedInterfaceSearchObservation", false);
         Program.Check(copiedReceiverType != null && parameters[8].Name == "copiedReceiver" &&
             Nullable.GetUnderlyingType(parameters[8].ParameterType) == copiedReceiverType &&
             parameters[8].IsOptional && parameters[8].HasDefaultValue && parameters[8].DefaultValue == null,
@@ -48,7 +49,11 @@ internal static class ProducerCasesRunner
             Nullable.GetUnderlyingType(parameters[9].ParameterType) == copiedFieldTypesType &&
             parameters[9].IsOptional && parameters[9].HasDefaultValue && parameters[9].DefaultValue == null,
             "copied field type metadata has the reviewed optional nullable contract");
-        record.Invoke(null, [function, call, "plan", "fixture-native-gate", null, null, witness, null, null, null]);
+        Program.Check(searchObservationType != null && parameters[10].Name == "searchObservation" &&
+            Nullable.GetUnderlyingType(parameters[10].ParameterType) == searchObservationType &&
+            parameters[10].IsOptional && parameters[10].HasDefaultValue && parameters[10].DefaultValue == null,
+            "retained search metadata has the reviewed optional nullable contract");
+        record.Invoke(null, [function, call, "plan", "fixture-native-gate", null, null, witness, null, null, null, null]);
         Program.Check(block.Nodes.SequenceEqual(before) && ReferenceEquals(call.Aux, auxiliary) &&
             call.Op == Op.Call && !call.Dead && witness.Op == Op.Load && !witness.Dead &&
             call.In.Length == 0 && witness.In.Length == 0, "real diagnostic entry cannot mutate synthetic IR");

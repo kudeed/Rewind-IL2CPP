@@ -97,7 +97,8 @@ predicate without changing its short-circuit order. Each real entry-phi arm
 records its own first failure. The original helper-kind calculation is captured
 once; the original purity traversals return their first offending node. No
 Find, helper recognition, predicate, exception-state check or Eval is replayed.
-The compatibility overload delegates to the same single proof body.
+The original uniquely named Find entry delegates to the same single FindObserved
+proof body, preserving existing reflection callers.
 
 A failed search uses compact gate `search/root:<predicate>` or
 `search/a0:<predicate>|a1:<predicate>`. Arm numbers are actual entry.In positions,

@@ -162,7 +162,7 @@ internal static class DispatchRefusalDiagnosticCases
         onePass.Lookup.In[2].Imm = 65536;
         int classifications = 0;
         string beforeOnePass = onePass.IrSnapshot();
-        var refusedProof = RetainedInterfaceSearchProof.Find(onePass.Dispatch, onePass.Analysis.Klass,
+        var refusedProof = RetainedInterfaceSearchProof.FindObserved(onePass.Dispatch, onePass.Analysis.Klass,
             address => { classifications++; return onePass.Analysis.Helpers.KindAt(address); },
             onePass.Function, out RetainedInterfaceSearchObservation onePassObservation);
         Program.Check(refusedProof == null && classifications == 1 && beforeOnePass == onePass.IrSnapshot() &&

@@ -67,7 +67,7 @@ internal static class CopiedFieldContextCases
                 clause, source, reload, sourceField, missingReloadField ? null : reloadField, null, null, null, null])!;
             modelFields.SetValue(site, rows);
             record.Invoke(null, [function, call, "copied-frame-receiver", "exact-closed-field-type",
-                null, null, witness, null, null, site]);
+                null, null, witness, null, null, site, null]);
         }
 
         using (var session = ProducerCasesRunner.Session(output, "actual-copied-field-compact", [target]))

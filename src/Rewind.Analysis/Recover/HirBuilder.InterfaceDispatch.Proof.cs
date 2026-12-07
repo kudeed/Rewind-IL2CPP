@@ -15,9 +15,9 @@ internal static class RetainedInterfaceSearchProof
         Block Preheader, Node Klass, Node CountLoad, Node Table, Node Key, Node Offset);
 
     internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
-        Function? captureOwner = null) => Find(dispatch, layout, kind, captureOwner, out _);
+        Function? captureOwner = null) => FindObserved(dispatch, layout, kind, captureOwner, out _);
 
-    internal static Match? Find(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
+    internal static Match? FindObserved(Node dispatch, KlassLayout layout, Func<ulong, HelperKind> kind,
         Function? captureOwner, out RetainedInterfaceSearchObservation observation)
     {
         observation = default;
