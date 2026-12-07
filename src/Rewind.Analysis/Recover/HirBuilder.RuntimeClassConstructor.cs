@@ -86,7 +86,7 @@ public sealed partial class HirBuilder
             object Describe(Node node) => new
             {
                 node_id = node.Id, op = node.Op.ToString(), vt = node.Type.ToString(),
-                native_pc = $"0x{node.Addr:X}", dead = node.Dead, imm = node.Imm,
+                native_pc = $"0x{node.Addr:X}", dead = node.Dead, imm = node.Imm, uimm = node.UImm,
                 block_id = node.Block?.Id, input_count = node.In.Length,
                 inputs = node.In.Take(maxInputs).Select((input, index) => new
                 { index, node_id = input.Id, op = input.Op.ToString(), native_pc = $"0x{input.Addr:X}" }).ToArray(),
