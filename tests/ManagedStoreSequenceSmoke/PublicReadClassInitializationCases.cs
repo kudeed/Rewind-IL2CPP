@@ -85,7 +85,7 @@ internal static class PublicReadClassInitializationCases
         });
         Reject("initializer moved after source read",f=>
         {
-            var d=f.Diamond();HEval e=Initialization(f.Body,f);d.Guard.Statements.Remove(e);
+            var d=f.Diamond();HEval e=Initialization(f.Body,f);Owner(f.Body,e).Statements.Remove(e);
             d.Guard.Statements.Insert(d.Guard.Statements.IndexOf(d.Assign)+1,e);
         });
         Reject("initializer moved to used arm",f=>
@@ -139,15 +139,16 @@ internal static class PublicReadClassInitializationCases
         Check(positive==4&&negative==14&&current==13&&runtime==72,
             "complete native/effect matrix and all retained refusals were executed");
         Console.WriteLine($"PUBLIC_READ_CLASS_INITIALIZATION_PASS positive={positive} negative={negative} Current={current} CLR={runtime} calls={runtime*4} checks={_checks}");
+        PublicReadInitLinearPrefixCases.Run();
     }
 
-    private static ManagedReadRouteFixture New(bool status,bool wide)=>new(status,wideCount:wide,classInitialization:true);
+    internal static ManagedReadRouteFixture New(bool status,bool wide)=>new(status,wideCount:wide,classInitialization:true);
     private static HEval[] Initializations(HMethod body,ManagedReadRouteFixture f)=>body.Blocks.SelectMany(b=>b.Statements)
         .OfType<HEval>().Where(s=>s.Expression is HCall c&&ReferenceEquals(c.Method,f.RuntimeInitialization)).ToArray();
-    private static HEval Initialization(HMethod body,ManagedReadRouteFixture f)=>Initializations(body,f).Single();
+    internal static HEval Initialization(HMethod body,ManagedReadRouteFixture f)=>Initializations(body,f).Single();
     private static HCall Call(HEval effect)=>(HCall)effect.Expression;
     private static HTypeExpr Token(HEval effect)=>(HTypeExpr)Call(effect).Arguments.Single();
-    private static HBlock Owner(HMethod body,HStmt statement)=>body.Blocks.Single(b=>b.Statements.Contains(statement));
+    internal static HBlock Owner(HMethod body,HStmt statement)=>body.Blocks.Single(b=>b.Statements.Contains(statement));
     private static HCall CloneCall(HCall c)=>new() {Method=c.Method,DeclaringType=c.DeclaringType,This=c.This,
         Arguments=[..c.Arguments],Type=c.Type,Virtual=c.Virtual,MethodArguments=[..c.MethodArguments]};
     private static ManagedValueReadInitialization? GetInitialization(object contract)
@@ -157,10 +158,13 @@ internal static class PublicReadClassInitializationCases
     }
     private static void SplitCallerPrefix(ManagedReadRouteFixture f,bool externalEntry)
     {
-        var d=f.Diamond();HEval effect=Initialization(f.Body,f);HBlock before=Owner(f.Body,effect);
-        var after=new HBlock {Id=f.Body.Blocks.Max(b=>b.Id)+1,Scope=before.Scope};
-        before.Statements.Remove(d.Assign);before.Statements.Remove(d.Branch);
-        after.Statements.Add(d.Assign);after.Statements.Add(d.Branch);before.Statements.Add(new HJump(after));f.Body.Blocks.Add(after);
+        var d=f.Diamond();HEval effect=Initialization(f.Body,f);HBlock before=Owner(f.Body,effect),after=d.Guard;
+        if(ReferenceEquals(before,after))
+        {
+            after=new HBlock {Id=f.Body.Blocks.Max(b=>b.Id)+1,Scope=before.Scope};
+            before.Statements.Remove(d.Assign);before.Statements.Remove(d.Branch);
+            after.Statements.Add(d.Assign);after.Statements.Add(d.Branch);before.Statements.Add(new HJump(after));f.Body.Blocks.Add(after);
+        }
         if(externalEntry)
         {
             // Wrapper/source input definitions already dominate both paths. The
@@ -172,7 +176,7 @@ internal static class PublicReadClassInitializationCases
         }
         else Protect(f,after);
     }
-    private static void Protect(ManagedReadRouteFixture f,HBlock block)
+    internal static void Protect(ManagedReadRouteFixture f,HBlock block)
     {
         int index=f.Body.TryRegions.Count==0?0:f.Body.TryRegions.Keys.Max()+1,outer=block.Scope;
         block.Scope=2*index;
