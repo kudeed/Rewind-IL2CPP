@@ -1044,6 +1044,7 @@ public sealed class MethodPipeline
                     at => lifted.Normalization.ReceiverNotes.Add($"proven interface search collapsed at 0x{at:X}"));
                 if (folded == 0) break;
                 DeadCode.Run(lifted.Function);
+                _normalizer.RetryRuntimeClassConstructorGuards(lifted.Function, lifted.Normalization);
                 (builder, result) = BuildRounds(lifted, mergedAddresses);
             }
         }

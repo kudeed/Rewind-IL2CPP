@@ -980,10 +980,10 @@ public sealed partial class Normalizer(ProgramAnalysis program)
     }
 
     /// <summary>A branch whose condition is known (a comparison of two constants) is a jump.</summary>
-    private bool FoldKnownBranches()
+    private bool FoldKnownBranches(IEnumerable<Block>? blocks = null)
     {
         bool changed = false;
-        foreach (Block p in _fn.Blocks.ToList())
+        foreach (Block p in blocks ?? _fn.Blocks.ToList())
         {
             if (p.Terminator is not { Op: Op.Branch } term || p.Succs.Count != 2 || Function.IsTryEntry(term.In[0])) continue;
             Node cond = Resolve(term.In[0]);

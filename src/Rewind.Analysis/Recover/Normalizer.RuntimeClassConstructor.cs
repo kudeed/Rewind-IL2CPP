@@ -87,7 +87,7 @@ public sealed partial class Normalizer
     // Run captures the separate I8/bit0 ClassInitSlow proof first, while its
     // canonical-slot replacement origins are still present. A successful cctor
     // rewrite is then installed immediately, before any helper-removal pass.
-    private bool RetainRuntimeClassConstructorGuards()
+    private bool RetainRuntimeClassConstructorGuards(List<Block>? provedGuards = null)
     {
         _retainedRuntimeClassConstructors = _fn.Blocks.SelectMany(b => b.Nodes).Any(n =>
             !n.Dead && n.Op is Op.Call or Op.TailCall && n.Aux is CallInfo
@@ -102,10 +102,31 @@ public sealed partial class Normalizer
             _replace[flag!] = _b.Const(VT.I32, 0);
             flag!.Dead = true;
             _result.ReceiverNotes.Add($"explicit runtime class-constructor guard retained at 0x{call!.Addr:X}");
+            provedGuards?.Add(guard);
             changed = true;
         }
         foreach (Block block in _fn.Blocks) block.Nodes.RemoveAll(n => n.Dead);
         return changed;
+    }
+
+    // A proved interface rewrite can remove speculative physical arguments that
+    // kept a class-constructor return lane or unequal register Phi live during
+    // Run. Retry the unchanged guard proof only after that rewrite and its DCE.
+    // Do not run the general Cleanup here: merging its start/join blocks would
+    // invalidate the interface rewrite's already-published exception transfer.
+    internal void RetryRuntimeClassConstructorGuards(Function fn, NormalizeResult result)
+    {
+        _fn = fn;
+        _b = new IrBuilder(fn);
+        _result = result;
+        _replace.Clear();
+        var provedGuards = new List<Block>();
+        if (!RetainRuntimeClassConstructorGuards(provedGuards)) return;
+        ApplyReplacements();
+        // Only the redundant tests proved above may lose an edge. Preserve every
+        // other block/edge and the original initializer call, scope and position.
+        FoldKnownBranches(provedGuards);
+        DeadCode.Run(fn);
     }
 
     private bool TryRetainRuntimeClassConstructorGuard(Block guard, out Node? flag, out Node? call)
