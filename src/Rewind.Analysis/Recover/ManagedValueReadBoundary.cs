@@ -13,13 +13,14 @@ namespace Rewind.Analysis.Recover;
 /// The underlying interface call, token, null behavior, result and exceptions
 /// remain owned by the original public method.
 /// </summary>
-internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramAnalysis program)
+internal sealed partial class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramAnalysis program)
 {
     private sealed class BodyProof
     {
         internal required MethodDef Method, Dispatch;
         internal required HMethod Body;
         internal required Func<bool> Fresh;
+        internal ManagedValueReadInitialization? Initialization;
     }
     private sealed class Contract
     {
@@ -175,21 +176,24 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
         // Snapshot before using a cached core, and validate again after the full
         // path match. The cache may not turn changed native/metadata into evidence.
         if (!PublicReader(method) || !FreshAbi(method)) { Refused(method, "original-public-declaration-or-ABI"); return null; }
-        if (UnusedMethodInfoInput.CaptureReadBoundaryNative(program, method,
-                stage => Refused(method, stage)) is not { } native) return null;
+        if (UnusedMethodInfoInput.CaptureReadBoundaryNativeWithInitializations(program, method, out var initializationEdges,
+                includeInitializations: true, stage => Refused(method, stage)) is not { } native) return null;
         if (MetadataEpoch([method], [method.DeclaringType, source.DeclaringType, source.Type.Definition!]) is not { } metadata)
         { Refused(method, "original-metadata-epoch"); return null; }
         if (pipeline.CoreBody(method) is not { } core || !ReferenceEquals(core.Method, method))
         { Refused(method, "complete-cached-core-unavailable"); return null; }
-        if (!ManagedValueReadBoundaryProof.Match(core, wrapper, source, token, kind, out MethodDef dispatch))
+        ManagedValueReadInitialization? initialization = null;
+        if (initializationEdges is [var edge] && (initialization = CalleeInitialization(core, edge)) == null)
+        { Refused(method, "complete-runtime-initialization-contract", core); return null; }
+        if (!ManagedValueReadBoundaryProof.MatchWithInitialization(core, wrapper, source, token, kind, out MethodDef dispatch, initialization))
         { Refused(method, "complete-read-path-contract", core); return null; }
         if (!FreshAbi(dispatch) || MetadataEpoch([dispatch], [dispatch.DeclaringType]) is not { } dispatchMetadata)
         { Refused(method, "original-interface-declaration-or-ABI"); return null; }
         bool Fresh() => native() && metadata() && dispatchMetadata() && FreshAbi(method) && FreshAbi(dispatch) &&
             ReferenceEquals(core.Method, method) &&
-            ManagedValueReadBoundaryProof.Match(core, wrapper, source, token, kind, out MethodDef now) &&
+            ManagedValueReadBoundaryProof.MatchWithInitialization(core, wrapper, source, token, kind, out MethodDef now, initialization) &&
             ReferenceEquals(now, dispatch);
-        return Fresh() ? new BodyProof { Method = method, Dispatch = dispatch, Body = core, Fresh = Fresh } : null;
+        return Fresh() ? new BodyProof { Method = method, Dispatch = dispatch, Body = core, Fresh = Fresh, Initialization = initialization } : null;
     }
 
     private Contract? ContractOf(TypeDef wrapper)
@@ -297,7 +301,8 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
             !ManagedValueReadBoundaryProof.Typed(call, call.Method.ReturnType) ||
             (call.DeclaringType != null && !ReferenceEquals(call.DeclaringType, contract.Value.Sig)) ||
             !InlineFolding.IsAccessible(contract.Completed.Method, method.Method) ||
-            StatusBody(contract, call.Method) is not { } status || !contract.Fresh() || !status.Fresh())
+            StatusBody(contract, call.Method) is not { } status || !contract.Fresh() || !status.Fresh() ||
+            !ManagedValueReadInitialization.Same(status.Initialization, contract.Completed.Initialization))
             return null;
         HCall restored = PublicCall(contract.Completed.Method, local);
         (method.PutBack ??= []).Add(contract.Completed.Method);
@@ -519,10 +524,11 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                 InterfaceSite(result, source.Variable, local, contract, true) &&
                 IsolatedSource(method, source.Variable, assign, branch, effect) &&
                 InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh() &&
-                (resultRoutes == null || resultRoutes.Current()))
+                (resultRoutes == null || resultRoutes.Current()) &&
+                CallerInitialization(method, guard, assign, contract.Result, out var resultInitialization))
             {
-                guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
-                guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = assign.Address });
+                ulong address = RemoveReadPrefix(guard, assign, resultInitialization);
+                guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = address });
                 guard.Statements.Add(new HJump(empty) { Address = branch.Address });
                 method.Blocks.Remove(used); method.Locals.Remove(source.Variable);
                 if (resultRoutes != null)
@@ -542,10 +548,11 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
             if (split != null &&
                 InterfaceSite(split.Call, source.Variable, local, contract, true, split.Token) &&
                 InlineFolding.IsAccessible(contract.Result.Method, method.Method) && contract.Fresh() &&
-                (splitRoutes == null || splitRoutes.Current()))
+                (splitRoutes == null || splitRoutes.Current()) &&
+                CallerInitialization(method, guard, assign, contract.Result, out var splitInitialization))
             {
-                guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
-                guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = assign.Address });
+                ulong address = RemoveReadPrefix(guard, assign, splitInitialization);
+                guard.Statements.Add(new HEval(PublicCall(contract.Result.Method, local)) { Address = address });
                 guard.Statements.Add(new HJump(empty) { Address = branch.Address });
                 method.Blocks.Remove(used); method.Blocks.Remove(split.CallBlock);
                 if (split.JoinBlock != null) method.Blocks.Remove(split.JoinBlock);
@@ -565,11 +572,12 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                     assign, branch, local, contract.Field, contract.Token, status: true) is { } splitStatus &&
                 splitStatus.Prefix.Pending is { } splitPending &&
                 InterfaceSite(splitStatus.Prefix.Call, source.Variable, local, contract, false, splitStatus.Prefix.Token) &&
-                InlineFolding.IsAccessible(contract.Completed.Method, method.Method) && contract.Fresh() && splitStatus.Current())
+                InlineFolding.IsAccessible(contract.Completed.Method, method.Method) && contract.Fresh() && splitStatus.Current() &&
+                CallerInitialization(method, guard, assign, contract.Completed, out var splitStatusInitialization))
             {
-                guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
+                ulong address = RemoveReadPrefix(guard, assign, splitStatusInitialization);
                 guard.Statements.Add(new HBranch(PublicCall(contract.Completed.Method, local), empty, splitPending)
-                    { Address = assign.Address });
+                    { Address = address });
                 method.Blocks.Remove(used); method.Blocks.Remove(splitStatus.Prefix.CallBlock);
                 foreach (HBlock redundant in splitStatus.Routes.RedundantBlocks) method.Blocks.Remove(redundant);
                 method.Locals.Remove(source.Variable); method.Locals.Remove(splitStatus.Prefix.Token);
@@ -594,10 +602,11 @@ internal sealed class ManagedValueReadBoundary(MethodPipeline pipeline, ProgramA
                      empty, completed, pending, allowCopies: true)) == null) || ReferenceEquals(pending, used) ||
                 ReferenceEquals(pending, guard) || !method.Blocks.Contains(pending) ||
                 !InlineFolding.IsAccessible(contract.Completed.Method, method.Method) || !contract.Fresh() ||
-                completedRoutes != null && !completedRoutes.Current()) continue;
-            guard.Statements.RemoveRange(guard.Statements.Count - 2, 2);
+                completedRoutes != null && !completedRoutes.Current() ||
+                !CallerInitialization(method, guard, assign, contract.Completed, out var statusInitialization)) continue;
+            ulong statusAddress = RemoveReadPrefix(guard, assign, statusInitialization);
             guard.Statements.Add(new HBranch(PublicCall(contract.Completed.Method, local), empty, pending)
-                { Address = assign.Address });
+                { Address = statusAddress });
             method.Blocks.Remove(used); method.Locals.Remove(source.Variable);
             if (completedRoutes != null)
                 foreach (HBlock redundant in completedRoutes.RedundantBlocks) method.Blocks.Remove(redundant);

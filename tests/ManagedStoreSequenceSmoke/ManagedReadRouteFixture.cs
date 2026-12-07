@@ -24,13 +24,16 @@ internal sealed class ManagedReadRouteFixture
     internal readonly TypeSig Integer, Short, Boolean, Void;
     internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Baseline = null!, Body = null!;
     internal ManagedValueReadBoundary Boundary = null!;
-    internal readonly bool IsStatus;
+    internal readonly bool IsStatus, InitializationEnabled;
+    internal readonly TypeDef? RuntimeOwner, RuntimeHandle, InitializationTarget;
+    internal readonly MethodDef? RuntimeInitialization;
     internal string BuildStage { get; private set; } = "constructed";
 
     internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
-        bool joinTokenRead = false)
+        bool joinTokenRead = false, bool classInitialization = false)
     {
-        IsStatus = status; Native = new(status,sourceRegister,reverse,wideCount,joinTokenRead);
+        IsStatus = status; InitializationEnabled = classInitialization;
+        Native = new(status,sourceRegister,reverse,wideCount,joinTokenRead,classInitialization);
         var md = typeof(MetadataFile).GetConstructor(Hidden, null, [typeof(byte[]),typeof(int),typeof(int)],null)!;
         var bin = typeof(Il2CppBinary).GetConstructor(Hidden,null,[typeof(NativeImage),typeof(int)],null)!;
         Model = new Il2CppModel(Native.Image,(MetadataFile)md.Invoke([Array.Empty<byte>(),31,MetaVersion.V31_1]),
@@ -57,6 +60,14 @@ internal sealed class ManagedReadRouteFixture
         Status=Type("RouteFixture","Status",own,structure,true);Status.BaseType=EnumType.Sig;
         Status.IsEnum=true;Status.EnumUnderlyingType=Integer;Status.Sizes=new RawTypeSizes(20,4,0,0);
         Host=Type("RouteFixture","Host",own,1|TypeDef.Sealed);Host.BaseType=Object.Sig;
+        if(classInitialization)
+        {
+            RuntimeOwner=Type("System.Runtime.CompilerServices","RuntimeHelpers",core,1);RuntimeOwner.BaseType=Object.Sig;
+            RuntimeHandle=Type("System","RuntimeTypeHandle",core,structure,true);RuntimeHandle.BaseType=ValueType.Sig;
+            RuntimeHandle.Sizes=new RawTypeSizes(24,8,0,0);
+            InitializationTarget=Type("RouteFixture","InitializationTarget",own,1|TypeDef.Sealed);
+            InitializationTarget.BaseType=Object.Sig;InitializationTarget.HasStaticConstructor=true;
+        }
         SourceField=new FieldDef { Index=0,Token=0x04000001,Name="source",DeclaringType=Value,Type=Source.Sig,Offset=16,Attrs=33 };
         TokenField=new FieldDef { Index=1,Token=0x04000002,Name="token",DeclaringType=Value,Type=Short,Offset=24,Attrs=33 };
         Task=new FieldDef { Index=2,Token=0x04000003,Name="task",DeclaringType=Wrapper,Type=Value.Sig,Offset=16,Attrs=33 };
@@ -81,6 +92,11 @@ internal sealed class ManagedReadRouteFixture
         Result=Method(Wrapper,"Finish",Void,134,ManagedReadRouteElf.Result);
         Caller=Method(Host,"Run",Integer,6|MethodDef.Static,ManagedReadRouteElf.Caller,parameters:[Wrapper.Sig,Integer,Boolean]);
         Observe=Method(Host,"Observe",Integer,6|MethodDef.Static,ManagedReadRouteElf.Observe,parameters:[Model.Sigs.ByRef(Wrapper.Sig),Integer]);
+        if(classInitialization)
+        {
+            RuntimeInitialization=Method(RuntimeOwner!,"RunClassConstructor",Void,6|MethodDef.Static|MethodDef.HideBySig,
+                parameters:[RuntimeHandle!.Sig]);RuntimeOwner!.Methods=[RuntimeInitialization];
+        }
         Source.Methods=[InterfaceStatus,InterfaceResult,Forwarder];Wrapper.Methods=[Completed,Result];Host.Methods=[Caller,Observe];
         Wrapper.Properties=[new PropertyDef { DeclaringType=Wrapper,Getter=Completed }];
         Source.VTable=[]; // The original IUniTaskSource declaration has no raw vtable.
@@ -90,9 +106,25 @@ internal sealed class ManagedReadRouteFixture
         foreach (TypeDef type in types) names.Add(type.FullName,type);
         var usages=(ConcurrentDictionary<ulong,MetadataUsage?>)typeof(Il2CppModel).GetField("_usageCache",Hidden)!.GetValue(Model)!;
         usages[ManagedReadRouteElf.InterfaceSlot]=new MetadataUsage(UsageKind.TypeInfo,Source.Index) { Type=Source.Sig };
+        if(classInitialization) usages[ManagedReadRouteElf.ClassSlot]=new MetadataUsage(UsageKind.TypeInfo,InitializationTarget!.Index) {Type=InitializationTarget.Sig};
         var helpers=new RuntimeHelpers();
         helpers.Add(ManagedReadRouteElf.Lookup,new HelperInfo(HelperKind.InterfaceInvokeDataEntry,3,false,true,"synthetic registered original entry contract"));
-        Analysis=new ProgramAnalysis(Model,helpers);Pipeline=new MethodPipeline(Analysis);Boundary=new(Pipeline,Analysis);
+        Analysis=new ProgramAnalysis(Model,helpers);
+        if(classInitialization)
+        {
+            ManagedValueReadRouteV17Cases.Check(RuntimeInitialization!=null&&
+                ReferenceEquals(FrameworkClassConstructor.MethodFor(Model),RuntimeInitialization)&&
+                !FrameworkClassConstructor.IsReferenceOnly(Model,RuntimeInitialization)&&
+                ReferenceEquals(Model.Methods[RuntimeInitialization.Index],RuntimeInitialization)&&
+                RuntimeOwner!.Methods is [var runtime]&&ReferenceEquals(runtime,RuntimeInitialization),
+                "the fixture uses its actual original runtime MethodDef; no CWT reference-only descriptor is weakly remapped");
+            _=Arm64ClassConstructorShape.Add(Native.Image,Analysis.Klass,Analysis.Context.IsManaged,helpers,Analysis.Context.FunctionStarts);
+            ManagedValueReadRouteV17Cases.Check(Native.Image.Exports.TryGetValue("il2cpp_runtime_class_init",out ulong api)&&
+                api==ManagedReadRouteElf.ClassApi&&
+                helpers.At(ManagedReadRouteElf.ClassAlias)?.Kind==HelperKind.RuntimeClassConstructor,
+                "parsed complete ELF API and alias enter the existing effectful recognizer");
+        }
+        Pipeline=new MethodPipeline(Analysis);Boundary=new(Pipeline,Analysis);
         ManagedValueReadRouteV17Cases.Check(InterfaceResult.IsAbstract&&(InterfaceResult.Flags&MethodDef.AccessMask)==6&&
             Forwarder.Flags==225&&!Forwarder.IsAbstract&&Forwarder.Slot==5&&Source.VTable.Length==0&&
             ReferenceEquals(ClosedInterfaceDispatchContract.Select(Model,Source.Sig,Source.Sig,2)?.Method,InterfaceResult)&&
@@ -151,7 +183,7 @@ internal sealed class ManagedReadRouteFixture
             }
         }
         CompletedBody=Core(Completed);ResultBody=Core(Result);ForwarderBody=Core(Forwarder);
-        ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.Match(CompletedBody,Task,SourceField,TokenField,
+        ManagedValueReadRouteV17Cases.Check(InitializationEnabled || ManagedValueReadBoundaryProof.Match(CompletedBody,Task,SourceField,TokenField,
             ManagedValueReadBoundaryProof.Kind.IsCompleted,out MethodDef? status)&&ReferenceEquals(status,InterfaceStatus),
             "actual native completed reader proves every path\n"+HirPrinter.Print(CompletedBody));
         ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.Match(ResultBody,Task,SourceField,TokenField,
@@ -159,9 +191,10 @@ internal sealed class ManagedReadRouteFixture
             "actual native result reader proves every path\n"+HirPrinter.Print(ResultBody));
         ManagedValueReadRouteV17Cases.Check(ManagedValueReadBoundaryProof.MatchFinalForwarder(ForwarderBody,InterfaceResult,Source.Sig,Short),
             "actual native final forwarder proves exact this/token and one invocation\n"+HirPrinter.Print(ForwarderBody));
-        foreach (MethodDef method in new[]{Completed,Result,Forwarder})
+        foreach (MethodDef method in new[]{Completed,Result,Forwarder}.Where(m=>!InitializationEnabled||!ReferenceEquals(m,Completed)))
             ManagedValueReadRouteV17Cases.Check(UnusedMethodInfoInput.CaptureReadBoundaryNative(Analysis,method)?.Invoke()==true,
                 "parsed ELF/FDE/code snapshot is live for "+method.Name);
+        if(InitializationEnabled) _=CaptureContract();
         // CoreBody is the shared read-only baseline. Rebuild the caller through
         // the production fresh-body API before any consumer or negative mutates
         // it; apply exactly the same parameter normalization as CoreBody.

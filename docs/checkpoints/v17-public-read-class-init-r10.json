@@ -1,0 +1,124 @@
+{
+  "schema": "rewind-public-read-class-initialization-source-r10-v1",
+  "base": "40d4015bac4fad306a6e985d3c90703d7a5cfb12",
+  "branch": "v17/r10-public-class-init-boundary",
+  "status": "source-and-synthetic-fixtures-prepared-not-executed",
+  "author_executions": {
+    "build": 0,
+    "tests": 0,
+    "Model": 0,
+    "Recover": 0,
+    "Lift": 0
+  },
+  "original_method_recovery_credit": 0,
+  "runtime_semantic_credit": 0,
+  "evidence": {
+    "saved_review": "nonvoid-discard-r10/public-read-regression-r10.json",
+    "sha256": "4eab49e4a9345a09887e59420a2a15fb36c14bd367520507f079a494112b4f35",
+    "historical_obligations": 156,
+    "n8_note_methods": 146,
+    "n9_note_methods": 0,
+    "newly_absent": 146,
+    "already_absent": 10,
+    "observed_callee_refusal": "UniTask:0x060000B9 refused unproved-runtime-edge:0x1F2D8CC",
+    "observed_callee_refusal_is_all_caller_first_gate": false
+  },
+  "scope": [
+    "Complete native public API/implementation/alias evidence plus one original BL operation, not a pure/no-throw exemption.",
+    "Exactly one typed retained runtime effect before reads on both complete public callee paths.",
+    "Caller consumption requires same-block adjacent same-type same-framework exact-original initialization; replacement stays at its original effect position.",
+    "Old native-only and pure Match API remain closed to effectful callees; cached complete callee proof revalidates native/metadata/typed paths.",
+    "Capture and Current reject multiple HEval operations at the single original initialization BL PC."
+  ],
+  "runtime_fixture_binding": {
+    "kind": "present-original-synthetic-model-MethodDef",
+    "reference_only_descriptor": false,
+    "identity_checks": [
+      "FrameworkClassConstructor.MethodFor returns exact model/owner table MethodDef",
+      "IsReferenceOnly is false",
+      "Cecil host core MVID and method token equal real reflection runtime method",
+      "Full assembly identity, exact public static void(RuntimeTypeHandle) and external MemberRef scope"
+    ],
+    "behavior_oracle": "Real CLR RunClassConstructor with generated effectful/throwing .cctor, complete original and restored caller/callee HIR emitted by production BodyEmitter; no native helper execution or __Rewind.Note oracle."
+  },
+  "gate": {
+    "project": "tests/ManagedStoreSequenceSmoke",
+    "argument": "--v17-public-read-route-only",
+    "new_marker": "PUBLIC_READ_CLASS_INITIALIZATION_PASS positive=4 negative=14 Current=13 CLR=72 calls=288",
+    "old_markers_and_matrix_retained": true,
+    "expected_not_executed": {
+      "native_positive": 4,
+      "negative": 14,
+      "current_negative": 13,
+      "CLR_scenario_pairs": 72,
+      "CLR_invocations": 288,
+      "invocations_per_pair": 4,
+      "repeat_invocations_per_assembly": 2
+    }
+  },
+  "production_manifest_sha256": "ff8cc136dc12c9a25dd30641a5160f0e7294b146cec37db8fd3f7e959dacf60e",
+  "fixture_manifest_sha256": "5a9db3d99423d67c7e40ffa6b53abf4035c3c406b5117cab6f57957cbc40bc43",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.Initialization.cs",
+      "bytes": 4746,
+      "sha256": "4b2c1a09d89074b7c7340d52f7423d7f4810699e807ce8a6489c56e2bbd3cadc"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.cs",
+      "bytes": 42599,
+      "sha256": "24bee69adce9cac669a4b0651dce47d3f7ace9550a34fcadade11bf65ea602bd"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundaryProof.cs",
+      "bytes": 17273,
+      "sha256": "75776d4fef8b79084be1f1e51b3344515cfa6aa3ff0cbd9af4061666399f71f9"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadInitialization.cs",
+      "bytes": 4866,
+      "sha256": "4cd765116358dfdbdddffa632c5032d88ff44cc27da82550aa8eafc2bde19999"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/UnusedMethodInfoInput.ReadBoundaryInitialization.cs",
+      "bytes": 5066,
+      "sha256": "3a437a04fa6d4f69008b7a3f42a166555307eb0ee0e75f749c037945eb9c4167"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/UnusedMethodInfoInput.ReadBoundaryNative.cs",
+      "bytes": 4592,
+      "sha256": "beb53c48e7c84643e16fbddde56567971d18e4ab05e02e89414657064f1b54f8"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
+      "bytes": 16753,
+      "sha256": "94282129c82246a9df4e774fab00440c7666ba220a5a913a4dd5440b0ce32900"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
+      "bytes": 18378,
+      "sha256": "ced1f9126791be112bf02aab3138da4dc065f5e88b04cf9c49535c25a670c29d"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
+      "bytes": 17492,
+      "sha256": "4f58c2ad042d5b5da1a4ec15346782845f6e9e7b2eb99f50e68e3cc2863178c4"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/Program.cs",
+      "bytes": 32331,
+      "sha256": "5f9854f7970d35e0febfa9b4921c3bdfc7a53b31f0e5e4fd6fce34f27c6ed008"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/PublicReadClassInitializationCases.cs",
+      "bytes": 12501,
+      "sha256": "e45bc690f8504d27cbd23ce52557872aa6c90ff8da207c31d2dca97787bc38ca"
+    }
+  ],
+  "limits": [
+    "No claim that all 146 newly absent methods, old10, private-access gates, or complete original methods are repaired.",
+    "Synthetic API export supplies its registered operation identity; only real CLR execution in the future central gate supplies the proposed effect/exception comparison.",
+    "The fixture exercises a present original runtime declaration; the independent CWT reference-only catalog path remains covered by its owning component and central gates.",
+    "Final acceptance requires root central source gates and a single normal original cohort, not repeated targeted recovery."
+  ]
+}

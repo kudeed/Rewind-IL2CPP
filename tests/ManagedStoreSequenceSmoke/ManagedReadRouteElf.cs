@@ -13,6 +13,7 @@ internal sealed class ManagedReadRouteElf
     internal const ulong Completed = 0x2000, Result = 0x2400, Forwarder = 0x2800,
         Caller = 0x3000, Lookup = 0x5000, Observe = 0x5400, InterfaceSlot = 0x9000;
     internal const ulong Header = 0xA000, Frame = 0xB000;
+    internal const ulong ClassSlot = InterfaceSlot + 8, ClassApi = 0x5800, ClassAlias = 0x5840, ClassCore = 0x5880;
     internal readonly ElfImage Image;
     internal readonly Dictionary<string, ulong> CallerLabels;
     internal readonly Dictionary<string, ulong> CompletedLabels;
@@ -20,17 +21,26 @@ internal sealed class ManagedReadRouteElf
     internal readonly string OriginalNativePins;
 
     internal ManagedReadRouteElf(bool status, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
-        bool joinTokenRead = false)
+        bool joinTokenRead = false, bool classInitialization = false)
     {
         var methods = new Dictionary<ulong, uint[]>();
-        methods[Completed] = Reader(Completed, completed: true, forwarder: false, wideCount, joinTokenRead, out var completedLabels);
+        methods[Completed] = Reader(Completed, completed: true, forwarder: false, wideCount, joinTokenRead, out var completedLabels, classInitialization);
         CompletedLabels = completedLabels;
         methods[Result] = Reader(Result, completed: false, forwarder: false, wideCount, joinTokenRead, out _);
         methods[Forwarder] = Reader(Forwarder, completed: false, forwarder: true, wideCount, joinTokenRead, out _);
-        methods[Caller] = CallerCode(status, sourceRegister, reverse, wideCount, joinTokenRead, out var labels); CallerLabels = labels;
+        methods[Caller] = CallerCode(status, sourceRegister, reverse, wideCount, joinTokenRead, out var labels, classInitialization && status); CallerLabels = labels;
         // The fixture explicitly registers the existing runtime entry contract.
         // Its opaque implementation is never used as a managed behavior oracle.
         methods[Lookup] = [0xD65F03C0]; methods[Observe] = [Add(0,1,5,false),0xD65F03C0];
+        if (classInitialization)
+        {
+            // Complete synthetic API registration bodies. No native helper is
+            // executed as the behavior oracle; the emitted comparison invokes
+            // the real CLR RunClassConstructor and a throwing/effectful .cctor.
+            methods[ClassApi] = [DirectBranch(ClassApi, ClassCore)];
+            methods[ClassAlias] = [DirectBranch(ClassAlias, ClassCore)];
+            methods[ClassCore] = [0xD503201F, 0xD65F03C0];
+        }
         byte[] text = new byte[0x5000];
         for (int i = 0; i < text.Length; i += 4) U32(text, i, 0xD503201F);
         foreach (var (start, words) in methods)
@@ -48,23 +58,39 @@ internal sealed class ManagedReadRouteElf
             U32(header, 12 + i * 8, unchecked((uint)(ranges[i].Start - Header)));
             U32(header, 16 + i * 8, unchecked((uint)(fde - Header)));
         }
-        var sections = new (string Name, ulong Va, byte[] Data, ulong Flags)[]
-        { (".text",0x1000,text,6), (".data",InterfaceSlot,new byte[8],3),
-          (".eh_frame_hdr",Header,header,2), (".eh_frame",Frame,frames,2) };
+        var sections = new List<(string Name, ulong Va, byte[] Data, ulong Flags, uint Kind, uint Link, ulong EntrySize)>
+        { (".text",0x1000,text,6,1,0,0), (".data",InterfaceSlot,new byte[classInitialization ? 16 : 8],3,1,0,0),
+          (".eh_frame_hdr",Header,header,2,1,0,0), (".eh_frame",Frame,frames,2,1,0,0) };
+        if (classInitialization)
+        {
+            byte[] strings=Encoding.ASCII.GetBytes("\0il2cpp_runtime_class_init\0"), symbols=new byte[48];
+            U32(symbols,24,1);symbols[28]=0x12;U16(symbols,30,1);U64(symbols,32,ClassApi);U64(symbols,40,4);
+            sections.Add((".dynstr",0x9200,strings,2,3,0,0));
+            sections.Add((".dynsym",0x9300,symbols,2,11,5,24));
+            byte[] dynamic=new byte[80];
+            U64(dynamic,0,5);U64(dynamic,8,0x9200); // DT_STRTAB
+            U64(dynamic,16,10);U64(dynamic,24,(ulong)strings.Length); // DT_STRSZ
+            U64(dynamic,32,6);U64(dynamic,40,0x9300); // DT_SYMTAB
+            U64(dynamic,48,11);U64(dynamic,56,24); // DT_SYMENT, followed by DT_NULL
+            sections.Add((".dynamic",0x9400,dynamic,2,6,5,16));
+        }
         byte[] file = new byte[0xE000]; var names = new List<byte> { 0 }; var offsets = new Dictionary<string,uint>();
         foreach (string name in sections.Select(s => s.Name).Append(".shstrtab"))
         { offsets[name] = (uint)names.Count; names.AddRange(Encoding.ASCII.GetBytes(name)); names.Add(0); }
         file[0]=0x7F;file[1]=(byte)'E';file[2]=(byte)'L';file[3]=(byte)'F';file[4]=2;file[5]=1;file[6]=1;
         U16(file,16,3);U16(file,18,183);U32(file,20,1);U64(file,32,64);U64(file,40,0xD000);
-        U16(file,52,64);U16(file,54,56);U16(file,56,5);U16(file,58,64);U16(file,60,6);U16(file,62,5);
-        for (int i = 0; i < sections.Length; i++)
+        U16(file,52,64);U16(file,54,56);U16(file,56,(ushort)(sections.Count+1+(classInitialization?1:0)));U16(file,58,64);
+        U16(file,60,(ushort)(sections.Count+2));U16(file,62,(ushort)(sections.Count+1));
+        for (int i = 0; i < sections.Count; i++)
         {
             var s = sections[i]; s.Data.CopyTo(file, (int)s.Va);
             Segment(file,64+i*56,1,(uint)(4|((s.Flags&1)!=0?2:0)|((s.Flags&4)!=0?1:0)),s.Va,(ulong)s.Data.Length);
-            Section(file,0xD000+(i+1)*64,offsets[s.Name],1,s.Flags,s.Va,(ulong)s.Data.Length);
+            Section(file,0xD000+(i+1)*64,offsets[s.Name],s.Kind,s.Flags,s.Va,(ulong)s.Data.Length);
+            U32(file,0xD000+(i+1)*64+40,s.Link);U64(file,0xD000+(i+1)*64+56,s.EntrySize);
         }
-        Segment(file,64+4*56,0x6474E550,4,Header,(ulong)header.Length);
-        names.ToArray().CopyTo(file,0xC000); Section(file,0xD000+5*64,offsets[".shstrtab"],3,0,0xC000,(ulong)names.Count);
+        Segment(file,64+sections.Count*56,0x6474E550,4,Header,(ulong)header.Length);
+        if(classInitialization)Segment(file,64+(sections.Count+1)*56,2,4,0x9400,80); // PT_DYNAMIC
+        names.ToArray().CopyTo(file,0xC000); Section(file,0xD000+(sections.Count+1)*64,offsets[".shstrtab"],3,0,0xC000,(ulong)names.Count);
         OriginalNativePins=JsonSerializer.Serialize(new {
             image_sha256=Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant(),
             image_bytes=file.Length,
@@ -80,10 +106,11 @@ internal sealed class ManagedReadRouteElf
     }
 
     private static uint[] Reader(ulong root, bool completed, bool forwarder, bool wideCount, bool joinTokenRead,
-        out Dictionary<string,ulong> labels)
+        out Dictionary<string,ulong> labels, bool classInitialization = false)
     {
         var a = new Code(root); Prologue(a, 64);
         a.Add(Move(20,0));
+        if (classInitialization) Initialize(a);
         if (forwarder) { a.Add(Move(19,0)); a.Add(Move(21,1,false)); }
         else { a.Add(Load(19,20,0,8)); a.Branch("null",19,true,false); }
         Search(a, completed ? 0 : 2, forwarder, wideCount:wideCount, joinTokenRead:joinTokenRead);
@@ -94,14 +121,15 @@ internal sealed class ManagedReadRouteElf
     }
 
     private static uint[] CallerCode(bool status, int sourceRegister, bool reverse, bool wideCount, bool joinTokenRead,
-        out Dictionary<string,ulong> labels)
+        out Dictionary<string,ulong> labels, bool classInitialization = false)
     {
         var a = new Code(Caller); Prologue(a,128);
         a.Add(Pair(false,0,1,31,0)); a.Add(Move(21,2,false)); a.Add(Move(22,3,false));
         a.Add(Add(20,31,0)); a.Add(Move(0,20)); a.Add(Move(1,21,false)); a.Add(Constant(2,0)); a.Call(Observe);
         a.Add(Move(21,0,false)); // one actual nontrivial producer, used on both copies and the resume path
         a.Branch("resume",22,false,true);
-        a.Label("guard"); a.Add(Load(sourceRegister,20,0,8));
+        a.Label("guard"); if (classInitialization) Initialize(a);
+        a.Label("source-read"); a.Add(Load(sourceRegister,20,0,8));
         if (reverse) { a.Branch("used",sourceRegister,true,true); a.Jump("null"); }
         else a.Branch("null",sourceRegister,true,false);
         a.Label("used"); Search(a,status ? 0 : 2,false,sourceRegister,wideCount,joinTokenRead);
@@ -118,6 +146,16 @@ internal sealed class ManagedReadRouteElf
         a.Label("return"); a.Add(Move(0,23,false)); Epilogue(a,128);
         labels = a.Labels; return a.Finish();
     }
+
+    private static void Initialize(Code a)
+    {
+        a.Add(Adrp(a.Pc,ClassSlot,0));a.Add(Load(0,0,8,8));
+        a.Label("class-init-flag");a.Add(Load(8,0,224,4));
+        a.Branch("class-initialized",8,false,true);
+        a.Label("class-init-call");a.Call(ClassAlias);a.Label("class-initialized");
+    }
+    private static uint DirectBranch(ulong pc,ulong target)=>0x14000000u|
+        (unchecked((uint)(((long)target-(long)pc)/4))&0x03FFFFFF);
 
     private static void Search(Code a, int slot, bool savedToken, int sourceRegister=19, bool wideCount=true,
         bool joinTokenRead=false)

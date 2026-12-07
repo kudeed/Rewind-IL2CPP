@@ -19,12 +19,12 @@ internal static class ManagedValueReadBoundaryProof
         internal List<(HExpr Test, bool Taken)> Conditions = [];
         internal List<HCall> Calls = [];
         internal HashSet<HBlock> Seen = [];
-        internal int SourceReads, TokenReads;
+        internal int SourceReads, TokenReads, Initializations;
         internal HExpr? Returned;
         internal PathState Copy() => new()
         {
             Values = new(Values), Conditions = new(Conditions), Calls = new(Calls),
-            Seen = new(Seen), SourceReads = SourceReads, TokenReads = TokenReads
+            Seen = new(Seen), SourceReads = SourceReads, TokenReads = TokenReads, Initializations = Initializations
         };
     }
 
@@ -124,9 +124,11 @@ internal static class ManagedValueReadBoundaryProof
         }
     }
 
-    private static List<PathState>? Paths(HMethod body, FieldDef? wrapper, FieldDef source, FieldDef token)
+    private static List<PathState>? Paths(HMethod body, FieldDef? wrapper, FieldDef source, FieldDef token,
+        ManagedValueReadInitialization? initialization)
     {
-        if (body.Blocks.Count is < 1 or > 16 || body.Problems.Count != 0 || body.SiteProblems.Count != 0 ||
+        if (initialization != null && !initialization.Current() ||
+            body.Blocks.Count is < 1 or > 16 || body.Problems.Count != 0 || body.SiteProblems.Count != 0 ||
             body.UnidentifiedNativeCalls.Count != 0 || body.TryRegions.Count != 0 ||
             body.Blocks.Any(b => b.Scope != -1 || b.Statements.Count is < 1 or > 16))
             return null;
@@ -149,14 +151,20 @@ internal static class ManagedValueReadBoundaryProof
                 {
                     case HAssign { Target: HLocal local } assign when !local.Variable.AddressTaken:
                     {
+                        if (initialization != null && state.Initializations == 0) return null;
                         HExpr? value = R(assign.Value);
                         if (value == null || !body.Locals.Contains(local.Variable) || !FitsLocal(value, local.Variable.Type) ||
                             local.Type != null && !ReferenceEquals(local.Type, local.Variable.Type)) return null;
                         state.Values[local.Variable] = value;
                         break;
                     }
+                    case HEval effect when initialization != null && ReferenceEquals(effect, initialization.Statement):
+                        if (state.Initializations != 0 || state.SourceReads != 0 || state.TokenReads != 0 ||
+                            state.Calls.Count != 0 || state.Conditions.Count != 0 || !initialization.Current()) return null;
+                        state.Initializations++;
+                        break;
                     case HEval { Expression: HCall call }:
-                        if (R(call) == null) return null;
+                        if (initialization != null && state.Initializations == 0 || R(call) == null) return null;
                         break;
                     case HJump jump:
                         pending.Push((jump.Target, state)); ended = true; break;
@@ -213,14 +221,19 @@ internal static class ManagedValueReadBoundaryProof
     }
 
     internal static bool Match(HMethod body, FieldDef? wrapper, FieldDef source, FieldDef token,
-        Kind kind, out MethodDef dispatch)
+        Kind kind, out MethodDef dispatch) =>
+        MatchWithInitialization(body, wrapper, source, token, kind, out dispatch, null);
+
+    internal static bool MatchWithInitialization(HMethod body, FieldDef? wrapper, FieldDef source, FieldDef token,
+        Kind kind, out MethodDef dispatch, ManagedValueReadInitialization? initialization)
     {
         dispatch = null!;
-        if (Paths(body, wrapper, source, token) is not { } paths) return false;
+        if (Paths(body, wrapper, source, token, initialization) is not { } paths) return false;
         bool nullFound = false, valueFound = false;
         foreach (PathState path in paths)
         {
-            if (!IsNullPath(path, wrapper, source, out bool isNull) || path.SourceReads != 1) return false;
+            if (path.Initializations != (initialization == null ? 0 : 1) ||
+                !IsNullPath(path, wrapper, source, out bool isNull) || path.SourceReads != 1) return false;
             if (isNull)
             {
                 if (nullFound || path.Calls.Count != 0 || path.TokenReads != 0 ||

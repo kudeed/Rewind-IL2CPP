@@ -2,6 +2,7 @@ using System.Reflection;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Rewind.Analysis.Hir;
+using Rewind.Analysis.Runtime;
 using Rewind.Model;
 using Rewind.Output;
 using ModelType=Rewind.Model.TypeDef;
@@ -31,7 +32,42 @@ internal static class ManagedReadRouteRuntime
         return checkedCases;
     }
 
-    private static Func<bool,bool,int,bool,short,int,string> Build(ManagedReadRouteFixture fixture,HMethod body)
+    internal static int CompareInitialization(ManagedReadRouteFixture fixture,HMethod before,HMethod after)
+    {
+        var scenarios=new List<(bool Source,bool Resume,bool InitThrows,bool ReaderThrows,int Status,short Token)>();
+        foreach(bool source in new[]{false,true})
+        foreach(bool resume in new[]{false,true})
+        foreach(bool initThrows in new[]{false,true})
+        foreach(bool readerThrows in new[]{false,true})
+            scenarios.Add((source,resume,initThrows,readerThrows,0,(short)(readerThrows?-7:32767)));
+        scenarios.Add((true,false,false,false,1,-7));
+        scenarios.Add((true,false,false,false,1,32767));
+        foreach(var c in scenarios)
+        {
+            // Each pair has new real CLR type state. A second invocation on the
+            // same pair checks once-only initialization and cached exceptions.
+            var original=Build(fixture,before,c.InitThrows);var restored=Build(fixture,after,c.InitThrows);
+            for(int repeat=0;repeat<2;repeat++)
+            {
+                string a=original(c.Source,c.Resume,c.Status,c.ReaderThrows,c.Token,13);
+                string b=restored(c.Source,c.Resume,c.Status,c.ReaderThrows,c.Token,13);
+                PublicReadClassInitializationCases.Check(a==b,"complete emitted caller/callee retain initialization order and failure: "+a+" / "+b);
+                bool initializes=fixture.IsStatus&&!c.Resume;
+                bool failed=initializes&&c.InitThrows;
+                string events="observe"+(initializes&&repeat==0?",init":"")+
+                    (!c.Resume&&!failed&&c.Source?(fixture.IsStatus?",status:":",result:")+c.Token:"");
+                string result=c.Resume?"ok:19":failed?"TypeInitializationException:original-initializer":
+                    c.Source&&c.ReaderThrows?"InvalidOperationException:original-reader":
+                    "ok:"+(fixture.IsStatus&&c.Source&&c.Status==0?91:18);
+                PublicReadClassInitializationCases.Check(b==events+"|"+result,
+                    "independent oracle: no eager, missing, reordered, repeated, or swallowed initialization: "+b);
+            }
+        }
+        return scenarios.Count;
+    }
+
+    private static Func<bool,bool,int,bool,short,int,string> Build(ManagedReadRouteFixture fixture,HMethod body,
+        bool initializationThrows=false)
     {
         string name="PublicReadRoutes_"+Guid.NewGuid().ToString("N");
         using var assembly=AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name,new Version(1,0)),name,ModuleKind.Dll);
@@ -47,8 +83,14 @@ internal static class ManagedReadRouteRuntime
         // Bind those declarations to real CLR definitions, never same-named
         // types fabricated inside this output module.
         using var core=AssemblyDefinition.ReadAssembly(typeof(object).Assembly.Location);
-        foreach(var (modelType,runtimeType) in new[]{(fixture.Object,typeof(object)),
-            (fixture.ValueType,typeof(ValueType)),(fixture.EnumType,typeof(Enum))})
+        var coreTypes=new List<(ModelType Model,Type Runtime)> { (fixture.Object,typeof(object)),
+            (fixture.ValueType,typeof(ValueType)),(fixture.EnumType,typeof(Enum)) };
+        if(fixture.InitializationEnabled)
+        {
+            coreTypes.Add((fixture.RuntimeOwner!,typeof(System.Runtime.CompilerServices.RuntimeHelpers)));
+            coreTypes.Add((fixture.RuntimeHandle!,typeof(RuntimeTypeHandle)));
+        }
+        foreach(var (modelType,runtimeType) in coreTypes)
         {
             ManagedValueReadRouteV17Cases.Check(modelType.FullName==runtimeType.FullName&&
                 modelType.Assembly.Name==core.Name.Name&&runtimeType.Assembly.GetName().FullName==core.Name.FullName,
@@ -97,7 +139,37 @@ internal static class ManagedReadRouteRuntime
                 method.Parameters.Add(new ParameterDefinition(parameter.Name,Mono.Cecil.ParameterAttributes.None,emitter.Import(module,parameter.Type)));
             types[original.DeclaringType].Methods.Add(method);methods.Add(original,method);return method;
         }
-        foreach(ModelMethod method in fixture.Model.Methods)Method(method);
+        foreach(ModelMethod method in fixture.Model.Methods.Where(m=>ReferenceEquals(m.DeclaringType.Assembly,fixture.Host.Assembly)))Method(method);
+        if(fixture.InitializationEnabled)
+        {
+            PublicReadClassInitializationCases.Check(fixture.RuntimeInitialization!=null&&
+                ReferenceEquals(FrameworkClassConstructor.MethodFor(fixture.Model),fixture.RuntimeInitialization)&&
+                !FrameworkClassConstructor.IsReferenceOnly(fixture.Model,fixture.RuntimeInitialization)&&
+                ReferenceEquals(fixture.Model.Methods[fixture.RuntimeInitialization.Index],fixture.RuntimeInitialization)&&
+                fixture.RuntimeOwner!.Methods is [var original]&&ReferenceEquals(original,fixture.RuntimeInitialization),
+                "emission maps the proven present original declaration, never a reference-only descriptor without its catalog");
+            MethodDefinition runtime=types[fixture.RuntimeOwner!].Methods.Single(m=>m.Name=="RunClassConstructor"&&
+                m.IsPublic&&m.IsStatic&&!m.HasGenericParameters&&m.ReturnType.FullName=="System.Void"&&
+                m.Parameters.Count==1&&m.Parameters[0].ParameterType.FullName=="System.RuntimeTypeHandle");
+            MethodInfo hostRuntime=typeof(System.Runtime.CompilerServices.RuntimeHelpers).GetMethod("RunClassConstructor",
+                BindingFlags.Public|BindingFlags.Static,null,[typeof(RuntimeTypeHandle)],null)!;
+            PublicReadClassInitializationCases.Check(runtime.Module.Mvid==hostRuntime.Module.ModuleVersionId&&
+                runtime.MetadataToken.ToUInt32()==(uint)hostRuntime.MetadataToken&&
+                runtime.DeclaringType.Module.Assembly.Name.FullName==hostRuntime.DeclaringType!.Assembly.GetName().FullName,
+                "exact real host core MVID/token/full identity binds the present original runtime declaration");
+            methods.Add(fixture.RuntimeInitialization!,runtime);
+            MethodReference importedRuntime=emitter.ImportMethod(module,fixture.RuntimeInitialization!);
+            PublicReadClassInitializationCases.Check(importedRuntime.DeclaringType.Scope is AssemblyNameReference scope&&
+                scope.FullName==core.Name.FullName&&importedRuntime.FullName==runtime.FullName&&
+                !module.Types.Any(t=>t.FullName==fixture.RuntimeOwner!.FullName),
+                "the runtime call imports the external member; no generated RuntimeHelpers substitute exists");
+            var initializer=new MethodDefinition(".cctor",Mono.Cecil.MethodAttributes.Private|Mono.Cecil.MethodAttributes.Static|
+                Mono.Cecil.MethodAttributes.SpecialName|Mono.Cecil.MethodAttributes.RTSpecialName,module.TypeSystem.Void);
+            types[fixture.InitializationTarget!].Methods.Add(initializer);
+            ILProcessor initializerIl=initializer.Body.GetILProcessor();
+            initializerIl.Emit(OpCodes.Call,module.ImportReference(typeof(PublicReadRouteProbe).GetMethod(nameof(PublicReadRouteProbe.Initialize))!));
+            initializerIl.Emit(OpCodes.Ret);
+        }
         var constructor=new MethodDefinition(".ctor",Mono.Cecil.MethodAttributes.Public|Mono.Cecil.MethodAttributes.HideBySig|
             Mono.Cecil.MethodAttributes.SpecialName|Mono.Cecil.MethodAttributes.RTSpecialName,module.TypeSystem.Void);
         types[fixture.Source].Methods.Add(constructor);ILProcessor il=constructor.Body.GetILProcessor();
@@ -133,10 +205,11 @@ internal static class ManagedReadRouteRuntime
             object value=Activator.CreateInstance(valueType)!,wrapper=Activator.CreateInstance(wrapperType)!;
             valueType.GetField(fixture.SourceField.Name)!.SetValue(value,hasSource?Activator.CreateInstance(sourceType):null);
             valueType.GetField(fixture.TokenField.Name)!.SetValue(value,token);wrapperType.GetField(fixture.Task.Name)!.SetValue(wrapper,value);
-            PublicReadRouteProbe.Reset(status,throws);string result;
+            PublicReadRouteProbe.Reset(status,throws,initializationThrows);string result;
             try{result="ok:"+run.Invoke(null,[wrapper,seed,resume]);}
             catch(TargetInvocationException failure) when(failure.InnerException is{} inner)
-            {result=inner.GetType().Name+":"+inner.Message;}
+            {result=fixture.InitializationEnabled&&inner is TypeInitializationException { InnerException: InvalidOperationException init }&&
+                init.Message=="original-initializer"?"TypeInitializationException:original-initializer":inner.GetType().Name+":"+inner.Message;}
             return PublicReadRouteProbe.Events+"|"+result;
         };
     }
@@ -146,9 +219,12 @@ public static class PublicReadRouteProbe
 {
     private static readonly List<string> _events=[];
     private static int _status;
-    private static bool _throws;
+    private static bool _throws, _initializationThrows;
     internal static string Events=>string.Join(",",_events);
-    internal static void Reset(int status,bool throws){_events.Clear();_status=status;_throws=throws;}
+    internal static void Reset(int status,bool throws,bool initializationThrows=false)
+    {_events.Clear();_status=status;_throws=throws;_initializationThrows=initializationThrows;}
+    public static void Initialize()
+    {_events.Add("init");if(_initializationThrows)throw new InvalidOperationException("original-initializer");}
     public static int Observe(int seed){_events.Add("observe");return unchecked(seed+5);}
     public static int Status(short token)
     {_events.Add("status:"+token);if(_throws)throw new InvalidOperationException("original-reader");return _status;}
