@@ -161,7 +161,7 @@ internal static class ClassConstructorRereadMergeCases
         Check(!ReadCurrent(original)() && !ReadCurrent(second)(),
             "the graph move itself cannot make either old placement certificate current");
         _negative++;
-        var before = map.Cast<DictionaryEntry>().ToDictionary(p => p.Key, p => p.Value);
+        var before = map.Keys.Cast<object>().ToDictionary(key => key, key => map[key]);
         Node[] inputs = native.RawRead.In; native.RawRead.In = [.. inputs];
         commit();
         Check(before.All(p => ReferenceEquals(map[p.Key], p.Value)) && ReferenceEquals(map[Native.ReadPc], original),
