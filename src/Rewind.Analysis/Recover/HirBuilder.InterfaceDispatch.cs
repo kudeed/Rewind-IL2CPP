@@ -27,10 +27,10 @@ public sealed partial class HirBuilder
             return InterfaceDispatchRefused(call, "profile");
         if (RetainedInterfaceSearchProof.Find(call, _p.Klass, _p.Helpers.KindAt, _fn) is not { } search)
             return InterfaceDispatchRefused(call, "search");
-        if (!_cfg.Dominates(search.Start, call.Block!)) return InterfaceDispatchRefused(call, "dominance");
+        if (!_cfg.Dominates(search.Start, call.Block!)) return InterfaceDispatchRefused(call, "dominance", search);
         if (Peek(search.Interface) is not SKlass { Type: { } interfaceType } ||
             !ClosedInterfaceDispatchContract.IsClosedInterface(_m, interfaceType) ||
-            interfaceType.Definition is not { } iface) return InterfaceDispatchRefused(call, "interface");
+            interfaceType.Definition is not { } iface) return InterfaceDispatchRefused(call, "interface", search);
 
         // A declared interface proves a dynamic interface contract; it does not identify
         // a concrete receiver or permit weakening the original sealed-class proof.
@@ -41,46 +41,46 @@ public sealed partial class HirBuilder
             if (interfaceType is not TypeDefSig || iface.IsGenericDefinition ||
                 _m.FindType("System.Object") is not { } objectRoot ||
                 ExactInterfaceReceiver(search.Receiver) is not TypeDefSig receiverType ||
-                !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return InterfaceDispatchRefused(call, "receiver");
+                !ManagedClassIsInstProof.ClosedClass(receiverType, objectRoot)) return InterfaceDispatchRefused(call, "receiver", search);
             TypeDef concrete = receiverType.Definition;
-            if (concrete.IsAbstract) return InterfaceDispatchRefused(call, "abstract-receiver");
+            if (concrete.IsAbstract) return InterfaceDispatchRefused(call, "abstract-receiver", search);
             MethodDef[] slots = iface.Methods.Where(m => m.HasSlot && m.Slot == search.Slot).ToArray();
             var offsets = concrete.InterfaceOffsets.Where(o => SameDispatchType(o.Interface, interfaceType)).ToArray();
             if (slots.Length != 1 || offsets.Length != 1 || offsets[0].Offset < 0 ||
-                (long)offsets[0].Offset + search.Slot >= concrete.VTable.Length) return InterfaceDispatchRefused(call, "concrete-slot");
+                (long)offsets[0].Offset + search.Slot >= concrete.VTable.Length) return InterfaceDispatchRefused(call, "concrete-slot", search);
             method = slots[0];
             var (implementation, instantiation) = _m.DecodeVTableEntry(concrete.VTable[offsets[0].Offset + search.Slot]);
             if (method.IsStatic || !method.IsVirtual || method.IsGenericDefinition || method.IsConstructor ||
                 implementation == null || instantiation != null || implementation.IsStatic || !implementation.IsVirtual || implementation.IsAbstract ||
                 implementation.IsGenericDefinition || implementation.DeclaringType.IsGenericDefinition ||
                 implementation.DeclaringType.IsValueType || implementation.AdjustorThunk != 0 ||
-                !SameDispatchSignature(method, implementation)) return InterfaceDispatchRefused(call, "implementation");
+                !SameDispatchSignature(method, implementation)) return InterfaceDispatchRefused(call, "implementation", search);
             abi = _p.Abi.For(method, [], []);
             MethodAbi implemented = _p.Abi.For(implementation, [], []);
-            if (!SameDispatchAbi(abi, implemented)) return InterfaceDispatchRefused(call, "implementation-abi");
+            if (!SameDispatchAbi(abi, implemented)) return InterfaceDispatchRefused(call, "implementation-abi", search, abi);
         }
         if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer || abi.ReturnBuffer != null ||
             abi.Return is not (ReturnKind.Void or ReturnKind.Integer or ReturnKind.StructInRegisterPair or ReturnKind.FloatAggregate or ReturnKind.Float or ReturnKind.Double) ||
             abi.This is not { Position: 0, Pass: PassKind.Integer, Count: 1 } ||
-            abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return InterfaceDispatchRefused(call, "abi");
+            abi.Params.Count(p => p.Role == ParamRole.MethodInfo) != 1) return InterfaceDispatchRefused(call, "abi", search, abi);
         AbiParam descriptor = abi.Params.Single(p => p.Role == ParamRole.MethodInfo);
         if (descriptor.Pass != PassKind.Integer || descriptor.Count != 1 || descriptor.Position is < 1 or > 7 ||
             RetainedInterfaceSearchProof.Argument(call, descriptor.Position) is not { } info ||
             !RetainedInterfaceSearchProof.MethodInfo(info, search.Entry) ||
             !ReferenceEquals(info.Block, call.Block) || !_position.TryGetValue(info, out int infoAt) ||
             !_position.TryGetValue(call, out int callAt) || infoAt >= callAt)
-            return InterfaceDispatchRefused(call, "descriptor");
+            return InterfaceDispatchRefused(call, "descriptor", search, abi);
         if (tail ? !DispatchExactTailReturn(call, abi) : !DispatchReturnLanes(call, abi))
         {
             if (!tail && declaredReceiver && binding != null)
                 RememberDeclaredInterfacePrimary(call, search, interfaceType, method, abi, binding, info);
-            return InterfaceDispatchRefused(call, "return-lanes");
+            return InterfaceDispatchRefused(call, "return-lanes", search, abi);
         }
-        if (!tail && !DispatchReturnLayout(call, abi)) return InterfaceDispatchRefused(call, "return-layout");
-        if (!ExactRetainedInterfaceContext(binding, info)) return InterfaceDispatchRefused(call, "context");
+        if (!tail && !DispatchReturnLayout(call, abi)) return InterfaceDispatchRefused(call, "return-layout", search, abi);
+        if (!ExactRetainedInterfaceContext(binding, info)) return InterfaceDispatchRefused(call, "context", search, abi);
         if (call.Block!.Nodes.Take(callAt).Any(n => !n.Dead && n.Op == Op.Load &&
                 !ReferenceEquals(n, search.FunctionPointer) && !ReferenceEquals(n, info) &&
-                !UntakenSpeculativeStackInput(call, n, abi))) return InterfaceDispatchRefused(call, "join-loads");
+                !UntakenSpeculativeStackInput(call, n, abi))) return InterfaceDispatchRefused(call, "join-loads", search, abi);
 
         // A scalar FP argument uses its own register bank. Bind the exact closed
         // declaration before touching either bank; integer-only paths keep their
@@ -89,7 +89,7 @@ public sealed partial class HirBuilder
         {
             binding ??= ClosedInterfaceDispatchContract.Select(_m, interfaceType, interfaceType, search.Slot);
             if (binding == null || !InterfaceRegisterParameters.Proves(method, abi, binding))
-                return InterfaceDispatchRefused(call, "parameter-banks");
+                return InterfaceDispatchRefused(call, "parameter-banks", search, abi);
         }
         var consumed = new HashSet<Node> { call.In[0], search.Receiver, info };
         foreach (AbiParam parameter in abi.Params)
@@ -98,7 +98,7 @@ public sealed partial class HirBuilder
             if (parameter.Pass == PassKind.Float)
             {
                 if (binding == null || !DispatchFloatingArgument(call, parameter, binding, consumed))
-                    return InterfaceDispatchRefused(call, "floating-argument");
+                    return InterfaceDispatchRefused(call, "floating-argument", search, abi);
                 continue;
             }
             if (parameter.Pass != PassKind.Integer || parameter.Count != 1 || parameter.Position is < 1 or > 7 ||
@@ -108,7 +108,7 @@ public sealed partial class HirBuilder
                     ? binding != null && (DispatchForwardedByRefArgument(call, argument, parameter, binding) ||
                         DispatchOutReferenceArgument(call, argument, parameter, binding))
                     : TypedEnumDispatchArgument(call, argument, parameter, binding) ||
-                        DispatchArgument(argument, parameter.Type))) return InterfaceDispatchRefused(call, "argument");
+                        DispatchArgument(argument, parameter.Type))) return InterfaceDispatchRefused(call, "argument", search, abi);
             consumed.Add(argument);
         }
         // Unknown CallInfo retains a physical register snapshot. Extra integer/FP registers are
@@ -116,9 +116,9 @@ public sealed partial class HirBuilder
         // drop a deferred producer; an already materialized producer remains in the original IR.
         foreach (Node snapshot in call.In)
             if (!consumed.Contains(snapshot) && !RetainedSnapshot(snapshot, []) &&
-                !UntakenSpeculativeStackInput(call, snapshot, abi)) return InterfaceDispatchRefused(call, "snapshot");
+                !UntakenSpeculativeStackInput(call, snapshot, abi)) return InterfaceDispatchRefused(call, "snapshot", search, abi);
         if (!BindClosedIncomingInterfaceArguments(binding))
-            return InterfaceDispatchRefused(call, "closed-incoming-argument");
+            return InterfaceDispatchRefused(call, "closed-incoming-argument", search, abi);
 
         // Binding the invocation must not erase the original pointer/descriptor reads. Both
         // remain in native order; the proved join prefix contains no other native effect or read.
