@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Read final N12 caller evidence only. Never resumes a gate or executes Rewind."""
+"""Read completed saved caller evidence only. Never resumes a gate or executes Rewind."""
 from __future__ import annotations
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import sys
+
+sys.dont_write_bytecode = True
+import search_refusal_summary
 
 C_IDS = ("Assembly-CSharp:0x060008C2", "Assembly-CSharp:0x060008C4")
 A_ID = "Assembly-CSharp:0x0600012F"
@@ -157,13 +160,29 @@ def last_dispatch_events(path, row, final_sites):
                 if r.get("site_sha256") == site["site_sha256"]
                 and r.get("variant") == site["latest_variant"]]
         representative = max(reps, key=lambda r: r["sequence"]) if reps else None
+        observation = representative.get("observation") if representative else None
+        full_payload = bool(representative and representative.get("detail_state") == "full"
+                            and isinstance(observation, dict) and observation)
+        if full_payload:
+            need(observation.get("schema") == "rewind.interface-search-collapse.first-gate.v1"
+                 and observation.get("phase") == "dispatch"
+                 and observation.get("gate") == site["site"]["gate"]
+                 and pc(observation["function"]) == pc(row["requested_body_address"])
+                 and pc_text(observation["call_pc"]) == address,
+                 "latest dispatch representative identity mismatch")
+        # The new local-evidence fingerprint is already in the collector's
+        # semantic projection. Preserve it; do not rehash .NET JSON in Python.
+        semantic = representative.get("semantic") if representative else None
+        refusal = search_refusal_summary.extract_search_refusal_summary(
+            observation if full_payload else site["site"])
         result.append({"pc": address, "last_sequence": site["last_sequence"],
                        "gate": site["site"]["gate"], "site_sha256": site["site_sha256"],
                        "latest_variant": site["latest_variant"],
                        "representative_sequence": representative.get("sequence") if representative else None,
                        "detail_state": representative.get("detail_state") if representative else "missing",
-                       "full_payload_available": bool(representative and
-                            representative.get("detail_state") == "full" and representative.get("observation"))})
+                       "full_payload_available": full_payload,
+                       "representative_semantic": semantic,
+                       "search_refusal_summary": refusal})
     return {"state": "LAST_RETAINED_DISPATCH_FOR_FINAL_EXACT_BLRS",
             "events": result, "unmatched_final_blrs": sorted(final_pcs - set(latest), key=pc),
             "earlier_gate_sites_excluded": earlier, "sites_not_at_final_exact_blrs": nonfinal,
@@ -235,6 +254,8 @@ def main():
                   "B_final_indirect_sites": final_sites,
                   "B_dispatch": last_dispatch_events(b_path, rows[B_ID], final_sites),
                   "passive_input_pins": {"A": a_pins, "B": b_pins},
+                  "tool_source_pins": {"reader": pin(__file__),
+                                       "search_refusal_summary": pin(search_refusal_summary.__file__)},
                   "coverage_note": "Only retained events at final unresolved PCs; missing/limited detail is never success.",
                   "accounting": {"Model_loads": 0, "Recover_calls": 0, "reader_reruns": 0,
                                  "source_gate_runs": 0, "accepted_method_credit": 0}}
