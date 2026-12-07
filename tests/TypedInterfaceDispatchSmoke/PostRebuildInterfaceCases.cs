@@ -48,20 +48,39 @@ internal static partial class FrameReceiverInterfaceCases
             if (!late) c.Copied.Copy.In[1] = f.Function.Params[3];
             var observed = ObserveRebuild(c, late, () => BuildPipeline(c));
             CheckSplitAndEffects(c, observed.Body, observed.Events);
+            string failureFacts = RebuildFailureFacts(c, late, observed.Events);
             Program.Check(observed.Events.FreshPlans == 0 && !f.Lookup.Dead &&
                 f.Function.Blocks.SelectMany(b => b.Nodes).Contains(f.Lookup) &&
                 (observed.Body.Problems.Count != 0 || observed.Body.UnidentifiedNativeCalls.Count != 0 ||
                     Program.Expressions(observed.Body).OfType<HOpaque>().Any()),
-                "unproved or stale copied receiver remains held after the real rebuild");
+                "unproved or stale copied receiver remains held after the real rebuild; " + failureFacts);
             Program.Check(ReferenceEquals(c.Copied.Copy.In[1], f.Function.Params[3]) &&
                 (!late || observed.Events.FreshCaptures > 0 && observed.Events.ChangedCopy &&
                     observed.Events.Gates.Any(g => g == "fold:epoch" || g == "plan:source-current")),
-                late ? "mutation occurs after actual fresh capture and is rejected by a later consumer gate" :
-                    "different stored value is not accepted merely because stack types now agree");
+                (late ? "mutation occurs after actual fresh capture and is rejected by a later consumer gate" :
+                    "different stored value is not accepted merely because stack types now agree") + "; " + failureFacts);
             negative++;
         }
         Console.WriteLine($"POST_REBUILD_INTERFACE_PASS positive={positive} negative={negative} " +
             $"build_core=4 initial_builds=4 checks={Program.Checks - before}; synthetic_ir_only; actual_game_hits_not_claimed");
+    }
+
+    private static string RebuildFailureFacts(ReusedFrameCase c, bool late, RebuildEvents events)
+    {
+        Fixture f = c.Copied.Original.F;
+        Node copy = c.Copied.Copy, replacement = f.Function.Params[3];
+        return JsonSerializer.Serialize(new
+        {
+            stage = "after-full-build-core", late,
+            events.FreshCaptures, events.FreshPlans, events.ChangedCopy, events.Failures,
+            copy = new { copy.Id, pc = $"0x{copy.Addr:X}", op = copy.Op.ToString(), copy.Dead,
+                block = copy.Block?.Id,
+                inputs = copy.In.Select(n => new { n.Id, pc = $"0x{n.Addr:X}", op = n.Op.ToString() }).ToArray() },
+            replacement_id = replacement.Id,
+            stored_replacement = copy.In.Length > 1 && ReferenceEquals(copy.In[1], replacement),
+            dispatch_pc = $"0x{f.Dispatch.Addr:X}",
+            gates = events.Gates, splits = events.Splits
+        });
     }
 
     private static ReusedFrameCase ReusedFrame(bool reverse, int bias)
