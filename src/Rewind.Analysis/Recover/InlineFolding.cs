@@ -310,19 +310,71 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
 
     private List<Template> TemplatesOf(TypeDef type, TypeSig? instance, int level)
     {
-        if (type.GenericParameters.Length == 0) return TemplatesOf(type, level);
-        if (NoGenerics || instance is not GenericInstSig g || !ReferenceEquals(g.Definition, type) || g.ContainsGenericParameter) return [];
-        if (Made(g, out List<Template>? known)) return known!;
+        if (type.GenericParameters.Length == 0)
+        {
+            ObserveEligibility(type, instance, "owner", "nongeneric-delegated");
+            return TemplatesOf(type, level);
+        }
+        if (NoGenerics)
+        {
+            ObserveEligibility(type, instance, "owner", "generic-search-disabled");
+            return [];
+        }
+        if (instance is not GenericInstSig g)
+        {
+            ObserveEligibility(type, instance, "owner", "closed-instance-not-present");
+            return [];
+        }
+        if (!ReferenceEquals(g.Definition, type))
+        {
+            ObserveEligibility(type, instance, "owner", "declaring-definition-mismatch");
+            return [];
+        }
+        if (g.ContainsGenericParameter)
+        {
+            ObserveEligibility(type, instance, "owner", "declaring-instance-open");
+            return [];
+        }
+        if (Made(g, out List<Template>? known))
+        {
+            ObserveEligibility(type, instance, "cache", "cache-hit", completeTemplateCount: known?.Count, cacheHit: true);
+            return known!;
+        }
+        ObserveEligibility(type, instance, "cache", "cache-not-reused", cacheHit: false);
         var list = new List<Template>();
         long started = RecoveryStats.Begin();
         foreach (MethodDef m in type.Methods)
         {
-            if (m.IsAbstract || m.IsConstructor || m.GenericParameters.Length != 0 || m.Name == ".cctor") continue;
-            if (InstanceFor(m, g.Arguments) is not { } inst) continue;
-            if (program.Code.Get(inst.Address) is not { Instructions: <= 200 } code) continue;
+            if (m.IsAbstract || m.IsConstructor || m.GenericParameters.Length != 0 || m.Name == ".cctor")
+            {
+                ObserveEligibility(type, instance, "method", "method-declaration-excluded", candidate: m);
+                continue;
+            }
+            if (InstanceFor(m, g.Arguments) is not { } inst)
+            {
+                ObserveEligibility(type, instance, "instance", "no-usable-instance", candidate: m);
+                continue;
+            }
+            ObserveEligibility(type, instance, "instance", "instance-selected", candidate: m, selectedInstance: inst);
+            if (program.Code.Get(inst.Address) is not { } code)
+            {
+                ObserveEligibility(type, instance, "code", "code-unavailable", candidate: m, selectedInstance: inst);
+                continue;
+            }
+            if (code.Instructions > 200)
+            {
+                ObserveEligibility(type, instance, "code", "instruction-limit", candidate: m, selectedInstance: inst,
+                    codeInstructions: code.Instructions);
+                continue;
+            }
             HMethod? body = pipeline.CoreBody(inst);
+            ObserveEligibility(type, instance, "body", body == null ? "core-body-unavailable" : "core-body-returned",
+                candidate: m, selectedInstance: inst, codeInstructions: code.Instructions);
             Template? template = code.Instructions <= 96 ? Make(m, body) : null;
             if (template == null && !NoFlows) template = MakeFlow(m, body);
+            ObserveEligibility(type, instance, "template", template == null ? "no-complete-template" : "template-created",
+                candidate: m, selectedInstance: inst, codeInstructions: code.Instructions,
+                templateShape: template == null ? null : template.Flow != null ? "flow" : "straight");
             if (Tracing(m))
             {
                 Console.Error.WriteLine($"[inline] {inst} at 0x{inst.Address:X} for {g.ShortName}: {code.Instructions} instructions, {(body == null ? "not recovered" : body.Blocks.Count + " blocks")}, {(template == null ? "no template" : template.Flow != null ? "with branches" : "straight")}");
@@ -1285,6 +1337,7 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
                 foreach ((object anchor, TypeSig? declaring) in anchors)
                 {
                     TypeDef owner = anchor is FieldDef field ? field.DeclaringType : ((MethodDef)anchor).DeclaringType;
+                    using EligibilityScope observation = EnterEligibility(method, statement, anchor, owner, declaring);
                     // The methods of the member's class - and those of the classes this one derives from: what a
                     // base class offers ("do I have authority?") is often made of members of other classes.
                     IEnumerable<Template> candidates = templates(owner, declaring);
@@ -1333,19 +1386,51 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
                         Console.Error.WriteLine($"[inline-site] {method.Method.Name} L{block.Id}:{i}: {anchor} of {declaring?.ShortName ?? "?"}: {candidates.Count(t => t.Members.Contains(anchor))} of {candidates.Count()} models name it, {candidates.Count(t => t.Members.Contains(anchor) && usable(t))} usable");
                     foreach (Template template in candidates)
                     {
-                        if (!template.Members.Contains(anchor) || !usable(template)) continue;
-                        if (anchor is MethodDef called && OnlyCalls(template, called) && IsAccessible(called, method.Method)) continue;
+                        if (!template.Members.Contains(anchor))
+                        {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "candidate", "anchor-not-in-template",
+                                candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
+                            continue;
+                        }
+                        if (!usable(template))
+                        {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "candidate", "candidate-not-usable",
+                                candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
+                            continue;
+                        }
+                        if (anchor is MethodDef called && OnlyCalls(template, called) && IsAccessible(called, method.Method))
+                        {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "candidate", "accessible-direct-call-retained",
+                                candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
+                            continue;
+                        }
                         // The call put back is named in this assembly's code: its class must be one that code can name.
-                        if (!AssemblyScope.Names(method.Method.DeclaringType.Assembly, template.Method.DeclaringType.Assembly)) continue;
+                        if (!AssemblyScope.Names(method.Method.DeclaringType.Assembly, template.Method.DeclaringType.Assembly))
+                        {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "candidate", "assembly-not-nameable",
+                                candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
+                            continue;
+                        }
                         if (Tracing(template.Method)) Console.Error.WriteLine($"[inline] {method.Method.Name}: trying {template.Method.Name}{(template.Flow != null ? " (with branches)" : "")} for {anchor} at L{block.Id}:{i}");
                         counts ??= Counts.Of(method);
                         _partly = false;
+                        ObserveEligibility(template.Method.DeclaringType, template.Declaring, "route", "route-selected",
+                            candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
                         if (template.Flow != null ? TryFoldFlow(method, block, i, template, counts) : TryFold(method, block, i, template, anchor, counts))
                         {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "route", "route-accepted",
+                                candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
                             (method.PutBack ??= []).Add(template.Method);
                             return true;
                         }
-                        if (template.Flow != null && _partly && _putBack && _putBackBudget > 0 && PutBack(method, block, template, counts)) return true;
+                        ObserveEligibility(template.Method.DeclaringType, template.Declaring, "route", "direct-route-not-folded",
+                            candidate: template.Method, templateShape: template.Flow != null ? "flow" : "straight");
+                        if (template.Flow != null && _partly && _putBack && _putBackBudget > 0 && PutBack(method, block, template, counts))
+                        {
+                            ObserveEligibility(template.Method.DeclaringType, template.Declaring, "route", "putback-accepted",
+                                candidate: template.Method, templateShape: "flow");
+                            return true;
+                        }
                     }
                 }
             }
