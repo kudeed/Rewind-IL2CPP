@@ -237,7 +237,8 @@ internal static class PrologueTransferCases
         });
         Refuse("external definition follows an effect", () =>
         {
-            Node store = fixture.PrefixStores[0]; Node extra = fn.NewNode(Op.Store, VT.None, entry, store.In);
+            Node store = fixture.PrefixStores[0];
+            Node extra = fn.NewNode(Op.Store, VT.None, entry, fn.Params[fn.Regs.StackPointer], store.In[1]);
             extra.Addr = store.Addr; entry.Nodes.Insert(entry.Nodes.IndexOf(address), extra);
             return () => entry.Nodes.Remove(extra);
         });
