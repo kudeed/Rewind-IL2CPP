@@ -9,6 +9,8 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+from verify_copied_field_context import check_copied_context
+
 source = Path(__file__).resolve().parents[2] / "tools/diagnostics/read_bounded_rule_coverage.py"
 spec = importlib.util.spec_from_file_location("_coverage_reader_tests", source)
 reader = importlib.util.module_from_spec(spec)
@@ -74,7 +76,9 @@ def main():
             except ValueError:
                 continue
             raise AssertionError("reader accepted impossible coverage: " + name)
+    compact_negatives = check_copied_context(reader, args.synthetic_output)
     print(f"PASSIVE_RULE_COVERAGE_READER_PASS positive=1 negative={len(cases)} model_loads=0 Recover=0 Lift=0")
+    print(f"COPIED_FIELD_CONTEXT_PYTHON_PASS producer_callbacks=5 representatives=2 context_negative={compact_negatives} compact_limit=512")
 
 
 if __name__ == "__main__":

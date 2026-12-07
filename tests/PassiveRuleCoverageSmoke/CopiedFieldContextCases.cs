@@ -130,6 +130,7 @@ internal static class CopiedFieldContextCases
             "passive producer leaves original IR and restored hooks intact");
         Program.ProducerCases++;
         WorstCaseAndMalformed();
+        Console.WriteLine("COPIED_FIELD_CONTEXT_PASS producer_callbacks=5 semantic_transitions=4 compact_limit=512");
     }
 
     private static void WorstCaseAndMalformed()
