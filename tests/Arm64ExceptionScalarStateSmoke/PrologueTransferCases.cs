@@ -65,6 +65,15 @@ internal static class PrologueTransferCases
             Node store = f.PrefixStores[0]; Block block = store.Block!; int at = block.Nodes.IndexOf(store);
             block.Nodes.RemoveAt(at); return () => block.Nodes.Insert(at, store);
         });
+        Changed(c, "two original stack writes exchanged", f =>
+        {
+            Node first = f.PrefixStores[0], second = f.PrefixStores[1]; Block block = first.Block!;
+            int a = block.Nodes.IndexOf(first), b = block.Nodes.IndexOf(second);
+            Check(ReferenceEquals(second.Block, block) && a >= 0 && b > a,
+                "the two original stores have their native effect order before mutation");
+            block.Nodes[a] = second; block.Nodes[b] = first;
+            return () => { block.Nodes[a] = first; block.Nodes[b] = second; };
+        });
         Changed(c, "extra memory write before the gate", f =>
         {
             Block gate = f.Branch.Block!; Node store = f.PrefixStores[0];
