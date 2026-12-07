@@ -1,0 +1,62 @@
+{
+  "schema": "rewind-class-init-alias-fixture-source-r9-v1",
+  "status": "SOURCE_ONLY_NOT_EXECUTED",
+  "source_base": "feb543c122cb7ee633abdb76ddeb41e5c3a72a7b",
+  "production_dependency": "e9ff1fce6a22501a6499f356aae0ae8a92b28aa0 plus 4f79160 exact instruction-range hardening",
+  "files": {
+    "fixture": {
+      "path": "tests/ClassConstructorSmoke/DirectClassConstructorGuardCases.cs",
+      "sha256": "8975ba98d500e7a0903ee5721c7759fbd7f56811a194818b68dcc52077cfe772",
+      "bytes": 25219
+    },
+    "entry_patch": {
+      "path": "docs/checkpoints/v17-class-init-alias-fixture-r9-entry.patch",
+      "sha256": "36cb21b8e132815abfb7af2ef6d06073e59771d131faad81ca7b5bc6a7c86e6c",
+      "bytes": 3484
+    },
+    "program_base": {
+      "path": "tests/ClassConstructorSmoke/Program.cs",
+      "sha256": "de90216fe103f159fdb0dfcc15e17e2b9f9c086d1b40900aa0f10486359b9067"
+    }
+  },
+  "entry": {
+    "project": "tests/ClassConstructorSmoke/ClassConstructorSmoke.csproj",
+    "default": "All existing ClassConstructorSmoke checks, then DirectClassConstructorGuardCases.Run",
+    "focused_argument": "--direct-class-init-guard-only",
+    "required_marker": "CLASS_CONSTRUCTOR_ALIAS_GUARD_PASS",
+    "program_patch_requires_root_install": true
+  },
+  "expected_not_executed": {
+    "native_positive": 3,
+    "native_negative": 15,
+    "direct_hir_positive": 8,
+    "caller_negative": 23,
+    "guard_positive": 14,
+    "guard_negative": 20,
+    "clr_invocations": 44,
+    "new_outer_checks": 265
+  },
+  "coverage": {
+    "native_helper_input": "existing native-bodies.json complete original API/alias/implementation with original hashes/FDEs",
+    "caller": "synthetic MIR with matching actual ARM64 guard-slice words/PCs, Normalizer.Run/DeadCode/Cleanup/HirBuilder, no assertion of an A64 Lift",
+    "positive_guard": "CBNZ true->join and CBZ true->cold; exact class/ABI; original Call object/PC/scope retained",
+    "runtime": "existing ClassInitEmitted: prior/subsequent effects, cold initialization once, cached failure, BeforeFieldInit, before/after throw, no cctor, stripped method",
+    "guard_negative_stage": "real Normalizer.Run; original flag/branch/call remain; not reported as successful HIR/CLR",
+    "private_capture": "ordinary Store explicitly rejected; no synthetic private capture/NoThrow certificate added",
+    "ssa_hardening": [
+      "external cold entry owns original same SlotValue and dominates both arms",
+      "live x0 uses real join Phi with original head class and cold Proj definitions"
+    ],
+    "native_hardening": "one writable byte overlaps original LDR guard instruction while original bytes/first executable section stay unchanged"
+  },
+  "legacy_assertion_delta": "Two old global Add-count zero assertions now check the exact old Wrapper remains unclassified while independent complete API/Tail aliases remain classified; all old native/caller/CLR checks preserved.",
+  "author_execution": {
+    "build": 0,
+    "tests": 0,
+    "Model": 0,
+    "Recover": 0,
+    "Lift": 0,
+    "original_methods": 0
+  },
+  "semantic_or_recovery_credit": 0
+}
