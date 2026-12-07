@@ -153,11 +153,14 @@ def copied_field_context(value: object) -> list:
         return type(item) is int and low <= item <= high
     for side in (2, 3):
         row = value[side]
-        if row is None:
-            continue
         if (not isinstance(row, list) or len(row) != 6 or
-                not integer(row[0], 0, (1 << 64) - 1) or
-                not integer(row[1], -(1 << 31), (1 << 31) - 1) or
+                not integer(row[0], 0, (1 << 64) - 1)):
+            raise ValueError("missing original load PC in copied field context")
+        if row[1] is None:
+            if any(item is not None for item in row[1:]) or value[1] is not None:
+                raise ValueError("unavailable copied field must retain its PC and explicitly unknown identity")
+            continue
+        if (not integer(row[1], -(1 << 31), (1 << 31) - 1) or
                 not integer(row[2], 0, (1 << 32) - 1) or
                 row[3] is not None and not integer(row[3], -(1 << 31), (1 << 31) - 1) or
                 row[5] is not None and type(row[5]) is not bool):

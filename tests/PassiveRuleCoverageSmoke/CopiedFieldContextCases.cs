@@ -61,10 +61,10 @@ internal static class CopiedFieldContextCases
         Type siteType = hook.GetNestedType("CopiedFieldTypeSite", BindingFlags.NonPublic)!;
         MethodInfo record = hook.GetMethod("Record", BindingFlags.Static | BindingFlags.NonPublic)!;
         PropertyInfo modelFields = siteType.GetProperty("ModelFields", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        void Record()
+        void Record(string clause = Clause, bool missingReloadField = false)
         {
             object site = Activator.CreateInstance(siteType, [1, witness.Addr, 2, target.NativeAddress + 12,
-                Clause, source, reload, sourceField, reloadField, null, null, null, null])!;
+                clause, source, reload, sourceField, missingReloadField ? null : reloadField, null, null, null, null])!;
             modelFields.SetValue(site, rows);
             record.Invoke(null, [function, call, "copied-frame-receiver", "exact-closed-field-type",
                 null, null, witness, null, null, site]);
@@ -110,9 +110,16 @@ internal static class CopiedFieldContextCases
                 latestContext[3]![1]!.GetValue<int>() == 2 && latestContext[3]![2]!.GetValue<uint>() == rows[2].Token &&
                 latest["semantic"]!["source_semantic"]!.GetValue<string>() == "copied-field-type:" + Clause,
                 "changed original field definition survives while stable site and first clause stay unchanged");
+            Record("reload-field-not-recorded", missingReloadField: true);
+            JsonArray missing = Context(Sample(session.Collector, target.OriginalId, "latest"));
+            Program.Check(missing[1] == null && missing[2]![0]!.GetValue<ulong>() == witness.Addr &&
+                missing[3]![0]!.GetValue<ulong>() == target.NativeAddress + 12 &&
+                ((JsonArray)missing[3]!).Skip(1).All(n => n == null) &&
+                Count(CoreCases.Site(session.Collector, target.OriginalId), "semantic_transitions") == 4,
+                "actual producer preserves both known load PCs when the reload field identity was not reached");
             session.End(target); session.Finish();
             JsonObject read = RuleCoverageReader.Read(session.Collector.Render());
-            Program.Check(Count(read, "observed_callbacks") == 4 && Count(read, "saved_stable_sites") == 1 &&
+            Program.Check(Count(read, "observed_callbacks") == 5 && Count(read, "saved_stable_sites") == 1 &&
                 Count(read, "malformed_events") == 0 && Count(read, "collector_errors") == 0 &&
                 Count(session.LastReceipt, "producer_diagnostic_failures") == 0 && read["full_details_limited"]!.GetValue<bool>(),
                 "actual readback preserves compact facts without claiming complete full details or hiding producer failure");

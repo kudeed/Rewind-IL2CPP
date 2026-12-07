@@ -105,7 +105,8 @@ internal static class InterfaceSearchCollapseDiagnostic
     // Versioned compact contract: [1, same FieldDef reference or null, source, reload].
     // Each side is [load PC, field index, field token, raw owner index,
     // [base64url SHA256 of the complete stored key's UTF16LE code units, key length],
-    // equals the model row or null]. Null means the input was not available.
+    // equals the model row or null]. An unavailable field keeps its known load PC
+    // and has five null columns. Other null columns mean their input was unavailable.
     // No key prefix is used as identity. This is not a digest/proof of the TypeSig graph.
     // Short tuple labels keep the entire worst-case contract inside the default 512 bytes.
     private static object DescribeCompactFieldContext(CopiedFieldTypeSite site)
@@ -132,7 +133,7 @@ internal static class InterfaceSearchCollapseDiagnostic
                 .TrimEnd('=').Replace('+', '-').Replace('/', '_');
             return new object[] { encoded, key.Length };
         }
-        object? Field(HField? field, ulong pc) => field == null ? null : new object?[]
+        object Field(HField? field, ulong pc) => field == null ? new object?[] { pc, null, null, null, null, null } : new object?[]
         {
             pc, field.Field.Index, field.Field.Token, field.Field.DeclaringType?.Index, Key(field.DeclaringType),
             site.ModelFields is { } rows ? (bool?)(field.Field.Index >= 0 && field.Field.Index < rows.Length &&

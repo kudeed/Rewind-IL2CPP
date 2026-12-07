@@ -147,10 +147,16 @@ public static class RuleCoverageSchema
             throw new FormatException("Unsupported copied field context contract.");
         foreach (int side in new[] { 2, 3 })
         {
-            if (context[side] == null) continue;
             if (context[side] is not JsonArray { Count: 6 } row ||
-                row[0] is not JsonValue pc || !pc.TryGetValue<ulong>(out _) ||
-                row[1] is not JsonValue index || !index.TryGetValue<int>(out _) ||
+                row[0] is not JsonValue pc || !pc.TryGetValue<ulong>(out _))
+                throw new FormatException("Missing original load PC in copied field context.");
+            if (row[1] == null)
+            {
+                if (row.Skip(1).Any(n => n != null) || context[1] != null)
+                    throw new FormatException("Unavailable copied field must retain its PC and explicitly unknown identity.");
+                continue;
+            }
+            if (row[1] is not JsonValue index || !index.TryGetValue<int>(out _) ||
                 row[2] is not JsonValue token || !token.TryGetValue<uint>(out _) ||
                 row[3] != null && (row[3] is not JsonValue owner || !owner.TryGetValue<int>(out _)) ||
                 row[5] != null && (row[5] is not JsonValue canonical || !canonical.TryGetValue<bool>(out _)))
