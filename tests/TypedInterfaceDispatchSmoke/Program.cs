@@ -83,6 +83,7 @@ UnusedMethodInfoAcyclicCases.Run();
         ConstrainedRgctxCases.Run();
         RuntimeConstrainedCallCases.Run();
         ClosedInterfaceCases.Run();
+        ClosedIncomingInterfaceArgumentCases.Run();
         ClosedProducerInterfaceCases.Run();
         RetainedPhysicalInterfaceSnapshotCases.Run();
         TryEntryInterfaceReceiverCases.Run();
