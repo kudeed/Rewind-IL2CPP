@@ -340,6 +340,107 @@ internal static class AggregateTailWordCases
                 "ordinary Build retains native node and call identity");
         }
 
+        // Ordinary Build must create SNewObject and its constructor claim itself.
+        // The loop preserves the old high32 just like the original register use;
+        // the only observable payload is the exact 12-byte call argument.
+        {
+            TypeDef triple = Triple("allocated-ordinary");
+            TypeDef allocatedType = ValueHookSupport.Define(model, "OrdinaryAllocatedTail", false);
+            TypeDef holder = ValueHookSupport.Define(model, "OrdinaryAllocatedTailHolder", false, ("Payload", i4, 0));
+            ulong allocatorAddress = _nextTarget += 4, constructorAddress = _nextTarget += 4;
+            program.Helpers.Add(allocatorAddress, new Rewind.Analysis.Runtime.HelperInfo(
+                Kind: Rewind.Analysis.Runtime.HelperKind.ObjectNew, IntArgs: 1,
+                NoReturn: false, ReturnsValue: true, Name: "ordinary tail allocation"));
+            var constructor = new MethodDef { Name = ".ctor", DeclaringType = allocatedType, Flags = 6,
+                Address = constructorAddress, ReturnType = voidType };
+            var use = new MethodDef { Name = "UseAllocated", DeclaringType = allocatedType, Flags = MethodDef.Static | 6,
+                Address = _nextTarget += 4, ReturnType = voidType,
+                Parameters = [new ParamDef { Position = 0, Type = allocatedType.Sig }] };
+            var consume = new MethodDef { Name = "ConsumeAllocatedTail", DeclaringType = holder, Flags = 6,
+                Address = _nextTarget += 4, ReturnType = voidType,
+                Parameters = [new ParamDef { Position = 0, Type = triple.Sig }] };
+            model.MethodsByAddress[constructor.Address] = [constructor];
+            model.MethodsByAddress[use.Address] = [use];
+            model.MethodsByAddress[consume.Address] = [consume];
+            program.Defaults.Slots[0xE100] = allocatedType;
+            var caller = new MethodDef { Name = "AllocatedTailCaller", DeclaringType = holder, Flags = MethodDef.Static | 6,
+                ReturnType = voidType, Parameters = [
+                    new ParamDef { Position = 0, Type = holder.Sig },
+                    new ParamDef { Position = 1, Type = model.Sigs.Primitive(Il2CppTypeEnum.Boolean) }] };
+            var entry = new Block { Id = 0, Start = 0xE000, End = 0xE014 };
+            var loop = new Block { Id = 1, Start = 0xE020, End = 0xE040 };
+            var exit = new Block { Id = 2, Start = 0xE050, End = 0xE054 };
+            entry.Succs.Add(loop); loop.Preds.Add(entry);
+            loop.Succs.Add(loop); loop.Preds.Add(loop);
+            loop.Succs.Add(exit); exit.Preds.Add(loop);
+            var function = new Function { Regs = RegisterModel.Arm64, Address = entry.Start,
+                End = exit.End, Blocks = [entry, loop, exit] };
+            Node receiver = function.NewNode(Op.Param, VT.I64, null); receiver.Imm = 0; function.Params[0] = receiver;
+            Node repeat = function.NewNode(Op.Param, VT.I32, null); repeat.Imm = 1; function.Params[1] = repeat;
+            Node Const(long value)
+            {
+                Node node = function.NewNode(Op.Const, VT.I64, null); node.Imm = value; return node;
+            }
+            Node At(Block block, Op operation, VT width, ulong pc, params Node[] inputs)
+            {
+                Node node = function.NewNode(operation, width, block);
+                node.Addr = pc; node.In = inputs; block.Nodes.Add(node); return node;
+            }
+            Node klass = At(entry, Op.SlotValue, VT.I64, 0xE000); klass.Imm = 0xE100;
+            Node allocate = At(entry, Op.Call, VT.None, 0xE004, klass);
+            allocate.Aux = new CallInfo { Target = allocatorAddress, Slots = [new(ArgSlotKind.IntReg, 0)] };
+            Node source = At(entry, Op.Proj, VT.I64, allocate.Addr, allocate); source.Imm = CallResult.IntReturn;
+            Node construct = At(entry, Op.Call, VT.None, 0xE008, source, Const(0));
+            construct.Aux = new CallInfo { Target = constructorAddress,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+            Node independent = At(entry, Op.Call, VT.None, 0xE00C, source, Const(0));
+            independent.Aux = new CallInfo { Target = use.Address,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1)] };
+            At(entry, Op.Jump, VT.None, 0xE010);
+            Node phi = function.NewNode(Op.Phi, VT.I64, loop); loop.Phis.Add(phi);
+            Node fieldAddress = At(loop, Op.Add, VT.I64, 0xE020, receiver, Const(16));
+            Node low = At(loop, Op.Load, VT.I32, 0xE020, fieldAddress);
+            Node extension = At(loop, Op.ZExt, VT.I64, 0xE020, low);
+            Node mask = At(loop, Op.And, VT.I64, 0xE024, phi, Const(unchecked((long)0xFFFFFFFF00000000UL)));
+            Node word = At(loop, Op.Or, VT.I64, 0xE028, mask, extension);
+            phi.In = [source, word];
+            Node call = At(loop, Op.Call, VT.None, 0xE02C, receiver, Const(0x1122334455667788), word, Const(0));
+            call.Aux = new CallInfo { Target = consume.Address,
+                Slots = [new(ArgSlotKind.IntReg, 0), new(ArgSlotKind.IntReg, 1),
+                    new(ArgSlotKind.IntReg, 2), new(ArgSlotKind.IntReg, 3)] };
+            At(loop, Op.Branch, VT.None, 0xE030, repeat);
+            At(exit, Op.Return, VT.None, 0xE050);
+            var native = function.Blocks.SelectMany(block => block.Phis.Concat(block.Nodes))
+                .Select(node => (Node: node, node.Op, node.Type, node.Addr, Inputs: node.In.ToArray())).ToArray();
+            var builder = new HirBuilder(program, new LiftedMethod { Method = caller,
+                Abi = program.Abi.For(caller, [], []), Function = function });
+            HMethod body = builder.Build();
+            var expressions = new List<HExpr>();
+            foreach (HStmt statement in body.Blocks.SelectMany(block => block.Statements))
+                FinallyFolding.Visit(statement, expressions.Add);
+            SNewObject fresh = BuilderHooks.Field<List<SNewObject>>(builder, "_freshObjects").Single();
+            Require(fresh.Constructed && fresh.Claims.Count == 1 &&
+                BuilderHooks.Field<Dictionary<Node, Sem>>(builder, "_sem").TryGetValue(source, out Sem? actualSource) &&
+                ReferenceEquals(actualSource, fresh),
+                "ordinary Build itself records the original allocation symbol and constructor claim");
+            Require(BuilderHooks.Field<Dictionary<Node, AggregateTailWordProof.Evidence>>(builder, "_aggregateTailWords")
+                    .TryGetValue(word, out var proof) && proof.CapturedSources.Contains(source) &&
+                BuilderHooks.Field<Dictionary<Node, Sem>>(builder, "_aggregateTailValues").ContainsKey(word),
+                "ordinary Build activates the retained allocation branch at the original OR");
+            Require(expressions.OfType<HNewObject>().Count(created => ReferenceEquals(created.Constructor, constructor)) == 1 &&
+                expressions.OfType<HCall>().Count(invocation => ReferenceEquals(invocation.Method, use)) == 1 &&
+                expressions.OfType<HCall>().Count(invocation => ReferenceEquals(invocation.Method, consume)) == 1,
+                "ordinary allocation, constructor, independent use and aggregate consumer each remain once");
+            Require(expressions.OfType<HField>().Count(field => ReferenceEquals(field.Field, holder.Fields[0])) == 1,
+                "ordinary allocated-tail low field is snapshotted once at its native load");
+            Require(body.Problems.Count == 0 &&
+                !expressions.OfType<HOpaque>().Any(opaque => opaque.Text == "reference_arithmetic"),
+                "ordinary allocated tail has no recovery gap: " + string.Join("; ", body.Problems) + "\n" + HirPrinter.Canonical(body));
+            Require(native.All(saved => saved.Node.Op == saved.Op && saved.Node.Type == saved.Type &&
+                saved.Node.Addr == saved.Addr && saved.Node.In.SequenceEqual(saved.Inputs)),
+                "ordinary allocated-tail Build preserves the original MIR/effect/phi graph");
+        }
+
         AllocatedSources(model, program);
         Console.WriteLine($"Prepared aggregate tail word checks: {_checks}");
     }
@@ -363,7 +464,8 @@ internal static class AggregateTailWordCases
             TypeDef otherOwner = ValueHookSupport.Define(model, "OtherAllocatedTail" + (++_nextType), false);
             ulong allocatorAddress = _nextTarget += 4, constructorAddress = _nextTarget += 4;
             program.Helpers.Add(allocatorAddress, new Rewind.Analysis.Runtime.HelperInfo(
-                Rewind.Analysis.Runtime.HelperKind.ObjectNew, 1, true, false, "retained tail allocation fixture"));
+                Kind: Rewind.Analysis.Runtime.HelperKind.ObjectNew, IntArgs: 1,
+                NoReturn: false, ReturnsValue: true, Name: "retained tail allocation fixture"));
             var constructor = new MethodDef { Name = ".ctor", DeclaringType = owner, Flags = 6,
                 Address = generic ? 0 : constructorAddress, ReturnType = voidType };
             if (generic)
