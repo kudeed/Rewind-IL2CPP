@@ -185,7 +185,7 @@ internal static class IncomingObjectAggregateStoreCases
             }
             var second = new FieldDef { Index = 81, Name = twoReferences ? "m_Lease" : "Generation",
                 Token = twoReferences ? 0x0400026Bu : 0u, DeclaringType = Data.Token,
-                Type = secondType, Offset = -1, Attrs = twoReferences ? 33u : 6u };
+                Type = secondType, Offset = -1, Attrs = twoReferences ? (ushort)33 : (ushort)6 };
             Data.Token.Fields = referenceHigh ? [second, reference] : [reference, second];
             TypeSig payload = Payload = Data.Model.Sigs.GenericInst(Data.Token, [argument]);
             Field = new FieldDef { Index = 82, Name = "Handle", DeclaringType = Data.Host,
