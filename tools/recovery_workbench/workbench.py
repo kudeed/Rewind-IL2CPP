@@ -95,13 +95,15 @@ def markdown(index, cases, plan):
         "EH and HIR. Instruction windows are excerpts; full originals remain the authority. "
         "These are saved-evidence fixtures, not current-source native execution tests.", "",
         "plan.json maps observed families to existing source and test projects, assigns work, "
-        "and checks the original-method scope. Existing mandatory tests remain required; "
-        "a relevance mapping is not permission to skip them.", "",
+        "and checks the original-method scope. Preserve required proof obligations through valid "
+        "unchanged passes and only affected, failed or unrun stage executions. An obligation count "
+        "does not require a full rerun; a relevance mapping alone does not prove reuse.", "",
         "Use the show command with an original identity or family to retrieve a bounded view. "
         "Use status to check report integrity without re-reading the original batch.", "",
-        "A new production build/Recover run requires a newly frozen source/request, "
-        "at least 300 unique unfinished originals, and the existing central source gate. "
-        "Historical obligations and evidence fixtures receive zero new recovery credit.", "",
+        "Centralized Rewind build/test/matcher/export requires at least 300 new, real, distinct "
+        "affected original methods and a newly frozen source/request. Review incremental stages "
+        "before execution. Family membership, historical obligations and evidence fixtures receive "
+        "zero new affected-method credit. Never replay completed originals for a post-processing failure.", "",
     ])
     return "\n".join(rows).encode("utf-8")
 
