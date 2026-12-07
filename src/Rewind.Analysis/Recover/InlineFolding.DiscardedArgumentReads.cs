@@ -208,7 +208,7 @@ internal sealed partial class InlineFolding
         // consumption below does not pass this permission, so a caller value-this/byref root
         // cannot acquire a new no-throw assumption.
         return argument.Index == -1 && originalThis != null && !body.Method.IsStatic &&
-            originalThis.IsValueType && argument.Type.Key == originalThis.Key &&
+            originalThis.IsValueType && argument.Type is { } argumentType && argumentType.Key == originalThis.Key &&
             ReferenceEquals(originalThis.Definition, body.Method.DeclaringType);
     }
 
