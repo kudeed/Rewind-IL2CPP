@@ -15,6 +15,7 @@ namespace Rewind.Output;
 public sealed class AssemblyEmitter
 {
     private readonly Il2CppModel _model;
+    private readonly ExternalFrameworkReferences? _frameworkReferences;
     private readonly BlobDecoder _blobs;
     private readonly Resolver _resolver = new();
     private readonly Dictionary<AssemblyModel, AssemblyDefinition> _assemblies = [];
@@ -26,9 +27,10 @@ public sealed class AssemblyEmitter
 
     public List<string> Warnings { get; } = [];
 
-    public AssemblyEmitter(Il2CppModel model)
+    public AssemblyEmitter(Il2CppModel model, ExternalFrameworkReferences? frameworkReferences = null)
     {
         _model = model;
+        _frameworkReferences = frameworkReferences;
         _blobs = new BlobDecoder(model);
         _header = 2 * model.Image.PointerSize;
     }
@@ -611,16 +613,12 @@ public sealed class AssemblyEmitter
         {
             if (declaringType == null && Rewind.Analysis.Runtime.FrameworkClassConstructor.IsReferenceOnly(_model, method))
             {
-                // IL2CPP can strip this unused managed declaration while native
-                // callers still request a cctor. Reference the real target
-                // framework API; never synthesize a body or original method token.
-                var external = new MethodReference(method.Name, Import(module, method.ReturnType),
-                    Import(module, method.DeclaringType.Sig))
-                {
-                    HasThis = false, ExplicitThis = false, CallingConvention = MethodCallingConvention.Default,
-                };
-                external.Parameters.Add(new ParameterDefinition(Import(module, method.Parameters[0].Type)));
-                return external;
+                // Only this exact per-model reference-only descriptor may cross into the caller's
+                // independently pinned target framework. Original declarations keep their own identities.
+                // A stripped input declaration is not authority to create a weak-scope public reference.
+                if (_frameworkReferences == null)
+                    throw new ExternalFrameworkReferenceException("RunClassConstructor requires a pinned target-framework catalog");
+                return _frameworkReferences.ImportClassConstructor(module);
             }
             throw new KeyNotFoundException($"Method has no emitted definition: {method.FullName}");
         }

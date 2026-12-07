@@ -84,6 +84,11 @@ public sealed class BodyEmitter
             target.Body = saved;
             return e.Message;
         }
+        catch (ExternalFrameworkReferenceException e)
+        {
+            target.Body = saved;
+            return e.Message;
+        }
     }
 
     // ---- marker methods ----------------------------------------------------------------------------------------
