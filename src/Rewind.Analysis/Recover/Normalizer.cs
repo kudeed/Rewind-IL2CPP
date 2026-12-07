@@ -48,6 +48,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         _replace.Clear();
 
         _slotValues.Clear();
+        _runtimeClassSlotReads.Clear();
         _lazyTargets.Clear();
         if (FoldLateReadonlyScalarLoads()) ApplyReplacements();
         if (ExpandLookupTables()) ApplyReplacements();
@@ -433,7 +434,9 @@ public sealed partial class Normalizer(ProgramAnalysis program)
                     continue;
                 }
                 if (!IsMetadataSlot(va)) continue;
-                _replace[n] = SlotValue(va);
+                Node canonical = SlotValue(va);
+                RememberRuntimeClassSlotRead(n, canonical);
+                _replace[n] = canonical;
                 n.Dead = true;
             }
             b.Nodes.RemoveAll(n => n.Dead);

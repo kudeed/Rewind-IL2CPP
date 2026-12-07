@@ -11,6 +11,73 @@ public sealed partial class Normalizer
 {
     private bool _retainedRuntimeClassConstructors;
 
+    // Only CanonicalizeSlotLoads can create this evidence, at its existing
+    // successful immutable metadata-read replacement. It is not permission to
+    // ignore a load discovered later in an arbitrary cold block.
+    private readonly Dictionary<ulong, RuntimeClassSlotRead?> _runtimeClassSlotReads = [];
+    private sealed record RuntimeClassSlotRead(Node Value, Func<bool> Current);
+
+    private void RememberRuntimeClassSlotRead(Node read, Node canonical)
+    {
+        if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.PointerSize != 8 ||
+            read is not { Dead: false, Op: Op.Load, Type: VT.I64, Aux: null, In.Length: 1 } ||
+            RuntimeClassGuardType(canonical) is not { } type ||
+            !RuntimeClassInstruction(read.Addr, out var instruction) ||
+            instruction is not { Op: A64Op.Ldr, Size: 8, Vector: false, Signed: false, Mode: A64Mode.Offset }) return;
+        if (_runtimeClassSlotReads.ContainsKey(read.Addr))
+        {
+            // A second original load at one PC is ambiguous. Do not select a
+            // convenient cloned origin, even if its slot happens to be equal.
+            _runtimeClassSlotReads[read.Addr] = null;
+            return;
+        }
+        var seen = new HashSet<Node>();
+        var checks = new List<Func<bool>>();
+        bool Address(Node node, int depth)
+        {
+            if (depth > 8 || !seen.Add(node) || node.Type != VT.I64 || node.Aux != null ||
+                node.Op is not (Op.Const or Op.Add) ||
+                node.In.Length != (node.Op == Op.Const ? 0 : 2)) return false;
+            Op op = node.Op; long imm = node.Imm; ulong pc = node.Addr;
+            Node[] inputs = node.In, values = node.In.ToArray(); Block? owner = node.Block;
+            checks.Add(() => node.Op == op && node.Type == VT.I64 && node.Aux == null &&
+                node.Imm == imm && node.Addr == pc && ReferenceEquals(node.Block, owner) &&
+                ReferenceEquals(node.In, inputs) && node.In.SequenceEqual(values));
+            return node.In.All(input => Address(input, depth + 1));
+        }
+        Node address = read.In[0];
+        if (!Address(address, 0)) return;
+        ulong slot;
+        if (address.Op == Op.Const) slot = address.UImm;
+        else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out slot)) return;
+        if (slot == 0 || (slot & 7) != 0 || slot != canonical.UImm || !IsMetadataSlot(slot)) return;
+        Function ownerFunction = _fn; Block? ownerBlock = read.Block;
+        Node[] originalInputs = read.In; ulong at = read.Addr; uint word = instruction.Word;
+        _runtimeClassSlotReads.Add(at, new(canonical, () => ReferenceEquals(_fn, ownerFunction) &&
+            read.Dead && read.Op == Op.Load && read.Type == VT.I64 && read.Aux == null &&
+            read.Addr == at && ReferenceEquals(read.Block, ownerBlock) &&
+            ReferenceEquals(read.In, originalInputs) && read.In.Length == 1 && ReferenceEquals(read.In[0], address) &&
+            checks.All(check => check()) && canonical is { Dead: false, Op: Op.SlotValue, Type: VT.I64,
+                Aux: null, In.Length: 0 } && canonical.UImm == slot &&
+            ReferenceEquals(RuntimeClassGuardType(canonical), type) &&
+            RuntimeClassInstruction(at, out var current) && current.Word == word));
+    }
+
+    private bool RuntimeClassInstruction(ulong pc, out A64Instruction instruction)
+    {
+        instruction = default;
+        NativeImage image = program.Model.Image;
+        if (pc < _fn.Address || pc >= _fn.End || _fn.End - pc < 4 || (pc & 3) != 0 ||
+            !image.TrySpan(pc, 4, out _)) return false;
+        var sections = image.Sections.Where(s => s.Va < pc + 4 && pc < s.End).ToArray();
+        if (sections.Length != 1 || sections[0].Va > pc || sections[0].End < pc + 4 ||
+            (sections[0].Flags & (SectionFlags.Read | SectionFlags.Execute)) !=
+                (SectionFlags.Read | SectionFlags.Execute) ||
+            (sections[0].Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0) return false;
+        instruction = A64Decoder.Decode(image.U32(pc), pc);
+        return !instruction.IsInvalid && instruction.Op != A64Op.Unknown;
+    }
+
     // This is the inlined form of the complete flag wrapper already recognized
     // by Arm64ClassConstructorShape. The explicit public operation owns its
     // initialization test, synchronization and cached exception behavior. Keep
@@ -114,35 +181,39 @@ public sealed partial class Normalizer
             return false;
         }
 
-        NativeImage image = program.Model.Image;
-        bool Instruction(ulong pc, out A64Instruction ins)
-        {
-            ins = default;
-            if (pc < _fn.Address || pc >= _fn.End || _fn.End - pc < 4 || (pc & 3) != 0 ||
-                !image.TrySpan(pc, 4, out _)) return false;
-            var sections = image.Sections.Where(s => s.Va < pc + 4 && pc < s.End).ToArray();
-            if (sections.Length != 1 || sections[0].Va > pc || sections[0].End < pc + 4 ||
-                (sections[0].Flags & (SectionFlags.Read | SectionFlags.Execute)) !=
-                    (SectionFlags.Read | SectionFlags.Execute) ||
-                (sections[0].Flags & (SectionFlags.Write | SectionFlags.ZeroFill)) != 0) return false;
-            ins = A64Decoder.Decode(image.U32(pc), pc);
-            return !ins.IsInvalid && ins.Op != A64Op.Unknown;
-        }
-        if (!Instruction(value.Addr, out var read) || read is not { Op: A64Op.Ldr, Size: 4,
-                Vector: false, Signed: false, Mode: A64Mode.Offset, Rn: 0 } || read.Rd is 0 or 31 ||
+        if (!RuntimeClassInstruction(value.Addr, out var read) || read is not { Op: A64Op.Ldr, Size: 4,
+                Vector: false, Signed: false, Mode: A64Mode.Offset } || read.Rn is < 0 or > 30 ||
+            read.Rd is 0 or 31 || read.Rd == read.Rn ||
             read.Imm != program.Klass.CctorFinished || branch.Addr != value.Addr + 4 ||
-            !Instruction(branch.Addr, out var test) || test.Op is not (A64Op.Cbz or A64Op.Cbnz) ||
+            !RuntimeClassInstruction(branch.Addr, out var test) || test.Op is not (A64Op.Cbz or A64Op.Cbnz) ||
             test.Is64 || test.Rd != read.Rd || initializedTrue != (test.Op == A64Op.Cbnz) ||
             guard.End != branch.Addr + 4 ||
             cold.Start != (test.Op == A64Op.Cbnz ? branch.Addr + 4 : test.Target) ||
-            warm.Start != (test.Op == A64Op.Cbnz ? test.Target : branch.Addr + 4) ||
-            effect.Addr != cold.Start || !Instruction(effect.Addr, out var invoke) ||
+            warm.Start != (test.Op == A64Op.Cbnz ? test.Target : branch.Addr + 4)) return false;
+        ulong invokeAt = cold.Start;
+        if (read.Rn != 0)
+        {
+            // The same MIR TypeInfo value is both the flag base and argument.
+            // Match its real 64-bit register copy, with no arithmetic, memory,
+            // flag writes or intervening instruction before the original BL.
+            if (!RuntimeClassInstruction(invokeAt, out var copy) ||
+                copy.Word != (0xAA0003E0U | ((uint)read.Rn << 16))) return false;
+            invokeAt += 4;
+        }
+        if (effect.Addr != invokeAt || !RuntimeClassInstruction(effect.Addr, out var invoke) ||
             invoke.Op != A64Op.Bl || invoke.Target != info.Target) return false;
-        if (cold.End == effect.Addr + 4)
+        ulong after = effect.Addr + 4;
+        if (after < cold.End && _runtimeClassSlotReads.TryGetValue(after, out var reload) && reload != null)
+        {
+            if (!ReferenceEquals(reload.Value, klass) || !reload.Current() ||
+                !RuntimeClassInstruction(after, out var reread) || reread.Rd != read.Rn) return false;
+            after += 4;
+        }
+        if (after == cold.End)
         {
             if (cold.End != warm.Start) return false;
         }
-        else if (cold.End != effect.Addr + 8 || !Instruction(effect.Addr + 4, out var next) ||
+        else if (cold.End != after + 4 || !RuntimeClassInstruction(after, out var next) ||
             !Arm64CompleteHelperBodies.TailBranch(next) || next.Target != warm.Start) return false;
         flag = value; call = effect;
         return true;
