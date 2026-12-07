@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using Rewind.Analysis;
+using Rewind.Analysis.Arm64;
 using Rewind.Analysis.Hir;
 using Rewind.Analysis.Ir;
 using Rewind.Analysis.Recover;
@@ -138,6 +139,8 @@ internal sealed class ManagedReadRouteFixture
         HMethod Core(MethodDef method)
         {
             BuildStage="core-body:0x"+method.Address.ToString("X");
+            using var classInputs=InitializationEnabled&&ReferenceEquals(method,Completed)
+                ? new ClassInitializationMir(method) : null;
             var observations=new List<string>();var keys=new HashSet<string>();int capped=0;
             Action<string>? oldSink=InterfaceSearchCollapseDiagnostic.DiagnosticSink;
             Func<ulong,ulong,bool>? oldSelection=InterfaceSearchCollapseDiagnostic.DiagnosticSelection;
@@ -263,6 +266,93 @@ internal sealed class ManagedReadRouteFixture
             }));
         ManagedValueReadRouteV17Cases.Check(result!=null,"entire existing native/ABI/metadata/public body contract succeeds before mutation");
         return result!;
+    }
+
+    // Observe the existing Normalizer decision in this one original Core call.
+    // Neither the observer nor its selector runs a proof or changes the graph.
+    private sealed class ClassInitializationMir : IDisposable
+    {
+        private const string Phase="post-slot-canonicalization/pre-class-init";
+        private const int MaxSnapshots=8, MaxBytes=4*1024*1024;
+        private readonly MethodDef _method;
+        private readonly Action<object>? _previousObserver=A64Lifter.ExceptionPlanObserver;
+        private readonly Func<ulong,bool>? _previousSelector=A64Lifter.ExceptionPlanObserveFunction;
+        private readonly long _failuresBefore=A64Lifter.ExceptionPlanObservationFailures;
+        private readonly Action<object> _observer;
+        private readonly Func<ulong,bool> _selector;
+        private readonly List<(int Sequence,string Json)> _snapshots=[];
+        private int _observed,_capped,_bytes,_callbackFailures,_incomplete;
+        private bool _forwardPrevious,_captureSelected;
+
+        internal ClassInitializationMir(MethodDef method)
+        {
+            _method=method;_selector=Select;_observer=Observe;
+            A64Lifter.ExceptionPlanObserveFunction=_selector;
+            A64Lifter.ExceptionPlanObserver=_observer;
+        }
+        private bool Select(ulong function)
+        {
+            bool previous=false;
+            try { previous=_previousObserver!=null&&(_previousSelector?.Invoke(function)??true); }
+            catch(Exception) { _callbackFailures++; }
+            // Assigned after the old selector returns, including any nested
+            // observations it caused. Each old selector is called only once.
+            _forwardPrevious=previous;
+            _captureSelected=function==_method.Address;
+            return previous||_captureSelected;
+        }
+        private void Observe(object payload)
+        {
+            bool forward=_forwardPrevious,capture=_captureSelected;
+            try
+            {
+                if(capture)
+                {
+                string json=JsonSerializer.Serialize(payload);
+                using JsonDocument document=JsonDocument.Parse(json);
+                JsonElement root=document.RootElement;
+                if(root.GetProperty("function").GetString()==$"0x{_method.Address:X}"&&
+                    root.GetProperty("stage").GetString()==Phase)
+                {
+                    int sequence=++_observed;
+                    JsonElement data=root.GetProperty("data");
+                    if(!data.GetProperty("complete").GetBoolean()||data.GetProperty("truncated").GetBoolean())_incomplete++;
+                    int bytes=System.Text.Encoding.UTF8.GetByteCount(json);
+                    if(_snapshots.Count==MaxSnapshots||bytes>MaxBytes-_bytes)_capped++;
+                    else { _snapshots.Add((sequence,json));_bytes+=bytes; }
+                }
+                }
+            }
+            catch(Exception) { _callbackFailures++; }
+            if(forward&&_previousObserver is { } previous)
+                try { previous(payload); } catch(Exception) { _callbackFailures++; }
+        }
+        public void Dispose()
+        {
+            bool owned=ReferenceEquals(A64Lifter.ExceptionPlanObserver,_observer)&&
+                ReferenceEquals(A64Lifter.ExceptionPlanObserveFunction,_selector);
+            A64Lifter.ExceptionPlanObserver=_previousObserver;
+            A64Lifter.ExceptionPlanObserveFunction=_previousSelector;
+            bool restored=ReferenceEquals(A64Lifter.ExceptionPlanObserver,_previousObserver)&&
+                ReferenceEquals(A64Lifter.ExceptionPlanObserveFunction,_previousSelector);
+            long failureDelta=A64Lifter.ExceptionPlanObservationFailures-_failuresBefore;
+            // Printing and assertions occur outside the passive callbacks. The
+            // complete producer payload is retained in original event order.
+            foreach(var snapshot in _snapshots)
+                Console.Error.WriteLine("PUBLIC_READ_CLASS_INIT_MIR "+JsonSerializer.Serialize(new {
+                    ordinal=snapshot.Sequence,payload=JsonSerializer.Deserialize<JsonElement>(snapshot.Json)}));
+            Console.Error.WriteLine("PUBLIC_READ_CLASS_INIT_MIR_RECEIPT "+JsonSerializer.Serialize(new {
+                schema="rewind.public-read-class-init-mir.v1",original_method_index=_method.Index,
+                original_method_token=$"0x{_method.Token:X8}",original_native_start=$"0x{_method.Address:X}",
+                phase=Phase,observed=_observed,saved=_snapshots.Count,saved_bytes=_bytes,
+                saved_ordinals=_snapshots.Select(s=>s.Sequence).ToArray(),capped=_capped,
+                producer_incomplete=_incomplete,callback_failures=_callbackFailures,producer_failure_delta=failureDelta,
+                max_snapshots=MaxSnapshots,max_bytes=MaxBytes,owned,restored,
+                no_events=_observed==0,complete=_observed>0&&_capped==0&&_incomplete==0&&_callbackFailures==0&&failureDelta==0,
+                extra_CoreBody=0,extra_Lift=0,extra_Current=0,semantic_credit=0}));
+            ManagedValueReadRouteV17Cases.Check(owned&&restored&&_callbackFailures==0&&failureDelta==0,
+                "class initialization MIR observation restores both hooks without callback failures");
+        }
     }
     internal int Fold()=>Boundary.Run(Body);
     internal IEnumerable<HExpr> Expressions()
