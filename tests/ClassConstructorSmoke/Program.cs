@@ -28,6 +28,11 @@ internal static class Program
             WiderGetterTypeCases.Run();
             return;
         }
+        if (args.Length == 1 && args[0] == "--direct-class-init-guard-only")
+        {
+            DirectClassConstructorGuardCases.Run();
+            return;
+        }
         using JsonDocument json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native-bodies.json")));
         JsonElement frozen = json.RootElement;
         var image = new ClassInitImage(frozen);
@@ -68,15 +73,25 @@ internal static class Program
         Reject("interior wrapper entry", m => m.Symbols[Wrapper + 4] = "interior");
         Reject("mutable code alias", m => m.Sections.Add(new ImageSection("mutable", Wrapper + 1, 1, SectionFlags.Read | SectionFlags.Write)));
         var wrongLayout = Layout(); wrongLayout.CctorFinished += 4;
-        Check(Arm64ClassConstructorShape.Add(image, wrongLayout, _ => false, new Helpers()) == 0,
-            "layout mismatch is not guessed"); nativeNegative++;
+        var wrongOffsetHelpers = new Helpers();
+        Arm64ClassConstructorShape.Add(image, wrongLayout, _ => false, wrongOffsetHelpers);
+        Check(wrongOffsetHelpers.At(Wrapper) == null,
+            "the wrapper flag layout mismatch is not guessed"); nativeNegative++;
+        Check(wrongOffsetHelpers.At(Api)?.Kind == HelperKind.RuntimeClassConstructor &&
+            wrongOffsetHelpers.At(Tail)?.Kind == HelperKind.RuntimeClassConstructor,
+            "independent public aliases do not acquire the wrapper's wrong flag layout");
         wrongLayout = Layout(); wrongLayout.InitializationExceptionGCHandleSize = 8;
         Check(Arm64ClassConstructorShape.Add(image, wrongLayout, _ => false, new Helpers()) == 0,
             "different runtime generation excluded"); nativeNegative++;
         Check(Arm64ClassConstructorShape.Add(image, Layout(), a => a == Core, new Helpers()) == 0,
             "managed implementation cannot establish a native runtime contract"); nativeNegative++;
-        Check(Arm64ClassConstructorShape.Add(image, Layout(), _ => false, new Helpers(), [Wrapper + 4]) == 0,
-            "caller-known interior entries prevent prefix matches"); nativeNegative++;
+        var interiorHelpers = new Helpers();
+        Arm64ClassConstructorShape.Add(image, Layout(), _ => false, interiorHelpers, [Wrapper + 4]);
+        Check(interiorHelpers.At(Wrapper) == null,
+            "caller-known interior entries prevent wrapper prefix matches"); nativeNegative++;
+        Check(interiorHelpers.At(Api)?.Kind == HelperKind.RuntimeClassConstructor &&
+            interiorHelpers.At(Tail)?.Kind == HelperKind.RuntimeClassConstructor,
+            "independent complete public aliases remain proven despite another wrapper's interior entry");
         const ulong alias = Wrapper - 16;
         image.Add(alias, [Branch(alias, Wrapper)]);
         Check(Identify(image).At(alias)?.Kind == HelperKind.RuntimeClassConstructor, "only complete B-only wrapper aliases are registered");
@@ -125,6 +140,7 @@ internal static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { pass = true, checks = _checks, native_negative = nativeNegative,
             hir_positive = hirPositive, hir_negative = hirNegative, clr, game_model_loads = 0,
             scope = "complete class-constructor wrappers and retained explicit CLR initialization timing" }));
+        DirectClassConstructorGuardCases.Run();
     }
 
     internal static KlassLayout Layout() => KlassLayout.For(MetaVersion.V31_1, 8, new UnityVersion(2022, 3, 62, 'f', 2));
