@@ -7,7 +7,8 @@ using Rewind.Output;
 
 internal static class Emitted
 {
-    internal static int Verify(NativeCase fixture, HMethod body)
+    internal static int Verify(NativeCase fixture, HMethod body,
+        Func<int, int, (int Answer, int State, List<string> Events)>? expectedOracle = null)
     {
         string name = "ExceptionScalarState_" + Guid.NewGuid().ToString("N");
         using var assembly = AssemblyDefinition.CreateAssembly(new AssemblyNameDefinition(name, new Version(1, 0)), name, ModuleKind.Dll);
@@ -81,7 +82,7 @@ internal static class Emitted
             runtimePacket.GetField(state.Name)!.SetValue(value, initial);
             ScalarStateRuntime.Reset();
             int answer = (int)execute.Invoke(null, [value, failAt])!;
-            var expected = Expected(initial, failAt);
+            var expected = (expectedOracle ?? Expected)(initial, failAt);
             int finalField = (int)runtimePacket.GetField(state.Name)!.GetValue(value)!;
             Program.Check(answer == expected.Answer && finalField == expected.State &&
                 ScalarStateRuntime.Events.SequenceEqual(expected.Events),

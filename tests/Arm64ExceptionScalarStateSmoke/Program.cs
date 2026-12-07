@@ -11,6 +11,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args.Contains("--interface-transport-only")) { InterfaceTransportCases.Run(); return; }
+        if (args.Contains("--v18-frame-landing-prefix-only")) { FrameLandingPrefixCases.Run(); return; }
         foreach (var variant in new[] { (Register: (byte)23, Root: 0x1000UL, Split: false),
                      (Register: (byte)24, Root: 0x4000UL, Split: true), (Register: (byte)27, Root: 0x8000UL, Split: false) })
         {
@@ -135,6 +136,7 @@ internal static class Program
         Changed("nested scope identity", (_, fn, _) => fn.TryRegions[0].Outer = 1);
         Changed("landing scope changed", (_, _, cell) => Property<Node>(cell, "Read").Block!.Scope = -1);
 
+        FrameLandingPrefixCases.Run();
         Console.WriteLine($"EXCEPTION_SCALAR_STATE_PASS positive={_positive} negative={_negative} full_lifts={_lifts} runtime={_runtime} checks={_checks}");
     }
 

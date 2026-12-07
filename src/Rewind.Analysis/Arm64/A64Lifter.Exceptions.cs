@@ -218,6 +218,7 @@ public sealed partial class A64Lifter
             if (retainedReach.Add(retained))
                 foreach (Block successor in retained.Succs) retainedWork.Push(successor);
         var dropped = new HashSet<Block>();
+        var retainedFramePrefixes = new Dictionary<int, RetainedFrameLandingPrefix>();
         var padLost = new SortedSet<int>[count];
         for (int t = 0; t < count; t++)
         {
@@ -284,6 +285,14 @@ public sealed partial class A64Lifter
                 if ((otherPrivate.Any(HasUnprovedEffects) || primaryPrivate.Any(HasUnprovedEffects)) &&
                     !EquivalentCompletePrefix())
                 {
+                    RetainedFrameLandingPrefix? retained = ProveRetainedFrameLandingPrefix(t,
+                        blockAt[pads[primary[t]]], blockAt[pads[other]], primaryPrivate, otherPrivate,
+                        table, regionOfPad, landingPadEntries, rawOf, blockAt, selectorFoldSuccessors);
+                    if (retained != null)
+                    {
+                        retainedFramePrefixes.Add(t, retained);
+                        continue; // This exact alternate store remains live; it is not an equivalent prefix.
+                    }
                     catchExit = ProveCatchExitPrefix(t, selector[t], blockAt[pads[primary[t]]], blockAt[pads[other]],
                         primaryPrivate, otherPrivate, table, sites, pads, regionOfPad, primary, reach,
                         landingPadEntries, rawOf, blockAt, selectorFoldSuccessors);
@@ -362,6 +371,7 @@ public sealed partial class A64Lifter
         var walk = new Stack<Block>();
         walk.Push(_fn.Blocks[0]);
         for (int t = 0; t < count; t++) walk.Push(blockAt[pads[primary[t]]]);
+        foreach (RetainedFrameLandingPrefix prefix in retainedFramePrefixes.Values) walk.Push(prefix.Alternate);
         while (walk.Count > 0)
         {
             Block b = walk.Pop();
@@ -372,7 +382,8 @@ public sealed partial class A64Lifter
             if (!live.Contains(b)) dropped.Add(b);
         var parentBlocks = _fn.Blocks.Where(b => !dropped.Contains(b)).ToList();
         var deadPredecessors = UnreachableExceptionPredecessors(_fn.Entry,
-            primary.Select(index => blockAt[pads[index]]), dropped);
+            primary.Select(index => blockAt[pads[index]])
+                .Concat(retainedFramePrefixes.Values.Select(prefix => prefix.Alternate)), dropped);
 
         // The handlers: from each landing pad up to where it ends the catch.
         var handlerOf = new Dictionary<Block, int>();
@@ -383,6 +394,8 @@ public sealed partial class A64Lifter
             Block pad = blockAt[pads[primary[t]]];
             var work = new Stack<Block>();
             work.Push(pad);
+            if (retainedFramePrefixes.TryGetValue(t, out RetainedFrameLandingPrefix? retainedPrefix))
+                work.Push(retainedPrefix.Alternate);
             while (work.Count > 0)
             {
                 Block b = work.Pop();
@@ -608,6 +621,9 @@ public sealed partial class A64Lifter
 
             PlanExceptionScalarStates(t, lost, table, pads, regionOfPad, primary, reach,
                 rawOf, blockAt, handlerOf, dropped, RegionOfCall);
+            if (retainedFramePrefixes.TryGetValue(t, out RetainedFrameLandingPrefix? retainedPrefix) &&
+                !PlanRetainedFramePrefixChoice(t, retainedPrefix, table, rawOf, handlerOf, dropped, RegionOfCall))
+                return Fail("secondary landing pad prefix has unproved effects after selector folding");
             var gate = new Block { Id = _fn.Blocks.Count, Start = entry.Start, End = entry.Start, Scope = _fn.TryRegions[t].Outer };
             _fn.Blocks.Add(gate);
             var landing = new Block { Id = _fn.Blocks.Count, Start = pads[primary[t]], End = pads[primary[t]], Scope = 2 * t + 1 };
@@ -629,6 +645,11 @@ public sealed partial class A64Lifter
             gate.Succs.Add(entry);
             entry.Preds.Add(gate);
             Block pad = blockAt[pads[primary[t]]];
+            if (retainedPrefix != null)
+            {
+                landing.Succs.Add(retainedPrefix.Alternate);
+                retainedPrefix.Alternate.Preds.Add(landing);
+            }
             landing.Succs.Add(pad);
             pad.Preds.Add(landing);
             _gates[gate] = t;
@@ -689,7 +710,13 @@ public sealed partial class A64Lifter
             lost.Aux = variable;
             SetVar(variable, lost);
         }
-        _b.Raw(Op.Jump, VT.None);
+        if (_exceptionScalarStates.TryGetValue((landing.Region, LandingPrefixChoice), out ExceptionScalarState? prefixChoice))
+        {
+            Node choice = _b.Load(prefixChoice.Address, VT.I32);
+            prefixChoice.RecordRead(choice);
+            _b.Raw(Op.Branch, VT.None, _b.Raw(Op.CmpNe, VT.I1, choice, C(VT.I32, 0)));
+        }
+        else _b.Raw(Op.Jump, VT.None);
     }
 
     /// <summary>What a call leaves undefined: the scratch registers, the flags, the upper halves of v8-v15.</summary>
