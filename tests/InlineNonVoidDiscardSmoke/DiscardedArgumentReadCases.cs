@@ -159,21 +159,32 @@ internal static class DiscardedArgumentReadCases
 
     private static void EmittedPrefixRejections()
     {
-        Reject("plain object operand requires a real earlier castclass", sample =>
+        Reject("plain base operand requires a real earlier castclass", sample =>
         {
             Fixture f = sample.Fixture;
-            TypeSig obj = f.Model.Sigs.Primitive(Il2CppTypeEnum.Object), text = f.Model.Sigs.Primitive(Il2CppTypeEnum.String);
-            f.Wrapper.Parameters = [new ParamDef { Position = 0, Name = "value", Type = obj }];
-            f.Caller.Method.Parameters = f.Caller.Method.Parameters.Append(new ParamDef { Position = 1, Name = "value", Type = obj }).ToArray();
-            f.Consume.Parameters = [new ParamDef { Position = 0, Name = "text", Type = text }, new ParamDef { Position = 1, Name = "token", Type = f.Short }];
-            f.ReturnedCall.Arguments = [new HArg(0) { Type = obj }, f.ReturnedCall.Arguments[0]];
-            f.ActualCall.Arguments = [new HArg(1) { Type = obj }, f.ActualCall.Arguments[0]];
+            // ValueAs proves nominal assignability through TypeDef.BaseType. Primitive
+            // object/string signatures have no Definition and cannot witness this cast.
+            TypeSig source = f.Producer.Sig, item = f.ReferenceItem.Sig;
+            f.ReferenceItem.BaseType = source;
+            f.Wrapper.Parameters = [new ParamDef { Position = 0, Name = "value", Type = source }];
+            f.Caller.Method.Parameters = f.Caller.Method.Parameters.Append(new ParamDef { Position = 1, Name = "value", Type = source }).ToArray();
+            f.Consume.Parameters = [new ParamDef { Position = 0, Name = "item", Type = item }, new ParamDef { Position = 1, Name = "token", Type = f.Short }];
+            f.ReturnedCall.Arguments = [new HArg(0) { Type = source }, f.ReturnedCall.Arguments[0]];
+            f.ActualCall.Arguments = [new HArg(1) { Type = source }, f.ActualCall.Arguments[0]];
             Emitted.Inspect(f, (callee, caller, token) =>
             {
+                string itemName = f.ReferenceItem.Namespace + "." + f.ReferenceItem.Name;
+                string sourceName = f.Producer.Namespace + "." + f.Producer.Name;
+                TypeDefinition emittedItem = callee.Module.Types.Single(t => t.FullName == itemName);
+                TypeDefinition emittedSource = callee.Module.Types.Single(t => t.FullName == sourceName);
+                Check(emittedItem.BaseType is { } emittedBase && ReferenceEquals(emittedBase.Resolve(), emittedSource),
+                    "emitted nominal subclass retains the exact fixture base declaration");
                 int oldCast = callee.Body.Instructions.Select((instruction, index) => (instruction, index))
-                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type && type.FullName == "System.String").index;
+                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type &&
+                        ReferenceEquals(type.Resolve(), emittedItem)).index;
                 int callerCast = caller.Body.Instructions.Select((instruction, index) => (instruction, index))
-                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type && type.FullName == "System.String").index;
+                    .Single(x => x.instruction.OpCode == OpCodes.Castclass && x.instruction.Operand is TypeReference type &&
+                        ReferenceEquals(type.Resolve(), emittedItem)).index;
                 Check(TokenRead(callee, token) < oldCast && callerCast < TokenRead(caller, token),
                     "real ValueAs emits the conversion on opposite sides of the field read; the comparison cannot commute them");
             });

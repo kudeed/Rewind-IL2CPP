@@ -38,6 +38,9 @@ internal static class Emitted
                 original.IsValueType ? module.ImportReference(typeof(ValueType)) : module.TypeSystem.Object);
             module.Types.Add(definition); types.Add(original, definition);
         }
+        foreach (ModelType original in fixture.Model.Types)
+            if (!original.IsValueType && original.BaseType is { } baseType)
+                types[original].BaseType = emitter.Import(module, baseType);
         foreach (ModelField original in fixture.Model.Fields)
         {
             // Both executable oracles intentionally expose these synthetic fields: the baseline
