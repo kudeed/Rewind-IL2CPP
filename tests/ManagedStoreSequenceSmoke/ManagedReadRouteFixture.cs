@@ -293,7 +293,7 @@ internal sealed class ManagedReadRouteFixture
         private bool Select(ulong function)
         {
             bool previous=false;
-            try { previous=_previousObserver!=null&&(_previousSelector?.Invoke(function)??true); }
+            try { previous=_previousObserver!=null&&(_previousSelector?.Invoke(function)??false); }
             catch(Exception) { _callbackFailures++; }
             // Assigned after the old selector returns, including any nested
             // observations it caused. Each old selector is called only once.
