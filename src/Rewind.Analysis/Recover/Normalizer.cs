@@ -54,6 +54,7 @@ public sealed partial class Normalizer(ProgramAnalysis program)
         if (ExpandLookupTables()) ApplyReplacements();
         FoldLateMetadataFlags();
         CanonicalizeSlotLoads();
+        ObserveClassConstructorInputs();
         CaptureClassInitializationFlags();
         if (RetainRuntimeClassConstructorGuards()) ApplyReplacements();
         RemoveNoOpHelpers();
