@@ -325,7 +325,7 @@ internal static class Program
 
     private static void Main()
     {
-        Structural(); TraversalCases(); ObserverCases(); RuntimeCases(); EligibilityCases.Run();
+        Structural(); TraversalCases(); ObserverCases(); RuntimeCases(); DiscardedArgumentReadCases.Run(); EligibilityCases.Run();
         Console.WriteLine($"INLINE_NONVOID_DISCARD_PASS positive={_positive} negative={_negative} traversal={_traversal} observer={_observer} runtime={_runtime} checks={_checks}");
     }
 

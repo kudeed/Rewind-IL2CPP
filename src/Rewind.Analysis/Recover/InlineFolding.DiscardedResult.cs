@@ -35,6 +35,7 @@ internal sealed partial class InlineFolding
         public required Template Original;
         public readonly List<HExpr> UnobservedValues = [];
         public readonly HashSet<HStmt> Effects = [];
+        public readonly Dictionary<HStmt, DiscardedArgumentRead> ArgumentReads = [];
     }
 
     private static bool DiscardableResultType(TypeSig? type) => type != null && !type.ContainsGenericParameter &&

@@ -807,6 +807,9 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
 
         public bool ReturnedEffect(HStmt expected, HStmt actual) => _owner.SameDiscardedEffect(expected, actual, this);
 
+        public bool ArgumentRead(DiscardedArgumentRead proof, HStmt actual) =>
+            _owner.SameDiscardedArgumentRead(proof, actual, this);
+
         private bool All(HExpr[] method, HExpr[] site)
         {
             if (method.Length != site.Length) return false;
@@ -2723,6 +2726,9 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
                     if (fits && Discarded?.Effects.Contains(statement) == true &&
                         !trial.ReturnedEffect(statement, b.Statements[i]))
                     { Rejection = "discarded-return-call-contract"; fits = false; }
+                    if (fits && Discarded != null && Discarded.ArgumentReads.TryGetValue(statement, out DiscardedArgumentRead? argumentRead) &&
+                        !trial.ArgumentRead(argumentRead, b.Statements[i]))
+                    { Rejection = "discarded-argument-read-contract"; fits = false; }
                     for (int u = cursor; u < c && fits; u++)
                     {
                         if (used[u] || (ReferenceEquals(site[u].Block, b) && trial.Consumed.Contains(site[u].Index))) continue;
@@ -3233,6 +3239,10 @@ internal sealed partial class InlineFolding(MethodPipeline pipeline, ProgramAnal
         ObserveDiscardedResult(method, template, anchorAddress, "projection", gate);
         if (discarded == null) return false;
         bool accepted = TryFoldFlowCore(method, block, at, discarded, counts, out gate);
+        // Keep the ordinary materialized form first. Only a structural mismatch may try the
+        // separately proved adjacent-read spelling; a failed alias/effect/finish obligation stays held.
+        if (!accepted && gate == "no-flow-match" && ProjectDiscardedArgumentReads(discarded) is { } withArgumentReads)
+            accepted = TryFoldFlowCore(method, block, at, withArgumentReads, counts, out gate);
         ObserveDiscardedResult(method, template, anchorAddress, "consumption", accepted ? "accepted" : gate);
         return accepted;
     }
