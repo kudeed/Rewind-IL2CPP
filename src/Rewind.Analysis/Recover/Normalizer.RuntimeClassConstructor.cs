@@ -15,12 +15,13 @@ public sealed partial class Normalizer
     // successful immutable metadata-read replacement. It is not permission to
     // ignore a load discovered later in an arbitrary cold block.
     private readonly Dictionary<ulong, RuntimeClassSlotRead?> _runtimeClassSlotReads = [];
-    private sealed record RuntimeClassSlotRead(Node Value, Func<bool> Current);
+    private sealed record RuntimeClassSlotRead(Node Value, Block Owner, Func<bool> Current);
 
     private void RememberRuntimeClassSlotRead(Node read, Node canonical)
     {
         if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.PointerSize != 8 ||
             read is not { Dead: false, Op: Op.Load, Type: VT.I64, Aux: null, In.Length: 1 } ||
+            read.Block is not { } ownerBlock || !_fn.Blocks.Contains(ownerBlock) || !ownerBlock.Nodes.Contains(read) ||
             RuntimeClassGuardType(canonical) is not { } type ||
             !RuntimeClassInstruction(read.Addr, out var instruction) ||
             instruction is not { Op: A64Op.Ldr, Size: 8, Vector: false, Signed: false, Mode: A64Mode.Offset }) return;
@@ -51,9 +52,9 @@ public sealed partial class Normalizer
         if (address.Op == Op.Const) slot = address.UImm;
         else if (!MetadataSlotAddress.TryConstantAdd(address, IsMetadataSlot, out slot)) return;
         if (slot == 0 || (slot & 7) != 0 || slot != canonical.UImm || !IsMetadataSlot(slot)) return;
-        Function ownerFunction = _fn; Block? ownerBlock = read.Block;
+        Function ownerFunction = _fn;
         Node[] originalInputs = read.In; ulong at = read.Addr; uint word = instruction.Word;
-        _runtimeClassSlotReads.Add(at, new(canonical, () => ReferenceEquals(_fn, ownerFunction) &&
+        _runtimeClassSlotReads.Add(at, new(canonical, ownerBlock, () => ReferenceEquals(_fn, ownerFunction) &&
             read.Dead && read.Op == Op.Load && read.Type == VT.I64 && read.Aux == null &&
             read.Addr == at && ReferenceEquals(read.Block, ownerBlock) &&
             ReferenceEquals(read.In, originalInputs) && read.In.Length == 1 && ReferenceEquals(read.In[0], address) &&
@@ -205,7 +206,7 @@ public sealed partial class Normalizer
         ulong after = effect.Addr + 4;
         if (after < cold.End && _runtimeClassSlotReads.TryGetValue(after, out var reload) && reload != null)
         {
-            if (!ReferenceEquals(reload.Value, klass) || !reload.Current() ||
+            if (!ReferenceEquals(reload.Owner, cold) || !ReferenceEquals(reload.Value, klass) || !reload.Current() ||
                 !RuntimeClassInstruction(after, out var reread) || reread.Rd != read.Rn) return false;
             after += 4;
         }

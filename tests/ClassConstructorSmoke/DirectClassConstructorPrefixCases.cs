@@ -70,6 +70,14 @@ internal static partial class DirectClassConstructorGuardCases
         Reject("different metadata slot", g => g.ChangeReloadSlot(0x5010, g.Fixture.Owner.Sig));
         Reject("ordinary memory is not a metadata reread", g => g.ChangeReloadSlot(0x6000, null));
         Reject("two MIR origins at one native PC are ambiguous", g => g.DuplicateReloadOrigin());
+        Reject("same-PC metadata evidence from another CFG block", g =>
+        {
+            // Input SSA remains valid, but this is an intentionally invalid
+            // native origin: the reload PC belongs to Cold, not to Head.
+            Node read = g.RawReload!;
+            g.Cold.Nodes.Remove(read); read.Block = g.Head;
+            g.Head.Nodes.Insert(g.Head.Nodes.IndexOf(g.FlagOffset), read);
+        });
         Reject("an extra call is not part of the prefix contract", _ => { }, "cold-extra-call");
         Reject("an ordinary store is not a private scalar capture", _ => { }, "cold-store");
         Reject("mutable metadata-read instruction", g => g.Image.Sections.Add(new ImageSection(
