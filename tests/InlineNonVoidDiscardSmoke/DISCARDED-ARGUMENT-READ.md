@@ -55,13 +55,24 @@ Use the existing `tests/InlineNonVoidDiscardSmoke/InlineNonVoidDiscardSmoke.cspr
 `Program.Main` invokes `DiscardedArgumentReadCases.Run`; its additional success marker
 is `INLINE_DISCARDED_ARGUMENT_READ_PASS`.
 
-The source declares 8 positive cases, 23 negative cases and 192 CLR comparison groups
-(384 before/after invocations). These counts are planned and have not been executed
-by the author. The cases use the actual MakeFlow, projection, FlowMatch, Finish and
+The source declares 8 positive cases, 23 negative cases and 96 CLR comparison groups
+(192 before/after invocations): 3 variants x 2 source-presence values x 2 producer-throw
+values x 4 tokens x 2 fallback values. The earlier unexecuted estimate of 192 groups
+and 384 invocations double-counted the two calls in each comparison. Root's centralized
+focused validation observed all 96 comparisons and both emission counterexamples pass;
+the author ran none. The cases use the actual MakeFlow, projection, FlowMatch, Finish and
 BodyEmitter paths, plus an independent expected token/effect/exception sequence.
 They are synthetic HIR contracts, not a new original MethodSpec recovery or evidence
 that an original method is now complete. Author executions: zero Build, tests, Model,
-Recover and Lift. Original-method recovery credit remains zero pending root validation.
+Recover and Lift. Original-method recovery credit remains zero pending the original
+batch and independent whole-body checks.
 Two of the negative cases inspect the actual BodyEmitter output for `castclass` and
 `ldobj` with their order relative to the original field read; those are emission
 checks, not additional CLR execution groups.
+
+The downcast counterexample uses the model's nominal `Source` and `Item` TypeDefs,
+with `Item.BaseType` bound to `Source.Sig`. The fixture emits that same inheritance
+and requires each cast operand to resolve to the exact emitted Item declaration.
+Primitive object/string signatures have no TypeDef in this fixture and do not prove
+the strict subtype relation used by ValueAs. A test must observe the real emitted
+conversion before it can establish that moving a field read across it is unsafe.
