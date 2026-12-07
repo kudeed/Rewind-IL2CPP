@@ -22,19 +22,26 @@ internal sealed class ManagedReadRouteFixture
     internal readonly TypeDef Object, ValueType, EnumType, Source, Value, Wrapper, Status, Host;
     internal readonly FieldDef Task, SourceField, TokenField;
     internal readonly MethodDef InterfaceStatus, InterfaceResult, Forwarder, Completed, Result, Caller, Observe;
+    internal readonly MethodDef? StatusGetter;
     internal readonly TypeSig Integer, Short, Boolean, Void;
     internal HMethod CompletedBody = null!, ResultBody = null!, ForwarderBody = null!, Baseline = null!, Body = null!;
+    internal HMethod? StatusGetterBody;
     internal ManagedValueReadBoundary Boundary = null!;
     internal readonly bool IsStatus, InitializationEnabled;
+    internal readonly bool DirectStatus, StatusInitialization;
     internal readonly TypeDef? RuntimeOwner, RuntimeHandle, InitializationTarget;
     internal readonly MethodDef? RuntimeInitialization;
     internal string BuildStage { get; private set; } = "constructed";
 
     internal ManagedReadRouteFixture(bool status, bool build = true, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
-        bool joinTokenRead = false, bool classInitialization = false)
+        bool joinTokenRead = false, bool classInitialization = false, bool directStatus = false,
+        bool statusInitialization = false)
     {
+        if (directStatus && (!status || !classInitialization) || statusInitialization && !directStatus)
+            throw new ArgumentException("direct status requires the complete initialized public reader fixture");
         IsStatus = status; InitializationEnabled = classInitialization;
-        Native = new(status,sourceRegister,reverse,wideCount,joinTokenRead,classInitialization);
+        DirectStatus = directStatus; StatusInitialization = statusInitialization;
+        Native = new(status,sourceRegister,reverse,wideCount,joinTokenRead,classInitialization,directStatus,statusInitialization);
         var md = typeof(MetadataFile).GetConstructor(Hidden, null, [typeof(byte[]),typeof(int),typeof(int)],null)!;
         var bin = typeof(Il2CppBinary).GetConstructor(Hidden,null,[typeof(NativeImage),typeof(int)],null)!;
         Model = new Il2CppModel(Native.Image,(MetadataFile)md.Invoke([Array.Empty<byte>(),31,MetaVersion.V31_1]),
@@ -93,6 +100,11 @@ internal sealed class ManagedReadRouteFixture
         Result=Method(Wrapper,"Finish",Void,134,ManagedReadRouteElf.Result);
         Caller=Method(Host,"Run",Integer,6|MethodDef.Static,ManagedReadRouteElf.Caller,parameters:[Wrapper.Sig,Integer,Boolean]);
         Observe=Method(Host,"Observe",Integer,6|MethodDef.Static,ManagedReadRouteElf.Observe,parameters:[Model.Sigs.ByRef(Wrapper.Sig),Integer]);
+        if(directStatus)
+        {
+            StatusGetter=Method(Value,"get_State",Status.Sig,2182,ManagedReadRouteElf.StatusGetter);
+            Value.Methods=[StatusGetter];Value.Properties=[new PropertyDef {DeclaringType=Value,Getter=StatusGetter}];
+        }
         if(classInitialization)
         {
             RuntimeInitialization=Method(RuntimeOwner!,"RunClassConstructor",Void,6|MethodDef.Static|MethodDef.HideBySig,
@@ -186,6 +198,7 @@ internal sealed class ManagedReadRouteFixture
             }
         }
         CompletedBody=Core(Completed);ResultBody=Core(Result);ForwarderBody=Core(Forwarder);
+        if(StatusGetter!=null)StatusGetterBody=Core(StatusGetter);
         ManagedValueReadRouteV17Cases.Check(InitializationEnabled || ManagedValueReadBoundaryProof.Match(CompletedBody,Task,SourceField,TokenField,
             ManagedValueReadBoundaryProof.Kind.IsCompleted,out MethodDef? status)&&ReferenceEquals(status,InterfaceStatus),
             "actual native completed reader proves every path\n"+HirPrinter.Print(CompletedBody));
@@ -216,10 +229,17 @@ internal sealed class ManagedReadRouteFixture
             "fresh and shared native caller graphs are independent and initially identical\n"+HirPrinter.Print(Body));
         ManagedValueReadRouteV17Cases.Check(Body.FrameTypes.Values.Any(t=>ReferenceEquals(t,Wrapper.Sig)),
             "actual Builder frame typing retains the wrapper from the declared byref argument\n"+HirPrinter.Print(Body));
-        ManagedValueReadRouteV17Cases.Check(Expressions().OfType<HCall>().Count(c=>
-            ReferenceEquals(c.Method,IsStatus?InterfaceStatus:InterfaceResult)&&c.Virtual)==1&&
-            !Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,Forwarder)),
-            "native interface lookup selects the public declaration; CoreBody does not invent a private bridge target\n"+HirPrinter.Print(Body));
+        if(DirectStatus)
+            ManagedValueReadRouteV17Cases.Check(Expressions().OfType<HCall>().Count(c=>ReferenceEquals(c.Method,StatusGetter))==1&&
+                Expressions().OfType<HCall>().Single(c=>ReferenceEquals(c.Method,StatusGetter)).This is
+                    HField {Object:HLocal} field&&ReferenceEquals(field.Field,Task)&&
+                !Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,Completed)),
+                "actual native BL recovers the original public status call and wrapper field receiver before the new consumer\n"+HirPrinter.Print(Body));
+        else
+            ManagedValueReadRouteV17Cases.Check(Expressions().OfType<HCall>().Count(c=>
+                ReferenceEquals(c.Method,IsStatus?InterfaceStatus:InterfaceResult)&&c.Virtual)==1&&
+                !Expressions().OfType<HCall>().Any(c=>ReferenceEquals(c.Method,Forwarder)),
+                "native interface lookup selects the public declaration; CoreBody does not invent a private bridge target\n"+HirPrinter.Print(Body));
         BuildStage="complete";
     }
 

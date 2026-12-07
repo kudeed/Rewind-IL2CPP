@@ -181,8 +181,11 @@ internal static class ManagedReadRouteRuntime
         il=methods[fixture.Observe].Body.GetILProcessor();il.Emit(OpCodes.Ldarg_1);
         il.Emit(OpCodes.Call,module.ImportReference(typeof(PublicReadRouteProbe).GetMethod(nameof(PublicReadRouteProbe.Observe))!));il.Emit(OpCodes.Ret);
         var bodyEmitter=new BodyEmitter(emitter,fixture.Model);
-        foreach(var (method,hir) in new[]{(fixture.Completed,fixture.CompletedBody),(fixture.Result,fixture.ResultBody),
-            (fixture.Forwarder,fixture.ForwarderBody),(fixture.Caller,body)})
+        var originals=new List<(ModelMethod Method,HMethod Body)> {(fixture.Completed,fixture.CompletedBody),(fixture.Result,fixture.ResultBody),
+            (fixture.Forwarder,fixture.ForwarderBody),(fixture.Caller,body)};
+        if(fixture.StatusGetter!=null)
+            originals.Add((fixture.StatusGetter,fixture.StatusGetterBody??throw new InvalidOperationException("complete status body missing")));
+        foreach(var (method,hir) in originals)
         {
             string? error=bodyEmitter.Emit(method,hir);
             ManagedValueReadRouteV17Cases.Check(error==null,"production emission of exact synthetic original body: "+method.Name+": "+error);

@@ -290,7 +290,10 @@ internal sealed partial class ManagedValueReadBoundary(MethodPipeline pipeline, 
         Arguments = [], Type = method.ReturnType
     };
 
-    private HExpr? DirectCondition(HExpr expression, HMethod method, ref int changed)
+    private sealed record DirectComparison(HCompare Comparison, HCall Call, HLocal Local,
+        Contract Contract, BodyProof Status);
+
+    private DirectComparison? DirectComparisonOf(HExpr expression, HMethod method)
     {
         if (expression is not HCompare { Op: HCompareOp.Eq or HCompareOp.Ne } comparison) return null;
         HExpr? tested = ManagedValueReadBoundaryProof.Zero(comparison.Right) ? comparison.Left :
@@ -301,14 +304,26 @@ internal sealed partial class ManagedValueReadBoundary(MethodPipeline pipeline, 
             !ManagedValueReadBoundaryProof.Typed(call, call.Method.ReturnType) ||
             (call.DeclaringType != null && !ReferenceEquals(call.DeclaringType, contract.Value.Sig)) ||
             !InlineFolding.IsAccessible(contract.Completed.Method, method.Method) ||
-            StatusBody(contract, call.Method) is not { } status || !contract.Fresh() || !status.Fresh() ||
-            !ManagedValueReadInitialization.Same(status.Initialization, contract.Completed.Initialization))
+            StatusBody(contract, call.Method) is not { } status || !contract.Fresh() || !status.Fresh())
             return null;
-        HCall restored = PublicCall(contract.Completed.Method, local);
-        (method.PutBack ??= []).Add(contract.Completed.Method);
-        changed++;
-        return comparison.Op == HCompareOp.Ne ? restored :
+        return new(comparison, call, local, contract, status);
+    }
+
+    private static HExpr CompletedComparison(DirectComparison proof)
+    {
+        HCall restored = PublicCall(proof.Contract.Completed.Method, proof.Local);
+        return proof.Comparison.Op == HCompareOp.Ne ? restored :
             new HUnary(HUnaryOp.LogicalNot, restored) { Type = restored.Type };
+    }
+
+    private HExpr? DirectCondition(HExpr expression, HMethod method, ref int changed)
+    {
+        if (DirectComparisonOf(expression, method) is not { } proof ||
+            !ManagedValueReadInitialization.Same(proof.Status.Initialization, proof.Contract.Completed.Initialization))
+            return null;
+        (method.PutBack ??= []).Add(proof.Contract.Completed.Method);
+        changed++;
+        return CompletedComparison(proof);
     }
 
     internal static bool SingleEntrySameScope(HMethod method, HBlock guard, HBlock candidate)
@@ -628,8 +643,17 @@ internal sealed partial class ManagedValueReadBoundary(MethodPipeline pipeline, 
             return 0;
         int changed = 0;
         foreach (HBlock block in method.Blocks)
-        foreach (HStmt statement in block.Statements)
+        foreach (HStmt statement in block.Statements.ToArray())
+        {
+            if (!block.Statements.Contains(statement)) continue;
+            if (statement is HBranch branch && CaptureDirectInitialization(method, block, branch) is { } initialized &&
+                initialized.TryApply())
+            {
+                changed++;
+                continue;
+            }
             EnumeratorLoops.Rewrite(statement, e => DirectCondition(e, method, ref changed));
+        }
         if (changed != 0)
             method.Notes.Add("restored original public readonly completion comparisons: " + changed +
                 " exact local status==0/status!=0 sites; each original evaluation retained once");

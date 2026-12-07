@@ -86,7 +86,7 @@ internal sealed partial class ManagedValueReadBoundary
         private sealed record Region(HTryRegion Value, int Index, int Outer, HBlock Entry,
             HBlock Handler, HVar? Exception, TypeSig? ExceptionType, bool Finally);
         private sealed record State(MethodDef Owner, HBlock Entry, HBlock Initializer, HEval Effect,
-            HExpr Expression, ulong EffectAddress, int Scope, HExpr SourceTarget, HExpr SourceValue,
+            HExpr Expression, ulong EffectAddress, int Scope, HExpr? SourceTarget, HExpr SourceValue,
             ulong SourceAddress, HBranch Branch, HExpr Condition, ulong BranchAddress,
             HBlock WhenTrue, HBlock WhenFalse, Part[] Path, Region[] Regions);
 
@@ -101,6 +101,15 @@ internal sealed partial class ManagedValueReadBoundary
         {
             if (Read(body, guard, source) is not { } state) return null;
             bool Current() => Read(body, guard, source) is { } now && Same(state, now);
+            return Current() ? new(state, Current) : null;
+        }
+
+        // This overload is deliberately a whole branch statement, not an
+        // arbitrary nested expression whose earlier evaluations could throw.
+        internal static CallerInitializationRoute? CaptureCondition(HMethod body, HBlock guard, HBranch branch)
+        {
+            if (Read(body, guard, null, branch) is not { } state) return null;
+            bool Current() => Read(body, guard, null, branch) is { } now && Same(state, now);
             return Current() ? new(state, Current) : null;
         }
 
@@ -124,14 +133,17 @@ internal sealed partial class ManagedValueReadBoundary
             _ => [],
         };
 
-        private static State? Read(HMethod body, HBlock guard, HAssign source)
+        private static State? Read(HMethod body, HBlock guard, HAssign? source, HBranch? direct = null)
         {
             if (body.Blocks.Count is 0 or > 4096 || guard.Scope < -1 ||
-                guard.Statements is not [.., HAssign original, HBranch branch] || !ReferenceEquals(original, source))
+                guard.Statements is not [.., HBranch branch] ||
+                (source != null ? guard.Statements is not [.., HAssign original, HBranch] ||
+                    !ReferenceEquals(original, source) : !ReferenceEquals(branch, direct)))
                 return null;
+            HStmt anchor = source ?? (HStmt)branch;
             var blocks = body.Blocks.ToHashSet();
             if (blocks.Count != body.Blocks.Count || !blocks.Contains(guard) ||
-                body.Blocks.Sum(b => b.Statements.Count(s => ReferenceEquals(s, source))) != 1) return null;
+                body.Blocks.Sum(b => b.Statements.Count(s => ReferenceEquals(s, anchor))) != 1) return null;
             var incoming = blocks.ToDictionary(b => b, _ => new List<HBlock>());
             foreach (HBlock block in body.Blocks)
             {
@@ -159,7 +171,7 @@ internal sealed partial class ManagedValueReadBoundary
             HBlock initializer = guard;
             HEval effect;
             var path = new List<Part>(); var seen = new HashSet<HBlock> { guard };
-            int at = guard.Statements.Count - 2;
+            int at = guard.Statements.Count - (source != null ? 2 : 1);
             if (at > 0 && guard.Statements[at - 1] is HEval adjacent) effect = adjacent;
             else
             {
@@ -179,7 +191,7 @@ internal sealed partial class ManagedValueReadBoundary
             }
             if (body.Blocks.Sum(b => b.Statements.Count(s => ReferenceEquals(s, effect))) != 1) return null;
             return new(body.Method, body.Blocks[0], initializer, effect, effect.Expression, effect.Address, guard.Scope,
-                source.Target, source.Value, source.Address, branch, branch.Condition, branch.Address,
+                source?.Target, source?.Value ?? branch.Condition, anchor.Address, branch, branch.Condition, branch.Address,
                 branch.WhenTrue, branch.WhenFalse, path.ToArray(), regions.ToArray());
         }
     }

@@ -140,6 +140,7 @@ internal static class PublicReadClassInitializationCases
             "complete native/effect matrix and all retained refusals were executed");
         Console.WriteLine($"PUBLIC_READ_CLASS_INITIALIZATION_PASS positive={positive} negative={negative} Current={current} CLR={runtime} calls={runtime*4} checks={_checks}");
         PublicReadInitLinearPrefixCases.Run();
+        PublicReadDirectInitializationCases.Run();
     }
 
     internal static ManagedReadRouteFixture New(bool status,bool wide)=>new(status,wideCount:wide,classInitialization:true);

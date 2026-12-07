@@ -1,0 +1,101 @@
+{
+  "schema": "mj0-v17-public-direct-initialization-r11-v1",
+  "base_head": "d4fbde576cfc8624551b8f9c6b5d7973e1805426",
+  "branch": "v17/r11-public-direct-initialization",
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.cs",
+      "bytes": 43486,
+      "sha256": "c48f8b0c52d66d9041bf5cd96fe1aca3ff507322f7f2ed3be73c7dc94e77f474"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.Initialization.cs",
+      "bytes": 12254,
+      "sha256": "8f8924ccef773a1ee02999e265d3e7949caf6410bb2deabe81ec144ccbb988a9"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/ManagedValueReadBoundary.DirectInitialization.cs",
+      "bytes": 5605,
+      "sha256": "853af747bcb3a515e112a30c5c606b1b3148e7246bdaa96a68b1762e5988b399"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteElf.cs",
+      "bytes": 17670,
+      "sha256": "d05658a32486f48acf287309d10097ea3eb85874c32832924694f7e1a502108c"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteFixture.cs",
+      "bytes": 28093,
+      "sha256": "4d3decda294578d30e52ce843333fe177d8dd1d0228f3ce5b2df7fbf68438d82"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/ManagedReadRouteRuntime.cs",
+      "bytes": 17748,
+      "sha256": "78b3f6b6d7ada27d9f49e21b1f85c75c56ffc9675145b8595ce7c6030ec99523"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/PublicReadClassInitializationCases.cs",
+      "bytes": 12695,
+      "sha256": "ce53ccf8ee00ac585873be493e44acd94af8af4aaf3e9b9aea7fca90f8f3326e"
+    },
+    {
+      "path": "tests/ManagedStoreSequenceSmoke/PublicReadDirectInitializationCases.cs",
+      "bytes": 20476,
+      "sha256": "8ce0bfd40a67732245fd794b1ff9c98440b12b78f0b5e9d716f9f8b6565f94dc"
+    }
+  ],
+  "saved_evidence": {
+    "directory": "/data/projects/bus-fever/continuation-v11/checkpoint-v17/nonvoid-discard-r10/actual-review-stage",
+    "root_report_sha256": "4a96edd820908b058457a360f386792c67ab9142f65e3c90398fcffac0e23ecb",
+    "task_private_field_methods": 155,
+    "task_private_field_sites": 235,
+    "adjacent_original_status_call_methods": 154,
+    "adjacent_original_status_call_sites": 225,
+    "all_task_sites_adjacent_status_methods": 151,
+    "mixed_methods": [
+      "0E4C",
+      "15C9",
+      "1A63",
+      "22FF"
+    ],
+    "actual_original_status_initializer_contract": "unknown; no saved complete Status91 CoreBody or actual first-gate event; new rule requires the live complete original proof"
+  },
+  "production_contract": {
+    "old_same_path": "unchanged",
+    "new_case": "complete inner Status has no initializer; complete outer Completed has exactly one, supplied by the original caller prefix",
+    "prefix": "whole branch only; bounded unique explicit-jump route in one EH scope; exact original native PC/metadata/framework method/type; no intervening effects; one-time removal",
+    "current": "recheck original comparison/call/receiver/local/type/route/effect and both complete callee contracts immediately before mutation"
+  },
+  "entry": {
+    "project": "tests/ManagedStoreSequenceSmoke",
+    "arguments": [
+      "--v17-public-read-route-only"
+    ],
+    "new_marker": "PUBLIC_READ_DIRECT_INITIALIZATION_PASS",
+    "existing_markers_preserved": [
+      "PUBLIC_READ_ROUTE_V17_PASS",
+      "PUBLIC_READ_CLASS_INITIALIZATION_PASS",
+      "PUBLIC_READ_INIT_LINEAR_PREFIX_PASS"
+    ]
+  },
+  "planned_not_executed": {
+    "positive": 5,
+    "native_compositions": 4,
+    "same_contract_controls": 1,
+    "negative": 18,
+    "Current": 8,
+    "restored_current_consumptions": 1,
+    "native_fixtures": 6,
+    "optional_explicit_jump_representation_splits": "0 or 1 only in refusal/freshness fixture",
+    "CLR_comparison_groups": 90,
+    "CLR_invocations": 360
+  },
+  "author_executed": {
+    "build": 0,
+    "test": 0,
+    "Model": 0,
+    "Recover": 0,
+    "Lift": 0,
+    "original_method_recovery_credit": 0
+  }
+}

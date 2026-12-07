@@ -10,7 +10,7 @@ using Rewind.Binary;
 // placeholder code paired with an injected HIR/Contract cache entry.
 internal sealed class ManagedReadRouteElf
 {
-    internal const ulong Completed = 0x2000, Result = 0x2400, Forwarder = 0x2800,
+    internal const ulong Completed = 0x2000, Result = 0x2400, Forwarder = 0x2800, StatusGetter = 0x2C00,
         Caller = 0x3000, Lookup = 0x5000, Observe = 0x5400, InterfaceSlot = 0x9000;
     internal const ulong Header = 0xA000, Frame = 0xB000;
     internal const ulong ClassSlot = InterfaceSlot + 8, ClassApi = 0x5800, ClassAlias = 0x5840, ClassCore = 0x5880;
@@ -21,14 +21,19 @@ internal sealed class ManagedReadRouteElf
     internal readonly string OriginalNativePins;
 
     internal ManagedReadRouteElf(bool status, int sourceRegister = 19, bool reverse = false, bool wideCount = true,
-        bool joinTokenRead = false, bool classInitialization = false)
+        bool joinTokenRead = false, bool classInitialization = false, bool directStatus = false,
+        bool statusInitialization = false)
     {
         var methods = new Dictionary<ulong, uint[]>();
         methods[Completed] = Reader(Completed, completed: true, forwarder: false, wideCount, joinTokenRead, out var completedLabels, classInitialization);
         CompletedLabels = completedLabels;
         methods[Result] = Reader(Result, completed: false, forwarder: false, wideCount, joinTokenRead, out _);
         methods[Forwarder] = Reader(Forwarder, completed: false, forwarder: true, wideCount, joinTokenRead, out _);
-        methods[Caller] = CallerCode(status, sourceRegister, reverse, wideCount, joinTokenRead, out var labels, classInitialization && status); CallerLabels = labels;
+        if (directStatus)
+            methods[StatusGetter] = Reader(StatusGetter, completed: false, forwarder: false, wideCount, joinTokenRead,
+                out _, statusInitialization, statusValue: true);
+        methods[Caller] = CallerCode(status, sourceRegister, reverse, wideCount, joinTokenRead, out var labels,
+            classInitialization && status && (!directStatus || !statusInitialization), directStatus); CallerLabels = labels;
         // The fixture explicitly registers the existing runtime entry contract.
         // Its opaque implementation is never used as a managed behavior oracle.
         methods[Lookup] = [0xD65F03C0]; methods[Observe] = [Add(0,1,5,false),0xD65F03C0];
@@ -106,22 +111,22 @@ internal sealed class ManagedReadRouteElf
     }
 
     private static uint[] Reader(ulong root, bool completed, bool forwarder, bool wideCount, bool joinTokenRead,
-        out Dictionary<string,ulong> labels, bool classInitialization = false)
+        out Dictionary<string,ulong> labels, bool classInitialization = false, bool statusValue = false)
     {
         var a = new Code(root); Prologue(a, 64);
         a.Add(Move(20,0));
         if (classInitialization) Initialize(a);
         if (forwarder) { a.Add(Move(19,0)); a.Add(Move(21,1,false)); }
         else { a.Add(Load(19,20,0,8)); a.Branch("null",19,true,false); }
-        Search(a, completed ? 0 : 2, forwarder, wideCount:wideCount, joinTokenRead:joinTokenRead);
+        Search(a, completed || statusValue ? 0 : 2, forwarder, wideCount:wideCount, joinTokenRead:joinTokenRead);
         if (completed) { a.Add(0x7100001F); a.Add(0x1A9F07E0); }
         a.Jump("end");
-        if (!forwarder) { a.Label("null"); if (completed) a.Add(Constant(0,1)); }
+        if (!forwarder) { a.Label("null"); if (completed || statusValue) a.Add(Constant(0,1)); }
         a.Label("end"); Epilogue(a,64); labels=a.Labels; return a.Finish();
     }
 
     private static uint[] CallerCode(bool status, int sourceRegister, bool reverse, bool wideCount, bool joinTokenRead,
-        out Dictionary<string,ulong> labels, bool classInitialization = false)
+        out Dictionary<string,ulong> labels, bool classInitialization = false, bool directStatus = false)
     {
         var a = new Code(Caller); Prologue(a,128);
         a.Add(Pair(false,0,1,31,0)); a.Add(Move(21,2,false)); a.Add(Move(22,3,false));
@@ -129,10 +134,22 @@ internal sealed class ManagedReadRouteElf
         a.Add(Move(21,0,false)); // one actual nontrivial producer, used on both copies and the resume path
         a.Branch("resume",22,false,true);
         a.Label("guard"); if (classInitialization) Initialize(a);
-        a.Label("source-read"); a.Add(Load(sourceRegister,20,0,8));
-        if (reverse) { a.Branch("used",sourceRegister,true,true); a.Jump("null"); }
-        else a.Branch("null",sourceRegister,true,false);
-        a.Label("used"); Search(a,status ? 0 : 2,false,sourceRegister,wideCount,joinTokenRead);
+        a.Label("source-read");
+        if (directStatus)
+        {
+            // The public inner getter is a real original native BL target. Its
+            // receiver is the value field at byte zero of the typed wrapper;
+            // the Builder must recover that field address without a HIR rewrite.
+            a.Add(Move(0,20)); a.Add(Constant(1,0));
+            a.Label("direct-status-call"); a.Call(StatusGetter);
+        }
+        else
+        {
+            a.Add(Load(sourceRegister,20,0,8));
+            if (reverse) { a.Branch("used",sourceRegister,true,true); a.Jump("null"); }
+            else a.Branch("null",sourceRegister,true,false);
+            a.Label("used"); Search(a,status ? 0 : 2,false,sourceRegister,wideCount,joinTokenRead);
+        }
         if (status)
         {
             if (reverse) { a.Branch("complete",0,false,true); a.Jump("pending"); }
