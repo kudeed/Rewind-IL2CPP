@@ -8,7 +8,7 @@ namespace Rewind.Analysis.Arm64;
 // must-analysis over every native predecessor, including ordinary entry and
 // cleanup-only landing pads. Calls kill volatile registers and flags, exactly
 // as the A64 lifter does; x19-x29 survive. No instruction or call is deleted.
-internal static class Arm64LandingPadSelectorFlow
+internal static partial class Arm64LandingPadSelectorFlow
 {
     private readonly record struct Constant(ulong Value, bool Selector);
     private readonly record struct Equality(bool Equal, bool Selector);
@@ -141,6 +141,7 @@ internal static class Arm64LandingPadSelectorFlow
             if (roots.TryGetValue(block, out State? existing)) existing.Meet(state);
             else roots.Add(block, state);
         }
+        SeedExceptionalSavedRegisters(graph, table, roots);
 
         for (int round = 0; round < 8; round++)
         {

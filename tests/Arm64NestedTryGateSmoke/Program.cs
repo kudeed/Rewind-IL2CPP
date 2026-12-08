@@ -18,6 +18,11 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
+        if (args.Contains("--v20-lsda-exception-inputs-only"))
+        {
+            ExceptionalSavedInputCases();
+            return;
+        }
         if (args.Contains("--v18-catch-exit-prefix-only"))
         {
             CatchExitPrefixCases();
@@ -66,6 +71,7 @@ internal static partial class Program
         SelectorFlowCases();
         CatchExitPrefixCases();
         AllLsdaRootCoverage();
+        ExceptionalSavedInputCases();
         AllLsdaSwitchLayoutCoverage();
         Console.WriteLine($"NESTED_TRY_GATE_PASS checks={_checks}");
     }
