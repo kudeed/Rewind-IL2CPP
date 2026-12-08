@@ -57,12 +57,18 @@ internal static class Arm64ClassConstructorShape
                 bodies.Body(start) is [var branch] && Arm64CompleteHelperBodies.TailBranch(branch);
             if (!direct && !roots.Contains(resolved)) continue;
             HelperInfo? previous = helpers.At(start);
-            if (previous != null && previous is not { Kind: HelperKind.ClassInit, IntArgs: 1,
+            // A complete one-instruction B-only alias to the exported public API is
+            // stronger evidence than a signature seed at this address. It forwards
+            // every argument and the return convention unchanged. A guarded wrapper
+            // is different: only replace the compatible one-argument void ClassInit seed.
+            if (previous != null && !direct && previous is not { Kind: HelperKind.ClassInit, IntArgs: 1,
                     FloatArgs: 0, NoReturn: false, ReturnsValue: false })
             {
                 diagnostics?.Add($"class-constructor alias conflict at 0x{start:X}: existing={previous.Kind}/{previous.IntArgs}i/{previous.FloatArgs}f/noreturn={previous.NoReturn}/returns={previous.ReturnsValue}; preserved existing helper");
                 continue;
             }
+            if (direct && previous != null)
+                diagnostics?.Add($"class-constructor direct alias at 0x{start:X} overrides lower-confidence helper seed {previous.Kind}/{previous.IntArgs}i/{previous.FloatArgs}f/noreturn={previous.NoReturn}/returns={previous.ReturnsValue} via complete public API branch");
             helpers.Add(start, new HelperInfo(HelperKind.RuntimeClassConstructor, 1, false, false,
                 direct ? "complete ARM64 public class-constructor alias (retained caller proof required)" :
                     "complete ARM64 class-constructor flag wrapper (retained caller proof required)"));

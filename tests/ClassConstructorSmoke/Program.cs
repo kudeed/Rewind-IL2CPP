@@ -100,13 +100,21 @@ internal static class Program
                 x.Contains("direct public API branch alias", StringComparison.Ordinal)),
             "direct 4-byte public class-init aliases are registered and reported by address");
         var conflictHelpers = new Helpers();
-        conflictHelpers.Add(Tail, new HelperInfo(HelperKind.ObjectNew, 1, false, true, "intentional fixture conflict"));
+        conflictHelpers.Add(Tail, new HelperInfo(HelperKind.ObjectNew, 1, false, true, "intentional lower-confidence signature seed"));
         var conflictDiagnostics = new List<string>();
         Arm64ClassConstructorShape.Add(image, Layout(), _ => false, conflictHelpers,
             diagnostics: conflictDiagnostics);
-        Check(conflictHelpers.At(Tail)?.Kind == HelperKind.ObjectNew &&
-            conflictDiagnostics.Any(x => x.Contains($"conflict at 0x{Tail:X}", StringComparison.Ordinal)),
-            "conflicting pre-seeded helper is preserved and its address/reason is reported");
+        Check(conflictHelpers.At(Tail)?.Kind == HelperKind.RuntimeClassConstructor &&
+            conflictDiagnostics.Any(x => x.Contains($"direct alias at 0x{Tail:X} overrides", StringComparison.Ordinal)),
+            "complete public API branch alias overrides a conflicting signature seed");
+        var wrapperConflictHelpers = new Helpers();
+        wrapperConflictHelpers.Add(Wrapper, new HelperInfo(HelperKind.ObjectNew, 1, false, true, "intentional wrapper conflict"));
+        var wrapperConflictDiagnostics = new List<string>();
+        Arm64ClassConstructorShape.Add(image, Layout(), _ => false, wrapperConflictHelpers,
+            diagnostics: wrapperConflictDiagnostics);
+        Check(wrapperConflictHelpers.At(Wrapper)?.Kind == HelperKind.ObjectNew &&
+            wrapperConflictDiagnostics.Any(x => x.Contains($"conflict at 0x{Wrapper:X}", StringComparison.Ordinal)),
+            "guarded wrapper preserves an incompatible pre-seeded helper kind");
         wrongLayout = Layout(); wrongLayout.InitializationExceptionGCHandleSize = 8;
         Check(Arm64ClassConstructorShape.Add(image, wrongLayout, _ => false, new Helpers()) == 0,
             "different runtime generation excluded"); nativeNegative++;
