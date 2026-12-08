@@ -720,6 +720,7 @@ public sealed partial class HirBuilder
         if (retainedEffectfulHelper)
         {
             ObserveInterfaceInvokeDataEntry(call, info.Target);
+            if (TryEmitDirectInterfaceEntryLookup(call, target.Helper!, tail)) return;
             _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
             _h.Notes.Add($"known effectful interface invoke-data entry at 0x{info.Target:X} retained; whole lookup-to-dispatch proof pending at 0x{call.Addr:X}");
             Problem($"known effectful interface invoke-data entry 0x{info.Target:X} retained; caller proof pending");
@@ -2833,19 +2834,7 @@ public sealed partial class HirBuilder
         projs.TryGetValue(CallResult.IntReturn, out Node? result);
         Node? a0 = IntAt(call, 0), a1 = IntAt(call, 1), a2 = IntAt(call, 2);
 
-        if (TryDescribeDirectInterfaceEntryPair(call, helper, a0, a1, a2, out DirectInterfaceEntryPair? pair) && pair != null)
-        {
-            HExpr retained = new HOpaque("InterfaceInvokeDataEntry", [Value(a0!), Value(a2!)]) { Type = _long };
-            FinishCall(call, retained, ReturnKind.Integer, _long, tail);
-            _sem[pair.Result] = new SInterfaceEntry(a0!, pair.Interface, pair.Slot);
-            _directInterfaceEntryTargets.Add(pair.TargetLoad);
-            _directInterfaceEntryDescriptors.Add(pair.MethodInfoLoad);
-            _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr,
-                ((CallInfo)call.Aux!).Target, tail, helper.NoReturn));
-            Problem($"known effectful InterfaceInvokeDataEntry at 0x{((CallInfo)call.Aux!).Target:X} retained; direct result pair typed, native lookup effect remains");
-            _h.Notes.Add($"direct interface invoke-data pair at 0x{call.Addr:X}: {pair.Interface.DisplayName} slot {pair.Slot}; helper effect retained");
-            return;
-        }
+        if (TryEmitDirectInterfaceEntryLookup(call, helper, tail)) return;
 
         switch (helper.Kind)
         {

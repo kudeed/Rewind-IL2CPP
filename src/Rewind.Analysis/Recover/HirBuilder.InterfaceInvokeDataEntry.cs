@@ -14,6 +14,37 @@ public sealed partial class HirBuilder
     private sealed record DirectInterfaceEntryPair(Node Result, Node TargetLoad, Node MethodInfoLoad,
         Node Dispatch, TypeSig Interface, int Slot, ClosedInterfaceDispatchContract Binding);
 
+    private bool TryEmitDirectInterfaceEntryLookup(Node call, HelperInfo helper, bool tail)
+    {
+        // A tail transfer has no in-method result pair; keep its existing retention path.
+        if (tail) return false;
+        Node? a0 = IntAt(call, 0), a1 = IntAt(call, 1), a2 = IntAt(call, 2);
+        if (!TryDescribeDirectInterfaceEntryPair(call, helper, a0, a1, a2, out DirectInterfaceEntryPair? pair) || pair == null)
+            return false;
+
+        HExpr retained = new HOpaque("InterfaceInvokeDataEntry", [Value(a0!), Value(a2!)]) { Type = _long };
+        FinishCall(call, retained, ReturnKind.Integer, _long, tail);
+        // FinishCall materializes this opaque producer before its semantic result is
+        // typed. Keep the actual pair reads rooted in that one native result; an
+        // HEval of SVTable would become a pure HMethodPointer and be discarded.
+        // The proved interval contains only these reads and exact pure address nodes.
+        HExpr nativeResult = Value(pair.Result);
+        foreach (Node read in new[] { pair.TargetLoad, pair.MethodInfoLoad }.OrderBy(n => n.Block!.Nodes.IndexOf(n)))
+        {
+            HExpr address = ReferenceEquals(read, pair.TargetLoad) ? nativeResult :
+                new HBinary(HBinaryOp.Add, nativeResult, new HConst(8L, _long)) { Type = _long };
+            Emit(new HEval(new HOpaque("load8", address) { Type = _long }), read.Addr);
+        }
+        _sem[pair.Result] = new SInterfaceEntry(a0!, pair.Interface, pair.Slot);
+        _directInterfaceEntryTargets.Add(pair.TargetLoad);
+        _directInterfaceEntryDescriptors.Add(pair.MethodInfoLoad);
+        _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr,
+            ((CallInfo)call.Aux!).Target, tail, helper.NoReturn));
+        Problem($"known effectful InterfaceInvokeDataEntry at 0x{((CallInfo)call.Aux!).Target:X} retained; direct result pair typed, native lookup effect remains");
+        _h.Notes.Add($"direct interface invoke-data pair at 0x{call.Addr:X}: {pair.Interface.DisplayName} slot {pair.Slot}; helper effect retained");
+        return true;
+    }
+
     /// <summary>
     /// Proves the exact direct helper-result pair shape. This only gives the two loads
     /// SInterfaceEntry meaning; the native helper remains an opaque effect and blocks
@@ -37,9 +68,7 @@ public sealed partial class HirBuilder
             !_directInterfaceEntryDescriptors.Contains(descriptor) || !ReferenceEquals(descriptorInterface, iface) ||
             !ReferenceEquals(descriptorEntry.Object, entry.Object) || descriptorEntry.Slot != entry.Slot) return false;
 
-        // Keep the two original pair reads in native order before replacing only the invocation.
-        foreach (Node read in new[] { targetNode, descriptor }.OrderBy(n => n.Block!.Nodes.IndexOf(n)))
-            Emit(new HEval(Value(read)), read.Addr);
+        // The lookup emitter already retained both native pair reads in their proved order.
         int problemsBefore = _h.Problems.Count;
         BuildCall(call, method, binding.ClassArguments, [], isVirtual: true, tail, null,
             skipFirst: false, receiverOverride: entry.Object);
@@ -54,7 +83,7 @@ public sealed partial class HirBuilder
         proof = null;
         if (helper.Kind != HelperKind.InterfaceInvokeDataEntry || helper.IntArgs != 3 ||
             !helper.ReturnsValue || helper.NoReturn || helperCall.Op != Op.Call ||
-            helperCall.Aux is not CallInfo { Indirect: false, Intrinsic: null } helperInfo ||
+            helperCall.Aux is not CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } helperInfo ||
             helperInfo.Slots.Count != 3 || helperInfo.Slots[0] != new ArgSlot(ArgSlotKind.IntReg, 0) ||
             helperInfo.Slots[1] != new ArgSlot(ArgSlotKind.IntReg, 1) ||
             helperInfo.Slots[2] != new ArgSlot(ArgSlotKind.IntReg, 2) ||
@@ -79,21 +108,24 @@ public sealed partial class HirBuilder
 
         Dictionary<int, Node> projections = Projections(helperCall);
         if (!projections.TryGetValue(CallResult.IntReturn, out Node? result) || !IsUsed(result) ||
+            result is not { Op: Op.Proj, Type: VT.I64, Aux: null, In.Length: 1 } ||
+            !ReferenceEquals(result.In[0], helperCall) ||
             projections.Any(p => p.Key != CallResult.IntReturn && IsUsed(p.Value))) return false;
 
         static bool AddressAt(Node load, Node result, long offset, out Node? address)
         {
             address = null;
-            if (load is not { Op: Op.Load, Type: VT.I64, In.Length: 1 }) return false;
+            if (load is not { Op: Op.Load, Type: VT.I64, Aux: null, In.Length: 1 }) return false;
             Node source = load.In[0];
             if (offset == 0 && ReferenceEquals(source, result)) return true;
-            if (source is not { Op: Op.Add, Type: VT.I64, In.Length: 2 }) return false;
+            if (source is not { Op: Op.Add, Type: VT.I64, Aux: null, In.Length: 2 }) return false;
             for (int i = 0; i < 2; i++)
-                if (ReferenceEquals(source.In[i], result) && source.In[1 - i] is { IsConst: true } c && c.Imm == offset)
+                if (ReferenceEquals(source.In[i], result) && source.In[1 - i] is { IsConst: true, Aux: null, In.Length: 0 } c &&
+                    c.Type is (VT.I32 or VT.I64) && c.Imm == offset)
                 { address = source; return true; }
             return false;
         }
-        var all = _fn.Blocks.SelectMany(b => b.Nodes).Where(n => !n.Dead).ToArray();
+        var all = _fn.Blocks.SelectMany(b => b.Phis.Concat(b.Nodes)).Where(n => !n.Dead).ToArray();
         Node[] targetLoads = all.Where(n => AddressAt(n, result, 0, out _)).ToArray();
         Node[] infoLoads = all.Where(n => AddressAt(n, result, 8, out _)).ToArray();
         if (targetLoads.Length != 1 || infoLoads.Length != 1) return false;
@@ -132,6 +164,23 @@ public sealed partial class HirBuilder
             targetAt = block.Nodes.IndexOf(targetLoad), infoAt = block.Nodes.IndexOf(infoLoad), dispatchAt = block.Nodes.IndexOf(dispatch);
         if (helperAt < 0 || resultAt <= helperAt || targetAt <= resultAt || infoAt <= resultAt ||
             dispatchAt <= Math.Max(targetAt, infoAt)) return false;
+        bool AddressBeforeLoad(Node? address, int loadAt) => address == null ||
+            ReferenceEquals(address.Block, block) && block.Nodes.IndexOf(address) > resultAt &&
+            block.Nodes.IndexOf(address) < loadAt;
+        if (!AddressBeforeLoad(targetAddress, targetAt) || !AddressBeforeLoad(infoAddress, infoAt)) return false;
+        // Hoisting the retained pair reads to the lookup must not cross another
+        // memory access, call, atomic/unknown operation or a potentially throwing
+        // computation. Only the exact pair and its nonthrowing address leaves fit.
+        for (int i = helperAt + 1; i < dispatchAt; i++)
+        {
+            Node member = block.Nodes[i];
+            if (member.Dead) continue;
+            if (member.Aux != null) return false;
+            if (ReferenceEquals(member, result) || ReferenceEquals(member, targetLoad) || ReferenceEquals(member, infoLoad)) continue;
+            if (member is { Op: Op.Const, Type: VT.I32 or VT.I64, In.Length: 0 }) continue;
+            if (ReferenceEquals(member, targetAddress) || ReferenceEquals(member, infoAddress)) continue;
+            return false;
+        }
         proof = new DirectInterfaceEntryPair(result, targetLoad, infoLoad, dispatch, iface, slot, binding);
         return true;
 

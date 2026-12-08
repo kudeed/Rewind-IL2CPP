@@ -71,3 +71,6 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 - Preserve complete usable decompiled C#/pseudocode, required IL/IR/HIR, address/symbol/identity maps, original inputs, source/fixtures/Git, necessary tools/Editor and current reusable results. Retain one necessary copy; record its purpose/path/hash in the brief. Never rerun completed expensive work merely because a report was shortened.
 - Clear only verified disposable/duplicate temporary data after checking downstream dependencies and active processes. Existing v18/v20 recovery inputs and results remain protected. Frozen facts must remain truthful; NOT_RUN/UNKNOWN is not PASS.
 - The 300 newly affected distinct original-method gate remains unchanged; diagnostic counts, historical fixes, candidate family size and fixtures do not satisfy it.
+
+## 2026-12-08 tool selection
+- The user removed Cpp2IL from the active workflow. Do not invoke it, regenerate its exports or require its annotations. Use original SO/metadata, retained native decompiler work and Rewind results. Keep necessary existing decompiled content.
