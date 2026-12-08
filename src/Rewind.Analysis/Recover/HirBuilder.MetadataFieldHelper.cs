@@ -227,7 +227,20 @@ public sealed partial class HirBuilder
         // snapshot; only its proven 32-bit source is consumed by a four-byte store.
         if (width == 4 && source.Op is Op.ZExt or Op.SExt && source.In.Length == 1 && source.In[0].Type == VT.I32)
             source = source.In[0];
-        if (Peek(source) is not SVal value || !MetadataStableValue(value.Expr) ||
+        Sem meaning = Peek(source);
+        // ObjectNew keeps its allocation identity after a constructor claims it.
+        // The value is still the existing local, not a deferred allocation/call.
+        // Accept only an already constructed exact reference; do not introduce a
+        // conversion, infer a field type, or widen the native store contract.
+        if (meaning is SNewObject fresh)
+        {
+            if (width != 8 || !fresh.Constructed || fresh.Variable.AddressTaken ||
+                !_h.Locals.Contains(fresh.Variable) || !MetadataReferenceType(expected) ||
+                !SameMetadataFieldType(fresh.Type, expected) ||
+                !SameMetadataFieldType(fresh.Variable.Type, expected)) return null;
+            return new HLocal(fresh.Variable) { Type = expected };
+        }
+        if (meaning is not SVal value || !MetadataStableValue(value.Expr) ||
             MetadataDeclaredType(value.Expr) is not { } actual) return null;
         if (SameMetadataFieldType(expected, actual)) return value.Expr;
         if (MetadataReferenceType(expected) || MetadataReferenceType(actual)) return null;
