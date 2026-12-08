@@ -185,5 +185,6 @@ internal static class ClassConstructorMethodInfoCaptureCases
         Console.WriteLine("CLASS_INIT_METHODINFO_CAPTURE_PASS positive=1 negative=4");
         ClassConstructorMethodInfoBranchCases.Run(frozen);
         ClassConstructorMethodInfoGuardRetryCases.Run(frozen);
+        ClassConstructorRestoredReceiverCases.Run(frozen);
     }
 }

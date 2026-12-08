@@ -11,9 +11,11 @@ namespace Rewind.Analysis.Recover;
 
 /// <summary>
 /// A direct, already emitted closed call may retain a native MethodInfo input which
-/// its exact body never reads. Remove only that edge, never the call or an ABI
-/// argument. In particular, an earlier call's x1 is not a managed return merely
-/// because this metadata input kept its physical projection live.
+/// its exact body never reads. Remove that hidden edge, retaining the call and
+/// every ABI argument. An independently proved receiver may be rebound to the
+/// exact caller-this expression already emitted by the builder. An earlier
+/// call's x1 is not a managed return merely because this metadata input kept
+/// its physical projection live.
 /// </summary>
 internal sealed partial class UnusedMethodInfoInput
 {
@@ -23,14 +25,16 @@ internal sealed partial class UnusedMethodInfoInput
     private readonly Node[] _inputs;
     private readonly ArgSlot[] _slots;
     private readonly int _input;
+    private readonly Node? _restoredReceiver;
     private readonly Func<bool> _bound;
     private readonly TypedInterfaceIntegerSnapshot.Epoch _epoch;
 
     private UnusedMethodInfoInput(Function function, Node call, CallInfo info, int input,
-        Func<bool> bound, TypedInterfaceIntegerSnapshot.Epoch epoch)
+        Func<bool> bound, TypedInterfaceIntegerSnapshot.Epoch epoch, Node? restoredReceiver)
     {
         _function = function; _call = call; _info = info; _input = input;
         _inputs = [.. call.In]; _slots = [.. info.Slots]; _bound = bound; _epoch = epoch;
+        _restoredReceiver = restoredReceiver;
     }
 
     internal static UnusedMethodInfoInput? Capture(ProgramAnalysis program, Function function,
@@ -68,11 +72,16 @@ internal sealed partial class UnusedMethodInfoInput
             !Gate(Returns(), "return-lanes-rejected")) return null;
 
         var checks = new List<Func<bool>>();
+        Node? restoredReceiver = null;
+        if (invocation.ReceiverIndependentTarget != null &&
+            !Gate(CaptureRestoredReceiver(program, function, body, call, method, abi, invocation,
+                checks, out restoredReceiver), "restored-receiver-rejected")) return null;
         if (aggregateReturn && !Gate(CaptureAggregateReturn(program, body, method, abi, statement, invocation, checks, pairReturn),
                 pairReturn ? "pair-return-layout-rejected" : "hfa-return-layout-rejected")) return null;
         if (!Gate(aggregateReturn ? CaptureMetadataCore(program.Model, method, abi, checks, false) :
                 CaptureMetadata(program.Model, method, abi, checks), "metadata-rejected") ||
-            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks, primary, branch),
+            !Gate(CaptureInvocation(program.Model, body, call, method, statement, invocation, checks, primary, branch,
+                restoredReceiver != null),
                 "emitted-invocation-rejected")) return null;
         ulong address = call.Addr, target = info.Target;
         if (!Gate(target == method.Address && program.Helpers.At(target) == null &&
@@ -92,6 +101,11 @@ internal sealed partial class UnusedMethodInfoInput
         }
         if (CaptureNativeArgumentCode(program, target, register, returned, KnownThrow,
                 at => throws.ContainsKey(at), diagnostic, requireRootKill: pairReturn) is not { } native) return null;
+        // Receiver restoration and hidden metadata removal have independent
+        // consumer obligations. In particular, logical void is not an x0 kill.
+        Func<bool>? receiverNative = null;
+        if (restoredReceiver != null && (receiverNative = CaptureNativeArgumentCode(program, target, 0, 0,
+                KnownThrow, at => throws.ContainsKey(at), diagnostic, requireRootKill: true)) == null) return null;
         uint instruction = program.Model.Image.U32(address);
         Node[] inputArray = call.In;
         List<ArgSlot> slotList = info.Slots;
@@ -99,6 +113,7 @@ internal sealed partial class UnusedMethodInfoInput
         bool Bound()
         {
             if (!stillSelected() || !sourceBound() || !checks.All(check => check()) || !native() ||
+                receiverNative != null && !receiverNative() ||
                 !ReferenceEquals(call.Block, block) || call.Addr != address ||
                 !ReferenceEquals(call.Aux, info) || !ReferenceEquals(call.In, inputArray) ||
                 !call.In.SequenceEqual(values) || !ReferenceEquals(info.Slots, slotList) ||
@@ -114,7 +129,7 @@ internal sealed partial class UnusedMethodInfoInput
             // actual overwrite path; known throws retain their independent contracts.
             return true;
         }
-        return Gate(Bound(), "bound-recheck-rejected") ? new(function, call, info, input, Bound, epoch) : null;
+        return Gate(Bound(), "bound-recheck-rejected") ? new(function, call, info, input, Bound, epoch, restoredReceiver) : null;
     }
 
     internal static int Trim(Function function, IEnumerable<UnusedMethodInfoInput> candidates)
@@ -132,9 +147,22 @@ internal sealed partial class UnusedMethodInfoInput
                 Target = proof._info.Target, Indirect = false, NoReturn = false,
                 Slots = proof._slots.Where((_, i) => i != proof._input).ToList(),
             };
-            var exceptionProjection = ExceptionScalarState.CallInfoProjection.Prepare(
-                function, proof._call, retainedInputs, nextInfo.Slots);
-            if (exceptionProjection == null || !exceptionProjection.TryApply(nextInfo)) continue;
+            if (proof._restoredReceiver != null)
+            {
+                // CallInfoProjection admits only retained values or equal Phis.
+                // A changed receiver is deliberately restricted to a function
+                // without exception scalar captures; do not mislabel it equal.
+                if (!NoReceiverExceptionState(function)) continue;
+                retainedInputs[0] = proof._restoredReceiver;
+                proof._call.In = retainedInputs;
+                proof._call.Aux = nextInfo;
+            }
+            else
+            {
+                var exceptionProjection = ExceptionScalarState.CallInfoProjection.Prepare(
+                    function, proof._call, retainedInputs, nextInfo.Slots);
+                if (exceptionProjection == null || !exceptionProjection.TryApply(nextInfo)) continue;
+            }
             removed++;
         }
         return removed;
@@ -331,7 +359,7 @@ internal sealed partial class UnusedMethodInfoInput
 
     private static bool CaptureInvocation(Il2CppModel model, HMethod body, Node call, MethodDef method,
         HStmt statement, HCall invocation, List<Func<bool>> checks, DeclaredInterfacePrimaryInput? primary,
-        UnusedMethodInfoBranchInvocation? branch)
+        UnusedMethodInfoBranchInvocation? branch, bool restoredReceiver)
     {
         HCall? At(HStmt s) => s switch { HEval e => e.Expression as HCall, HAssign a => a.Value as HCall, _ => null };
         bool Position() => branch == null
@@ -341,7 +369,8 @@ internal sealed partial class UnusedMethodInfoInput
         if (!Position() ||
             blocks.SelectMany(b => b.Statements).Count(s => ReferenceEquals(s, statement)) != 1 ||
             !ReferenceEquals(invocation.Method, method) || invocation.Virtual || invocation.Constrained != null ||
-            invocation.ReceiverIndependentTarget != null || invocation.Alternatives.Count != 0 ||
+            (restoredReceiver ? !ReferenceEquals(invocation.ReceiverIndependentTarget, method) :
+                invocation.ReceiverIndependentTarget != null) || invocation.Alternatives.Count != 0 ||
             invocation.MethodArguments.Length != 0 || !ReferenceEquals(invocation.Type, method.ReturnType) ||
             invocation.DeclaringType != null && !ReferenceEquals(invocation.DeclaringType, method.DeclaringType.Sig) ||
             (invocation.This == null) != method.IsStatic || invocation.Arguments.Length != method.Parameters.Length) return false;
@@ -353,7 +382,8 @@ internal sealed partial class UnusedMethodInfoInput
             b.Block.Scope == b.Scope && b.Block.Statements.SequenceEqual(b.Statements)) &&
             Position() &&
             ReferenceEquals(invocation.Method, method) && !invocation.Virtual && invocation.Constrained == null &&
-            invocation.ReceiverIndependentTarget == null && ReferenceEquals(invocation.Type, method.ReturnType) &&
+            (restoredReceiver ? ReferenceEquals(invocation.ReceiverIndependentTarget, method) :
+                invocation.ReceiverIndependentTarget == null) && ReferenceEquals(invocation.Type, method.ReturnType) &&
             ReferenceEquals(invocation.DeclaringType, owner) && ReferenceEquals(invocation.MethodArguments, methodArguments) &&
             methodArguments.Length == 0 && ReferenceEquals(invocation.Alternatives, alternatives) && alternatives.Count == 0 &&
             ReferenceEquals(invocation.This, receiver) && ReferenceEquals(invocation.Arguments, arguments) && arguments.SequenceEqual(values));
