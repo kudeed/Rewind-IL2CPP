@@ -12,7 +12,7 @@ Read `/data/projects/bus-fever/CURRENT-v19.json` (or the newest CURRENT-vN.json 
 - A frozen batch may continue by stage. **Reuse passed evidence when its inputs and rules are unchanged. Execute only affected, failed or previously unrun stages.** A small source or fixture correction does not justify another whole regression run.
 - Keep the required proof obligations satisfied through valid retained evidence and necessary new observations. The number of obligations is not an instruction to execute every test again.
 - If post-processing fails after Model/Recover or independent readback completes, preserve those completed outputs and resume only the failed post-processing stage. Never rerun completed originals to repair a reader assertion or receipt.
-- Read existing failures and identify a concrete cause before another execution. Preserve the failed logs and receipts; append a separate correction or continuation. Do not rewrite frozen requests or results to make a retry pass.
+- Read existing failures and identify a concrete cause before another execution. Keep a short failure brief and necessary reusable work products; record corrections without duplicating full logs or receipts. Do not rewrite frozen requests or results to make a retry pass.
 - Derive cohort counts from the pinned request and verified ledger contract. Do not copy old literal cohort sizes into new readers.
 
 ## Parallel work and reporting
@@ -41,7 +41,7 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 
 - Update this `AGENTS.md` whenever the user corrects an operational rule or a repeatable workflow failure is found. Make an append-only, reviewable edit; do not replace existing rules or unrelated project instructions.
 - Update `/data/projects/bus-fever/CURRENT-vN.json` after each durable checkpoint with exact branch/HEAD, dirty files, artifact hashes, validation actually performed, remaining counts and next action. Keep candidate coverage, diagnostic events, source changes and accepted original-method recovery credit separate.
-- The v18/v19 Rewind evidence and tests are reusable. Never rerun a completed stage unless its input hash or relevant rule changed, or the stage itself failed. Resume only the failed stage and preserve the original receipt/log.
+- The v18/v19 Rewind evidence and tests are reusable. Never rerun a completed stage unless its input hash or relevant rule changed, or the stage itself failed. Resume only the failed stage and preserve the original result facts in a short brief and retain the work products needed for reuse.
 
 ### Rewind batch gate (reaffirmed)
 
@@ -64,3 +64,10 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 - Every recognized helper that falls through to the generic untranslated-helper path must be recorded as retained-effectful, not silently omitted from both native-call ledgers.
 
 - Mark-only stack-frame barrier refusals must distinguish address/ABI failures from `frame-owner-not-typed` and cross-object slots. These are diagnostic-only; never elide a barrier merely because its address is stack-relative. The slot must remain wholly inside one exact typed frame object or be covered by another complete existing proof.
+
+## 2026-12-08: brief evidence reports; retain decompiled work
+- User clarification: evidence reports need only a short brief; decompiled code/pseudocode and other necessary work must be retained. Do not classify decompiler outputs as disposable evidence or delete them after writing a brief.
+- Follow canonical /data/workspace/recovery-workflow/WORKFLOW.md section 10 and evidence-policy.json. Keep one current brief per stage (at most 8192 UTF-8 bytes), references/hashes and the compact ID/status index needed for reuse; no duplicated bodies, full logs, raw API/base64 replies, repeated snapshots or receipt chains.
+- Preserve complete usable decompiled C#/pseudocode, required IL/IR/HIR, address/symbol/identity maps, original inputs, source/fixtures/Git, necessary tools/Editor and current reusable results. Retain one necessary copy; record its purpose/path/hash in the brief. Never rerun completed expensive work merely because a report was shortened.
+- Clear only verified disposable/duplicate temporary data after checking downstream dependencies and active processes. Existing v18/v20 recovery inputs and results remain protected. Frozen facts must remain truthful; NOT_RUN/UNKNOWN is not PASS.
+- The 300 newly affected distinct original-method gate remains unchanged; diagnostic counts, historical fixes, candidate family size and fixtures do not satisfy it.
