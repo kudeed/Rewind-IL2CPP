@@ -2779,6 +2779,9 @@ public sealed partial class HirBuilder
         if (value.IsConst && value.Imm == 0) return; // null fits any reference type
         TypeSig? type = FrameVoteSource(value) switch
         {
+            // A non-null metadata string literal identifies an exact managed reference type.
+            // Null and numeric constants still cannot choose the type of native frame storage.
+            SVal { Expr: HConst { Value: string, Type: PrimitiveSig { Element: Il2CppTypeEnum.String } } } v => v.Expr.Type,
             SVal { Expr: not HConst } v => v.Expr.Type,
             SNewObject o => o.Type,
             _ => null,

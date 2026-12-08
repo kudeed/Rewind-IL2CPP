@@ -21,6 +21,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--v20-string-frame-production-only" })) { StringLiteralFrameCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v17-marker-phi-use-closure-only" })) { JoinMarkerPhiCases.RunUseClosure(); return; }
         if (args.SequenceEqual(new[] { "--v17-paired-this-field-only" })) { PairedReturnThisFieldCases.Run(); return; }
         if (args.SequenceEqual(new[] { "--v17-joined-marker-phi-only" })) { JoinMarkerPhiCases.Run(); return; }
