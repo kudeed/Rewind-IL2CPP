@@ -5,6 +5,10 @@ namespace Rewind.Analysis.Recover;
 
 public sealed partial class HirBuilder
 {
+    // Bounded diagnostics for mark-only barriers whose slot is stack-relative but lacks
+    // an exact typed frame owner. These observations never authorize elision.
+    private readonly HashSet<(ulong Address, string Stage)> _stackFrameBarrierRefusals = [];
+
     private ManagedStoreBarrierProof.Witness? _managedStoreBarrier;
     private ManagedStoreBarrierProof.Witness? _managedLayoutStoreBarrier;
 

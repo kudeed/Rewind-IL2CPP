@@ -2856,11 +2856,16 @@ public sealed partial class HirBuilder
             {
                 bool managedVoid = _abi.Return == ReturnKind.Void &&
                     _method.ReturnType is PrimitiveSig { Element: Il2CppTypeEnum.Void };
-                if (!projs.Values.Any(IsUsed) &&
-                    ManagedStackFrameBarrierProof.CanElide(call, a0, helper, _fn, FrameObjectAt))
+                if (!projs.Values.Any(IsUsed))
                 {
-                    if (tail) Emit(new HReturn(null), call.Addr);
-                    return;
+                    if (ManagedStackFrameBarrierProof.CanElide(call, a0, helper, _fn, FrameObjectAt, out string refusal))
+                    {
+                        if (tail) Emit(new HReturn(null), call.Addr);
+                        return;
+                    }
+                    if (helper.ManagedStoreBarrierOnly && MarkOnlyBarrierStackRead.Of(call, 0, helper, _fn.Regs) == 8 &&
+                        _stackFrameBarrierRefusals.Count < 32 && _stackFrameBarrierRefusals.Add((call.Addr, refusal)))
+                        _h.Notes.Add($"managed stack-frame barrier refused [{refusal}]: 0x{call.Addr:X}");
                 }
                 if (!ManagedStoreBarrierProof.CanElide(_managedStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
                     !ManagedStoreBarrierProof.CanElide(_managedLayoutStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
