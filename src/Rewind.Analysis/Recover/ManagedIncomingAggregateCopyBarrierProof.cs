@@ -12,7 +12,7 @@ namespace Rewind.Analysis.Recover;
 /// account for every byte, and the mark must identify an exact reference leaf.
 /// This proof observes existing HIR; it never creates a frame type or a copy.
 /// </summary>
-internal static class ManagedIncomingAggregateCopyBarrierProof
+internal static partial class ManagedIncomingAggregateCopyBarrierProof
 {
     internal sealed record Witness(Node[] Members, HAssign Assignment, HField Target,
         HLocal Owner, HVar Variable, HArg Source, int SourceIndex, TypeSig OwnerType,
@@ -125,20 +125,23 @@ internal static class ManagedIncomingAggregateCopyBarrierProof
         return true;
     }
 
-    private static bool CheckedLayout(TypeSig type, Witness p, out TypeLayout? result)
+    private static bool CheckedLayout(TypeSig type, Witness p, out TypeLayout? result) =>
+        CheckedLayout(type, p.Layouts, p.Sigs, out result);
+
+    private static bool CheckedLayout(TypeSig type, LayoutCalculator layouts, SigFactory sigs, out TypeLayout? result)
     {
         result = null;
         if (!Closed(type) || type is not (TypeDefSig or GenericInstSig) ||
             type.Definition is not { IsValueType: true, IsEnum: false, IsByRefLike: false } definition ||
             (definition.Flags & TypeDef.LayoutMask) == TypeDef.ExplicitLayout) return false;
-        TypeLayout layout = p.Layouts.Of(type);
+        TypeLayout layout = layouts.Of(type);
         if (!layout.Known || layout.Size is <= 0 or > 4096 ||
             layout.Fields.Length != definition.Fields.Count(f => !f.IsStatic)) return false;
         int end = 0; var fields = new HashSet<FieldDef>();
         foreach (FieldSlot slot in layout.Fields.OrderBy(s => s.Offset))
         {
-            var size = p.Layouts.SizeOf(slot.Type);
-            TypeSig expected = p.Sigs.Substitute(slot.Field.Type,
+            var size = layouts.SizeOf(slot.Type);
+            TypeSig expected = sigs.Substitute(slot.Field.Type,
                 type is GenericInstSig generic ? generic.Arguments : [], []);
             if (slot.Field.IsStatic || !ReferenceEquals(slot.Field.DeclaringType, definition) ||
                 !definition.Fields.Contains(slot.Field) || !fields.Add(slot.Field) ||
@@ -151,9 +154,12 @@ internal static class ManagedIncomingAggregateCopyBarrierProof
         result = layout; return true;
     }
 
-    private static bool ReferenceLeaves(TypeSig type, long at, Witness p, HashSet<long> slots, int depth)
+    private static bool ReferenceLeaves(TypeSig type, long at, Witness p, HashSet<long> slots, int depth) =>
+        ReferenceLeaves(type, at, p.Layouts, p.Sigs, slots, depth);
+
+    private static bool ReferenceLeaves(TypeSig type, long at, LayoutCalculator layouts, SigFactory sigs, HashSet<long> slots, int depth)
     {
-        if (depth >= 12 || !Closed(type) || p.Layouts.SizeOf(type) is not { Known: true } size) return false;
+        if (depth >= 12 || !Closed(type) || layouts.SizeOf(type) is not { Known: true } size) return false;
         if (type is PrimitiveSig { Element: Il2CppTypeEnum.Object or Il2CppTypeEnum.String } or SzArraySig or ArraySig ||
             type.Definition is { IsValueType: false })
             return size.Size == 8 && at % 8 == 0 && slots.Add(at);
@@ -165,10 +171,10 @@ internal static class ManagedIncomingAggregateCopyBarrierProof
         if (type.Definition is { IsEnum: true, EnumUnderlyingType: { } underlying })
             return underlying is PrimitiveSig { Element: Il2CppTypeEnum.I1 or Il2CppTypeEnum.U1 or
                 Il2CppTypeEnum.I2 or Il2CppTypeEnum.U2 or Il2CppTypeEnum.I4 or Il2CppTypeEnum.U4 or
-                Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } && p.Layouts.SizeOf(underlying) == size;
-        if (!CheckedLayout(type, p, out TypeLayout? layout)) return false;
+                Il2CppTypeEnum.I8 or Il2CppTypeEnum.U8 } && layouts.SizeOf(underlying) == size;
+        if (!CheckedLayout(type, layouts, sigs, out TypeLayout? layout)) return false;
         foreach (FieldSlot slot in layout!.Fields)
-            if (!ReferenceLeaves(slot.Type, at + slot.Offset, p, slots, depth + 1)) return false;
+            if (!ReferenceLeaves(slot.Type, at + slot.Offset, layouts, sigs, slots, depth + 1)) return false;
         return true;
     }
 

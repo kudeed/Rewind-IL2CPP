@@ -2856,7 +2856,8 @@ public sealed partial class HirBuilder
                         _stackFrameBarrierRefusals.Count < 32 && _stackFrameBarrierRefusals.Add((call.Addr, refusal)))
                         _h.Notes.Add($"managed stack-frame barrier refused [{refusal}]: 0x{call.Addr:X}");
                 }
-                if (!ManagedStoreBarrierProof.CanElide(_managedStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
+                if (!CanElideManagedIncomingBlockAssignment(call, a0, helper) &&
+                    !ManagedStoreBarrierProof.CanElide(_managedStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
                     !ManagedStoreBarrierProof.CanElide(_managedLayoutStoreBarrier, call, a0, _cur, managedVoid, IsUsed) &&
                     !CanElideStaticReloadBarrier(call, a0, managedVoid) &&
                     !CanElideManagedPairedReturnStoreBarrier(call, a0, managedVoid) &&

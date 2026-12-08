@@ -196,7 +196,10 @@ public sealed partial class HirBuilder
             return TryEmitFill(op.Destination, size, call.Addr, quiet: false);
         }
 
-        return TryEmitCopy(op.Destination, op.Operand, size, call.Addr, quiet: false);
+        int firstStatement = _cur.Statements.Count;
+        if (!TryEmitCopy(op.Destination, op.Operand, size, call.Addr, quiet: false)) return false;
+        RecordManagedIncomingBlockAssignment(call, op, firstStatement);
+        return true;
     }
 
     /// <summary>
