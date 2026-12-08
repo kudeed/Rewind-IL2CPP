@@ -39,23 +39,29 @@ internal static class ManagedStackFrameBarrierCases
         Node localSlot = Add(sp, Const(32));
         Node exactCall = Call(localSlot);
         int? TypedObject(int at) => at >= 32 && at < 64 ? 32 : null;
-        Check(ManagedStackFrameBarrierProof.CanElide(exactCall, localSlot, exact, fn, TypedObject),
+        Check(ManagedStackFrameBarrierProof.CanElide(exactCall, localSlot, exact, fn, TypedObject, out string exactRefusal) &&
+            exactRefusal.Length == 0,
             "Exact mark-only barrier on a fully covered typed stack slot was not elided.");
 
         Node heap = fn.NewNode(Op.Param, VT.I64, null);
-        Check(!ManagedStackFrameBarrierProof.CanElide(Call(heap), heap, exact, fn, TypedObject),
-            "Heap pointer was treated as a stack frame address.");
+        Check(!ManagedStackFrameBarrierProof.CanElide(Call(heap), heap, exact, fn, TypedObject, out string heapRefusal) &&
+            heapRefusal == "address-not-entry-stack-relative",
+            "Heap pointer was treated as a stack frame address or misdiagnosed.");
         Node dynamic = fn.NewNode(Op.Param, VT.I64, null);
         Node dynamicAddress = Add(sp, dynamic);
-        Check(!ManagedStackFrameBarrierProof.CanElide(Call(dynamicAddress), dynamicAddress, exact, fn, TypedObject),
-            "Dynamic stack offset was accepted.");
-        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact with { ManagedStoreBarrierOnly = false }, fn, TypedObject),
-            "Signature-only barrier was accepted.");
+        Check(!ManagedStackFrameBarrierProof.CanElide(Call(dynamicAddress), dynamicAddress, exact, fn, TypedObject, out string dynamicRefusal) &&
+            dynamicRefusal == "address-not-entry-stack-relative",
+            "Dynamic stack offset was accepted or misdiagnosed.");
+        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact with { ManagedStoreBarrierOnly = false }, fn, TypedObject, out string signatureRefusal) &&
+            signatureRefusal == "not-exact-mark-only-helper-contract",
+            "Signature-only barrier was accepted or misdiagnosed.");
         int? PartialObject(int at) => at >= 32 && at < 36 ? 32 : null;
-        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact, fn, PartialObject),
-            "Pointer slot crossing an object boundary was accepted.");
-        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact, fn, _ => null),
-            "Untyped stack memory was accepted.");
+        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact, fn, PartialObject, out string partialRefusal) &&
+            partialRefusal.StartsWith("slot-crosses-frame-owner", StringComparison.Ordinal),
+            "Pointer slot crossing an object boundary was accepted or misdiagnosed.");
+        Check(!ManagedStackFrameBarrierProof.CanElide(Call(localSlot), localSlot, exact, fn, _ => null, out string untypedRefusal) &&
+            untypedRefusal == "frame-owner-not-typed offset=32",
+            "Untyped stack memory was accepted or its exact refusal reason was lost.");
         return checks;
     }
 }
