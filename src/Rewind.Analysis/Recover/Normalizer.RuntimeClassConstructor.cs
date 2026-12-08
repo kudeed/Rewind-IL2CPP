@@ -4,6 +4,7 @@ using Rewind.Analysis.Passes;
 using Rewind.Analysis.Runtime;
 using Rewind.Binary;
 using Rewind.Model;
+using Rewind.Runtime;
 
 namespace Rewind.Analysis.Recover;
 
@@ -23,9 +24,13 @@ public sealed partial class Normalizer
         if (program.Model.Image.Arch != CpuArch.Arm64 || program.Model.Image.PointerSize != 8 ||
             read is not { Dead: false, Op: Op.Load, Type: VT.I64, Aux: null, In.Length: 1 } ||
             read.Block is not { } ownerBlock || !_fn.Blocks.Contains(ownerBlock) || !ownerBlock.Nodes.Contains(read) ||
-            RuntimeClassGuardType(canonical) is not { } type ||
             !RuntimeClassInstruction(read.Addr, out var instruction) ||
             instruction is not { Op: A64Op.Ldr, Size: 8, Vector: false, Signed: false, Mode: A64Mode.Offset }) return;
+        TypeSig? type = RuntimeClassGuardType(canonical);
+        Func<bool>? methodIdentity = type == null && canonical is
+            { Dead: false, Op: Op.SlotValue, Type: VT.I64, Aux: null, In.Length: 0 }
+            ? RuntimeClassMethodSlotIdentity(canonical.UImm) : null;
+        if (type == null && methodIdentity == null) return;
         if (_runtimeClassSlotReads.ContainsKey(read.Addr))
         {
             // A second original load at one PC is ambiguous. Do not select a
@@ -63,7 +68,7 @@ public sealed partial class Normalizer
             ReferenceEquals(read.In, originalInputs) && read.In.Length == 1 && ReferenceEquals(read.In[0], address) &&
             checks.All(check => check()) && canonical is { Dead: false, Op: Op.SlotValue, Type: VT.I64,
                 Aux: null, In.Length: 0 } && canonical.UImm == slot &&
-            ReferenceEquals(RuntimeClassGuardType(canonical), type) &&
+            (type != null ? ReferenceEquals(RuntimeClassGuardType(canonical), type) : methodIdentity!()) &&
             RuntimeClassInstruction(at, out var current) && current.Word == word;
         _runtimeClassSlotReads.Add(at, new(canonical, ownerBlock, OriginalCurrent,
             () => OriginalCurrent() && placement()));
@@ -114,7 +119,7 @@ public sealed partial class Normalizer
         return changed;
     }
 
-    // A proved interface rewrite can remove speculative physical arguments that
+    // A proved consumer rewrite can remove hidden MethodInfo/interface arguments that
     // kept a class-constructor return lane or unequal register Phi live during
     // Run. Retry the unchanged guard proof only after that rewrite and its DCE.
     // Do not run the general Cleanup here: merging its start/join blocks would
@@ -211,7 +216,8 @@ public sealed partial class Normalizer
         if (!RuntimeClassInstruction(value.Addr, out var read) || read is not { Op: A64Op.Ldr, Size: 4,
                 Vector: false, Signed: false, Mode: A64Mode.Offset } || read.Rn is < 0 or > 30 ||
             read.Rd is 0 or 31 || read.Rd == read.Rn ||
-            read.Imm != program.Klass.CctorFinished || branch.Addr != value.Addr + 4 ||
+            read.Imm != program.Klass.CctorFinished ||
+            !RuntimeClassFlagReachesBranch(guard, value, branch, read) ||
             !RuntimeClassInstruction(branch.Addr, out var test) || test.Op is not (A64Op.Cbz or A64Op.Cbnz) ||
             test.Is64 || test.Rd != read.Rd || initializedTrue != (test.Op == A64Op.Cbnz) ||
             guard.End != branch.Addr + 4 ||
@@ -244,6 +250,138 @@ public sealed partial class Normalizer
             !Arm64CompleteHelperBodies.TailBranch(next) || next.Target != warm.Start) return false;
         flag = value; call = effect;
         return true;
+    }
+
+    // An immutable MethodInfo preparation can be scheduled between the cctor
+    // status read and its CBZ/CBNZ. A slot-value load has the canonicalization
+    // certificate above; a GOT-to-slot-address load may already have become a
+    // Const in A64Lifter.LoadAt. Keep both prepared values and every consumer.
+    // This only proves the intervening instructions do not change the tested
+    // register or class argument. It grants no new call, load or store removal.
+    private bool RuntimeClassFlagReachesBranch(Block guard, Node flag, Node branch, A64Instruction read)
+    {
+        if (branch.Addr <= flag.Addr || branch.Addr - flag.Addr > 32) return false;
+        var preparations = new HashSet<ulong>();
+        var consumedPreparations = new HashSet<ulong>();
+        for (ulong pc = flag.Addr + 4; pc < branch.Addr; pc += 4)
+        {
+            if (!RuntimeClassInstruction(pc, out var between) ||
+                between.Rd is < 0 or > 30 || between.Rd == 0 ||
+                between.Rd == read.Rd || between.Rd == read.Rn) return false;
+            if (between.Op == A64Op.Adrp)
+            {
+                preparations.Add(pc);
+                continue;
+            }
+            if (between is not { Op: A64Op.Ldr, Size: 8, Vector: false, Signed: false, Mode: A64Mode.Offset } ||
+                !RuntimeClassMetadataAddress(guard, pc, between, out ulong nativeAddress, out ulong preparation)) return false;
+            if (_runtimeClassSlotReads.TryGetValue(pc, out var metadata))
+            {
+                if (metadata == null || !ReferenceEquals(metadata.Owner, guard) || !metadata.Current() ||
+                    nativeAddress != metadata.Value.UImm) return false;
+            }
+            else
+            {
+                // The native read is from GOT memory, not from the final
+                // metadata slot. Reuse the production RELRO pointer policy;
+                // never pretend a lifter-folded Const was a SlotValue read.
+                if (!MetadataGotLoad.TryResolve(program.Model.Image, nativeAddress, IsMetadataSlot, out ulong slot) ||
+                    RuntimeClassMethodSlotIdentity(slot) is not { } identity || !identity()) return false;
+            }
+            consumedPreparations.Add(preparation);
+        }
+        return preparations.All(consumedPreparations.Contains);
+    }
+
+    // Check the actual ADRP/ADD address chain, not just an MIR slot annotation.
+    // A definition of the address register or any control transfer ends this
+    // bounded backwards proof. The flag read itself may sit inside this chain.
+    private bool RuntimeClassMetadataAddress(Block guard, ulong pc, A64Instruction read,
+        out ulong address, out ulong preparation)
+    {
+        address = preparation = 0;
+        if (read.Rn is < 0 or > 30 || read.Imm < 0) return false;
+        int register = read.Rn;
+        ulong offset = (ulong)read.Imm;
+        for (int count = 0; count < 8 && pc >= guard.Start + 4; count++)
+        {
+            pc -= 4;
+            if (!RuntimeClassInstruction(pc, out var before)) return false;
+            if (before.Op == A64Op.Adrp && before.Rd == register)
+            {
+                preparation = pc;
+                if (before.Target > ulong.MaxValue - offset) return false;
+                address = before.Target + offset;
+                return true;
+            }
+            if (before.Op == A64Op.AddImm && before.Is64 && !before.SetFlags &&
+                before.Rd == register && before.Rn is >= 0 and < 31 && before.Imm >= 0)
+            {
+                if (offset > ulong.MaxValue - (ulong)before.Imm) return false;
+                offset += (ulong)before.Imm; register = before.Rn;
+                continue;
+            }
+            if (before.Op is A64Op.B or A64Op.Bl or A64Op.Br or A64Op.Blr or A64Op.Ret or
+                    A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz ||
+                A64Cfg.Writes(before, (byte)register)) return false;
+        }
+        return false;
+    }
+
+    // Method descriptors are evidence for an independently retained metadata
+    // preparation only. RuntimeClassGuardType still accepts TypeInfo alone;
+    // neither a MethodInfo nor its declaring type can become the class input.
+    private Func<bool>? RuntimeClassMethodSlotIdentity(ulong address)
+    {
+        var model = program.Model;
+        if (model.ResolveUsageSlot(address) is not { Method: { } method } usage ||
+            usage.Kind is not (UsageKind.MethodDef or UsageKind.MethodRef)) return null;
+        var image = model.Image;
+        int version = model.Version;
+        if (!image.TrySpan(address, 8, out _)) return null;
+        ulong token = image.U64(address);
+        if (token > uint.MaxValue || (token & 1) == 0 ||
+            Il2CppModel.DecodeUsageToken((uint)token, version) != (usage.Kind, usage.Index)) return null;
+        TypeDef owner = method.DeclaringType;
+        MethodInst? instance = usage.MethodInst;
+        static bool Closed(TypeSig type, int depth = 0) => depth < 16 && !type.ContainsGenericParameter && (type switch
+        {
+            PrimitiveSig p => p.Element is not (Il2CppTypeEnum.Void or Il2CppTypeEnum.TypedByRef),
+            TypeDefSig d => d.Definition.GenericParameters.Length == 0,
+            GenericInstSig g => g.Arguments.Length != 0 &&
+                g.Arguments.Length == g.Definition.GenericParameters.Length && g.Arguments.All(a => Closed(a, depth + 1)),
+            _ => false,
+        });
+        bool Identity() => method.Index >= 0 && method.Index < model.Methods.Length &&
+            ReferenceEquals(model.Methods[method.Index], method) &&
+            owner.Index >= 0 && owner.Index < model.Types.Length && ReferenceEquals(model.Types[owner.Index], owner) &&
+            ReferenceEquals(method.DeclaringType, owner) && owner.Methods.Count(m => ReferenceEquals(m, method)) == 1 &&
+            (usage.Kind == UsageKind.MethodDef
+                ? instance == null && usage.Index == method.Index && owner.GenericParameters.Length == 0 &&
+                    method.GenericParameters.Length == 0
+                : instance != null && instance.SpecIndex == usage.Index && usage.Index >= 0 &&
+                    usage.Index < model.MethodInsts.Length && ReferenceEquals(model.MethodInsts[usage.Index], instance) &&
+                    ReferenceEquals(instance.Method, method) &&
+                    instance.ClassArguments.Length == owner.GenericParameters.Length &&
+                    instance.MethodArguments.Length == method.GenericParameters.Length &&
+                    instance.ClassArguments.All(a => Closed(a)) && instance.MethodArguments.All(a => Closed(a)));
+        if (!Identity()) return null;
+        UsageKind kind = usage.Kind; int index = usage.Index, methodIndex = method.Index, ownerIndex = owner.Index;
+        GenericParam[] classParameters = owner.GenericParameters.ToArray(), methodParameters = method.GenericParameters.ToArray();
+        TypeSig[]? classArguments = instance?.ClassArguments.ToArray(), methodArguments = instance?.MethodArguments.ToArray();
+        TypeSig returned = method.ReturnType;
+        ParamDef[] parameters = method.Parameters.ToArray();
+        TypeSig[] parameterTypes = parameters.Select(p => p.Type).ToArray();
+        return () => ReferenceEquals(model.Image, image) && model.Version == version &&
+            image.TrySpan(address, 8, out _) && image.U64(address) == token &&
+            ReferenceEquals(model.ResolveUsageSlot(address), usage) &&
+            usage.Kind == kind && usage.Index == index && ReferenceEquals(usage.Method, method) &&
+            ReferenceEquals(usage.MethodInst, instance) && method.Index == methodIndex && owner.Index == ownerIndex &&
+            owner.GenericParameters.SequenceEqual(classParameters) && method.GenericParameters.SequenceEqual(methodParameters) &&
+            ReferenceEquals(method.ReturnType, returned) && method.Parameters.SequenceEqual(parameters) &&
+            parameters.Select(p => p.Type).SequenceEqual(parameterTypes) && Identity() &&
+            (instance == null || instance.ClassArguments.SequenceEqual(classArguments!) &&
+                instance.MethodArguments.SequenceEqual(methodArguments!));
     }
 
     private TypeSig? RuntimeClassGuardType(Node klass)

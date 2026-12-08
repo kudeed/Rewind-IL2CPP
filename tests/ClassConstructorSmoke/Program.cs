@@ -23,6 +23,11 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--v20-class-init-interleaved-metadata-only")
+        {
+            DirectClassConstructorGuardCases.RunInterleavedMetadata();
+            return;
+        }
         if (args.Length == 1 && args[0] == "--b15-wider-getter-type-only")
         {
             WiderGetterTypeCases.Run();
@@ -202,6 +207,8 @@ internal static class Program
 internal sealed class ClassInitImage : NativeImage
 {
     public override ImageFormat Format => ImageFormat.Elf;
+    internal readonly List<(ulong Start, ulong End)> ReadOnlyAfterLoadRanges = [];
+    public override bool IsReadOnlyAfterLoad(ulong va) => ReadOnlyAfterLoadRanges.Any(r => r.Start <= va && va < r.End);
     internal ClassInitImage(JsonElement frozen)
     {
         Arch = CpuArch.Arm64; Os = TargetOs.Android; PointerSize = 8;
