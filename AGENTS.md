@@ -54,3 +54,4 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 - A helper that `HelperDiscovery` recognizes but HIR deliberately retains pending caller-level proof is **not** an unidentified native function. Record it in `HMethod.RetainedEffectfulNativeCalls`; reserve `UnidentifiedNativeCalls` for addresses with no recognized helper contract.
 - Both categories remain opaque semantic effects and must block any proof gate that requires no unresolved native calls. Splitting the counters improves triage only; it does not create method-recovery credit or permit removing the call.
 - When a known helper is retained, report its HelperKind, target address and pending proof family. Do not use the generic `call to unidentified native function` message for it.
+- New materialization/readback harnesses must serialize both `unidentified_native_calls` and `retained_effectful_native_calls`; do not reinterpret frozen v18/R14 receipts in place.

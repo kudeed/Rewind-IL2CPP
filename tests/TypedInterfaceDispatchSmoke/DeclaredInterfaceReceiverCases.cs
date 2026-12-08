@@ -213,7 +213,7 @@ internal static class DeclaredInterfaceReceiverCases
             name + ": one real callvirt to the exact interface slot and signature");
         Program.Check(!Program.Expressions(body).OfType<HOpaque>().Any(o => o.Text is "call_indirect" or "unknown_call_return_x1"),
             name + ": only the invocation and its exact result lanes are repaired");
-        Program.Check(body.UnidentifiedNativeCalls.Count(x => x.TargetAddress == Fixture.Helper) == 1 &&
+        Program.Check(body.UnidentifiedNativeCalls.Count == 0 && body.RetainedEffectfulNativeCalls.Count(x => x.TargetAddress == Fixture.Helper) == 1 &&
             Program.Expressions(body).OfType<HOpaque>().Count(o => o.Text == "native_0x1F4D06C") == 1 &&
             body.Problems.Count > 0, name + ": original slow helper, observations and gaps remain");
         Program.Check(body.Notes.Count(n => n.Contains("declared interface receiver;", StringComparison.Ordinal)) == 1,

@@ -202,9 +202,10 @@ UnusedMethodInfoAcyclicCases.Run();
             calls[0].This?.Type?.Key == f.Receiver.Sig.Key, name + ": exact typed receiver and two real ABI arguments");
         Check(!Expressions(body).OfType<HOpaque>().Any(o => o.Text is "call_indirect" or "unknown_call_return_x1"),
             name + ": proved dispatch uses actual signature and return lanes");
-        Check(body.UnidentifiedNativeCalls.Count == 1 && body.UnidentifiedNativeCalls[0].TargetAddress == Fixture.Helper &&
-            body.Problems.Count > 0 && Expressions(body).OfType<HOpaque>().Count(o => o.Text == "native_0x1F4D06C") == 1,
-            name + ": unresolved slow helper effect/observation/gap remain");
+        Check(body.UnidentifiedNativeCalls.Count == 0 && body.RetainedEffectfulNativeCalls.Count == 1 &&
+            body.RetainedEffectfulNativeCalls[0].TargetAddress == Fixture.Helper && body.Problems.Count > 0 &&
+            Expressions(body).OfType<HOpaque>().Count(o => o.Text == "native_0x1F4D06C") == 1,
+            name + ": known retained slow-helper effect is separate from genuinely unidentified calls");
         Check(Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) >= 1,
             name + ": original argument producer remains");
         Check(body.Notes.Count(n => n.StartsWith("typed interface invocation at ", StringComparison.Ordinal)) == 1,

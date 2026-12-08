@@ -24,7 +24,7 @@ internal static partial class ArrayGetterReceiverCases
                 "one original static reference capture; no repeated load");
             Program.Check(!Program.Expressions(built.Body).OfType<HCall>()
                 .Any(x => ReferenceEquals(x.Method, c.Original.Getter)), "do not invoke array getter again");
-            Program.Check(built.Body.UnidentifiedNativeCalls.Any(x => x.TargetAddress == Fixture.Helper) &&
+            Program.Check(built.Body.UnidentifiedNativeCalls.Count == 0 && built.Body.RetainedEffectfulNativeCalls.Any(x => x.TargetAddress == Fixture.Helper) &&
                 c.Original.Fixture.IrSnapshot() == native, "original miss effect and native search remain");
             Program.Check(built.Builder.TypedInterfaceIntegerSnapshots.Count == 1 && Binding(built.Builder).Unchanged(),
                 "current exact static contract; " + string.Join("; ", built.Body.Problems));
@@ -34,7 +34,7 @@ internal static partial class ArrayGetterReceiverCases
             StaticCase c = CreateStatic(true); mutate(c); var built = Build(c.Original);
             Program.Check(!Program.Expressions(built.Body).OfType<HCall>()
                 .Any(x => ReferenceEquals(x.Method, c.Original.Fixture.Invoke)), name + ": unresolved invocation retained");
-            Program.Check(built.Body.UnidentifiedNativeCalls.Any(x => x.TargetAddress == Fixture.Helper),
+            Program.Check(built.Body.UnidentifiedNativeCalls.Count == 0 && built.Body.RetainedEffectfulNativeCalls.Any(x => x.TargetAddress == Fixture.Helper),
                 name + ": original miss effect retained");
         }
         Rejected("unregistered TypeInfo", c => c.Root.Imm = 0x6110);

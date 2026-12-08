@@ -274,14 +274,14 @@ internal static class ForwardedByRefInterfaceCases
             calls[0].Arguments[forwarded].Type is ByRefSig expected && ReferenceEquals(expected.ElementType, c.Held),
             name + ": invoke the original slot with the same exact managed pointer and pointee");
         Program.Check(native == f.IrSnapshot() && built.Builder.TypedInterfaceSearchCollapses.Count == 1 &&
-            built.Body.UnidentifiedNativeCalls.Any(call => call.TargetAddress == Fixture.Helper),
+            built.Body.UnidentifiedNativeCalls.Count == 0 && built.Body.RetainedEffectfulNativeCalls.Any(call => call.TargetAddress == Fixture.Helper),
             name + ": successful invocation records a complete witness while retaining the original helper");
         Program.Check(TypedInterfaceSearchCollapse.Fold(f.Function, built.Builder.TypedInterfaceSearchCollapses,
             f.Analysis.Klass, f.Analysis.Helpers.KindAt) == 1, name + ": the complete original helper/search chain folds");
         DeadCode.Run(f.Function);
         HMethod after = f.Build();
         Program.Check(after.Problems.Count == 0 && after.UnidentifiedNativeCalls.Count == 0 &&
-            !Program.Expressions(after).OfType<HOpaque>().Any(),
+            after.RetainedEffectfulNativeCalls.Count == 0 && !Program.Expressions(after).OfType<HOpaque>().Any(),
             name + ": fresh complete HIR has no helper/indirect/return-lane gap: " + string.Join("; ", after.Problems));
         Program.Check(Program.Expressions(after).OfType<HCall>().Count(call => ReferenceEquals(call.Method, f.Stage)) == 1 &&
             Program.Expressions(after).OfType<HCall>().Count(call => ReferenceEquals(call.Method, f.Invoke)) == 1,

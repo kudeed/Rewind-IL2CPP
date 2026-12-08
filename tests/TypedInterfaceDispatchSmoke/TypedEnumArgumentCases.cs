@@ -30,7 +30,7 @@ internal static class TypedEnumArgumentCases
             if (pair) Program.Check(ReferenceEquals(calls[0].Arguments[1].Type, f.Caller.Parameters[2].Type),
                 name + ": the second enum keeps its distinct nominal type");
             Program.Check(Program.Expressions(body).OfType<HCall>().Count(c => ReferenceEquals(c.Method, f.Stage)) == 1 &&
-                body.UnidentifiedNativeCalls.Count == 1 && body.Problems.Count > 0,
+                body.UnidentifiedNativeCalls.Count == 0 && body.RetainedEffectfulNativeCalls.Count == 1 && body.Problems.Count > 0,
                 name + ": original producer and retained search effects remain");
             Program.Check(!Program.Expressions(body).OfType<HOpaque>().Any(x => x.Text == "call_indirect"),
                 name + ": the typed argument can bind the invocation");
