@@ -48,3 +48,9 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 - Until the global unresolved game-method queue is zero, central Rewind build/test/matcher/export requires **at least 300 newly affected, unique original methods** caused by semantic source changes. Family membership, old fixes, historical regressions, diagnostics, fixtures, repeated callsites and tool development do not count.
 - A diagnostic-only change (including this ClassInit precedence fix) earns zero recovery credit. Do not compile/test it alone merely to see whether it works. Accumulate the qualifying new affected-original set, then run one centralized batch. Reuse unaffected test results.
 - Rewind helper precedence: an exact, complete, single-instruction ARM64 `B` alias proven to resolve to the exported public API is stronger evidence than a conflicting signature-library seed at that alias address. It may override that seed only when the complete body/extent/API contract is proven. A guarded multi-instruction wrapper is not equivalent: retain the existing strict compatible-`ClassInit` seed requirement and preserve/report incompatible conflicts. Never generalize this precedence to arbitrary helpers or incomplete prefixes.
+
+### Native helper evidence classification
+
+- A helper that `HelperDiscovery` recognizes but HIR deliberately retains pending caller-level proof is **not** an unidentified native function. Record it in `HMethod.RetainedEffectfulNativeCalls`; reserve `UnidentifiedNativeCalls` for addresses with no recognized helper contract.
+- Both categories remain opaque semantic effects and must block any proof gate that requires no unresolved native calls. Splitting the counters improves triage only; it does not create method-recovery credit or permit removing the call.
+- When a known helper is retained, report its HelperKind, target address and pending proof family. Do not use the generic `call to unidentified native function` message for it.

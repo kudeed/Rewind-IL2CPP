@@ -716,20 +716,27 @@ public sealed partial class HirBuilder
         // The anchored interface-entry role does not prove the complete slow-path behavior or
         // an equivalent managed dispatch. Capture the existing caller graph before retaining the
         // native observation; do not erase generic/RCW/variance/initialization/failure effects.
-        if (target.Helper is { Kind: HelperKind.InterfaceInvokeDataEntry })
+        bool retainedEffectfulHelper = target.Helper is { Kind: HelperKind.InterfaceInvokeDataEntry };
+        if (retainedEffectfulHelper)
         {
             ObserveInterfaceInvokeDataEntry(call, info.Target);
+            _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
             _h.Notes.Add($"known effectful interface invoke-data entry at 0x{info.Target:X} retained; whole lookup-to-dispatch proof pending at 0x{call.Addr:X}");
+            Problem($"known effectful interface invoke-data entry 0x{info.Target:X} retained; caller proof pending");
         }
-        if (target.Helper != null && target.Helper.Kind != HelperKind.InterfaceInvokeDataEntry)
+        if (target.Helper != null && !retainedEffectfulHelper)
         {
             EmitHelperCall(call, target.Helper, tail);
             return;
         }
         // A metadata slot address or its loaded content does not establish the callee contract.
-        // Only identified helpers above may remove metadata initialization; unknown calls keep their effect.
-        _h.UnidentifiedNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
-        Problem($"call to unidentified native function 0x{info.Target:X}");
+        // Known retained helpers and truly unidentified calls remain opaque effects, but their
+        // evidence is kept in separate ledgers so helper discovery is not misreported as failure.
+        if (!retainedEffectfulHelper)
+        {
+            _h.UnidentifiedNativeCalls.Add(new NativeCallObservation(call.Addr, info.Target, tail, info.NoReturn));
+            Problem($"call to unidentified native function 0x{info.Target:X}");
+        }
         var args = new List<HExpr>();
         for (int i = 0; i < 4; i++)
         {

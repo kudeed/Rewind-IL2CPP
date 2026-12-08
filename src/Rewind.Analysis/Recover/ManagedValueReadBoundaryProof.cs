@@ -129,7 +129,7 @@ internal static class ManagedValueReadBoundaryProof
     {
         if (initialization != null && !initialization.Current() ||
             body.Blocks.Count is < 1 or > 16 || body.Problems.Count != 0 || body.SiteProblems.Count != 0 ||
-            body.UnidentifiedNativeCalls.Count != 0 || body.TryRegions.Count != 0 ||
+            (body.UnidentifiedNativeCalls.Count != 0 || body.RetainedEffectfulNativeCalls.Count != 0) || body.TryRegions.Count != 0 ||
             body.Blocks.Any(b => b.Scope != -1 || b.Statements.Count is < 1 or > 16))
             return null;
         var done = new List<PathState>();
@@ -259,7 +259,7 @@ internal static class ManagedValueReadBoundaryProof
     internal static bool MatchFinalForwarder(HMethod body, MethodDef dispatch, TypeSig source, TypeSig token)
     {
         if (body.Problems.Count != 0 || body.SiteProblems.Count != 0 ||
-            body.UnidentifiedNativeCalls.Count != 0 || body.TryRegions.Count != 0 ||
+            (body.UnidentifiedNativeCalls.Count != 0 || body.RetainedEffectfulNativeCalls.Count != 0) || body.TryRegions.Count != 0 ||
             body.Blocks.Count is < 1 or > 8 || body.Blocks.Any(b => b.Scope != -1))
             return false;
         var values = new Dictionary<HVar, HArg>();

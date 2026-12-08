@@ -328,8 +328,10 @@ public sealed class HMethod
     public List<HBlock> Blocks = [];
     /// <summary>Things the recovery could not express faithfully; an empty list means a clean translation.</summary>
     public List<string> Problems = [];
-    /// <summary>Unidentified direct calls observed during HIR construction, before dead-code elimination.</summary>
+    /// <summary>Direct calls whose target has no recognized native helper contract, before dead-code elimination.</summary>
     public List<NativeCallObservation> UnidentifiedNativeCalls = [];
+    /// <summary>Recognized effectful native helpers deliberately retained because their caller-level semantics are not yet proved.</summary>
+    public List<NativeCallObservation> RetainedEffectfulNativeCalls = [];
     /// <summary>
     /// Problems that are each reported together with the marker (HOpaque.Problem) standing in for what was not
     /// recovered. When no such marker is left in the finished method, the code that had the problem is no part
