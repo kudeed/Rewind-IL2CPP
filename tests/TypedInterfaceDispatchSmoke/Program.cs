@@ -13,6 +13,7 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (args is ["--direct-interface-invoke-data-only"]) { DirectInterfaceInvokeDataCases.Run(); return; }
         if (args is ["--v18-dispatch-refusal-only"]) { DispatchRefusalDiagnosticCases.Run(); return; }
         if (args is ["--count-zero-guard-only"]) { CountZeroGuardCases.Run(); return; }
         if (args is ["--class-init-provenance-only"]) { FrameReceiverInterfaceCases.RunClassInitializationProvenance(); return; }
@@ -65,6 +66,7 @@ if (args is ["--unused-methodinfo-acyclic-only"]) { UnusedMethodInfoAcyclicCases
         if (args is ["--constrained-rgctx-only"]) { ConstrainedRgctxCases.Run(); return; }
         if (args is ["--runtime-constrained-only"]) { RuntimeConstrainedCallCases.Run(); return; }
         DispatchRefusalDiagnosticCases.Run();
+        DirectInterfaceInvokeDataCases.Run();
         ForwardedByRefInterfaceCases.Run();
         ScalarFloatingPhysicalInterfaceCases.Run();
         MixedRegisterInterfaceCases.Run();

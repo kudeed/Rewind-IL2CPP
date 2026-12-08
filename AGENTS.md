@@ -55,3 +55,10 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 - Both categories remain opaque semantic effects and must block any proof gate that requires no unresolved native calls. Splitting the counters improves triage only; it does not create method-recovery credit or permit removing the call.
 - When a known helper is retained, report its HelperKind, target address and pending proof family. Do not use the generic `call to unidentified native function` message for it.
 - New materialization/readback harnesses must serialize both `unidentified_native_calls` and `retained_effectful_native_calls`; do not reinterpret frozen v18/R14 receipts in place.
+
+### Direct InterfaceInvokeDataEntry result-pair proof
+
+- A direct `InterfaceInvokeDataEntry` result may be typed as `SInterfaceEntry` only when one exact IntReturn projection feeds exactly two I64 loads at offsets 0 and 8, both loads and one indirect dispatch are in the same block and in original order, the two loads have no other users, and the one dispatch uses the target load as its target, the original receiver as `this`, and the +8 load at the exact hidden MethodInfo ABI position.
+- Require a closed interface TypeInfo, a constant in-range interface slot, a unique closed slot contract, known non-shared ABI, and `ClosedInterfaceDispatchContract` signature agreement. Refuse cross-block, extra-use, duplicate-load, extra-call, generic-method, open-generic, or speculative cases.
+- Keep the original helper call as an opaque effect, record it in `RetainedEffectfulNativeCalls`, and block whole-method semantic acceptance. This proof only types the pair and enables the existing `SVTable`/`BuildCall` path; it does not erase lookup, variance, RCW, initialization or failure effects.
+- Every recognized helper that falls through to the generic untranslated-helper path must be recorded as retained-effectful, not silently omitted from both native-call ledgers.

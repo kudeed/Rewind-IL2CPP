@@ -2394,6 +2394,7 @@ public sealed partial class HirBuilder
         }
         if (target is SVTable { MethodInfo: false, Interface: { } iface } it)
         {
+            if (TryEmitDirectInterfaceEntryDispatch(call, tail, targetNode, it)) return;
             MethodDef? interfaceMethod = iface.Definition?.Methods.FirstOrDefault(m => m.HasSlot && m.Slot == it.Slot);
             if (interfaceMethod != null)
             {
@@ -2832,6 +2833,20 @@ public sealed partial class HirBuilder
         projs.TryGetValue(CallResult.IntReturn, out Node? result);
         Node? a0 = IntAt(call, 0), a1 = IntAt(call, 1), a2 = IntAt(call, 2);
 
+        if (TryDescribeDirectInterfaceEntryPair(call, helper, a0, a1, a2, out DirectInterfaceEntryPair? pair) && pair != null)
+        {
+            HExpr retained = new HOpaque("InterfaceInvokeDataEntry", [Value(a0!), Value(a2!)]) { Type = _long };
+            FinishCall(call, retained, ReturnKind.Integer, _long, tail);
+            _sem[pair.Result] = new SInterfaceEntry(a0!, pair.Interface, pair.Slot);
+            _directInterfaceEntryTargets.Add(pair.TargetLoad);
+            _directInterfaceEntryDescriptors.Add(pair.MethodInfoLoad);
+            _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr,
+                ((CallInfo)call.Aux!).Target, tail, helper.NoReturn));
+            Problem($"known effectful InterfaceInvokeDataEntry at 0x{((CallInfo)call.Aux!).Target:X} retained; direct result pair typed, native lookup effect remains");
+            _h.Notes.Add($"direct interface invoke-data pair at 0x{call.Addr:X}: {pair.Interface.DisplayName} slot {pair.Slot}; helper effect retained");
+            return;
+        }
+
         switch (helper.Kind)
         {
             case HelperKind.RuntimeClassConstructor:
@@ -3259,9 +3274,12 @@ public sealed partial class HirBuilder
         }
 
         Problem($"runtime helper {helper.Kind} not translated");
+        _h.RetainedEffectfulNativeCalls.Add(new NativeCallObservation(call.Addr,
+            ((CallInfo)call.Aux!).Target, tail, helper.NoReturn));
         var args = new List<HExpr>();
         for (int i = 0; i < Math.Min(4, Math.Max(helper.IntArgs, 0)); i++)
-            if (IntAt(call, i) is { } a && Eval(a) is not SJunk)
+            if (!(helper.Kind == HelperKind.InterfaceInvokeDataEntry && i == 1) &&
+                IntAt(call, i) is { } a && Eval(a) is not SJunk)
                 args.Add(Value(a));
         var opaque = new HOpaque(helper.Kind.ToString(), args.ToArray()) { Type = _long };
         // Retain an exact mark-only barrier witness for the final IL
