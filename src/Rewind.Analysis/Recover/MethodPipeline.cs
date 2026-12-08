@@ -986,6 +986,10 @@ public sealed class MethodPipeline
                 int trimmed = UnusedMethodInfoInput.Trim(lifted.Function, builder.PlanUnusedMethodInfoInputs());
                 if (trimmed == 0) break;
                 DeadCode.Run(lifted.Function);
+                // The removed metadata edge may be the last use of a physical
+                // class-initializer result. Reuse the same strict native/CFG
+                // proof; rebuilding HIR alone cannot discharge its old flag.
+                _normalizer.RetryRuntimeClassConstructorGuards(lifted.Function, lifted.Normalization);
                 lifted.Normalization.ReceiverNotes.Add($"proven unused direct MethodInfo inputs: removed {trimmed}, round {round + 1}");
                 (builder, result) = BuildRounds(lifted);
             }

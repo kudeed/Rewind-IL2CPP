@@ -184,5 +184,6 @@ internal static class ClassConstructorMethodInfoCaptureCases
             "class-init x0: caller MIR cannot substitute for the actual native direct branch");
         Console.WriteLine("CLASS_INIT_METHODINFO_CAPTURE_PASS positive=1 negative=4");
         ClassConstructorMethodInfoBranchCases.Run(frozen);
+        ClassConstructorMethodInfoGuardRetryCases.Run(frozen);
     }
 }
