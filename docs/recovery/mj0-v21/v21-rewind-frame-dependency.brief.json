@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "reviewer": "/root/inline_design",
+  "status": "SOURCE_PASS_UNEXECUTED",
+  "scope": "Supplemental static review of frame-location dependencies and the resulting local preflight delta only; earlier descriptor, ABI and native-body reviews are not repeated.",
+  "baseline_head_reported_by_controller": "c3e615a",
+  "candidate": {
+    "path": "rewind-patches/closed-named-outline/source/HirBuilder.Calls.cs",
+    "sha256": "2ac42532e03f8561c25999eb159e45e3bce9a5ecb666b852bcfde8fb3f3ce914",
+    "supersedes_blocked_sha256": "201c610516f693134267bf4acde54f9f0d3738ebab4bc2cc738924677b727c21"
+  },
+  "dependency_sources": [
+    {
+      "path": "rewind-source/HirBuilder.Blocks.cs",
+      "sha256": "7a2189d991173c42d16e5eb6e5ff512488c3c7bbfbd3afd3aff5a6c331e76f4f",
+      "reviewed_members": ["FrameObjectAt"],
+      "finding": "Read-only lookup, but selects the first covering object in dictionary order. Its range end uses int arithmetic."
+    },
+    {
+      "path": "rewind-source/HirBuilder.Values.cs",
+      "sha256": "c1db24904038570403cf4ea16d1f0b3eab9f6237d05f136767351619007dc436",
+      "reviewed_members": ["FrameVar", "FramePlace", "FieldPlace", "PartsPlace"],
+      "finding": "FrameVar allocates a local, marks it AddressTaken and caches it. FramePlace selects the greatest covering start; an unknown non-chunk field location adds FrameConflicts before returning failure. These effects made speculative MergedPlace unsafe."
+    },
+    {
+      "path": "rewind-source/HirBuilder.Calls.cs",
+      "sha256": "8d512792ec81d0fe44964fa5a6eea5cb296b390e75e19cc13705181e594f0b69",
+      "reviewed_members": ["MergedPlace", "LocationOf", "AtStart", "Nameable"],
+      "finding": "MergedPlace delegates to mutating FramePlace. Nameable is AssemblyScope.Names subject to the existing reachability option; it is not a C# identifier-validity or full source-legality check."
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "speculative_frame_conflict",
+      "severity": "blocking_before_fix",
+      "old_path": "ProvenNamedFrameCopy -> MergedPlace -> FramePlace -> FieldPlace returns PUnknown (not PChunk) -> FrameConflicts.Add(start) -> MergedPlace returns null.",
+      "impact": "A rejected attempt changed later recovery decisions; the residue was not limited to an unused HVar. Moving the native proof earlier did not remove this path.",
+      "resolution": "The new preflight no longer calls MergedPlace, FramePlace, FieldPlace, FrameVar or NewLocal. ExactNamedFrameField queries metadata/layouts and returns a boolean. Existing BuildCall/LocationOf constructs the real location only after target selection."
+    },
+    {
+      "id": "different_covering_frame_owner",
+      "severity": "blocking_before_fix",
+      "old_path": "FrameObjectAt dictionary-first selection could differ from FramePlace greatest-start selection when typed frame ranges overlap.",
+      "resolution": "The new preflight enumerates every typed range, including unknown layouts with the existing Math.Max(1, Size) width, and requires exactly one covering object. It rejects any range end above int.MaxValue before existing int-based helpers can run. The selected object must then have known positive size and contain the full receiver extent."
+    },
+    {
+      "id": "zero_offset_commit_limits",
+      "severity": "blocking_before_final_tightening",
+      "old_path": "At offset zero with a different expected field type, LocationOf obtains the whole local and then uses AtStart, whose NoFirstFields option and 8-level limit differ from FieldPlace's 12-level traversal.",
+      "resolution": "The final probe respects NoFirstFields, starts with ownerType and permits at most 8 levels in this branch. Nonzero offsets start with Declared(ownerType) and retain FieldPlace's 12-level limit. Whole-object same-key acceptance remains separate."
+    }
+  ],
+  "delta_checks": {
+    "exact_field_selection": "Whole-object same-key case, FieldAt selection, conditional FieldExactly priority and nested struct descent match the accepted PLocation paths. The helper does not search an alternative field merely because its type matches the desired receiver.",
+    "conservative_rejections": ["overlapping typed frame ranges", "unknown selected object layout", "overflowing frame end", "padding", "parts", "chunks", "scalar reinterpretation", "wrong type key", "open or unnameable intermediate types", "field traversal exceeding the matching 8 or 12 level limit"],
+    "zero_offset_locationof_path": "The successful probe is a conservative subset of the existing whole-local plus AtStart path, including its feature switch, owner-type starting point and 8-level bound.",
+    "failed_frame_probe_mutation": "No local allocation, frame type/vote/conflict mutation, or location construction occurs in the new metadata-only field probe. Layout/type interning caches are not semantic frame commits.",
+    "coverage_cross_review": "/root/v20_handoff_audit separately confirmed complete range enumeration, unknown-size handling, int-end guards and safe offset subtraction; this range code is unchanged by the final zero-offset limit tightening."
+  },
+  "execution": {
+    "remote_actions": 0,
+    "rewind_runs": 0,
+    "matcher_runs": 0,
+    "compilations": 0,
+    "tests": 0,
+    "newly_verified_original_methods": 0,
+    "semantic_completion_credit": 0
+  },
+  "limitations": [
+    "This closes the previously missing frame-helper source review and its corrective delta; it is not runtime validation or evidence of an affected-method count.",
+    "Legacy NamedCopy fallback behavior is unchanged.",
+    "No existing independent review brief or main recovery index was edited by this reviewer."
+  ]
+}

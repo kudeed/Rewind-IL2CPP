@@ -638,6 +638,107 @@ public sealed partial class HirBuilder
     private static readonly bool NoNamedCopies = Environment.GetEnvironmentVariable("REWIND_NO_NAMED_COPIES") != null;
 
     /// <summary>
+    /// Bind a complete native copy only when this call supplies its exact closed instance descriptor
+    /// and an already typed frame location. No receiver, generic argument or return ABI is guessed.
+    /// The independent native proof preserves the descriptor's reads and every payload effect.
+    /// </summary>
+    private CallTarget? ProvenNamedFrameCopy(Node call, ulong address)
+    {
+        if (!_building || _peeking != 0 || !ReferenceEquals(_fn.Regs, RegisterModel.Arm64) ||
+            call is not { Op: Op.Call, Dead: false, Addr: > 0,
+                Aux: CallInfo { Indirect: false, Intrinsic: null, NoReturn: false } info } ||
+            info.Target != address || info.Slots.Count != call.In.Length ||
+            info.Slots.Distinct().Count() != info.Slots.Count ||
+            IntAt(call, 1) is not { } descriptor ||
+            Peek(descriptor) is not SMethod { Inst: { } named } semantic ||
+            !ReferenceEquals(semantic.Method, named.Method)) return null;
+        MethodAbi abi = _p.Abi.For(named);
+        if (!abi.Known || abi.UsesFullySharedRuntime || abi.UsesFullySharedReturnBuffer ||
+            !IsAccessible(named.Method) || Open(abi.ReturnType) || !Nameable(abi.ReturnType) ||
+            abi.Return != ReturnKind.StructInRegisterPair || abi.ReturnSize is < 9 or > 16 ||
+            abi.ReturnBuffer != null || abi.Params is not [
+                { Role: ParamRole.This, Pass: PassKind.Integer, Position: 0, Type: { } receiverType },
+                { Role: ParamRole.MethodInfo, Pass: PassKind.Integer, Position: 1 }] ||
+            Open(receiverType) || !Nameable(receiverType) ||
+            IntAt(call, 0) is not { } receiver ||
+            receiver.Op == Op.Add && receiver.In.Length != 2 ||
+            !IsFrameAddress(receiver, out int offset) ||
+            receiver.Op == Op.Add && IrBuilder.SImm(receiver.In[1]) != (long)offset)
+            return null;
+
+        // A stack address can point into a state-machine field. Require that original enclosing
+        // object and exact field type already exist; never seed a new frame type from this guess.
+        // FrameObjectAt uses dictionary order, whereas FramePlace prefers the highest start.
+        // Require one covering object, counting even unknown layouts as FramePlace does. Long
+        // arithmetic rejects an overflowing range before either existing int-based helper runs.
+        var covering = new List<(int Start, TypeSig Type)>();
+        foreach (var (at, type) in _frameTypes)
+        {
+            int width = Math.Max(1, _p.Layouts.SizeOf(type).Size);
+            long end = (long)at + width;
+            if (end > int.MaxValue) return null;
+            if ((long)offset >= at && (long)offset < end) covering.Add((at, type));
+        }
+        if (covering.Count != 1) return null;
+        var (start, held) = covering[0];
+        if (Open(held) || !Nameable(held) || !IsStructType(held) ||
+            _p.Layouts.SizeOf(held) is not { Known: true, Size: > 0 } extent ||
+            _p.Layouts.SizeOf(receiverType) is not { Known: true, Size: > 0 } receiverExtent ||
+            (long)offset < start || (long)offset >= (long)start + extent.Size ||
+            (long)offset + receiverExtent.Size > (long)start + extent.Size ||
+            FrameConflicts.Any(at => (long)at >= start && (long)at < (long)start + extent.Size) ||
+            ScalarSlotConflicts.Any(at => (long)at >= start && (long)at < (long)start + extent.Size) ||
+            !ExactNamedFrameField(held, offset - start, receiverExtent.Size, receiverType) ||
+            _p.ProvenNamedOutlineCopy(address, named) is not { } proof)
+            return null;
+
+        _h.Notes.Add($"closed descriptor native copy at 0x{call.Addr:X}: 0x{address:X} equals registered 0x{proof.Original:X}, spec {named.SpecIndex}; x1 input retained, original typed frame receiver");
+        return new CallTarget { Insts = [named] };
+    }
+
+    /// <summary>
+    /// Read-only preflight for the exact PLocation cases used by LocationOf/FramePlace.
+    /// Never call FramePlace, FieldPlace, FrameVar or NewLocal from a speculative Try path:
+    /// FieldPlace failure can add a FrameConflict through FramePlace and change later recovery.
+    /// Once this succeeds, the existing BuildCall performs the only location construction.
+    /// </summary>
+    private bool ExactNamedFrameField(TypeSig ownerType, int offset, int size, TypeSig expected)
+    {
+        if (offset == 0 && ownerType.Key == expected.Key)
+            return _p.Layouts.SizeOf(ownerType) is { Known: true } whole && whole.Size == size;
+        // At the object's start LocationOf commits through AtStart, not FieldPlace.
+        if (offset == 0 && NoFirstFields) return false;
+        TypeSig type = offset == 0 ? ownerType : Declared(ownerType);
+        int remaining = offset;
+        for (int depth = 0; depth < (offset == 0 ? 8 : 12); depth++)
+        {
+            if (Open(type) || !Nameable(type) || !IsStructType(type)) return false;
+            TypeLayout layout = _p.Layouts.Of(type);
+            if (!layout.Known || layout.Size <= 0 || remaining < 0 || size <= 0 ||
+                (long)remaining + size > layout.Size ||
+                _p.Layouts.FieldAt(type, remaining) is not { } slot || slot.Field.IsStatic ||
+                slot.Offset < 0 || slot.Size <= 0 || (long)slot.Offset + slot.Size > layout.Size)
+                return false;
+            // Match FieldPlace's selection order, including its exact-size union-field branch.
+            // Do not search for another field just because its type would fit the desired receiver.
+            if (!(slot.Offset == remaining && slot.Size == size) &&
+                _p.Layouts.FieldExactly(type, remaining, size) is { } exact)
+                return !exact.Field.IsStatic && exact.Offset == remaining && exact.Size == size &&
+                    !Open(exact.Type) && Nameable(exact.Type) && exact.Type.Key == expected.Key;
+            long inner = (long)remaining - slot.Offset;
+            if (inner < 0 || inner > int.MaxValue) return false;
+            if (inner == 0 && size == slot.Size)
+                return !Open(slot.Type) && Nameable(slot.Type) && slot.Type.Key == expected.Key;
+            if (slot.Type is PrimitiveSig || slot.Type.Definition is not { IsValueType: true, IsEnum: false } ||
+                inner + size > slot.Size) return false;
+            // Padding, parts, chunks, scalar reinterpretation and excessive nesting are refused.
+            type = slot.Type;
+            remaining = (int)inner;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// A function that no table lists, handed a method's descriptor exactly where that method takes its own: the
     /// compiler writes small methods out a second time next to their callers, and code shared between
     /// instantiations hands such a copy its descriptor as it would the original. The caller thereby says which
@@ -707,7 +808,8 @@ public sealed partial class HirBuilder
             EmitSlotInvokerCall(call, slotInvoker, info.Target, tail);
             return;
         }
-        if (!target.IsManaged && target.Helper == null && !NoNamedCopies && NamedCopy(call, info.Target) is { } named) target = named;
+        if (!target.IsManaged && target.Helper == null && !NoNamedCopies &&
+            (ProvenNamedFrameCopy(call, info.Target) ?? NamedCopy(call, info.Target)) is { } named) target = named;
         if (target.IsManaged)
         {
             EmitManagedCall(call, target, tail);

@@ -67,6 +67,11 @@ public sealed class ProgramAnalysis
     internal IReadOnlyDictionary<ulong, Arm64ManagedOutlineCopies.Evidence> ProvenOutlineCopyEvidence =>
         _managedOutlineCopies.EvidenceOfCopies;
 
+    // Native equality needs no nested translation and never adds a global address-to-method
+    // alias. The exact closed descriptor and frame receiver are proved separately by HirBuilder.
+    internal Arm64ManagedOutlineCopies.Evidence? ProvenNamedOutlineCopy(ulong address, MethodInst named) =>
+        _managedOutlineCopies.ResolveNamed(address, named);
+
     /// <summary>Unlisted functions identified as private copies of managed methods (see <see cref="InlineCopyFinder"/>).</summary>
     public Dictionary<ulong, InlineCopy> InlineCopies { get; private set; } = [];
 

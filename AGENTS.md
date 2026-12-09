@@ -74,3 +74,7 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 
 ## 2026-12-08 tool selection
 - The user removed Cpp2IL from the active workflow. Do not invoke it, regenerate its exports or require its annotations. Use original SO/metadata, retained native decompiler work and Rewind results. Keep necessary existing decompiled content.
+
+## v21 closed-descriptor native copies
+
+Native-copy admission must preserve complete payload, original hidden MethodInfo and return ABI. Bind the exact closed original instance, accessible member, existing typed frame and complete native equivalence; no game-name/address special cases. Speculative frame probes must be read-only: FramePlace failure can mutate FrameConflicts. Require a unique frame owner, full displacement/range fidelity and the same field-selection/depth policies as the later committed location. Never erase unknown x1 returns or count candidate callers as repaired. Keep the 300-original execution gate; this source change remains unexecuted until the authorized batch.

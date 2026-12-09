@@ -1,0 +1,35 @@
+{
+  "schema": "mj0.rewind-source-patch.v1",
+  "baseline_head": "c3e615a",
+  "status": "PREPARED_UNEXECUTED",
+  "changes": [
+    {
+      "file": "Arm64ManagedOutlineCopies.cs",
+      "path_suffix": "src/Rewind.Analysis/Runtime/Arm64ManagedOutlineCopies.cs",
+      "baseline_sha256": "f02edc374cddaf9d893d2c2a702749db45018e69e65b1466804deff37ed3b82a",
+      "replacement_sha256": "ddf9d236c07f78a9473751e31e82db92f86ce6ee160444dfa4f377ccea75209d"
+    },
+    {
+      "file": "ProgramAnalysis.cs",
+      "path_suffix": "src/Rewind.Analysis/ProgramAnalysis.cs",
+      "baseline_sha256": "855bdb80018e36471c1da7005676b338995d9d06f843ee0438240201162c3978",
+      "replacement_sha256": "41e2410bb6bbe616a63d88152f7b75fb4415bea3075a622961baf30ed4909eab"
+    },
+    {
+      "file": "HirBuilder.Calls.cs",
+      "path_suffix": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "baseline_sha256": "8d512792ec81d0fe44964fa5a6eea5cb296b390e75e19cc13705181e594f0b69",
+      "replacement_sha256": "2ac42532e03f8561c25999eb159e45e3bce9a5ecb666b852bcfde8fb3f3ce914"
+    }
+  ],
+  "verification": {
+    "source_review": "pending independent review",
+    "rewind_runs": 0,
+    "builds": 0,
+    "tests": 0,
+    "restored": 0,
+    "integrated": 0,
+    "runtime": 0,
+    "gate_300_credit": 0
+  }
+}

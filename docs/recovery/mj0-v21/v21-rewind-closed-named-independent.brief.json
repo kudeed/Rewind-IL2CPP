@@ -1,0 +1,97 @@
+{
+  "schema": "mj0.rewind-source-independent-review.v1",
+  "author": "batch_repair_tool",
+  "reviewer": "v20_handoff_audit",
+  "additional_callsite_reviewer": "inline_design",
+  "status": "SOURCE_PASS_UNEXECUTED",
+  "conclusion": "No remaining source blocker found. The final candidate removes the failed frame projection and closes its dependency review. No compilation, matcher execution, recovered-body or runtime acceptance is claimed.",
+  "baseline_head": "c3e615a",
+  "patch": {
+    "path": "rewind-patches/closed-named-outline/closed-named-outline.patch",
+    "sha256": "acc026c3464eab2d9b2a4ed246aaeea20b8bde83b68ba9ffd61825284f241e7a"
+  },
+  "source_manifest_sha256": "29814213b41849cf31ed3d70bc3669518cc73d19f8faa4610122d62e63bb13a7",
+  "frame_dependency_followup": {
+    "path": "reviews/v21-rewind-frame-dependency.brief.json",
+    "reviewer": "inline_design",
+    "sha256": "28b53b0623ca2646c4e66b352fddbbd9f5a406a2a35ec30105b6ce1c2d6f7402",
+    "status": "CLOSED_SOURCE_ONLY"
+  },
+  "files": [
+    {
+      "path": "src/Rewind.Analysis/Runtime/Arm64ManagedOutlineCopies.cs",
+      "baseline_sha256": "f02edc374cddaf9d893d2c2a702749db45018e69e65b1466804deff37ed3b82a",
+      "source_sha256": "ddf9d236c07f78a9473751e31e82db92f86ce6ee160444dfa4f377ccea75209d"
+    },
+    {
+      "path": "src/Rewind.Analysis/ProgramAnalysis.cs",
+      "baseline_sha256": "855bdb80018e36471c1da7005676b338995d9d06f843ee0438240201162c3978",
+      "source_sha256": "41e2410bb6bbe616a63d88152f7b75fb4415bea3075a622961baf30ed4909eab"
+    },
+    {
+      "path": "src/Rewind.Analysis/Recover/HirBuilder.Calls.cs",
+      "baseline_sha256": "8d512792ec81d0fe44964fa5a6eea5cb296b390e75e19cc13705181e594f0b69",
+      "source_sha256": "2ac42532e03f8561c25999eb159e45e3bce9a5ecb666b852bcfde8fb3f3ce914"
+    }
+  ],
+  "original_evidence": [
+    {
+      "path": "reviews/v21-extra-bindings.json",
+      "sha256": "3d80ee8ed8d6ba05c281132b067576bb3f9f7b53d026df10d4ba406030590f9e",
+      "role": "Original MethodDef 76431, UniTask:0x060004F2, closed bool MethodInst spec 12761 and registered native getter 0x30DF414; complete original native instructions."
+    },
+    {
+      "path": "reviews/shared-wrapper-native.json",
+      "sha256": "685340745cd7a17911a3314e28a00254c01624a5ad99cf05748e89fb1a037ceb",
+      "role": "Complete anonymous native function 0x20AD614, including MethodInfo reads, interface lookup, class initialization and all three tail exits."
+    },
+    {
+      "path": "rewind-source/Arm64OutlinedBody.cs",
+      "sha256": "e8568d8bfec1c1272e5ab0640294723638221f9cfc322f3c16667d6578bc81d1",
+      "role": "Confirmed old-reader rejection of BR/Csinc, tail exits and interleaved restores."
+    },
+    {
+      "path": "rewind-source/HirBuilder.Values.cs",
+      "sha256": "c1db24904038570403cf4ea16d1f0b3eab9f6237d05f136767351619007dc436",
+      "role": "Complete FramePlace/FrameVar/FieldPlace dependency and failed-projection mutation."
+    },
+    {
+      "path": "rewind-source/HirBuilder.Blocks.cs",
+      "sha256": "7a2189d991173c42d16e5eb6e5ff512488c3c7bbfbd3afd3aff5a6c331e76f4f",
+      "role": "FrameObjectAt coverage and selection ordering."
+    }
+  ],
+  "checks": [
+    "Exact original Model.MethodInsts/Methods/Types object membership, unique owner membership, original registered instance entry, closed class arguments and zero method arguments are rechecked before cached native evidence can be returned. No method name, game ID, specific address or byte hash is an acceptance rule.",
+    "Known cached ABI is compared to a fresh Aapcs64Abi result. Scope is a parameterless nonvirtual generic value-type instance method, x0 receiver and x1 MethodInfo, closed non-enum value return of 9-16 bytes in the integer register pair; fully shared runtime/return-buffer and x8-return cases are rejected.",
+    "Callsite requires exact x1 SMethod/MethodInst, accessible method and closed/nameable return, receiver and frame types. Full signed displacement must equal the int offset. Every typed entry, including unknown-layout widths, participates in unique coverage with long arithmetic and int-end bounds. Receiver extent/conflicts and a read-only exact-field preflight precede native proof; BuildCall alone constructs the location.",
+    "Body still requires the unique immutable complete no-LSDA native extent. NamedBodyEntry checks supported instructions, complete save slots, original callee registers, internal branch targets and reachability of the entire extent. Its per-path index/restored-mask/SP-popped state rejects incomplete or duplicate restores, exits without restoring SP and all saves, calls after partial restore, restored-register overwrites and other SP/LR use.",
+    "NamedBodyEntry allows original payload between restore instructions and permits external B, BR through x0-x17, or RET only after complete restoration. Original candidate/registered functions have the same three tail shapes; the interface-search loop remains intact. This reader is used only for the descriptor-preserving proof and does not paste or inline the native body.",
+    "Both complete ordered payload keys, absolute external call/tail targets, internal edge ordinals and ordered metadata usage slots must agree. Hidden-argument read/write removal is disabled. The x1 descriptor and its RGCTX reads remain part of exact comparison; UnknownReturns and both result lanes are unchanged.",
+    "Only the existing managed metadata-initialization lowering permits private latch relocation and CBNZ versus TBNZ bit zero equivalence. Its exact initializer slots/order, private zero-fill byte, no cold-arm side entry and latch-register overwrite checks remain. Up to two x0/x1-to-callee-saved moves are accepted only in the named mode, retained in the comparison key, and forbidden from touching latch registers.",
+    "Speculative MergedPlace/FramePlace/FieldPlace/FrameVar calls are removed. Pure ExactNamedFrameField preserves positive location-selection cases: whole object, exact union field, bounded struct nesting; parts/chunks/padding/wrong types are refused. Offset zero follows AtStart's ownerType, NoFirstFields and eight-level limit; interior fields follow Declared/FieldPlace and twelve levels. ProgramAnalysis adds no global alias. Old Resolve/EntryInput/NamedCopy gates/outline reader and disable switches remain; cache contains image-local native equality only."
+  ],
+  "resolved_during_review": [
+    "Old inline reader would reject every observed getter tail exit: replaced only in named-copy mode by complete bounded native-entry checking.",
+    "Full receiver extent is checked; speculative location construction was ultimately removed entirely.",
+    "Existing IsFrameAddress narrows an immediate to int: explicit original displacement/shape guards now reject truncation aliases.",
+    "Existing single-target scoring can still choose an inaccessible method: explicit method accessibility and closed/nameable return admission now precede selection.",
+    "Full helper source proved FramePlace PUnknown mutates FrameConflicts and overlapping entries select different owners. Final Calls uses pure layout preflight and unique coverage, matching zero-offset AtStart settings/depth. Failed admission no longer reaches projection; successful BuildCall is the only commit. Earlier Calls 201c6105 and other intermediate hashes are superseded unexecuted candidates."
+  ],
+  "dependency_limits": [
+    "No rule or matcher was executed. Actual acceptance of any of the 16 frozen-HIR candidate callers remains unverified; existing frame inference, helper classification or metadata guards may conservatively reject them.",
+    "Getter implementation, async state-machine recovery and caller source integration remain separate dependencies. Identifying a native copy does not recover or validate those bodies."
+  ],
+  "verification": {
+    "mode": "local source and original-evidence reading only",
+    "rewind_runs": 0,
+    "matcher_runs": 0,
+    "builds": 0,
+    "tests": 0,
+    "new_restored": 0,
+    "new_reviewed_original_methods": 0,
+    "new_integrated": 0,
+    "new_runtime": 0,
+    "gate_300_credit": 0
+  }
+}

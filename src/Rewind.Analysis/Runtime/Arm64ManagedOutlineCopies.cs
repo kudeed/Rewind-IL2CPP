@@ -30,10 +30,90 @@ internal sealed class Arm64ManagedOutlineCopies(ProgramAnalysis program)
     private readonly Dictionary<ulong, Evidence> _evidence = [];
     private readonly Dictionary<ulong, A64Instruction[]?> _bodies = [];
     private readonly Dictionary<(ulong, byte), InputProof> _inputs = [];
+    // Image-local native equality only. Closed metadata/ABI identity is rechecked on every use;
+    // no HIR recovery or caller-dependent assumption enters this shared cache.
+    private readonly Dictionary<(ulong Candidate, ulong Original), Evidence?> _namedCopies = [];
     private Dictionary<string, List<(MethodDef Method, Description Body)>>? _listed;
     private Arm64CompleteHelperBodies? _complete;
 
     internal IReadOnlyDictionary<ulong, Evidence> EvidenceOfCopies => _evidence;
+
+    /// <summary>
+    /// A caller supplies the exact closed MethodInfo at its proved ABI position. Unlike Resolve,
+    /// this proof preserves every hidden-argument read and write: the descriptor is an input,
+    /// not an independently unused register. The caller must separately prove its frame receiver.
+    /// </summary>
+    internal Evidence? ResolveNamed(ulong address, MethodInst named)
+    {
+        if (program.Model.Image is not ElfImage || program.Model.Image.Arch != CpuArch.Arm64 ||
+            program.Model.Image.Os != TargetOs.Android || program.Model.Image.PointerSize != 8 ||
+            Environment.GetEnvironmentVariable("REWIND_NO_PROVEN_OUTLINE_COPIES") != null ||
+            Environment.GetEnvironmentVariable("REWIND_NO_PROVEN_NAMED_OUTLINE_COPIES") != null ||
+            address == 0 || program.Context.IsManaged(address) || program.Helpers.At(address) != null)
+            return null;
+        lock (_gate)
+        {
+            MethodDef method = named.Method;
+            TypeDef owner = method.DeclaringType;
+            int spec = named.SpecIndex, index = method.Index;
+            if (spec < 0 || spec >= program.Model.MethodInsts.Length ||
+                !ReferenceEquals(program.Model.MethodInsts[spec], named) ||
+                index < 0 || index >= program.Model.Methods.Length ||
+                !ReferenceEquals(program.Model.Methods[index], method) ||
+                owner.Index < 0 || owner.Index >= program.Model.Types.Length ||
+                !ReferenceEquals(program.Model.Types[owner.Index], owner) ||
+                owner.Methods.Count(m => ReferenceEquals(m, method)) != 1 ||
+                method.Address != 0 || method.IsStatic || method.IsVirtual || method.IsAbstract ||
+                method.IsConstructor || (method.Flags & MethodDef.PInvokeImpl) != 0 ||
+                (method.ImplFlags & ~0x0108) != 0 || // managed IL; only inlining policy flags
+                method.Parameters.Length != 0 || method.GenericParameters.Length != 0 ||
+                !owner.IsValueType || owner.IsEnum || owner.IsByRefLike || (owner.Flags & 0x5000) != 0 ||
+                owner.GenericParameters.Length is < 1 or > 8 ||
+                named.ClassArguments.Length != owner.GenericParameters.Length ||
+                named.MethodArguments.Length != 0 ||
+                named.ClassArguments.Any(t => t.ContainsGenericParameter || t is ByRefSig or PointerSig) ||
+                named.Address == 0 || named.Address == address || named.AdjustorThunk == address ||
+                program.Helpers.At(named.Address) != null ||
+                !program.Model.InstsByAddress.TryGetValue(named.Address, out var registered) ||
+                registered.Count(i => ReferenceEquals(i, named)) != 1 ||
+                program.Model.MethodsByAddress.TryGetValue(named.Address, out var ordinary) && ordinary.Count != 0)
+                return null;
+
+            MethodAbi abi = program.Abi.For(named);
+            MethodAbi current = new Aapcs64Abi(program.Model, program.Layouts)
+                .For(method, named.ClassArguments, named.MethodArguments);
+            if (!WholeAggregateCallArgumentProof.SameAbi(abi, current) || !current.Known ||
+                current.UsesFullySharedRuntime || current.UsesFullySharedReturnBuffer ||
+                current.Return != ReturnKind.StructInRegisterPair || current.ReturnSize is < 9 or > 16 ||
+                current.ReturnCount != 1 || current.ReturnIsDouble || current.ReturnBuffer != null ||
+                current.ReturnType.ContainsGenericParameter ||
+                current.ReturnType.Definition is not { IsValueType: true, IsEnum: false } ||
+                current.Params is not [
+                    { Role: ParamRole.This, ArgumentIndex: -1, Pass: PassKind.Integer, Position: 0,
+                        IsDouble: false, Size: 8, Count: 1, Type: GenericInstSig receiver },
+                    { Role: ParamRole.MethodInfo, ArgumentIndex: -1, Pass: PassKind.Integer,
+                        Position: 1, IsDouble: false, Size: 8, Count: 1, Type: null }] ||
+                !ReferenceEquals(receiver.Definition, owner) || receiver.ContainsGenericParameter ||
+                !receiver.Arguments.SequenceEqual(named.ClassArguments) ||
+                !ReferenceEquals(program.Model.Sigs.GenericInst(owner, named.ClassArguments), receiver) ||
+                program.Layouts.SizeOf(receiver) is not { Known: true, Size: > 0 })
+                return null;
+
+            var key = (address, named.Address);
+            if (_namedCopies.TryGetValue(key, out Evidence? cached)) return cached;
+            _namedCopies[key] = null;
+            // Do not remove even independently unread MethodInfo writes in this mode. The two
+            // complete physical payloads must consume the very same closed descriptor input.
+            if (Describe(address, preserveHiddenArguments: true) is not { } copy ||
+                Describe(named.Address, preserveHiddenArguments: true) is not { } original ||
+                copy.Key != original.Key || !copy.Slots.SequenceEqual(original.Slots) ||
+                copy.IgnoredWrites.Length != 0 || original.IgnoredWrites.Length != 0)
+                return null;
+            return _namedCopies[key] = new Evidence(address, named.Address, copy.Hash, original.Hash,
+                copy.Flag, original.Flag, copy.Slots, [],
+                "complete ordered native payload/edges after existing managed metadata initialization lowering; exact closed MethodInfo input retained; exact registered instance ABI; caller frame proof required");
+        }
+    }
 
     internal MethodDef? Resolve(ulong address)
     {
@@ -103,16 +183,23 @@ internal sealed class Arm64ManagedOutlineCopies(ProgramAnalysis program)
         return _bodies[address] = body;
     }
 
-    private Description? Describe(ulong address)
+    private Description? Describe(ulong address, bool preserveHiddenArguments = false)
     {
         if (Body(address) is not { Length: >= 16 and <= 128 } body ||
-            Arm64OutlinedBody.Read(program.Context, address) is not { } cfg ||
-            cfg.Limit != address + (ulong)body.Length * 4 ||
-            MetadataGuard(body) is not { } guard) return null;
+            MetadataGuard(body, preserveHiddenArguments) is not { } guard) return null;
+        // Outlining has a narrower contract (explicit RET only). A proved native copy may
+        // restore its complete frame then tail-transfer; it is never pasted into the caller.
+        if (preserveHiddenArguments)
+        {
+            if (!NamedBodyEntry(body)) return null;
+        }
+        else if (Arm64OutlinedBody.Read(program.Context, address) is not { } cfg ||
+                 cfg.Limit != address + (ulong)body.Length * 4) return null;
 
         var removed = new HashSet<ulong>();
         for (int n = 0; n + 1 < body.Length; n++)
         {
+            if (preserveHiddenArguments) break;
             A64Instruction zero = body[n], call = body[n + 1];
             if (zero.Op != A64Op.Orr || !zero.Is64 || zero.Rn != A64Instruction.Zr ||
                 zero.Rm != A64Instruction.Zr || zero.Amount != 0 || zero.Rd > 7 || call.Op != A64Op.Bl)
@@ -179,7 +266,127 @@ internal sealed class Arm64ManagedOutlineCopies(ProgramAnalysis program)
             guard.Flag, body[guard.Load].Address, body[guard.Store].Address, guard.Slots, removed.Order().ToArray());
     }
 
-    private Guard? MetadataGuard(A64Instruction[] body)
+    /// <summary>
+    /// Full extent was established by Body. Check every reachable instruction and every frame
+    /// restoration path; an external B or register BR is legal only after all saved registers
+    /// and SP are restored. This does not identify the callee or remove any native instruction.
+    /// </summary>
+    private static bool NamedBodyEntry(A64Instruction[] body)
+    {
+        static bool Pair(in A64Instruction i, A64Op op, A64Mode mode) =>
+            i.Op == op && !i.Vector && i.Is64 && i.Size == 8 &&
+            i.Rn == A64Instruction.Sp && i.Mode == mode;
+        static bool Supported(in A64Instruction i) => !i.Vector && i.Op is
+            A64Op.Adr or A64Op.Adrp or A64Op.AddImm or A64Op.SubImm or A64Op.AddReg or A64Op.SubReg or
+            A64Op.AddExt or A64Op.SubExt or A64Op.AndImm or A64Op.OrrImm or A64Op.EorImm or
+            A64Op.MovZ or A64Op.MovN or A64Op.MovK or A64Op.Sbfm or A64Op.Ubfm or A64Op.Bfm or
+            A64Op.And or A64Op.Orr or A64Op.Eor or A64Op.Bic or A64Op.Orn or A64Op.Eon or
+            A64Op.Csel or A64Op.Csinc or A64Op.Csinv or A64Op.Csneg or
+            A64Op.Ldr or A64Op.Str or A64Op.Ldp or A64Op.Stp or A64Op.LdrLit or
+            A64Op.B or A64Op.Bl or A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz or
+            A64Op.Br or A64Op.Ret or A64Op.Nop;
+        if (body.Length == 0 || body.Any(i => !Supported(i))) return false;
+        A64Instruction first = body[0];
+        if (!Pair(first, A64Op.Stp, A64Mode.PreIndex) || first.Imm is > -16 or < -128 || first.Imm % 16 != 0)
+            return false;
+        int frame = (int)-first.Imm;
+        var saved = new Dictionary<int, (byte First, byte Second, int Bit)>();
+        var registers = new HashSet<byte>();
+        bool Save(A64Instruction i, int offset)
+        {
+            if (offset < 0 || offset + 16 > frame || offset % 16 != 0 ||
+                i.Rd is < 19 or > 30 || i.Ra is < 19 or > 30 ||
+                !registers.Add(i.Rd) || !registers.Add(i.Ra) || saved.ContainsKey(offset)) return false;
+            saved.Add(offset, (i.Rd, i.Ra, 1 << saved.Count));
+            return true;
+        }
+        if (!Save(first, 0)) return false;
+        int prologue = 1;
+        while (prologue < body.Length && Pair(body[prologue], A64Op.Stp, A64Mode.Offset))
+        {
+            if (body[prologue].Imm is < 0 or > 128 ||
+                !Save(body[prologue], (int)body[prologue].Imm)) return false;
+            prologue++;
+        }
+        if (saved.Count * 16 != frame || !registers.Contains(30)) return false;
+        int all = (1 << saved.Count) - 1;
+        int Inside(ulong target) => target >= first.Address && target <= body[^1].Address &&
+            (target - first.Address) % 4 == 0 ? (int)((target - first.Address) / 4) : -1;
+        var restores = new Dictionary<int, (int Bit, bool Pop)>();
+        for (int at = prologue; at < body.Length; at++)
+        {
+            A64Instruction i = body[at];
+            bool pop = Pair(i, A64Op.Ldp, A64Mode.PostIndex);
+            if (pop || Pair(i, A64Op.Ldp, A64Mode.Offset))
+            {
+                if (i.Imm is < 0 or > 128 || pop && i.Imm != frame ||
+                    !saved.TryGetValue(pop ? 0 : (int)i.Imm, out var pair) ||
+                    i.Rd != pair.First || i.Ra != pair.Second) return false;
+                restores.Add(at, (pair.Bit, pop));
+                continue;
+            }
+            if (i.Op == A64Op.Ret)
+            {
+                if (i.Rn != 30) return false;
+                continue;
+            }
+            if (i.Rd == A64Instruction.Sp || i.Rn == A64Instruction.Sp ||
+                i.Rm == A64Instruction.Sp || i.Ra == A64Instruction.Sp ||
+                i.Rd == 30 || i.Rn == 30 || i.Rm == 30 || i.Ra == 30 ||
+                i.Op == A64Op.Bl && Inside(i.Target) >= 0 ||
+                i.Op == A64Op.Br && i.Rn > 17) return false;
+            for (byte register = 19; register < 30; register++)
+                if (A64Cfg.Writes(i, register) && !registers.Contains(register)) return false;
+        }
+
+        var pending = new Stack<(int At, int Restored, bool Popped)>();
+        var seen = new HashSet<(int At, int Restored, bool Popped)>();
+        var reached = new HashSet<int>(Enumerable.Range(0, prologue));
+        pending.Push((prologue, 0, false));
+        int exits = 0;
+        while (pending.Count != 0)
+        {
+            var state = pending.Pop();
+            if (state.At < prologue || state.At >= body.Length || seen.Count > 4096) return false;
+            if (!seen.Add(state)) continue;
+            reached.Add(state.At);
+            A64Instruction i = body[state.At];
+            int restored = state.Restored;
+            bool popped = state.Popped;
+            if (restores.TryGetValue(state.At, out var restore))
+            {
+                if (popped || (restored & restore.Bit) != 0) return false;
+                restored |= restore.Bit;
+                if (restore.Pop && restored != all) return false;
+                popped |= restore.Pop;
+            }
+            else
+            {
+                if (i.Op == A64Op.Bl && restored != 0) return false;
+                foreach (var pair in saved.Values)
+                    if ((restored & pair.Bit) != 0 &&
+                        (A64Cfg.Writes(i, pair.First) || A64Cfg.Writes(i, pair.Second))) return false;
+            }
+            bool exit = i.Op is A64Op.Ret or A64Op.Br || i.Op == A64Op.B && Inside(i.Target) < 0;
+            if (exit)
+            {
+                if (!popped || restored != all) return false;
+                exits++;
+                continue;
+            }
+            if (i.Op == A64Op.B)
+                pending.Push((Inside(i.Target), restored, popped));
+            else
+            {
+                if (i.Op is A64Op.BCond or A64Op.Cbz or A64Op.Cbnz or A64Op.Tbz or A64Op.Tbnz)
+                    pending.Push((Inside(i.Target), restored, popped));
+                pending.Push((state.At + 1, restored, popped));
+            }
+        }
+        return exits != 0 && reached.Count == body.Length;
+    }
+
+    private Guard? MetadataGuard(A64Instruction[] body, bool preserveHiddenArguments = false)
     {
         NativeImage image = program.Model.Image;
         for (int loadAt = 1; loadAt < Math.Min(body.Length - 5, 12); loadAt++)
@@ -196,10 +403,26 @@ internal sealed class Arm64ManagedOutlineCopies(ProgramAnalysis program)
                 image.Exports.Values.Contains(flag) || image.Symbols.ContainsKey(flag)) continue;
             int branchAt = loadAt + 1;
             // A saved receiver copy may sit between the byte load and its test; no other operation moves.
-            if (branchAt < body.Length && body[branchAt].Op == A64Op.Orr && body[branchAt].Is64 &&
+            if (!preserveHiddenArguments && branchAt < body.Length && body[branchAt].Op == A64Op.Orr && body[branchAt].Is64 &&
                 body[branchAt].Rn == A64Instruction.Zr && body[branchAt].Amount == 0 &&
                 body[branchAt].Rm != load.Rd && body[branchAt].Rm != page.Rd &&
                 body[branchAt].Rd != load.Rd && body[branchAt].Rd != page.Rd) branchAt++;
+            if (preserveHiddenArguments)
+            {
+                // Parameterless instance ABI: preserve up to the two incoming x0/x1 copies.
+                // They remain in exact order in the comparison key; neither may touch the latch.
+                int saved = 0;
+                while (branchAt < body.Length && saved < 2 &&
+                    body[branchAt] is { Op: A64Op.Orr, Is64: true, Rn: A64Instruction.Zr,
+                        Amount: 0, Rm: <= 1, Rd: >= 19 and <= 28 } move &&
+                    move.Rm != load.Rd && move.Rm != page.Rd &&
+                    move.Rd != load.Rd && move.Rd != page.Rd)
+                {
+                    saved++;
+                    branchAt++;
+                }
+            }
+            if (branchAt >= body.Length) continue;
             A64Instruction branch = body[branchAt];
             bool wholeByte = branch.Op == A64Op.Cbnz && !branch.Is64 && branch.Rd == load.Rd;
             bool lowBit = branch.Op == A64Op.Tbnz && branch.Imm == 0 && branch.Rd == load.Rd;
