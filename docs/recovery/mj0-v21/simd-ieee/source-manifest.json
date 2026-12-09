@@ -1,0 +1,54 @@
+{
+  "schema": "mj0.rewind-source-patch.v1",
+  "baseline_head": "8e940b46b9da56ad4d4e4ab486d7e4b0d7e38b1e",
+  "status": "SOURCE_PASS_UNEXECUTED",
+  "changes": [
+    {
+      "file": "src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "path_suffix": "src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "source_file": "source/src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "baseline_sha256": "fa2b31e98ba2ec57653b6aeb2ba3672780a5c3c0a04309270388b7db92794bd4",
+      "baseline_absent": false,
+      "replacement_sha256": "bbc9c0e735a50945f331fb1366daab93446ebb71f496b6997dddfedfabe21bdf"
+    },
+    {
+      "file": "src/Rewind.Analysis/Arm64/A64Lifter.cs",
+      "path_suffix": "src/Rewind.Analysis/Arm64/A64Lifter.cs",
+      "source_file": "source/src/Rewind.Analysis/Arm64/A64Lifter.cs",
+      "baseline_sha256": "7456b9b03eafab10d5cbcb3ca8fe8f5dceef31f5eee268f6080a59c723b07edb",
+      "baseline_absent": false,
+      "replacement_sha256": "489710c7ba201faea96334553066821f10aeeb0e8ef950479e18ceea932293f2"
+    },
+    {
+      "file": "src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs",
+      "path_suffix": "src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs",
+      "source_file": "source/src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs",
+      "baseline_sha256": "87cd4953bbe83aeb6162f2915073d6dbc490278a71a4f5f2eb815b1fac244a43",
+      "baseline_absent": false,
+      "replacement_sha256": "bdff1b66504dcba31407ab88ebaae6d0ad80a26a051a2796b0886e05dc19311e"
+    },
+    {
+      "file": "src/Rewind.Analysis/Arm64/A64Lifter.IeeeMinMax.cs",
+      "path_suffix": "src/Rewind.Analysis/Arm64/A64Lifter.IeeeMinMax.cs",
+      "source_file": "source/src/Rewind.Analysis/Arm64/A64Lifter.IeeeMinMax.cs",
+      "baseline_sha256": null,
+      "baseline_absent": true,
+      "replacement_sha256": "587833826bd42868866ba1d4d11ec9ebe6a8092749e3fb5e1dd64c54d5ce1d9c"
+    }
+  ],
+  "patch_file": "simd-ieee.patch",
+  "patch_sha256": "ac35856a1bdf13d2eeab741b855f39818ca8eea0584e941ca2094b6bd3015a49",
+  "scope": "ARM64 FRINTM vector decoding/lifting and scalar/elementwise FMIN/FMAX/FMINNM/FMAXNM value semantics. Existing x86 and global HIR FMin/FMax are unchanged.",
+  "verification": {
+    "source_review": "SOURCE_PASS_UNEXECUTED: inline_design reviewed FRINTM decode/lane changes; v20_handoff_audit reviewed ARM64 IEEE min/max and IR dependencies. See source-review.brief.json.",
+    "rewind_runs": 0,
+    "matcher_runs": 0,
+    "builds": 0,
+    "tests": 0,
+    "exports": 0,
+    "restored": 0,
+    "integrated": 0,
+    "runtime": 0,
+    "gate_300_credit": 0
+  }
+}

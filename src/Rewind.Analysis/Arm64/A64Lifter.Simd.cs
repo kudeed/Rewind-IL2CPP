@@ -155,8 +155,10 @@ public sealed partial class A64Lifter
                         VecKind.FSub => Bits(_b.Raw(Op.FSub, ft, a, b)),
                         VecKind.FMul => Bits(_b.Raw(Op.FMul, ft, a, b)),
                         VecKind.FDiv => Bits(_b.Raw(Op.FDiv, ft, a, b)),
-                        VecKind.FMax or VecKind.FMaxNm => Bits(_b.Raw(Op.FMax, ft, a, b)),
-                        VecKind.FMin or VecKind.FMinNm => Bits(_b.Raw(Op.FMin, ft, a, b)),
+                        VecKind.FMax or VecKind.FMaxNm => Bits(Arm64MinMax(a, b, maximum: true,
+                            number: kind == VecKind.FMaxNm)),
+                        VecKind.FMin or VecKind.FMinNm => Bits(Arm64MinMax(a, b, maximum: false,
+                            number: kind == VecKind.FMinNm)),
                         VecKind.FAbd => Bits(_b.Raw(Op.FAbs, ft, _b.Raw(Op.FSub, ft, a, b))),
                         VecKind.FMla => Bits(_b.Raw(Op.FAdd, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
                         VecKind.FMls => Bits(_b.Raw(Op.FSub, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
@@ -172,6 +174,12 @@ public sealed partial class A64Lifter
                     Op op = kind switch { VecKind.FNeg => Op.FNeg, VecKind.FAbs => Op.FAbs, _ => Op.FSqrt };
                     result[k] = Bits(_b.Raw(op, ft, F(A(k))));
                 }
+                break;
+            case VecKind.FRintM:
+                // Keep each input as F32/F64 before rounding. SetElems below
+                // writes only after all source lanes have been captured.
+                for (int k = 0; k < count; k++)
+                    result[k] = Bits(Intrinsic("math.Floor", ft, F(A(k))));
                 break;
             case VecKind.Scvtf or VecKind.Ucvtf:
                 for (int k = 0; k < count; k++)

@@ -1,0 +1,145 @@
+{
+  "schema": "mj0.rewind-source-review.v1",
+  "stage": "v21.round2.arm64-simd-ieee",
+  "status": "SOURCE_PASS_UNEXECUTED",
+  "baseline_head": "8e940b46b9da56ad4d4e4ab486d7e4b0d7e38b1e",
+  "source_manifest": {
+    "path": "source-manifest.json",
+    "sha256": "480737071ee9452d848534224ae6407770696fcd27595b5e4c2162eab4a858b1"
+  },
+  "patch": {
+    "path": "simd-ieee.patch",
+    "sha256": "ac35856a1bdf13d2eeab741b855f39818ca8eea0584e941ca2094b6bd3015a49"
+  },
+  "reviewed_sources": [
+    {
+      "path": "src/Rewind.Analysis/Arm64/A64Simd.cs",
+      "sha256": "bbc9c0e735a50945f331fb1366daab93446ebb71f496b6997dddfedfabe21bdf"
+    },
+    {
+      "path": "src/Rewind.Analysis/Arm64/A64Lifter.cs",
+      "sha256": "489710c7ba201faea96334553066821f10aeeb0e8ef950479e18ceea932293f2"
+    },
+    {
+      "path": "src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs",
+      "sha256": "bdff1b66504dcba31407ab88ebaae6d0ad80a26a051a2796b0886e05dc19311e"
+    },
+    {
+      "path": "src/Rewind.Analysis/Arm64/A64Lifter.IeeeMinMax.cs",
+      "sha256": "587833826bd42868866ba1d4d11ec9ebe6a8092749e3fb5e1dd64c54d5ce1d9c"
+    }
+  ],
+  "root_causes": [
+    "Vector FRINTM opcode 11001/u=0/a=0 was unrecognized; the frozen 06000256 HIR omitted the lane floor. The appended VecKind preserves old numeric enum values; the decoder opens only non-scalar 2S/4S/2D forms.",
+    "ARM64 scalar and elementwise FMIN/FMAX/FMINNM/FMAXNM shared x86 second-operand Op.FMin/FMax lowering. This loses ARM NaN propagation, NM distinctions and signed-zero ties."
+  ],
+  "changes": [
+    "FRINTM captures each F32/F64 lane and uses the existing math.Floor intrinsic. It computes every source result before SetElems writes; aliasing and 2S upper-half zeroing remain correct.",
+    "A local ARM64 helper classifies captured raw bits without quieting inputs. Left signaling NaN takes priority over right signaling NaN; otherwise normal forms propagate the first NaN, while NM suppresses only a lone quiet NaN. Selected NaN payload/sign is retained and its quiet bit set.",
+    "Numeric equal-value ties use bitwise OR for min and AND for max, selecting -0/+0 in either input order; other ordered numbers keep the selected operand bits. Unsupported scalar precision is diagnosed.",
+    "No game address or original ID enters production code. Global Op.FMin/FMax, x86 lowering, vector reductions and other conversions are unchanged."
+  ],
+  "frozen_original_evidence": [
+    {
+      "original_id": "Assembly-CSharp:0x06000256",
+      "evidence_dir": "round2/evidence/Assembly-CSharp-06000256",
+      "native_sha256": "d9676501d1289b8ce02578db19af896374a0a00e972850073822623887938b64",
+      "native_record_sha256": "007cf725cfba967afff9f3b4c1f44dd65b252a3799988b1b4c1f6d2035bf84c2",
+      "hir_sha256": "996138d7851e086d3f4e0bd70fc89d8982a35f4ae5f4a8769ee0f0871474f5d1",
+      "sites": [
+        [
+          "0x209A5DC",
+          "0E2198A5",
+          "FRINTM v5.2s,v5.2s"
+        ],
+        [
+          "0x209A5F4",
+          "0EA1F401",
+          "FMIN v1.2s,v0.2s,v1.2s"
+        ],
+        [
+          "0x209A600",
+          "1E235883",
+          "scalar FMIN"
+        ],
+        [
+          "0x209A640",
+          "1E215841",
+          "scalar FMIN"
+        ]
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x060007CE",
+      "evidence_dir": "round2/evidence/Assembly-CSharp-060007CE",
+      "native_sha256": "2257ece2abd05ba2733538d1c80623e3800460b7d19277f9fa14601e11db60d6",
+      "native_record_sha256": "855d5bff51244919cd37202ee5fefddda98dd59c8faf95e5546a4918a0229528",
+      "hir_sha256": "0f37abff89419fb27b598e102ebabbd4a5241f5e10fa80f94577f98ed9d96747",
+      "sites": [
+        [
+          "0x227EF50",
+          "1E206842",
+          "scalar FMAXNM"
+        ]
+      ]
+    },
+    {
+      "original_id": "Assembly-CSharp:0x06001376",
+      "evidence_dir": "round2/evidence/Assembly-CSharp-06001376",
+      "native_sha256": "c497d45aead0b129607b325958a754ec87299db31797d886971b862aa1b8af96",
+      "native_record_sha256": "db68b053d3fbcce71bad964e0545eff2001bd3671c8027a20243652bdcea52bd",
+      "hir_sha256": "289ff996de61c6825160c0ba33ea738f76a7185eef428a30a872c3b3995d1663",
+      "sites": [
+        [
+          "0x20F7C6C",
+          "1E244842",
+          "scalar FMAX"
+        ]
+      ]
+    }
+  ],
+  "independent_reviews": [
+    {
+      "reviewer": "/root/inline_design",
+      "result": "SOURCE_PASS_UNEXECUTED",
+      "bound_files": [
+        "A64Simd.cs",
+        "A64Lifter.Simd.cs"
+      ],
+      "checks": "Exact 0E2198A5 decode and existing size/Q guards; VecKind appended; F32 precision retained before floor; all lanes captured before writes; Rn==Rd and 2S upper64 clearing. No blocker."
+    },
+    {
+      "reviewer": "/root/v20_handoff_audit",
+      "result": "SOURCE_PASS_UNEXECUTED",
+      "bound_files": [
+        "A64Lifter.IeeeMinMax.cs",
+        "A64Lifter.cs",
+        "A64Lifter.Simd.cs"
+      ],
+      "checks": "IEEE bit classification, left-s/right-s/q priority, NM lone-q suppression/double-q left payload, zero sign ties; IrBuilder FToBits/BitsToF cancellation and constants preserve bits, CmpLtU and Select are suitable. No blocker within existing IEEE value model."
+    }
+  ],
+  "dependency_evidence": "round2/simd-baseline-manifest.json binds current decoder/lifter and IrBuilder/Node/SsaBuilder sources to baseline HEAD; reviews read these sources and the existing math.* HIR emission path. No behavioral runner was used.",
+  "references": [
+    "https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C3-A64-Instruction-Set-Overview/-C3-8-Data-processing---SIMD-and-floating-point/-C3-8-9-Floating-point-minimum-and-maximum",
+    "https://documentation-service.arm.com/static/606dc36485368c4c2b1bf62f (A2-50/A2-60: FPProcessNaNs/FPMinNum)"
+  ],
+  "limits": [
+    "The existing IR value model does not represent FPCR.DN/FZ/AH overrides, FPSR exception flags or traps. This patch does not claim ambient floating-environment emulation.",
+    "Reduction order/NaN selection for FMINV/FMAXV/FMINNMV/FMAXNMV, FP16 and FCVTL/FCVTN remain outside this patch.",
+    "Three original IDs are evidence samples only, not a complete impact set, accepted translations or new 300-gate credit. Existing source-body recovery credit must not be counted again."
+  ],
+  "apply_contract": "Root alone checks exact baseline hashes for the three existing files and requires the new helper path absent, then applies the four source files. Abort on any mismatch; use original src/Rewind.Analysis/Arm64 paths. No Rewind/build/test/export follows while the execution gate remains closed.",
+  "verification": {
+    "source_review": "PASS_UNEXECUTED",
+    "rewind_runs": 0,
+    "matcher_runs": 0,
+    "builds": 0,
+    "tests": 0,
+    "exports": 0,
+    "restored_methods": 0,
+    "source_rule_integrated_here": 0,
+    "runtime_accepted": 0,
+    "gate_300_credit": 0
+  }
+}

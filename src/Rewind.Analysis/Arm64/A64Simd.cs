@@ -31,6 +31,8 @@ public enum VecKind : byte
     /// <summary>Scalar pairwise: element 0 + element 1 (FADDP, ADDP).</summary>
     FAddPair, AddPair,
     AddV, SMaxV, SMinV, UMaxV, UMinV, FMaxV, FMinV, FMaxNmV, FMinNmV,
+    // Appended so retained instruction records keep their existing VecKind values.
+    FRintM,
 }
 
 public static partial class A64Decoder
@@ -124,6 +126,8 @@ public static partial class A64Decoder
                 case 0b11111 when a && u: kind = VecKind.FSqrt; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b11101 when !a: kind = u ? VecKind.Ucvtf : VecKind.Scvtf; i.ElemSize = (byte)(sz ? 8 : 4); break;
                 case 0b11011 when a: kind = u ? VecKind.FCvtzu : VecKind.FCvtzs; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                case 0b11001 when !u && !a && !scalar:
+                    kind = VecKind.FRintM; i.ElemSize = (byte)(sz ? 8 : 4); break;
             }
             if (scalar && kind is VecKind.Not or VecKind.Xtn) kind = VecKind.None;
             if (scalar && kind is VecKind.Neg or VecKind.Abs or VecKind.CmEqZero or VecKind.CmGtZero or VecKind.CmGeZero or VecKind.CmLeZero or VecKind.CmLtZero && size != 3)

@@ -1,0 +1,138 @@
+--- a/src/Rewind.Analysis/Arm64/A64Simd.cs
++++ b/src/Rewind.Analysis/Arm64/A64Simd.cs
+@@ -31,6 +31,8 @@
+     /// <summary>Scalar pairwise: element 0 + element 1 (FADDP, ADDP).</summary>
+     FAddPair, AddPair,
+     AddV, SMaxV, SMinV, UMaxV, UMinV, FMaxV, FMinV, FMaxNmV, FMinNmV,
++    // Appended so retained instruction records keep their existing VecKind values.
++    FRintM,
+ }
+ 
+ public static partial class A64Decoder
+@@ -124,6 +126,8 @@
+                 case 0b11111 when a && u: kind = VecKind.FSqrt; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                 case 0b11101 when !a: kind = u ? VecKind.Ucvtf : VecKind.Scvtf; i.ElemSize = (byte)(sz ? 8 : 4); break;
+                 case 0b11011 when a: kind = u ? VecKind.FCvtzu : VecKind.FCvtzs; i.ElemSize = (byte)(sz ? 8 : 4); break;
++                case 0b11001 when !u && !a && !scalar:
++                    kind = VecKind.FRintM; i.ElemSize = (byte)(sz ? 8 : 4); break;
+             }
+             if (scalar && kind is VecKind.Not or VecKind.Xtn) kind = VecKind.None;
+             if (scalar && kind is VecKind.Neg or VecKind.Abs or VecKind.CmEqZero or VecKind.CmGtZero or VecKind.CmGeZero or VecKind.CmLeZero or VecKind.CmLtZero && size != 3)
+--- a/src/Rewind.Analysis/Arm64/A64Lifter.cs
++++ b/src/Rewind.Analysis/Arm64/A64Lifter.cs
+@@ -1305,13 +1305,26 @@
+                 SetFp(i.Rd, i.Imm == 8 ? _b.Raw(Op.FExt, VT.F64, a) : _b.Raw(Op.FTrunc, VT.F32, a));
+                 return;
+             }
+-            case A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or A64Op.FMax or A64Op.FMin or A64Op.FMaxNm or A64Op.FMinNm or A64Op.FNMul:
++            case A64Op.FMax or A64Op.FMin or A64Op.FMaxNm or A64Op.FMinNm:
++            {
++                if (i.FpSize is not (4 or 8))
++                {
++                    Unknown(i, i.Op + " (unsupported precision)");
++                    return;
++                }
++                Node a = Fp(i.Rn, i.FpSize), b = Fp(i.Rm, i.FpSize);
++                SetFp(i.Rd, Arm64MinMax(a, b,
++                    maximum: i.Op is A64Op.FMax or A64Op.FMaxNm,
++                    number: i.Op is A64Op.FMinNm or A64Op.FMaxNm));
++                return;
++            }
++            case A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or A64Op.FNMul:
+             {
+                 Node a = Fp(i.Rn, i.FpSize), b = Fp(i.Rm, i.FpSize);
+                 Op op = i.Op switch
+                 {
+                     A64Op.FAdd => Op.FAdd, A64Op.FSub => Op.FSub, A64Op.FMul or A64Op.FNMul => Op.FMul, A64Op.FDiv => Op.FDiv,
+-                    A64Op.FMax or A64Op.FMaxNm => Op.FMax, _ => Op.FMin,
++                    _ => throw new InvalidOperationException("unexpected floating arithmetic operation"),
+                 };
+                 Node r = _b.Raw(op, a.Type, a, b);
+                 if (i.Op == A64Op.FNMul) r = _b.Raw(Op.FNeg, r.Type, r);
+--- a/src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs
++++ b/src/Rewind.Analysis/Arm64/A64Lifter.Simd.cs
+@@ -155,8 +155,10 @@
+                         VecKind.FSub => Bits(_b.Raw(Op.FSub, ft, a, b)),
+                         VecKind.FMul => Bits(_b.Raw(Op.FMul, ft, a, b)),
+                         VecKind.FDiv => Bits(_b.Raw(Op.FDiv, ft, a, b)),
+-                        VecKind.FMax or VecKind.FMaxNm => Bits(_b.Raw(Op.FMax, ft, a, b)),
+-                        VecKind.FMin or VecKind.FMinNm => Bits(_b.Raw(Op.FMin, ft, a, b)),
++                        VecKind.FMax or VecKind.FMaxNm => Bits(Arm64MinMax(a, b, maximum: true,
++                            number: kind == VecKind.FMaxNm)),
++                        VecKind.FMin or VecKind.FMinNm => Bits(Arm64MinMax(a, b, maximum: false,
++                            number: kind == VecKind.FMinNm)),
+                         VecKind.FAbd => Bits(_b.Raw(Op.FAbs, ft, _b.Raw(Op.FSub, ft, a, b))),
+                         VecKind.FMla => Bits(_b.Raw(Op.FAdd, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
+                         VecKind.FMls => Bits(_b.Raw(Op.FSub, ft, F(D(k)), _b.Raw(Op.FMul, ft, a, b))),
+@@ -172,6 +174,12 @@
+                     Op op = kind switch { VecKind.FNeg => Op.FNeg, VecKind.FAbs => Op.FAbs, _ => Op.FSqrt };
+                     result[k] = Bits(_b.Raw(op, ft, F(A(k))));
+                 }
++                break;
++            case VecKind.FRintM:
++                // Keep each input as F32/F64 before rounding. SetElems below
++                // writes only after all source lanes have been captured.
++                for (int k = 0; k < count; k++)
++                    result[k] = Bits(Intrinsic("math.Floor", ft, F(A(k))));
+                 break;
+             case VecKind.Scvtf or VecKind.Ucvtf:
+                 for (int k = 0; k < count; k++)
+--- /dev/null
++++ b/src/Rewind.Analysis/Arm64/A64Lifter.IeeeMinMax.cs
+@@ -0,0 +1,56 @@
++using Rewind.Analysis.Ir;
++
++namespace Rewind.Analysis.Arm64;
++
++public sealed partial class A64Lifter
++{
++    /// <summary>
++    /// ARM64 scalar/element-wise min and max in the existing IEEE value model.
++    /// Op.FMin/FMax have x86 MINSS/MAXSS second-operand semantics and must not
++    /// carry these instructions. Build the result from captured input bits:
++    /// a selected NaN is quieted, a numeric operand is copied exactly, and zero
++    /// ties retain -0 for minimum and +0 for maximum in either operand order.
++    /// FPCR overrides and FPSR exception state are not represented by this IR.
++    /// </summary>
++    private Node Arm64MinMax(Node a, Node b, bool maximum, bool number)
++    {
++        if (a.Type is not (VT.F32 or VT.F64) || b.Type != a.Type)
++            throw new ArgumentException("ARM64 min/max requires equal F32 or F64 operands");
++
++        bool wide = a.Type == VT.F64;
++        VT bitsType = wide ? VT.I64 : VT.I32;
++        Node left = _b.FToBits(a), right = _b.FToBits(b);
++        Node magnitude = C(bitsType, wide ? 0x7FFFFFFFFFFFFFFFL : 0x7FFFFFFFL);
++        Node infinity = C(bitsType, wide ? 0x7FF0000000000000L : 0x7F800000L);
++        Node quiet = C(bitsType, wide ? 0x0008000000000000L : 0x00400000L);
++        Node zero = C(bitsType, 0);
++
++        // An absolute bit pattern above infinity is a NaN. Integer tests avoid
++        // quieting either input before selecting the architecture's NaN source.
++        Node leftNaN = _b.Cmp(Op.CmpLtU, infinity, _b.And(left, magnitude));
++        Node rightNaN = _b.Cmp(Op.CmpLtU, infinity, _b.And(right, magnitude));
++        Node leftSignaling = _b.And(leftNaN, _b.Cmp(Op.CmpEq, _b.And(left, quiet), zero));
++        Node rightSignaling = _b.And(rightNaN, _b.Cmp(Op.CmpEq, _b.And(right, quiet), zero));
++        Node quietLeft = _b.Or(left, quiet), quietRight = _b.Or(right, quiet);
++
++        Node orderedLeft = maximum
++            ? _b.Raw(Op.FCmpLt, VT.I1, b, a)
++            : _b.Raw(Op.FCmpLt, VT.I1, a, b);
++        Node equal = _b.Raw(Op.FCmpEq, VT.I1, a, b);
++        // Equal non-NaN encodings differ only for signed zero. AND selects +0
++        // for maximum; OR selects -0 for minimum. Equal finite/infinite values
++        // keep their original bits as well.
++        Node tied = maximum ? _b.And(left, right) : _b.Or(left, right);
++        Node numeric = _b.Select(equal, tied, _b.Select(orderedLeft, left, right));
++
++        Node quietCases = number
++            ? _b.Select(leftNaN, _b.Select(rightNaN, quietLeft, right),
++                _b.Select(rightNaN, left, numeric))
++            : _b.Select(leftNaN, quietLeft, _b.Select(rightNaN, quietRight, numeric));
++        // Signaling NaNs take priority (left before right). The NM forms only
++        // suppress a lone quiet NaN, never a signaling NaN.
++        Node result = _b.Select(leftSignaling, quietLeft,
++            _b.Select(rightSignaling, quietRight, quietCases));
++        return _b.BitsToF(result);
++    }
++}

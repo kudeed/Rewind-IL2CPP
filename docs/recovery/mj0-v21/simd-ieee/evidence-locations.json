@@ -1,0 +1,10 @@
+{
+  "schema": "mj0.rewind-proof-locations.v1",
+  "source_manifest_candidate_prefix": "source/",
+  "installed_source_prefix": "repository root; change.file is the installed path",
+  "source_reproduction": "baseline_head + simd-ieee.patch reproduces candidate source files without duplicate full copies",
+  "evidence_directory_alias": "round2/evidence/<assembly>-<token>",
+  "original_evidence_directory": "/data/projects/bus-fever/continuation-v11/checkpoint-v18/central-recovery-batch-r14/audits/central801-continuation-r14/<assembly>-<token>",
+  "baseline_manifest_alias": "round2/simd-baseline-manifest.json",
+  "baseline_manifest_here": "simd-baseline-manifest.json"
+}

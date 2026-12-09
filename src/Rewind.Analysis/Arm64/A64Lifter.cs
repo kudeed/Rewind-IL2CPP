@@ -1305,13 +1305,26 @@ public sealed partial class A64Lifter : IMachineLifter
                 SetFp(i.Rd, i.Imm == 8 ? _b.Raw(Op.FExt, VT.F64, a) : _b.Raw(Op.FTrunc, VT.F32, a));
                 return;
             }
-            case A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or A64Op.FMax or A64Op.FMin or A64Op.FMaxNm or A64Op.FMinNm or A64Op.FNMul:
+            case A64Op.FMax or A64Op.FMin or A64Op.FMaxNm or A64Op.FMinNm:
+            {
+                if (i.FpSize is not (4 or 8))
+                {
+                    Unknown(i, i.Op + " (unsupported precision)");
+                    return;
+                }
+                Node a = Fp(i.Rn, i.FpSize), b = Fp(i.Rm, i.FpSize);
+                SetFp(i.Rd, Arm64MinMax(a, b,
+                    maximum: i.Op is A64Op.FMax or A64Op.FMaxNm,
+                    number: i.Op is A64Op.FMinNm or A64Op.FMaxNm));
+                return;
+            }
+            case A64Op.FAdd or A64Op.FSub or A64Op.FMul or A64Op.FDiv or A64Op.FNMul:
             {
                 Node a = Fp(i.Rn, i.FpSize), b = Fp(i.Rm, i.FpSize);
                 Op op = i.Op switch
                 {
                     A64Op.FAdd => Op.FAdd, A64Op.FSub => Op.FSub, A64Op.FMul or A64Op.FNMul => Op.FMul, A64Op.FDiv => Op.FDiv,
-                    A64Op.FMax or A64Op.FMaxNm => Op.FMax, _ => Op.FMin,
+                    _ => throw new InvalidOperationException("unexpected floating arithmetic operation"),
                 };
                 Node r = _b.Raw(op, a.Type, a, b);
                 if (i.Op == A64Op.FNMul) r = _b.Raw(Op.FNeg, r.Type, r);

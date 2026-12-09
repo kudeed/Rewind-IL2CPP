@@ -78,3 +78,9 @@ Report exact newly unblocked originals, the remaining blocker count, the current
 ## v21 closed-descriptor native copies
 
 Native-copy admission must preserve complete payload, original hidden MethodInfo and return ABI. Bind the exact closed original instance, accessible member, existing typed frame and complete native equivalence; no game-name/address special cases. Speculative frame probes must be read-only: FramePlace failure can mutate FrameConflicts. Require a unique frame owner, full displacement/range fidelity and the same field-selection/depth policies as the later committed location. Never erase unknown x1 returns or count candidate callers as repaired. Keep the 300-original execution gate; this source change remains unexecuted until the authorized batch.
+
+## 2026-12-09 leaf-first continuation
+
+The latest user priority is to translate methods with no unresolved game dependencies before short nonleaf methods, without a leaf length ceiling. Use the retained-input leaf scheduler, exact shared binding maps and current source index; do not retranslate unchanged independent PASS bodies. Unknown direct calls, callbacks and indirect dispatch remain explicit obligations. Keep evidence to one short current brief while retaining complete source and original material.
+
+ARM64 min/max source changes model the existing IEEE value semantics only. Preserve signaling/quiet NaN selection, signed-zero ties and precision; do not reuse x86 second-operand min/max semantics. FPCR/FPSR environment overrides, reductions and unimplemented conversions remain separate. Source integration does not supply execution or300-method credit.
