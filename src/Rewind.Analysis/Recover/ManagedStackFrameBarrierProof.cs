@@ -39,13 +39,57 @@ internal static class ManagedStackFrameBarrierProof
     private static bool TryFrameOffset(Node address, Node stack, out int offset)
     {
         offset = 0;
-        if (address is not { Dead: false, Type: VT.I64, Aux: null }) return false;
-        if (ReferenceEquals(address, stack)) return true;
-        if (address is not { Op: Op.Add, In.Length: 2 } ||
-            !ReferenceEquals(address.In[0], stack) || !address.In[1].IsConst) return false;
-        long value = IrBuilder.SImm(address.In[1]);
-        if (value < int.MinValue || value > int.MaxValue - 7) return false;
+        if (address is not { Dead: false, Type: VT.I64, Aux: null } ||
+            !TryStackOffset(address, stack, 0, out long value) ||
+            value < int.MinValue || value > int.MaxValue - 7) return false;
         offset = (int)value;
+        return true;
+    }
+
+    // A64 often materializes a frame address in multiple instructions, e.g.
+    // add x8, sp, #80; add x0, x8, #24. Fold only a bounded tree of pure
+    // constant Add/Sub nodes rooted at the exact entry SP. Dynamic offsets,
+    // loads, phis, casts, other bases and overflow remain unprovable.
+    private static bool TryStackOffset(Node address, Node stack, int depth, out long offset)
+    {
+        offset = 0;
+        if (ReferenceEquals(address, stack)) return true;
+        if (depth >= 12 ||
+            address is not { Dead: false, Type: VT.I64, Aux: null, In.Length: 2 } ||
+            address.Op is not (Op.Add or Op.Sub)) return false;
+
+        Node left = address.In[0], right = address.In[1];
+        if (address.Op == Op.Add &&
+            left is { Op: Op.Const, Dead: false, Type: VT.I64, Aux: null, In.Length: 0 } &&
+            right is { Dead: false, Type: VT.I64, IsConst: false })
+        {
+            if (!TryStackOffset(right, stack, depth + 1, out long nested)) return false;
+            return TryAddOffset(IrBuilder.SImm(left), nested, out offset);
+        }
+
+        if (right is not { Op: Op.Const, Dead: false, Type: VT.I64, Aux: null, In.Length: 0 } ||
+            !TryStackOffset(left, stack, depth + 1, out long basis)) return false;
+        long delta = IrBuilder.SImm(right);
+        return address.Op == Op.Add
+            ? TryAddOffset(basis, delta, out offset)
+            : TrySubtractOffset(basis, delta, out offset);
+    }
+
+    private static bool TryAddOffset(long left, long right, out long result)
+    {
+        result = 0;
+        if (right > 0 && left > long.MaxValue - right ||
+            right < 0 && left < long.MinValue - right) return false;
+        result = left + right;
+        return true;
+    }
+
+    private static bool TrySubtractOffset(long left, long right, out long result)
+    {
+        result = 0;
+        if (right < 0 && left > long.MaxValue + right ||
+            right > 0 && left < long.MinValue + right) return false;
+        result = left - right;
         return true;
     }
 }

@@ -84,3 +84,10 @@ Native-copy admission must preserve complete payload, original hidden MethodInfo
 The latest user priority is to translate methods with no unresolved game dependencies before short nonleaf methods, without a leaf length ceiling. Use the retained-input leaf scheduler, exact shared binding maps and current source index; do not retranslate unchanged independent PASS bodies. Unknown direct calls, callbacks and indirect dispatch remain explicit obligations. Keep evidence to one short current brief while retaining complete source and original material.
 
 ARM64 min/max source changes model the existing IEEE value semantics only. Preserve signaling/quiet NaN selection, signed-zero ties and precision; do not reuse x86 second-operand min/max semantics. FPCR/FPSR environment overrides, reductions and unimplemented conversions remain separate. Source integration does not supply execution or300-method credit.
+
+## 2026-12-10 nested ARM64 stack-frame address proof
+
+- The exact API-anchored mark-only write-barrier helper may be recognized independently of caller proof. Do not elide a caller barrier solely because its native target is a known mark-only helper.
+- ManagedStackFrameBarrierProof may canonicalize a bounded (maximum 12 expression nodes) I64 address tree of pure constant Add/Sub operations only when rooted at the exact entry SP. Constant operands must be leaf I64 Op.Const nodes with no Aux/input; arithmetic must be signed-overflow checked.
+- Keep the existing exact helper contract, one-argument ABI, full 8-byte pointer slot and same typed frame-object owner at both endpoints. Dynamic offsets, loads, phis, casts, heap/other bases, overflow, excessive depth, unknown owners and cross-object slots remain refused.
+- The new fix/mj0-nested-stack-frame-offset-v20 branch contains positive and negative regression fixtures. It is source-only and NOT_RUN until the existing 300 newly affected distinct-original gate is met. Do not count fixtures or diagnostic family membership as affected-method credit.
